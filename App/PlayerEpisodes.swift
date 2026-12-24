@@ -72,6 +72,8 @@ struct PlayerEpisodesSheet: View {
     /// Settings › Playback: leave the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    /// This sheet and the watch page's All sheet share a compact, image-free layout choice (#2071).
+    @StoredSetting(EpisodeSheetLayoutButton.key, store: Profiles.shared.currentDefaults) private var listOnly = false
     /// The viewer chose an episode here: the sheet closes once it plays.
     @State private var picked = false
     /// The Other Seasons sheet (#7743): the player's 选集 can switch to another season of the same series.
@@ -133,6 +135,11 @@ struct PlayerEpisodesSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
+                #if os(iOS)
+                ToolbarItem(placement: .topBarLeading) { EpisodeSheetLayoutButton(listOnly: $listOnly) }
+                #else
+                ToolbarItem(placement: .automatic) { EpisodeSheetLayoutButton(listOnly: $listOnly) }
+                #endif
                 ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } }
             }
         }
@@ -172,7 +179,7 @@ struct PlayerEpisodesSheet: View {
         let items = allItems.filter { $0.source.flag == flag }
         let pages = EpisodePages.pages(count: items.count)
         let index = current.flatMap { current in items.firstIndex { $0.id == current.id } }
-        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.page(holding: index, in: pages), pages.count - 1)
+        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.openingPage(holding: index, reversed: reversesEpisodes, in: pages), pages.count - 1)
 
         return ScrollView {
             EpisodePagesColumn {
@@ -180,7 +187,7 @@ struct PlayerEpisodesSheet: View {
                     Text(current?.title ?? playing.name).font(.headline).lineLimit(1)
                     Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     Spacer(minLength: 8)
-                    Button { reversesEpisodes.toggle() } label: {
+                    Button { reversesEpisodes.toggle(); page = nil } label: {
                         Image(systemName: "arrow.up.arrow.down")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
@@ -206,7 +213,7 @@ struct PlayerEpisodesSheet: View {
             .padding(16)
         }
         .modifier(OpensAtEpisode(current?.id))
-        .id("cached|\(flag)|\(shownPage ?? -1)")
+        .id("cached|\(flag)|\(shownPage ?? -1)|\(listOnly)")
     }
 
     private func cachedGrid(_ items: [DownloadItem], current: String?) -> some View {
@@ -219,7 +226,7 @@ struct PlayerEpisodesSheet: View {
         let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
         let minimum = wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
         let shown = reversesEpisodes ? items.reversed() : items
-        let columns = rows ? [GridItem(.flexible(), alignment: .top)]
+        let columns = listOnly || rows ? [GridItem(.flexible(), alignment: .top)]
             : [GridItem(.adaptive(minimum: minimum), spacing: 8, alignment: .top)]
         return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(shown) { item in
@@ -230,7 +237,11 @@ struct PlayerEpisodesSheet: View {
                     picked = true
                     store.playing = store.savedChannel(item)
                 } label: {
-                    EpisodeCell(title: title, detail: nil, current: isCurrent, loading: false, compact: short, whole: rows)
+                    if listOnly {
+                        FullEpisodeListLabel(name: item.episode, detail: nil, current: isCurrent, loading: false, download: nil, watch: .unwatched)
+                    } else {
+                        EpisodeCell(title: title, detail: nil, current: isCurrent, loading: false, compact: short, whole: rows)
+                    }
                 }
                 .buttonStyle(.plain)
                 .id(item.id)
@@ -251,7 +262,7 @@ struct PlayerEpisodesSheet: View {
         let current = playing.historyContext?.episodeID
         let pages = EpisodePages.pages(count: items.count)
         let index = current.flatMap { current in items.firstIndex { $0.id == current } }
-        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.page(holding: index, in: pages), pages.count - 1)
+        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.openingPage(holding: index, reversed: reversesEpisodes, in: pages), pages.count - 1)
 
         return ScrollView {
             EpisodePagesColumn {
@@ -259,7 +270,7 @@ struct PlayerEpisodesSheet: View {
                     Text(folder.name).font(.headline).lineLimit(1)
                     Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     Spacer(minLength: 8)
-                    Button { reversesEpisodes.toggle() } label: {
+                    Button { reversesEpisodes.toggle(); page = nil } label: {
                         Image(systemName: "arrow.up.arrow.down")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
@@ -278,7 +289,7 @@ struct PlayerEpisodesSheet: View {
             .padding(16)
         }
         .modifier(OpensAtEpisode(current))
-        .id("folder|\(shownPage ?? -1)")
+        .id("folder|\(shownPage ?? -1)|\(listOnly)")
     }
 
     private func folderGrid(_ items: [CloudFile], in folder: CloudFilesFolder, current: String?) -> some View {
@@ -290,7 +301,7 @@ struct PlayerEpisodesSheet: View {
         let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
         let minimum = wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
         let shown = reversesEpisodes ? items.reversed() : items
-        let columns = rows ? [GridItem(.flexible(), alignment: .top)]
+        let columns = listOnly || rows ? [GridItem(.flexible(), alignment: .top)]
             : [GridItem(.adaptive(minimum: minimum), spacing: 8, alignment: .top)]
         return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(shown) { file in
@@ -301,7 +312,11 @@ struct PlayerEpisodesSheet: View {
                     picked = true
                     store.playFile(file, in: folder)
                 } label: {
-                    EpisodeCell(title: title, detail: nil, current: isCurrent, loading: false, compact: short, whole: rows)
+                    if listOnly {
+                        FullEpisodeListLabel(name: file.name, detail: nil, current: isCurrent, loading: false, download: nil, watch: .unwatched)
+                    } else {
+                        EpisodeCell(title: title, detail: nil, current: isCurrent, loading: false, compact: short, whole: rows)
+                    }
                 }
                 .buttonStyle(.plain)
                 .id(file.id)
@@ -326,15 +341,15 @@ struct PlayerEpisodesSheet: View {
         // A long series in pages of 50 or 100, opening at the one with the episode playing (#1464).
         let pages = EpisodePages.pages(count: items.count)
         let index = current.flatMap { current in items.firstIndex { $0.id == current.id } }
-        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.page(holding: index, in: pages), pages.count - 1)
+        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.openingPage(holding: index, reversed: reversesEpisodes, in: pages), pages.count - 1)
         // TMDB's stills when its season lines up with most of the episodes and it has pictures, as on the page. While
         // TMDB hasn't answered, tiles with the episodes' numbers, also as on the page, so its stills fade into the same
         // tiles: even the answer this device kept arrives a moment after the sheet opens, and rows turning into tiles
         // then drew every tile at a row's width, shrinking, over the others.
-        let tiles = showsEpisodeCovers || !tmdb.episodeTiles(items).isEmpty || (tmdbPending(catalog) && items.count <= 60)
+        let tiles = !listOnly && (showsEpisodeCovers || !tmdb.episodeTiles(items).isEmpty || (tmdbPending(catalog) && items.count <= 60))
         return ScrollView {
             EpisodePagesColumn {
-                header(catalog, count: items.count, offersCovers: items.count > 1 && !tmdbPending(catalog) && tmdb.episodeTiles(items).isEmpty)
+                header(catalog, title: SeasonTitles.title(catalog.video.name, following: flag, among: allFlags), count: items.count, offersCovers: !listOnly && items.count > 1 && !tmdbPending(catalog) && tmdb.episodeTiles(items).isEmpty)
                 if flags.count > 1 {
                     SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: flag) {
                         selectedFlag = $0; page = nil
@@ -359,7 +374,7 @@ struct PlayerEpisodesSheet: View {
         // grid was laid out and left a long series at episode 1 (#1380). A new layout under it (TMDB had nothing to
         // show) or another line opens at it again.
         .modifier(OpensAtEpisode(current?.id))
-        .id("\(flag)|\(tiles)|\(shownPage ?? -1)")
+        .id("\(flag)|\(tiles)|\(shownPage ?? -1)|\(listOnly)")
     }
 
     /// The pages of a long series as a row of tabs, which `EpisodePagesColumn` keeps at the top of the sheet (#5013).
@@ -371,9 +386,9 @@ struct PlayerEpisodesSheet: View {
     }
 
     /// The title and how many episodes the line has, with 倒序 beside them as on the video's page.
-    private func header(_ catalog: PlaybackCatalog, count: Int, offersCovers: Bool) -> some View {
+    private func header(_ catalog: PlaybackCatalog, title: String, count: Int, offersCovers: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(catalog.video.name).font(.headline).lineLimit(1)
+            Text(title).font(.headline).lineLimit(1)
             Text("\(count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             Spacer(minLength: 8)
             if SeasonsButton.offered(for: catalog.video, episodes: count, site: catalog.client.site) {
@@ -405,7 +420,7 @@ struct PlayerEpisodesSheet: View {
                 .accessibilityAddTraits(showsEpisodeCovers ? .isSelected : [])
                 .accessibilityIdentifier("episodes.covers")
             }
-            Button { reversesEpisodes.toggle() } label: {
+            Button { reversesEpisodes.toggle(); page = nil } label: {
                 Image(systemName: "arrow.up.arrow.down")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
@@ -425,7 +440,7 @@ struct PlayerEpisodesSheet: View {
 
     private func grid(_ items: [Episode], tiles showsStills: Bool, labels: [Episode.ID: String], details: [Episode.ID: EpisodeFileInfo.Detail],
                       current: Episode.ID?, marks: EpisodeWatchMarks, poster: URL?, posterHeaders: [String: String]) -> some View {
-        let stills = tmdb.episodes(items)
+        let stills = listOnly ? [:] : tmdb.episodes(items)
         let titles = Dictionary(items.map {
             ($0.id, EpisodeLabels.displayLabel(labels[$0.id] ?? EpisodeRow.title($0.name)))
         }, uniquingKeysWith: { first, _ in first })
@@ -438,7 +453,7 @@ struct PlayerEpisodesSheet: View {
         let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
         let minimum: CGFloat = showsStills ? Self.stillTile : wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
         let shown = reversesEpisodes ? items.reversed() : items
-        let columns = rows ? [GridItem(.flexible(), alignment: .top)]
+        let columns = listOnly || rows ? [GridItem(.flexible(), alignment: .top)]
             : [GridItem(.adaptive(minimum: minimum), spacing: showsStills ? 12 : 8, alignment: .top)]
         return LazyVGrid(columns: columns, spacing: showsStills ? 14 : 8) {
             ForEach(shown) { episode in
@@ -458,8 +473,13 @@ struct PlayerEpisodesSheet: View {
                                         backdropHeaders: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers ? posterHeaders : [:],
                                         watch: marks.state(episode.id))
                     } else {
-                        EpisodeCell(title: title, detail: details[episode.id], current: isCurrent, loading: loading, compact: short, whole: rows,
-                                    watch: marks.state(episode.id))
+                        if listOnly {
+                            FullEpisodeListLabel(name: episode.name, detail: details[episode.id], current: isCurrent, loading: loading,
+                                                 download: nil, watch: marks.state(episode.id))
+                        } else {
+                            EpisodeCell(title: title, detail: details[episode.id], current: isCurrent, loading: loading, compact: short, whole: rows,
+                                        watch: marks.state(episode.id))
+                        }
                     }
                 }
                 .buttonStyle(.plain)
@@ -498,6 +518,22 @@ struct PlayerEpisodesSheet: View {
                                         source: TMDBMatch.SourceRef(key: site.key, name: site.name))
         guard !TMDBMatch.labeledNotOnTMDB(request) else { tmdb.skip(); return }
         await tmdb.run(key: key, request: request)
+    }
+}
+
+/// Toggle the expanded episodes sheet between its existing layout and rows without any preview artwork.
+struct EpisodeSheetLayoutButton: View {
+    static let key = "player.episodeSheet.listOnly"
+    @Binding var listOnly: Bool
+    private var title: String { L10n.text(listOnly ? "Grid View" : "List View") }
+
+    var body: some View {
+        Button { listOnly.toggle() } label: {
+            Image(systemName: listOnly ? "square.grid.2x2" : "list.bullet")
+        }
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("episodes.sheet.layout")
     }
 }
 

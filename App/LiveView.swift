@@ -794,8 +794,15 @@ private struct TVGuideCategoryStyle: ButtonStyle {
 
 struct FavoritesView: View {
     @Environment(Store.self) private var store
-    /// The kind the chips show alone, e.g. only live channels (#480), or one of the viewer's folders as
-    /// `folder:<id>` (#1540); empty shows every kind. An older build reads a folder's value as no kind: everything.
+    /// The comic favorites and the bookshelf, kept in their own stores as Discover's movies are
+    /// (#6854): they show here too, so every saved title is on the one page (#9080, #6858).
+    @State private var mangaStore = MangaStore.shared
+    @State private var novelStore = NovelStore.shared
+    /// The book a bookshelf card opened, for its reader.
+    @State private var reading: NovelReading?
+    /// The kind the chips show alone, e.g. only live channels (#480), one of the viewer's folders as
+    /// `folder:<id>` (#1540), or the comics or the bookshelf as `manga` / `novels`; empty shows
+    /// everything. An older build reads a folder's or a shelf's value as no kind: everything.
     @AppStorage("favoritesFilter") private var filterKind = ""
     /// What the page's search looks for (#7271).
     @State private var query = ""
@@ -823,9 +830,38 @@ struct FavoritesView: View {
         return store.videoPlaylists.playlist(id: String(filterKind.dropFirst(Self.playlistPrefix.count)))
     }
     private static let playlistPrefix = "playlist:"
-    /// Nothing to show: no favorites, no Discover movies asked for, and no video playlist.
+    /// Not while their own section is hidden: with no source left for it, or where the app has none.
+    private var hasManga: Bool { !store.hiddenSections.contains(.manga) && !mangaStore.favorites.isEmpty }
+    private var hasNovels: Bool { !store.hiddenSections.contains(.novels) && !novelStore.shelf.isEmpty }
+    /// The comics alone, or the bookshelf alone, while either has anything on it; else everything,
+    /// so the page is never empty.
+    private var mangaOnly: Bool { filterKind == "manga" && hasManga }
+    private var novelsOnly: Bool { filterKind == "novels" && hasNovels }
+    /// Nothing to show: no favorites, no Discover movies asked for, no video playlist, and neither
+    /// shelf has anything on it.
     private var isEmpty: Bool {
-        store.visibleFavorites.isEmpty && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty) && store.videoPlaylists.playlists.isEmpty
+        store.visibleFavorites.isEmpty && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty)
+            && store.videoPlaylists.playlists.isEmpty && !hasManga && !hasNovels
+    }
+    /// The comic favorites the page shows: with everything, or alone under their chip; in no folder
+    /// or playlist, and not while selecting, as Discover's movies aren't. The search finds them by
+    /// title or author, as typed or by pinyin, as their own page's does (#7271).
+    private var mangaFavorites: [MangaLibrary.Favorite] {
+        guard hasManga, !selecting, folder == nil, playlist == nil, filter == nil || mangaOnly, !novelsOnly else { return [] }
+        let favorites = mangaStore.favoritesByUpdates
+        let typed = SourceNameMatch.Query(query)
+        guard !typed.isEmpty else { return favorites }
+        SourceNameMatch.warm(favorites.flatMap { [$0.comic.title, $0.comic.subtitle] })
+        return favorites.filter { SourceNameMatch.matches(typed, $0.comic.title) || SourceNameMatch.matches(typed, $0.comic.subtitle) }
+    }
+    /// The bookshelf the page shows, on the same terms as the comics.
+    private var shelfBooks: [NovelLibrary.ShelfBook] {
+        guard hasNovels, !selecting, folder == nil, playlist == nil, filter == nil || novelsOnly, !mangaOnly else { return [] }
+        let shelf = NovelLibrary.shown(novelStore.shelf)
+        let typed = SourceNameMatch.Query(query)
+        guard !typed.isEmpty else { return shelf }
+        SourceNameMatch.warm(shelf.flatMap { [$0.book.name, $0.book.author] })
+        return shelf.filter { SourceNameMatch.matches(typed, $0.book.name) || SourceNameMatch.matches(typed, $0.book.author) }
     }
     /// The chosen kind while there are favorites of it; else everything, so the page is never empty.
     private var filter: FavoriteKind? {
@@ -852,7 +888,7 @@ struct FavoritesView: View {
         return dates
     }
     private func shows(_ kind: FavoriteKind, in shelf: [FavoriteItem]) -> Bool {
-        (filter == nil || filter == kind) && shelf.contains { $0.kind == kind }
+        !mangaOnly && !novelsOnly && (filter == nil || filter == kind) && shelf.contains { $0.kind == kind }
     }
     /// Whether the movies starred on Discover show here too (#6854). Off by default: then this page is as it was.
     @StoredSetting("favorites.discoverMovies") private var showsDiscoverMovies = false
@@ -860,7 +896,8 @@ struct FavoritesView: View {
     /// when the viewer asks for them they show with everything, and with Films, which is what they are (#6854). They
     /// are in no folder.
     private var movies: [FollowedTitle] {
-        guard showsDiscoverMovies, !selecting, folder == nil, playlist == nil, filter == nil || filter == .video else { return [] }
+        guard showsDiscoverMovies, !selecting, folder == nil, playlist == nil, !mangaOnly, !novelsOnly,
+              filter == nil || filter == .video else { return [] }
         let titles = store.followedTitles.titles
         let typed = SourceNameMatch.Query(query)
         guard !typed.isEmpty else { return titles }
@@ -884,6 +921,8 @@ struct FavoritesView: View {
             } else {
                 let shelf = shelf()
                 let movies = movies
+                let manga = mangaFavorites
+                let books = shelfBooks
                 ScrollView {
                     VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
                         if let error = store.favorites.persistenceError {
@@ -895,7 +934,7 @@ struct FavoritesView: View {
                             // A playlist shows only its own entries, in their order, favorites or not.
                             VideoPlaylistSection(playlist: playlist, rename: renamePlaylist(playlist)) { filterKind = "" }
                         } else {
-                            if shelf.isEmpty && movies.isEmpty {
+                            if (shelf.isEmpty || mangaOnly || novelsOnly) && movies.isEmpty && manga.isEmpty && books.isEmpty {
                                 if !query.isEmpty {
                                     EmptyResults.search(query)
                                 } else if folder != nil {
@@ -903,14 +942,23 @@ struct FavoritesView: View {
                                                  message: L10n.text("Add favorites to this folder from their menus."))
                                 }
                             }
-                            if shows(.live, in: shelf) { liveSection(shelf) }
-                            if shows(.video, in: shelf) { filmSection(shelf) }
-                            if !movies.isEmpty { movieSection(movies) }
-                            if shows(.episode, in: shelf) { episodeSection(shelf) }
-                            if shows(.music, in: shelf) { musicSection(shelf) }
-                            if shows(.cloud, in: shelf) { cloudSection(shelf) }
+                            // As one block: section by section, a grid jumped to its place while its heading slid there.
+                            VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                                if shows(.live, in: shelf) { liveSection(shelf) }
+                                if shows(.video, in: shelf) { filmSection(shelf) }
+                                if !movies.isEmpty { movieSection(movies) }
+                                if shows(.episode, in: shelf) { episodeSection(shelf) }
+                                if shows(.music, in: shelf) { musicSection(shelf) }
+                                if shows(.cloud, in: shelf) { cloudSection(shelf) }
+                                if !manga.isEmpty { mangaSection(manga) }
+                                if !books.isEmpty { novelSection(books) }
+                            }
+                            .id(filterKind)
+                            .transition(ContinuousMotion.panelTransition)
                         }
                     }
+                    // Another chip: what it leaves out goes before what it shows comes in.
+                    .animation(ContinuousMotion.settle, value: filterKind)
                     .pageContainer()
                 }
                 .catalogSearchable(text: $query, prompt: L10n.text("Search Favorites"))
@@ -918,6 +966,13 @@ struct FavoritesView: View {
         }
         .screenBackdrop()
         .tabTitle(L10n.text("Favorites"))
+        .shelfReader($reading)
+        // The shelves' new-chapter checks, as their own pages start them; each waits its own
+        // interval, so opening this page doesn't ask every source again.
+        .onAppear {
+            if hasManga { mangaStore.checkUpdates() }
+            if hasNovels { novelStore.checkShelf() }
+        }
         .task(id: sort == .type ? store.favorites.revision : -1) { await findTypes() }
         #if !os(tvOS)
         .toolbar {
@@ -1096,14 +1151,16 @@ struct FavoritesView: View {
         .pickerStyle(.inline)
     }
 
-    /// One chip per kind that has favorites, with the sections' own names, then one per folder (#1540). Apple TV leads
+    /// One chip per kind that has favorites, with the sections' own names, then the comics and the
+    /// bookshelf while either has anything on it, then one per folder (#1540). Apple TV leads
     /// with the order, which its page has no bar for.
     @ViewBuilder private var filterBar: some View {
         let folders = store.favorites.folders
         #if os(tvOS)
         let shown = true
         #else
-        let shown = store.visibleKinds.count > 1 || !folders.isEmpty || !store.videoPlaylists.playlists.isEmpty
+        let shelves = (!hasManga ? 0 : 1) + (!hasNovels ? 0 : 1)
+        let shown = store.visibleKinds.count + shelves > 1 || !folders.isEmpty || !store.videoPlaylists.playlists.isEmpty
         #endif
         if shown {
             ChipRow {
@@ -1115,12 +1172,21 @@ struct FavoritesView: View {
                         }
                         .controlButton()
                         #endif
-                        Chip(title: L10n.text("All"), selected: filter == nil && folder == nil && playlist == nil) { filterKind = "" }
+                        Chip(title: L10n.text("All"),
+                             selected: filter == nil && folder == nil && playlist == nil && !mangaOnly && !novelsOnly) { filterKind = "" }
                         if store.visibleKinds.count > 1 {
                             ForEach(store.visibleKinds, id: \.self) { kind in
                                 Chip(title: title(kind), selected: filter == kind) { filterKind = kind.rawValue }
                                     .accessibilityIdentifier("favorites.filter.\(kind.rawValue)")
                             }
+                        }
+                        if hasManga {
+                            Chip(title: L10n.text("Manga"), selected: mangaOnly) { filterKind = "manga" }
+                                .accessibilityIdentifier("favorites.filter.manga")
+                        }
+                        if hasNovels {
+                            Chip(title: L10n.text("Novels"), selected: novelsOnly) { filterKind = "novels" }
+                                .accessibilityIdentifier("favorites.filter.novels")
                         }
                         ForEach(folders) { item in
                             Chip(title: item.name, selected: folder?.id == item.id, symbol: "folder") {
@@ -1304,6 +1370,40 @@ struct FavoritesView: View {
         .tvFocusSection()
     }
 
+    /// The comic favorites (#9080), as their own page's grid draws them: new chapters first and
+    /// badged, removal on a long press.
+    private func mangaSection(_ favorites: [MangaLibrary.Favorite]) -> some View {
+        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            SectionHeader(title: L10n.text("Manga"))
+            LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
+                ForEach(favorites) { favorite in
+                    MangaComicLink(comic: favorite.comic, caption: MangaProgressText.updates([favorite.comic])[favorite.id],
+                                   showsSource: true, newChapters: mangaStore.newChapters(favorite.comic))
+                        .contextMenu {
+                            Button(L10n.text("Remove from Favorites"), systemImage: "heart.slash", role: .destructive) {
+                                withAnimation(ContinuousMotion.rows) { mangaStore.toggleFavorite(favorite.comic) }
+                            }
+                        }
+                }
+            }
+        }
+        .tvFocusSection()
+    }
+
+    /// The bookshelf (#9080), as its own page draws it: a tap opens the reader where reading
+    /// stopped, a long press offers the book's page and removal.
+    private func novelSection(_ books: [NovelLibrary.ShelfBook]) -> some View {
+        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            SectionHeader(title: L10n.text("Novels"))
+            LazyVGrid(columns: NovelLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
+                ForEach(books) { entry in
+                    NovelShelfBookLink(entry: entry, reading: $reading)
+                }
+            }
+        }
+        .tvFocusSection()
+    }
+
     private func cloudSection(_ shelf: [FavoriteItem]) -> some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             SectionHeader(title: L10n.text("Cloud Files"))
@@ -1335,7 +1435,7 @@ struct FavoriteVideoOpener<Label: View>: View {
                 .buttonStyle(IgnoreStripDragCardStyle(drag: drag))
         } else {
             Button {
-                if drag?.active != true { store.reportMissingFavoriteSource() }
+                if drag?.active != true { store.searchMissingFavoriteSource(video.videoName) }
             } label: { label }
             .cardButton()
         }
@@ -1445,15 +1545,14 @@ private struct FavoriteEpisodeCard: View {
 
 /// A saved cloud file, using the same panel as a channel card and the file row's label.
 private struct FavoriteCloudRow: View {
-    @Environment(Store.self) private var store
     let file: FavoriteCloudFile
 
     var body: some View {
-        let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
+        let cloud = file.cloudFile
         let driveName = CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey
         HStack(spacing: 10) {
-            Button { store.play(file) } label: {
-                FileRowLabel(symbol: cloud.symbol, tint: cloud.tint, title: file.fileName, subtitle: driveName)
+            FavoriteCloudOpener(file: file) {
+                FileRowLabel(symbol: cloud.symbol, tint: cloud.tint, title: file.fileName, subtitle: driveName, chevron: cloud.isFolder)
             }
             .glassRow()
             .favoriteMenu(.cloud(file), name: file.fileName)

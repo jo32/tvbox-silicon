@@ -1,6 +1,21 @@
 import SwiftUI
 import TVCore
 
+#if !os(tvOS)
+/// One tap from Watch Now to the existing followed-series calendar (#7166). The classic and cover-led pages share it,
+/// so changing an iPad's window width or loading the first subscription never hides the shortcut.
+struct WatchNowFollowingLink: View {
+    var body: some View {
+        RouteLink { DiscoverFollowingView() } label: {
+            MenuIcon.toolbarImage("calendar").foregroundStyle(.primary)
+        }
+        .help(L10n.text("Following Calendar"))
+        .accessibilityLabel(L10n.text("Following Calendar"))
+        .accessibilityIdentifier("home.followingCalendar")
+    }
+}
+#endif
+
 struct HomeView: View {
     @Environment(Store.self) private var store
     private var openSection = SectionOpener()
@@ -120,6 +135,9 @@ struct HomeView: View {
                     .accessibilityIdentifier("home.search")
             }
             ToolbarItem(placement: .primaryAction) {
+                WatchNowFollowingLink()
+            }
+            ToolbarItem(placement: .primaryAction) {
                 RouteLink { WatchNowEditor() } label: { MenuIcon.editWatchNow.foregroundStyle(.primary) }
                     .accessibilityLabel(L10n.text("Edit Watch Now"))
                     .accessibilityIdentifier("home.editToolbar")
@@ -177,6 +195,15 @@ struct HomeView: View {
         }
     }
 
+    /// The iPad's grid shows Bilibili's videos as 16:9 tiles. Only the viewer's saved pick is read: this is the first frame.
+    private var expectsVideoTiles: Bool {
+        #if os(iOS)
+        sizeClass != .compact && Profiles.shared.currentDefaults.string(forKey: RecommendationSource.key) == Bilibili.siteKey
+        #else
+        false
+        #endif
+    }
+
     private func placeholders(_ config: Subscription) -> some View {
         VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
             if showsContinueWatching, !store.continueWatching.isEmpty {
@@ -188,7 +215,7 @@ struct HomeView: View {
             if showsRecommendations {
                 VStack(alignment: .leading, spacing: 16) {
                     ChipSkeletonRow()
-                    PosterSkeletonGrid()
+                    PosterSkeletonGrid(landscape: expectsVideoTiles)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(L10n.text("Loading…"))
@@ -443,7 +470,7 @@ private struct HomeFavoriteCard: View {
                     .tileButton()
                     .contextMenu { FavoriteMenuButton(item: item, name: video.videoName) }
             } else {
-                tvButton(name: video.videoName) { store.reportMissingFavoriteSource() } label: { label }
+                tvButton(name: video.videoName) { store.searchMissingFavoriteSource(video.videoName) } label: { label }
             }
         case .episode(let episode):
             tvButton(name: episode.video.videoName) { store.play(episode) } label: {
@@ -455,11 +482,15 @@ private struct HomeFavoriteCard: View {
                 media(MusicArtwork(url: track.artwork, size: Self.thumb), title: track.title, subtitle: track.artistLine)
             }
         case .cloud(let file):
-            let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
-            tvButton(name: file.fileName) { store.play(file) } label: {
-                FileRowLabel(symbol: cloud.symbol, tint: cloud.tint, title: file.fileName,
-                             subtitle: CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey)
+            let cloud = file.cloudFile
+            FavoriteCloudOpener(file: file) {
+                FavoriteTile {
+                    FileRowLabel(symbol: cloud.symbol, tint: cloud.tint, title: file.fileName,
+                                 subtitle: CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey, chevron: cloud.isFolder)
+                }
             }
+            .tileButton()
+            .contextMenu { FavoriteMenuButton(item: item, name: file.fileName) }
         }
     }
 
@@ -533,13 +564,11 @@ private struct HomeFavoriteCard: View {
     }
 
     private func cloudCard(_ file: FavoriteCloudFile) -> some View {
-        let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
+        let cloud = file.cloudFile
         let driveName = CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey
         return HStack(spacing: 10) {
-            Button {
-                if drag?.active != true { store.play(file) }
-            } label: {
-                FileRowLabel(symbol: cloud.symbol, tint: cloud.tint, title: file.fileName, subtitle: driveName)
+            FavoriteCloudOpener(file: file) {
+                FileRowLabel(symbol: cloud.symbol, tint: cloud.tint, title: file.fileName, subtitle: driveName, chevron: cloud.isFolder)
             }
             .rowCardButton()
             FavoriteHeartButton(item: .cloud(file), name: file.fileName)

@@ -16,6 +16,17 @@ import AppKit
 /// Add to Up Next, unfavourite, unlock, ...) are left out on purpose and stay SF.
 enum MenuIcon {
     static let kubai: [String: String] = [
+        // The app's sections, in the More tab's shortcut menu (#6509).
+        "play.rectangle.fill": "rectangle-horizontal-play",
+        "safari.fill": "compass",
+        "book.fill": "book-open-text",
+        "text.book.closed.fill": "book",
+        "dot.radiowaves.up.forward": "rss",
+        "square.grid.2x2.fill": "layout-grid",
+        "folder.fill": "folder",
+        "heart.fill": "heart",
+        "megaphone.fill": "megaphone",
+        "gift.fill": "gift",
         "airplay.video": "airplay",
         "film.stack": "film",
         "antenna.radiowaves.left.and.right": "radio-tower",
@@ -158,7 +169,8 @@ enum MenuIcon {
     static var editWatchNow: Image { toolbarImage("slider.horizontal.3") }
 
     /// A toolbar button's picture. On the Mac, SwiftUI draws a custom symbol named by `Image(_:)` as nothing in the
-    /// window's toolbar, only the button's empty glass circle (#8138, #8204; macOS 27), while the same symbol handed
+    /// window's toolbar, only the button's empty glass circle (#8138, #8204; macOS 27), and macOS 15 quits the app
+    /// ("requested a variant from a symbol that wasn't found in the asset catalog", #8911), while the same symbol handed
     /// over as an NSImage draws as the SF Symbols beside it do. Toolbars only: as an NSImage the symbol keeps its own
     /// size instead of following `.font`, which pictures in a page rely on.
     static func toolbarImage(_ symbol: String) -> Image {
@@ -204,6 +216,12 @@ extension Label where Title == Text, Icon == Image {
     @_disfavoredOverload
     init<S: StringProtocol>(_ title: S, menuIcon symbol: String) {
         self.init { Text(title) } icon: { MenuIcon.image(symbol) }
+    }
+
+    /// The label of a button or menu that sits in a page's toolbar itself (`MenuIcon.toolbarImage`), not of an item
+    /// inside such a menu.
+    init<S: StringProtocol>(_ title: S, toolbarIcon symbol: String) {
+        self.init { Text(title) } icon: { MenuIcon.toolbarImage(symbol) }
     }
 }
 

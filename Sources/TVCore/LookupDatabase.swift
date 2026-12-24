@@ -11,7 +11,9 @@ enum LookupDatabase {
     static let shared: Database? = {
         let database = open(url: Database.url(name: "Lookups", location: .caches))
             ?? open(url: FileManager.default.temporaryDirectory.appending(path: "Lookups-\(UUID().uuidString).sqlite"))
-        removeLegacy(caches: URL.cachesDirectory, defaults: .standard)
+        // Later, never in here: a settings change redraws SwiftUI's pages at once, and a page asking for `shared` (or a
+        // store built on it) while it is still being made stops the app.
+        DispatchQueue.main.async { removeLegacy(caches: URL.cachesDirectory, defaults: .standard) }
         return database
     }()
 
@@ -49,7 +51,8 @@ enum LookupDatabase {
     /// Where these caches were kept before (build 82 and earlier): whole JSON files and a UserDefaults key.
     static func removeLegacy(caches: URL, defaults: UserDefaults) {
         for name in ["tmdb-matches.json", "cloud-posters.json", "source-health.json"] { try? FileManager.default.removeItem(at: caches.appending(path: name)) }
-        defaults.removeObject(forKey: "douban.ratings")
+        // Removing a key that isn't there still tells every page the settings changed.
+        if defaults.object(forKey: "douban.ratings") != nil { defaults.removeObject(forKey: "douban.ratings") }
     }
 
     /// Keeps the newest `limit` rows of `table` by `column` (indexed), deleting the rest.

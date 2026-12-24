@@ -29,3 +29,27 @@ import Testing
     #expect(MangaScrubberGeometry.offset(fraction: 2, content: content, viewport: viewport) == 7200)
     #expect(MangaScrubberGeometry.offset(fraction: -1, content: content, viewport: viewport) == 0)
 }
+
+
+@Test func mangaScrubberIdleInkStaysNearTheEdgeButHasARelativelyWideTouchTarget() {
+    let idle = MangaScrubberGeometry.edgeLayout(width: 390, active: false)
+    let active = MangaScrubberGeometry.edgeLayout(width: 390, active: true)
+    #expect(idle.inset + idle.thumbWidth == 5)
+    #expect(idle.trackWidth == 1)
+    #expect(idle.hitWidth >= 6 * idle.thumbWidth)
+    #expect(active.hitWidth == 24)
+    #expect(active.trackWidth > idle.trackWidth)
+    #expect(active.thumbWidth > idle.thumbWidth)
+}
+
+@Test func mangaScrubberEdgeLayoutFitsNarrowViewportsInBothStates() {
+    for width in [0.0, 1, 3, 12, 22, 390] {
+        for active in [false, true] {
+            let layout = MangaScrubberGeometry.edgeLayout(width: width, active: active)
+            #expect(layout.hitWidth <= width)
+            #expect(layout.thumbWidth + layout.inset <= layout.hitWidth)
+            #expect(layout.trackWidth <= layout.thumbWidth)
+            #expect(layout.trackWidth >= 0)
+        }
+    }
+}

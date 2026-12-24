@@ -150,6 +150,41 @@ import Testing
         await proxy.stop()
     }
 
+    /// A relay script signs every segment again on each reload. AVPlayer fails with -12312 when a media sequence number
+    /// changes its address, so each segment keeps its name, fetched from the newest address (#9069).
+    @Test func segmentsSignedAgainOnEachReloadKeepTheirNames() async throws {
+        let id = LiveOrigin.add()
+        LiveOrigin.update(id) { $0.resigns = true }
+        let proxy = HLSProxy(headers: [:])
+        let root = try await proxy.start(url: address(id, "live/index.m3u8", token: "A"))
+        let reader = Reader()
+        var last: [(number: Int, name: URL)] = []
+        for _ in 0..<8 {
+            let (text, status) = try await get(root)
+            #expect(status == 200)
+            last = window(text)
+            reader.read(last)
+            LiveOrigin.update(id) { $0.head += 1 }
+        }
+        #expect(reader.names.count == 11)
+        let newest = try #require(LiveOrigin.stream(id).requests.last?.isEmpty == false ? LiveOrigin.stream(id).requests.count : nil)
+        let (body, _) = try await get(try #require(last.first).name)
+        #expect(body == "segment live/seg7.ts?token=A\(newest)")
+        await proxy.stop()
+    }
+
+    /// Segments that differ by nothing but their signature can't be matched between reloads: each keeps its own address.
+    @Test func segmentsWithoutAnIdentityAreNotMerged() async throws {
+        let id = LiveOrigin.add()
+        LiveOrigin.update(id) { $0.resigns = true; $0.nameless = true }
+        let proxy = HLSProxy(headers: [:])
+        let root = try await proxy.start(url: address(id, "live/index.m3u8", token: "A"))
+        let first = Set(window(try await get(root).0).map(\.name))
+        let second = Set(window(try await get(root).0).map(\.name))
+        #expect(first.count == 4 && second.count == 4 && first.isDisjoint(with: second))
+        await proxy.stop()
+    }
+
     @Test func addressIdentity() {
         func root(_ query: String) -> URL { URL(string: "https://edge.fixture/live/index.m3u8?" + query)! }
         let original = root("room=a%2Fb&flag&line=1&line=2&token=first")
@@ -217,6 +252,10 @@ final class LiveOrigin: URLProtocol, @unchecked Sendable {
         var expired: Set<String> = []
         var restarted: Set<String> = []
         var ended = false
+        /// Each answer to a playlist signs its segments afresh, as a relay script that redirects does.
+        var resigns = false
+        /// Segments told apart by nothing but their signature.
+        var nameless = false
         var requests: [String] = []
         var headers: [String] = []
     }
@@ -256,7 +295,8 @@ final class LiveOrigin: URLProtocol, @unchecked Sendable {
         if path.hasSuffix(".m3u8") {
             let last = stream.restarted.contains(token) ? 3 : stream.head
             var text = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:\(last - 3)\n"
-            for number in (last - 3)...last { text += "#EXTINF:2.0,\nseg\(number).ts?token=\(token)\n" }
+            let signature = stream.resigns ? "\(token)\(stream.requests.count)" : token
+            for number in (last - 3)...last { text += "#EXTINF:2.0,\nseg\(stream.nameless ? "" : String(number)).ts?token=\(signature)\(stream.nameless ? "-\(number)" : "")\n" }
             if stream.ended { text += "#EXT-X-ENDLIST\n" }
             reply(200, text)
             return

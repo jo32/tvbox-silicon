@@ -8,6 +8,7 @@ import WebKit
 /// Sources › Book Sources: the subscribed Legado lists, and how many of their sources are on.
 struct NovelSourcesView: View {
     @State private var store = NovelStore.shared
+    @State private var check = NovelSourceCheck.shared
     @State private var refreshing = false
     @State private var refreshNotice: String?
     @State private var adding: Set<URL> = []
@@ -42,6 +43,11 @@ struct NovelSourcesView: View {
             if !store.lists.isEmpty {
                 SettingsGroup(footer: refreshNotice) {
                     TVSettingsAction(title: L10n.text("Refresh All"), busy: refreshing) { refresh() }.disabled(refreshing)
+                }
+            }
+            if !store.sources.isEmpty {
+                SettingsGroup {
+                    TVSettingsLink(title: L10n.text("Check Book Sources"), value: check.summary(store.sources)) { NovelSourceCheckView() }
                 }
             }
             if !store.offers.isEmpty {
@@ -101,6 +107,14 @@ struct NovelSourcesView: View {
             } footer: {
                 if let refreshNotice { Text(refreshNotice) }
                 Text(about)
+            }
+            if !store.sources.isEmpty, filter.isEmpty {
+                Section {
+                    RouteLink { NovelSourceCheckView() } label: {
+                        FormLabel(symbol: "checklist", tint: .purple, title: L10n.text("Check Book Sources"), subtitle: check.summary(store.sources))
+                    }
+                    .accessibilityIdentifier("novelSources.check")
+                }
             }
             if !shownOffers.isEmpty {
                 Section {

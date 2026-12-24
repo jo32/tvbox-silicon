@@ -219,3 +219,24 @@ public struct MusicRadio: Sendable {
         return spread
     }
 }
+
+/// How many more times a Similar Songs queue that ran out of songs waits for a batch (#9162). Once the last song ends
+/// nothing plays, and iOS suspends an app in the background within seconds (`MusicPlaybackSession.Phase`); a batch asked
+/// for then has its requests cut off with the app, and its empty answer says nothing about the catalogs. A queue with
+/// songs still to play is not waiting: an empty batch there is a real end (#7286) and the radio stops.
+public struct MusicRadioWait: Equatable, Sendable {
+    /// Asks after an empty batch. A batch asks two catalogs at once and takes seconds; three asks cover the time iOS
+    /// needs to suspend the app and to answer again once the screen is unlocked.
+    public static let limit = 3
+    /// How many times the queue has asked again.
+    public private(set) var asked = 0
+
+    public init() {}
+
+    /// Whether the queue asks again; counted, so a catalog with nothing left ends the radio after `limit` asks.
+    public mutating func next() -> Bool {
+        guard asked < Self.limit else { return false }
+        asked += 1
+        return true
+    }
+}

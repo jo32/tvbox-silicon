@@ -219,7 +219,13 @@ enum MangaHTTP {
     }
 
     /// A Cloudflare check page, as the relay recognises it for Python sources, or a redirect onto one.
+    /// The relay's statuses gate every sign here too: a page that loaded (200) whose own path
+    /// merely holds the word "challenge" is not the check, and must not send the viewer through
+    /// one — solving forgets the clearance already earned for the site first.
     static func isChallenge(_ http: HTTPURLResponse, _ data: Data) -> Bool {
+        // A redirect onto Cloudflare's own check address is one whatever its status.
+        if http.url?.path.contains("/cdn-cgi/challenge") == true { return true }
+        guard [403, 429, 503].contains(http.statusCode) else { return false }
         if http.url?.path.contains("challenge") == true || http.value(forHTTPHeaderField: "cf-mitigated") == "challenge" { return true }
         var fields: [String: String] = [:]
         for (field, value) in http.allHeaderFields { fields[String(describing: field)] = String(describing: value) }

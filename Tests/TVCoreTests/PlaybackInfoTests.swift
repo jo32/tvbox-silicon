@@ -228,3 +228,15 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     #expect(PlaybackInfo.steadyFrameRate(measured: 0, held: 15) == 15)
     #expect(PlaybackInfo.steadyFrameRate(measured: 29.9, held: 15) == 29.97)
 }
+
+@Test func networkSpeedLineFollowsControlsUnlessAlwaysShown() {
+    // Off is off, whatever else is set (#7642).
+    #expect(!NetworkSpeedReadout.shows(shown: false, always: true, controls: true))
+    #expect(!NetworkSpeedReadout.shows(shown: false, always: false, controls: false))
+    // Always Show on keeps the line on the bare picture, as before the choice existed.
+    #expect(NetworkSpeedReadout.shows(shown: true, always: true, controls: false))
+    // Always Show off: with the controls, and gone with them.
+    #expect(NetworkSpeedReadout.shows(shown: true, always: false, controls: true))
+    #expect(!NetworkSpeedReadout.shows(shown: true, always: false, controls: false))
+    #expect(NetworkSpeedReadout.alwaysStandard)
+}

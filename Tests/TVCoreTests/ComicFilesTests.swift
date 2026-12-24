@@ -405,7 +405,18 @@ struct ComicFilesTests {
         // A file replaced under the same id, by size or by date, is not covered by the old page.
         #expect(ComicFiles.keptCover(of: comic, size: 456, modified: modified) == nil)
         #expect(ComicFiles.keptCover(of: comic, size: 123, modified: modified.addingTimeInterval(60)) == nil)
-        // A drive that reports neither still finds it.
+        // An unknown size or date vouches for nothing: a listing that stops
+        // reporting either misses, and the cover is found and kept again.
+        #expect(ComicFiles.keptCover(of: comic, size: 0, modified: nil) == nil)
+        #expect(ComicFiles.keptCover(of: comic, size: 123, modified: nil) == nil)
+        #expect(ComicFiles.keptCover(of: comic, size: 0, modified: modified) == nil)
+        // Nor does a record kept without size or date, as details keeps it,
+        // satisfy a card that knows both, however the file has changed since.
+        ComicFiles.keepCover("first-page", of: comic, size: 0, modified: nil)
+        #expect(ComicFiles.keptCover(of: comic, size: 123, modified: modified) == nil)
+        #expect(ComicFiles.keptCover(of: comic, size: 456, modified: modified.addingTimeInterval(60)) == nil)
+        // Only a drive that reports neither, asking after a record kept the
+        // same way, still finds it: there is nothing to check it against.
         #expect(ComicFiles.keptCover(of: comic, size: 0, modified: nil) == "first-page")
     }
 }

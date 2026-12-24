@@ -39,3 +39,20 @@ import Testing
     #expect(pad.swipe(dx: 2, dy: -20, directionInverted: true, starts: true, momentum: false) == .ignore)
     #expect(pad.swipe(dx: 90, dy: -5, directionInverted: true, starts: false, momentum: false) == .ignore)
 }
+
+@Test func macScrollWithoutAPhaseStaysThePages() {
+    // A mouse smoothed by its driver: precise deltas, no phase, so no event ever starts a gesture (#9462).
+    var pad = SwipeBackTracker()
+    #expect(pad.swipe(dx: 90, dy: 0, directionInverted: true, starts: false, momentum: false, tracked: false) == .ignore)
+    #expect(pad.swipe(dx: 0, dy: -20, directionInverted: true, starts: false, momentum: false, tracked: false) == .ignore)
+    // Nor does it go by the axis a trackpad's swipe left behind.
+    #expect(pad.swipe(dx: 70, dy: 0, directionInverted: true, starts: true, momentum: false) == .back)
+    #expect(pad.swipe(dx: 0, dy: -20, directionInverted: true, starts: false, momentum: false, tracked: false) == .ignore)
+}
+
+@Test func macSwipeStartedElsewhereForgetsTheLastOne() {
+    var pad = SwipeBackTracker()
+    #expect(pad.swipe(dx: 70, dy: 0, directionInverted: true, starts: true, momentum: false) == .back)
+    pad.reset()
+    #expect(pad.swipe(dx: 1, dy: -20, directionInverted: true, starts: false, momentum: false) == .ignore)
+}

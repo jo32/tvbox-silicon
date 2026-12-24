@@ -20,18 +20,18 @@
       },
       "telegramInvite": {
         "title": {
-          "en": "Join Yingxia’s Telegram group",
-          "zh-Hans": "加入映匣 Telegram 群",
-          "zh-Hant": "加入映匣 Telegram 群組",
-          "ja": "映匣のTelegramグループへ",
-          "ko": "Yingxia Telegram 그룹에 초대해요"
+          "en": "However busy you are, pause for Christmas",
+          "zh-Hans": "再忙，也为圣诞停一停",
+          "zh-Hant": "再忙，也為聖誕停一停",
+          "ja": "忙しくても、クリスマスはひと休み",
+          "ko": "바빠도, 크리스마스엔 잠시 멈춰요"
         },
         "message": {
-          "en": "A prize draw may be held on Christmas Eve, December 24. Join for a chance to win a gift!",
-          "zh-Hans": "12 月 24 日平安夜可能举行抽奖，进群有机会赢取礼物！",
-          "zh-Hant": "12 月 24 日平安夜可能舉行抽獎，入群就有機會贏得禮物！",
-          "ja": "12月24日のクリスマスイブに抽選会を開催するかもしれません。参加してプレゼントを当てよう！",
-          "ko": "12월 24일 크리스마스 이브에 추첨이 열릴 수 있어요. 참여하고 선물 받을 기회를 잡으세요!"
+          "en": "Watch the lights in the window, and hold someone you love. May everyone you miss be thinking of you too. Come chat with us in the Telegram group, about films, songs or whatever is on your mind.",
+          "zh-Hans": "看一看窗外的灯火，抱一抱身边的人。愿你想念的人，也正在想念你。来 Telegram 群里坐坐，聊聊电影、音乐和心事。",
+          "zh-Hant": "看一看窗外的燈火，抱一抱身邊的人。願你想念的人，也正在想念你。來 Telegram 群組坐坐，聊聊電影、音樂和心事。",
+          "ja": "窓の灯りを眺めて、大切な人のそばへ。あなたが想う人も、あなたを想っていますように。Telegramグループで、映画や音楽のこと、気軽におしゃべりしませんか。",
+          "ko": "창밖의 불빛을 바라보고, 소중한 사람을 꼭 안아주세요. 그리운 사람도 당신을 그리워하고 있기를. Telegram 그룹에서 영화와 음악, 마음속 이야기를 나눠요."
         },
         "action": {
           "en": "Join",

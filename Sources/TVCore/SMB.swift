@@ -339,7 +339,13 @@ actor SMBRelay {
     private func file(_ number: Int) -> (server: AListServer, path: String, length: Int64)? { files[number] }
 
     private func start() async throws -> URL {
-        if let base, listener?.state == .ready { return base }
+        // iOS takes back a suspended app's listening sockets, and the listener may still say it is ready while its port
+        // refuses: a stream opened after a pause in the background got the dead address (#9470).
+        if let base, let current = listener, current.state == .ready {
+            guard await PlaybackFailure.loopbackPortRefuses(base) else { return base }
+            // Another caller may have replaced it meanwhile.
+            guard listener === current else { return try await start() }
+        }
         if let starting { return try await starting.value }
         listener?.cancel(); listener = nil; base = nil
         let task = Task { try await self.listen() }
