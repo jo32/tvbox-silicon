@@ -181,6 +181,44 @@ exports.start = async () => {
   server.listen();
 };
 ''')
+    # A bundle that prints far more than the host's own heap holds. Node passed a worker's output through that heap, and the
+    # host, which is the app on iPhone, ended with it (#9249). The host gets 64 MB here, its workers 768 MB.
+    (job / 'prints').mkdir()
+    (job / 'prints' / 'index.js').write_text('''
+exports.start = async () => {
+  const server = globalThis.catServerFactory(async (req, res) => {
+    for await (const ignored of req) {}
+    if (req.url.endsWith('/init')) { res.end('{}'); return; }
+    const text = 'x'.repeat(1 << 20);
+    for (let i = 0; i < 100; i++) { console.log(text); process.stdout.write(text); process.stderr.write(Buffer.from(text)); }
+    res.writeHead(200, {'content-type': 'application/json'});
+    res.end(JSON.stringify({list: [{vod_id: 'ok', vod_name: 'Printed'}]}));
+  });
+  server.listen();
+};
+''')
+    (job / 'heap.cjs').write_text("require('node:v8').setFlagsFromString('--max-old-space-size=768');")
+    with (job / 'prints.log').open('w') as log:
+        process = subprocess.Popen([node, '--max-old-space-size=64', '--require', str(job / 'heap.cjs'), str(root / 'Runtime/NodeHost/main.mjs'),
+                                    str(job / 'prints.json'), str(job / 'relisten')], stdout=log, stderr=log)
+        try:
+            deadline = time.monotonic() + 10
+            while not (job / 'prints.json').exists():
+                assert process.poll() is None and time.monotonic() < deadline, 'the host did not start'
+                time.sleep(.02)
+            config = json.loads((job / 'prints.json').read_text())
+            for _ in range(2):
+                req = urllib.request.Request(f'http://127.0.0.1:{config["port"]}/call', headers={'x-yingxia-token': config['token']},
+                                             data=json.dumps(dict(bundle=str(job / 'prints' / 'index.js'), api='http://127.0.0.1:1/index.js',
+                                                                  profile=str(job / 'profile'), params={'catPawOpen': '/spider/ok/3', 'wd': 'test'})).encode())
+                envelope = json.load(urllib.request.urlopen(req, timeout=60))
+                assert 'Printed' in envelope.get('result', ''), envelope
+                time.sleep(1)
+                assert process.poll() is None, f'a bundle that prints a lot ended the host ({process.returncode})'
+        finally:
+            process.kill()
+            process.wait(timeout=5)
+        assert (job / 'prints.log').stat().st_size >= 600 << 20, 'what the bundle printed is missing'
     control = job / 'control.json'
     with (job / 'host.log').open('w') as log:
         process = subprocess.Popen([node, '--require', str(job / 'ios.cjs'), str(job / 'runner.mjs'), str(root / 'Runtime/NodeHost/main.mjs'),
@@ -290,7 +328,7 @@ exports.start = async () => {
             process.terminate()
             process.wait(timeout=5)
 print('Embedded Node host checks passed: HTTP and HTTPS source requests reuse upstream connections; '
-      'a bundle that runs out of memory ends alone and starts again; logging never ends a bundle; '
+      'a bundle that runs out of memory ends alone and starts again; logging never ends a bundle or the host; '
       'a bundle on iPhone or Apple TV gets an error for a process it tries to start; '
       'a refused media proxy restarts the bundle behind it; two workers run at a time, never ending a busy one; '
       'leaving the screen ends the idle bundles.')
