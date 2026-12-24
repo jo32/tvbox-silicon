@@ -140,15 +140,33 @@ public enum LANDrop {
         if boundary.count > 2, boundary.hasPrefix("\""), boundary.hasSuffix("\"") { boundary = String(boundary.dropFirst().dropLast()) }
         guard !boundary.isEmpty else { return nil }
         let delimiter = Data("--\(boundary)".utf8)
+        let lineBreak = Data("\r\n".utf8), closing = Data("--".utf8)
+        func nextDelimiter(from start: Data.Index) -> Range<Data.Index>? {
+            var cursor = start
+            while let found = body.range(of: delimiter, in: cursor..<body.endIndex) {
+                cursor = found.upperBound
+                // A boundary is a line on its own, not a matching byte sequence inside the file.
+                let atLineStart = found.lowerBound == body.startIndex
+                    || (found.lowerBound - body.startIndex >= 2 && body[found.lowerBound - 2..<found.lowerBound].elementsEqual(lineBreak))
+                guard atLineStart else { continue }
+                let suffix = body[found.upperBound...]
+                if suffix.starts(with: lineBreak) { return found }
+                if suffix.starts(with: closing) {
+                    let trailing = suffix.dropFirst(2)
+                    if trailing.isEmpty || trailing.starts(with: lineBreak) { return found }
+                }
+            }
+            return nil
+        }
         var cursor = body.startIndex
-        while let found = body.range(of: delimiter, in: cursor..<body.endIndex) {
+        while let found = nextDelimiter(from: cursor) {
             var position = found.upperBound
             // After the closing delimiter come two hyphens; anything else starts a part.
             guard position < body.endIndex, body[position] != UInt8(ascii: "-") else { return nil }
             guard body[position...].starts(with: Data("\r\n".utf8)) else { return nil }
             position = body.index(position, offsetBy: 2)
             guard let headerEnd = body.range(of: Data("\r\n\r\n".utf8), in: position..<body.endIndex),
-                  let next = body.range(of: delimiter, in: headerEnd.upperBound..<body.endIndex) else { return nil }
+                  let next = nextDelimiter(from: headerEnd.upperBound) else { return nil }
             // The content ends at the line break before the next delimiter.
             let contentEnd = body.index(next.lowerBound, offsetBy: -2)
             guard contentEnd >= headerEnd.upperBound else { return nil }

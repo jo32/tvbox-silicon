@@ -377,6 +377,20 @@ private func multipartBody(_ boundary: String, _ parts: [(field: String, filenam
     #expect(LANDrop.multipart(chinese, contentType: "multipart/form-data; boundary=cc")?.filename == "歌单 2024.csv")
 }
 
+@Test func multipartBoundaryLikeBytesInsideAFileAreNotDelimiters() {
+    let boundary = "SyntheticBoundary"
+    let bytes = Data([0xff, 0, 1]) + Data("inline--SyntheticBoundary-value\r\n--SyntheticBoundary-other\r\n--SyntheticBoundary--not-closing".utf8) + Data([0, 0x81, 13, 10])
+    let contentType = "multipart/form-data; boundary=\(boundary)"
+    // Both an ordinary byte sequence and a line with an extra suffix are file data.
+    let body = multipartBody(boundary, [("file", "synthetic.bin", bytes)])
+    #expect(LANDrop.multipart(body, contentType: contentType)?.data == bytes)
+    // A matching substring before the file cannot cut off a preceding text field either.
+    let withNote = multipartBody(boundary, [("note", nil, bytes), ("file", "synthetic.bin", bytes)])
+    #expect(LANDrop.multipart(withNote, contentType: contentType)?.data == bytes)
+    let missingClosingLine = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"synthetic.bin\"\r\n\r\n".utf8) + bytes
+    #expect(LANDrop.multipart(missingClosingLine, contentType: contentType) == nil)
+}
+
 @Test func lanDropMultipartRefusesTheMalformed() {
     let body = multipartBody("AaB03x", [("file", "a.txt", Data("x".utf8))])
     #expect(LANDrop.multipart(body, contentType: "application/x-www-form-urlencoded") == nil)
