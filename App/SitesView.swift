@@ -4910,6 +4910,13 @@ struct VideoDetailView: View {
             searchOtherSources()
         case .source(let match):
             guard let config = store.subscription, let openRoute else { return }
+            // This page's copy is dead (its details never loaded) and the title is a favorite: the copy
+            // just chosen takes its place in Favorites, in the same spot (#4775). A page that loaded is
+            // only being compared, so its favorite stays where it was.
+            if detail == nil, error != nil {
+                store.favorites.replace(videoFavorite(),
+                                        with: .video(FavoriteVideo(origin: config.origin, site: match.site, video: match.video)))
+            }
             let client = CatalogClient(site: match.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
             openRoute(Route { AnyView(CatalogDestination(video: match.video, client: client)) })
         }

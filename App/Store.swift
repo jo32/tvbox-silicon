@@ -3030,6 +3030,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 self.keepInWatchPage(next, of: context.id)
                 Diagnostics.shared.record(.info, "catalog", "switched source \(catalog.client.reportContext) -> \(client.reportContext)")
                 self.playing = next
+                // The new source plays: a favorite of the old copy now points at this one, in its
+                // place in the list (#4775), instead of staying on the source that failed.
+                if let moved = next.historyContext?.favoriteItem() {
+                    self.favorites.replace(context.favoriteItem(), with: moved)
+                }
             } catch {
                 guard !Task.isCancelled, self.playing == channel else { return }
                 Diagnostics.shared.failure("catalog", "switch source \(client.reportContext)", error)
