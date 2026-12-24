@@ -69,11 +69,14 @@ public enum DiscImage {
         func u32(_ at: Int) -> Int64 { Int64(bytes[at]) << 24 | Int64(bytes[at + 1]) << 16 | Int64(bytes[at + 2]) << 8 | Int64(bytes[at + 3]) }
         let list = Int(u32(8))
         guard list + 10 <= bytes.count else { return nil }
+        let end = list + 4 + Int(u32(list))
+        guard end >= list + 10, end <= bytes.count else { return nil }
         let count = u16(list + 6)
         var items: [PlayItem] = [], at = list + 10
         for _ in 0..<count {
-            guard at + 22 <= bytes.count else { return nil }
+            guard at + 22 <= end else { return nil }
             let length = u16(at)
+            guard length >= 20, length <= end - at - 2 else { return nil }
             let clip = String(decoding: bytes[at + 2..<at + 7], as: UTF8.self)
             items.append(PlayItem(clip: clip, start: u32(at + 14), end: u32(at + 18)))
             at += 2 + length

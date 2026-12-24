@@ -23,6 +23,25 @@ struct DiscImageTests {
         #expect(DiscImage.playItems(Data("MOBJ0200".utf8) + Data(count: 40)) == nil)
     }
 
+    @Test func malformedPlaylistItemLengthsCannotReadPastTheirDeclaredBounds() {
+        let item = DiscImage.PlayItem(clip: "00001", start: 0, end: 90_000)
+        let playlist = DiscFixtures.playlist([item])
+        #expect(DiscImage.playItems(playlist) == [item])
+        // Keep the clip and timestamp bytes present, but claim that the item ends early
+        // or continues beyond the actual playlist. Previously both returned a clip.
+        for length in [0, 19, 0xffff] {
+            var malformed = playlist
+            malformed.replaceSubrange(50..<52, with: Data([UInt8(length >> 8), UInt8(length & 0xff)]))
+            #expect(DiscImage.playItems(malformed) == nil)
+        }
+        // Even if following bytes exist, a play item cannot cross the declared playlist section.
+        var shortSection = playlist
+        shortSection.replaceSubrange(40..<44, with: Data([0, 0, 0, 6]))
+        #expect(DiscImage.playItems(shortSection) == nil)
+        // Preserve enough of the last entry for its timestamps, but not its declared tail.
+        #expect(DiscImage.playItems(Data(playlist.dropLast())) == nil)
+    }
+
     /// The clips' streams carry no languages; the playlist's stream number table names them by PID (#884). A
     /// sub-path's streams are in other clips, and a multi-angle item lists its angles first.
     @Test func playlistsNameTheirStreamsLanguages() {
