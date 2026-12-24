@@ -282,7 +282,7 @@ struct MediaLibraryView: View {
                             Text(L10n.text("Descending")).tag(false)
                         }
                     } label: {
-                        Label(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down")
+                        Label(L10n.text("Sort By"), toolbarIcon: "arrow.up.arrow.down")
                     }
                     .accessibilityIdentifier("files.library.sort")
                 }

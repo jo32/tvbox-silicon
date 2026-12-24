@@ -242,6 +242,14 @@ public struct MangaSourceInfo: Sendable {
 
     public func text(_ key: String) -> String { translation[key] ?? key }
 
+    /// What the source calls its categories; nil when it has no name for them, or gives its own name, as many do: beside
+    /// the source's name that read as the same name twice (#9071).
+    public var ownCategoryTitle: String? {
+        guard let title = categoryTitle.map({ text($0).trimmingCharacters(in: .whitespacesAndNewlines) }), !title.isEmpty else { return nil }
+        let names = [name, text(name), key].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return names.contains { $0.localizedCaseInsensitiveCompare(title) == .orderedSame } ? nil : title
+    }
+
     /// A stable identity per explore page, position for position with `explore`, for pins: the page's
     /// type and raw title, which a source update that only reorders its pages keeps, unlike the index
     /// pins used before. Pages declaring the same type and title are told apart by their order among
@@ -298,7 +306,7 @@ public struct MangaSourceInfo: Sendable {
         let comics = item["categoryComics"] as? [String: Any]
         hasCategoryComics = comics != nil
         categoryOptions = Self.options(comics?["optionList"])
-        rankingOptions = MangaValue.strings((comics?["ranking"] as? [String: Any])?["options"]).map(Self.choice)
+        rankingOptions = Self.uniqueChoices(MangaValue.strings((comics?["ranking"] as? [String: Any])?["options"]).map(Self.choice))
         let search = item["search"] as? [String: Any]
         canSearch = search != nil
         searchPaged = search?["paged"] as? Bool ?? true
@@ -329,10 +337,17 @@ public struct MangaSourceInfo: Sendable {
     private static func options(_ value: Any?) -> [Option] {
         (value as? [[String: Any]] ?? []).map { item in
             Option(type: MangaValue.string(item["type"]) ?? "select", label: MangaValue.string(item["label"]) ?? "",
-                   choices: MangaValue.strings(item["options"]).map(choice), defaultValue: MangaValue.string(item["default"]),
+                   choices: Self.uniqueChoices(MangaValue.strings(item["options"]).map(choice)), defaultValue: MangaValue.string(item["default"]),
                    defaultValues: Self.defaultValues(item["default"]),
                    showWhen: Self.categoryList(item["showWhen"]), notShowWhen: Self.categoryList(item["notShowWhen"]))
         }.filter { !$0.choices.isEmpty }
+    }
+    /// A script may list the same value twice (two labels, one value). The chips are keyed by
+    /// value in SwiftUI (`ForEach(choices, id: \.value)`), so a repeat collides there and the
+    /// selection cannot tell the rows apart either: keep the first row of each value.
+    private static func uniqueChoices(_ choices: [(value: String, text: String)]) -> [(value: String, text: String)] {
+        var seen = Set<String>()
+        return choices.filter { seen.insert($0.value).inserted }
     }
     /// A `showWhen`/`notShowWhen` category list, keeping "not declared" (nil) apart from
     /// an empty list: Venera shows an empty `showWhen` for no category at all.

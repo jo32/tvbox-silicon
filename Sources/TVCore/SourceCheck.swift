@@ -53,7 +53,24 @@ import Observation
     private var restored = false
     private static let storageKey = "sourceCheck.latest.v1"
 
-    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    /// The most the saved check may take. tvOS stops an app whose preferences pass about 1 MB in all, and a check of
+    /// many subscriptions' sources, each failure with its message, can come to several hundred KB.
+    nonisolated static let storageLimit = 192 * 1024
+    #if os(tvOS)
+    nonisolated static let defaultLimit: Int? = storageLimit
+    #else
+    nonisolated static let defaultLimit: Int? = nil
+    #endif
+    private let limit: Int?
+
+    public convenience init(defaults: UserDefaults = .standard) { self.init(defaults: defaults, limit: Self.defaultLimit) }
+
+    init(defaults: UserDefaults, limit: Int?) {
+        self.defaults = defaults
+        self.limit = limit
+        // One an earlier build saved too long.
+        if let limit, let saved = defaults.data(forKey: Self.storageKey), saved.count > limit { defaults.removeObject(forKey: Self.storageKey) }
+    }
 
     /// The latest finished check as saved (#8332): when it finished, the deadline it used, and each
     /// requested source's outcome in the order they were asked.
@@ -80,17 +97,23 @@ import Observation
     /// killed with the app otherwise loses its results, and opening the page starts over (#8332).
     private func save() {
         guard let finishedAt, let origin else { return }
-        let entries = sites.map { site in
+        func entries(messageLength: Int) -> [Snapshot.Entry] { sites.map { site in
             var outcome = outcomes[site.id] ?? .skipped
             if case .failed(let message) = outcome {
-                outcome = .failed(String(Diagnostics.redact(message).prefix(256)))
+                outcome = .failed(String(Diagnostics.redact(message).prefix(messageLength)))
             }
             return Snapshot.Entry(id: Self.identity(site, origin: origin), outcome: outcome, timeout: timeouts[site.id])
-        }
+        } }
         let pending = round.filter { waiting.contains($0.id) }.map { Self.identity($0, origin: origin) }
-        let snapshot = Snapshot(finishedAt: finishedAt, deadline: deadline, stopped: stopped,
-                                pending: rechecking ? Set(pending) : nil, entries: entries)
-        if let data = try? JSONEncoder().encode(snapshot) { defaults.set(data, forKey: Self.storageKey) }
+        func encoded(messageLength: Int) -> Data? {
+            let snapshot = Snapshot(finishedAt: finishedAt, deadline: deadline, stopped: stopped,
+                                    pending: rechecking ? Set(pending) : nil, entries: entries(messageLength: messageLength))
+            return try? JSONEncoder().encode(snapshot)
+        }
+        guard var data = encoded(messageLength: 256) else { return }
+        // Too long: with shorter messages, and if that is still too long not at all (the next launch checks again).
+        if let limit, data.count > limit { data = encoded(messageLength: 40) ?? data }
+        if let limit, data.count > limit { defaults.removeObject(forKey: Self.storageKey) } else { defaults.set(data, forKey: Self.storageKey) }
     }
 
     /// Brings back the saved check against the sources there are now: sources gone since are dropped, and

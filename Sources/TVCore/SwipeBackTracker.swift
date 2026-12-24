@@ -28,11 +28,20 @@ public struct SwipeBackTracker: Sendable {
 
     public init() {}
 
+    /// Forgets the gesture followed so far: the next one started where a swipe isn't Back's (over a strip, the sidebar,
+    /// under the player), and its later events must not go by this one's axis.
+    public mutating func reset() { self = SwipeBackTracker() }
+
     /// One scroll event. `starts` is the gesture's first event, `momentum` the glide after the fingers
     /// lift, and `directionInverted` is the event's `isDirectionInvertedFromDevice` (natural scrolling):
     /// with it, fingers moving right report a positive `dx`; without it, a negative one. Either way,
     /// fingers moving right is Back, as it is in Safari.
-    public mutating func swipe(dx: Double, dy: Double, directionInverted: Bool, starts: Bool, momentum: Bool) -> Outcome {
+    ///
+    /// `tracked`: the event has a phase, so it is part of a gesture. A mouse smoothed by its driver or a scrolling tool
+    /// sends precise deltas with none, so nothing would say where one gesture ends and the next starts: a single sideways
+    /// event kept every later scroll from the page until the app was quit (#9462). Those events are the page's.
+    public mutating func swipe(dx: Double, dy: Double, directionInverted: Bool, starts: Bool, momentum: Bool, tracked: Bool = true) -> Outcome {
+        guard tracked else { return .ignore }
         if starts {
             distance = 0
             fired = false

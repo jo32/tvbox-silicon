@@ -104,7 +104,8 @@ struct NovelChapterList: View {
     @State private var sections: [NovelChapterSection] = []
     @State private var longestNumber = 0
     @State private var query = ""
-    @State private var newestFirst = false
+    /// Kept for every book, as the video page keeps its episode order (#9397).
+    @AppStorage("novelChaptersReversed") private var newestFirst = false
     @State private var scrolled = false
     /// The row of the chapter being read has been on screen: the list opened there (#3997).
     @State private var currentShown = false
@@ -665,7 +666,8 @@ struct NovelChapterGrid: View {
     @State private var sections: [NovelChapterSection] = []
     @State private var longestNumber = 0
     @State private var query = ""
-    @State private var newestFirst = false
+    /// Kept for every book, as the video page keeps its episode order (#9397).
+    @AppStorage("novelChaptersReversed") private var newestFirst = false
     @State private var searching = false
     @FocusState private var searchFocused: Bool
 
@@ -837,7 +839,8 @@ struct NovelChapterTVGrid: View {
 
     @State private var sections: [NovelChapterSection] = []
     @State private var longestNumber = 0
-    @State private var newestFirst = false
+    /// Kept for every book, as the video page keeps its episode order (#9397).
+    @AppStorage("novelChaptersReversed") private var newestFirst = false
     /// Which hundred chapters show, in the order shown.
     @State private var block = 0
 

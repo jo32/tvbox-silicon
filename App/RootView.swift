@@ -18,11 +18,17 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     /// The holiday on now (App/Festivals.swift): a tab only while one lasts, in More unless Holiday Page says otherwise,
     /// and never in a saved order.
     case festival = "Holidays"
+    /// Slots for the tabs the website adds (`FestivalFeed.WebTab`, App/ActivityPage.swift), named and drawn as the feed
+    /// says; never in a saved order either.
+    case activity1 = "Activity 1", activity2 = "Activity 2", activity3 = "Activity 3"
     var id: String { rawValue }
     /// Pages the app can open on: places one browses from, not Search, Settings or a folded tab (#1673).
     static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .sites, .files, .favorites, .downloads]
     /// The raw values are also saved settings and QA arguments, so the offline cache keeps its old one.
-    var title: String { self == .downloads ? L10n.text("Offline Cache") : L10n.text(rawValue) }
+    var title: String {
+        if let activity { return activity.title.text() }
+        return self == .downloads ? L10n.text("Offline Cache") : L10n.text(rawValue)
+    }
     /// Where Software Update lives: Settings, or More when Settings is folded into it.
     var showsUpdateBadge: Bool { self == .settings || self == .more }
     var icon: String {
@@ -46,6 +52,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .nowPlaying: "waveform"
         case .incognito: "eye.slash.fill"
         case .festival: "gift.fill"
+        case .activity1, .activity2, .activity3: activityLook.symbol
         }
     }
 }
@@ -273,6 +280,10 @@ struct RootView: View {
         .onChange(of: Festivals.shared.tab) { _, tab in
             if tab == nil && store.section == .festival { store.section = .home }
         }
+        // The same for a tab the website added.
+        .onChange(of: Festivals.shared.activities) {
+            if AppSection.activities.contains(store.section), Festivals.shared.activity(in: store.section) == nil { store.section = .home }
+        }
         // A Baidu or Aliyun line waiting for its plugin's sign-in code to be scanned.
         .sheet(item: Binding(get: { PluginSignIn.shared.prompt }, set: { if $0 == nil { PluginSignIn.shared.dismiss() } })) {
             PluginSignInView(prompt: $0)
@@ -352,6 +363,14 @@ struct RootView: View {
                 guard section == .incognito else { return }
                 store.section = previous == .incognito ? .home : previous
                 Incognito.shared.toggle()
+            }
+            // A section with no tab and no place in More, switched off in Hide or Show Sections or Apple TV's Sidebar: a
+            // button to it (Watch Now's Continue Watching, a search for a title) opened More's list instead (#9493). Its
+            // page opens over the one the viewer is on, so Back returns there.
+            .onChange(of: store.section) { previous, section in
+                guard previous != section, opensOverPage(section), let under = tabs.contains(previous) ? previous : tabs.first else { return }
+                store.section = under
+                sectionPaths.path(for: under).opener(Route { AnyView(SectionPage(section: section).tvDefaultControls()) })
             }
             #if os(tvOS)
             .musicSidebarHeader()
@@ -511,9 +530,13 @@ struct RootView: View {
     /// `store.section` to Global Search for one update before it was moved into More's stack; a selection with no tab
     /// detached the More tab's pages from the app's environment, and the next page pushed there stopped the app
     /// ("No Observable object of type Store found", #2793, #3845).
+    /// One switched off everywhere keeps the tab it opens over (`opensOverPage`).
     private var tabSelection: Binding<AppSection> {
-        Binding(get: { [tabs, store] in
-            tabs.contains(store.section) || !tabs.contains(.more) ? store.section : .more
+        Binding(get: { [tabs, store, inMoreTab] in
+            let section = store.section
+            if tabs.contains(section) { return section }
+            if !inMoreTab.contains(section), tabs.contains(store.previousSection) { return store.previousSection }
+            return tabs.contains(.more) ? .more : section
         }, set: { [store] in store.section = $0 })
     }
 
@@ -616,6 +639,14 @@ struct RootView: View {
         #else
         []
         #endif
+    }
+
+    /// Whether `section` is a page with neither a tab nor a place in More.
+    private func opensOverPage(_ section: AppSection) -> Bool {
+        switch section {
+        case .more, .messages, .nowPlaying, .incognito, .festival, .activity1, .activity2, .activity3: false
+        default: !tabs.contains(section) && !inMoreTab.contains(section)
+        }
     }
 
     /// Opens `section` in More. Pages already on More's stack are kept when the viewer returns from another tab,
@@ -759,6 +790,7 @@ struct SectionPage: View {
         case .settings: SettingsView()
         case .messages: MessagesView()
         case .festival: FestivalSectionPage()
+        case .activity1, .activity2, .activity3: ActivitySectionPage(section: section)
         // Not pages: their tabs and rows act in place (Incognito switches, Now Playing opens the player).
         case .nowPlaying, .more, .incognito: EmptyView()
         }
@@ -914,11 +946,9 @@ private struct MacSidebar: View {
         #endif
         let shown = groups.map { (title: $0.title, items: $0.items.filter { !store.hiddenSections.contains($0) }) }
         // The Holidays tab ends Library, or leads Browse, while a holiday lasts.
-        switch Festivals.shared.tab {
-        case .first: return [(title: shown[0].title, items: [.festival] + shown[0].items), shown[1]]
-        case .last, .more: return [shown[0], (title: shown[1].title, items: shown[1].items + [.festival])]
-        default: return shown
-        }
+        // The website's own tabs do the same, wherever the feed puts them.
+        let visiting = Festivals.shared.placing([.home]), home = visiting.firstIndex(of: .home) ?? 0
+        return [(title: shown[0].title, items: visiting[..<home] + shown[0].items), (title: shown[1].title, items: shown[1].items + visiting[(home + 1)...])]
     }
 
     var body: some View {
@@ -1031,7 +1061,7 @@ extension AppSection {
         case .history: "history"
         case .settings: "sliders"
         case .incognito: "eye-off"
-        case .messages, .more, .nowPlaying, .festival: nil
+        case .messages, .more, .nowPlaying, .festival, .activity1, .activity2, .activity3: nil
         }
     }
 }
@@ -1467,17 +1497,21 @@ private struct MacSwipeBack: NSViewRepresentable {
         // and frame are remembered from when it was last in one: a weak area that deallocated there let every later
         // swipe pass through.
         if let area { remember(area) }
+        let starts = !event.phase.isDisjoint(with: [.began, .mayBegin])
         // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
         // a modifier makes it a zoom or the like, which stays the page's; the sidebar is not the page.
         guard let window, event.window === window, isEnabled(), event.hasPreciseScrollingDeltas,
               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
               frame.contains(event.locationInWindow),
               !belongsToPage(event, in: window)
-        else { return true }
+        else {
+            if starts { tracker.reset() }
+            return true
+        }
         switch tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
                              directionInverted: event.isDirectionInvertedFromDevice,
-                             starts: !event.phase.isDisjoint(with: [.began, .mayBegin]),
-                             momentum: !event.momentumPhase.isEmpty) {
+                             starts: starts, momentum: !event.momentumPhase.isEmpty,
+                             tracked: !event.phase.isEmpty || !event.momentumPhase.isEmpty) {
         case .ignore:
             return true
         case .sideways:

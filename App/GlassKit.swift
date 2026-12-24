@@ -931,6 +931,17 @@ private struct TVCardButton: ViewModifier {
 }
 #endif
 
+private struct TileCoverSizeKey: EnvironmentKey { static let defaultValue: CGSize? = nil }
+extension EnvironmentValues {
+    /// The size of the cover in a tile of a set width (`TMDBEpisodeTile`), for what is drawn on it to use instead of reading
+    /// it back from the layout. In the Apple TV player's Episodes row, whose panel is measured by its content, that read
+    /// asked for the tile's place while the row was still working it out, and SwiftUI stopped the app (#9456, #8815).
+    var tileCoverSize: CGSize? {
+        get { self[TileCoverSizeKey.self] }
+        set { self[TileCoverSizeKey.self] = newValue }
+    }
+}
+
 /// An overlay that `coverOverlay` hands down to the cover's `PosterImage`.
 struct CoverOverlay {
     let alignment: Alignment
@@ -1289,15 +1300,20 @@ struct EpisodeProgressLine: View {
     let progress: Double
     var onPicture = false
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(onPicture ? AnyShapeStyle(Color.white.opacity(0.3)) : AnyShapeStyle(.tertiary))
-                Capsule().fill(onPicture ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
-                    .frame(width: max(3, proxy.size.width * min(1, max(0, progress))))
-            }
+        ZStack {
+            Capsule().fill(onPicture ? AnyShapeStyle(Color.white.opacity(0.3)) : AnyShapeStyle(.tertiary))
+            Done(share: min(1, max(0, progress))).fill(onPicture ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
         }
         .frame(height: 3)
         .accessibilityHidden(true)
+    }
+
+    /// The played part, a shape rather than a width read back from the layout (`tileCoverSize`).
+    private struct Done: Shape {
+        let share: Double
+        func path(in rect: CGRect) -> Path {
+            Capsule().path(in: CGRect(x: rect.minX, y: rect.minY, width: max(3, rect.width * share), height: rect.height))
+        }
     }
 }
 
@@ -1952,12 +1968,19 @@ struct TVCoverImage: View {
     @Environment(\.locale) private var locale
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.tileCoverSize) private var tileSize
     var body: some View {
-        GeometryReader { proxy in
-            Image(decorative: baked(PosterImage.cover(image, proxy.size), proxy.size), scale: 1).resizable()
-                .overlay { if image == nil, let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) } }
-                .preference(key: CardCoverHeightKey.self, value: proxy.size.height)
+        if let tileSize {
+            artwork(tileSize)
+        } else {
+            GeometryReader { proxy in artwork(proxy.size) }
         }
+    }
+
+    private func artwork(_ size: CGSize) -> some View {
+        Image(decorative: baked(PosterImage.cover(image, size), size), scale: 1).resizable()
+            .overlay { if image == nil, let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) } }
+            .preference(key: CardCoverHeightKey.self, value: size.height)
     }
 
     /// The cover with its `coverOverlay`s painted in, so the lift moves, grows and tilts them with the artwork.

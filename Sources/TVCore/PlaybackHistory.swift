@@ -34,17 +34,9 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         return [place, sourceKey, videoID, videoName].joined(separator: "\u{1F}")
     }
 
-    /// The video's name as shown, following the season line being watched (#9058): one video can hold every
-    /// season as lines ("持械入宋：第二季" with a 第3季 line), and the saved name still says the season the
-    /// title was opened under. When the line names a different season than the title, the title is written
-    /// for that season, the way it writes its own. A title naming no season is left as it is, and identity
-    /// (`id`, `titleKey`, sync) keeps the saved name.
-    public var displayVideoName: String {
-        guard let lineSeason = SeasonTitles.parse(episodeFlag).season,
-              let titleSeason = SeasonTitles.parse(videoName).season, lineSeason != titleSeason,
-              let renamed = SeasonTitles.renamed(videoName, season: lineSeason) else { return videoName }
-        return renamed
-    }
+    /// The video's name as shown, following the season line being watched (#9058, `SeasonTitles.title(_:following:)`).
+    /// Identity (`id`, `titleKey`, sync) keeps the saved name.
+    public var displayVideoName: String { SeasonTitles.title(videoName, following: episodeFlag) }
 
     /// The title the player shows: the video and its episode, except when the two
     /// are the same and would read twice ("第1集 · 第1集", #2363).

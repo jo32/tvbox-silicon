@@ -190,7 +190,8 @@ struct PlaybackHistoryView: View {
 
     #if !os(tvOS)
     /// Opening this page quits the app on macOS 15 (#8851, #8874), since the version that gave the bar the sources' own
-    /// button, the only thing new in it. There the sources are in the More menu instead.
+    /// button, whose picture AppKit could not find there (`MenuIcon.toolbarImage`). There the sources are in the More
+    /// menu instead.
     private static let sourcesInMore: Bool = {
         #if os(macOS)
         if #available(macOS 26, *) { return false }
@@ -802,7 +803,7 @@ struct HistorySourceFilterMenu: View {
                     .accessibilityIdentifier("history.source." + SourceLists.accessibilityID(source.id))
                 }
             } label: {
-                Label(L10n.text("Sources in History"), menuIcon: "line.3.horizontal.decrease").lineLimit(1)
+                Label(L10n.text("Sources in History"), toolbarIcon: "line.3.horizontal.decrease").lineLimit(1)
             }
             .accessibilityIdentifier("history.sources")
         }

@@ -294,7 +294,7 @@ struct MangaSourceBrowse: View {
                 // discoverable way in (#8151, lost in the header redesign).
                 if hasCategories {
                     Button { openRoute?(Route { AnyView(MangaCategoriesView(source: source)) }) } label: {
-                        Label(info.flatMap { $0.text($0.categoryTitle ?? "") }.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Categories"),
+                        Label(info?.ownCategoryTitle ?? L10n.text("Categories"),
                               systemImage: "square.grid.2x2")
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)

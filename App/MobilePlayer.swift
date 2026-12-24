@@ -683,7 +683,7 @@ struct MobilePlayerView: View {
     /// under it, so the viewer came back to a bare picture. The same set the hardware keyboard treats as "something
     /// is presented" (`keyboardEnabled`).
     private var presentationOpen: Bool {
-        showsDanmakuList || showsDanmakuSettings || showsSubtitleSettings || showsSkip || showsEpisodes || showsChannels || showsGuide
+        showsDanmakuList || showsDanmakuSettings || showsSubtitleSettings || showsSkip || showsSync || showsEpisodes || showsChannels || showsGuide
             || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles || tvSignIn != nil || showsPanel || showsSources
     }
 
@@ -974,6 +974,16 @@ struct MobilePlayerView: View {
             if let slide, slide.ready, let step = episodeStep(back: slide.back), !step.busy { step.go() }
         case .cancelled:
             endEpisodeSlide()
+            // A cancelled seek swipe lets go of the bar like an ended one: the scrub stayed and the controls with it.
+            if swipeStart != nil {
+                swipeStart = nil
+                clock.endScrub()
+                if swipeOnBar {
+                    swipeOnBar = false
+                    scrubbingBar = false
+                    hold(false)
+                }
+            }
         case .began(let slide):
             cancelPendingTap()
             let volume = slide == .volume
@@ -3666,6 +3676,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         feed = next
         next?.onPlaybackChange = { [weak self] in self?.controller?.invalidatePlaybackState() }
         next?.onSourceChange = { [weak self] in self?.install() }
+        (next as? OverlayPictureInPictureFeed)?.warm { [weak self] in self?.layerView?.playerLayer }
     }
 
     func toggle() {

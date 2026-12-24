@@ -2828,7 +2828,7 @@ private struct SiteContentView: View {
                     HideSourceButton(site: site, origin: origin)
                     #if !os(tvOS)
                     // Its own name and note (#7202), with the subscription's name beside them.
-                    Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), menuIcon: "pencil") }
+                    Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), toolbarIcon: "pencil") }
                         .accessibilityIdentifier("source.alias." + site.key)
                     #endif
                     if site.isTelegram { TelegramPromosButton(site: site) }
@@ -4606,7 +4606,10 @@ struct VideoDetailView: View {
         return translation.text(for: original) ?? original
     }
     /// The page's title shown: translated while Translate is on (#6673).
-    private func shownTitle(_ name: String) -> String { translation.text(for: currentVideo().name) ?? name }
+    private func shownTitle(_ name: String) -> String { followingLine(translation.text(for: currentVideo().name) ?? name) }
+    /// A title for the season line chosen, when the lines are the title's seasons (#9360): 第二季 stayed on the page, and in
+    /// its season menu, while the 第3季 line played.
+    private func followingLine(_ name: String) -> String { SeasonTitles.title(name, following: activeFlag, among: allFlags) }
     /// The words Translate translates: the title and synopsis as the source gave them.
     private func translatableTexts(_ detail: Video) -> [String] { [currentVideo().name, originalSynopsis(detail)] }
     /// TMDB's story when it has one, else the source's synopsis.
@@ -5119,7 +5122,7 @@ struct VideoDetailView: View {
                         if items.count > 1 { episodeOrderButton; if offersEpisodeCovers(items) { episodeCoverButton } }
                         #endif
                         if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
-                            SeasonsButton(video: video, client: client, play: playSeasonEpisode)
+                            SeasonsButton(video: video, client: client, shownName: followingLine(video.name), play: playSeasonEpisode)
                         }
                         Spacer(minLength: 8)
                         if flags.count == 1, !activeFlag.isEmpty {
@@ -5685,6 +5688,8 @@ struct VideoDetailView: View {
         .background { if fullScreen { Color.black.ignoresSafeArea() } }
         .toolbar(fullScreen ? .hidden : .automatic, for: .navigationBar)
         .toolbar(fullScreen ? .hidden : .automatic, for: .tabBar)
+        // iOS 17's bar at the bottom ignores that hide once the page is open, and stayed over the picture (#9328).
+        .background { if #unavailable(iOS 18), fullScreen { HoldTabBarHidden(givesStripToPage: true) } }
         .background { PadPlayerHold(playing: watchChannel != nil, fullScreen: fullScreen) }
         .onAppear { store.watchPageScopes.formUnion(watchScopes) }
         .onChange(of: watchScopes) { old, new in
@@ -6086,7 +6091,7 @@ extension VideoDetailView {
         if let seasonControl = embed?.seasonControl {
             seasonControl
         } else if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
-            SeasonsButton(video: video, client: client, capsule: true, appColorScheme: embed?.appColorScheme, play: playSeasonEpisode)
+            SeasonsButton(video: video, client: client, shownName: followingLine(video.name), capsule: true, appColorScheme: embed?.appColorScheme, play: playSeasonEpisode)
         }
     }
 
@@ -6650,7 +6655,7 @@ extension VideoDetailView {
                 if let seasonControl = embed.seasonControl {
                     seasonControl
                 } else if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
-                    SeasonsButton(video: video, client: client, appColorScheme: embed.appColorScheme, play: playSeasonEpisode)
+                    SeasonsButton(video: video, client: client, shownName: followingLine(video.name), appColorScheme: embed.appColorScheme, play: playSeasonEpisode)
                 }
                 // Cache, as on the source's own page: the embed had no way to it (#1777).
                 if detail?.episodes.isEmpty == false {
@@ -7015,6 +7020,10 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
             guard let stack = navigationController, let coordinator = transitionCoordinator,
                   let from = coordinator.viewController(forKey: .from), !stack.viewControllers.contains(from),
                   let to = coordinator.viewController(forKey: .to), stack.viewControllers.last === to else { return }
+            // A page that grew out of its cover shrinks back into it (CoverZoom.swift), and its own view stays where it is
+            // while the system moves a picture of it: a mask beside it hid the whole bar until the animation had come to
+            // rest, and at times for seconds after (#9274). The system brings the bar in with that animation itself.
+            if #available(iOS 18, *), from.preferredTransition != nil { return }
             let bar = stack.navigationBar
             let mask = UIView()
             mask.backgroundColor = .black
@@ -7094,18 +7103,22 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
 /// the page goes.
 struct HoldTabBarHidden: UIViewControllerRepresentable {
     var usesPresentingTabBar = false
+    /// The bar goes while the page is on screen (the iPad's Full Screen), so its strip is handed to the page as well.
+    var givesStripToPage = false
 
     func makeUIViewController(context: Context) -> Controller {
-        Controller(usesPresentingTabBar: usesPresentingTabBar)
+        Controller(usesPresentingTabBar: usesPresentingTabBar, givesStripToPage: givesStripToPage)
     }
     func updateUIViewController(_ controller: Controller, context: Context) {}
     static func dismantleUIViewController(_ controller: Controller, coordinator: Coordinator) { controller.handBack() }
 
     final class Controller: UIViewController {
         private let usesPresentingTabBar: Bool
+        private let givesStripToPage: Bool
 
-        init(usesPresentingTabBar: Bool) {
+        init(usesPresentingTabBar: Bool, givesStripToPage: Bool) {
             self.usesPresentingTabBar = usesPresentingTabBar
+            self.givesStripToPage = givesStripToPage
             super.init(nibName: nil, bundle: nil)
         }
 
@@ -7135,9 +7148,23 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
             // Seen on iOS 18 (#2941). iOS 26's floating tab bar keeps the toolbar hide through a turn, and its own
             // hiding must not be fought with the flag.
             if #available(iOS 26, *) { return }
-            guard let tab = (tabBarController ?? presentingTabBarController)?.tabBar, !tab.isHidden else { return }
-            bar = tab
-            tab.isHidden = true
+            guard let tabs = tabBarController ?? presentingTabBarController, !tabs.tabBar.isHidden else { return }
+            bar = tabs.tabBar
+            tabs.tabBar.isHidden = true
+            if givesStripToPage { giveStrip(to: tabs.selectedViewController) }
+        }
+
+        /// SwiftUI keeps the bar's strip out of the page's safe area until something else changes it, such as a turn: the
+        /// player's controls stood a bar's height too high. Moving the insets there and back has it look again. Not
+        /// during the layout pass this is called from.
+        private func giveStrip(to page: UIViewController?) {
+            DispatchQueue.main.async { [weak page] in
+                guard let page else { return }
+                let insets = page.additionalSafeAreaInsets
+                page.additionalSafeAreaInsets.bottom += 1
+                page.view.layoutIfNeeded()
+                page.additionalSafeAreaInsets = insets
+            }
         }
 
         private var presentingTabBarController: UITabBarController? {
@@ -7454,7 +7481,7 @@ extension VideoDetailView {
             }
             .frame(maxWidth: 1200, alignment: .leading)
             VStack(alignment: .leading, spacing: 12) {
-                HeroTitleArt(logo: tmdb.details?.logo, name: tmdb.details?.name ?? currentVideo().name)
+                HeroTitleArt(logo: tmdb.details?.logo, name: tmdb.details?.name ?? followingLine(currentVideo().name))
                 FactsLine(values: ratingValues, size: 28) {
                     Text(heroFacts.isEmpty ? " " : heroFacts).font(.system(size: 28, weight: .medium)).opacity(0.7)
                 }
@@ -7527,7 +7554,7 @@ extension VideoDetailView {
             TVCoverBackdrop(url: tmdb.details?.backdrop ?? video.poster, headers: tmdb.details?.backdrop == nil ? video.posterHeaders : [:],
                             frosted: true)
             VStack(alignment: .leading, spacing: 24) {
-                Text(tmdb.details?.name ?? currentVideo().name).font(.system(size: 52, weight: .bold)).lineLimit(2)
+                Text(tmdb.details?.name ?? followingLine(currentVideo().name)).font(.system(size: 52, weight: .bold)).lineLimit(2)
                 if !heroFacts.isEmpty || !ratingValues.isEmpty {
                     FactsLine(values: ratingValues, size: 26) { Text(heroFacts).font(.system(size: 26)).opacity(0.6) }
                 }
@@ -7755,7 +7782,7 @@ extension VideoDetailView {
         Group {
             if client.site.isBilibili && BilibiliAPI.isVideo(video.id) { bilibiliMacPage } else { macDetailPage }
         }
-        .navigationTitle(macPastHero ? (detail?.name ?? video.name) : "")
+        .navigationTitle(macPastHero ? followingLine(detail?.name ?? video.name) : "")
         // Always dark, as the comic and novel pages (#7755): the hero darkens its leading edge to 80% black under the
         // back chevron whatever the cover, so a bright cover's light toolbar drew a black chevron on black on macOS 15,
         // whose toolbar buttons have no platter.
@@ -8062,6 +8089,8 @@ extension View {
 struct SeasonsButton: View {
     let video: Video
     let client: CatalogClient
+    /// The title as the page shows it, for the season on the button: the line chosen can be another season than `video`'s.
+    let shownName: String
     /// In the episode header, match the glass capsule used by All.
     var capsule = false
     /// The app's light or dark look when the page forces its own (Discover detail): the sheet's rows otherwise
@@ -8128,7 +8157,7 @@ struct SeasonsButton: View {
 
     /// The season this title names (第 16 季), or 选季 when it names none.
     private var title: String {
-        SeasonTitles.parse(video.name).season.map { L10n.text("Season %@", String($0)) } ?? L10n.text("Other Seasons")
+        SeasonTitles.parse(shownName).season.map { L10n.text("Season %@", String($0)) } ?? L10n.text("Other Seasons")
     }
 }
 
