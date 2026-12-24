@@ -74,6 +74,11 @@ public enum WebSignIn: String, Sendable, CaseIterable, Identifiable {
         case .quark, .uc:
             let fields = Self.fields(cookies, domain: self == .quark ? "quark.cn" : "uc.cn")
             guard fields["__pus"]?.isEmpty == false else { return nil }
+            // Quark's CDN refuses downloads without the latest `__puus`, which only the drive's API
+            // answers set; saving at `__pus` alone can keep a cookie no plugin can play from (#9094),
+            // and a plugin that only replaces an existing `__puus` can never repair it. Wait for the
+            // page's own calls to set it, as Baidu waits for its drive's STOKEN.
+            guard self == .uc || fields["__puus"]?.isEmpty == false else { return nil }
             return .cookie(Self.join(fields))
         case .baidu:
             let fields = Self.fields(cookies, domain: "baidu.com", preferring: "pan.baidu.com")
