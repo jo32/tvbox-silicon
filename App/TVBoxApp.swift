@@ -32,6 +32,9 @@ import TVCore
         // First: an Apple TV whose preferences a live plugin's channel list made too big stopped at every launch, at the
         // first save of anything (#8059, #8064).
         LivePluginStorage.moveLongValuesAtLaunch()
+        #if os(tvOS)
+        Task.detached(priority: .utility) { LivePluginStorage.recordLargePreferences() }
+        #endif
         #if os(macOS)
         // Use thin overlay scrollers app-wide. With "Show scroll bars: Always" or a mouse attached,
         // AppKit otherwise draws wide legacy scrollers that crowd poster grids and the episode rail.
@@ -51,6 +54,8 @@ import TVCore
         SubtitleTranslationSetup.install()
         // Sign-ins an older build saved in plain text go into the Keychain now, not only when next used (#3782).
         Task.detached(priority: .utility) { SecretMigration.run() }
+        // Prepared plugins cleared while they were running go now, before one starts.
+        Task.detached(priority: .utility) { PluginCache.finishClearing() }
         // The badge pack in Settings, fetched and saved for the player (BadgePacks).
         BadgePacks.refreshAtLaunch()
     }

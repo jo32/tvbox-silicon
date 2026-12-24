@@ -695,6 +695,16 @@ final class NovelStore: @unchecked Sendable {
         finished?.resume(); finished = nil
     }
 
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        // Off-screen, but a page that tries to open its own app (bilibili://, kwai://) still escapes:
+        // without this, macOS pops its choose-an-application dialog over whatever the user is doing
+        // while book sources are checked in the background (#9169). Loading stays in the web view.
+        if let scheme = navigationAction.request.url?.scheme?.lowercased(), !["http", "https", "about", "blob", "data", "javascript"].contains(scheme) {
+            return decisionHandler(.cancel)
+        }
+        decisionHandler(.allow)
+    }
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void) {
         if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse { status = response.statusCode }

@@ -65,3 +65,16 @@ private let page = "https://player.example/watch/1"
     #expect(SniffRules.pageClicks(pageURL: page, rules: [rule]) == [".close", ".next"])
     #expect(SniffRules.cloudflareCheck == "Boolean(window._cf_chl_opt && window._cf_chl_opt.cType)")
 }
+
+/// A page looked through for its video can't hand over to an app of its own; what it loads on the web still goes on.
+@Test func sniffedPagesCannotOpenOtherApps() {
+    func decision(_ url: String) -> SniffDecision {
+        SniffRules.decision(url: url, pageURL: "https://example.com/play", detect: true, followedCount: 0, ads: [], rules: [])
+    }
+    #expect(decision("exampleapp://video/1") == .block)
+    #expect(decision("ExampleApp://open?id=1") == .block)
+    #expect(decision("https://example.com/style.css") == .allow)
+    #expect(decision("wss://example.com/socket") == .allow)
+    #expect(decision("about:blank") == .allow)
+    #expect(decision("exampleapp://video/1.m3u8") != .allow)
+}

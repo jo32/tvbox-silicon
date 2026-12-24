@@ -368,13 +368,14 @@ struct PodcastPlayMark: View {
             }
             if current && store.music.busy {
                 ProgressView().appControlSize(.small)
+            } else if playing {
+                PlayingWaveform(size: size * 0.36, weight: .bold, color: Brand.accent).fixedSize()
             } else {
-                Image(systemName: playing ? "waveform" : state == .played ? "checkmark" : "play.fill")
+                Image(systemName: state == .played ? "checkmark" : "play.fill")
                     .font(.system(size: size * 0.36, weight: .bold))
                     .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
-                    .symbolEffect(.variableColor.iterative, isActive: playing)
                     // play.fill sits a little left of its box's middle.
-                    .offset(x: !playing && state != .played ? size * 0.03 : 0)
+                    .offset(x: state != .played ? size * 0.03 : 0)
             }
         }
         .frame(width: size, height: size)

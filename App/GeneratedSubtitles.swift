@@ -140,6 +140,9 @@ import AppKit
         }
     }
 
+    /// The episode plays from another address now (repackaged, or through a proxy): the one before it is closed.
+    func moved(to url: URL) { if channel != nil { address = url } }
+
     /// The episode ended or another began: listening stops, what it made is kept in the cache.
     func end() {
         stopListening()
@@ -185,7 +188,12 @@ import AppKit
                 var failure: Error = SpeechSubtitleError.unavailable
                 for source in sources {
                     do { return try SpeechAudio.open(source.url, headers: source.headers, cancelled: cancelled) }
-                    catch { failure = error }
+                    catch {
+                        if !cancelled() {
+                            Diagnostics.shared.record(.warning, "speechsubs", "sound not read from=\(source.url.scheme ?? "-") host=\(source.url.host() ?? "-"): \(Diagnostics.describe(error))")
+                        }
+                        failure = error
+                    }
                 }
                 throw failure
             },

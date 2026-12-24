@@ -29,6 +29,17 @@ function log(...values) {
 function thrownText(error) {
     try { return error?.stack || String(error); } catch { return error; }
 }
+// Node hands a worker's stdout and stderr to the main thread as messages, each with everything written since the last one,
+// and the host's own heap has to hold them: V8 ended the app when that heap ran out on such a message (#9249), however
+// small the worker's own heap was. So this thread writes its output itself, and nothing a bundle prints reaches the host's.
+const writeOut = fs.writeSync;
+for (const stream of [process.stdout, process.stderr]) {
+    stream._writev = null;
+    stream._write = (chunk, encoding, done) => {
+        try { typeof chunk === 'string' ? writeOut(2, chunk, null, encoding) : writeOut(2, chunk); } catch { }
+        done();
+    };
+}
 process.env.NODE_ENV = 'development'; // Fastify then skips its per-request logger
 Object.assign(console, { log, info: log, warn: log, error: log, debug: log });
 // Some bundles' handlers answer a request twice; the CatVod apps keep serving, so this does too.

@@ -56,6 +56,13 @@ import Observation
     public static let exactKey = "searchExactTitles"
     /// When the current run began and how many sources were already done, for a time estimate.
     public private(set) var runStart: (date: Date, completed: Int)?
+    /// How long the search had run when the viewer left it, and what was done when it began: its clock goes on from there
+    /// on the way back rather than from 0:00 (#9168).
+    @ObservationIgnored private var elapsedBefore: (seconds: TimeInterval, completed: Int)?
+    /// Sources cut off mid-answer when the viewer left the search, longest-waiting first. They are asked again after the
+    /// ones not asked yet: asked first, a few slow ones took every place each time, and a search looked in on and left
+    /// again never got past them (#9168).
+    @ObservationIgnored private var cutOff: [String] = []
     private var generation = UUID()
     private(set) var task: Task<Void, Never>?
     /// Sources that started and answers that came in since the page last changed. They are applied together, at most
@@ -258,6 +265,7 @@ import Observation
         batches = []; nextPage = [:]; pageFailures = [:]; loadingMore = false; runID = UUID()
         payloadBudget = SearchPayloadBudget(); diskBudget = .disk; spilled = [:]; diskCards = []; persisted = true
         resultLimitMessage = nil; omittedSources = []
+        cutOff = []; elapsedBefore = nil
     }
 
     public func stop() {
@@ -279,6 +287,12 @@ import Observation
         resultsVisible = false
         let unfinished = busy || suspended
         let wasStopped = stopped
+        if busy {
+            applyPending()
+            let running = activeSources.map(\.id)
+            cutOff = cutOff.filter { !running.contains($0) } + running
+            elapsedBefore = runStart.map { (Date().timeIntervalSince($0.date), $0.completed) }
+        }
         stop()
         stopped = wasStopped || unfinished
         suspended = unfinished
@@ -289,6 +303,8 @@ import Observation
         guard suspended else { return }
         suspended = false
         resume(config: config)
+        if busy, let elapsedBefore { runStart = (Date(timeIntervalSinceNow: -elapsedBefore.seconds), elapsedBefore.completed) }
+        elapsedBefore = nil
     }
 
     public func reset() {
@@ -433,6 +449,14 @@ import Observation
             .sorted { ($0.element.isBuiltIn ? 0 : 1, $0.offset) < ($1.element.isBuiltIn ? 0 : 1, $1.offset) }.map(\.element)
     }
 
+    /// `sites` with the ones in `cutOff` after the rest, in `cutOff`'s order.
+    nonisolated static func cutOffLast(_ sites: [Site], _ cutOff: [String]) -> [Site] {
+        guard !cutOff.isEmpty else { return sites }
+        let place = Dictionary(cutOff.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        return sites.filter { place[$0.id] == nil }
+            + sites.filter { place[$0.id] != nil }.sorted { place[$0.id]! < place[$1.id]! }
+    }
+
     private func run(_ sites: [Site], config: Subscription) {
         let token = generation
         let keyword = keyword
@@ -451,7 +475,7 @@ import Observation
             // The viewer's own order is asked as it is, top first.
             // Sources that keep failing go last, warm or not, so they never hold up the rest.
             let preferred = Self.askingOrder(arranged, warm: warm, ownOrder: self.order?.enabled == true)
-            let ordered = preferred.filter { !failing($0) } + preferred.filter(failing)
+            let ordered = Self.cutOffLast(preferred.filter { !failing($0) } + preferred.filter(failing), self.cutOff)
             guard self.generation == token else { return }
             self.waitingSources = ordered
             await GlobalSearch.search(sites: ordered, origin: config.origin, jarURL: config.spiderURL, query: keyword, http: self.http,

@@ -54,7 +54,7 @@ public struct LiveReopen: Sendable {
     }
 
     /// A playlist that contradicted an earlier reload of it.
-    static func contradicted(_ failure: Error?) -> Bool {
+    public static func contradicted(_ failure: Error?) -> Bool {
         guard let failure = failure as NSError? else { return false }
         return failure.domain == "CoreMediaErrorDomain" && failure.code == -12312
     }

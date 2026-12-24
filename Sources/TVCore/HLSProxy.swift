@@ -383,6 +383,7 @@ public actor HLSProxy {
 
     /// A playlist, whole: at most 16 MB, and given up on as soon as its first kilobyte is a stream instead of text.
     private func download(_ url: URL, timeout: TimeInterval) async throws -> Upstream {
+        await SpiderPlayback.shared.wake(url)
         var request = URLRequest(url: HostRedirects.shared.rewrite(url), timeoutInterval: timeout)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
@@ -413,6 +414,7 @@ public actor HLSProxy {
 
     /// A segment's answer, up to its headers: two tries of 20 s for a connection that drops or a 502, 503 or 504.
     private func open(_ url: URL, range: String?) async throws -> (HTTPBytes, HTTPURLResponse) {
+        await SpiderPlayback.shared.wake(url)
         var attempt = 0
         while true {
             attempt += 1
@@ -623,15 +625,23 @@ public actor HLSProxy {
     /// Notes the window of live playlist `key` as AVPlayer gets it. After a renewal, a segment, key or map whose new
     /// address differs from the old only by its signature keeps its old name (now fetched from the new address): the
     /// window reads on with nothing fetched twice, skipped or contradicted (-12312, "Media Entry URL not match").
+    /// The same goes for a server that signs each reload anew (a relay script that redirects to a freshly signed
+    /// playlist, #9069), unless the segment beside it has the same address but for the signature, or another rendition
+    /// lists the name too: those can't be told apart.
     private func noteWindow(_ key: String, _ text: String, origin: URL) {
         guard let window = LiveHLSRenewal.Window(text, origin: origin) else { windows[key] = nil; return }
-        if renewedKeys.contains(key), let previous = windows[key] {
+        if let previous = windows[key] {
+            let renewed = renewedKeys.contains(key)
             for (number, segment) in window.segments where keys[segment.url] == nil {
                 guard let old = previous.segments[number], LiveHLSRenewal.compatible(old.url, segment.url), let name = keys[old.url] else { continue }
+                if !renewed {
+                    guard window.signedAgain(number, since: previous) != nil,
+                          !listed.contains(where: { $0.key != key && $0.value.contains(name) }) else { continue }
+                }
                 routes[name] = segment.url; keys[segment.url] = name
             }
             let tags = Set(window.tags), oldTags = Set(previous.tags)
-            for tag in tags where keys[tag] == nil {
+            for tag in tags where renewed && keys[tag] == nil {
                 let matches = oldTags.filter { LiveHLSRenewal.compatible($0, tag) }
                 guard matches.count == 1, let old = matches.first, tags.filter({ LiveHLSRenewal.compatible(old, $0) }).count == 1,
                       let name = keys[old] else { continue }
@@ -666,7 +676,7 @@ public actor HLSProxy {
         var mime = reply.mime ?? "application/octet-stream"
         if let playlistText = servedText(reply, quiet: false) {
             mime = "application/vnd.apple.mpegurl"
-            if let key, renew != nil { noteWindow(key, playlistText, origin: reply.url) }
+            if let key { noteWindow(key, playlistText, origin: reply.url) }
             let rewritten = rewrite(playlistText, origin: reply.url, playlist: key)
             data = Data(rewritten.text.utf8)
             if let key { note(rewritten.names, listedBy: key, live: !rewritten.master && !playlistText.contains("#EXT-X-ENDLIST")) }
@@ -939,10 +949,11 @@ public actor HLSProxy {
 
     /// Failures of an HLS stream played directly that a second try through the proxy can get past: a first playlist
     /// that didn't come in 20 s (-12884), one AVPlayer can't read (-1002, -12642, -12645, -16170, -12646, -15517,
-    /// -15519), a master playlist too slow before its long download timer (-16839), or an HTTP 400 for an address
-    /// AVPlayer sent with a space or a Chinese character in it (-16845).
+    /// -15519), a master playlist too slow before its long download timer (-16839), a live one that named a segment
+    /// differently on a reload (-12312: the proxy keeps the names), or an HTTP 400 for an address AVPlayer sent with a
+    /// space or a Chinese character in it (-16845).
     public static func recovers(_ error: Error?, onDemandPlaylist: Bool = false) -> Bool {
-        let codes: Set<Int> = [-12884, -1002, -12642, -12645, -16170, -12646, -15517, -15519, -16839]
+        let codes: Set<Int> = [-12884, -1002, -12642, -12645, -16170, -12646, -15517, -15519, -16839, -12312]
         var current = error as NSError?
         while let error = current {
             if ["CoreMediaErrorDomain", NSOSStatusErrorDomain].contains(error.domain), codes.contains(error.code) { return true }

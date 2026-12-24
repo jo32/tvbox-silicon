@@ -123,6 +123,8 @@ public enum LoopbackPlaylist {
         public let status: Int
         public let body: Data
         public let location: URL?
+        /// Where the answer sends its reader instead of a body of its own.
+        var redirect: URL? { (300..<400).contains(status) || body.isEmpty ? location : nil }
         init(status: Int, body: Data, location: URL?) { self.status = status; self.body = body; self.location = location }
         init(_ json: [String: JSONValue]) throws {
             guard let status = json["status"]?.int else { throw TVError.unsupported(L10n.text("The plugin returned no content. Try another source.")) }

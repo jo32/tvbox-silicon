@@ -288,6 +288,7 @@ public actor EmbeddedJarHost {
     /// Keeps a downloaded archive as Jars/<SHA-256>.jar, where the host reads it.
     static func store(_ data: Data, in root: URL = storageRoot) throws -> (digest: String, file: URL) {
         let digest = PluginChecksum.sha256(data)
+        PreparedPlugins.shared.use(digest)
         let archives = root.appendingPathComponent("Jars", isDirectory: true)
         try FileManager.default.createDirectory(at: archives, withIntermediateDirectories: true)
         let jar = archives.appendingPathComponent(digest + ".jar")

@@ -5,12 +5,6 @@ import Foundation
 public enum HolidayTab {
     public enum Place: Sendable { case first, last, more }
 
-    /// The place in force: the viewer's own once they chose one. Until then `usual`, but at the end of the bar the first
-    /// time the app runs in a new holiday, so the holiday is seen once without taking a tab's place for good.
-    public static func place(chosen: Place?, usual: Place, arriving: Bool) -> Place {
-        chosen ?? (arriving ? .last : usual)
-    }
-
     /// A phone's bar and More with `tab` at `place`; nil leaves it out (no holiday, or its page is elsewhere). A place it
     /// was dragged to is kept while it fits `place`. A full bar's last tab leads More meanwhile, and comes back after.
     public static func arrange<Section: Equatable>(_ tab: Section, at place: Place?, bar: [Section], more: [Section],
