@@ -379,7 +379,10 @@ public enum TelegramSource {
         var posts: [Post] = []
         for (index, match) in matches.enumerated() {
             let parts = source.substring(with: match.range(at: 1)).split(separator: "/")
-            guard parts.count == 2, let id = Int(parts[1]) else { continue }
+            // A post ID belongs to its channel. Related posts in another channel must not
+            // supply this channel's title or advance its pagination cursor.
+            guard parts.count == 2, parts[0].lowercased() == channel.lowercased(),
+                  let id = Int(parts[1]) else { continue }
             let start = match.range.location
             let end = index + 1 < matches.count ? matches[index + 1].range.location : source.length
             posts.append(parse(source.substring(with: NSRange(location: start, length: end - start)), id: id, channel: channel))
