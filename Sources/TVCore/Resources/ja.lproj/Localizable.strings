@@ -4865,6 +4865,8 @@
 "Slide up to speed up, down to slow down." = "上にスライドで速く、下にスライドで遅くなります。";
 "No answer within %lld seconds." = "%lld 秒以内に応答がありませんでした。";
 "Only the first %lld of %lld sources are searched here." = "ここでは最初の %lld 件のソースだけを検索します（全 %lld 件）。";
+"Use This Cover" = "この表紙を使う";
+"Use Source Cover" = "ソースの表紙を使う";
 "Search the Other %lld Sources" = "残りの %lld 件のソースを検索";
 "Video Playlist" = "再生リスト";
 "Add to Video Playlist" = "再生リストに追加";

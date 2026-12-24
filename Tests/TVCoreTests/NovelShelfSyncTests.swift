@@ -146,3 +146,19 @@ private func syncChapters(_ count: Int) -> [NovelChapter] {
     let backward = reader.moved(to: 5, position: 0.2)
     #expect(backward)
 }
+
+
+/// A picked cover stands over the source's own, survives a sync merge, and old shelves decode.
+@Test func shelfCoverOverride() throws {
+    let book = NovelBook(sourceKey: "a", url: "u", name: "n", cover: "own.jpg")
+    var entry = NovelLibrary.ShelfBook(book: book)
+    #expect(entry.displayBook.cover == "own.jpg")
+    entry.coverOverride = "picked.jpg"
+    #expect(entry.displayBook.cover == "picked.jpg")
+    var recent = entry
+    recent.coverOverride = nil
+    #expect(entry.takingPlace(of: recent).coverOverride == "picked.jpg")
+    let decoded = try JSONDecoder().decode(NovelLibrary.ShelfBook.self,
+                                           from: JSONEncoder().encode(entry))
+    #expect(decoded.coverOverride == "picked.jpg")
+}
