@@ -53,7 +53,8 @@ extension Yun139Files {
     /// The account's personal-cloud host: `data.routePolicyList[modName == "personal"].httpsUrl`.
     static func personalHost(_ answer: [String: Any]) -> String? {
         let policies = (answer["data"] as? [String: Any])?["routePolicyList"] as? [[String: Any]] ?? []
-        guard let url = policies.first(where: { $0["modName"] as? String == "personal" })?["httpsUrl"] as? String, url.hasPrefix("https://") else { return nil }
+        guard let url = policies.first(where: { $0["modName"] as? String == "personal" })?["httpsUrl"] as? String,
+              url.hasPrefix("https://"), let host = URL(string: url)?.host(), !host.isEmpty else { return nil }
         return url.hasSuffix("/") ? String(url.dropLast()) : url
     }
 
