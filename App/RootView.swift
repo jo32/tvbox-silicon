@@ -1363,9 +1363,13 @@ extension View {
 private struct PhoneRouteDestinations: ViewModifier {
     @Environment(\.openRoute) private var openRoute
     @Environment(\.coverZoomSpace) private var covers
+    @Environment(\.hidesMusicStrip) private var hidesMusicStrip
     func body(content: Content) -> some View {
         content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in
-            route.build().environment(\.openRoute, openRoute).environment(\.routePage, route.id).assistantPushedPage().blendingTabBar()
+            // `hidesMusicStrip` rides along for the same reason (#7915): Now Playing's stack sets it, and its
+            // pushed pages are built here, where the stack's environment does not reach.
+            route.build().environment(\.openRoute, openRoute).environment(\.hidesMusicStrip, hidesMusicStrip)
+                .environment(\.routePage, route.id).assistantPushedPage().blendingTabBar()
                 .onAppear { ScreenTrail.page(route.name) }
                 .grows(from: route.cover).environment(\.coverZoomSpace, covers)
         }

@@ -19,8 +19,14 @@ export function toURL(input, base) {
 export async function fetchBytes(url, { headers = {}, timeout = 30000, limit } = {}) {
     url = toURL(url);
     if (url.protocol === 'file:') {
-        const data = fs.readFileSync(fileURLToPath(url));
-        return { data: limit ? data.subarray(0, limit) : data, status: 200, headers: {}, url };
+        if (!limit) return { data: fs.readFileSync(fileURLToPath(url)), status: 200, headers: {}, url };
+        // Only the head that was asked for: a local spider can be any size.
+        const file = fs.openSync(fileURLToPath(url), 'r');
+        try {
+            const buffer = Buffer.alloc(limit);
+            const read = fs.readSync(file, buffer, 0, limit, 0);
+            return { data: buffer.subarray(0, read), status: 200, headers: {}, url };
+        } finally { fs.closeSync(file); }
     }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error(`timed out after ${timeout / 1000}s`)), timeout);

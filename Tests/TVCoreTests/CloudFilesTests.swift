@@ -44,6 +44,10 @@ import Testing
         #expect(!CloudFile(id: "a", name: "Movie.srt", isFolder: false).isPlayable)
         #expect(CloudFile(id: "a", name: "Season 1.mp4", isFolder: true).kind == .folder)
         #expect(CloudFile.playsNatively("a.mp4") && !CloudFile.playsNatively("a.mkv") && !CloudFile.playsNatively("a.rmvb"))
+        // Every picture the comic reader takes is a picture in a drive too (#9121).
+        for name in ["a.avif", "a.heif", "a.tif", "a.tiff", "a.jxl", "a.HEIC"] {
+            #expect(CloudFile(id: "a", name: name, isFolder: false).kind == .image)
+        }
     }
 
     /// Subtitles kept in a `Subs` or `字幕` subfolder beside the episodes are found (#8779); any other subfolder
@@ -60,6 +64,16 @@ import Testing
         let many = (0..<6).map { CloudFile(id: "\($0)", name: $0.isMultiple(of: 2) ? "subs" : "字幕文件", isFolder: true) }
         #expect(CloudFiles.subtitleFolders(many).count == 4)
         #expect(CloudFiles.subtitleFolders([CloudFile(id: "7", name: " SUBTITLE ", isFolder: true)]).map(\.id) == ["7"])
+    }
+
+    /// Subtitles gathered from a folder and its `Subs` subfolders are offered once each and bounded (#8779),
+    /// whichever path gathered them.
+    @Test func gatheredSubtitlesAreOfferedOnceAndBounded() {
+        let one = ExternalSubtitle(name: "S01E01.chs.srt", url: URL(string: "tvbox-files://file?id=1")!)
+        let many = (0..<600).map { ExternalSubtitle(name: "S01E01.\($0).srt", url: URL(string: "tvbox-files://file?id=\($0)")!) }
+        #expect(CloudFiles.boundedSubtitles([one, one]).map(\.name) == ["S01E01.chs.srt"])
+        #expect(CloudFiles.boundedSubtitles(many).count == 500)
+        #expect(CloudFiles.boundedSubtitles([]).isEmpty)
     }
 
     @Test func aFileIsPlayedAndResumedByItsDriveAndID() throws {

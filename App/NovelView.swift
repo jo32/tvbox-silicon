@@ -857,17 +857,20 @@ struct NovelSearchView: View {
             }
             let now = ContinuousClock.now
             guard pending.count >= 8 || lastFlush.duration(to: now) >= .milliseconds(120) else { continue }
-            flush(&pending, keyword: keyword)
+            flush(&pending, keyword: keyword, generation: mine)
             lastFlush = now
         }
-        if !pending.isEmpty { flush(&pending, keyword: keyword) }
+        // Only the current search flushes what it collected. A search replaced by new words or a scope
+        // change used to flush its pending answers here anyway, merging the old words' books into the new
+        // search's grid and overwriting `store.lastSearch` with the old keyword.
+        if !pending.isEmpty, key == searchKey { flush(&pending, keyword: keyword, generation: mine) }
         if !Task.isCancelled, key == searchKey { searchedKey = key }
     }
 
     /// Merges the answers collected since the last flush in one pass: one sort and one published change instead of
     /// one per source. The books keep their arrival order, which is what `merge` uses to break equal ranks.
-    private func flush(_ pending: inout [[NovelBook]], keyword: String) {
-        guard !pending.isEmpty else { return }
+    private func flush(_ pending: inout [[NovelBook]], keyword: String, generation mine: Int) {
+        guard !pending.isEmpty, generation == mine else { return }
         NovelBooks.merge(pending.flatMap { $0 }, into: &hits, keyword: keyword,
                          dimension: store.searchDimension, mode: store.searchMode)
         pending.removeAll()

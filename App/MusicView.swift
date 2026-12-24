@@ -807,8 +807,14 @@ struct MusicTrackRow: View {
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 #else
                 // The artist and the album open their pages; the rest of the row plays the song. Plain text while picking.
+                // On iOS a cover row's line sits 3 pt lower (#8114, #8661): the links keep their text-sized hit
+                // areas, but the dead ground between the title and them doubles, from 3 pt to 6, so a tap meant
+                // for the song is less likely to land on the artist. The cover is 48 pt and the two lines with
+                // the wider gap are 48, so the row is no taller. A numbered row's line names only the artist
+                // and its height is the text's, so it keeps its place.
                 MusicBylineLinks(track: track, inList: true, separator: " · ", showsArtist: !soloOnPage, showsAlbum: number == nil, linked: !picking)
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    .padding(.top, bylineTopPadding)
                 #endif
             }
             Spacer(minLength: 8)
@@ -838,6 +844,15 @@ struct MusicTrackRow: View {
         }
         .padding(.vertical, number == nil ? 6 : 10)
         .contentShape(Rectangle())
+    }
+
+    /// The dead ground above the byline in a cover row on iOS (see the line itself); none elsewhere.
+    private var bylineTopPadding: CGFloat {
+        #if os(iOS)
+        number == nil ? 3 : 0
+        #else
+        0
+        #endif
     }
 
     /// The song is the page's artist's alone and names an album to show instead.
@@ -988,7 +1003,8 @@ struct MusicTrackLink<Face: View>: View {
     @Environment(\.musicAlbumOnScreen) private var albumOnScreen
     let target: Target
     let track: MusicTrack?
-    /// In a song list: the page goes onto the list's own stack; else Now Playing closes over the section's.
+    /// In a song list: the page goes onto the list's own stack; in Now Playing, onto the player's own stack on
+    /// iOS (#7915), and over the section's on the Mac, whose player is an overlay with no stack.
     let inList: Bool
     @ViewBuilder let face: () -> Face
     @State private var hovering = false
@@ -999,7 +1015,13 @@ struct MusicTrackLink<Face: View>: View {
 
     var body: some View {
         let artists = track?.source == nil ? track?.separateArtists ?? [] : []
+        #if os(iOS)
+        // The stack this link sits in — a list's, or Now Playing's own (#7915), so Back returns to the player.
+        // Only a page with no stack at all falls back to closing the player over the section underneath.
+        let opener: RouteOpener? = inList ? openRoute : (openRoute ?? .underNowPlaying(store))
+        #else
         let opener = inList ? openRoute : .underNowPlaying(store)
+        #endif
         if let track, let opener, target == .album, MusicAlbumLookup.canLook(track),
            !inList || albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
             Button { opener(Route { AnyView(MusicTrackAlbumView(track: track)) }) } label: { label }
@@ -1060,7 +1082,11 @@ struct MusicBylineLinks: View {
             if !artist.isEmpty {
                 MusicTrackLink(.artist, track: linked ? track : nil, inList: inList) { Text(artist).lineLimit(1) }.layoutPriority(1)
             }
-            if !artist.isEmpty, !album.isEmpty { Text(separator).lineLimit(1).fixedSize() }
+            // In a list the separator carries 2 pt of dead ground on each side (#8114): the artist and album
+            // links stay where they read, with a wider miss between them. Now Playing's line is unchanged.
+            if !artist.isEmpty, !album.isEmpty {
+                Text(separator).lineLimit(1).fixedSize().padding(.horizontal, inList ? 2 : 0)
+            }
             if !album.isEmpty {
                 MusicTrackLink(.album, track: linked ? track : nil, inList: inList) { Text(album).lineLimit(1) }
             }
@@ -1081,8 +1107,10 @@ private extension View {
 #endif
 
 extension RouteOpener {
-    /// Go to Artist and Go to Album in Now Playing's menu (#3862). Now Playing is over every stack, with none of its
-    /// own: it closes, and the page is pushed onto the stack of the section underneath, as the assistant's pages are.
+    /// Go to Artist and Go to Album where the player has no stack of its own (#3862): the Mac's overlay, Apple TV,
+    /// and an iOS page with no stack to push onto. The player closes, and the page is pushed onto the stack of the
+    /// section underneath, as the assistant's pages are. On iOS Now Playing has its own stack (#7915) and the menu
+    /// and links push there instead.
     static func underNowPlaying(_ store: Store) -> RouteOpener {
         RouteOpener { [weak store] route in
             guard let store else { return }

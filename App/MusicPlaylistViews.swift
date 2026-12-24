@@ -324,6 +324,7 @@ struct MusicPlaylistView: View {
         #else
         let shown = filter.isEmpty ? tracks : tracks.filter { $0.matches(filter) }
         #endif
+        ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 #if !os(tvOS)
@@ -353,10 +354,30 @@ struct MusicPlaylistView: View {
                         // found by searching goes on to its neighbours in the playlist.
                         store.music.play(MusicQueue(tracks: tracks, start: tracks.firstIndex(of: track) ?? 0, source: title))
                     }
+                    .id(track.id)
                 }
             }
             .glassRowInsets()
             .pageContainer()
+        }
+        #if os(iOS)
+        // A long playlist can keep playing far from the visible rows (#9042). Keep this action in the bar so it
+        // remains reachable when scrolled. Only offer a target the current filter actually shows.
+        .toolbar {
+            if !picker.active, let currentID = store.music.track?.id, shown.contains(where: { $0.id == currentID }) {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        // Read the current song again on tap: playback may have advanced while the bar was visible.
+                        guard let songID = store.music.track?.id, shown.contains(where: { $0.id == songID }) else { return }
+                        withAnimation(.smooth) { proxy.scrollTo(songID, anchor: .center) }
+                    } label: {
+                        Label(L10n.text("Go to Current Song"), systemImage: "scope")
+                    }
+                    .accessibilityIdentifier("music.playlist.locateCurrent")
+                }
+            }
+        }
+        #endif
         }
         #if !os(tvOS)
         // The same field the library pages use: pinned glass on iPhone and iPad, the toolbar's on the Mac.

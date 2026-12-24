@@ -307,6 +307,8 @@ struct DiscoverBackdrop: View {
     /// With no hero poster, the theme's canvas in the page's appearance, as on the other tabs, instead of the plain
     /// near-black one (#4291).
     var plainFollowsScheme = false
+    /// Home heroes alone opt out of the cover's page tint (#6604). Title detail pages keep their existing art.
+    var usesPosterTint = true
     @Environment(\.colorScheme) private var scheme
     /// The hero's own cover on Watch Now and Discover: dots while it loads and Halftone grow as it comes (HeroCover.swift).
     var heroCover = false
@@ -355,32 +357,78 @@ struct DiscoverBackdrop: View {
     private func backdrop(artWidth: CGFloat, leadingInset: CGFloat) -> some View {
         ZStack(alignment: .top) {
             Group {
-                if let color = paint?.color { color }
-                else if plainFollowsScheme { ThemeCanvas(palette: ColorThemes.shared.current.palette, dark: scheme == .dark) }
+                if !usesPosterTint || (paint == nil && plainFollowsScheme) {
+                    ThemeCanvas(palette: ColorThemes.shared.current.palette, dark: scheme == .dark)
+                } else if let color = paint?.color { color }
                 else { Color(white: 0.06) }
             }
-            // The stage spans the bleed, as the art does: at the page's width its loading dots centred in the bleed
-            // and stopped short of the edge beside an iPad sidebar, a black band where the cover reaches (#7639).
-            HeroCoverStage(paint: paint, failed: coverFailed, box: CGSize(width: artWidth, height: heroHeight),
-                           visible: scrollY < heroHeight, drift: -max(0, scrollY) * 0.78, enabled: heroCover) { paint in
-                if fitsWidth, paint.card {
-                    // A landscape thumbnail: whole, as wide as the page, moved down to stand just above the title, clear of
-                    // the status bar and the top buttons, and fading into its colour at its top and its foot alike.
-                    let aspect = CGFloat(paint.image.width) / CGFloat(max(paint.image.height, 1))
-                    let pictureHeight = artWidth / aspect
-                    let top = max(0, heroHeight - 225 - pictureHeight)
-                    Color.clear.frame(width: artWidth, height: heroHeight).overlay(alignment: .top) {
-                        Image(decorative: paint.image, scale: 1).resizable()
-                            .frame(width: artWidth, height: pictureHeight)
-                            .overlay {
-                                LinearGradient(stops: Self.edgeFades(paint.color, top: 0.2, foot: 0.28), startPoint: .top, endPoint: .bottom)
-                            }
-                            .scaleEffect(1 + max(0, -scrollY) / max(heroHeight, 1) * 0.3)
-                            .padding(.top, top)
-                            .offset(y: -max(0, scrollY) * 0.78)
-                            .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))
-                    }
-                } else {
+            if usesPosterTint {
+                artwork(artWidth: artWidth, leadingInset: leadingInset)
+            } else if HeroTintPreference.fadeEnd(height: heroHeight) > 0 {
+                neutralArtwork(artWidth: artWidth, leadingInset: leadingInset)
+            }
+        }
+    }
+
+    /// Keep the poster/trailer at the top, but reveal the theme canvas before the hero's text and shelves.
+    /// For a solid theme draw the fade over the art (no live mask, #3412). Mixed themes use a mask
+    /// on the bounded hero alone, so their continuous canvas gradient isn't replaced by a flat patch.
+    @ViewBuilder private func neutralArtwork(artWidth: CGFloat, leadingInset: CGFloat) -> some View {
+        let palette = ColorThemes.shared.current.palette
+        let foot = HeroTintPreference.fadeEnd(height: heroHeight)
+        let top = min(0.08, foot * 0.2)
+        let clearFrom = max(top, foot - 0.32)
+        let picture = ZStack(alignment: .top) {
+            artwork(artWidth: artWidth, leadingInset: leadingInset)
+        }
+        .frame(width: artWidth, height: heroHeight, alignment: .top)
+        if palette.regions == nil {
+            let ground = scheme == .dark ? palette.backdropDark : palette.backdropLight
+            picture.overlay {
+                LinearGradient(stops: [
+                    .init(color: ground, location: 0),
+                    .init(color: ground.opacity(0), location: top),
+                    .init(color: ground.opacity(0), location: clearFrom),
+                    .init(color: ground, location: foot),
+                    .init(color: ground, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            }
+        } else {
+            picture.mask {
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .white, location: top),
+                    .init(color: .white, location: clearFrom),
+                    .init(color: .clear, location: foot),
+                    .init(color: .clear, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            }
+        }
+    }
+
+    @ViewBuilder private func artwork(artWidth: CGFloat, leadingInset: CGFloat) -> some View {
+        // The stage spans the bleed, as the art does: at the page's width its loading dots centred in the bleed
+        // and stopped short of the edge beside an iPad sidebar, a black band where the cover reaches (#7639).
+        HeroCoverStage(paint: paint, failed: coverFailed, box: CGSize(width: artWidth, height: heroHeight),
+                       visible: scrollY < heroHeight, drift: -max(0, scrollY) * 0.78, enabled: heroCover) { paint in
+            if fitsWidth, paint.card {
+                // A landscape thumbnail: whole, as wide as the page, moved down to stand just above the title, clear of
+                // the status bar and the top buttons, and fading into its colour at its top and its foot alike.
+                let aspect = CGFloat(paint.image.width) / CGFloat(max(paint.image.height, 1))
+                let pictureHeight = artWidth / aspect
+                let top = max(0, heroHeight - 225 - pictureHeight)
+                Color.clear.frame(width: artWidth, height: heroHeight).overlay(alignment: .top) {
+                    Image(decorative: paint.image, scale: 1).resizable()
+                        .frame(width: artWidth, height: pictureHeight)
+                        .overlay {
+                            LinearGradient(stops: Self.edgeFades(paint.color, top: 0.2, foot: 0.28), startPoint: .top, endPoint: .bottom)
+                        }
+                        .scaleEffect(1 + max(0, -scrollY) / max(heroHeight, 1) * 0.3)
+                        .padding(.top, top)
+                        .offset(y: -max(0, scrollY) * 0.78)
+                        .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))
+                }
+            } else {
                 // A landscape backdrop (the Mac hero's cover) is already wide: fit it by width and let its foot fade
                 // into the colour, rather than scaling a portrait poster by a fifth and cropping its top and sides
                 // (#6795). Portrait covers keep filling the box, so an upright poster still shows on the phone.
@@ -418,32 +466,31 @@ struct DiscoverBackdrop: View {
                             }
                         }
                 }
+            }
+        }
+        if let trailer, playsTrailer {
+            // On the Mac the video runs on under the sidebar, mirrored there, while staying centred on the page
+            // (the inset is 0 elsewhere); elsewhere it spans the bleed as the art does. An overlay, so the wider
+            // video doesn't widen the page.
+            Color.clear.frame(width: width, height: heroHeight).overlay(alignment: leadingInset > 0 ? .trailing : .center) {
+                DiscoverTrailer(trailer: trailer, mirrorWidth: leadingInset) { ready in
+                    withAnimation(.easeOut(duration: 0.4)) { videoReady = ready }
                 }
+                    .frame(width: artWidth + leadingInset, height: heroHeight)
+                    .clipped()
             }
-            if let trailer, playsTrailer {
-                // On the Mac the video runs on under the sidebar, mirrored there, while staying centred on the page
-                // (the inset is 0 elsewhere); elsewhere it spans the bleed as the art does. An overlay, so the wider
-                // video doesn't widen the page.
-                Color.clear.frame(width: width, height: heroHeight).overlay(alignment: leadingInset > 0 ? .trailing : .center) {
-                    DiscoverTrailer(trailer: trailer, mirrorWidth: leadingInset) { ready in
-                        withAnimation(.easeOut(duration: 0.4)) { videoReady = ready }
-                    }
-                        .frame(width: artWidth + leadingInset, height: heroHeight)
-                        .clipped()
-                }
-                    .offset(y: -max(0, scrollY) * 0.78)
-                    .opacity(max(0, 1 - max(0, scrollY) / (heroHeight * 0.35)))
-                    .allowsHitTesting(false)
-            }
-            if shadesLeading, let color = paint?.color {
-                EllipticalGradient(stops: [.init(color: color.opacity(0.85), location: 0), .init(color: color.opacity(0.6), location: 0.4),
-                                           .init(color: color.opacity(0), location: 1)],
-                                   center: UnitPoint(x: leadingInset / max(artWidth, 1), y: 0.85), startRadiusFraction: 0, endRadiusFraction: 0.62)
-                    .frame(width: artWidth, height: heroHeight)
-                    .offset(y: -max(0, scrollY) * 0.78)
-                    .opacity(max(0, 1 - max(0, scrollY) / heroHeight))
-                    .allowsHitTesting(false)
-            }
+                .offset(y: -max(0, scrollY) * 0.78)
+                .opacity(max(0, 1 - max(0, scrollY) / (heroHeight * 0.35)))
+                .allowsHitTesting(false)
+        }
+        if usesPosterTint, shadesLeading, let color = paint?.color {
+            EllipticalGradient(stops: [.init(color: color.opacity(0.85), location: 0), .init(color: color.opacity(0.6), location: 0.4),
+                                       .init(color: color.opacity(0), location: 1)],
+                               center: UnitPoint(x: leadingInset / max(artWidth, 1), y: 0.85), startRadiusFraction: 0, endRadiusFraction: 0.62)
+                .frame(width: artWidth, height: heroHeight)
+                .offset(y: -max(0, scrollY) * 0.78)
+                .opacity(max(0, 1 - max(0, scrollY) / heroHeight))
+                .allowsHitTesting(false)
         }
     }
     #endif

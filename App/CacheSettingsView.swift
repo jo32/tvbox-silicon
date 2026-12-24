@@ -369,6 +369,8 @@ struct StorageCleanupView: View {
     private var selectedBytes: Int64 { selection.reduce(Int64(0)) { $0 + (sizes[$1] ?? 0) } }
     /// What the unchecked rows still hold, so the result can say what was kept.
     private var keptBytes: Int64 { sizes.filter { !selection.contains($0.key) }.values.reduce(Int64(0), +) }
+    /// Space held by downloaded videos, managed individually in Offline Cache (#9113).
+    private var downloadsBytes: Int64 { DownloadLibrary.shared.usage.downloads }
 
     private var showingResult: Binding<Bool> {
         Binding(get: { result != nil }, set: { if !$0 { result = nil } })
@@ -403,6 +405,19 @@ struct StorageCleanupView: View {
                     }
                 }
             }
+            #if !os(tvOS)
+            Section {
+                SettingsLinkRow(symbol: "arrow.down.circle", tint: .blue, title: L10n.text("Offline Cache"),
+                                subtitle: Self.format(downloadsBytes)) {
+                    DownloadsView()
+                }
+                .accessibilityIdentifier("cleanup.downloads")
+            } header: {
+                Text(L10n.text("Downloaded Videos"))
+            } footer: {
+                Text(L10n.text("Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them."))
+            }
+            #endif
             Section {
                 SettingsActionRow(symbol: selection.count == StorageCleanupItem.available.count ? "circle" : "checkmark.circle",
                                   title: L10n.text(selection.count == StorageCleanupItem.available.count ? "Deselect All" : "Select All")) {
@@ -440,6 +455,7 @@ struct StorageCleanupView: View {
 
     @MainActor private func reload() async {
         sizes = await Self.measure()
+        await DownloadLibrary.shared.measure()
     }
 
     /// Runs only the checked items' own clear actions, then measures again: the freed number is the difference,
