@@ -191,8 +191,10 @@ import Testing
         let link = try #require(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/520498521b86")!))
         let share = try await drive.sharedVideos(link)
         #expect(share.stoken == "st/a+b=" && share.videos.map(\.name) == ["E1.mkv", "E2.mkv", "E10.mkv", "S2E1.mkv", "S2E2.mkv"])
-        #expect(QuarkStub.calls == ["/1/clouddrive/share/sharepage/token anonymous", "/1/clouddrive/share/sharepage/detail 0 anonymous",
-                                    "/1/clouddrive/share/sharepage/detail s1 anonymous", "/1/clouddrive/share/sharepage/detail s2 anonymous"])
+        // The seasons are read together, so in either order.
+        #expect(QuarkStub.calls.sorted() == ["/1/clouddrive/share/sharepage/detail 0 anonymous",
+                                    "/1/clouddrive/share/sharepage/detail s1 anonymous", "/1/clouddrive/share/sharepage/detail s2 anonymous",
+                                    "/1/clouddrive/share/sharepage/token anonymous"])
 
         QuarkStub.reset()
         let line = try #require(QuarkShareLink(url: URL(string: link.address(file: "v2"))!))
@@ -201,6 +203,37 @@ import Testing
         #expect(saved.id == "mine-v2" && saved.name == "E2.mkv")
         #expect(QuarkStub.calls.contains("/1/clouddrive/share/sharepage/save v2") && QuarkStub.calls.last == "/1/clouddrive/task")
         #expect(!QuarkStub.calls.contains { $0.hasSuffix("anonymous") })
+    }
+
+    /// Playing a listed episode reads its own folder, not the whole share again.
+    @Test func playingASharedEpisodeReadsItsFolderAlone() async throws {
+        QuarkStub.reset()
+        let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" })
+        let link = try #require(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/520498521b86")!))
+        let share = try await drive.sharedVideos(link)
+        #expect(share.videos.map(\.folder) == [["Season 1"], ["Season 1"], ["Season 1"], ["Season 2"], ["Season 2"]])
+        QuarkStub.reset()
+        let line = try #require(QuarkShareLink(url: URL(string: link.address(file: "v2"))!))
+        _ = try await drive.saveSharedVideo(line)
+        #expect(QuarkStub.calls.filter { $0.contains("/detail") }.count == 1)
+    }
+
+    /// Searching a share again within minutes asks it nothing new; a folder that failed is asked again.
+    @Test func aShareSearchKeepsItsListingsAWhile() async throws {
+        let asked = Listings()
+        let listings = ShareListings { _, folder in
+            await asked.add(folder)
+            if folder == "/bad" { throw TVError.invalidURL }
+            return []
+        }
+        let drive = CloudFilesDrive.alist(AListServer(name: "NAS", address: "http://nas:5005", kind: .webdav)), now = Date()
+        _ = try await listings.list(drive, folder: "/", now: now)
+        _ = try await listings.list(drive, folder: "/", now: now + 200)
+        #expect(await asked.all == ["/"])
+        _ = try await listings.list(drive, folder: "/", now: now + 301)
+        _ = try? await listings.list(drive, folder: "/bad", now: now)
+        _ = try? await listings.list(drive, folder: "/bad", now: now)
+        #expect(await asked.all == ["/", "/", "/bad", "/bad"])
     }
 
     /// One share folder past a thousand entries pages by its `_total`, not a fixed page count that
@@ -481,7 +514,7 @@ import Testing
         // Saved and loaded again it is still a share, which can't be searched.
         let server = AListServer(name: "nas", address: "smb://nas", root: "/video", kind: .smb)
         #expect(try JSONDecoder().decode(AListServer.self, from: JSONEncoder().encode(server)).isSMB)
-        #expect(!CloudFilesDrive.alist(server).searches)
+        #expect(CloudFilesDrive.alist(server).searches)
     }
 
     @Test func smb1SignsInWithNTLMHashesAndReadsTheServersListings() throws {

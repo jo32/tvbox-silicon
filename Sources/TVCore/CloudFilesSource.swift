@@ -127,7 +127,7 @@ public enum CloudFilesSource {
             // No index to ask: walk this share's own folders, with only its own account (#9124).
             return try await walkSearch(query, root: drive.root, page: page,
                                         plays: { drive.plays($0) },
-                                        list: { try await CloudFiles.list(drive, folder: $0) })
+                                        list: { try await ShareListings.shared.list(drive, folder: $0) })
         case .alist(let server) where server.isEmby: found = try await Emby.shared.search(server, query, page: page, size: pageSize)
         case .alist(let server) where server.isFnOS: found = try await FnOS.shared.search(server, query, page: page, size: pageSize)
         case .alist(let server) where server.isPlex: found = try await Plex.shared.search(server, query, page: page, size: pageSize)
@@ -146,7 +146,7 @@ public enum CloudFilesSource {
     /// answering an empty search. Matches keep walk order and page like the other drives' searches.
     static func walkSearch(_ query: String, root: String, page: Int,
                            plays: @Sendable (CloudFile) -> Bool,
-                           list: @Sendable (String) async throws -> [CloudFile]) async throws -> (files: [CloudFile], pages: Int) {
+                           list: @escaping @Sendable (String) async throws -> [CloudFile]) async throws -> (files: [CloudFile], pages: Int) {
         let words = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard !words.isEmpty else { return ([], 1) }
         let deadline = ContinuousClock.now + .seconds(searchSeconds)
@@ -319,6 +319,31 @@ public enum CloudFilesSource {
         var file: CloudFile { CloudFile(id: id, name: name, isFolder: isFolder) }
         private static let kept = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~/"))
         private static func escape(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: kept) ?? text }
+    }
+}
+
+/// The folders a share search has listed, kept five minutes: Global Search asks the share again for every query and
+/// every page of answers, and each walk is up to `CloudFilesSource.searchListings` requests to someone's NAS or drive.
+/// Browsing always asks the share itself.
+actor ShareListings {
+    static let shared = ShareListings { try await CloudFiles.list($0, folder: $1) }
+    static let keeps: TimeInterval = 300
+    static let limit = 2000
+    private struct Key: Hashable { let drive: CloudFilesDrive; let folder: String }
+    private var kept: [Key: (files: [CloudFile], date: Date)] = [:]
+    private let ask: @Sendable (CloudFilesDrive, String) async throws -> [CloudFile]
+
+    init(ask: @escaping @Sendable (CloudFilesDrive, String) async throws -> [CloudFile]) { self.ask = ask }
+
+    func list(_ drive: CloudFilesDrive, folder: String, now: Date = Date()) async throws -> [CloudFile] {
+        let key = Key(drive: drive, folder: folder)
+        if let saved = kept[key], now.timeIntervalSince(saved.date) < Self.keeps { return saved.files }
+        // A folder that fails is asked again next time.
+        let files = try await ask(drive, folder)
+        if kept.count >= Self.limit { kept = kept.filter { now.timeIntervalSince($0.value.date) < Self.keeps } }
+        if kept.count >= Self.limit { kept = [:] }
+        kept[key] = (files, now)
+        return files
     }
 }
 

@@ -830,21 +830,24 @@ struct FavoritesView: View {
         return store.videoPlaylists.playlist(id: String(filterKind.dropFirst(Self.playlistPrefix.count)))
     }
     private static let playlistPrefix = "playlist:"
+    /// Not while their own section is hidden: with no source left for it, or where the app has none.
+    private var hasManga: Bool { !store.hiddenSections.contains(.manga) && !mangaStore.favorites.isEmpty }
+    private var hasNovels: Bool { !store.hiddenSections.contains(.novels) && !novelStore.shelf.isEmpty }
     /// The comics alone, or the bookshelf alone, while either has anything on it; else everything,
     /// so the page is never empty.
-    private var mangaOnly: Bool { filterKind == "manga" && !mangaStore.favorites.isEmpty }
-    private var novelsOnly: Bool { filterKind == "novels" && !novelStore.shelf.isEmpty }
+    private var mangaOnly: Bool { filterKind == "manga" && hasManga }
+    private var novelsOnly: Bool { filterKind == "novels" && hasNovels }
     /// Nothing to show: no favorites, no Discover movies asked for, no video playlist, and neither
     /// shelf has anything on it.
     private var isEmpty: Bool {
         store.visibleFavorites.isEmpty && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty)
-            && store.videoPlaylists.playlists.isEmpty && mangaStore.favorites.isEmpty && novelStore.shelf.isEmpty
+            && store.videoPlaylists.playlists.isEmpty && !hasManga && !hasNovels
     }
     /// The comic favorites the page shows: with everything, or alone under their chip; in no folder
     /// or playlist, and not while selecting, as Discover's movies aren't. The search finds them by
     /// title or author, as typed or by pinyin, as their own page's does (#7271).
     private var mangaFavorites: [MangaLibrary.Favorite] {
-        guard !selecting, folder == nil, playlist == nil, filter == nil || mangaOnly, !novelsOnly else { return [] }
+        guard hasManga, !selecting, folder == nil, playlist == nil, filter == nil || mangaOnly, !novelsOnly else { return [] }
         let favorites = mangaStore.favoritesByUpdates
         let typed = SourceNameMatch.Query(query)
         guard !typed.isEmpty else { return favorites }
@@ -853,7 +856,7 @@ struct FavoritesView: View {
     }
     /// The bookshelf the page shows, on the same terms as the comics.
     private var shelfBooks: [NovelLibrary.ShelfBook] {
-        guard !selecting, folder == nil, playlist == nil, filter == nil || novelsOnly, !mangaOnly else { return [] }
+        guard hasNovels, !selecting, folder == nil, playlist == nil, filter == nil || novelsOnly, !mangaOnly else { return [] }
         let shelf = NovelLibrary.shown(novelStore.shelf)
         let typed = SourceNameMatch.Query(query)
         guard !typed.isEmpty else { return shelf }
@@ -960,8 +963,8 @@ struct FavoritesView: View {
         // The shelves' new-chapter checks, as their own pages start them; each waits its own
         // interval, so opening this page doesn't ask every source again.
         .onAppear {
-            if !mangaStore.favorites.isEmpty { mangaStore.checkUpdates() }
-            if !novelStore.shelf.isEmpty { novelStore.checkShelf() }
+            if hasManga { mangaStore.checkUpdates() }
+            if hasNovels { novelStore.checkShelf() }
         }
         .task(id: sort == .type ? store.favorites.revision : -1) { await findTypes() }
         #if !os(tvOS)
@@ -1149,7 +1152,7 @@ struct FavoritesView: View {
         #if os(tvOS)
         let shown = true
         #else
-        let shelves = (mangaStore.favorites.isEmpty ? 0 : 1) + (novelStore.shelf.isEmpty ? 0 : 1)
+        let shelves = (!hasManga ? 0 : 1) + (!hasNovels ? 0 : 1)
         let shown = store.visibleKinds.count + shelves > 1 || !folders.isEmpty || !store.videoPlaylists.playlists.isEmpty
         #endif
         if shown {
@@ -1170,11 +1173,11 @@ struct FavoritesView: View {
                                     .accessibilityIdentifier("favorites.filter.\(kind.rawValue)")
                             }
                         }
-                        if !mangaStore.favorites.isEmpty {
+                        if hasManga {
                             Chip(title: L10n.text("Manga"), selected: mangaOnly) { filterKind = "manga" }
                                 .accessibilityIdentifier("favorites.filter.manga")
                         }
-                        if !novelStore.shelf.isEmpty {
+                        if hasNovels {
                             Chip(title: L10n.text("Novels"), selected: novelsOnly) { filterKind = "novels" }
                                 .accessibilityIdentifier("favorites.filter.novels")
                         }
