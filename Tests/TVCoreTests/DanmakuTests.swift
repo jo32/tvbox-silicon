@@ -24,6 +24,26 @@ struct DanmakuTests {
         #expect(comments[1].position == .top)
     }
 
+    @Test func segmentRequestsAreBoundedForInvalidAndHugeDurations() async {
+        let cases: [(Double?, Int)] = [
+            (nil, 10), (Double.nan, 10), (Double.infinity, 10), (-Double.infinity, 10), (0, 10), (-1, 10),
+            (Double.leastNonzeroMagnitude, 1), (360, 1), (361, 2), (7200, 20),
+            (21600, 60), (21601, 60), (Double.greatestFiniteMagnitude, 60),
+        ]
+        for (duration, expected) in cases {
+            let asked = OSAllocatedUnfairLock(initialState: [Int]())
+            let comments = await BilibiliDanmaku.load(cid: "test-segment-count-\(UUID())", duration: duration) { index in
+                asked.withLock { $0.append(index) }
+                return .comments([])
+            } whole: {
+                Issue.record("an empty segment is not a refusal")
+                return []
+            }
+            #expect(asked.withLock { $0.sorted() } == Array(1...expected))
+            #expect(comments.isEmpty)
+        }
+    }
+
     @Test func aRefusedVideoIsNotAskedOnAndAnAnsweredOneIsNotAskedAgain() async {
         // #5639: every segment of a long video at once, on every opening, made the service refuse; the refusal read as no comments.
         #expect(BilibiliDanmaku.isRefusal(Data(#"{"code":-352,"message":"-352","ttl":1}"#.utf8)))

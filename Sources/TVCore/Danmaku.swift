@@ -140,8 +140,10 @@ enum BilibiliDanmaku {
     static func load(cid: String, duration: Double?, fetch: @escaping @Sendable (Int) async -> Segment,
                      whole: @Sendable () async -> [Danmaku] = { [] }) async -> [Danmaku] {
         if let known = lock.withLock({ kept.first { $0.cid == cid }?.comments }) { return known }
-        // Unknown length: try the first hour; segments past the end come back empty.
-        let count = max(1, min(60, Int(((duration ?? 3600) / segment).rounded(.up))))
+        // Unknown or invalid length: try the first hour; segments past the end come back empty.
+        let seconds = duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 3600
+        // Bound the rounded count as a Double before converting: a malformed or huge duration can trap Int.init.
+        let count = Int(max(1, min(60, (seconds / segment).rounded(.up))))
         var all: [Danmaku] = [], refused = false, next = 1
         // A few at a time, in order, and no further once the service refuses: asking on only keeps it refusing.
         while next <= count, !refused, !Task.isCancelled {
