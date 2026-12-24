@@ -73,7 +73,23 @@ public actor NovelRuntime {
     /// A chapter's text. `next` is the following chapter (not a volume heading), which tells a source whose
     /// chapters run over several pages where this one ends.
     public func content(_ source: NovelSource, book: NovelBook, chapter: NovelChapter, next: NovelChapter?) async throws -> NovelContent {
-        let value = try await readingCall(source, "content", [Self.object(book), Self.object(chapter), next.map(Self.object) ?? NSNull()], budget: 45) as? [String: Any]
+        try await content(source, book: book, chapter: chapter, next: next, pooled: false)
+    }
+
+    /// A chapter's text for a whole-book download, run in a pooled runtime instead of the source's one
+    /// reading runtime: that one answers a single call at a time, so chapters fetched through it queue
+    /// however many the download asks for at once. The pooled runtimes are the search lanes; a source's
+    /// variables and cookies live in NovelStore and NovelHTTP, not in a runtime, so the same source
+    /// loaded into a lane reads the same chapter. Reading itself stays on the reading runtime, which
+    /// keeps whatever state a sign-in left there.
+    public func downloadContent(_ source: NovelSource, book: NovelBook, chapter: NovelChapter, next: NovelChapter?) async throws -> NovelContent {
+        try await content(source, book: book, chapter: chapter, next: next, pooled: true)
+    }
+
+    private func content(_ source: NovelSource, book: NovelBook, chapter: NovelChapter, next: NovelChapter?, pooled: Bool) async throws -> NovelContent {
+        let arguments: [Any] = [Self.object(book), Self.object(chapter), next.map(Self.object) ?? NSNull()]
+        let value = try await (pooled ? pooledCall(source, "content", arguments, budget: 45)
+                                      : readingCall(source, "content", arguments, budget: 45)) as? [String: Any]
         let content = try decode(NovelContent.self, value)
         // Illustrations (#3584): only web addresses are fetched, and a marker without its picture is dropped
         // rather than shown as a stray private-use character.
@@ -695,6 +711,16 @@ final class NovelStore: @unchecked Sendable {
         finished?.resume(); finished = nil
     }
 
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        // Off-screen, but a page that tries to open its own app (bilibili://, kwai://) still escapes:
+        // without this, macOS pops its choose-an-application dialog over whatever the user is doing
+        // while book sources are checked in the background (#9169). Loading stays in the web view.
+        if let scheme = navigationAction.request.url?.scheme?.lowercased(), !["http", "https", "about", "blob", "data", "javascript"].contains(scheme) {
+            return decisionHandler(.cancel)
+        }
+        decisionHandler(.allow)
+    }
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void) {
         if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse { status = response.statusCode }

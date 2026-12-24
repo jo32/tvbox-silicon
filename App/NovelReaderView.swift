@@ -123,10 +123,12 @@ struct NovelPageKey: Equatable {
     /// which finding a chapter in another source matches on.
     @ObservationIgnored private var displayTitles: (script: NovelScript, titles: [String])?
     private(set) var failure: String?
+    /// The chapter and place `failure` is about, for trying again.
+    @ObservationIgnored private var failed: (chapter: Int, position: Double, location: Int?)?
     private(set) var nextFailure: String?
     /// A neighbouring chapter being fetched for a page turn.
     private(set) var fetching: Int?
-    /// Why a chapter the reader stands on couldn't be fetched again.
+    /// Why a chapter's text couldn't be fetched. The reader still goes to it and past it (#9423).
     private(set) var missing: [Int: String] = [:]
 
     // Page layout.
@@ -156,6 +158,8 @@ struct NovelPageKey: Equatable {
     @ObservationIgnored var scrollTouchDistance: CGFloat = 0
     @ObservationIgnored private var progress = NovelLibrary.ReaderProgress()
     @ObservationIgnored private var saved = Date.distantPast
+    /// Goes up with every chapter opened, so one that fails late doesn't replace the one opened after it.
+    @ObservationIgnored private var openings = 0
 
     init(_ reading: NovelReading) {
         book = reading.book
@@ -200,6 +204,11 @@ struct NovelPageKey: Equatable {
     var readable: [NovelChapter] { chapters.filter { !$0.isVolume } }
     func previous(_ index: Int) -> Int? { chapters[..<min(index, chapters.count)].last { !$0.isVolume }?.index }
     func next(_ index: Int) -> Int? { index + 1 < chapters.count ? chapters[(index + 1)...].first { !$0.isVolume }?.index : nil }
+    /// Readable chapters after `index`, skipping volume dividers (#8902).
+    func remainingChapters(after index: Int) -> Int {
+        guard index + 1 < chapters.count else { return 0 }
+        return chapters[(index + 1)...].reduce(0) { $0 + ($1.isVolume ? 0 : 1) }
+    }
     /// The current chapter's place among the readable ones, from 0.
     var readableIndex: Int { readable.firstIndex { $0.index == currentChapter } ?? 0 }
     /// "12 / 340 · 4%", counting chapters only.
@@ -229,6 +238,7 @@ struct NovelPageKey: Equatable {
         fetched[index] = source
         let content = NovelStore.shared.script.convert(source)
         contents[index] = content
+        missing[index] = nil
         // Keep the chapters around the reader and around the one just loaded; drop the far ones. (Measuring from the
         // reader alone dropped a chapter opened far away, e.g. from the slider, the moment it arrived: the reader then
         // waited for it forever.)
@@ -279,6 +289,8 @@ struct NovelPageKey: Equatable {
         var index = min(max(0, index), chapters.count - 1)
         if chapters[index].isVolume, let next = next(index) { index = next }
         failure = nil; nextFailure = nil
+        openings += 1
+        let opening = openings
         do {
             let content = try await load(index, refresh: refresh)
             guard !refresh || currentChapter == index else { return }
@@ -300,9 +312,32 @@ struct NovelPageKey: Equatable {
             fetchNeighbours(of: index)
         } catch is CancellationError {
         } catch {
-            guard !refresh || currentChapter == index else { return }
-            failure = error.novelMessage
+            guard !refresh || currentChapter == index, opening == openings else { return }
+            // The first chapter opened has the whole screen for its error; one whose text is still here keeps it.
+            guard place != nil || !lines.isEmpty, contents[index] == nil else {
+                failure = error.novelMessage
+                failed = (index, position, exact)
+                return
+            }
+            showMissing(index, error.novelMessage)
         }
+    }
+
+    /// Opens the chapter that failed again, at the same place. With nothing on screen the current chapter is the book's
+    /// first, which lost the reader's place.
+    func retry() async {
+        await open(failed?.chapter ?? currentChapter, position: failed?.position ?? 0, location: failed?.location)
+    }
+
+    /// Goes to a chapter whose text couldn't be fetched and says why there. Staying on the old one made the contents and
+    /// the chapter buttons look dead, and left no way past that chapter (#9423).
+    private func showMissing(_ index: Int, _ message: String) {
+        missing[index] = message
+        place = NovelPlace(chapter: index, location: 0)
+        let made = Self.lines(NovelContent(title: title(of: index), paragraphs: [message]), chapter: index)
+        setLines(made); loaded = [index]; counts = [index: made.count]; heights = [:]
+        scroll(to: made.first?.id)
+        fetchNeighbours(of: index)
     }
 
     private func fetchNeighbours(of index: Int) {
@@ -346,17 +381,22 @@ struct NovelPageKey: Equatable {
         return NovelPages(chapter: chapter, text: text, column: column, columns: key.columns)
     }
 
-    /// The place one screen on or back; nil at the book's ends, or while the neighbouring chapter isn't fetched.
+    /// The place one screen on or back; nil at the book's ends, or while the neighbouring chapter isn't fetched. A chapter
+    /// whose text couldn't be fetched is one page, which says why.
     func step(from place: NovelPlace, forward: Bool, key: NovelPageKey) -> NovelPlace? {
-        guard let pages = pages(place.chapter, key) else { return nil }
-        let spread = pages.spread(containing: place.location)
+        let pages = pages(place.chapter, key)
+        guard pages != nil || missing[place.chapter] != nil else { return nil }
+        let spread = pages?.spread(containing: place.location) ?? 0
         if forward {
-            if spread + 1 < pages.spreadCount { return NovelPlace(chapter: place.chapter, location: pages.location(ofSpread: spread + 1)) }
-            guard let next = next(place.chapter), contents[next] != nil else { return nil }
+            if let pages, spread + 1 < pages.spreadCount { return NovelPlace(chapter: place.chapter, location: pages.location(ofSpread: spread + 1)) }
+            guard let next = next(place.chapter), contents[next] != nil || missing[next] != nil else { return nil }
             return NovelPlace(chapter: next, location: 0)
         } else {
-            if spread > 0 { return NovelPlace(chapter: place.chapter, location: pages.location(ofSpread: spread - 1)) }
-            guard let previous = previous(place.chapter), let before = self.pages(previous, key) else { return nil }
+            if let pages, spread > 0 { return NovelPlace(chapter: place.chapter, location: pages.location(ofSpread: spread - 1)) }
+            guard let previous = previous(place.chapter) else { return nil }
+            guard let before = self.pages(previous, key) else {
+                return missing[previous] == nil ? nil : NovelPlace(chapter: previous, location: 0)
+            }
             return NovelPlace(chapter: previous, location: before.location(ofSpread: before.spreadCount - 1))
         }
     }
@@ -368,6 +408,7 @@ struct NovelPageKey: Equatable {
         defer { fetching = nil }
         do { _ = try await load(index); return true } catch is CancellationError { return false } catch {
             nextFailure = error.novelMessage
+            missing[index] = error.novelMessage
             return false
         }
     }
@@ -375,6 +416,7 @@ struct NovelPageKey: Equatable {
     func move(to place: NovelPlace) {
         let chapterChanged = place.chapter != self.place?.chapter
         self.place = place
+        if chapterChanged { nextFailure = nil }
         // Saving touches the shelf, which redraws the book page under the reader: at most every 2 s while turning.
         save(force: chapterChanged)
         if chapterChanged { fetchNeighbours(of: place.chapter) }
@@ -478,7 +520,7 @@ struct NovelPageKey: Equatable {
         } else {
             guard let anchor, let at = lineIndex[anchor], lines.indices.contains(at) else { return }
             let line = lines[at]
-            guard chapters.indices.contains(line.chapter) else { return }
+            guard chapters.indices.contains(line.chapter), missing[line.chapter] == nil else { return }
             saved = Date()
             let count = max(1, counts[line.chapter] ?? 1)
             record(line.chapter, Double(line.offset) / Double(count))
@@ -838,7 +880,7 @@ struct NovelReaderView: View {
             } else if let failure = model.failure {
                 // Another source is often the way on (one that needs a web browser never loads on the TV).
                 ErrorState(title: L10n.text("Unable to Load"), message: failure, details: "",
-                           retry: { Task { await model.open(model.currentChapter) } },
+                           retry: { Task { await model.retry() } },
                            alternate: (L10n.text("Change Source"), "arrow.left.arrow.right", { showsSources = true }),
                            goBack: { close() }, backTitle: L10n.text("Close"))
                     .padding()
@@ -869,7 +911,7 @@ struct NovelReaderView: View {
         #if os(iOS)
         // Back gestures observe drags alongside the page's own gestures, so swipes still turn pages and vertical
         // drags still scroll. A back fires only for a drag starting in an edge and travelling along that edge's
-        // axis. Both are off by default; the edge bounds need the reader's measured size.
+        // axis. The side edges are on by default (#9093); the edge bounds need the reader's measured size.
         .onGeometryChange(for: CGSize.self) { $0.size } action: { readerSize = $0 }
         .simultaneousGesture(backGesture(in: readerSize), including: store.swipeBack || store.swipeUpBack ? .all : .subviews)
         #endif
@@ -885,7 +927,9 @@ struct NovelReaderView: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         #endif
         #if os(macOS)
-        .toolbar(.hidden, for: .windowToolbar)
+        // Now Playing's volume and close buttons sit in the window's title bar, which goes with the toolbar: it stays while
+        // the music covers the window, as in the comic reader (#9410).
+        .toolbar(appStore.music.presentsPlayer ? .automatic : .hidden, for: .windowToolbar)
         .navigationBarBackButtonHidden()
         .onAppear { appStore.hidesSidebar = true }
         .onDisappear { appStore.hidesSidebar = false; appStore.readerChromeVisible = true }
@@ -1018,8 +1062,10 @@ struct NovelReaderView: View {
             }
             if UserDefaults.standard.bool(forKey: "qaNovelChrome") || panel != nil { return }
             #endif
-            // A reader who has never dismissed the controls keeps them until their own tap does (#8746).
-            if chromeDismissed { withAnimation(.smooth) { chrome = false } }
+            // A reader who has never dismissed the controls keeps them until their own tap does (#8746). Nor do they go while
+            // in use: a panel opened in that first moment closed by itself (#9427).
+            let inUse = panel != nil || scrub != nil || showContents || showsSources || showDownload
+            if chromeDismissed, !inUse { withAnimation(.smooth) { chrome = false } }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.save(force: true) }
@@ -1165,6 +1211,8 @@ struct NovelReaderView: View {
     private func curlPager(_ place: NovelPlace, frame: NovelPageFrame, key: NovelPageKey) -> some View {
         // Hosted pages don't inherit the reader's environment: they get its text colour and appearance here.
         let colors = colors, dark = dark
+        // Read here so that a hosted page follows its chapter arriving, or failing to.
+        _ = (model.missing[place.chapter], model.contents[place.chapter] == nil)
         return NovelCurlPager(place: place, key: key, request: curlRequest, paper: colors.background,
                               step: { model.step(from: $0, forward: $1, key: key) },
                               guardsEdges: store.swipeBack,
@@ -1237,7 +1285,7 @@ struct NovelReaderView: View {
                         .position(x: frame.midX, y: frame.headY)
                 }
                 HStack(spacing: 12) {
-                    Text(remaining(pages.spreadCount - spread - 1))
+                    Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: model.remainingChapters(after: place.chapter), hasPrevious: model.previous(place.chapter) != nil))
                     Spacer(minLength: 8)
                     if model.fetching != nil { ProgressView().appControlSize(.mini) }
                     Text("\(spread + 1) / \(pages.spreadCount)")
@@ -1279,8 +1327,16 @@ struct NovelReaderView: View {
         }
     }
 
-    private func remaining(_ pages: Int) -> String {
-        pages <= 0 ? L10n.text("Last page in chapter") : pages == 1 ? L10n.text("1 page left in chapter") : L10n.text("%d pages left in chapter", pages)
+    private func remaining(_ pages: Int, chaptersLeft: Int, hasPrevious: Bool) -> String {
+        let pageText = pages <= 0 ? L10n.text("Last page in chapter") : pages == 1 ? L10n.text("1 page left in chapter") : L10n.text("%d pages left in chapter", pages)
+        if chaptersLeft > 0 {
+            let chapterText = chaptersLeft == 1 ? L10n.text("1 chapter left") : L10n.text("%d chapters left", chaptersLeft)
+            return "\(pageText) · \(chapterText)"
+        }
+        if hasPrevious {
+            return "\(pageText) · \(L10n.text("Last chapter"))"
+        }
+        return pageText
     }
 
     #if os(iOS)
@@ -1325,7 +1381,7 @@ struct NovelReaderView: View {
     // MARK: Back gestures
 
     /// Observes drags alongside the page's own gestures. A back fires only when the drag *starts* inside an edge
-    /// and travels far enough along that edge's axis, so no two gestures claim the same drag. Both are off by default.
+    /// and travels far enough along that edge's axis, so no two gestures claim the same drag.
     #if !os(tvOS)
     private func backGesture(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: NovelBackGesture.edgeWidth)
@@ -1401,7 +1457,11 @@ struct NovelReaderView: View {
                 effectProgress = 0
                 #endif
             }
-            Task { if await model.fetchNeighbour(of: place, forward: forward), model.place == place { turn(forward: forward) } }
+            Task {
+                // Also to a chapter that couldn't be fetched: its page says why, and the next turn goes past it.
+                _ = await model.fetchNeighbour(of: place, forward: forward)
+                if model.place == place, model.step(from: place, forward: forward, key: key) != nil { turn(forward: forward) }
+            }
             return
         }
         #if os(iOS)
@@ -2460,6 +2520,7 @@ struct NovelReaderView: View {
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
+                    Spacer(minLength: 0)
                 }
             }
             #endif
@@ -2474,6 +2535,8 @@ struct NovelReaderView: View {
                 }
             }
             .font(.caption)
+            // iOS 26 draws a switch a little wider than the room it asks for, and the panel's scroll view cut its end off (#9422).
+            .padding(.trailing, 4)
             #endif
             // #3175: taps in the outer zones turn a page; off, a tap only shows the chrome, so a
             // tap near the top or bottom never jumps a page by mistake. Apple TV has no tap zones: the remote turns pages.
@@ -3495,8 +3558,8 @@ private struct NovelReaderContents: View {
                 let book = model.book, displayChapters = model.displayChapters
                 NovelChapterList(book: book, chapters: displayChapters, current: model.currentChapter,
                                  colors: NovelListColors(background: colors.background, text: colors.text, accent: Brand.accent)) { open($0, 0) }
-                    download: { indexes in
-                        _ = await NovelBooks.shared.downloadChapters(book, chapters: displayChapters, indexes)
+                    download: { indexes, progress in
+                        _ = await NovelBooks.shared.downloadChapters(book, chapters: displayChapters, indexes, progress: progress)
                     }
             }
         }
