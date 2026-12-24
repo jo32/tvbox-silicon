@@ -19,6 +19,7 @@
 		024BC7DE6E06F79B6511FC89 /* PlaybackHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 334B106CCFB47B5E27376A16 /* PlaybackHistoryView.swift */; };
 		026A55E696ABD713FE98BF08 /* NovelReadAloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50AA43F0C76F5E420AA2B692 /* NovelReadAloud.swift */; };
 		02F1FEC42DBA59F7E2E9411E /* AssistantEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0EB074352F279B1E04A784 /* AssistantEntry.swift */; };
+		031375CB0720BC9081E834D5 /* CoverZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57FEEDD49BC33D7D199CCDEB /* CoverZoom.swift */; };
 		03843072ECAC2CFBF3568416 /* WatchNowTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB076E674CF0D07EFFAE17DA /* WatchNowTV.swift */; };
 		03DB1EA7DDA30D888AFD2C96 /* FestivalDecor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A78090AE0654236337EAE98E /* FestivalDecor.swift */; };
 		03EDA66F1A059D8515CE0C80 /* LiveRoomsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 675EA4CF000337C94DF5B1D3 /* LiveRoomsView.swift */; };
@@ -618,6 +619,7 @@
 		94A48D975F84F5955493B926 /* MusicOnlineLyricsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 909B86BBD97FA7B4D392AB00 /* MusicOnlineLyricsSettings.swift */; };
 		94BDD59683DA9F1DA27A1E9B /* StateViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB900D01D10F44A858FB96D1 /* StateViews.swift */; };
 		94FF98345D3423414FEB5E73 /* LiquidGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F42791CA8181C80E90544BA /* LiquidGlass.swift */; };
+		9504DFA750F5E418F5B53DD0 /* CoverZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57FEEDD49BC33D7D199CCDEB /* CoverZoom.swift */; };
 		9534B47F3A03859E20FAA1C1 /* MediaTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2475103E66CAADAC4AE2C78D /* MediaTools.swift */; };
 		95638C5F64B74B017FAB3FD7 /* Capstone-LLVM.txt in Resources */ = {isa = PBXBuildFile; fileRef = 08B7C43C763200E67A22E365 /* Capstone-LLVM.txt */; };
 		9574504355AB4910243CEE96 /* SourceCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAD3549C5D178AA00074C299 /* SourceCheckView.swift */; };
@@ -639,6 +641,7 @@
 		9887721FB050F94C25FA9667 /* PlayerTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 021591D59484CEB52794D841 /* PlayerTimeline.swift */; };
 		98A0CBECF27EE28054D96B01 /* Unicorn-GPL2.txt in Resources */ = {isa = PBXBuildFile; fileRef = B61DBAA2E8637B976A160D47 /* Unicorn-GPL2.txt */; };
 		98A9859E7B3074992592FA40 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E98A015784E934A3CA8E1BB2 /* PrivacyInfo.xcprivacy */; };
+		990D3F86292365F74DD31572 /* CoverZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57FEEDD49BC33D7D199CCDEB /* CoverZoom.swift */; };
 		993D9D24B02765784A633602 /* FestivalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12B8D62F260DCB137F4101A1 /* FestivalViews.swift */; };
 		995C83CBC13C28A9FA844A94 /* AetherBridging.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0439B24DBA4075C24290986 /* AetherBridging.swift */; };
 		9960F7EE3261AA59EFDF7722 /* GeneratedSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8845D37ACC623287923C6C8D /* GeneratedSubtitles.swift */; };
@@ -1267,6 +1270,7 @@
 		57642E0B8E9377FD57BC9D7F /* PlaybackWaitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackWaitView.swift; sourceTree = "<group>"; };
 		5781089D7CCF43720E3A1BC3 /* MusicTurntableSkin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicTurntableSkin.swift; sourceTree = "<group>"; };
 		57DA6C890B4A75A737E52C3F /* LayerMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerMotion.swift; sourceTree = "<group>"; };
+		57FEEDD49BC33D7D199CCDEB /* CoverZoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverZoom.swift; sourceTree = "<group>"; };
 		58E59EDBC7BE62078557E781 /* MusicRemoteControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicRemoteControl.swift; sourceTree = "<group>"; };
 		5916B6DD5BACDBFF829DE752 /* FestivalAtmosphere.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FestivalAtmosphere.swift; sourceTree = "<group>"; };
 		597A8F41A0CB8104B10C12EC /* NovelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovelStore.swift; sourceTree = "<group>"; };
@@ -1647,6 +1651,7 @@
 				AFD150AEEA34722E2F2F7E83 /* ColorThemes.swift */,
 				DEFC9BA758DEFDA07B383382 /* ComicDownloadsView.swift */,
 				2065DFAB0D2D74785B5CC900 /* ContinuousMotion.swift */,
+				57FEEDD49BC33D7D199CCDEB /* CoverZoom.swift */,
 				26F144846346C7C8F52CE20C /* DanmakuServiceSettingsView.swift */,
 				91355F9A371572D91388ED36 /* DanmakuSettingsView.swift */,
 				7A5737402EC96F0FBF79243E /* DanmakuView.swift */,
@@ -2718,6 +2723,7 @@
 				4013B9E9E9A05FF55C5B598D /* ComicDownloadsView.swift in Sources */,
 				5EE11D6B1314BF48AE7480E9 /* CommunityTools.swift in Sources */,
 				7CCF4ADC00B8358BBED0E188 /* ContinuousMotion.swift in Sources */,
+				031375CB0720BC9081E834D5 /* CoverZoom.swift in Sources */,
 				BDD8564E5166B979B3600E6D /* DLNACast.swift in Sources */,
 				F74139021653CFA0E17CE123 /* DanmakuServiceSettingsView.swift in Sources */,
 				E9F0900B56C80C647D87FD3E /* DanmakuSettingsView.swift in Sources */,
@@ -3048,6 +3054,7 @@
 				79EDE189ACEDDBE88B0A163C /* ComicDownloadsView.swift in Sources */,
 				4075627C7DC44270B1E645E5 /* CommunityTools.swift in Sources */,
 				3AD6E74A59857BACF392EDAB /* ContinuousMotion.swift in Sources */,
+				990D3F86292365F74DD31572 /* CoverZoom.swift in Sources */,
 				A2D1248EED140C8F92416156 /* DLNACast.swift in Sources */,
 				3F7AA2351B3C009CDDE41C4F /* DanmakuServiceSettingsView.swift in Sources */,
 				41FB20C693CBD87C569DCC18 /* DanmakuSettingsView.swift in Sources */,
@@ -3341,6 +3348,7 @@
 				185C4F28BB0484473EF26F0F /* ComicDownloadsView.swift in Sources */,
 				0E4E833EAD8A9F96A8DA7C16 /* CommunityTools.swift in Sources */,
 				EB88563AEDFC9141CE37BBE0 /* ContinuousMotion.swift in Sources */,
+				9504DFA750F5E418F5B53DD0 /* CoverZoom.swift in Sources */,
 				8841F62611BD2311301226B8 /* DLNACast.swift in Sources */,
 				14C397640E05A3FA9CE444D8 /* DanmakuServiceSettingsView.swift in Sources */,
 				FA6CC845EF0E0E913AA393E8 /* DanmakuSettingsView.swift in Sources */,

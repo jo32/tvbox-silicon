@@ -1896,6 +1896,7 @@ struct DiscoverTile: View {
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 // The latest three people who watched it (App/AudienceViews.swift).
                 .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: item.key, size: landscape ? 18 : 20).padding(6) }
+                .zoomCover(cornerRadius: 12)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.displayName).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 // The year, then the scores' badges, on the one line every row's cards share (#467): "2026 · [TMDB] 7.2". A

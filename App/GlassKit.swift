@@ -1997,6 +1997,7 @@ struct PosterCard: View {
                 .coverOverlay(alignment: .topLeading) {
                     if !badges.isEmpty { MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.poster, onPicture: true, limit: 2).padding(8) }
                 }
+                .zoomCover(cornerRadius: 10)
             // Up to two lines: a long title wraps instead of being cut on one line (#4233), and a row whose titles all
             // fit one line takes one line, with nothing held open under it. In a grid that levels its titles, every
             // card of a row takes the height of the row's tallest title, so what is under the titles stays level. A

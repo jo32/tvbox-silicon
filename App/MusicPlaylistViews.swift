@@ -28,6 +28,7 @@ struct PlaylistArtwork: View {
                     .resizable().aspectRatio(1, contentMode: .fill)
                     .frame(width: size, height: size)
                     .posterClip(RoundedRectangle(cornerRadius: max(4, size * 0.12), style: .continuous))
+                    .zoomCover(cornerRadius: max(4, size * 0.12))
             } else {
                 MusicArtwork(url: playlist.tracks.first?.artwork, size: size, symbol: "music.note.list")
             }
