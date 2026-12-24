@@ -65,6 +65,18 @@ import Testing
         #expect(SeasonTitles.seasons(of: current, among: []).map(\.season) == [1])
     }
 
+    @Test func shownTitleFollowsTheSeasonLine() {
+        #expect(SeasonTitles.title("持械入宋：第二季", following: "第3季 · 100集") == "持械入宋：第三季")
+        #expect(SeasonTitles.title("X 第2季", following: "第12季") == "X 第12季")
+        // The same season, a line naming none and a title naming none stay as they are.
+        #expect(SeasonTitles.title("持械入宋：第二季", following: "第2季") == "持械入宋：第二季")
+        #expect(SeasonTitles.title("持械入宋：第二季", following: "4K线") == "持械入宋：第二季")
+        #expect(SeasonTitles.title("持械入宋", following: "第3季") == "持械入宋")
+        // Lines that don't have the title's own season aren't its seasons.
+        #expect(SeasonTitles.title("X 第3季", following: "S1", among: ["S1", "S2"]) == "X 第3季")
+        #expect(SeasonTitles.title("X 第2季", following: "第3季", among: ["第1季", "第2季", "第3季"]) == "X 第3季")
+    }
+
     @Test func gapsAreTheSeasonsBelowTheHighestFound() {
         let found = [1, 2, 3, 4, 10, 11].map { SeasonTitles.Found(season: $0, video: Video(id: "\($0)", name: "X")) }
         #expect(SeasonTitles.gaps(in: found) == [5, 6, 7, 8, 9])

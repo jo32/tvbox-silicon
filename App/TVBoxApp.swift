@@ -32,6 +32,9 @@ import TVCore
         // First: an Apple TV whose preferences a live plugin's channel list made too big stopped at every launch, at the
         // first save of anything (#8059, #8064).
         LivePluginStorage.moveLongValuesAtLaunch()
+        #if os(tvOS)
+        Task.detached(priority: .utility) { LivePluginStorage.recordLargePreferences() }
+        #endif
         #if os(macOS)
         // Use thin overlay scrollers app-wide. With "Show scroll bars: Always" or a mouse attached,
         // AppKit otherwise draws wide legacy scrollers that crowd poster grids and the episode rail.
@@ -51,6 +54,8 @@ import TVCore
         SubtitleTranslationSetup.install()
         // Sign-ins an older build saved in plain text go into the Keychain now, not only when next used (#3782).
         Task.detached(priority: .utility) { SecretMigration.run() }
+        // Prepared plugins cleared while they were running go now, before one starts.
+        Task.detached(priority: .utility) { PluginCache.finishClearing() }
         // The badge pack in Settings, fetched and saved for the player (BadgePacks).
         BadgePacks.refreshAtLaunch()
     }
@@ -96,6 +101,8 @@ import TVCore
                     if QALaunch.section != nil || QALaunch.page != nil { await QALaunch.start(store); return }
                     #endif
                     await store.restoreSubscription()
+                    // Watch Now's kept rows and homes, read in the background so its first frame has covers (#8845).
+                    WatchNowPreload.start(store)
                     // After the saved subscriptions load, so the ones another device added load beside them.
                     store.cloudSync?.start()
                     // A daily WebDAV backup that is due (#3057): checked here and on leaving the app, never on a timer.
@@ -673,8 +680,11 @@ struct MacPlaybackMenu: View {
     static let delay: Duration = .seconds(10)
     private static var task: UIBackgroundTaskIdentifier = .invalid
     private static var pending: Task<Void, Never>?
+    /// Left with nothing playing, so iOS may have suspended the app and taken its listening sockets.
+    private static var mayHaveSlept = false
 
     static func enteredBackground(playing: Bool) {
+        mayHaveSlept = !playing
         guard !playing, task == .invalid, EmbeddedJarHost.available || EmbeddedNodeHost.available || EmbeddedPythonHost.available else { return }
         let id = UIApplication.shared.beginBackgroundTask(withName: "Release plugin memory") { end(nil) }
         guard id != .invalid else { return }
@@ -695,6 +705,12 @@ struct MacPlaybackMenu: View {
     static func becameActive() {
         pending?.cancel(); pending = nil
         end(nil)
+        // Not after Control Center or a video that played on: a proxy busy with four streams fails the health check,
+        // and rebuilding it would cut them off.
+        guard mayHaveSlept else { return }
+        mayHaveSlept = false
+        // It waits for the plugin runtime, so not on one of Swift's own threads.
+        DispatchQueue.global(qos: .utility).async { EmbeddedJarHost.recoverListenersIfStarted() }
     }
 
     /// Ends the background task: `id`'s only, or whichever is open.

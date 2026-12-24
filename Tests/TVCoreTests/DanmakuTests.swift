@@ -50,6 +50,25 @@ struct DanmakuTests {
         #expect(kept.count == 24)
     }
 
+    @Test func aRefusedVideoReadsItsCommentsFromItsFile() async {
+        // #8761: refused at the first segment, every video opened with no comments at all.
+        let file = [Danmaku(time: 9, position: .scroll, text: "b"), Danmaku(time: 2, position: .top, text: "a")]
+        let shown = await BilibiliDanmaku.load(cid: "test-file", duration: 300) { _ in .refused } whole: { file }
+        #expect(shown.map(\.text) == ["a", "b"])
+        // Whole, so opening the video again asks for nothing.
+        let kept = await BilibiliDanmaku.load(cid: "test-file", duration: 300) { _ in
+            Issue.record("asked again")
+            return .refused
+        }
+        #expect(kept.count == 2)
+        // Segments that answer never ask for the file.
+        let segments = await BilibiliDanmaku.load(cid: "test-segments", duration: 300) { _ in .comments([file[0]]) } whole: {
+            Issue.record("asked for the file")
+            return []
+        }
+        #expect(segments.count == 1)
+    }
+
     @Test func layoutKeepsCommentsApartAndDropsWhatDoesNotFit() {
         var layout = DanmakuLayout(width: 1000, height: 400, laneHeight: 50, scrollArea: 0.5, scrollDuration: 10)
         #expect(layout.scrollLanes == 4 && layout.fixedLanes == 2)
@@ -98,12 +117,37 @@ struct DanmakuTests {
     }
 
     @Test func styleMenuKeepsTheStoredChoice() {
-        #expect(DanmakuStyle.fontSizes(including: 22) == [16, 18, 20, 22, 24, 26, 30, 36])
+        #expect(DanmakuStyle.fontSizes(including: 22) == [10, 12, 14, 16, 18, 20, 22, 24, 26, 30, 36])
         // A size or opacity the sheet's slider set between the menu's choices is still listed, so it shows as chosen.
-        #expect(DanmakuStyle.fontSizes(including: 28) == [16, 18, 20, 22, 24, 26, 28, 30, 36])
+        #expect(DanmakuStyle.fontSizes(including: 28) == [10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 36])
         #expect(DanmakuStyle.opacities(including: 0.85) == [1, 0.85, 0.7, 0.5, 0.3])
         #expect(DanmakuStyle.opacities(including: 0.6) == [1, 0.85, 0.7, 0.6, 0.5, 0.3])
         #expect(DanmakuStyle.textScale(33) == 1.5 && DanmakuStyle.textScale(80) == 36 / 22.0 && DanmakuStyle.textScale(.nan) == 1)
+    }
+
+    @Test func smallerFontSizesUseTheSameRangeInMenusAndRendering() {
+        let range = DanmakuStyle.fontSizeRange
+        #expect(DanmakuStyle.standardFontSize == 22)
+        #expect(range == 10...36)
+        let sizes = DanmakuStyle.fontSizes(including: DanmakuStyle.standardFontSize)
+        #expect(sizes.first == range.lowerBound && sizes.last == range.upperBound)
+        #expect(sizes.allSatisfy { range.contains($0) })
+
+        #expect(DanmakuStyle.nextFontSize(after: 10) == 12)
+        #expect(DanmakuStyle.nextFontSize(after: 12) == 14)
+        #expect(DanmakuStyle.nextFontSize(after: 14) == 16)
+        #expect(DanmakuStyle.nextFontSize(after: 28) == 30)
+        #expect(DanmakuStyle.nextFontSize(after: 36) == 10)
+        #expect(DanmakuStyle.fontSizes(including: 11).contains(11))
+
+        #expect(DanmakuStyle.textScale(10) == 10 / 22.0)
+        #expect(DanmakuStyle.textScale(10) < DanmakuStyle.textScale(12))
+        #expect(DanmakuStyle.textScale(12) < DanmakuStyle.textScale(16))
+        #expect(DanmakuStyle.textScale(16) == 16 / 22.0)
+        #expect(DanmakuStyle.textScale(0) == 10 / 22.0)
+        #expect(DanmakuStyle.textScale(36) == 36 / 22.0)
+        #expect(DanmakuStyle.textScale(80) == DanmakuStyle.textScale(36))
+        #expect(DanmakuStyle.textScale(.infinity) == 1)
     }
 
     @Test func scrollSpeedPreferencesAreBoundedAndKeepCustomChoices() {

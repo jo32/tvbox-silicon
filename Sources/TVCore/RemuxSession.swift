@@ -16,12 +16,15 @@ public protocol RemuxSource: Sendable {
     var isOnDevice: Bool { get }
     /// The file's length in seconds, once the repackager has read its header (#702): a cloud file sizes its read-ahead from it.
     func learned(duration seconds: Double) async
+    /// Seconds of video held in memory past the last read.
+    var bufferedAhead: Double { get }
     func close() async
 }
 
 extension RemuxSource {
     public func learned(duration seconds: Double) async {}
     public var isOnDevice: Bool { false }
+    public var bufferedAhead: Double { 0 }
 }
 
 /// One file played through the repackager. FFmpeg runs on a thread of its own, which reads through `source`,
@@ -697,7 +700,11 @@ final class RemuxSession: @unchecked Sendable {
         let done = DispatchSemaphore(value: 0)
         let source = source
         let task = Task {
-            do { result.data = try await source.read(at: offset, count: size) } catch { result.error = error }
+            do {
+                // A passing -1004 while reading an open range response escapes `StreamingRemuxSource.reopen` and
+                // used to fail the segment and send AVPlayer HTTP 500; give it a short bounded retry here instead.
+                result.data = try await RemuxReadRecovery.perform { try await source.read(at: offset, count: size) }
+            } catch { result.error = error }
             done.signal()
         }
         while done.wait(timeout: .now() + .milliseconds(100)) == .timedOut {

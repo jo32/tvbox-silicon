@@ -7,6 +7,8 @@ import Foundation
 /// own Move to Top writes into it (`followLX`). Nothing saved means the recommended order: the music servers, the
 /// channels, the LX Music sources, then the sources marked music.
 public enum MusicSearchOrder {
+    /// Posted when the listener changes the order here; cloud adoption deliberately does not post it.
+    public static let changed = Notification.Name("MusicSearchOrder.changed")
     /// No dot in the key: dotted keys don't redraw on iOS 17 (`StoredSetting`).
     static let key = "musicSearchOrder"
 
@@ -16,9 +18,19 @@ public enum MusicSearchOrder {
     public static func isCustom(_ defaults: UserDefaults = .standard) -> Bool { !saved(defaults).isEmpty }
     public static func save(_ providers: [MusicProviderID], defaults: UserDefaults = .standard) {
         defaults.set(providers.map(\.rawValue), forKey: key)
+        NotificationCenter.default.post(name: changed, object: defaults)
     }
     /// Back to the recommended order. The LX Music sources keep their own order.
-    public static func reset(_ defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key) }
+    public static func reset(_ defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key)
+        NotificationCenter.default.post(name: changed, object: defaults)
+    }
+    /// The order merged with other devices' (#8367). Empty is the recommended order, as after a reset there.
+    public static func adopt(_ providers: [MusicProviderID], defaults: UserDefaults = .standard) {
+        guard providers != saved(defaults) else { return }
+        if providers.isEmpty { defaults.removeObject(forKey: key) }
+        else { defaults.set(providers.map(\.rawValue), forKey: key) }
+    }
 
     /// Each source once, where it first comes in `routes`.
     public static func providers(in routes: MusicRoutes) -> [MusicProviderID] {

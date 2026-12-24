@@ -42,6 +42,23 @@ enum DiscoverLayout {
     static let captionHeight: CGFloat = 46
     static func heroHeight(_ width: CGFloat) -> CGFloat { width < 600 ? width * 1.5 : min(720, width * 0.65) }
     #endif
+    #if !os(tvOS)
+    /// The Mac, and an iPad in landscape: the hero's words stand at the picture's lower leading corner and leave its subject
+    /// clear. A phone and an iPad in portrait centre them under it.
+    static func heroLeads(_ page: CGSize) -> Bool {
+        #if os(macOS)
+        page.width >= 600
+        #else
+        UIDevice.current.userInterfaceIdiom == .pad && page.width >= 700 && page.width > page.height
+        #endif
+    }
+    /// How far down the page the hero's words and dots reach. Where they lead, the first row begins in view, over the
+    /// picture's fading foot; the picture itself keeps `heroHeight`.
+    static func heroWords(_ page: CGSize) -> CGFloat {
+        let full = heroHeight(page.width)
+        return heroLeads(page) ? min(full, max(400, page.height * 0.7)) : full
+    }
+    #endif
     /// Where a rail's arrows sit: the middle of its covers, a poster's, a wide card's or a face's.
     static var posterMiddle: CGFloat { posterWidth * 0.75 }
     static var landscapeMiddle: CGFloat { (landscapeWidth * 9 / 32).rounded() }
@@ -91,17 +108,16 @@ struct DiscoverTVHeroPager: View {
                         .font(.system(size: 24)).lineSpacing(4).lineLimit(2)
                         .frame(width: 600, alignment: .leading).foregroundStyle(.white.opacity(0.85))
                     CatalogRatings(item: item.addingRatings(detail?.ratings), size: 26, onPicture: true).frame(minHeight: 44)
-                        // Who watched the title, just after its scores. An overlay hung off the line's trailing edge, so
-                        // the faces never widen or move the hero's text; on the cover's top-left corner they sat under
-                        // the tab bar.
-                        .overlay(alignment: .trailing) {
-                            AudienceCoverBadge(work: item.key, size: 44)
-                                .id(item.key).transition(.opacity)
-                                .alignmentGuide(.trailing) { $0[.leading] - 20 }
-                        }
                 }
                 .padding(.horizontal, DiscoverLayout.gutter).padding(.bottom, 64)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                // Who watched the title, at the trailing edge on the scores' line. An overlay, so the faces never move the
+                // hero's text.
+                .overlay(alignment: .bottomTrailing) {
+                    AudienceCoverBadge(work: item.key, size: 44)
+                        .id(item.key).transition(.opacity)
+                        .padding(.trailing, DiscoverLayout.gutter).padding(.bottom, 64)
+                }
                 .contentShape(Rectangle()).multilineTextAlignment(.leading)
                 .allowsHitTesting(false)
 

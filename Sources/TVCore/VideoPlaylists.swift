@@ -68,7 +68,7 @@ extension FavoriteItem {
                 && context.id == EpisodeSkipSettings.scope(origin: episode.video.origin, source: episode.video.sourceKey, video: episode.video.videoID)
                 && context.episodeName == episode.episodeName
         case .cloud(let file):
-            return context.sourceKey == CloudFiles.sourceKey && context.episodeFlag == file.driveKey && context.episodeID == file.fileID
+            return file.isFolder != true && context.sourceKey == CloudFiles.sourceKey && context.episodeFlag == file.driveKey && context.episodeID == file.fileID
         case .live, .music:
             return false
         }
@@ -130,7 +130,8 @@ extension FavoriteItem {
     /// Whole titles, saved episodes and Cloud Files files: what a video playlist holds.
     public nonisolated static func accepts(_ item: FavoriteItem) -> Bool {
         switch item {
-        case .video, .episode, .cloud: true
+        case .video, .episode: true
+        case .cloud(let file): file.isFolder != true
         case .live, .music: false
         }
     }

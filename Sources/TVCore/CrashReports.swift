@@ -1,3 +1,4 @@
+import CrashSignal
 import Foundation
 #if canImport(MetricKit) && !os(tvOS)
 import MetricKit
@@ -5,7 +6,8 @@ import MetricKit
 
 /// Crashes and hangs on iPhone, iPad and Mac, from MetricKit, which hands them over on a later launch; on iPhone and
 /// iPad also how often the system ended the app, on screen and in the background (`exits`).
-/// (tvOS has no MetricKit; ErrorReports notices an exit while on screen there instead.) Each becomes one
+/// (tvOS has no MetricKit: `CrashSignal` keeps where a crash was there, and ErrorReports notices an exit while on screen,
+/// which is all a stack overflow leaves.) Each becomes one
 /// error for ErrorReports: what happened, then the crashed thread's frames as binary+offset, which
 /// `atos` turns into code lines with that release's dSYM (build/release-*/<version>/dSYMs).
 /// An uncaught Objective-C exception reaches MetricKit only as the run loop rethrowing it, with no reason,
@@ -22,7 +24,17 @@ public final class CrashReports: NSObject, @unchecked Sendable {
         if let message = try? String(contentsOf: Self.exceptionFile, encoding: .utf8) {
             try? FileManager.default.removeItem(at: Self.exceptionFile)
             Diagnostics.shared.record(.error, "crash", message)
+            // The abort that followed says nothing more.
+            try? FileManager.default.removeItem(at: Self.signalFile)
         }
+        #if os(tvOS)
+        if let text = try? String(contentsOf: Self.signalFile, encoding: .utf8) {
+            try? FileManager.default.removeItem(at: Self.signalFile)
+            if let message = Self.signalled(text) { Diagnostics.shared.record(.error, "crash", message) }
+        }
+        try? FileManager.default.createDirectory(at: Diagnostics.shared.directory, withIntermediateDirectories: true)
+        crash_signal_install(Self.signalFile.path, Self.ownOrigin)
+        #endif
         reportJavaRuntimeErrors()
         Self.exceptionPath = Self.exceptionFile.path
         Self.previousHandler = NSGetUncaughtExceptionHandler()
@@ -39,6 +51,8 @@ public final class CrashReports: NSObject, @unchecked Sendable {
     }
 
     private static var exceptionFile: URL { Diagnostics.shared.directory.appendingPathComponent("uncaught-exception.txt") }
+    private static var signalFile: URL { Diagnostics.shared.directory.appendingPathComponent("crash-signal.txt") }
+    private static var ownOrigin: String { "app=\(ErrorReports.bundleValue("CFBundleShortVersionString")) (\(ErrorReports.bundleValue("CFBundleVersion")))" }
     // Set once in start(), before the handler that reads them.
     nonisolated(unsafe) private static var exceptionPath: String?
     nonisolated(unsafe) private static var previousHandler: (@convention(c) (NSException) -> Void)?
@@ -49,7 +63,7 @@ public final class CrashReports: NSObject, @unchecked Sendable {
         let message = uncaught(name: exception.name.rawValue, reason: exception.reason,
                                frames: frames(exception.callStackReturnAddresses.map(\.uintValue)),
                                executable: Bundle.main.infoDictionary?["CFBundleExecutable"] as? String ?? "",
-                               origin: "app=\(ErrorReports.bundleValue("CFBundleShortVersionString")) (\(ErrorReports.bundleValue("CFBundleVersion")))")
+                               origin: ownOrigin)
         let file = URL(fileURLWithPath: exceptionPath)
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? Data(message.utf8).write(to: file, options: .atomic)
@@ -60,6 +74,17 @@ public final class CrashReports: NSObject, @unchecked Sendable {
         var lines = ["crash uncaught \(name) in \(place(frames, executable: executable))"]
         if let reason { lines.append("reason: " + String(reason.prefix(reasonLimit))) }
         lines.append(origin)
+        lines.append(contentsOf: kept(frames, executable: executable, room: room(after: lines)))
+        return lines.joined(separator: "\n")
+    }
+
+    /// What `CrashSignal` kept of a crash, in the shape of a MetricKit crash; nil for a file cut off before the signal.
+    static func signalled(_ text: String, executable: String = Bundle.main.infoDictionary?["CFBundleExecutable"] as? String ?? "") -> String? {
+        let all = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard all.count >= 4, all[1].hasPrefix("signal 0x"), let number = Int(all[1].dropFirst(9), radix: 16),
+              all[2].hasPrefix("address "), all[3].hasPrefix("thread ") else { return nil }
+        let frames = all.dropFirst(4).filter { $0.contains("+0x") }
+        var lines = ["crash \(signal(number)) in \(place(frames, executable: executable))", "\(all[2]) \(all[3])", all[0]]
         lines.append(contentsOf: kept(frames, executable: executable, room: room(after: lines)))
         return lines.joined(separator: "\n")
     }

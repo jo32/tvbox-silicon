@@ -3,6 +3,8 @@ import Observation
 import TVCore
 #if canImport(UIKit)
 import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 /// Generate Subtitles (#6337, #6380): the playing video's subtitles made on this device from what is said in it
@@ -46,6 +48,12 @@ import UIKit
     @ObservationIgnored private var clock: Task<Void, Never>?
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    #if os(macOS)
+    /// A menu is open. How far ahead the lines are ready changes all the time, and each change rebuilt the open menu and
+    /// closed its Subtitles submenu (#8873): it waits for the menu to close.
+    @ObservationIgnored private var menuOpen = false
+    @ObservationIgnored private var heldPhase: Phase?
+    #endif
     /// The newest track, shown at most twice a second.
     @ObservationIgnored private var pending: SpeechTrack?
     @ObservationIgnored private var showing: Task<Void, Never>?
@@ -71,6 +79,18 @@ import UIKit
         })
         observers.append(NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.generator?.resume() }
+        })
+        #elseif os(macOS)
+        observers.append(NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.menuOpen = true }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.menuOpen = false
+                if let held = self.heldPhase, self.generator != nil { self.phase = held }
+                self.heldPhase = nil
+            }
         })
         #endif
     }
@@ -120,6 +140,9 @@ import UIKit
         }
     }
 
+    /// The episode plays from another address now (repackaged, or through a proxy): the one before it is closed.
+    func moved(to url: URL) { if channel != nil { address = url } }
+
     /// The episode ended or another began: listening stops, what it made is kept in the cache.
     func end() {
         stopListening()
@@ -165,7 +188,12 @@ import UIKit
                 var failure: Error = SpeechSubtitleError.unavailable
                 for source in sources {
                     do { return try SpeechAudio.open(source.url, headers: source.headers, cancelled: cancelled) }
-                    catch { failure = error }
+                    catch {
+                        if !cancelled() {
+                            Diagnostics.shared.record(.warning, "speechsubs", "sound not read from=\(source.url.scheme ?? "-") host=\(source.url.host() ?? "-"): \(Diagnostics.describe(error))")
+                        }
+                        failure = error
+                    }
                 }
                 throw failure
             },
@@ -221,13 +249,20 @@ import UIKit
         }
     }
 
+    private func move(to next: Phase) {
+        #if os(macOS)
+        if menuOpen { heldPhase = next; return }
+        #endif
+        phase = next
+    }
+
     private func changed(_ state: SpeechSubtitleGenerator.State, generation current: UUID) {
         guard generation == current, generator != nil else { return }
         switch state {
-        case .loading: phase = .starting
-        case .listening(let reach): phase = .listening(ahead: reach)
-        case .waiting: phase = .waiting(complete: (pending ?? latest)?.isComplete ?? false)
-        case .paused: phase = .paused
+        case .loading: move(to: .starting)
+        case .listening(let reach): move(to: .listening(ahead: reach))
+        case .waiting: move(to: .waiting(complete: (pending ?? latest)?.isComplete ?? false))
+        case .paused: move(to: .paused)
         case .failed(let message):
             phase = .failed(message)
             Diagnostics.shared.record(.warning, "speechsubs", "failed: \(message)")

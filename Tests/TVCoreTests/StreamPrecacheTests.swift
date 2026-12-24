@@ -22,6 +22,45 @@ import Testing
         #expect(await precache.served(second) == nil)
     }
 
+    @Test func prefixProgressUsesTheCopyLengthAndHidesUnknownOrFailedCopies() {
+        typealias Progress = StreamPrecache.Progress
+        let first = Progress.snapshot(written: 20, planned: 100, finished: false, failed: false)
+        #expect(first == Progress(downloadedBytes: 20, totalBytes: 100))
+        let second = Progress.snapshot(written: 55, planned: 50, finished: true, failed: false)
+        #expect(second == Progress(downloadedBytes: 50, totalBytes: 50))
+        #expect(Progress.combining([first, second]) == Progress(downloadedBytes: 70, totalBytes: 150))
+        #expect(Progress.combining([second]) == nil)
+        #expect(Progress.combining([first, nil]) == nil)
+        #expect(Progress.snapshot(written: 20, planned: -1, finished: false, failed: false) == nil)
+        #expect(Progress.snapshot(written: 20, planned: 100, finished: true, failed: false) == nil)
+        #expect(Progress.snapshot(written: 20, planned: 100, finished: false, failed: true) == nil)
+    }
+
+    @Test func onlyTheCurrentUnservedWarmCanExposeProgress() {
+        let owner = UUID(), other = UUID()
+        #expect(StreamPrecache.ownsProgress(owner, recorded: owner, age: 1, handedOut: false))
+        #expect(!StreamPrecache.ownsProgress(other, recorded: owner, age: 1, handedOut: false))
+        #expect(!StreamPrecache.ownsProgress(owner, recorded: nil, age: 1, handedOut: false))
+        #expect(!StreamPrecache.ownsProgress(owner, recorded: owner, age: StreamPrecache.lifetime, handedOut: false))
+        #expect(!StreamPrecache.ownsProgress(owner, recorded: owner, age: 1, handedOut: true))
+    }
+
+    @Test func progressDoesNotExposeAnUnrelatedOrHandedOutCopy() async throws {
+        let source = try await PrecacheOrigin.start(routes: ["/episode.mp4": .bytes(2 << 20)])
+        defer { source.stop() }
+        let precache = StreamPrecache()
+        let url = source.url.appending(path: "episode.mp4")
+        let owner = UUID(), other = UUID()
+        #expect(await precache.progress(for: owner) == nil)
+        await precache.warm(url, headers: [:], megabytes: 1, progressOwner: owner)
+        #expect(await precache.progress(for: other) == nil)
+        // Reusing the same cached URL must not transfer ownership to a different profile.
+        await precache.warm(url, headers: [:], megabytes: 1, progressOwner: other)
+        #expect(await precache.progress(for: other) == nil)
+        #expect(await precache.served(url) != nil)
+        #expect(await precache.progress(for: owner) == nil)
+    }
+
     @Test func aPlaylistLinkIsRecognized() {
         #expect(StreamPrecache.isPlaylist(URL(string: "https://drive.example/video/index.m3u8")!))
         #expect(StreamPrecache.isPlaylist(URL(string: "https://drive.example/video/playlist.m3u")!))
@@ -262,7 +301,7 @@ import Testing
         for (path, expected) in [("file/4f2a9c", "mp4"), ("cover.image", "mp4"), ("E01.mkv", "mkv"), ("blob", "ts"), ("spider/proxy/9c1e", "mkv")] {
             let precache = StreamPrecache()
             let link = source.url.appending(path: path)
-            await precache.warm(link, headers: [:], megabytes: 1)
+            await precache.warm(link, headers: [:], megabytes: 4)
             let local = try #require(await precache.served(link), "no copy of \(path)")
             #expect(local.pathExtension == expected, "\(path) served as \(local.lastPathComponent)")
         }
@@ -270,6 +309,16 @@ import Testing
         #expect(StreamPrecache.sniffedExtension(.audio("audio/flac")) == "flac")
         #expect(StreamPrecache.sniffedExtension(.repackage) == "mkv")
         #expect(StreamPrecache.sniffedExtension(.unknown) == nil)
+    }
+
+    /// A server that ignores byte ranges sends the whole file for every span: a long file is not copied from it.
+    @Test func aLongFileOfAServerWithoutRangesIsNotCopied() async throws {
+        let source = try await PrecacheOrigin.start(routes: ["/long": .data(Data(count: 2 << 20), "application/octet-stream")])
+        defer { source.stop() }
+        let precache = StreamPrecache()
+        let link = source.url.appending(path: "long")
+        await precache.warm(link, headers: [:], megabytes: 1)
+        #expect(await precache.served(link) == nil)
     }
 
     /// #4166: without Skip Intro / Outro or an outro time, the next episode's beginning is fetched at the chosen

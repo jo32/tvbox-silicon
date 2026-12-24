@@ -76,8 +76,31 @@ public class PluginWindowsTest {
         activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com/login")));
         check(PluginWindows.state().getJSONArray("links").getString(0).equals("https://example.com/login"), "Opened page lost");
         choicesAndTouches(activity);
+        gridItems(activity);
         System.out.println("PluginWindowsTest passed");
         android.os.Looper.shutdown();
+    }
+
+    /** Push and P115Share pick from a grid: without its class, Java refuses the whole plugin class. A tap runs its listener. */
+    static void gridItems(Activity activity) throws Exception {
+        AtomicReference<String> picked = new AtomicReference<>();
+        activity.runOnUiThread(() -> {
+            android.widget.GridView grid = new android.widget.GridView(activity);
+            grid.setNumColumns(3);
+            grid.setSaveEnabled(false);
+            grid.setBackground(new android.graphics.drawable.InsetDrawable(new android.graphics.drawable.ColorDrawable(0xFF112233), 8));
+            grid.setAdapter(new android.widget.ArrayAdapter<>(activity, 0x01090003, new String[] {"A", "B"}));
+            android.widget.AdapterView<?> list = grid;
+            list.setOnItemClickListener((parent, view, position, id) -> picked.set(String.valueOf(parent.getItemAtPosition(position))));
+            new AlertDialog.Builder(activity).setView(grid).show();
+        });
+        PluginWindows.await(2_000);
+        JSONObject window = PluginWindows.state().getJSONArray("windows").getJSONObject(0);
+        JSONArray items = window.getJSONObject("root").getJSONArray("children");
+        check(items.length() == 2 && "B".equals(items.getJSONObject(1).optString("text")), "Grid items lost: " + window);
+        PluginWindows.handle(new JSONObject().put("window", window.getInt("id")).put("kind", "click").put("view", items.getJSONObject(1).getInt("id")));
+        check("B".equals(picked.get()), "Grid tap lost: " + picked.get());
+        PluginWindows.closeAll();
     }
 
     /** lytvs 夸克线程: a single-choice list read back through getListView; aowu 弹幕颜色: a wheel the viewer touches. */

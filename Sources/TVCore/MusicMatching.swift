@@ -63,6 +63,8 @@ public enum MusicMatching {
     public static func tags(in title: String) -> Set<MusicVersionTag> {
         var found = Set<MusicVersionTag>()
         for part in versionParts(of: title) {
+            // "(原唱)" alone is the original recording; "(原唱：周杰伦)" is a cover that names whose song it is (#7093).
+            if originalNames.contains(normalize(part)) { continue }
             let known = tags(inText: part)
             found.formUnion(known)
             // "治愈版", "粤语版", "Radio Version": a version all the same, just not one with a name here.
@@ -75,8 +77,12 @@ public enum MusicMatching {
     }
     private static let alternateWords = ["粤语", "粵語", "国语", "國語", "日语", "英文", "cantonese", "mandarin", "edit"]
 
-    /// The version a query asks for: the same words, anywhere in it.
-    public static func tags(inQuery query: String) -> Set<MusicVersionTag> { Set(tags(inText: query)) }
+    private static let originalNames: Set<String> = ["原唱", "原唱版", "原唱版本"]
+
+    /// The version a query asks for: the same words, anywhere in it. "七里香 原唱" asks for the original, not a cover.
+    public static func tags(inQuery query: String) -> Set<MusicVersionTag> {
+        Set(tags(inText: query.replacingOccurrences(of: "原唱", with: " ")))
+    }
 
     /// The title without its version parts, normalized.
     public static func baseTitle(_ title: String) -> String {

@@ -474,3 +474,16 @@ private enum CatalogTimedLyricsFixtures {
         6AD2AA0C040C74109EDEF7013C1891793F64AC2A0438D0E315866D807628BFFF519D257B7C2CDB43
         """.filter { !$0.isWhitespace }
 }
+
+/// NetEase puts a song's credits in its lyric sheet as JSON lines (#8804): they are never shown as lyrics.
+@Test func neteaseCreditLinesAreNotLyrics() throws {
+    let credits = #"""
+    {"t":-1,"c":[{"tx":"作词: "},{"tx":"Tim Henson"},{"tx":"/"},{"tx":"Nick Sampson"}]}
+    {"t":0,"c":[{"tx":"作曲: "},{"tx":"Tim Henson"}]}
+    """#
+    #expect(MusicLyrics.parse(credits, platform: .netease) == nil)
+    let timed = try #require(MusicLyrics.parse(credits + "\n[00:12.00]First line\n[00:15.00]Second line", platform: .netease))
+    #expect(timed.synced && timed.lines.map(\.text).filter { !$0.isEmpty } == ["First line", "Second line"])
+    let plain = try #require(MusicLyrics.parse(credits + "\nFirst line\nSecond line", platform: .netease))
+    #expect(!plain.synced && plain.lines.map(\.text) == ["First line", "Second line"])
+}

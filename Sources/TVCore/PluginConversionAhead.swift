@@ -161,6 +161,8 @@ public actor PluginConversionAhead {
 
     /// Archives (SHA-256 and app build) already prepared, newest last.
     static func done(_ key: String) -> Bool { (UserDefaults.standard.stringArray(forKey: doneKey) ?? []).contains(key) }
+    /// The prepared plugins were cleared (`PreparedPlugins`): every archive is to prepare again.
+    static func forgetDone(in defaults: UserDefaults) { defaults.removeObject(forKey: doneKey) }
     static func markDone(_ key: String) {
         var keys = UserDefaults.standard.stringArray(forKey: doneKey) ?? []
         keys.removeAll { $0 == key }

@@ -214,3 +214,12 @@ import Testing
     #expect(throws: (any Error).self) { try CatalogDanmakuParser.parse(Data("<!DOCTYPE i [<!ENTITY x 'text'>]><i/>".utf8)) }
     #expect(throws: (any Error).self) { try CatalogDanmakuParser.parse(Data("<i><d>broken".utf8)) }
 }
+
+// A CatPawOpen bundle's /danmu-proxy writes its danmu_api's JSON fields into the XML: time,mode,color,[source] (#8803).
+@Test func xmlWithTheColorInTheSizesPlaceKeepsItsComments() throws {
+    let data = Data(#"<?xml version="1.0" encoding="UTF-8"?><i><d p="1.50,1,16777215,[qq]">一</d><d p="2,5,0,[iqiyi]">二</d><d p="3,4,255">三</d><d p="4,1,16711680,123456">四</d><d p="5,1,25,65280">五</d></i>"#.utf8)
+    let comments = try CatalogDanmakuParser.parse(data)
+    #expect(comments.map(\.text) == ["一", "二", "三", "四", "五"])
+    #expect(comments.map(\.color) == [16_777_215, 0, 255, 16_711_680, 65_280])
+    #expect(comments.map(\.mode) == [.scroll, .top, .bottom, .scroll, .scroll])
+}

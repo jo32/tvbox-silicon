@@ -29,7 +29,7 @@ enum TachiyomiHost {
         guard EmbeddedJarHost.available else {
             throw TVError.unsupported("The on-device plugin runtime is missing from this build.")
         }
-        try EmbeddedJarHost.refuseWebPage(data)
+        try EmbeddedJarHost.refuseNonArchive(data)
         let (digest, jar) = try EmbeddedJarHost.store(data)
         let root = EmbeddedJarHost.storageRoot
         // Sources from one archive share a runtime, as TVBox spiders do; each source keeps its

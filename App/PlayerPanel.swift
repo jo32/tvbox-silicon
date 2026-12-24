@@ -149,9 +149,13 @@ struct PlayerPanel: View {
             // corners, which cut into the tiles at the grid's corners.
             Section { rows } header: {
                 // Four across where the panel is wide enough (a docked panel is), else three; left-aligned.
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) { tiles }
-                    .textCase(nil)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 12, trailing: 0))
+                VStack(alignment: .leading, spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) { tiles }
+                    // By the Smooth Motion tile, which stays bright while Low Power Mode pauses it.
+                    EnhancementPausedNote().font(.footnote).foregroundStyle(Color.white.opacity(0.85))
+                }
+                .textCase(nil)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 12, trailing: 0))
             }
         }
     }
@@ -176,10 +180,7 @@ struct PlayerPanel: View {
             pictureAspect = all[((all.firstIndex(of: pictureAspect) ?? 0) + 1) % all.count]
         }
         .accessibilityIdentifier("player.panel.aspect")
-        let timer = SleepTimer.shared
-        PlayerPanelTile(symbol: "moon.zzz", tint: .cyan, title: sleepTitle(timer), name: L10n.text("Sleep Timer"),
-                        value: timer.status(item: .episode), on: timer.isOn) { page = .sleep }
-            .accessibilityIdentifier("player.panel.sleepTimer")
+        sleepTimerTile
         if VideoEnhancement.offered && VideoEnhancement.canSmooth {
             PlayerPanelTile(symbol: "film.stack", tint: .indigo, title: L10n.text("Smooth Motion"), toggle: smoothsVideo) {
                 smoothsVideo.toggle()
@@ -211,6 +212,24 @@ struct PlayerPanel: View {
                 store.favorites.toggle(item)
             }
         }
+    }
+
+    /// The panel is reachable from both control styles, including small inline/live players.
+    @ViewBuilder private var sleepTimerTile: some View {
+        let timer = SleepTimer.shared
+        if case .at = timer.mode {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                sleepTimerTile(timer, title: timer.remaining(at: context.date) ?? sleepTitle(timer))
+            }
+        } else {
+            sleepTimerTile(timer, title: sleepTitle(timer))
+        }
+    }
+
+    private func sleepTimerTile(_ timer: SleepTimer, title: String) -> some View {
+        PlayerPanelTile(symbol: "moon.zzz", tint: .cyan, title: title, name: L10n.text("Sleep Timer"),
+                        value: timer.isOn ? title : timer.status(item: .episode), on: timer.isOn) { page = .sleep }
+            .accessibilityIdentifier("player.panel.sleepTimer")
     }
 
     /// Sleep Timer's tile: its name while off, else what it was set to ("30 Minutes", "End of Episode").
@@ -282,7 +301,11 @@ struct PlayerPanel: View {
         case .engine: form { PlayerEngineMenu(session: session, inline: true) }
         case .info: infoPage
         case .speed: speedPage
-        case .sleep: form { SleepTimerMenu(item: .episode, offersEnd: !session.isLive, inline: true) }
+        case .sleep:
+            form {
+                VideoSleepTimerCountdown()
+                SleepTimerMenu(item: .episode, offersEnd: !session.isLive, inline: true)
+            }
         }
     }
 
@@ -396,6 +419,8 @@ struct PlayerPanel: View {
                     Section {
                         Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), menuIcon: "film.stack") }
                             .settingsSwitch()
+                    } footer: {
+                        EnhancementPausedNote().foregroundStyle(Color.white.opacity(0.85))
                     }
                 }
             }
@@ -473,7 +498,12 @@ struct PlayerPanel: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         .scrollContentBackground(docked ? .hidden : .automatic)
-        .contentMargins(.horizontal, Self.inset, for: .scrollContent)
+        // Docked, all but a point of the inset is around the list, not the list's own margin: a list trades its margin for
+        // the screen's side safe area (the Dynamic Island's strip) as the panel slides over that strip, so it changed its
+        // width and laid out every row again each frame, and the tiles jumped between three and four across. With no
+        // margin at all, a list draws its rows edge to edge, with square corners.
+        .contentMargins(.horizontal, docked ? 1 : Self.inset, for: .scrollContent)
+        .padding(.horizontal, docked ? Self.inset - 1 : 0)
         .contentMargins(.top, 6, for: .scrollContent)
         .contentMargins(.bottom, Self.inset, for: .scrollContent)
     }
@@ -562,10 +592,18 @@ struct PlayerPanelRow: View {
 struct PlayerPanelDock<Panel: View>: View {
     let close: () -> Void
     @ViewBuilder let panel: () -> Panel
+
+    var body: some View { panel().modifier(PlayerPanelDocking(close: close)) }
+}
+
+/// The docked panel's glass, place and drag. A modifier, so a drag's every move only moves the panel: held by the view
+/// that makes the panel, the drag made the whole panel again each time.
+private struct PlayerPanelDocking: ViewModifier {
+    let close: () -> Void
     @State private var drag: CGFloat = 0
 
-    var body: some View {
-        panel()
+    func body(content: Content) -> some View {
+        content
             .containerRelativeFrame(.horizontal) { width, _ in min(380, width * 0.45) }
             .frame(maxHeight: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))

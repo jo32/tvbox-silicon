@@ -36,6 +36,21 @@ import Foundation
         order.removeAll()
         precondition(SleepTimer.shared.itemEnded())
         precondition(order == ["fired", "changed"], "Off reenabled automatic advance before stop event")
+        // After N items (#5292, #7285): each natural end counts down without firing, the guards
+        // (`endsWithItem`) only close on the last one, and that end fires exactly like End of Item.
+        SleepTimer.shared.stopAfterItems(3)
+        precondition(SleepTimer.shared.mode == .afterItems(3) && !SleepTimer.shared.endsWithItem)
+        order.removeAll()
+        precondition(!SleepTimer.shared.itemEnded(), "countdown stopped playback early")
+        precondition(SleepTimer.shared.mode == .afterItems(2) && !SleepTimer.shared.endsWithItem)
+        precondition(order.isEmpty, "countdown must not fire, nor post changed into the queue advance")
+        precondition(!SleepTimer.shared.itemEnded())
+        precondition(SleepTimer.shared.mode == .afterItems(1) && SleepTimer.shared.endsWithItem,
+                     "the last item must close the preload/crossfade guards")
+        order.removeAll()
+        precondition(SleepTimer.shared.itemEnded())
+        precondition(order == ["fired", "changed"], "last item must fire before Off reenables advance")
+        precondition(SleepTimer.shared.mode == .off && !SleepTimer.shared.itemEnded())
         NotificationCenter.default.removeObserver(fired); NotificationCenter.default.removeObserver(changed)
         print("PASS: replacement identity, cancellation, pause/resume, user volume and restart")
     }

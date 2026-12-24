@@ -30,11 +30,13 @@ public struct CloudFile: Identifiable, Hashable, Codable, Sendable {
     public var isPlayable: Bool { kind == .video || kind == .audio }
 
     public static func kind(of name: String) -> Kind {
-        switch (name as NSString).pathExtension.lowercased() {
+        // The comic reader's own set (#9121): an AVIF, HEIF or TIFF picture in a drive was "other" and
+        // couldn't be opened, while the same file inside a comic archive read as a page.
+        if ComicNames.imageExtensions.contains((name as NSString).pathExtension.lowercased()) { return .image }
+        return switch (name as NSString).pathExtension.lowercased() {
         case "mp4", "m4v", "mov", "mkv", "ts", "m2ts", "mts", "avi", "flv", "f4v", "wmv", "webm", "rmvb", "rm",
              "mpg", "mpeg", "3gp", "vob", "m3u8", "iso": .video
-        case "mp3", "m4a", "aac", "flac", "wav", "aif", "aiff", "ape", "ogg", "opus", "wma": .audio
-        case "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp": .image
+        case "mp3", "m4a", "m4b", "aac", "flac", "wav", "aif", "aiff", "ape", "ogg", "opus", "wma": .audio
         case "srt", "ass", "ssa", "vtt", "sub": .subtitle
         default: .other
         }
@@ -44,7 +46,7 @@ public struct CloudFile: Identifiable, Hashable, Codable, Sendable {
 
     /// Containers Apple devices open as they are.
     static func playsNatively(_ name: String) -> Bool {
-        ["mp4", "m4v", "mov", "ts", "m2ts", "mts", "m3u8", "mp3", "m4a", "aac", "flac", "wav", "aif", "aiff"]
+        ["mp4", "m4v", "mov", "ts", "m2ts", "mts", "m3u8", "mp3", "m4a", "m4b", "aac", "flac", "wav", "aif", "aiff"]
             .contains((name as NSString).pathExtension.lowercased())
     }
 
@@ -272,12 +274,51 @@ public enum CloudFiles {
         }
     }
 
+    /// The subfolders of a video's folder that hold its subtitles by convention (#8779): a release keeps them in
+    /// `Subs` or `字幕` beside the episodes rather than mixed in with them, so the folder's own listing shows none.
+    /// Named exactly, never any subfolder: listing every one of a series' folders to look for subtitles would cost
+    /// a request each. At most four, in listing order.
+    static func subtitleFolders(_ files: [CloudFile]) -> [CloudFile] {
+        let names: Set<String> = ["sub", "subs", "subtitle", "subtitles", "字幕", "字幕文件"]
+        return Array(files.filter { $0.isFolder && names.contains($0.name.trimmingCharacters(in: .whitespaces).lowercased()) }.prefix(4))
+    }
+
     /// The subtitle files in the folder of a Cloud Files channel, listed now: Continue Watching starts a file before
-    /// its folder is listed. Empty for any other channel.
+    /// its folder is listed, and a folder whose subtitles sit in a `Subs` or `字幕` subfolder lists none of its own
+    /// (#8779), so those subfolders are listed too, one level down. A subfolder that won't list is skipped, never
+    /// the folder's own files with it. Empty for any other channel.
     public static func subtitles(beside channel: Channel) async -> [ExternalSubtitle] {
         guard let context = channel.historyContext, context.sourceKey == sourceKey, let drive = drive(key: context.episodeFlag),
               let files = try? await list(drive, folder: context.videoID) else { return [] }
-        return subtitles(files, in: drive)
+        let inner = await subtitles(inSubfoldersOf: files, in: drive)
+        return boundedSubtitles(subtitles(files, in: drive) + inner)
+    }
+
+    /// Only the subtitle files in a channel folder's `Subs` or `字幕` subfolders (#8779), listed now. A video
+    /// opened from its folder's listing already carries that folder's own subtitle files, so the listing path
+    /// never looked in the subfolders: one subtitle beside the episodes hid every one kept in `Subs`. This is
+    /// that missing half, on its own so the folder's own files are not offered twice. Same bounds as
+    /// `subtitles(beside:)`: exact names, one level down, at most four subfolders, a subfolder that won't list
+    /// is skipped. Empty for any other channel.
+    public static func subtitlesInSubfolders(beside channel: Channel) async -> [ExternalSubtitle] {
+        guard let context = channel.historyContext, context.sourceKey == sourceKey, let drive = drive(key: context.episodeFlag),
+              let files = try? await list(drive, folder: context.videoID) else { return [] }
+        return await subtitles(inSubfoldersOf: files, in: drive)
+    }
+
+    private static func subtitles(inSubfoldersOf files: [CloudFile], in drive: CloudFilesDrive) async -> [ExternalSubtitle] {
+        var found: [ExternalSubtitle] = []
+        for folder in subtitleFolders(files) {
+            if let inner = try? await list(drive, folder: folder.id) { found += subtitles(inner, in: drive) }
+        }
+        return boundedSubtitles(found)
+    }
+
+    /// The same file listed twice (a drive naming a subfolder's file as the folder's own) is offered once, and
+    /// a season's worth of languages stays bounded however many files the subfolders hold.
+    static func boundedSubtitles(_ found: [ExternalSubtitle]) -> [ExternalSubtitle] {
+        var seen: Set<URL> = []
+        return Array(found.filter { seen.insert($0.url).inserted }.prefix(500))
     }
 
     /// Where a `tvbox-files:` file's bytes are: the drive's own link for it and the headers that link wants. Unlike

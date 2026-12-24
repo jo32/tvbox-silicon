@@ -67,6 +67,19 @@ actor PluginDownloads {
         return start.hasPrefix("<!doctype") || start.hasPrefix("<html")
     }
 
+    /// Whether the plugin runtime can open `data`: a ZIP archive, which may follow a picture, or a bare DEX file. As the
+    /// runtime does, this looks for the archive's end record, so one cut short doesn't count.
+    static func isArchive(_ data: Data) -> Bool {
+        if data.starts(with: Data("dex\n".utf8)) { return true }
+        return data.suffix(65_557).range(of: Data([0x50, 0x4B, 0x05, 0x06]), options: .backwards) != nil
+    }
+
+    /// Whether `fresh` can't be a new version of the working `old`: a host in trouble may answer 200 with a web page or
+    /// an error text. Stored over the plugin, that broke every source that runs from it.
+    static func spoils(_ old: Data, with fresh: Data) -> Bool {
+        (isArchive(old) && !isArchive(fresh)) || (isWebPage(fresh) && !isWebPage(old))
+    }
+
     func data(at url: URL, http: HTTPClient, progress: Update? = nil) async throws -> Data {
         if let (address, data) = Self.preview, address == url { return data }
         if let data = try ImportedFiles.data(at: url) { return data }
@@ -215,7 +228,7 @@ actor PluginDownloads {
         if let (meta, data) = stored, !current(PluginChecksum.md5(data), of: url, declared: declared, mismatch: meta.mismatch) {
             // The subscription names another version than the stored copy (#3455): download it before running one.
             Diagnostics.shared.record(.info, "jar.cache", "stored plugin from \(url.host ?? "local") doesn't match its declared MD5; downloading it again")
-            do { return try await download(url, http: http, key: key, stored: nil, declared: declared) }
+            do { return try await download(url, http: http, key: key, stored: nil, replacing: data, declared: declared) }
             catch {
                 if error is CancellationError || Task.isCancelled { throw error }
                 Diagnostics.shared.record(.warning, "jar.cache", "declared plugin download failed (\(error.localizedDescription)); using the stored copy")
@@ -246,11 +259,11 @@ actor PluginDownloads {
         if let fresh, let hit = cached[url], hit.data != fresh { cached[url] = nil }
     }
     /// Fetches the plugin, or confirms the stored copy with a conditional request. A nil key reports no progress.
-    private func download(_ url: URL, http: HTTPClient, key: String?, stored: (Metadata, Data)?, declared: String?) async throws -> Data {
+    private func download(_ url: URL, http: HTTPClient, key: String?, stored: (Metadata, Data)?, replacing: Data? = nil, declared: String?) async throws -> Data {
         func report(_ key: String?, _ stage: PluginPreparation.Stage, _ received: Int64 = 0, _ expected: Int64? = nil) {
             if let key { self.report(key, stage, received, expected) }
         }
-        let etag = stored?.0.etag, modified = stored?.0.modified
+        let etag = stored?.0.etag, modified = stored?.0.modified, working = replacing ?? stored?.1
         report(key, .downloading)
         let (data, response) = try await http.mirrors.fetch(url, timeout: 25) { [http] address, timeout in
             var request = URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
@@ -263,6 +276,10 @@ actor PluginDownloads {
             let (data, response) = try await transfer.load(request)
             // Fail here, not after, so a mirror's error page moves on to the next mirror.
             guard (200..<300).contains(response.statusCode) || response.statusCode == 304 else { throw TVError.http(response.statusCode) }
+            if response.statusCode != 304, let working, Self.spoils(working, with: data) {
+                Diagnostics.shared.record(.warning, "jar.cache", "host=\(address.host ?? "-") answered with \(data.count) bytes that aren't a plugin; keeping the stored copy")
+                throw TVError.unsupported(L10n.text("The plugin download isn't a plugin package. Its host may be offline."))
+            }
             return (data, response)
         }
         if response.statusCode == 304, let (old, data) = stored {

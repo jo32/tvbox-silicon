@@ -504,6 +504,35 @@ private final class OfflineProtocol: URLProtocol, @unchecked Sendable {
     #expect(model.completed == 2 && model.results.count == 2)
 }
 
+/// Sources cut off when a result was opened come after the ones not asked yet: asked first again each time, a few slow
+/// ones kept a search that was looked in on and left from ever getting further (#9168).
+@Test func sourcesCutOffMidAnswerAreAskedLast() throws {
+    let base = URL(string: "https://example.com/config")!
+    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"},{"key":"b","type":4,"api":"/api"},{"key":"c","type":4,"api":"/api"},{"key":"d","type":4,"api":"/api"}]}"#.utf8), origin: base)
+    let ids = sub.sites.map(\.id)
+    #expect(SearchModel.cutOffLast(sub.sites, []).map(\.id) == ids)
+    #expect(SearchModel.cutOffLast(sub.sites, [ids[1], ids[0]]).map(\.id) == [ids[2], ids[3], ids[1], ids[0]])
+    // Every source cut off: they keep the order they were cut off in, and none is lost.
+    #expect(SearchModel.cutOffLast(sub.sites, [ids[3], ids[1], ids[2], ids[0]]).map(\.id) == [ids[3], ids[1], ids[2], ids[0]])
+}
+
+/// Coming back to a search goes on with its clock (#9168).
+@Test @MainActor func aSearchLeftAndResumedKeepsItsClock() async throws {
+    let base = URL(string: "https://example.com/config")!
+    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"},{"key":"b","type":4,"api":"/api"}]}"#.utf8), origin: base)
+    let model = SearchModel(http: client())
+    model.search("x", config: sub)
+    let old = model.task
+    let ran = Date().timeIntervalSince(try #require(model.runStart).date)
+    guard model.busy else { return } // Answered already: nothing to leave.
+    model.suspend()
+    await old?.value
+    model.resumeSuspended(config: sub)
+    #expect(Date().timeIntervalSince(try #require(model.runStart).date) >= ran)
+    await model.task?.value
+    #expect(model.completed == 2)
+}
+
 @Test @MainActor func explicitStopDoesNotResumeWhenEnteringDetail() async throws {
     let base = URL(string: "https://example.com/config")!
     let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"}]}"#.utf8), origin: base)
@@ -597,13 +626,13 @@ private final class SearchActivityProtocol: URLProtocol, @unchecked Sendable {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [SearchActivityProtocol.self]
     let model = SearchModel(http: HTTPClient(session: URLSession(configuration: configuration)))
-    let sites = (1...6).map { #"{"key":"waiting-\#($0)","type":4,"api":"/api"}"# }.joined(separator: ",")
+    let sites = (1...(GlobalSearch.apiWidth + 2)).map { #"{"key":"waiting-\#($0)","type":4,"api":"/api"}"# }.joined(separator: ",")
     let config = try Subscription.parse(Data(#"{"sites":[\#(sites)]}"#.utf8), origin: URL(string: "https://waiting.example/sub.json")!)
     model.search("waiting", config: config)
     let task = model.task
-    for _ in 0..<100 where model.activeSources.count < 4 { try await Task.sleep(for: .milliseconds(20)) }
-    // Four at a time; the other two wait in line, and none is in both lists.
-    #expect(model.activeSources.count == 4)
+    for _ in 0..<100 where model.activeSources.count < GlobalSearch.apiWidth { try await Task.sleep(for: .milliseconds(20)) }
+    // `apiWidth` at a time; the other two wait in line, and none is in both lists.
+    #expect(model.activeSources.count == GlobalSearch.apiWidth)
     #expect(model.waitingSources.count == 2)
     #expect(Set(model.activeSources.map(\.id)).union(model.waitingSources.map(\.id)) == Set(config.sites.map(\.id)))
     model.stop()
