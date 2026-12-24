@@ -75,6 +75,22 @@ struct DiscoverFavoriteButton: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The title page's buttons in one line beside the title (the Mac, an iPad in landscape): 44 points, not 54.
+    @Entry var discoverCompactActions = false
+}
+
+/// The symbol of a title page's round button, in its box.
+struct DiscoverRoundPlate: ViewModifier {
+    @Environment(\.discoverCompactActions) private var compact
+    var size: CGFloat = 20
+    var weight: Font.Weight = .semibold
+    func body(content: Content) -> some View {
+        let side: CGFloat = compact ? 44 : 54
+        content.font(.system(size: compact ? size - 3 : size, weight: weight)).frame(width: side, height: side)
+    }
+}
+
 /// A 54-point round button beside the trailer's: glass while off, white with a black symbol while on.
 private struct DiscoverRoundToggle: View {
     let on: Bool
@@ -82,7 +98,7 @@ private struct DiscoverRoundToggle: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            let icon = Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).frame(width: 54, height: 54)
+            let icon = Image(systemName: symbol).modifier(DiscoverRoundPlate())
                 .contentTransition(.symbolEffect(.replace))
             if on {
                 icon.foregroundStyle(.black).background(Circle().fill(.white))
@@ -98,6 +114,8 @@ private struct DiscoverRoundToggle: View {
 /// "Air Calendar · 11-16 · Episode 7-8 / 30" over a series' episodes while its latest season airs.
 struct DiscoverAirCalendarRow: View {
     let schedule: AirSchedule
+    /// The page's side margins; none beside the story.
+    var inset: CGFloat = 20
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -113,7 +131,7 @@ struct DiscoverAirCalendarRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, inset)
         .accessibilityIdentifier("discover.detail.airCalendar")
     }
 }
@@ -141,6 +159,7 @@ extension DiscoverFollowing {
 
     @MainActor static func unfollow(_ id: Int, in store: Store) {
         withAnimation(.snappy(duration: 0.25)) { store.followedShows.unfollow(id) }
+        FollowingReferenceTimes.shared.set(nil, for: id, in: store)
         DiscoverToast.shared.show(following: false)
     }
 
@@ -642,6 +661,7 @@ struct DiscoverBrushStroke: Shape {
 
 /// A followed series as Discover draws its titles: the cover, the name, and when its next episodes air.
 struct DiscoverFollowingTile: View {
+    @Environment(Store.self) private var store
     let show: FollowedShow
     let caption: String
     var highlight = false
@@ -679,7 +699,7 @@ struct DiscoverFollowingTile: View {
 
     /// When the next episodes air, then the series' scores (`LibraryRatings`), as the calendar's cards have them.
     private var scores: some View {
-        LibraryScoresLine(item: show.ratedItem, facts: [caption], factsColor: highlight ? Brand.accent : .primary.opacity(0.56), keepsFacts: true)
+        LibraryScoresLine(item: show.ratedItem, facts: [caption, FollowingReferenceTimes.shared.time(show.id, in: store)].compactMap { $0 }, factsColor: highlight ? Brand.accent : .primary.opacity(0.56), keepsFacts: true)
     }
 
     @ViewBuilder private var badge: some View {
@@ -791,6 +811,10 @@ struct DiscoverFollowingLink<Label: View>: View {
     @Environment(Store.self) private var store
     let show: FollowedShow
     @ViewBuilder let label: Label
+    #if !os(tvOS)
+    @State private var editingTime = false
+    @State private var editOrigin: SubscriptionImportCheck.Origin?
+    #endif
     var body: some View {
         RouteLink { DiscoverDetailView(item: show.catalogItem) } label: { label }
         #if os(tvOS)
@@ -799,13 +823,97 @@ struct DiscoverFollowingLink<Label: View>: View {
         .tmdbCardButton()
         #endif
         .contextMenu {
+            #if !os(tvOS)
+            Button {
+                editOrigin = store.importOrigin
+                editingTime = true
+            } label: {
+                SwiftUI.Label(L10n.text("Set Air Time"), menuIcon: "clock")
+            }
+            #endif
             Button(role: .destructive) { DiscoverFollowing.unfollow(show.id, in: store) } label: {
                 SwiftUI.Label(L10n.text("Unfollow Show"), menuIcon: "calendar.badge.minus")
             }
         }
+        #if !os(tvOS)
+        .sheet(isPresented: $editingTime) {
+            if let origin = editOrigin {
+                FollowingReferenceTimeEditor(show: show, origin: origin,
+                                             initial: AirSchedule.referenceTime(showID: show.id, defaults: store.playbackDefaults))
+                    .environment(store)
+            }
+        }
+        #endif
         .accessibilityIdentifier("discover.following.\(show.id)")
     }
 }
+
+/// The viewer's own air times for the shows they follow (#7160), drawn beside each show's next episode. A note of this
+/// device and profile: it isn't synced, and alerts don't use it.
+@MainActor @Observable final class FollowingReferenceTimes {
+    static let shared = FollowingReferenceTimes()
+    /// Bumped by a change, so the tiles showing a time read it again.
+    private var revision = 0
+    func time(_ id: Int, in store: Store) -> String? {
+        _ = revision
+        return AirSchedule.referenceTime(showID: id, defaults: store.playbackDefaults)
+    }
+    func set(_ time: String?, for id: Int, in store: Store) {
+        if AirSchedule.setReferenceTime(time, showID: id, defaults: store.playbackDefaults) { revision += 1 }
+    }
+}
+
+#if !os(tvOS)
+private struct FollowingReferenceTimeEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let show: FollowedShow
+    let origin: SubscriptionImportCheck.Origin
+    let initial: String?
+    @State private var time: Date
+
+    init(show: FollowedShow, origin: SubscriptionImportCheck.Origin, initial: String?) {
+        self.show = show; self.origin = origin; self.initial = initial
+        let parts = (initial ?? "20:00").split(separator: ":").compactMap { Int($0) }
+        _time = State(initialValue: Calendar.current.date(bySettingHour: parts.first ?? 20, minute: parts.last ?? 0, second: 0, of: .now) ?? .now)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    DatePicker(L10n.text("Air Time"), selection: $time, displayedComponents: .hourAndMinute)
+                        .accessibilityIdentifier("following.referenceTime")
+                    if initial != nil {
+                        Button(L10n.text("Remove"), role: .destructive) { save(nil) }
+                    }
+                } header: {
+                    Text(ContentText.display(show.name))
+                }
+            }
+            .navigationTitle(L10n.text("Set Air Time"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Save")) {
+                        let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
+                        save(String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0))
+                    }
+                }
+            }
+        }
+        .onChange(of: store.importOrigin) { _, current in if current != origin { dismiss() } }
+    }
+
+    private func save(_ value: String?) {
+        // The form may outlive a profile switch or an unfollow; never write into another library.
+        if store.importOrigin == origin, store.followedShows.contains(show.id) {
+            FollowingReferenceTimes.shared.set(value, for: show.id, in: store)
+        }
+        dismiss()
+    }
+}
+#endif
 
 #if os(tvOS)
 /// The Following Calendar's page on the TV: the followed series' episodes for the next four weeks, day by day, then
@@ -1109,6 +1217,7 @@ struct DiscoverFollowingView: View {
 /// A followed series in the Following Calendar: cover, name, year and genres, the network at the corner, then the season
 /// and the day's episodes over a bar of aired episodes, and when the day is.
 struct DiscoverFollowingCard: View {
+    @Environment(Store.self) private var store
     let entry: AirSchedule.Upcoming
     /// The agenda day the card is listed under; nil in "No upcoming episodes".
     let date: String?
@@ -1159,7 +1268,7 @@ struct DiscoverFollowingCard: View {
     /// "2026 · 剧情, 古装"
     private var subtitle: String {
         let genres = (entry.schedule?.genres ?? []).prefix(3).joined(separator: ", ")
-        return [entry.show.year.map(String.init), genres.isEmpty ? nil : genres].compactMap { $0 }.joined(separator: " · ")
+        return [entry.show.year.map(String.init), genres.isEmpty ? nil : genres, FollowingReferenceTimes.shared.time(entry.show.id, in: store)].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// "第 1 季 · 第 8-9 集", or how many aired once nothing is coming: "第 1 季 · 第 9/30 集".

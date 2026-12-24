@@ -314,8 +314,7 @@ struct MusicListenerFaces: View {
 
     var body: some View {
         if audienceLineupsVisible, !summary.people.isEmpty {
-            AudienceStack(summary: summary, size: size, ring: .white.opacity(0.92))
-                .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+            AudienceStack(summary: summary, size: size, ring: .white.opacity(0.92), shadow: true)
                 .allowsHitTesting(false)
         }
     }

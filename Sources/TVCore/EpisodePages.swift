@@ -18,6 +18,14 @@ public enum EpisodePages {
         return pages.firstIndex { $0.contains(index) } ?? 0
     }
 
+    /// The page a paged list opens on (#9078): the current episode's page when there is one, else the end the
+    /// order starts from — the last page in 倒序, so choosing reverse lands on the last episode instead of
+    /// reversing only the first page's numbers, and the first page in the source's order.
+    public static func openingPage(holding index: Int?, reversed: Bool, in pages: [Range<Int>]) -> Int {
+        if let index, let page = pages.firstIndex(where: { $0.contains(index) }) { return page }
+        return reversed ? max(pages.count - 1, 0) : 0
+    }
+
     /// A tab's name: the episodes' numbers in the list, 1–50.
     public static func title(_ page: Range<Int>) -> String {
         "\(page.lowerBound + 1)–\(page.upperBound)"

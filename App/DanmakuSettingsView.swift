@@ -161,7 +161,7 @@ private struct FormDanmakuSettingsPage: View {
                         FormLabel(symbol: "rectangle.tophalf.inset.filled", tint: .teal, title: L10n.text("Area"))
                     }
                     slider(symbol: "textformat.size", tint: .orange, title: L10n.text("Text Size"), value: DanmakuStyle.sizeTitle(settings.fontSize)) {
-                        Slider(value: settings.$fontSize, in: 16...36, step: 2) {
+                        Slider(value: settings.$fontSize, in: DanmakuStyle.fontSizeRange, step: 2) {
                             Text(L10n.text("Text Size"))
                         } minimumValueLabel: {
                             Image(systemName: "textformat.size.smaller").accessibilityLabel(L10n.text("Smaller"))
@@ -321,7 +321,6 @@ private struct TVDanmakuSettingsPage: View {
     @State private var servers = DanmakuService.servers()
     /// Read again with the list: renaming a server (#5546) leaves the list as it was.
     @State private var names = DanmakuService.names()
-    private static let sizes: [Double] = [16, 18, 20, 22, 24, 26, 30, 36]
     private static let opacities: [Double] = [0.3, 0.5, 0.7, 0.85, 1]
 
     var body: some View {
@@ -338,7 +337,7 @@ private struct TVDanmakuSettingsPage: View {
                     TVSettingsSection(title: L10n.text("Display"), footer: DanmakuSettings.densityNote) {
                         TVSettingsAction(title: L10n.text("Danmaku Area"), value: settings.area.title) { settings.area = settings.area.next }
                         TVSettingsAction(title: L10n.text("Text Size"), value: DanmakuStyle.sizeTitle(settings.fontSize)) {
-                            settings.fontSize = Self.sizes.first { $0 > settings.fontSize + 0.01 } ?? Self.sizes[0]
+                            settings.fontSize = DanmakuStyle.nextFontSize(after: settings.fontSize)
                         }
                         TVSettingsAction(title: L10n.text("Opacity"), value: DanmakuStyle.percent(settings.opacity)) {
                             settings.opacity = Self.opacities.first { $0 > settings.opacity + 0.01 } ?? Self.opacities[0]

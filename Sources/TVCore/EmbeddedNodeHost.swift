@@ -45,6 +45,7 @@ public actor EmbeddedNodeHost {
         // Each address runs its own copy and settings: Node keeps a started bundle for the app's lifetime.
         let key = PluginChecksum.sha256(Data((bundleURL.absoluteString + "\n" + origin.absoluteString).utf8))
         let root = Self.storageRoot
+        PreparedPlugins.shared.use(key)
         let bundle = root.appendingPathComponent("Bundles/" + key + "-" + PluginChecksum.sha256(data) + ".js")
         try FileManager.default.createDirectory(at: bundle.deletingLastPathComponent(), withIntermediateDirectories: true)
         if !FileManager.default.fileExists(atPath: bundle.path) { try data.write(to: bundle, options: .atomic) }

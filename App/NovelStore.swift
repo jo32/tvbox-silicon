@@ -800,6 +800,7 @@ struct NovelCard: View {
                 .overlay { NovelCover(book: book) }
                 .posterClip(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(alignment: .topTrailing) { NovelNewChaptersBadge(count: newChapters) }
+                .zoomCover(cornerRadius: 8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(ContentText.display(book.name)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
@@ -834,12 +835,15 @@ struct NovelShelfBookLink: View {
     @Binding var reading: NovelReading?
     @State private var store = NovelStore.shared
     @State private var opening = false
+    @State private var cover = CoverZoom()
+    @Environment(\.openedCover) private var openedCover
     @Environment(\.openRoute) private var openRoute
     @Environment(Store.self) private var appStore
 
     var body: some View {
         Button { Task { await open() } } label: {
             NovelCard(entry: entry)
+                .environment(\.coverZoom, cover)
                 .overlay {
                     if opening {
                         ProgressView().tint(.white).padding(10).background(.black.opacity(0.45), in: Circle())
@@ -888,6 +892,7 @@ struct NovelShelfBookLink: View {
         #if os(macOS)
         openRoute?(Route { AnyView(NovelReaderView(reading: next)) })
         #else
+        openedCover?.zoom = cover
         reading = next
         #endif
     }

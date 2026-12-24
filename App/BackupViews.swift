@@ -371,14 +371,18 @@ struct RestoreBackupView: View {
     @State private var confirmsReplace = false
     /// Sign-ins that came with a backup from Copy from iPhone or iPad, saved once by Merge or Replace.
     @State private var signIns: [TransferSignIn]
+    /// The sending device's copies of its subscriptions and book source lists, so they aren't downloaded again.
+    private let copies: TransferCopies
+    @State private var progress: RestoreProgress?
     private let signInCount: Int
     private let signInsUnreadable: Bool
 
-    init(source: Source, signIns: [TransferSignIn] = [], signInsUnreadable: Bool = false) {
+    init(source: Source, signIns: [TransferSignIn] = [], copies: TransferCopies = TransferCopies(), signInsUnreadable: Bool = false) {
         self.source = source
         if case .file(let document) = source { _document = State(initialValue: document) }
         _signIns = State(initialValue: signIns)
         signInCount = signIns.count
+        self.copies = copies
         self.signInsUnreadable = signInsUnreadable
     }
 
@@ -431,6 +435,7 @@ struct RestoreBackupView: View {
                       + (signInsUnreadable ? "\n" + L10n.text("The sign-ins sent with this setup couldn't be read. Sign in again on this device.") : "")) {
             restoreRow(.merge, title: L10n.text("Merge with This Device"))
             restoreRow(.replace, title: confirmsReplace ? L10n.text("Replace? Press Again") : L10n.text("Replace This Device's Data…"))
+            if let progress { RestoreProgressRow(progress: progress) }
         }
     }
 
@@ -480,15 +485,13 @@ struct RestoreBackupView: View {
     private func restore(_ mode: BackupMode) async {
         guard let document, restoring == nil else { return }
         restoring = mode; report = nil
-        var result = await store.restoreBackup(document, mode: mode)
-        if !signIns.isEmpty {
-            // Once: the key that opened them is gone, and the servers they hold passwords for are back by now.
-            let outcome = SignInTransfer.apply(signIns, mode: mode)
-            signIns = []
-            result.signIns = outcome.added
-            result.servers = max(0, result.servers - outcome.serverPasswords)
-        }
-        report = result
+        let progress = RestoreProgress(document)
+        self.progress = progress
+        // Once: the key that opened them is gone.
+        let signIns = signIns
+        self.signIns = []
+        report = await store.restoreBackup(document, mode: mode, signIns: signIns, copies: copies, progress: progress)
+        self.progress = nil
         restoring = nil
     }
 
@@ -507,7 +510,60 @@ struct RestoreBackupView: View {
         if report.servers > 0 { text += " " + L10n.text("Enter the passwords of the %lld Cloud Files servers added.", report.servers) }
         if let signIns = report.signIns { text += " " + L10n.text("Added %lld sign-ins.", signIns) }
         if !report.failed.isEmpty { text += "\n" + L10n.text("Couldn't restore: %@", report.failed.joined(separator: ", ")) }
+        if !report.waiting.isEmpty {
+            text += "\n" + L10n.text("Not loaded yet: %@. They stay in your lists, and Yingxia tries them again later.", report.waiting.joined(separator: ", "))
+        }
         return text
+    }
+}
+
+/// The parts' names, for the sending page and a restore's progress.
+extension BackupPart {
+    var title: String {
+        switch self {
+        case .profiles: L10n.text("Profiles")
+        case .subscriptions: L10n.text("Subscriptions")
+        case .favorites: L10n.text("Favorites")
+        case .history: L10n.text("Continue Watching")
+        case .followed: L10n.text("Followed")
+        case .sourceSettings: L10n.text("Video Source Settings")
+        case .settings: L10n.text("Settings")
+        case .books: L10n.text("Bookshelf")
+        case .comics: L10n.text("Comics")
+        case .musicSources: L10n.text("Music Sources")
+        case .bookSources: L10n.text("Book Sources")
+        case .comicSources: L10n.text("Comic Sources")
+        case .liveSources: L10n.text("Live Plugins")
+        case .subtitleSources: L10n.text("Subtitle Sources")
+        case .danmakuServers: L10n.text("Danmaku Servers")
+        case .servers: L10n.text("Cloud Files Servers")
+        }
+    }
+}
+
+/// What a restore is doing: the part, how many of its items are done, and a bar for the whole.
+private struct RestoreProgressRow: View {
+    let progress: RestoreProgress
+
+    var body: some View {
+        let count = progress.count
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(progress.part?.title ?? L10n.text("Restoring…"))
+                Spacer(minLength: 12)
+                if count.total > 0 { Text("\(count.done) / \(count.total)").monospacedDigit() }
+            }
+            .foregroundStyle(.secondary)
+            ProgressView(value: progress.fraction)
+        }
+        #if os(tvOS)
+        .font(.callout).padding(.horizontal, 24)
+        #else
+        .font(.subheadline)
+        #endif
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("backup.progress")
     }
 }
 
@@ -909,36 +965,19 @@ struct BackupSendView: View {
         }
     }
 
-    static func title(_ part: BackupPart) -> String {
-        switch part {
-        case .profiles: L10n.text("Profiles")
-        case .subscriptions: L10n.text("Subscriptions")
-        case .favorites: L10n.text("Favorites")
-        case .history: L10n.text("Continue Watching")
-        case .followed: L10n.text("Followed")
-        case .sourceSettings: L10n.text("Video Source Settings")
-        case .settings: L10n.text("Settings")
-        case .books: L10n.text("Bookshelf")
-        case .comics: L10n.text("Comics")
-        case .musicSources: L10n.text("Music Sources")
-        case .bookSources: L10n.text("Book Sources")
-        case .comicSources: L10n.text("Comic Sources")
-        case .liveSources: L10n.text("Live Plugins")
-        case .subtitleSources: L10n.text("Subtitle Sources")
-        case .danmakuServers: L10n.text("Danmaku Servers")
-        case .servers: L10n.text("Cloud Files Servers")
-        }
-    }
+    static func title(_ part: BackupPart) -> String { part.title }
 
     private func send() {
         guard let document, !sending, !nothingPicked else { return }
         sending = true; failure = nil
         let outgoing = outgoing(document), signIns = canPick ? signInsToSend : [], link = link
+        let documents = store.documents
         Task {
             defer { sending = false }
             do {
                 let data = try await Task.detached(priority: .userInitiated) {
-                    try SignInTransfer.body(outgoing, signIns: signIns, link: link)
+                    let copies = link.key == nil ? TransferCopies() : TransferCopies.collect(for: outgoing, subscriptions: documents)
+                    return try SignInTransfer.body(outgoing, signIns: signIns, copies: copies, link: link)
                 }.value
                 try await BackupTransfer.send(data, to: link)
                 sent = true

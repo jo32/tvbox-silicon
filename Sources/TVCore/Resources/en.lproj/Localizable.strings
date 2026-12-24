@@ -1185,7 +1185,7 @@
 "Show Password" = "Show Password";
 "Hide Password" = "Hide Password";
 "Paste" = "Paste";
-"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address.";
+"No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address." = "No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address.";
 "Access Token" = "Access Token";
 "A Plex server doesn't take a password. Enter its access token instead." = "A Plex server doesn't take a password. Enter its access token instead.";
 "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows.";
@@ -3197,6 +3197,7 @@
 "Restoring…" = "Restoring…";
 "Restored %1$lld subscriptions, %2$lld favorites, %3$lld Continue Watching items and %4$lld sources." = "Restored %1$lld subscriptions, %2$lld favorites, %3$lld Continue Watching items and %4$lld sources.";
 "Enter the passwords of the %lld Cloud Files servers added." = "Enter the passwords of the %lld Cloud Files servers added.";
+"Not loaded yet: %@. They stay in your lists, and Yingxia tries them again later." = "Not loaded yet: %@. They stay in your lists, and Yingxia tries them again later.";
 "Couldn't restore: %@" = "Couldn't restore: %@";
 "No subscriptions with a web address yet. Subscriptions imported from files aren't listed." = "No subscriptions with a web address yet. Subscriptions imported from files aren't listed.";
 "%lld addresses. Subscriptions imported from files aren't listed." = "%lld addresses. Subscriptions imported from files aren't listed.";
@@ -3560,7 +3561,7 @@
 "On-Air Badges" = "On-Air Badges";
 "With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "With On-Air Badges on, favorited live rooms show whether they are broadcasting.";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "On live TV there is nothing to skip, so a double tap set to Seek does nothing.";
-"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing.";
+"Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture." = "Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture.";
 "Low" = "Low";
 "Medium" = "Medium";
 "High" = "High";
@@ -3820,7 +3821,7 @@
 "Controls Style" = "Controls Style";
 "Classic draws the player's buttons without Liquid Glass." = "Classic draws the player's buttons without Liquid Glass.";
 "New Player Controls (Beta)" = "New Player Controls (Beta)";
-"Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback." = "Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback.";
+"If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "If the app closes while playing, turn this off to go back to the previous controls, and send feedback.";
 "How Now Playing looks. It's also in the song's More menu." = "How Now Playing looks. It's also in the song's More menu.";
 "Studio (Player Style)" = "Studio";
 "Your free tries are used up." = "Your free tries are used up.";
@@ -4299,8 +4300,13 @@
 "Show Who Watched on Title Pages" = "Show Who Watched on Title Pages";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "Turn off Show Who Watched on Title Pages to hide them on a title's own page too.";
 "Plugin Cache" = "Plugin Cache";
-"Prepared plugins & sign-ins — kept: %@" = "Prepared plugins & sign-ins — kept: %@";
-"Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept.";
+"Plugin sign-ins & data — kept: %@" = "Plugin sign-ins & data — kept: %@";
+"Plugin packages download again when a source next needs them. Prepared plugins are what your sources run from: after clearing them, each source takes longer to open the first time. Music sources and sign-ins are kept." = "Plugin packages download again when a source next needs them. Prepared plugins are what your sources run from: after clearing them, each source takes longer to open the first time. Music sources and sign-ins are kept.";
+"Prepared plugins: %@" = "Prepared plugins: %@";
+"In use, cleared when the app next opens: %@" = "In use, cleared when the app next opens: %@";
+"Clear prepared plugins" = "Clear prepared plugins";
+"Clear the prepared plugins?" = "Clear the prepared plugins?";
+"Each source prepares its plugin again when you next open it, which can take a few minutes. Plugins in use are cleared when the app next opens. Sign-ins are kept." = "Each source prepares its plugin again when you next open it, which can take a few minutes. Plugins in use are cleared when the app next opens. Sign-ins are kept.";
 "Clear plugin cache" = "Clear plugin cache";
 "Clear the plugin cache?" = "Clear the plugin cache?";
 "Turned Off" = "Turned Off";
@@ -4908,3 +4914,33 @@
 "Mini Progress Bar" = "Mini Progress Bar";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "A thin line along the bottom shows how far the video is while the controls are hidden.";
 "Turn Holidays off to hide all of it." = "Turn Holidays off to hide all of it.";
+"Return to Video Page at End" = "Return to Video Page at End";
+"With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays.";
+"Source Type" = "Source Type";
+"CatPaw" = "CatPaw";
+"Downloaded Videos" = "Downloaded Videos";
+"Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them.";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "Cover-Tinted Backgrounds";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme.";
+
+/* Merge round 48: source switching, air times */
+"Set Air Time" = "Set Air Time";
+"Air Time" = "Air Time";
+"Cancel Switching" = "Cancel Switching";
+"That source didn't answer in time. Try another one." = "That source didn't answer in time. Try another one.";
+"Last chapter" = "Last chapter";
+"1 chapter left" = "1 chapter left";
+"%d chapters left" = "%d chapters left";
+"Translate Button" = "Translate Button";
+"Remove Duplicates" = "Remove Duplicates";
+"Remove 1 duplicate cached song?" = "Remove 1 duplicate cached song?";
+"Remove %lld duplicate cached songs?" = "Remove %lld duplicate cached songs?";
+"Keeps the largest file for each song and removes extra copies." = "Keeps the largest file for each song and removes extra copies.";
+"Export Conversation" = "Export Conversation";
+"Found:" = "Found:";
+"Include Titles Found" = "Include Titles Found";
+"Conversation" = "Conversation";
+"The conversation can show what you watch and search for. Check it before you share it." = "The conversation can show what you watch and search for. Check it before you share it.";
+"All (%lld)" = "All (%lld)";

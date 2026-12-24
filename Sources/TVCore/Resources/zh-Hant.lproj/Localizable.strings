@@ -1181,7 +1181,7 @@
 "Name (Optional)" = "名稱（選填）";
 "User Name (Optional)" = "使用者名稱（選填）";
 "Password (Optional)" = "密碼（選填）";
-"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "此網址上沒有回應的 AList、WebDAV、Emby、Jellyfin、Plex 或飛牛 fnOS 伺服器。";
+"No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address." = "此網址上沒有回應的 AList、WebDAV、Emby、Jellyfin、Plex、飛牛 fnOS 或極影視伺服器。";
 "Access Token" = "存取權杖";
 "A Plex server doesn't take a password. Enter its access token instead." = "Plex 伺服器不用密碼，請改填它的存取權杖。";
 "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "在 Plex Web 中打開任意條目，依序選「取得資訊」和「檢視 XML」：顯示的網址中帶有權杖（X-Plex-Token）。";
@@ -3194,6 +3194,7 @@
 "Restoring…" = "正在還原…";
 "Restored %1$lld subscriptions, %2$lld favorites, %3$lld Continue Watching items and %4$lld sources." = "已還原 %1$lld 個訂閱、%2$lld 個收藏、%3$lld 筆繼續觀看和 %4$lld 個來源。";
 "Enter the passwords of the %lld Cloud Files servers added." = "請為新加入的 %lld 個雲端檔案伺服器重新輸入密碼。";
+"Not loaded yet: %@. They stay in your lists, and Yingxia tries them again later." = "尚未載入：%@。它們會保留在列表中，映匣稍後會再試。";
 "Couldn't restore: %@" = "未能還原：%@";
 "No subscriptions with a web address yet. Subscriptions imported from files aren't listed." = "還沒有帶網址的訂閱。從檔案匯入的訂閱不會列出。";
 "%lld addresses. Subscriptions imported from files aren't listed." = "共 %lld 個位址。從檔案匯入的訂閱不會列出。";
@@ -3560,7 +3561,7 @@
 "On-Air Badges" = "開播標記";
 "With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "開啟開播標記後，收藏的直播間會顯示是否正在直播。";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "直播沒有可跳過的進度，雙擊設為「快轉倒轉」時不起作用。";
-"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "設為「全螢幕」時，雙擊可讓影片頁的播放器進入或退出全螢幕；在其他地方雙擊不起作用。";
+"Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture." = "設為「全螢幕」時，雙擊可讓影片頁的播放器進入或退出全螢幕；在直播等其他地方，雙擊會旋轉畫面。";
 "Low" = "低";
 "Medium" = "中";
 "High" = "高";
@@ -3826,7 +3827,7 @@
 "Controls Style" = "控制項樣式";
 "Classic draws the player's buttons without Liquid Glass." = "「經典」會去掉播放器按鈕的液態玻璃效果。";
 "New Player Controls (Beta)" = "新播放器控制項（測試版）";
-"Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback." = "搶先試用新的播放器控制項。如果播放時 App 閃退，請關閉此開關並傳送意見回饋。";
+"If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "如果播放時 App 閃退，請關閉此項，恢復之前的控制項，並傳送意見。";
 "How Now Playing looks. It's also in the song's More menu." = "「正在播放」的外觀。也可以在歌曲的「更多」選單裡切換。";
 "Studio (Player Style)" = "錄音室";
 "Your free tries are used up." = "免費試用次數已用完。";
@@ -4305,8 +4306,13 @@
 "Show Who Watched on Title Pages" = "在詳情頁顯示觀看者";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "關閉「在詳情頁顯示觀看者」後，作品詳情頁也不再顯示觀看者。";
 "Plugin Cache" = "插件快取";
-"Prepared plugins & sign-ins — kept: %@" = "已準備好的外掛與登入狀態（保留）：%@";
-"Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "為來源下載的插件包，以及已停止的插件留下的檔案。插件包會在來源下次需要時重新下載。正在執行和已準備好的插件、音樂來源和登入狀態都會保留。";
+"Plugin sign-ins & data — kept: %@" = "外掛登入狀態與資料（保留）：%@";
+"Plugin packages download again when a source next needs them. Prepared plugins are what your sources run from: after clearing them, each source takes longer to open the first time. Music sources and sign-ins are kept." = "外掛套件會在來源下次需要時重新下載。已準備好的外掛是來源執行時使用的檔案：清除後，每個來源第一次開啟會變慢。音樂來源和登入狀態都會保留。";
+"Prepared plugins: %@" = "已準備好的外掛：%@";
+"In use, cleared when the app next opens: %@" = "正在使用，下次開啟 App 時清除：%@";
+"Clear prepared plugins" = "清除已準備好的外掛";
+"Clear the prepared plugins?" = "清除已準備好的外掛？";
+"Each source prepares its plugin again when you next open it, which can take a few minutes. Plugins in use are cleared when the app next opens. Sign-ins are kept." = "下次開啟每個來源時會重新準備外掛，可能需要幾分鐘。正在使用的外掛會在下次開啟 App 時清除。登入狀態會保留。";
 "Clear plugin cache" = "清除插件快取";
 "Clear the plugin cache?" = "清除插件快取？";
 "Turned Off" = "已關閉";
@@ -4906,3 +4912,33 @@
 "Mini Progress Bar" = "迷你進度列";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "控制項隱藏時，畫面底部用一條細線顯示播放進度。";
 "Turn Holidays off to hide all of it." = "關閉「節日」可隱藏所有節日內容。";
+"Return to Video Page at End" = "播完返回影片詳情頁";
+"With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "開啟「播完返回影片詳情頁」後，最後一集或電影播完時，播放器會關閉，回到你開啟它的頁面，和 Apple TV 一樣。需要在播放器裡開啟「自動播放下一集」；關閉時播放器停在原處。";
+"Source Type" = "來源類型";
+"CatPaw" = "貓源";
+"Downloaded Videos" = "已下載影片";
+"Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "為避免誤刪，已下載的影片不包含在批次清理中。請前往「離線快取」單獨管理。";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "封面沉浸色";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "讓精選封面為探索和立即觀看頁面染色。關閉後使用 App 的色彩主題。";
+
+/* Merge round 48: source switching, air times */
+"Set Air Time" = "設定更新時間";
+"Air Time" = "更新時間";
+"Cancel Switching" = "取消換源";
+"That source didn't answer in time. Try another one." = "該片源回應逾時，請換一個試試。";
+"Last chapter" = "最後一章";
+"1 chapter left" = "還剩 1 章";
+"%d chapters left" = "還剩 %d 章";
+"Translate Button" = "翻譯按鈕";
+"Remove Duplicates" = "移除重複";
+"Remove 1 duplicate cached song?" = "移除 1 首重複的快取歌曲？";
+"Remove %lld duplicate cached songs?" = "移除 %lld 首重複的快取歌曲？";
+"Keeps the largest file for each song and removes extra copies." = "每首歌保留體積最大的檔案，移除多餘副本。";
+"Export Conversation" = "匯出對話";
+"Found:" = "找到：";
+"Include Titles Found" = "包含找到的內容";
+"Conversation" = "對話內容";
+"The conversation can show what you watch and search for. Check it before you share it." = "對話裡可能有你看過和搜尋過的內容，分享前請先看一遍。";
+"All (%lld)" = "全部 (%lld)";

@@ -1181,7 +1181,7 @@
 "Name (Optional)" = "名前（省略可）";
 "User Name (Optional)" = "ユーザ名（省略可）";
 "Password (Optional)" = "パスワード（省略可）";
-"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "このアドレスで応答する AList、WebDAV、Emby、Jellyfin、Plex、飛牛 fnOS サーバがありません。";
+"No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address." = "このアドレスで応答する AList、WebDAV、Emby、Jellyfin、Plex、飛牛 fnOS、ZSpace Video（极影视）サーバがありません。";
 "Access Token" = "アクセストークン";
 "A Plex server doesn't take a password. Enter its access token instead." = "Plex サーバはパスワードを使いません。代わりにアクセストークンを入力してください。";
 "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "Plex Web でアイテムを開き、「情報を取得」→「XML を表示」の順に選ぶと、表示されるアドレスにトークン（X-Plex-Token）が含まれています。";
@@ -3194,6 +3194,7 @@
 "Restoring…" = "復元中…";
 "Restored %1$lld subscriptions, %2$lld favorites, %3$lld Continue Watching items and %4$lld sources." = "登録 %1$lld 件、お気に入り %2$lld 件、視聴を続ける %3$lld 件、ソース %4$lld 件を復元しました。";
 "Enter the passwords of the %lld Cloud Files servers added." = "追加した %lld 件のクラウドファイルのサーバにパスワードを入力してください。";
+"Not loaded yet: %@. They stay in your lists, and Yingxia tries them again later." = "まだ読み込めていません：%@。一覧には残り、映匣があとで再試行します。";
 "Couldn't restore: %@" = "復元できませんでした：%@";
 "No subscriptions with a web address yet. Subscriptions imported from files aren't listed." = "Web アドレスのある登録はまだありません。ファイルから読み込んだ登録は含まれません。";
 "%lld addresses. Subscriptions imported from files aren't listed." = "%lld 件のアドレス。ファイルから読み込んだ登録は含まれません。";
@@ -3560,7 +3561,7 @@
 "On-Air Badges" = "配信中バッジ";
 "With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "配信中バッジをオンにすると、お気に入りの配信ルームに配信中かどうかが表示されます。";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "ライブ配信には飛ばせる位置がないため、ダブルタップが「早送り・早戻し」のときは何もしません。";
-"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "「フルスクリーン」では、ダブルタップで動画ページのプレーヤーをフルスクリーンにしたり戻したりします。それ以外の場所では何もしません。";
+"Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture." = "「フルスクリーン」では、ダブルタップで動画ページのプレーヤーをフルスクリーンにしたり戻したりします。ライブテレビなど、それ以外の場所では画面を回転します。";
 "Low" = "弱";
 "Medium" = "中";
 "High" = "強";
@@ -3820,7 +3821,7 @@
 "Controls Style" = "コントロールのスタイル";
 "Classic draws the player's buttons without Liquid Glass." = "「クラシック」では、プレーヤーのボタンを Liquid Glass なしで表示します。";
 "New Player Controls (Beta)" = "新しいプレーヤーコントロール（ベータ版）";
-"Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback." = "標準になる前に、新しいプレーヤーコントロールをお試しください。再生中にアプリが終了する場合は、この設定をオフにしてフィードバックを送信してください。";
+"If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "再生中にアプが終了する場合は、オフにすると以前のコントロールに戻ります。フィードバックもお送りください。";
 "How Now Playing looks. It's also in the song's More menu." = "再生中画面の見た目。曲の「その他」メニューでも切り替えられます。";
 "Studio (Player Style)" = "スタジオ";
 "Your free tries are used up." = "無料でお試しできる回数を使い切りました。";
@@ -4299,8 +4300,13 @@
 "Show Who Watched on Title Pages" = "作品ページに視聴者を表示";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "「作品ページに視聴者を表示」をオフにすると、作品ページでも非表示になります。";
 "Plugin Cache" = "プラグインキャッシュ";
-"Prepared plugins & sign-ins — kept: %@" = "準備済みプラグインとサインイン（保持）: %@";
-"Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "ソース用にダウンロードしたプラグインパッケージと、停止したプラグインが残したファイル。パッケージは次にソースが必要としたときに再ダウンロードされます。実行中・準備済みのプラグイン、音楽ソース、サインインは保持されます。";
+"Plugin sign-ins & data — kept: %@" = "プラグインのサインインとデータ（保持）: %@";
+"Plugin packages download again when a source next needs them. Prepared plugins are what your sources run from: after clearing them, each source takes longer to open the first time. Music sources and sign-ins are kept." = "プラグインパッケージは次にソースが必要としたときに再ダウンロードされます。準備済みプラグインはソースの実行に使うファイルです。消去すると、各ソースを最初に開くときに時間がかかります。音楽ソースとサインインは保持されます。";
+"Prepared plugins: %@" = "準備済みプラグイン: %@";
+"In use, cleared when the app next opens: %@" = "使用中（次にアプリを開いたときに消去）: %@";
+"Clear prepared plugins" = "準備済みプラグインを消去";
+"Clear the prepared plugins?" = "準備済みプラグインを消去しますか？";
+"Each source prepares its plugin again when you next open it, which can take a few minutes. Plugins in use are cleared when the app next opens. Sign-ins are kept." = "次に各ソースを開くときにプラグインを準備し直すため、数分かかることがあります。使用中のプラグインは次にアプリを開いたときに消去されます。サインインは保持されます。";
 "Clear plugin cache" = "プラグインキャッシュを消去";
 "Clear the plugin cache?" = "プラグインキャッシュを消去しますか？";
 "Turned Off" = "オフにしたもの";
@@ -4908,3 +4914,33 @@
 "Mini Progress Bar" = "ミニ進行状況バー";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "コントロールが隠れている間、画面下端の細い線で再生位置を示します。";
 "Turn Holidays off to hide all of it." = "「祝日」をオフにすると、すべて非表示になります。";
+"Return to Video Page at End" = "再生終了後に詳細ページへ戻る";
+"With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "「再生終了後に詳細ページへ戻る」をオンにすると、最終話や映画の再生が終わったときにプレーヤーを閉じ、開いたページに戻ります（Apple TV と同じ）。プレーヤーで「次のエピソードを自動再生」をオンにしておく必要があります。オフのときはプレーヤーはそのまま止まります。";
+"Source Type" = "ソースの種類";
+"CatPaw" = "CatPaw";
+"Downloaded Videos" = "ダウンロード済み動画";
+"Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "誤って削除しないよう、ダウンロード済みの動画は一括クリーンアップの対象外です。「オフラインキャッシュ」から個別に管理できます。";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "カバーに合わせた背景色";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "特集カバーに合わせて「見つける」と「今すぐ観る」の背景色を変えます。オフにするとアプリのカラーテーマを使用します。";
+
+/* Merge round 48: source switching, air times */
+"Set Air Time" = "放送時刻を設定";
+"Air Time" = "放送時刻";
+"Cancel Switching" = "ソースの切り替えをキャンセル";
+"That source didn't answer in time. Try another one." = "ソースが時間内に応答しませんでした。別のソースをお試しください。";
+"Last chapter" = "最終章";
+"1 chapter left" = "残り1章";
+"%d chapters left" = "残り%d章";
+"Translate Button" = "翻訳ボタン";
+"Remove Duplicates" = "重複を削除";
+"Remove 1 duplicate cached song?" = "重複したキャッシュ曲1曲を削除しますか？";
+"Remove %lld duplicate cached songs?" = "重複したキャッシュ曲%lld曲を削除しますか？";
+"Keeps the largest file for each song and removes extra copies." = "各曲で最もファイルサイズの大きいものを残し、重複コピーを削除します。";
+"Export Conversation" = "会話を書き出す";
+"Found:" = "見つかったもの：";
+"Include Titles Found" = "見つかった作品を含める";
+"Conversation" = "会話の内容";
+"The conversation can show what you watch and search for. Check it before you share it." = "会話には視聴した作品や検索した内容が含まれることがあります。共有する前に確認してください。";
+"All (%lld)" = "すべて (%lld)";
