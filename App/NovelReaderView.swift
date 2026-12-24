@@ -1275,8 +1275,9 @@ struct NovelReaderView: View {
                             .offset(x: frame.leading + CGFloat(column) * (frame.columnWidth + frame.gap), y: frame.top)
                     }
                 }
-                // The running head stays off a chapter's first page, where its title is printed large.
-                if spread > 0 {
+                // The running head stays off a chapter's first page, where its title is printed large,
+                // and off altogether when the reader hid it (#9002).
+                if spread > 0, store.showsChapterTitle {
                     Text(model.title(of: place.chapter))
                         .font(.system(size: chromeFont, weight: chromeWeight))
                         .lineLimit(1)
@@ -1284,6 +1285,7 @@ struct NovelReaderView: View {
                         .frame(width: frame.textWidth)
                         .position(x: frame.midX, y: frame.headY)
                 }
+                if store.showsPageCount {
                 HStack(spacing: 12) {
                     Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: model.remainingChapters(after: place.chapter), hasPrevious: model.previous(place.chapter) != nil))
                     Spacer(minLength: 8)
@@ -1295,6 +1297,7 @@ struct NovelReaderView: View {
                 .opacity(chrome ? 0 : chromeOpacity)
                 .frame(width: frame.textWidth)
                 .position(x: frame.midX, y: frame.footY)
+                }
             } else if let failure = model.missing[place.chapter] {
                 VStack(spacing: 14) {
                     Text(failure).font(.footnote).multilineTextAlignment(.center).opacity(0.7)
@@ -2563,6 +2566,17 @@ struct NovelReaderView: View {
                 Spacer(minLength: 0)
             }
             #endif
+            // #9002: the running head and the foot, each hidable for a bare page.
+            HStack(spacing: 12) {
+                settingLabel(L10n.text("Show Chapter Title"))
+                Toggle(L10n.text("Show Chapter Title"), isOn: $store.showsChapterTitle).labelsHidden()
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 12) {
+                settingLabel(L10n.text("Show Page Count"))
+                Toggle(L10n.text("Show Page Count"), isOn: $store.showsPageCount).labelsHidden()
+                Spacer(minLength: 0)
+            }
             // Chosen with no custom font on this device, the text is in the system font.
             let chosen = store.font == .custom && !fonts.hasCustomFont ? NovelFontChoice.system : store.font
             #if os(tvOS)
