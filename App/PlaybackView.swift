@@ -4018,6 +4018,9 @@ import CoreAudio
         return text
     }
     func stop() {
+        // An engine takes its position with it: where it was is saved and told first (#9433).
+        let engineWasPlaying = mpv != nil
+        if engineWasPlaying { saveHistory(); scrobble(.closed) }
         stopMPV(); failedEngines = []
         replaySeek?.cancel(); replaySeek = nil
         replaySeekTarget = nil; replaySeekID = nil
@@ -4032,8 +4035,7 @@ import CoreAudio
             let seconds = item.currentTime().seconds
             Task { await BilibiliHeartbeat.shared.report(part, seconds: seconds, final: true) }
         }
-        saveHistory()
-        scrobble(.closed)
+        if !engineWasPlaying { saveHistory(); scrobble(.closed) }
         traktPlayback = nil; traktSession = TraktScrobbleSession(); audiencePlayback = nil
         serverItem = nil; serverSession = MediaServerReportSession()
         discardUpcoming()
@@ -4135,22 +4137,31 @@ import CoreAudio
         }
         reportToAudience(event, item: item)
         guard scrobblesToTrakt, Trakt.isAvailable, let playback = traktPlayback,
-              let item = item ?? self.item, item.status == .readyToPlay else { return }
-        let length = item.duration.seconds
-        // Before the resume seek lands, where it is going is where the viewer is.
-        let time = event == .ended ? length : (pendingResume ?? item.currentTime().seconds)
-        guard let progress = TraktScrobble.progress(position: time, duration: length),
+              let place = reportedPlace(ended: event == .ended, item: item),
+              let progress = TraktScrobble.progress(position: place.time, duration: place.length),
               let action = traktSession.next(event, progress: progress) else { return }
         TraktScrobbler.shared.report(action, playback, progress: progress)
+    }
+
+    /// Where playback is, for the reports above: the engine's own place while mpv or AetherEngine plays (they have no
+    /// AVPlayer item, and nothing they played was reported, #9433), else the item's.
+    private func reportedPlace(ended: Bool, item: AVPlayerItem?) -> (time: Double, length: Double)? {
+        if item == nil, let mpv {
+            // The engine says 0 until its first clock sample, also when it resumes in the middle.
+            guard mpv.started, mpv.duration > 0, ended || mpv.position > 0 else { return nil }
+            return (ended ? mpv.duration : mpv.position, mpv.duration)
+        }
+        guard let item = item ?? self.item, item.status == .readyToPlay else { return nil }
+        let length = item.duration.seconds
+        // Before the resume seek lands, where it is going is where the viewer is.
+        return (ended ? length : (pendingResume ?? item.currentTime().seconds), length)
     }
 
     /// Shares that the viewer watches this title, in its audience (App/WatchAudience.swift): at a pause, the end or
     /// closing (at most every two minutes while it plays on), once a little of it was watched.
     private func reportToAudience(_ event: TraktScrobbleSession.Event, item: AVPlayerItem? = nil) {
-        guard event != .playing, let playback = audiencePlayback, let item = item ?? self.item, item.status == .readyToPlay else { return }
-        let length = item.duration.seconds
-        let time = event == .ended ? length : (pendingResume ?? item.currentTime().seconds)
-        guard let progress = TraktScrobble.progress(position: time, duration: length) else { return }
+        guard event != .playing, let playback = audiencePlayback, let place = reportedPlace(ended: event == .ended, item: item),
+              let progress = TraktScrobble.progress(position: place.time, duration: place.length) else { return }
         WatchAudienceReporter.shared.report(playback, progress: progress, final: event != .paused)
     }
 
@@ -4171,11 +4182,8 @@ import CoreAudio
     /// and stopping, and every 10 seconds while it plays (`MediaServerReportSession`). Off the main thread, and not in
     /// Incognito (`MediaServerReporter`).
     private func reportToServer(_ event: MediaServerReportSession.Event, item: AVPlayerItem? = nil) {
-        guard let serverItem, let item = item ?? self.item, item.status == .readyToPlay else { return }
-        let length = item.duration.seconds
-        // Before the resume seek lands, where it is going is where the viewer is.
-        let time = event == .ended ? length : (pendingResume ?? item.currentTime().seconds)
-        guard let report = serverSession.next(event, position: time, duration: length, now: Date()) else { return }
+        guard let serverItem, let place = reportedPlace(ended: event == .ended, item: item),
+              let report = serverSession.next(event, position: place.time, duration: place.length, now: Date()) else { return }
         MediaServerReporter.shared.report(report, for: serverItem)
     }
 
@@ -5679,7 +5687,7 @@ extension PlaybackSession {
         #endif
         playback.onEnd = { [weak self] in
             guard let self, self.generation == active else { return }
-            self.saveHistory(completed: true)
+            self.saveHistory(completed: true); self.scrobble(.ended)
             if SleepTimer.shared.endsWithItem { _ = SleepTimer.shared.itemEnded(); return }
             if self.sleepFadeRevision != nil { return }
             // Played to its end with items still to go: count it down, then move on as usual.
@@ -5712,6 +5720,8 @@ extension PlaybackSession {
         sampler = Task { [weak self] in
             var tick = 0
             var history: [(date: Date, bytes: Int64)] = []
+            // Whether the engine was last reported as playing; nil before its first play.
+            var reported: Bool?
             while !Task.isCancelled {
                 guard let self, self.generation == active, let mpv = self.mpv else { return }
                 // A wait (a seek landing, the drive slowing) shows within a quarter second; the rest once a second.
@@ -5735,6 +5745,14 @@ extension PlaybackSession {
                     #endif
                 }
                 if tick % 20 == 0 { self.saveHistory() }
+                if mpv.started, mpv.duration > 0, mpv.position > 0 {
+                    let playing = !mpv.paused
+                    if playing != (reported ?? false) {
+                        reported = playing
+                        if !playing { self.saveHistory() }
+                        self.scrobble(playing ? .playing : .paused)
+                    } else if playing, tick % 4 == 0 { self.reportToServer(.tick) }
+                }
                 tick += 1
                 try? await Task.sleep(for: .milliseconds(250))
             }
