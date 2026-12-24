@@ -90,7 +90,10 @@ enum DownloadStream {
     static func file(_ url: URL) -> PendingFile? {
         guard url.lastPathComponent.hasPrefix(filePrefix) else { return nil }
         let folder = url.deletingLastPathComponent()
-        guard let plan = plan(in: folder)?.plan, plan.kind == .file, let file = plan.files.first, let length = file.length, length > 0 else { return nil }
+        // The request may outlast a renewed plan. Match address(in:)'s eligibility so a
+        // source that stopped sending ranges cannot be read as if chunks were available.
+        guard let plan = plan(in: folder)?.plan, plan.kind == .file, plan.streams,
+              let file = plan.files.first, let length = file.length, length > 0 else { return nil }
         return PendingFile(folder: folder, length: length, fileExtension: plan.fileExtension ?? "mp4")
     }
 
