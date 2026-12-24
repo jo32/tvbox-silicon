@@ -38,6 +38,12 @@ public enum SpeechAudio {
                 throw TVError.unsupported("cloud stream gone")
             }
             address = source.url; fields = source.headers
+        } else if CloudFiles.isFile(url) {
+            // A Cloud Files or local file: its drive's own link. Without this only what the player opened was left to
+            // read, which is this app's own address once the file is repackaged (#8873).
+            let source = try SpeechWait.run(cancelled: cancelled) { try await CloudFiles.source(url) }
+            if source.url.isFileURL { return try SpeechFileAudio(path: source.url.path, cancelled: cancelled) }
+            address = source.url; fields = source.headers
         }
         guard ["http", "https"].contains(address.scheme?.lowercased() ?? "") else { throw TVError.unsupported("speech audio from \(address.scheme ?? "-")") }
         let (target, head) = (address, fields)

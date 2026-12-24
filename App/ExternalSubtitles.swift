@@ -223,6 +223,7 @@ import UniformTypeIdentifiers
     /// the secondary slot, including one already showing there.
     func playing(_ url: URL) {
         streamedSources = Remux.subtitleSources(url)
+        generated.moved(to: url)
         if let selected, let entry = entries.first(where: { $0.id == selected }), isStreamed(entry) {
             self.selected = nil
             show(in: .primary)
