@@ -21,6 +21,19 @@ import TVCore
         return .timingCurve(0.32, 0.72, 0, 1, duration: 0.45)
         #endif
     }
+    /// The selected chip's glass going to the next one.
+    static var highlight: Animation { reduced ? .easeInOut(duration: 0.15) : .snappy(duration: highlightTime) }
+    /// A chip's words, changing colour as the highlight reaches or leaves them.
+    static func highlightedText(arriving: Bool) -> Animation {
+        reduced ? .easeInOut(duration: 0.15) : .easeOut(duration: highlightTime / 4).delay(arriving ? highlightTime / 2 : 0)
+    }
+    private static var highlightTime: Double {
+        #if os(macOS)
+        0.25
+        #else
+        0.35
+        #endif
+    }
     /// The music bar rising from the bottom edge and going back.
     static var barTransition: AnyTransition { reduced ? .opacity : .move(edge: .bottom).combined(with: .opacity) }
     /// A panel whose space opens or closes: gone before what is under it slides over its place, and back once that has
