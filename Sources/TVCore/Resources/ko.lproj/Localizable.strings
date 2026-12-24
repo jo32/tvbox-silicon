@@ -4918,3 +4918,4 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "'재생이 끝나면 비디오 페이지로 돌아가기'를 켜면 마지막 회차나 영화가 끝났을 때 플레이어가 닫히고 플레이어를 연 페이지로 돌아갑니다(Apple TV와 같음). 플레이어에서 '다음 회차 자동 재생'을 켜 두어야 하며, 꺼져 있으면 플레이어는 그대로 멈춥니다.";
 "Source Type" = "소스 유형";
 "CatPaw" = "CatPaw";
+"Export Conversation" = "대화 내보내기";
