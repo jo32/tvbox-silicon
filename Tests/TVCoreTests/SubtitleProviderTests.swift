@@ -476,6 +476,25 @@ private func temporaryCache() -> SubtitleResourceCache {
         #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep2", defaults) == own)
         #expect(SubtitleFileChoiceStore.choice(for: "show", defaults) == shared)
     }
+
+    @Test func latestChoiceIsTheLastPickForAnotherEpisode() throws {
+        let name = "SubtitleFileChoiceLatestTests-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        let first = candidate("assrt", "ep1"), second = candidate("opensubtitles", "ep2")
+
+        // Nothing picked yet, and a title-wide legacy pick does not count (#8637).
+        #expect(SubtitleFileChoiceStore.latestChoice(for: "show", excluding: "ep3", defaults) == nil)
+        SubtitleFileChoiceStore.remember(first, for: "show", defaults)
+        #expect(SubtitleFileChoiceStore.latestChoice(for: "show", excluding: "ep3", defaults) == nil)
+
+        SubtitleFileChoiceStore.remember(first, for: "show", episode: "ep1", defaults)
+        SubtitleFileChoiceStore.remember(second, for: "show", episode: "ep2", defaults)
+        #expect(SubtitleFileChoiceStore.latestChoice(for: "show", excluding: "ep3", defaults) == second)
+        #expect(SubtitleFileChoiceStore.latestChoice(for: "show", excluding: "ep2", defaults) == first)
+        #expect(SubtitleFileChoiceStore.latestChoice(for: "other", excluding: "ep3", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.latestChoice(for: nil, excluding: "ep3", defaults) == nil)
+    }
 }
 
 /// The built-in sources against their real APIs, without a valid key: each must reach its API through the sandbox

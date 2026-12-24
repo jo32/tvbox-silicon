@@ -448,7 +448,10 @@ import UniformTypeIdentifiers
     /// source said about the file is kept, not its address: those are often signed and short-lived, so the file is
     /// asked for through its source again, as a search would.
     private func restoreFileChoice() {
-        guard let candidate = SubtitleFileChoiceStore.choice(for: scope, episode: episode) else { return }
+        guard let candidate = SubtitleFileChoiceStore.choice(for: scope, episode: episode) else {
+            reuseSourceChoice()
+            return
+        }
         let active = generation
         Task { [weak self] in
             let sources = await SubtitleSourceLibrary.shared.searchSources()
@@ -473,6 +476,39 @@ import UniformTypeIdentifiers
                 self.retries[candidate.id] = nil
                 self.finish(candidate.id, result, selection: (.primary, revision))
             }
+        }
+    }
+
+    /// No pick kept for this episode, but one for an earlier episode of the show (#8637): ask that same
+    /// source for this episode (the hint already names its season and episode) and take its best file in
+    /// the language picked before, so the viewer does not search and try results again every episode.
+    /// Nothing is shown or said when the source has no match for this episode.
+    private func reuseSourceChoice() {
+        guard let previous = SubtitleFileChoiceStore.latestChoice(for: scope, excluding: episode),
+              let hint, hint.episode != nil else { return }
+        let active = generation
+        Task { [weak self] in
+            let sources = await SubtitleSourceLibrary.shared.searchSources()
+            guard let self, self.generation == active, !Task.isCancelled, !self.manuallyChoseFile,
+                  let source = sources.first(where: { $0.provider.manifest.id == previous.provider }) else { return }
+            // The catalog's match may have named the season since this episode began; ask with that hint.
+            var asked = self.hint ?? hint
+            guard asked.episode != nil else { return }
+            if !previous.language.isEmpty { asked.languages = [previous.language] }
+            let progress = await SubtitleSearch.shared.results(asked, sources: [source],
+                                                                within: SubtitleSearchPolicy.timeLimit())
+            guard self.generation == active, !Task.isCancelled, !self.manuallyChoseFile,
+                  let match = progress.candidates.first(where: { candidate in
+                      candidate.provider == previous.provider && !candidate.forced
+                          && (candidate.season == nil || asked.season == nil || candidate.season == asked.season)
+                          && (candidate.episode == nil || candidate.episode == asked.episode)
+                          && (previous.language.isEmpty || candidate.language.isEmpty
+                              || TrackLanguage.related(candidate.language, previous.language))
+                  }) else { return }
+            Diagnostics.shared.record(.info, "subtitles",
+                                      "reused source provider=\(previous.provider) language=\(previous.language)")
+            self.sources = [source]
+            self.download(match)
         }
     }
 
