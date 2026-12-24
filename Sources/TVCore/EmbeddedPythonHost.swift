@@ -55,6 +55,9 @@ public actor EmbeddedPythonHost {
         let digest = PluginChecksum.sha256(data)
         // A changed script at the same address is a new session; its profile (spider cache) stays.
         let session = profileKey + "-" + digest
+        // The script and session folder stay for this run, as a jar's do; clearing takes them at the next launch,
+        // since the embedded interpreter can't restart.
+        PreparedPlugins.shared.use(digest)
         let root = Self.storageRoot
         let script = root.appendingPathComponent("Scripts/" + digest + ".py")
         let job = root.appendingPathComponent("Sessions/" + session, isDirectory: true)
