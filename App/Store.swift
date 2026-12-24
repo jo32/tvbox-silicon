@@ -385,12 +385,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// phone's tab order is — a Mac or Apple TV layout is unlike the phone's, and Apple TV has its own in Settings ›
     /// Sidebar. Not backed up, as the tab order isn't.
     static let userHiddenSectionsKey = "hiddenAppSections"
-    /// Sections the viewer switched off (#8740). Settings can't be one: without it the page itself is unreachable.
+    /// Sections the viewer switched off (#8740). Settings can't be one: without it the page itself is unreachable. Nor can
+    /// Holidays, whose switch sets Holiday Page (`Festivals.placement`).
     /// The key is written only on iOS, where the switches are; everywhere else the set stays empty.
     var userHiddenSections: Set<AppSection> = Set((UserDefaults.standard.string(forKey: Store.userHiddenSectionsKey) ?? "")
-        .split(separator: ",").compactMap { AppSection(rawValue: String($0)) }).subtracting([.settings]) {
+        .split(separator: ",").compactMap { AppSection(rawValue: String($0)) }).subtracting([.settings, .festival]) {
         didSet {
-            let sections = userHiddenSections.subtracting([.settings])
+            let sections = userHiddenSections.subtracting([.settings, .festival])
             UserDefaults.standard.set(sections.map(\.rawValue).sorted().joined(separator: ","), forKey: Self.userHiddenSectionsKey)
         }
     }

@@ -82,6 +82,19 @@ import TVCore
         hiddenShelves = defaults.stringArray(forKey: Keys.hiddenShelves) ?? []
         chosenPlacement = defaults.string(forKey: Keys.placement).flatMap(FestivalPlacement.init(rawValue:))
         enabled = defaults.object(forKey: Keys.enabled) as? Bool ?? true
+        #if os(iOS)
+        // Hide or Show Sections once kept its Holidays switch with the other sections', where nothing read it (#9490):
+        // switched off there, the page is off.
+        var hidden = (defaults.string(forKey: Store.userHiddenSectionsKey) ?? "").split(separator: ",").map(String.init)
+        if let index = hidden.firstIndex(of: AppSection.festival.rawValue) {
+            hidden.remove(at: index)
+            defaults.set(hidden.joined(separator: ","), forKey: Store.userHiddenSectionsKey)
+            if (chosenPlacement ?? .usual).tab != nil {
+                chosenPlacement = .off
+                defaults.set(FestivalPlacement.off.rawValue, forKey: Keys.placement)
+            }
+        }
+        #endif
         opened = defaults.string(forKey: Keys.opened)
         refresh()
     }
