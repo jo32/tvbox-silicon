@@ -126,7 +126,8 @@ import Testing
     #expect(PictureDoubleTap.seek.effective(canToggleFullScreen: false, canSeek: true) == .seek)
     #expect(PictureDoubleTap.seek.effective(canToggleFullScreen: true, canSeek: false) == .off)
     #expect(PictureDoubleTap.fullScreen.effective(canToggleFullScreen: true, canSeek: false) == .fullScreen)
-    // Only Play/Pause pauses a live channel.
+    // On live TV the picture can turn, so Full Screen applies there too (#8692); only Play/Pause pauses.
+    #expect(PictureDoubleTap.fullScreen.effective(canToggleFullScreen: true, canSeek: false) == .fullScreen)
     #expect(PictureDoubleTap.playPause.effective(canToggleFullScreen: false, canSeek: false) == .playPause)
     let live = PictureDoubleTap.allCases.filter { $0.effective(canToggleFullScreen: false, canSeek: false) == .playPause }
     #expect(live == [.playPause])

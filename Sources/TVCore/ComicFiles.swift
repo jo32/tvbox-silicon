@@ -240,6 +240,11 @@ public enum ComicFiles {
         ComicCache.folder("Covers", location.key).appendingPathComponent("cover.json")
     }
 
+    private static func keptRecord(_ location: ComicLocation) -> KeptCover? {
+        guard let data = try? Data(contentsOf: keptCoverFile(location)) else { return nil }
+        return try? JSONDecoder().decode(KeptCover.self, from: data)
+    }
+
     /// The cover kept from the last time this comic's details were read, if the
     /// drive still describes the file as it did then. A library card asks this
     /// before opening anything: the cover's bytes are already in the pictures
@@ -247,13 +252,18 @@ public enum ComicFiles {
     /// archive opened and no link asked of the drive — on 115, where listings
     /// are paced and links are few at a time, that was the whole wait, every
     /// time the library reopened past the ten minutes volumes are remembered.
+    /// Size and date must match exactly: an unknown on either side (a record
+    /// kept by details, which knows neither, or a listing that reports
+    /// neither) is not a match for a known one, or a file replaced under the
+    /// same id would keep the old cover for good — the card returns on a hit
+    /// and never looks again. A miss only costs the old lookup, after which
+    /// the card keeps the cover again with the file as now described.
     public static func keptCover(of comic: MangaComic, size: Int64, modified: Date?) -> String? {
         guard let location = location(of: comic),
-              let data = try? Data(contentsOf: keptCoverFile(location)),
-              let kept = try? JSONDecoder().decode(KeptCover.self, from: data),
+              let kept = keptRecord(location),
               !kept.cover.isEmpty,
-              kept.size == 0 || size == 0 || kept.size == size,
-              kept.modified == nil || modified == nil || kept.modified == modified?.timeIntervalSince1970
+              kept.size == size,
+              kept.modified == modified?.timeIntervalSince1970
         else { return nil }
         return kept.cover
     }
@@ -279,10 +289,12 @@ public enum ComicFiles {
         comic.cover = (try? await pages(first.volume).first) ?? ""
         // Kept for the library's cards, which otherwise reopen the archive or
         // relist the folder just to learn this address again. The file's size
-        // and date aren't known here, so a record a card kept with them stands.
+        // and date aren't known here, so a record a card kept with them stands
+        // while the cover is the same one; a different cover is kept without
+        // them, and the next card to ask misses once and keeps it with them.
         if comic.cover.isEmpty {
             try? FileManager.default.removeItem(at: keptCoverFile(location))
-        } else if keptCover(of: comic, size: 0, modified: nil) != comic.cover {
+        } else if keptRecord(location)?.cover != comic.cover {
             keepCover(comic.cover, of: comic, size: 0, modified: nil)
         }
         let chapters = found.count == 1 ? [] : found.map { MangaChapter(id: token($0.volume), title: $0.title) }
