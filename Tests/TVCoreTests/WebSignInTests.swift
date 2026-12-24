@@ -17,6 +17,9 @@ private func cookie(_ name: String, _ value: String, _ domain: String, expires: 
 
 @Test func quarkPageSignsInWithPusAndKeepsItsTicket() {
     #expect(WebSignIn.quark.result(cookies: [cookie("__puus", "p", ".quark.cn")]) == nil)
+    // `__pus` alone is not a finished Quark sign-in: without `__puus` the CDN refuses downloads (#9094).
+    #expect(WebSignIn.quark.result(cookies: [cookie("__pus", "a", ".quark.cn")]) == nil)
+    #expect(WebSignIn.uc.result(cookies: [cookie("__pus", "a", ".uc.cn")]) == .cookie("__pus=a"))
     #expect(WebSignIn.quark.result(cookies: [cookie("__pus", "a", ".quark.cn"), cookie("__puus", "p", "pan.quark.cn")]) == .cookie("__pus=a; __puus=p"))
     #expect(WebSignIn.uc.result(cookies: [cookie("__pus", "a", ".quark.cn")]) == nil)
     #expect(WebSignIn.quark.result(cookies: [cookie("__pus", "old", ".quark.cn", expires: Date(timeIntervalSinceNow: -60))]) == nil)
