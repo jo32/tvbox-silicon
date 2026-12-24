@@ -32,6 +32,26 @@ struct MusicMacMiniPlayer: View {
                 MusicMacProgressLine().padding(.top, 7)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // A listening chapter's speed, as in the bar's menu (#9382): the mini player is where
+            // a book plays while the main window is away, so the speed belongs here too.
+            if music.offersSpeed {
+                Menu {
+                    Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
+                        ForEach([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4], id: \.self) { speed in
+                            Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Text(music.audiobookSpeed.formatted(.number.precision(.fractionLength(0...2))) + "×")
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .fixedSize()
+                .help(L10n.text("Playback Speed"))
+                .accessibilityLabel(L10n.text("Playback Speed"))
+            }
             HStack(spacing: 0) {
                 MusicMacButton(symbol: "backward.fill", label: "Previous", size: 13, prominent: true) { music.previous() }
                 MusicMacPlayButton(size: 17, frame: 34)
