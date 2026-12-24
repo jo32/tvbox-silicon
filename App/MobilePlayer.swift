@@ -3483,6 +3483,9 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     @ObservationIgnored private var lastFailure: (detail: String, at: Date)?
     /// The feed was started as the app was about to leave, for a window that may open on its own (`leaving`).
     @ObservationIgnored private var primed = false
+    /// A frame is being primed into the feed while the app is in front (`prime`), so the window is already
+    /// possible when the app is left (#8864, #9076).
+    @ObservationIgnored private var priming = false
     /// A manual start is waiting for the feed's first frame: another tap doesn't start a second wait over it.
     @ObservationIgnored private var starting = false
     /// Settings › Playback › Picture in Picture: off, leaving the app doesn't start it.
@@ -3510,11 +3513,45 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     @objc nonisolated private func leaving() {
         MainActor.assumeIsolated {
             guard let controller, !controller.isPictureInPictureActive, controller.canStartPictureInPictureAutomaticallyFromInline,
-                  let feed, !feed.hasPicture else { return }
+                  let feed else { return }
             primed = true
+            // Even with a picture already primed: `leave` shows the hidden primed frame again for the window.
             feed.leave(showing: layerView?.playerLayer)
-            // The first try after a window closed still fails for some (#8864): what iOS made of the source by then.
             Diagnostics.shared.record(.info, "player", "Picture in Picture leaving possible=\(controller.isPictureInPicturePossible) picture=\(feed.hasPicture) onScreen=\(layerView?.window != nil)")
+        }
+    }
+
+    /// Primes one frame into the feed while the app is in front, then clears it once the controller counts the
+    /// window as possible. Automatic Picture in Picture is decided as the app resigns active, and a source with
+    /// no frame yet counts as impossible then, so priming in `leaving` alone came too late: the first trip to the
+    /// Home Screen after a window closed, or with a film just opened, opened nothing and the second worked
+    /// (#8864, #9076). Priming early makes the real first trip the second try the system already accepts.
+    private func prime() {
+        guard !priming, !starting, let controller, !controller.isPictureInPictureActive,
+              PictureInPicturePreference.startsWhenLeaving(), let feed, !feed.hasPicture,
+              UIApplication.shared.applicationState == .active, layerView?.window != nil else { return }
+        priming = true
+        feed.prime(showing: layerView?.playerLayer)
+        Task { [weak self] in
+            // A film just opened may have no frame on screen to prime from yet: keep asking for a few seconds.
+            for tick in 0..<120 where !feed.hasPicture || !controller.isPictureInPicturePossible {
+                try? await Task.sleep(for: .milliseconds(25))
+                guard let self, self.feed === feed else { break }
+                if tick % 10 == 9, !feed.hasPicture, UIApplication.shared.applicationState == .active {
+                    feed.prime(showing: layerView?.playerLayer)
+                }
+            }
+            guard let self else { return }
+            priming = false
+            guard self.feed === feed else { return feed.didStop() }
+            guard !controller.isPictureInPictureActive, !starting else { return }
+            if UIApplication.shared.applicationState == .active {
+                // Possible now, and the still frame comes back out from over the picture.
+                feed.didStop()
+            } else {
+                // Left while priming: the window may still open on this feed, and `back` clears it if it didn't.
+                primed = true
+            }
         }
     }
 
@@ -3583,6 +3620,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
             Task { @MainActor [weak self] in self?.possible = possible }
         }
         self.controller = controller
+        prime()
     }
 
     /// What the window shows from its next start (`PictureInPictureSource`): the player's layer, mpv's picture, or
@@ -3616,7 +3654,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         guard let controller, !controller.isPictureInPictureActive else { return }
         let current = controller.contentSource
         if let wanted {
-            guard !wanted.shows(current) else { return use(wanted) }
+            guard !wanted.shows(current) else { use(wanted); prime(); return }
             layerView?.overlayLayer = (wanted as? OverlayPictureInPictureFeed)?.displayLayer
             if let content = wanted.contentSource {
                 controller.contentSource = content
@@ -3632,6 +3670,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         // A new content source: state the setting again, so the picture now shown starts only as it is allowed to (#3554).
         controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.startsWhenLeaving()
         use(wanted)
+        prime()
     }
 
     private func use(_ next: PictureInPictureFeed?) {
@@ -3727,6 +3766,8 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
             feed?.didStop()
             // A source asked for while the window was up takes over now.
             install()
+            // And the next trip to the Home Screen is not the first try again (#8864).
+            prime()
             Diagnostics.shared.record(.info, "player", "Picture in Picture stopped")
             FloatingPlayback.shared.stopped(self)
         }

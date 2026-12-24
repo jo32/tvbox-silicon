@@ -48,6 +48,11 @@ import UIKit
     /// The app is leaving and the window may open on its own: as `willStart`, with a picture in the layer on return.
     /// `player` is the layer on screen.
     func leave(showing player: AVPlayerLayer?) { willStart() }
+    /// One frame into the layer while the app is still in front, so the controller already counts the window as
+    /// possible when the app is left: priming only in `willResignActive` was too late for the system's automatic
+    /// start, and the first trip to the Home Screen after a window closed (or a film just opened) opened nothing,
+    /// the second worked (#8864, #9076). The frame is cleared again by `didStop` once the window is possible.
+    func prime(showing player: AVPlayerLayer?) { leave(showing: player) }
     /// The layer has a picture the window can open on.
     var hasPicture: Bool { true }
     /// The window closed, or never opened.
@@ -248,9 +253,10 @@ import UIKit
     }
 
     override func willStart() {
+        // A primed frame sits hidden over the player's picture; the window opening on it shows it again.
+        setHidden(false)
         guard !running, let session else { return }
         running = true
-        setHidden(false)
         let player = session.player
         // AVPlayer keeps decoding in the background only for its own layer's window; this window shows another layer.
         policy = player.audiovisualBackgroundPlaybackPolicy
@@ -272,6 +278,12 @@ import UIKit
     /// The window opens within a tenth of a second of the app leaving, and an output only just added to the item has no
     /// frame by then: iOS refused the window and it took two or three tries (#8359, #8636). The frame on screen goes
     /// first, and the video follows.
+    override func prime(showing player: AVPlayerLayer?) {
+        leave(showing: player)
+        // The primed frame must not stand still over the moving picture while the app is in front.
+        if running { setHidden(true) }
+    }
+
     override func leave(showing player: AVPlayerLayer?) {
         willStart()
         guard running, !painter.drewFrame, let item = session?.player.currentItem else { return }
