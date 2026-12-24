@@ -689,6 +689,12 @@ public enum PodcastDirectory {
         return components?.url
     }
 
+    /// Prefer the larger image, but validate each address before choosing it: an invalid 600px
+    /// field must not hide a valid 100px one.
+    private static func artworkAddress(_ large: String?, _ small: String?) -> URL? {
+        FeedParser.address(large, base: nil) ?? FeedParser.address(small, base: nil)
+    }
+
     /// The directory's answer as shows, those without a feed address left out (Apple lists some it only streams).
     public static func results(_ data: Data) throws -> [Result] {
         var seen = Set<String>()
@@ -696,7 +702,7 @@ public enum PodcastDirectory {
             guard let id = entry.collectionId, let title = entry.collectionName,
                   let feed = entry.feedUrl.flatMap({ FeedParser.address($0, base: nil) }),
                   seen.insert(feed.absoluteString).inserted else { return nil }
-            let artwork = (entry.artworkUrl600 ?? entry.artworkUrl100).flatMap { FeedParser.address($0, base: nil) }
+            let artwork = artworkAddress(entry.artworkUrl600, entry.artworkUrl100)
             return Result(id: id, title: title, author: entry.artistName, feed: feed, artwork: artwork,
                           genre: entry.primaryGenreName, episodeCount: entry.trackCount)
         }
@@ -838,7 +844,7 @@ public enum PodcastDirectory {
                                            published: entry.releaseDate.flatMap(date), duration: duration,
                                            summary: summary.flatMap { $0.isEmpty ? nil : String($0.prefix(PodcastFeed.summaryLimit)) },
                                            audio: audio, type: type,
-                                           image: entry.artworkUrl600.flatMap { FeedParser.address($0, base: nil) },
+                                           image: artworkAddress(entry.artworkUrl600, entry.artworkUrl100),
                                            link: entry.trackViewUrl.flatMap { FeedParser.address($0, base: nil) }))
         }.sorted { lhs, rhs in
             switch (lhs.1.published, rhs.1.published) {
@@ -851,7 +857,7 @@ public enum PodcastDirectory {
         guard podcast != nil || !episodes.isEmpty else { return nil }
         let title = podcast?.collectionName ?? entries.first?.collectionName ?? feed.host() ?? feed.absoluteString
         let show = PodcastShow(feed: feed, title: title, author: podcast?.artistName,
-                               image: (podcast?.artworkUrl600 ?? podcast?.artworkUrl100).flatMap { FeedParser.address($0, base: nil) },
+                               image: artworkAddress(podcast?.artworkUrl600, podcast?.artworkUrl100),
                                link: podcast?.collectionViewUrl.flatMap { FeedParser.address($0, base: nil) },
                                fetched: Date(), latest: episodes.compactMap(\.published).max(), appleID: appleID)
         return (show, episodes)

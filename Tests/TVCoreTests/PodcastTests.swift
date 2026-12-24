@@ -287,6 +287,41 @@ private func episode(_ guid: String, daysAgo: Double, duration: Double? = 3600) 
     #expect(PodcastDirectory.link("ftp://example.com/feed") == nil)
 }
 
+@Test func directoryArtworkUsesTheFirstValidAddressInEveryResult() throws {
+    let large = "https://img.example.com/600.jpg", small = "https://img.example.com/100.jpg"
+    let cases: [(String?, String?, String?)] = [
+        (large, small, large),
+        ("ftp://img.example.com/600.jpg", small, small),
+        ("   ", small, small),
+        (nil, small, small),
+        (large, nil, large),
+        ("not an address", "file:///100.jpg", nil),
+        (nil, nil, nil)
+    ]
+    for (preferred, fallback, expected) in cases {
+        var fields: [String: Any] = [:]
+        if let preferred { fields["artworkUrl600"] = preferred }
+        if let fallback { fields["artworkUrl100"] = fallback }
+        // A directory search response and a lookup with both the show and a playable episode.
+        let show = fields.merging([
+            "wrapperType": "track", "collectionId": 1, "collectionName": "Example",
+            "feedUrl": "https://feed.example.com/show"
+        ]) { first, _ in first }
+        let episode = fields.merging([
+            "wrapperType": "podcastEpisode", "trackName": "Episode",
+            "episodeUrl": "https://media.example.com/episode.mp3"
+        ]) { first, _ in first }
+        let search = try JSONSerialization.data(withJSONObject: ["results": [show]])
+        let lookup = try JSONSerialization.data(withJSONObject: ["results": [show, episode]])
+        let result = try #require(try PodcastDirectory.results(search).first)
+        let resolved = try #require(try PodcastDirectory.show(lookup: lookup, appleID: 1, feed: nil))
+        let item = try #require(resolved.episodes.first)
+        #expect(result.artwork?.absoluteString == expected)
+        #expect(resolved.show.image?.absoluteString == expected)
+        #expect(item.image?.absoluteString == expected)
+    }
+}
+
 @Test func episodePlaysAsASourceEpisodeOfItsShow() {
     let item = episode("ep-9", daysAgo: 0, duration: 1800)
     let track = item.track(show: "The Show", cover: URL(string: "https://example.com/cover.jpg"))
