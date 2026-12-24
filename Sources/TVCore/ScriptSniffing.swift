@@ -18,12 +18,14 @@ extension Site {
         guard !data.starts(with: Data("PK".utf8)) else { return nil }
         if let sealed = PrivateScript.header(of: data) { return sealed.runtime }
         let text = String(decoding: data.prefix(256 * 1024), as: UTF8.self)
+        // A web page can show Python code verbatim, including imports at the start of a line.
+        // It is never the downloaded spider itself, regardless of either Python signature.
+        guard text.first(where: { !$0.isWhitespace && $0 != "\u{FEFF}" }) != "<" else { return nil }
         let python = #/(?m)^[ \t]*(from[ \t]+base(\.spider)?[ \t]+import|import[ \t]+base\.spider)\b/#
         if text.contains(python) { return .python }
-        let page = text.first(where: { !$0.isWhitespace && $0 != "\u{FEFF}" }) == "<"
         let spiderClass = #/(?m)^class[ \t]+Spider\b/#
         let method = #/(?m)^[ \t]+def[ \t]+(homeContent|categoryContent|detailContent|searchContent|playerContent)[ \t]*\([ \t]*self\b/#
-        if !page, text.contains(spiderClass), text.contains(method) { return .python }
+        if text.contains(spiderClass), text.contains(method) { return .python }
         return isJavaScriptSpider(data) ? .javascript : nil
     }
 }
