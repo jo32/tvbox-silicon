@@ -2611,6 +2611,8 @@ private struct SiteContentView: View {
     #if !os(tvOS)
     /// The source whose name and note are being edited (#7202).
     @State private var naming: Site?
+    /// Whether this page shows videos in a single-column list so full titles fit (#4546).
+    @StoredSetting("site.videos.list") private var listLayout = false
     #endif
     /// The source as the subscription shows it now: renamed on this page, it keeps its key and takes the new name.
     private var shownSite: Site { store.subscription?.sites.first { $0.key == site.key } ?? site }
@@ -2770,31 +2772,79 @@ private struct SiteContentView: View {
                         if browser.videos.isEmpty && browser.loaded && !browser.busy && browser.error == nil { EmptyResults(symbol: "film", title: L10n.text("No Videos"), message: L10n.text("Try selecting a category or searching.")) }
                         let landscape = showsBilibiliTiles
                         let shape = coverShape
-                        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
-                            ForEach(browser.videos) { video in
-                                Group {
-                                    // An index source (a ranking or list site) names titles; other sources play them. Its
-                                    // lists (a chart, a playlist) open as lists of their titles (#3739).
-                                    if isIndex && video.namesTitle {
-                                        Button { store.searchVideos(video.name) } label: { cover(video, shape: shape) }.cardButton()
-                                    } else if landscape {
-                                        RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video, width: nil) }.cardButton()
-                                    } else if site.isCloudFiles, let file = CloudFilesSource.file(of: video) {
-                                        // A drive's folders and videos with the posters their names find (#880).
-                                        CloudPosterLink(file: file, client: client, parent: folder?.name) { CatalogDestination(video: video, client: client) }
-                                    } else {
-                                        RouteLink { CatalogDestination(video: video, client: client) } label: { cover(video, shape: shape) }.cardButton()
+                        #if !os(tvOS)
+                        let usesList = listLayout && !landscape && !site.isCloudFiles
+                        #else
+                        let usesList = false
+                        #endif
+                        Group {
+                            #if !os(tvOS)
+                            if usesList {
+                                LazyVStack(spacing: 4) {
+                                    ForEach(browser.videos) { video in
+                                        Group {
+                                            if isIndex && video.namesTitle {
+                                                Button { store.searchVideos(video.name) } label: { SiteVideoListRow(video: video, shape: shape) }.buttonStyle(.plain)
+                                            } else {
+                                                RouteLink { CatalogDestination(video: video, client: client) } label: { SiteVideoListRow(video: video, shape: shape) }.buttonStyle(.plain)
+                                            }
+                                        }
+                                        .onAppear {
+                                            guard browser.moreError == nil, video.id == browser.videos.last?.id else { return }
+                                            Task { await loadMore() }
+                                        }
                                     }
                                 }
-                                .onAppear {
-                                    // The last cover coming on screen appends the next page, so scrolling never stops
-                                    // at a page boundary. A failed page waits for the footer's Retry instead.
-                                    guard browser.moreError == nil, video.id == browser.videos.last?.id else { return }
-                                    Task { await loadMore() }
+                            } else {
+                                LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
+                                    ForEach(browser.videos) { video in
+                                        Group {
+                                            // An index source (a ranking or list site) names titles; other sources play them. Its
+                                            // lists (a chart, a playlist) open as lists of their titles (#3739).
+                                            if isIndex && video.namesTitle {
+                                                Button { store.searchVideos(video.name) } label: { cover(video, shape: shape) }.cardButton()
+                                            } else if landscape {
+                                                RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video, width: nil) }.cardButton()
+                                            } else if site.isCloudFiles, let file = CloudFilesSource.file(of: video) {
+                                                // A drive's folders and videos with the posters their names find (#880).
+                                                CloudPosterLink(file: file, client: client, parent: folder?.name) { CatalogDestination(video: video, client: client) }
+                                            } else {
+                                                RouteLink { CatalogDestination(video: video, client: client) } label: { cover(video, shape: shape) }.cardButton()
+                                            }
+                                        }
+                                        .onAppear {
+                                            // The last cover coming on screen appends the next page, so scrolling never stops
+                                            // at a page boundary. A failed page waits for the footer's Retry instead.
+                                            guard browser.moreError == nil, video.id == browser.videos.last?.id else { return }
+                                            Task { await loadMore() }
+                                        }
+                                    }
+                                }
+                                .levelsPosterTitles()
+                            }
+                            #else
+                            LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
+                                ForEach(browser.videos) { video in
+                                    Group {
+                                        if isIndex && video.namesTitle {
+                                            Button { store.searchVideos(video.name) } label: { cover(video, shape: shape) }.cardButton()
+                                        } else if landscape {
+                                            RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video, width: nil) }.cardButton()
+                                        } else if site.isCloudFiles, let file = CloudFilesSource.file(of: video) {
+                                            CloudPosterLink(file: file, client: client, parent: folder?.name) { CatalogDestination(video: video, client: client) }
+                                        } else {
+                                            RouteLink { CatalogDestination(video: video, client: client) } label: { cover(video, shape: shape) }.cardButton()
+                                        }
+                                    }
+                                    .onAppear {
+                                        guard browser.moreError == nil, video.id == browser.videos.last?.id else { return }
+                                        Task { await loadMore() }
+                                    }
                                 }
                             }
+                            .levelsPosterTitles()
+                            #endif
                         }
-                        .levelsPosterTitles()
                         .onChange(of: coverKey, initial: true) { _, key in covers.show(key) }
                         .opacity(browser.busy && !browser.videos.isEmpty ? 0.55 : 1).animation(.smooth, value: browser.busy)
                         if !browser.videos.isEmpty && (site.isTelegram || browser.hasMore || browser.loadingMore || browser.moreError != nil) {
@@ -2870,6 +2920,15 @@ private struct SiteContentView: View {
                     PinSourceButton(site: site, origin: origin)
                     HideSourceButton(site: site, origin: origin)
                     #if !os(tvOS)
+                    if !showsBilibiliTiles && !site.isCloudFiles {
+                        Button {
+                            withAnimation(.snappy(duration: 0.25)) { listLayout.toggle() }
+                        } label: {
+                            Label(listLayout ? L10n.text("Grid View") : L10n.text("List View"),
+                                  systemImage: listLayout ? "square.grid.2x2" : "list.bullet")
+                        }
+                        .accessibilityIdentifier("source.layout")
+                    }
                     // Its own name and note (#7202), with the subscription's name beside them.
                     Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), menuIcon: "pencil") }
                         .accessibilityIdentifier("source.alias." + site.key)
