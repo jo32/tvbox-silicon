@@ -84,6 +84,14 @@ public enum LiveHLSRenewal {
             self.tags = tags
         }
 
+        /// The address segment `number` of this window had in `previous`, the playlist's last reload, when only its
+        /// signature changed since. Nil when a segment beside it differs by no more than that: they can't be told apart.
+        func signedAgain(_ number: Int, since previous: Window) -> URL? {
+            guard let url = segments[number]?.url, let old = previous.segments[number]?.url, LiveHLSRenewal.compatible(old, url),
+                  ![number - 1, number + 1].contains(where: { segments[$0].map { LiveHLSRenewal.compatible($0.url, url) } ?? false }) else { return nil }
+            return old
+        }
+
         /// Whether `next`, the window of a fresh address, carries on from this one, which AVPlayer read last: they share
         /// a segment, `next` skips none after this one's last and doesn't end before it, and where they overlap each
         /// number is the same segment (but for its signature) with the same discontinuity number. A window in which two

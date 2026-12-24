@@ -5,6 +5,16 @@
 
 extern char *TVAppleRuntimeRequest(const char *, const char *);
 extern unsigned long long TVAppleRuntimeFittedHeap(unsigned long long, bool (*)(unsigned long long));
+extern bool TVAppleRuntimeSpaceFits(unsigned long long, void *(*)(size_t), void (*)(void *, size_t));
+// An address space of 400 MB: what is reserved and not given back counts against it.
+static size_t reservedSpace;
+static void *reserveOf400MB(size_t size) {
+    if (reservedSpace + size > ((size_t)400 << 20)) return NULL;
+    reservedSpace += size;
+    return (void *)1;
+}
+static void releaseOf400MB(void *space, size_t size) { reservedSpace -= size; }
+static bool fitsIn400MB(unsigned long long megabytes) { return TVAppleRuntimeSpaceFits(megabytes, reserveOf400MB, releaseOf400MB); }
 static bool fitsUpTo200MB(unsigned long long megabytes) { return megabytes <= 200; }
 static bool fitsNothing(unsigned long long megabytes) { return false; }
 static const char *resources;
@@ -56,6 +66,12 @@ int main(int argc, const char *argv[]) {
         NSCAssert(TVAppleRuntimeFittedHeap(1024, fitsUpTo200MB) == 192, @"Heap not lowered to what fits");
         NSCAssert(TVAppleRuntimeFittedHeap(160, fitsUpTo200MB) == 160, @"Heap that fits was changed");
         NSCAssert(TVAppleRuntimeFittedHeap(384, fitsNothing) == 0, @"Expected no heap without address space");
+        // The heap leaves room for the class space (128 MB) and the first metadata piece (64 MB), which the JVM
+        // reserves after it and ends the app without (report 7392994b6b62).
+        NSCAssert(fitsIn400MB(208), @"Heap that leaves exactly enough was refused");
+        NSCAssert(!fitsIn400MB(272), @"No room was left for the metadata");
+        NSCAssert(TVAppleRuntimeFittedHeap(384, fitsIn400MB) == 192, @"Heap not lowered for what the JVM reserves later");
+        NSCAssert(reservedSpace == 0, @"Address space was not given back");
         // Exercise concurrent startup, attaching new workers, and recovery after exceptions.
         pthread_t workers[5];
         for (int i = 0; i < 5; i++) NSCAssert(pthread_create(&workers[i], NULL, run, NULL) == 0, @"Could not start worker");

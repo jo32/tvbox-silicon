@@ -180,10 +180,7 @@ struct PlayerPanel: View {
             pictureAspect = all[((all.firstIndex(of: pictureAspect) ?? 0) + 1) % all.count]
         }
         .accessibilityIdentifier("player.panel.aspect")
-        let timer = SleepTimer.shared
-        PlayerPanelTile(symbol: "moon.zzz", tint: .cyan, title: sleepTitle(timer), name: L10n.text("Sleep Timer"),
-                        value: timer.status(item: .episode), on: timer.isOn) { page = .sleep }
-            .accessibilityIdentifier("player.panel.sleepTimer")
+        sleepTimerTile
         if VideoEnhancement.offered && VideoEnhancement.canSmooth {
             PlayerPanelTile(symbol: "film.stack", tint: .indigo, title: L10n.text("Smooth Motion"), toggle: smoothsVideo) {
                 smoothsVideo.toggle()
@@ -215,6 +212,24 @@ struct PlayerPanel: View {
                 store.favorites.toggle(item)
             }
         }
+    }
+
+    /// The panel is reachable from both control styles, including small inline/live players.
+    @ViewBuilder private var sleepTimerTile: some View {
+        let timer = SleepTimer.shared
+        if case .at = timer.mode {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                sleepTimerTile(timer, title: timer.remaining(at: context.date) ?? sleepTitle(timer))
+            }
+        } else {
+            sleepTimerTile(timer, title: sleepTitle(timer))
+        }
+    }
+
+    private func sleepTimerTile(_ timer: SleepTimer, title: String) -> some View {
+        PlayerPanelTile(symbol: "moon.zzz", tint: .cyan, title: title, name: L10n.text("Sleep Timer"),
+                        value: timer.isOn ? title : timer.status(item: .episode), on: timer.isOn) { page = .sleep }
+            .accessibilityIdentifier("player.panel.sleepTimer")
     }
 
     /// Sleep Timer's tile: its name while off, else what it was set to ("30 Minutes", "End of Episode").
@@ -286,7 +301,11 @@ struct PlayerPanel: View {
         case .engine: form { PlayerEngineMenu(session: session, inline: true) }
         case .info: infoPage
         case .speed: speedPage
-        case .sleep: form { SleepTimerMenu(item: .episode, offersEnd: !session.isLive, inline: true) }
+        case .sleep:
+            form {
+                VideoSleepTimerCountdown()
+                SleepTimerMenu(item: .episode, offersEnd: !session.isLive, inline: true)
+            }
         }
     }
 

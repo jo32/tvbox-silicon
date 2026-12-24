@@ -1,6 +1,169 @@
 {
   "releases": [
     {
+      "version": "1.8.65",
+      "build": 104,
+      "date": "2026-12-24",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.65/Yingxia-1.8.65-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.65/Yingxia-1.8.65-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "bolt",
+          "title": {
+            "en": "Quieter and Lighter",
+            "zh-Hans": "更省电，更省内存",
+            "zh-Hant": "更省電，更省記憶體",
+            "ja": "省電力・省メモリ",
+            "ko": "배터리와 메모리를 덜 사용"
+          },
+          "detail": {
+            "en": "A page that isn't moving now does almost no work. Discover used to keep the processor busy the whole time it was open, and so did every music page while a song played. Discover also keeps fewer pictures in memory, and no longer stays empty when its first load is interrupted.",
+            "zh-Hans": "页面静止时，现在几乎不占用处理器。以前“发现”只要开着就一直占用，播放歌曲时的音乐页面也一样。“发现”保留在内存里的图片也更少，首次加载被打断时不会再一直空白。",
+            "zh-Hant": "頁面靜止時，現在幾乎不佔用處理器。以前「探索」只要開著就一直佔用，播放歌曲時的音樂頁面也一樣。「探索」保留在記憶體裡的圖片也更少，首次載入被打斷時不會再一直空白。",
+            "ja": "動きのないページは、ほとんど処理をしなくなりました。これまでは「見つける」を開いている間や、曲の再生中に音楽のページを開いている間、ずっとプロセッサを使っていました。「見つける」がメモリに残す画像も減り、最初の読み込みが中断されても空白のままにならなくなりました。",
+            "ko": "움직임이 없는 페이지는 이제 거의 아무 작업도 하지 않습니다. 이전에는 '둘러보기'가 열려 있는 동안, 그리고 노래 재생 중 음악 페이지가 열려 있는 동안 프로세서를 계속 사용했습니다. '둘러보기'가 메모리에 보관하는 이미지도 줄었고, 첫 로딩이 중단되어도 빈 화면으로 남지 않습니다."
+          }
+        },
+        {
+          "symbol": "sparkles",
+          "title": {
+            "en": "Smoother Transitions",
+            "zh-Hans": "界面切换更流畅",
+            "zh-Hant": "介面切換更流暢",
+            "ja": "なめらかな画面の切り替え",
+            "ko": "더 부드러운 화면 전환"
+          },
+          "detail": {
+            "en": "On iPhone and iPad with iOS 26 or later, pages, books and albums grow out of the cover you tap and shrink back into it. When you resume music, the Continue Playing card moves into the player bar. The highlight slides to the category you pick, and removed items make room instead of vanishing. Reduce Motion is respected.",
+            "zh-Hans": "在 iOS 26 或更高版本的 iPhone 和 iPad 上，影片页、书籍和专辑会从你点的封面展开，返回时缩回封面。恢复播放音乐时，“继续播放”卡片会移到播放条里。切换分类时高亮会滑过去，移除的项目会平滑收拢，不再突然消失。开启“减弱动态效果”后不会有这些移动。",
+            "zh-Hant": "在 iOS 26 或以上版本的 iPhone 和 iPad 上，影片頁、書籍和專輯會從你點的封面展開，返回時縮回封面。恢復播放音樂時，「繼續播放」卡片會移到播放列裡。切換分類時醒目標示會滑過去，移除的項目會平滑收攏，不再突然消失。開啟「減少動態效果」後不會有這些移動。",
+            "ja": "iOS 26 以降の iPhone と iPad では、作品ページ、本、アルバムがタップしたカバーから広がり、戻るとカバーに収まります。音楽を再開すると「再生を続ける」のカードがプレーヤーバーへ移動します。カテゴリを選ぶとハイライトが滑って移動し、削除した項目は突然消えずに間が詰まります。「視差効果を減らす」の設定にも対応しています。",
+            "ko": "iOS 26 이상의 iPhone과 iPad에서는 작품 페이지, 책, 앨범이 누른 표지에서 펼쳐지고 돌아갈 때 표지로 줄어듭니다. 음악을 다시 재생하면 '이어서 듣기' 카드가 플레이어 막대로 옮겨 갑니다. 카테고리를 고르면 강조 표시가 미끄러지듯 이동하고, 삭제한 항목은 갑자기 사라지지 않고 자리가 부드럽게 메워집니다. '동작 줄이기' 설정도 따릅니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "arrow.triangle.2.circlepath",
+          "title": {
+            "en": "A Cleaner Switch Source",
+            "zh-Hans": "换源页面更清爽",
+            "zh-Hant": "換源頁面更清爽",
+            "ja": "「ソースを切り替え」をすっきりと",
+            "ko": "더 깔끔해진 소스 전환"
+          },
+          "detail": {
+            "en": "The groups are now one row at the top, and the arrow at its end lists all of them. The button at the top right shows only one type of source. If a source doesn't answer while you are switching, the app stops waiting and tells you, and you can cancel the switch.",
+            "zh-Hans": "分组现在只占顶部一行，点末尾的箭头可以看到全部分组。右上角的按钮可以只显示某一种类型的来源。换源时如果片源一直没有响应，App 会停止等待并提示你，你也可以随时取消。",
+            "zh-Hant": "分組現在只佔頂部一列，點末尾的箭頭可以看到全部分組。右上角的按鈕可以只顯示某一種類型的來源。換源時如果來源一直沒有回應，App 會停止等待並提示你，你也可以隨時取消。",
+            "ja": "グループは上部の 1 行にまとまり、端の矢印ですべてを一覧できます。右上のボタンで、1 種類のソースだけを表示できます。切り替え中にソースが応答しないときは待つのをやめてお知らせし、途中でキャンセルもできます。",
+            "ko": "그룹이 위쪽 한 줄로 정리되었고, 끝의 화살표를 누르면 모든 그룹이 표시됩니다. 오른쪽 위 버튼으로 한 가지 유형의 소스만 볼 수 있습니다. 전환 중에 소스가 응답하지 않으면 더 기다리지 않고 알려 주며, 직접 취소할 수도 있습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "externaldrive",
+          "title": {
+            "en": "Cloud Drives and Shared Folders",
+            "zh-Hans": "网盘与共享文件夹",
+            "zh-Hant": "雲端硬碟與共享資料夾",
+            "ja": "クラウドドライブと共有フォルダ",
+            "ko": "클라우드 드라이브와 공유 폴더"
+          },
+          "detail": {
+            "en": "Global Search now looks in your WebDAV and SMB folders. A Quark share with several seasons shows each season on its own line, and Quark and UC folders with more than 5,000 files are listed in full. Signing in to Quark and Baidu keeps everything the drive needs, so the sign-in should last longer.",
+            "zh-Hans": "全局搜索现在可以搜索 WebDAV 和 SMB 文件夹。包含多季的夸克分享，每一季显示为一条线路；超过 5,000 个文件的夸克和 UC 文件夹可以完整列出。登录夸克和百度网盘时会保存所需的全部信息，登录状态应该更持久。",
+            "zh-Hant": "全域搜尋現在可以搜尋 WebDAV 和 SMB 資料夾。包含多季的夸克分享，每一季顯示為一條線路；超過 5,000 個檔案的夸克和 UC 資料夾可以完整列出。登入夸克和百度網盤時會保存所需的全部資訊，登入狀態應該更持久。",
+            "ja": "横断検索で WebDAV と SMB のフォルダも検索できるようになりました。複数シーズンを含む Quark の共有は、シーズンごとに分けて表示されます。5,000 個を超えるファイルがある Quark と UC のフォルダも、すべて表示されます。Quark と Baidu のサインインは必要な情報をすべて保存するため、より長く続くはずです。",
+            "ko": "통합 검색에서 이제 WebDAV와 SMB 폴더도 검색합니다. 여러 시즌이 담긴 Quark 공유는 시즌마다 따로 표시되고, 파일이 5,000개가 넘는 Quark와 UC 폴더도 모두 표시됩니다. Quark와 Baidu 로그인은 필요한 정보를 모두 저장하므로 더 오래 유지될 것입니다."
+          }
+        },
+        {
+          "symbol": "book",
+          "title": {
+            "en": "Novels and Comics",
+            "zh-Hans": "小说和漫画",
+            "zh-Hant": "小說和漫畫",
+            "ja": "小説とマンガ",
+            "ko": "소설과 만화"
+          },
+          "detail": {
+            "en": "Comics and novels now have their own sections in Favorites. The bookshelf can show only books or only audiobooks. While you read in full screen, the foot of the page says how many chapters are left, and a swipe from the side edge closes the book. A minimized audiobook can be opened again from the bar on the Novels pages.",
+            "zh-Hans": "漫画和小说在“收藏”里有了各自的分区。书架可以只看书籍或只看听书。全屏阅读时，页面底部会显示还剩多少章，从屏幕侧边滑动即可关闭书籍。最小化的听书可以从小说页面的播放条重新打开。",
+            "zh-Hant": "漫畫和小說在「收藏」裡有了各自的分區。書架可以只看書籍或只看聽書。全螢幕閱讀時，頁面底部會顯示還剩多少章，從螢幕側邊滑動即可關閉書籍。最小化的聽書可以從小說頁面的播放列重新打開。",
+            "ja": "「お気に入り」にマンガと小説の欄ができました。本棚では本だけ、またはオーディオブックだけを表示できます。全画面で読んでいるときはページの下に残りの章の数が表示され、画面の端からスワイプすると本を閉じます。最小化したオーディオブックは、小説のページにあるバーから開き直せます。",
+            "ko": "'즐겨찾기'에 만화와 소설 구역이 따로 생겼습니다. 책장에서는 책만 또는 오디오북만 볼 수 있습니다. 전체 화면으로 읽을 때 페이지 아래에 남은 장 수가 표시되고, 화면 옆 가장자리에서 쓸어 넘기면 책이 닫힙니다. 최소화한 오디오북은 소설 페이지의 막대에서 다시 열 수 있습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "music.note",
+          "title": {
+            "en": "Music",
+            "zh-Hans": "音乐",
+            "zh-Hant": "音樂",
+            "ja": "ミュージック",
+            "ko": "음악"
+          },
+          "detail": {
+            "en": "Tap the large cover in Now Playing to see the lyrics. Going back from an artist returns to the player. Jump to the current song in a long playlist, and use Remove Duplicates in Cached Songs to keep one copy of each song.",
+            "zh-Hans": "在“正在播放”里点一下大封面就能看歌词。从歌手页面返回时会回到播放器。在很长的歌单里可以直接跳到当前歌曲；在“已缓存的歌曲”里用“去除重复”，每首歌只保留一份。",
+            "zh-Hant": "在「正在播放」裡點一下大封面就能看歌詞。從歌手頁面返回時會回到播放器。在很長的歌單裡可以直接跳到目前的歌曲；在「已快取的歌曲」裡用「移除重複」，每首歌只保留一份。",
+            "ja": "「再生中」の大きなカバーをタップすると歌詞が表示されます。アーティストのページから戻るとプレーヤーに戻ります。長いプレイリストでは再生中の曲へすぐに移動でき、「キャッシュした曲」の「重複を削除」で同じ曲を 1 つだけ残せます。",
+            "ko": "'지금 재생 중'의 큰 커버를 누르면 가사가 표시됩니다. 아티스트 페이지에서 뒤로 가면 플레이어로 돌아갑니다. 긴 플레이리스트에서 현재 노래로 바로 이동할 수 있고, '캐시된 노래'의 '중복 제거'로 노래마다 하나만 남길 수 있습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "play.rectangle",
+          "title": {
+            "en": "Watching",
+            "zh-Hans": "看视频",
+            "zh-Hant": "看影片",
+            "ja": "動画の視聴",
+            "ko": "동영상 시청"
+          },
+          "detail": {
+            "en": "The sleep timer shows how much time is left. Episodes in reverse order open on the newest ones. Subtitles are translated two parts at a time, so they are ready sooner. You can turn off Cover-Tinted Backgrounds if you prefer the app's color theme on Discover and Watch Now.",
+            "zh-Hans": "定时关闭会显示剩余时间。倒序的选集会直接打开到最新的几集。字幕翻译现在两段同时进行，更快完成。如果更喜欢在“发现”和“现在观看”里使用应用的颜色主题，可以关闭“封面沉浸色”。",
+            "zh-Hant": "定時關閉會顯示剩餘時間。倒序的選集會直接打開到最新的幾集。字幕翻譯現在兩段同時進行，更快完成。如果更喜歡在「探索」和「立即觀看」裡使用 App 的顏色主題，可以關閉「封面沉浸色」。",
+            "ja": "スリープタイマーに残り時間が表示されます。逆順のエピソード一覧は最新の回から開きます。字幕の翻訳は 2 つずつ同時に進むため、早く終わります。「見つける」と「今すぐ観る」でアプリのカラーテーマを使いたいときは、「カバーに合わせた背景色」をオフにできます。",
+            "ko": "잠자기 타이머에 남은 시간이 표시됩니다. 역순 회차 목록은 최신 회차부터 열립니다. 자막 번역이 두 부분씩 동시에 진행되어 더 빨리 끝납니다. '둘러보기'와 '지금 보기'에서 앱의 색상 테마를 쓰고 싶다면 '표지 색상의 배경'을 끌 수 있습니다."
+          }
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Fixes",
+            "zh-Hans": "修复",
+            "zh-Hant": "修正",
+            "ja": "修正",
+            "ko": "수정 사항"
+          },
+          "detail": {
+            "en": "Global Search pauses while the app is in the background or a video covers it. Quark and Baidu keep a working sign-in instead of replacing it with an incomplete one. Changing the source of a favorite that no longer works replaces it in place. EPUB books in older Chinese encodings no longer show garbled text. Plugins' sign-ins and data can be cleared when one stops working. A Bilibili page refreshes only when you pull its videos, not its categories.",
+            "zh-Hans": "App 在后台或正在看视频时，全局搜索会暂停。夸克和百度网盘会保留可用的登录状态，不会被不完整的登录覆盖。给失效的收藏换源后，会直接替换原来的那一项。使用旧中文编码的 EPUB 书籍不再显示乱码。插件失灵时，可以清除插件的登录状态和数据。哔哩哔哩页面只有下拉视频时才会刷新，下拉分类栏不会。",
+            "zh-Hant": "App 在背景或正在看影片時，全域搜尋會暫停。夸克和百度網盤會保留可用的登入狀態，不會被不完整的登入覆蓋。為失效的收藏換源後，會直接取代原來的那一項。使用舊中文編碼的 EPUB 書籍不再顯示亂碼。外掛失靈時，可以清除外掛的登入狀態和資料。嗶哩嗶哩頁面只有下拉影片時才會重新整理，下拉分類列不會。",
+            "ja": "アプリがバックグラウンドにある間や動画の再生中は、横断検索が一時停止します。Quark と Baidu の有効なサインインが、不完全なもので上書きされなくなりました。使えなくなったお気に入りのソースを切り替えると、その場で置き換わります。古い中国語の文字コードの EPUB が文字化けしなくなりました。プラグインが動かなくなったとき、サインインとデータを消去できます。Bilibili のページは動画を引き下げたときだけ更新され、カテゴリの行では更新されません。",
+            "ko": "앱이 백그라운드에 있거나 동영상을 보는 동안에는 통합 검색이 일시 중지됩니다. Quark와 Baidu의 정상적인 로그인이 불완전한 로그인으로 덮어써지지 않습니다. 더 이상 작동하지 않는 즐겨찾기의 소스를 바꾸면 그 자리에서 교체됩니다. 오래된 중국어 인코딩의 EPUB 책이 더 이상 깨져 보이지 않습니다. 플러그인이 작동하지 않을 때 로그인과 데이터를 지울 수 있습니다. Bilibili 페이지는 동영상을 당길 때만 새로 고쳐지고 카테고리 줄을 당길 때는 새로 고쳐지지 않습니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.64",
       "build": 103,
       "date": "2026-12-24",
@@ -10979,11 +11142,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 103,
+      "build": 104,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 103,
+      "build": 104,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }

@@ -96,6 +96,40 @@ public struct AirSchedule: Codable, Hashable, Sendable {
         return last.date >= Self.day(Self.date(today).map { $0.addingTimeInterval(-14 * 86_400) } ?? .distantPast)
     }
 
+    // MARK: Local reference time
+
+    /// A viewer's own time-of-day note, separate from TMDB's dates and the airing agenda. Kept in the
+    /// caller's profile defaults, for one series even if it has no scheduled episode or known season.
+    public static func referenceTimeKey(showID: Int) -> String { "followingReferenceTime-\(showID)" }
+
+    /// The reference is a local clock label (HH:mm), not a time zone, date or notification trigger.
+    public static func normalizedReferenceTime(_ input: String) -> String? {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bytes = Array(text.utf8)
+        guard bytes.count == 5, bytes[2] == 58,
+              [0, 1, 3, 4].allSatisfy({ (48...57).contains(bytes[$0]) }) else { return nil }
+        let hour = Int(bytes[0] - 48) * 10 + Int(bytes[1] - 48)
+        let minute = Int(bytes[3] - 48) * 10 + Int(bytes[4] - 48)
+        return hour < 24 && minute < 60 ? text : nil
+    }
+
+    public static func referenceTime(showID: Int, defaults: UserDefaults) -> String? {
+        defaults.string(forKey: referenceTimeKey(showID: showID)).flatMap(normalizedReferenceTime)
+    }
+
+    /// Invalid edits leave the previous value in place. Removing the note does not alter the series.
+    @discardableResult public static func setReferenceTime(_ time: String?, showID: Int, defaults: UserDefaults) -> Bool {
+        guard showID > 0 else { return false }
+        let key = referenceTimeKey(showID: showID)
+        if let time {
+            guard let valid = normalizedReferenceTime(time) else { return false }
+            defaults.set(valid, forKey: key)
+        } else {
+            defaults.removeObject(forKey: key)
+        }
+        return true
+    }
+
     // MARK: Dates
 
     /// "7", "7-8", or "7, 9, 12-13".

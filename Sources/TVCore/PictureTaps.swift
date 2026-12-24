@@ -138,9 +138,9 @@ public enum PictureDoubleTap: String, CaseIterable, Sendable {
         stored.flatMap(PictureDoubleTap.init(rawValue:)) ?? standard(defaults)
     }
 
-    /// What two taps do here. A choice that can't apply does nothing rather than pause (#3880): Full Screen on a
-    /// player that is only ever full screen, and Seek on live TV, which has no timeline to skip on. Those used to play
-    /// or pause, so on a live channel every choice but Off paused, and changing it seemed to do nothing.
+    /// What two taps do here. A choice that can't apply does nothing rather than pause (#3880): Full Screen where
+    /// the picture can neither leave a page nor turn, and Seek on live TV, which has no timeline to skip on. Those
+    /// used to play or pause, so on a live channel every choice but Off paused, and changing it seemed to do nothing.
     public func effective(canToggleFullScreen: Bool, canSeek: Bool = true, playingElsewhere: Bool = false) -> PictureDoubleTap {
         // A cast leaves the local player paused. Only changing the view still applies here (#6139).
         if playingElsewhere && self != .fullScreen { return .off }

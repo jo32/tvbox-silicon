@@ -344,7 +344,11 @@ public actor MangaImages {
             guard let target = URL(string: url) ?? url.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:)) else {
                 throw TVError.unsupported(L10n.text("The page address is invalid."))
             }
-            request = MangaHTTP.Request(url: target)
+            // A Python spider's page loads with the header its `playerContent` answer
+            // carried for this image; a cover, and every other source's page, as before.
+            let headers = kind == .page && MangaSources.shared.installed(source)?.isPython == true
+                ? ComicPythonSource.headers(forPage: url) : [:]
+            request = MangaHTTP.Request(url: target, headers: headers)
         }
         // A Komga cover or page loads with its server account alone: no cookies
         // from the sources' jar are sent, and none the server sets are kept there.
@@ -355,30 +359,55 @@ public actor MangaImages {
             }
         }
         defer { if let config { Task { await runtime.release(source, config: config.id) } } }
-        var (data, response) = try await MangaHTTP.data(request, maximumBytes: maximumBytes)
-        if !(200..<300).contains(response.statusCode), let failed = config, failed.onLoadFailed,
-           var retry = await runtime.retryConfig(source, config: failed.id) {
-            // The retry config takes over whole — its request (method and body included)
-            // and its onResponse/modifyImage below, not the failed config's flags.
+        // One attempt whole: the fetch, then the config's onResponse/modifyImage, then
+        // the is-it-a-picture check. A challenge page answered 200 fails only that last
+        // check, after decryption had its chance, so the retry decision waits for it.
+        func attempt(_ config: MangaRuntime.ImageConfig?, _ request: MangaHTTP.Request) async throws -> Data {
+            var (data, response) = try await MangaHTTP.data(request, maximumBytes: maximumBytes)
+            guard (200..<300).contains(response.statusCode) else { throw TVError.http(response.statusCode) }
+            try Task.checkCancellation()
+            if let config, config.onResponse { data = try await runtime.transformResponse(source, config: config.id, data: data) }
+            guard data.count <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
+            try Task.checkCancellation()
+            if let config, config.modifyImage, let image = Self.decode(data) {
+                let modified = try await runtime.modify(source, config: config.id, image: image)
+                if let encoded = Self.encode(modified) { data = encoded }
+            }
+            guard data.count <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
+            try Task.checkCancellation()
+            guard CGImageSourceCreateWithData(data as CFData, nil).map({ CGImageSourceGetCount($0) > 0 }) == true else {
+                throw MangaNotAnImage()
+            }
+            return data
+        }
+        do {
+            return try await attempt(config, request)
+        } catch {
+            // #8812 asked onLoadFailed only for a non-2xx answer. A DNS or timeout
+            // failure throws before any status exists, and a 200 challenge page throws
+            // MangaNotAnImage above; both are the load failing, so both ask — once.
+            // The retry config takes over whole, its request (method and body included)
+            // and its onResponse/modifyImage, not the failed config's flags, and no
+            // header of the failed request is carried to the retry's address. Its own
+            // failure propagates: never a second ask, so a config that always answers
+            // another config cannot loop. Cancellation and the size bound are not
+            // load failures to retry past.
+            guard Self.retryable(error), let failed = config, failed.onLoadFailed,
+                  var retry = await runtime.retryConfig(source, config: failed.id) else { throw error }
             retry.request.isolatedCookies = request.isolatedCookies
             config = retry
-            (data, response) = try await MangaHTTP.data(retry.request, maximumBytes: maximumBytes)
+            return try await attempt(retry, retry.request)
         }
-        guard (200..<300).contains(response.statusCode) else { throw TVError.http(response.statusCode) }
-        try Task.checkCancellation()
-        if let config, config.onResponse { data = try await runtime.transformResponse(source, config: config.id, data: data) }
-        guard data.count <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
-        try Task.checkCancellation()
-        if let config, config.modifyImage, let image = decode(data) {
-            let modified = try await runtime.modify(source, config: config.id, image: image)
-            if let encoded = encode(modified) { data = encoded }
-        }
-        guard data.count <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
-        try Task.checkCancellation()
-        guard CGImageSourceCreateWithData(data as CFData, nil).map({ CGImageSourceGetCount($0) > 0 }) == true else {
-            throw MangaNotAnImage()
-        }
-        return data
+    }
+
+    /// The load failures `onLoadFailed` is asked about: a refusal status, bytes that
+    /// are not a picture, and the network never answering at all.
+    static func retryable(_ error: Error) -> Bool {
+        if error is MangaNotAnImage { return true }
+        if case TVError.http(_) = error { return true }
+        guard let problem = error as? URLError else { return false }
+        return [.cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .networkConnectionLost,
+                .notConnectedToInternet, .timedOut, .secureConnectionFailed, .badServerResponse].contains(problem.code)
     }
 
     static func decode(_ data: Data) -> CGImage? {
