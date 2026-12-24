@@ -101,6 +101,22 @@ import Testing
     }
 }
 
+@Test func pythonSpiderDetailsSplitJoinedTypeNameIntoTags() throws {
+    // SM涩漫18 joins its tags in type_name with 、; each must be its own capsule, or tapping
+    // one searches the whole joined string and finds nothing. Repeats and empties drop out.
+    let details = try ComicPythonSource.details(
+        ["list": [["vod_id": "42", "vod_name": "丁", "type_name": "韩漫、剧情, 韩漫，，都市;校园", "vod_year": "2024"]]],
+        id: "42", source: "sm")
+    #expect(details.comic.tags == ["韩漫", "剧情", "都市", "校园", "2024"])
+    #expect(details.tags.first?.values == ["韩漫", "剧情", "都市", "校园"])
+
+    // A runaway field is capped instead of flooding the detail page.
+    let many = (1...40).map { "标签\($0)" }.joined(separator: "、")
+    #expect(ComicPythonSource.tagValues(many).count == 32)
+    #expect(ComicPythonSource.tagValues("韩漫") == ["韩漫"])
+    #expect(ComicPythonSource.tagValues("、，").isEmpty)
+}
+
 @Test func pythonSpiderPlayerAnswersPageImages() {
     #expect(ComicPythonSource.pics(["parse": 0, "url": "https://example.com/1.jpg",
                                     "pics": ["https://example.com/1.jpg", "https://example.com/2.jpg"]])

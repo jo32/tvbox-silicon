@@ -185,6 +185,20 @@ enum ComicPythonSource {
         return (String(id[..<split]), String(id[id.index(after: split)...]))
     }
 
+    /// The tags in a `type_name`: spiders join several with 、 or commas (SM涩漫18 does), and each
+    /// tag is its own capsule whose tap searches that tag, so the joined string must not stay one
+    /// value. Trimmed, empties and repeats dropped, order kept, capped so a runaway field cannot
+    /// flood the detail page; a single tag comes back as itself.
+    static func tagValues(_ text: String) -> [String] {
+        var seen = Set<String>(), values: [String] = []
+        for part in text.split(whereSeparator: { ",，、|｜;；\n".contains($0) }) {
+            let value = part.trimmingCharacters(in: .whitespaces)
+            if !value.isEmpty, seen.insert(value).inserted { values.append(value) }
+            if values.count == 32 { break }
+        }
+        return values
+    }
+
     /// A `detailContent` answer's first vod as comic details: each play line is a chapter
     /// group, each `name$value` episode a chapter. A vod with no episodes is a one-shot,
     /// which the reader opens with no chapter and `pages` answers from the comic's own id.
@@ -193,8 +207,9 @@ enum ComicPythonSource {
             throw TVError.unsupported(L10n.text("The source returned no details for this comic."))
         }
         var tags: [(name: String, values: [String])] = []
-        if let type = MangaValue.string(vod["type_name"]), !type.isEmpty {
-            tags.append((name: L10n.text("Category"), values: [type]))
+        if let type = MangaValue.string(vod["type_name"]) {
+            let values = tagValues(type)
+            if !values.isEmpty { tags.append((name: L10n.text("Category"), values: values)) }
         }
         if let year = MangaValue.string(vod["vod_year"]), !year.isEmpty {
             tags.append((name: L10n.text("Year"), values: [year]))
