@@ -44,6 +44,10 @@ import Testing
         #expect(!CloudFile(id: "a", name: "Movie.srt", isFolder: false).isPlayable)
         #expect(CloudFile(id: "a", name: "Season 1.mp4", isFolder: true).kind == .folder)
         #expect(CloudFile.playsNatively("a.mp4") && !CloudFile.playsNatively("a.mkv") && !CloudFile.playsNatively("a.rmvb"))
+        // Every picture the comic reader takes is a picture in a drive too (#9121).
+        for name in ["a.avif", "a.heif", "a.tif", "a.tiff", "a.jxl", "a.HEIC"] {
+            #expect(CloudFile(id: "a", name: name, isFolder: false).kind == .image)
+        }
     }
 
     /// Subtitles kept in a `Subs` or `字幕` subfolder beside the episodes are found (#8779); any other subfolder
@@ -60,6 +64,16 @@ import Testing
         let many = (0..<6).map { CloudFile(id: "\($0)", name: $0.isMultiple(of: 2) ? "subs" : "字幕文件", isFolder: true) }
         #expect(CloudFiles.subtitleFolders(many).count == 4)
         #expect(CloudFiles.subtitleFolders([CloudFile(id: "7", name: " SUBTITLE ", isFolder: true)]).map(\.id) == ["7"])
+    }
+
+    /// Subtitles gathered from a folder and its `Subs` subfolders are offered once each and bounded (#8779),
+    /// whichever path gathered them.
+    @Test func gatheredSubtitlesAreOfferedOnceAndBounded() {
+        let one = ExternalSubtitle(name: "S01E01.chs.srt", url: URL(string: "tvbox-files://file?id=1")!)
+        let many = (0..<600).map { ExternalSubtitle(name: "S01E01.\($0).srt", url: URL(string: "tvbox-files://file?id=\($0)")!) }
+        #expect(CloudFiles.boundedSubtitles([one, one]).map(\.name) == ["S01E01.chs.srt"])
+        #expect(CloudFiles.boundedSubtitles(many).count == 500)
+        #expect(CloudFiles.boundedSubtitles([]).isEmpty)
     }
 
     @Test func aFileIsPlayedAndResumedByItsDriveAndID() throws {
@@ -169,15 +183,18 @@ import Testing
     }
 
     /// A Telegram channel's Quark share (#18495 in the group): its videos are listed from the public share page without
-    /// an account, a season folder deep, in episode order; playing one saves that video into the account's drive.
+    /// an account, every season folder's in episode order (not only the first season's); playing one saves that
+    /// video into the account's drive.
     @Test func aQuarkShareListsItsVideosAndSavesTheOnePlayed() async throws {
         QuarkStub.reset()
         let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" })
         let link = try #require(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/520498521b86")!))
         let share = try await drive.sharedVideos(link)
-        #expect(share.stoken == "st/a+b=" && share.videos.map(\.name) == ["E1.mkv", "E2.mkv", "E10.mkv"])
-        #expect(QuarkStub.calls == ["/1/clouddrive/share/sharepage/token anonymous", "/1/clouddrive/share/sharepage/detail 0 anonymous",
-                                    "/1/clouddrive/share/sharepage/detail s1 anonymous"])
+        #expect(share.stoken == "st/a+b=" && share.videos.map(\.name) == ["E1.mkv", "E2.mkv", "E10.mkv", "S2E1.mkv", "S2E2.mkv"])
+        // The seasons are read together, so in either order.
+        #expect(QuarkStub.calls.sorted() == ["/1/clouddrive/share/sharepage/detail 0 anonymous",
+                                    "/1/clouddrive/share/sharepage/detail s1 anonymous", "/1/clouddrive/share/sharepage/detail s2 anonymous",
+                                    "/1/clouddrive/share/sharepage/token anonymous"])
 
         QuarkStub.reset()
         let line = try #require(QuarkShareLink(url: URL(string: link.address(file: "v2"))!))
@@ -186,6 +203,47 @@ import Testing
         #expect(saved.id == "mine-v2" && saved.name == "E2.mkv")
         #expect(QuarkStub.calls.contains("/1/clouddrive/share/sharepage/save v2") && QuarkStub.calls.last == "/1/clouddrive/task")
         #expect(!QuarkStub.calls.contains { $0.hasSuffix("anonymous") })
+    }
+
+    /// Playing a listed episode reads its own folder, not the whole share again.
+    @Test func playingASharedEpisodeReadsItsFolderAlone() async throws {
+        QuarkStub.reset()
+        let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" })
+        let link = try #require(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/520498521b86")!))
+        let share = try await drive.sharedVideos(link)
+        #expect(share.videos.map(\.folder) == [["Season 1"], ["Season 1"], ["Season 1"], ["Season 2"], ["Season 2"]])
+        QuarkStub.reset()
+        let line = try #require(QuarkShareLink(url: URL(string: link.address(file: "v2"))!))
+        _ = try await drive.saveSharedVideo(line)
+        #expect(QuarkStub.calls.filter { $0.contains("/detail") }.count == 1)
+    }
+
+    /// Searching a share again within minutes asks it nothing new; a folder that failed is asked again.
+    @Test func aShareSearchKeepsItsListingsAWhile() async throws {
+        let asked = Listings()
+        let listings = ShareListings { _, folder in
+            await asked.add(folder)
+            if folder == "/bad" { throw TVError.invalidURL }
+            return []
+        }
+        let drive = CloudFilesDrive.alist(AListServer(name: "NAS", address: "http://nas:5005", kind: .webdav)), now = Date()
+        _ = try await listings.list(drive, folder: "/", now: now)
+        _ = try await listings.list(drive, folder: "/", now: now + 200)
+        #expect(await asked.all == ["/"])
+        _ = try await listings.list(drive, folder: "/", now: now + 301)
+        _ = try? await listings.list(drive, folder: "/bad", now: now)
+        _ = try? await listings.list(drive, folder: "/bad", now: now)
+        #expect(await asked.all == ["/", "/", "/bad", "/bad"])
+    }
+
+    /// One share folder past a thousand entries pages by its `_total`, not a fixed page count that
+    /// silently dropped the rest.
+    @Test func aQuarkShareFolderPagesPastAThousand() async throws {
+        QuarkStub.reset(); QuarkStub.largeSeason = true
+        let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" })
+        let link = try #require(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/520498521b86")!))
+        let share = try await drive.sharedVideos(link)
+        #expect(share.videos.count == 3 + 1001 && share.videos.last?.name == "S2E1001.mkv")
     }
 
     /// A same-named file of a different size in the top folder is another film: the share is saved afresh
@@ -200,6 +258,15 @@ import Testing
         QuarkStub.reset(); QuarkStub.rootCopySize = 200
         #expect(try await drive.saveSharedVideo(line).id == "old-e2")
         #expect(!QuarkStub.calls.contains { $0.hasPrefix("/1/clouddrive/share/sharepage/save") })
+    }
+
+    /// One drive folder past five thousand entries pages by its `_total`, not a fixed page count that
+    /// silently dropped the rest.
+    @Test func aQuarkFolderPagesPastFiveThousand() async throws {
+        QuarkStub.reset()
+        let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" })
+        let files = try await drive.list("big")
+        #expect(files.count == 5001 && files.last?.name == "F5001.mkv")
     }
 
     @Test func aGuestThatMayNotBrowseSignsInOnce() async throws {
@@ -246,6 +313,48 @@ import Testing
         #expect(EmbyStub.calls.last == "GET /emby/Users/u1/Items?Fields=Path,MediaSources&IncludeItemTypes=Movie,Series,Video,MusicVideo&Limit=50&Recursive=true&SearchTerm=Pilot&StartIndex=50 tok-1")
     }
 
+    /// A WebDAV or SMB share has no index, so its search walks it (#9124): matches at any depth
+    /// within the bounds, a folder linking back to an ancestor listed once, a folder that fails to
+    /// list skipped, and the root failing thrown rather than answered empty.
+    @Test func aShareSearchWalksItsFoldersWithinBounds() async throws {
+        let tree: [String: [CloudFile]] = [
+            "/dav": [CloudFile(id: "/dav/庆余年", name: "庆余年", isFolder: true),
+                     CloudFile(id: "/dav/庆余年 海报.jpg", name: "庆余年 海报.jpg", isFolder: false),
+                     CloudFile(id: "/dav/loop", name: "loop", isFolder: true),
+                     CloudFile(id: "/dav/broken", name: "broken", isFolder: true)],
+            "/dav/庆余年": [CloudFile(id: "/dav/庆余年/庆余年 第1集.mkv", name: "庆余年 第1集.mkv", isFolder: false),
+                           CloudFile(id: "/dav/庆余年/庆余年 第2集.mkv", name: "庆余年 第2集.mkv", isFolder: false)],
+            // A link back to the root and to itself: neither is listed again.
+            "/dav/loop": [CloudFile(id: "/dav", name: "dav", isFolder: true),
+                          CloudFile(id: "/dav/loop", name: "loop", isFolder: true),
+                          CloudFile(id: "/dav/loop/庆余年 番外.mkv", name: "庆余年 番外.mkv", isFolder: false)],
+        ]
+        let listed = Listings()
+        let found = try await CloudFilesSource.walkSearch("庆余年", root: "/dav", page: 1,
+                                                          plays: { $0.name.hasSuffix(".mkv") }) { folder in
+            await listed.add(folder)
+            guard let files = tree[folder] else { throw TVError.invalidURL }
+            return files
+        }
+        #expect(found.files.map(\.name) == ["庆余年", "庆余年 第1集.mkv", "庆余年 第2集.mkv", "庆余年 番外.mkv"] && found.pages == 1)
+        #expect(await listed.all.sorted() == ["/dav", "/dav/broken", "/dav/loop", "/dav/庆余年"])
+        // Every word must be in the name, and a page past the matches is empty with the page count kept.
+        let second = try await CloudFilesSource.walkSearch("庆余年 第2集", root: "/dav", page: 2,
+                                                           plays: { $0.name.hasSuffix(".mkv") }) { tree[$0] ?? [] }
+        #expect(second.files.isEmpty && second.pages == 1)
+        await #expect(throws: TVError.self) {
+            try await CloudFilesSource.walkSearch("庆余年", root: "/gone", page: 1, plays: { _ in true }) { _ in
+                throw TVError.invalidURL
+            }
+        }
+        // Depth is bounded: a match below `searchDepth` is not reached.
+        let deep = try await CloudFilesSource.walkSearch("target", root: "0", page: 1, plays: { _ in true }) { folder in
+            let depth = Int(folder) ?? 0
+            return [CloudFile(id: "\(depth + 1)", name: depth == CloudFilesSource.searchDepth + 1 ? "target" : "f\(depth + 1)", isFolder: true)]
+        }
+        #expect(deep.files.isEmpty)
+    }
+
     @Test func aDriveSourceNamesFilesAndFoldersByTheirIDs() throws {
         let file = CloudFile(id: "/Local/剧集/S01E01 #1|a%b.mp4", name: "S01E01 #1|a%b.mp4", isFolder: false, size: 2048)
         let entry = CloudFilesSource.Entry(file)
@@ -283,7 +392,36 @@ import Testing
         #expect(AListServer(name: "A", address: "http://nas:5244", root: "/dav/Films").isOwnWebDAV)
         #expect(!AListServer(name: "A", address: "http://nas:5244", root: "/david").isOwnWebDAV)
         #expect(!AListServer(name: "A", address: "http://nas:5005", root: "/dav", kind: .webdav).isOwnWebDAV)
-        #expect(!CloudFilesDrive.alist(webdav).searches && CloudFilesDrive.uc.searches)
+        #expect(CloudFilesDrive.alist(webdav).searches && CloudFilesDrive.uc.searches)
+    }
+
+    /// A folder chosen for a drive source's home page stays chosen across launches, is told apart from
+    /// the same folder of another drive, and toggling it again takes it off (#8450, #5070). The kept
+    /// record holds only the drive key, folder id and name — no sign-in or cookie.
+    @Test func chosenHomeFoldersKeepAndToggle() throws {
+        let defaults = UserDefaults(suiteName: "cloud-home-folders-tests")!
+        defaults.removePersistentDomain(forName: "cloud-home-folders-tests")
+        defer { defaults.removePersistentDomain(forName: "cloud-home-folders-tests") }
+        #expect(CloudHomeFolders.folders(drive: .quark, defaults: defaults).isEmpty)
+        #expect(CloudFilesSource.home([]) == .root)
+
+        CloudHomeFolders.toggle(drive: .quark, folder: "folder-1", name: "Films", defaults: defaults)
+        CloudHomeFolders.toggle(drive: .uc, folder: "folder-1", name: "Films", defaults: defaults)
+        CloudHomeFolders.toggle(drive: .quark, folder: "folder-2", name: "Shows", defaults: defaults)
+        let films = CloudHomeFolder(drive: "quark", folder: "folder-1", name: "Films")
+        let shows = CloudHomeFolder(drive: "quark", folder: "folder-2", name: "Shows")
+        #expect(CloudHomeFolders.folders(drive: .quark, defaults: defaults) == [films, shows])
+        #expect(CloudHomeFolders.contains(drive: .uc, folder: "folder-1", defaults: defaults))
+        #expect(CloudFilesSource.home([films, shows]) == .folders([films, shows]))
+
+        let raw = try #require(defaults.data(forKey: CloudHomeFolders.key))
+        let records = try #require(JSONSerialization.jsonObject(with: raw) as? [[String: Any]])
+        #expect(records.allSatisfy { Set($0.keys) == ["drive", "folder", "name"] })
+
+        CloudHomeFolders.toggle(drive: .quark, folder: "folder-2", name: "Shows", defaults: defaults)
+        #expect(CloudFilesSource.home(CloudHomeFolders.folders(drive: .quark, defaults: defaults)) == .folder(films))
+        CloudHomeFolders.toggle(drive: .quark, folder: "folder-1", name: "Films", defaults: defaults)
+        #expect(CloudFilesSource.home(CloudHomeFolders.folders(drive: .quark, defaults: defaults)) == .root)
     }
 
     /// A real AList or OpenList server, for example Scripts' local one: TVBOX_ALIST_URL plus
@@ -402,10 +540,10 @@ import Testing
         #expect(SMB.share(of: "/") == nil)
         #expect(SMB.share(of: "/video").map { [$0.share, $0.inside] } == ["video", ""])
         #expect(SMB.share(of: "/video/Films/clip.mkv").map { [$0.share, $0.inside] } == ["video", "Films/clip.mkv"])
-        // Saved and loaded again it is still a share, which can't be searched.
+        // Saved and loaded again it is still a share, whose search walks its folders (#9124).
         let server = AListServer(name: "nas", address: "smb://nas", root: "/video", kind: .smb)
         #expect(try JSONDecoder().decode(AListServer.self, from: JSONEncoder().encode(server)).isSMB)
-        #expect(!CloudFilesDrive.alist(server).searches)
+        #expect(CloudFilesDrive.alist(server).searches)
     }
 
     @Test func smb1SignsInWithNTLMHashesAndReadsTheServersListings() throws {
@@ -755,7 +893,9 @@ final class QuarkStub: URLProtocol, @unchecked Sendable {
     static var calls: [String] { lock.withLock { log } }
     /// The size of the same-named copy already in the drive's top folder (the share's E2.mkv is 200 bytes).
     nonisolated(unsafe) static var rootCopySize = 999
-    static func reset() { lock.withLock { log = [] }; rootCopySize = 999 }
+    /// Season 2 holds 1001 videos, past the old 20-page share listing.
+    nonisolated(unsafe) static var largeSeason = false
+    static func reset() { lock.withLock { log = [] }; rootCopySize = 999; largeSeason = false }
     static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [QuarkStub.self]
@@ -785,6 +925,28 @@ final class QuarkStub: URLProtocol, @unchecked Sendable {
                 ["fid": "v2", "file_name": "E2.mkv", "dir": false, "size": 200, "obj_category": "video", "share_fid_token": "t2"],
                 ["fid": "srt", "file_name": "E2.srt", "dir": false, "share_fid_token": "ts"],
                 ["fid": "v1", "file_name": "E1.mkv", "dir": false, "share_fid_token": "t1"]]]]
+        case "/1/clouddrive/file/sort" where value("pdir_fid") == "big":
+            let page = Int(value("_page") ?? "1") ?? 1
+            let first = (page - 1) * 100 + 1
+            let last = min(page * 100, 5001)
+            let rows: [[String: Any]] = first <= last ? (first...last).map {
+                ["fid": "f\($0)", "file_name": "F\($0).mkv", "dir": false, "size": 1]
+            } : []
+            answer = ["status": 200, "code": 0, "metadata": ["_total": 5001], "data": ["list": rows]]
+        case "/1/clouddrive/share/sharepage/detail" where value("stoken") == "st/a+b=" && value("pdir_fid") == "s2":
+            if Self.largeSeason {
+                let page = Int(value("_page") ?? "1") ?? 1
+                let first = (page - 1) * 50 + 1
+                let last = min(page * 50, 1001)
+                let rows: [[String: Any]] = first <= last ? (first...last).map {
+                    ["fid": "w\($0)", "file_name": "S2E\($0).mkv", "dir": false, "share_fid_token": "tw\($0)"]
+                } : []
+                answer = ["status": 200, "code": 0, "metadata": ["_total": 1001], "data": ["list": rows]]
+            } else {
+                answer = ["status": 200, "code": 0, "metadata": ["_total": 2], "data": ["list": [
+                    ["fid": "w2", "file_name": "S2E2.mkv", "dir": false, "share_fid_token": "tw2"],
+                    ["fid": "w1", "file_name": "S2E1.mkv", "dir": false, "share_fid_token": "tw1"]]]]
+            }
         case "/1/clouddrive/file/sort":
             // A same-named file already sits in the top folder; only a size match makes it this share's copy.
             answer = ["status": 200, "code": 0, "metadata": ["_total": 1], "data": ["list": [
@@ -1028,4 +1190,10 @@ final class EmbyStub: URLProtocol, @unchecked Sendable {
         client.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
+}
+
+/// The folders a walk listed, in the order it asked for them.
+private actor Listings {
+    private(set) var all: [String] = []
+    func add(_ folder: String) { all.append(folder) }
 }

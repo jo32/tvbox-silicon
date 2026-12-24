@@ -328,6 +328,7 @@ struct CloudFolderView: View {
                                 if file.isFolder {
                                     FavoriteMenuButton(item: favorite(file), name: file.name)
                                     comicLibraryButton(file)
+                                    homeFolderButton(file)
                                 }
                             }
                         }
@@ -348,6 +349,18 @@ struct CloudFolderView: View {
         return Button(L10n.text(libraries.contains(drive: drive, folder: file.id)
                          ? "Remove Comic Library" : "Add as Comic Library"), menuIcon: "books.vertical") {
             libraries.toggle(drive: drive, folder: file.id, name: file.name)
+        }
+    }
+
+    /// Chooses this folder for its drive source's home page, or takes it off (#8450, #5070), as a comic
+    /// library is chosen above. A drive with no source of its own (a folder on this device) gets no button.
+    @ViewBuilder private func homeFolderButton(_ file: CloudFile) -> some View {
+        if drive.searches {
+            let defaults = Profiles.shared.currentDefaults
+            Button(L10n.text(CloudHomeFolders.contains(drive: drive, folder: file.id, defaults: defaults)
+                             ? "Remove from Source Home" : "Show on Source Home"), menuIcon: "house") {
+                CloudHomeFolders.toggle(drive: drive, folder: file.id, name: file.name, defaults: defaults)
+            }
         }
     }
 
@@ -383,6 +396,7 @@ struct CloudFolderView: View {
                             comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
                         }
                         comicLibraryButton(file)
+                        homeFolderButton(file)
                         // The folder's audio files, listed when a playlist is picked (#7896).
                         MusicPlaylistMenu(tracks: [], load: { [drive] in
                             (try? await MusicCloudFiles.tracks(inFolder: file.id, of: drive)) ?? []
