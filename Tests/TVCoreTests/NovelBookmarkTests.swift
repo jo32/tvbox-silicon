@@ -17,6 +17,17 @@ private func toc(_ titles: [String], volumes: Set<Int> = []) -> [NovelChapter] {
     #expect(NovelChapterMatch.index(title: "", index: 0, in: other) == 1)
     #expect(NovelChapterMatch.index(title: "没有这一章", index: 40, in: other) == 5)
     #expect(NovelChapterMatch.index(title: "x", index: 0, in: []) == nil)
+    // A title that is only its number matches the same number written another way, wherever it sits:
+    // the old place (here 1, past a volume heading) is another chapter in this list.
+    let numbered = toc(["序章", "第1章 开端", "123 相遇", "第124章 离别"])
+    #expect(NovelChapterMatch.index(title: "第123章", index: 1, in: numbered) == 2)
+    #expect(NovelChapterMatch.index(title: "123", index: 1, in: numbered) == 2)
+    #expect(NovelChapterMatch.index(title: "第一百二十三章", index: 1, in: numbered) == 2)
+    #expect(NovelChapterMatch.index(title: "第124章", index: 1, in: numbered) == 3)
+    // A name still wins over a number: this source numbers 相遇 123, the old one numbered it 2.
+    #expect(NovelChapterMatch.index(title: "第2章 相遇", index: 1, in: numbered) == 2)
+    // A number inside a name isn't a chapter number, and no match still falls back to the old place.
+    #expect(NovelChapterMatch.index(title: "第999章", index: 1, in: numbered) == 1)
 }
 
 /// Bookmarks stay in reading order, and older shelves without them still load (#1452).
