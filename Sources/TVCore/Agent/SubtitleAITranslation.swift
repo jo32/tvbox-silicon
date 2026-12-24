@@ -374,10 +374,20 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
     /// The conversation so far (`threadBatches`), and where its last line starts.
     private var thread: [AgentMessage] = []
     private var threadEnd: Int64?
-    private var task: Task<Void, Never>?
-    /// The batch being translated: when its first line starts and its last ends.
-    private var running: (start: Int64, end: Int64)?
+    /// The batches being translated, by their generation: when each one's first line starts, its last ends, and
+    /// the lines it was asked for. The model runs two at once (see `advance`); the device, one.
+    private var tasks: [Int: Task<Void, Never>] = [:]
+    private var running: [Int: (start: Int64, end: Int64, texts: Set<String>)] = [:]
+    /// Lines a running batch was already asked for, so the next batch starts after them instead of asking again.
+    private var inFlight: Set<String> = []
     private var generation = 0
+    /// Batches the model may run at once. One at a time could not keep up with a slow model (#9090, #7589):
+    /// playback overtook the batch, it was dropped, and the next started again at the playhead, so lines kept
+    /// arriving after they had played. The second batch covers the lines after the first, in a conversation of
+    /// its own; only the prompt-cache thread is given up for it, not the lines.
+    static let modelBatches = 2
+    /// Falls to one when a request beside another fails: some providers take one at a time.
+    private var batchLimit = LiveSubtitleTranslator.modelBatches
     private var lastTime: Int64?
     private var lastLook = Date.distantPast
     /// How often the clock's ticks look for lines to translate.
@@ -420,12 +430,13 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
     /// Where playback is now, in microseconds of the subtitle's clock. Starts the next batch when none is running.
     public func advance(to time: Int64) {
         lastTime = time
-        if let running, time > running.end || time + SubtitleAITranslation.lookahead < running.start {
+        for (id, batch) in running where time > batch.end || time + SubtitleAITranslation.lookahead < batch.start {
             // A seek, or playback overtook the batch: its lines are no longer the ones coming up. What already arrived stays.
             Diagnostics.shared.record(.info, "subtitles", "ai translate dropped batch at=\(time / 1_000_000)s")
-            cancel()
+            cancel(id)
         }
-        guard task == nil, state != .sameLanguage, Date() >= pausedUntil ?? .distantPast,
+        guard tasks.count < (isOnDevice ? 1 : batchLimit), state != .sameLanguage,
+              Date() >= pausedUntil ?? .distantPast,
               Date().timeIntervalSince(lastLook) >= lookInterval else { return }
         lastLook = Date()
         let window = cues(time, time + SubtitleAITranslation.lookahead)
@@ -436,12 +447,13 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
         }
         // The device translates from a language it is told, so it waits until there are words enough to tell.
         if isOnDevice, source == nil { return }
-        let batch = SubtitleAITranslation.batch(window, at: time) { [memory, memoryKey, missed] text in
-            memory.translation(text, into: memoryKey) != nil || missed[text, default: 0] >= SubtitleAITranslation.attempts
+        let batch = SubtitleAITranslation.batch(window, at: time) { [memory, memoryKey, missed, inFlight] text in
+            memory.translation(text, into: memoryKey) != nil || inFlight.contains(text)
+                || missed[text, default: 0] >= SubtitleAITranslation.attempts
         }
         // The device costs nothing per request: whatever is new goes at once.
         guard isOnDevice ? !batch.isEmpty : SubtitleAITranslation.isWorthSending(batch, at: time) else {
-            if state == .translating { state = .ready }
+            if state == .translating, tasks.isEmpty { state = .ready }
             return
         }
         start(batch)
@@ -459,32 +471,50 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
     }
 
     private func cancel() {
-        task?.cancel()
-        task = nil
-        running = nil
+        for task in tasks.values { task.cancel() }
+        tasks = [:]
+        running = [:]
+        inFlight = []
         generation += 1
         if state == .translating { state = .ready }
     }
 
+    /// Drops one batch (a seek, or playback overtook it); the others carry on.
+    private func cancel(_ id: Int) {
+        tasks[id]?.cancel()
+        tasks[id] = nil
+        if let batch = running[id] { inFlight.subtract(batch.texts) }
+        running[id] = nil
+        if state == .translating, tasks.isEmpty { state = .ready }
+    }
+
+    /// Whether a batch is still the one running under `generation` (not dropped, not superseded by `stop`).
+    private func isLive(_ generation: Int) -> Bool { tasks[generation] != nil }
+
     private func start(_ batch: [SubtitleDocument.Cue]) {
         let first = batch[0].start
+        generation += 1
+        let generation = generation
+        running[generation] = (first, batch.map(\.end).max() ?? first, Set(batch.map(\.text)))
+        inFlight.formUnion(batch.map(\.text))
+        state = .translating
         if let device, let source {
-            running = (first, batch.map(\.end).max() ?? first)
-            state = .translating
-            generation += 1
-            let generation = generation
-            task = Task { [weak self] in await self?.run(batch, on: device, from: source, generation: generation) }
+            tasks[generation] = Task { [weak self] in await self?.run(batch, on: device, from: source, generation: generation) }
+            return
+        }
+        // Beside a batch already running, this one starts a conversation of its own: the thread belongs to the
+        // batch ahead of it, and waiting for that thread was what left the lines behind (#9090, #7589).
+        let beside = !tasks.isEmpty
+        if beside {
+            let messages = [AgentMessage(role: .user, text: SubtitleAITranslation.prompt(batch))]
+            tasks[generation] = Task { [weak self] in await self?.run(batch, messages: messages, generation: generation) }
             return
         }
         // Another stretch of playback (a seek): a new conversation, whose only cached part is the instructions.
-        if let threadEnd, first >= threadEnd - 2_000_000, first <= threadEnd + SubtitleAITranslation.threadGap {} else { thread = [] }
+        if let threadEnd, first >= threadEnd - 2_000_000, first <= threadEnd + SubtitleAITranslation.threadGap {} else { thread = []; threadEnd = nil }
         if thread.count >= SubtitleAITranslation.threadBatches * 2 { thread = Array(thread.suffix(SubtitleAITranslation.keptBatches * 2)) }
         let messages = thread + [AgentMessage(role: .user, text: SubtitleAITranslation.prompt(batch))]
-        running = (first, batch.map(\.end).max() ?? first)
-        state = .translating
-        generation += 1
-        let generation = generation
-        task = Task { [weak self] in await self?.run(batch, messages: messages, generation: generation) }
+        tasks[generation] = Task { [weak self] in await self?.run(batch, messages: messages, generation: generation) }
     }
 
     private func run(_ batch: [SubtitleDocument.Cue], messages: [AgentMessage], generation: Int) async {
@@ -501,27 +531,39 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
                 translated += apply(reader.feed(words), to: batch)
             }
             translated += apply(reader.finish(), to: batch)
-            guard generation == self.generation else { return }
-            thread = messages + [AgentMessage(role: .assistant, text: reply)]
-            threadEnd = batch.map(\.start).max()
+            guard isLive(generation) else { return }
+            // The conversation the next batch continues is the furthest one finished; a batch beside another
+            // that ends earlier does not pull it back.
+            if let end = batch.map(\.start).max(), end >= threadEnd ?? .min {
+                thread = messages + [AgentMessage(role: .assistant, text: reply)]
+                threadEnd = end
+            }
             failures = 0
             for cue in batch where memory.translation(cue.text, into: memoryKey) == nil { missed[cue.text, default: 0] += 1 }
             // Lines the model left out are asked again in a fresh conversation, not after its own omission:
             // in the same thread it tends to repeat the omission (and to keep the old numbering, which no
             // longer matches the renumbered retry), so the lines stayed untranslated for good.
-            if batch.contains(where: { memory.translation($0.text, into: memoryKey) == nil }) {
+            if batch.contains(where: { memory.translation($0.text, into: memoryKey) == nil }),
+               threadEnd == batch.map(\.start).max() {
                 thread = []
                 threadEnd = nil
             }
             Diagnostics.shared.record(.info, "subtitles", "ai translate batch lines=\(batch.count) translated=\(translated) turns=\(messages.count) \(String(format: "%.1fs", Date().timeIntervalSince(started)))")
         } catch {
-            guard generation == self.generation, !(error is CancellationError), !Task.isCancelled else { return }
+            guard isLive(generation), !(error is CancellationError), !Task.isCancelled else { return }
             let failure = error as? AgentFailure ?? AgentFailures.failure(error)
             if failure.kind == .cancelled { return }
-            failures += 1
             // Signing in, a plan's limit or a missing model won't fix itself in a minute; a network or server failure may.
             let lasting: Set<AgentFailure.Kind> = [.notSignedIn, .unauthorized, .usageLimit, .unsupported]
-            pausedUntil = lasting.contains(failure.kind) || failures >= 3 ? .distantFuture : Date().addingTimeInterval(20)
+            if !lasting.contains(failure.kind), tasks.count > 1 {
+                // The other batch goes on, and from here on they go one at a time: not a failure to show or to count.
+                batchLimit = 1
+                Diagnostics.shared.record(.warning, "subtitles", "ai translate one batch at a time after kind=\(failure.kind.rawValue)")
+                return finish(generation)
+            }
+            failures += 1
+            let until = lasting.contains(failure.kind) || failures >= 3 ? Date.distantFuture : Date().addingTimeInterval(20)
+            pausedUntil = max(pausedUntil ?? .distantPast, until)
             Diagnostics.shared.record(.warning, "subtitles", "ai translate failed kind=\(failure.kind.rawValue) code=\(failure.code ?? "-") failures=\(failures)")
             state = .failed(failure.message)
         }
@@ -535,7 +577,7 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
         do {
             if !deviceSupports {
                 guard await device.supports(source) else {
-                    guard generation == self.generation else { return }
+                    guard isLive(generation) else { return }
                     pausedUntil = .distantFuture
                     Diagnostics.shared.record(.warning, "subtitles", "device translate unsupported from=\(source.minimalIdentifier) to=\(target)")
                     state = .failed(SubtitleAITranslation.unsupportedMessage(from: source, to: target))
@@ -553,12 +595,12 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
                 translated += 1
             }
             if translated > 0 { linesChanged() }
-            guard generation == self.generation else { return }
+            guard isLive(generation) else { return }
             failures = 0
             for cue in batch where memory.translation(cue.text, into: memoryKey) == nil { missed[cue.text, default: 0] += 1 }
             Diagnostics.shared.record(.info, "subtitles", "device translate batch lines=\(batch.count) translated=\(translated) from=\(source.minimalIdentifier) \(String(format: "%.1fs", Date().timeIntervalSince(started)))")
         } catch {
-            guard generation == self.generation, !(error is CancellationError), !Task.isCancelled else { return }
+            guard isLive(generation), !(error is CancellationError), !Task.isCancelled else { return }
             // A language download declined, or one the device can't get: asking again for every batch would only
             // bring the same prompt back. Turning the translation off and on tries again.
             failures += 1
@@ -571,11 +613,12 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
 
     /// After a batch: keeps what it learned and looks for the next one.
     private func finish(_ generation: Int) {
-        guard generation == self.generation else { return }
+        guard isLive(generation) else { return }
         saveMemory()
-        task = nil
-        running = nil
-        if state == .translating { state = .ready }
+        tasks[generation] = nil
+        if let batch = running[generation] { inFlight.subtract(batch.texts) }
+        running[generation] = nil
+        if state == .translating, tasks.isEmpty { state = .ready }
         if let lastTime { lastLook = .distantPast; advance(to: lastTime) }
     }
 

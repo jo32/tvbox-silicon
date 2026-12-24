@@ -200,6 +200,11 @@ struct NovelPageKey: Equatable {
     var readable: [NovelChapter] { chapters.filter { !$0.isVolume } }
     func previous(_ index: Int) -> Int? { chapters[..<min(index, chapters.count)].last { !$0.isVolume }?.index }
     func next(_ index: Int) -> Int? { index + 1 < chapters.count ? chapters[(index + 1)...].first { !$0.isVolume }?.index : nil }
+    /// Readable chapters after `index`, skipping volume dividers (#8902).
+    func remainingChapters(after index: Int) -> Int {
+        guard index + 1 < chapters.count else { return 0 }
+        return chapters[(index + 1)...].reduce(0) { $0 + ($1.isVolume ? 0 : 1) }
+    }
     /// The current chapter's place among the readable ones, from 0.
     var readableIndex: Int { readable.firstIndex { $0.index == currentChapter } ?? 0 }
     /// "12 / 340 · 4%", counting chapters only.
@@ -869,7 +874,7 @@ struct NovelReaderView: View {
         #if os(iOS)
         // Back gestures observe drags alongside the page's own gestures, so swipes still turn pages and vertical
         // drags still scroll. A back fires only for a drag starting in an edge and travelling along that edge's
-        // axis. Both are off by default; the edge bounds need the reader's measured size.
+        // axis. The side edges are on by default (#9093); the edge bounds need the reader's measured size.
         .onGeometryChange(for: CGSize.self) { $0.size } action: { readerSize = $0 }
         .simultaneousGesture(backGesture(in: readerSize), including: store.swipeBack || store.swipeUpBack ? .all : .subviews)
         #endif
@@ -1237,7 +1242,7 @@ struct NovelReaderView: View {
                         .position(x: frame.midX, y: frame.headY)
                 }
                 HStack(spacing: 12) {
-                    Text(remaining(pages.spreadCount - spread - 1))
+                    Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: model.remainingChapters(after: place.chapter), hasPrevious: model.previous(place.chapter) != nil))
                     Spacer(minLength: 8)
                     if model.fetching != nil { ProgressView().appControlSize(.mini) }
                     Text("\(spread + 1) / \(pages.spreadCount)")
@@ -1279,8 +1284,16 @@ struct NovelReaderView: View {
         }
     }
 
-    private func remaining(_ pages: Int) -> String {
-        pages <= 0 ? L10n.text("Last page in chapter") : pages == 1 ? L10n.text("1 page left in chapter") : L10n.text("%d pages left in chapter", pages)
+    private func remaining(_ pages: Int, chaptersLeft: Int, hasPrevious: Bool) -> String {
+        let pageText = pages <= 0 ? L10n.text("Last page in chapter") : pages == 1 ? L10n.text("1 page left in chapter") : L10n.text("%d pages left in chapter", pages)
+        if chaptersLeft > 0 {
+            let chapterText = chaptersLeft == 1 ? L10n.text("1 chapter left") : L10n.text("%d chapters left", chaptersLeft)
+            return "\(pageText) · \(chapterText)"
+        }
+        if hasPrevious {
+            return "\(pageText) · \(L10n.text("Last chapter"))"
+        }
+        return pageText
     }
 
     #if os(iOS)
@@ -1325,7 +1338,7 @@ struct NovelReaderView: View {
     // MARK: Back gestures
 
     /// Observes drags alongside the page's own gestures. A back fires only when the drag *starts* inside an edge
-    /// and travels far enough along that edge's axis, so no two gestures claim the same drag. Both are off by default.
+    /// and travels far enough along that edge's axis, so no two gestures claim the same drag.
     #if !os(tvOS)
     private func backGesture(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: NovelBackGesture.edgeWidth)

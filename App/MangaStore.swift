@@ -20,7 +20,7 @@ import TVCore
     /// JSON files).
     @ObservationIgnored private var shelfStore = MangaShelfStore(database: MangaProfileStorage.main.database, legacyRoot: MangaProfileStorage.main.root)
     /// Bumps when another profile opens, so a check for new chapters begun in the last one doesn't save into this one.
-    @ObservationIgnored private var generation = 0
+    private(set) var generation = 0
     @ObservationIgnored private var updateTask: Task<Void, Never>?
     private(set) var favorites: [MangaLibrary.Favorite] = []
     private(set) var history: [MangaLibrary.Progress] = []
@@ -62,6 +62,10 @@ import TVCore
     /// Pages lose their blank paper margins, so the picture fills the screen.
     var trimsMargins = UserDefaults.standard.object(forKey: "manga.trimMargins") as? Bool ?? true {
         didSet { UserDefaults.standard.set(trimsMargins, forKey: "manga.trimMargins") }
+    }
+    /// Whether the comic reader shows the Translate Page button in its top bar (#8622).
+    var showsTranslateButton = UserDefaults.standard.object(forKey: "manga.showsTranslateButton") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsTranslateButton, forKey: "manga.showsTranslateButton") }
     }
 
     /// Screen brightness for comic pages, 0.5 (dimmer) to 2.0 (brighter), 1.0 unchanged. Applied as a colour
@@ -423,8 +427,8 @@ import TVCore
         try await MangaSources.shared.install(from: entry.address, entry: entry, profile: profile)
         reloadSources()
     }
-    func remove(_ key: String) async {
-        await MangaSources.shared.remove(key)
+    func remove(_ key: String, profile: URL? = nil) async {
+        await MangaSources.shared.remove(key, profile: profile)
         reloadSources()
     }
     func addRepository(_ url: URL, name: String? = nil) { MangaSources.shared.addRepository(url, name: name); reloadSources() }
@@ -537,6 +541,7 @@ struct MangaCard: View {
                 .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(alignment: .topTrailing) { newBadge }
+                .zoomCover(cornerRadius: 10)
             VStack(alignment: .leading, spacing: 2) {
                 Text(comic.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)

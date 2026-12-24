@@ -53,21 +53,43 @@ def _profile_of(spider):
     return os.path.dirname(runtime.cache_file) if runtime.cache_file else None
 
 
+# getCache/setCache/delCache read-modify-write one file, and a spider's own thread pool can call them
+# side by side (as can its proxy): without a lock two writers each keep the other's key out, and the
+# shared '.tmp' name lets one replace the file with the other's half-written values. The lock is the
+# cache file's, process-wide like _local_lock/_store_lock below; the temporary is per writer.
+_cache_lock = threading.Lock()
+
+
 def _read_cache(runtime):
     try:
         with open(runtime.cache_file, encoding='utf-8') as stream:
-            return json.load(stream)
+            values = json.load(stream)
     except (OSError, TypeError, ValueError):
         return {}
+    return values if isinstance(values, dict) else {}
 
 
 def _write_cache(runtime, values):
     if not runtime.cache_file:
         return
-    temporary = runtime.cache_file + '.tmp'
-    with open(temporary, 'w', encoding='utf-8') as stream:
-        json.dump(values, stream, ensure_ascii=False)
-    os.replace(temporary, runtime.cache_file)
+    temporary = f'{runtime.cache_file}.{os.getpid()}.{threading.get_ident()}.tmp'
+    try:
+        with open(temporary, 'w', encoding='utf-8') as stream:
+            json.dump(values, stream, ensure_ascii=False)
+        os.replace(temporary, runtime.cache_file)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(temporary)
+        raise
+
+
+def _update_cache(runtime, change):
+    """`change(values)` under the cache lock, written back when it answers true."""
+    with _cache_lock:
+        values = _read_cache(runtime)
+        if change(values):
+            _write_cache(runtime, values)
+        return values
 
 
 # Drive sign-ins by `ENV` key, as drpy-node names them (Sources/TVCore/DriveAccess.swift; keep in step). Each call
@@ -990,24 +1012,35 @@ class Spider(metaclass=ABCMeta):
         print(json.dumps(message, ensure_ascii=False) if isinstance(message, (dict, list)) else message, flush=True)
 
     def getCache(self, key):
-        value = _read_cache(_runtime_of(self)).get(key)
-        if isinstance(value, dict) and 'expiresAt' in value and value['expiresAt'] < int(time.time()):
-            self.delCache(key)
-            return None
-        return value
+        expired = []
+
+        def read(values):
+            value = values.get(key)
+            if isinstance(value, dict) and 'expiresAt' in value and value['expiresAt'] < int(time.time()):
+                expired.append(True)
+                values.pop(key, None)
+                return True
+            return False
+
+        values = _update_cache(_runtime_of(self), read)
+        return None if expired else values.get(key)
 
     def setCache(self, key, value):
-        runtime = _runtime_of(self)
-        values = _read_cache(runtime)
-        values[key] = str(value) if isinstance(value, (int, float)) else value
-        _write_cache(runtime, values)
+        def write(values):
+            values[key] = str(value) if isinstance(value, (int, float)) else value
+            return True
+
+        _update_cache(_runtime_of(self), write)
         return 'succeed'
 
     def delCache(self, key):
-        runtime = _runtime_of(self)
-        values = _read_cache(runtime)
-        values.pop(key, None)
-        _write_cache(runtime, values)
+        def delete(values):
+            if key not in values:
+                return False
+            del values[key]
+            return True
+
+        _update_cache(_runtime_of(self), delete)
         return 'succeed'
 
 

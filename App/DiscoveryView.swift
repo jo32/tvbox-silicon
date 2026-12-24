@@ -35,6 +35,16 @@ private struct SearchScopeMenu: View, Equatable {
     struct Source: Equatable {
         let id: String
         let name: String
+        let subscription: String?
+
+        /// The same attribution as the source chip, without guessing at the owner of a built-in source.
+        var attribution: String? { subscription.map { "(\($0))" } }
+
+        /// The SwiftUI menus on Mac and Apple TV have one label; UIKit can place the owner below the name.
+        var menuTitle: String {
+            guard let attribution else { return name }
+            return "\(name) \(attribution)"
+        }
     }
     let sources: [Source]
     /// The one source asked, or nil while every source is.
@@ -64,7 +74,7 @@ private struct SearchScopeMenu: View, Equatable {
             ForEach(sources, id: \.id) { source in
                 Button { pick(source.id) } label: {
                     Label {
-                        Text(source.name)
+                        Text(source.menuTitle)
                     } icon: {
                         if chosen == source.id { MenuIcon.image("checkmark") }
                     }
@@ -122,7 +132,9 @@ private struct SourceMenuButton: UIViewRepresentable {
             let pick = pick
             let all = UIAction(title: L10n.text("All Sources"), state: chosen == nil ? .on : .off) { _ in pick(nil) }
             return [all] + sources.map { source in
-                UIAction(title: source.name, state: chosen == source.id ? .on : .off) { _ in pick(source.id) }
+                UIAction(title: source.name, subtitle: source.attribution, state: chosen == source.id ? .on : .off) { _ in
+                    pick(source.id)
+                }
             }
         }
     }
@@ -140,6 +152,18 @@ struct GlobalSearchView: View {
     /// The sections the phone's tab bar leaves to More (`RootView`): when Search itself is one of them, this
     /// page is pushed onto More's stack and the stack's own back button returns (#5877).
     @Environment(\.sectionsInMore) private var sectionsInMore
+    @Environment(\.scenePhase) private var scenePhase
+    /// Whether this page is the one on screen, so returning to the app resumes a search it
+    /// suspended on the way out only while the viewer is still looking at it (#9088).
+    @State private var pageVisible = false
+    /// A video covers this page. On iPhone and iPad one in Picture in Picture doesn't: the viewer is on this page again.
+    private var coveredByPlayer: Bool {
+        #if os(iOS)
+        store.fullScreenPlayerPresented
+        #else
+        store.playing != nil
+        #endif
+    }
     @FocusState private var inputFocused: Bool
     @State private var showFailures = false
     /// `SearchSourcesEditor`: which sources searches ask (#1552).
@@ -459,9 +483,29 @@ struct GlobalSearchView: View {
                 // above would miss it: Search being in More's sections is the same case (#5877). Also on the Mac,
                 // so its back button can return to where the search came from (#5849).
                 swipeBackTo = (store.section == .more || sectionsInMore.contains(.search)) ? nil : store.sectionBeforeSearch
+                pageVisible = true
                 if let config = store.subscription { model.resumeSuspended(config: config) }
             }
-            .onDisappear { endVisible = false; model.suspend() }
+            .onDisappear { endVisible = false; pageVisible = false; model.suspend() }
+            // Leaving the app suspends the search like leaving the page does: while the app stays
+            // alive in the background (picture in picture, audio), its plugin calls kept asking
+            // sources and draining the battery (#9088). Coming back to this page resumes it; a
+            // video playing over it keeps it suspended until playback ends.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { model.suspend() }
+                else if phase == .active, pageVisible, !coveredByPlayer,
+                        let config = store.subscription {
+                    model.resumeSuspended(config: config)
+                }
+            }
+            #if os(iOS)
+            .onChange(of: store.fullScreenPlayerPresented) { _, covered in
+                if covered { model.suspend() }
+                else if pageVisible, scenePhase == .active, let config = store.subscription {
+                    model.resumeSuspended(config: config)
+                }
+            }
+            #endif
             #if os(iOS)
             // Search opened in place from Watch Now has no pushed page to swipe back to (#3242).
             .background {
@@ -1015,7 +1059,11 @@ struct GlobalSearchView: View {
         // Make it a menu that picks the source itself: choose one to ask only that source, or All Sources to ask
         // everyone again. The chip strip stays as the quick filter over the results already on the page.
         // Its own view, redrawn only when its list or its tick changes (#3759, #3570).
-        SearchScopeMenu(sources: sourceItems.filter { !$0.id.isEmpty }.map { .init(id: $0.id, name: $0.name) },
+        // Pass the same owner already resolved for the chips through to both menu implementations. Its name
+        // belongs to this source's ID and provenance, not another source that happens to share its name.
+        SearchScopeMenu(sources: sourceItems.filter { !$0.id.isEmpty }.map {
+            .init(id: $0.id, name: $0.name, subscription: $0.subscription)
+        },
                         chosen: restrictsToSource ? model.selectedSource : nil) { id in
             model.select(id)
             restrictsToSource = id != nil
@@ -1145,6 +1193,8 @@ struct GlobalSearchView: View {
                 }
                 Spacer(minLength: 0)
                 Text(card.caption(withYear: false)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                let kinds = card.mediaServers
+                if !kinds.isEmpty { SearchMediaServerBadges(kinds: kinds) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1163,6 +1213,8 @@ struct GlobalSearchView: View {
             PosterCard(name: card.title, poster: card.cover.poster, headers: card.cover.posterHeaders, remarks: card.best.video.remarks,
                        shape: resultShape, scrollsLongTitle: true) { aspect in covers.add(aspect, id: card.id, listed: listed, key: key) }
             Text(card.caption).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
+            let kinds = card.mediaServers
+            if !kinds.isEmpty { SearchMediaServerBadges(kinds: kinds).cardCaption() }
         }
     }
 
@@ -2437,42 +2489,6 @@ struct SourceStrip: View {
         }
     }
 }
-
-#if !os(tvOS)
-/// The recommendation-source picker wraps groups at its available width (#8421, #6528).
-/// A long list stays scrollable rather than taking over the pinned header and hiding the sources below.
-struct SourcePickerGrid: View {
-    let items: [SourceStrip.Item]
-    let selection: String
-    let select: (String) -> Void
-
-    var body: some View {
-        ViewThatFits(in: .vertical) {
-            chips.fixedSize(horizontal: false, vertical: true)
-            ScrollViewReader { proxy in
-                ScrollView(.vertical) { chips }
-                    .task(id: selection) {
-                        await Task.yield()
-                        guard !Task.isCancelled else { return }
-                        proxy.scrollTo(selection, anchor: .center)
-                    }
-            }
-        }
-        .frame(maxHeight: 160)
-    }
-
-    private var chips: some View {
-        FlowLayout(spacing: 6) {
-            ForEach(items) { item in
-                StripChip(item: item, selected: item.id == selection, select: select, actions: nil)
-                    .frame(maxWidth: 240)
-                    .id(item.id)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-}
-#endif
 
 extension View {
     /// While the first scroll view in here scrolls, the search's new answers wait (`SearchModel.holdUpdates`): a page
