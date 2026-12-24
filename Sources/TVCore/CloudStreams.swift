@@ -324,17 +324,23 @@ extension CloudStreams {
     static func indexRange(_ head: Data, length: Int) -> Range<Int>? {
         let bytes = [UInt8](head.prefix(4096))
         var at = 0
-        while at + 8 <= bytes.count {
-            var size = bytes[at..<at + 4].reduce(0) { $0 << 8 | Int($1) }
+        while bytes.count >= 8, at <= bytes.count - 8 {
+            guard length >= 8, at <= length - 8 else { return nil }
+            var size = bytes[at..<at + 4].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
             let type = String(decoding: bytes[at + 4..<at + 8], as: UTF8.self)
-            if size == 1 {
-                guard at + 16 <= bytes.count else { return nil }
-                size = bytes[at + 8..<at + 16].reduce(0) { $0 << 8 | Int($1) }
+            let extended = size == 1
+            if extended {
+                guard at + 16 <= bytes.count, length - at >= 16 else { return nil }
+                size = bytes[at + 8..<at + 16].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
             }
-            if type == "moov" { return at..<(size == 0 ? length : min(length, at + size)) }
-            guard size >= 8, at + size < length else { return nil }
-            if type == "mdat" { return at + size..<length }
-            at += size
+            if size == 0 { return !extended && type == "moov" ? at..<length : nil }
+            guard size >= (extended ? 16 : 8), size <= UInt64(Int.max) else { return nil }
+            let remaining = length - at
+            if type == "moov" { return at..<at + min(remaining, Int(size)) }
+            guard size < UInt64(remaining) else { return nil }
+            let end = at + Int(size)
+            if type == "mdat" { return end..<length }
+            at = end
         }
         return nil
     }
