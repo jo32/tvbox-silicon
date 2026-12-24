@@ -112,6 +112,9 @@ struct CloudFolderView: View {
     @State private var editingServer: AListServer?
     /// A comic archive or folder of pictures being opened in the comic reader.
     @State private var comicRequest: CloudComicRequest?
+    /// A book being imported from this folder (#3428), and what the last import said.
+    @State private var importingBook: String?
+    @State private var bookNotice: String?
     #if !os(tvOS)
     /// The list's search text, and the kind of file its tabs show (nil for all).
     @State private var query = ""
@@ -395,6 +398,13 @@ struct CloudFolderView: View {
                 .fileRow()
                 .contextMenu { fileMenu(file) { pinButton(file) } }
                 .accessibilityIdentifier("files.read." + file.name)
+        } else if file.isBook {
+            // A TXT/EPUB/PDF on a drive imports to the bookshelf, as a picked local file does (#3428).
+            Button { importBook(file) } label: { label }
+                .fileRow()
+                .disabled(importingBook != nil)
+                .contextMenu { fileMenu(file) { pinButton(file) } }
+                .accessibilityIdentifier("files.book." + file.name)
         } else if file.kind == .image, !drive.plays(file) {
             // A picture opens its folder as a comic, at that picture.
             Button { comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: folder, name: name, in: drive, parent: folder), picture: file) } label: { label }
@@ -429,6 +439,26 @@ struct CloudFolderView: View {
             label.opacity(0.55)
                 .contextMenu { fileMenu(file) { pinButton(file) } }
             #endif
+        }
+    }
+
+    /// Downloads a book from the drive and imports it to the bookshelf (#3428). A failure
+    /// leaves the shelf as it was and says why here.
+    private func importBook(_ file: CloudFile) {
+        guard importingBook == nil else { return }
+        importingBook = file.name
+        bookNotice = nil
+        Task {
+            defer { importingBook = nil }
+            do {
+                let data = try await CloudFiles.download(file, in: drive)
+                let book = try await NovelStore.shared.importLocalBook(name: file.name, data: data)
+                bookNotice = L10n.text("Added “%@” to your bookshelf.", book.title)
+            } catch let failure as NovelLocalBook.Failure {
+                bookNotice = failure.errorDescription
+            } catch {
+                bookNotice = ErrorPresentation.reason(for: error)
+            }
         }
     }
 
