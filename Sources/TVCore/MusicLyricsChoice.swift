@@ -17,7 +17,7 @@ public struct MusicLyricsCandidate: Identifiable, Hashable, Codable, Sendable {
 
     public init(platform: MusicPlatform, songID: String, title: String, artists: [String], album: String? = nil, duration: Double? = nil) {
         self.platform = platform; self.songID = songID; self.title = title; self.artists = artists
-        self.album = album.flatMap { $0.isEmpty ? nil : $0 }; self.duration = duration.flatMap { $0 > 0 ? $0 : nil }
+        self.album = album.flatMap { $0.isEmpty ? nil : $0 }; self.duration = duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
     }
 
     /// A search result's entry in `platform`; nil when that catalog didn't list it.
@@ -145,9 +145,17 @@ public struct MusicLyricsPreferences: @unchecked Sendable {
 
     /// Nil goes back to the lyrics found by themselves.
     public func setChoice(_ candidate: MusicLyricsCandidate?, for songID: String) {
+        // An unencodable replacement must not erase the previous choice or imported file.
+        let data: Data?
+        if let candidate {
+            guard let encoded = try? JSONEncoder().encode(candidate) else { return }
+            data = encoded
+        } else {
+            data = nil
+        }
         setImportedLyrics(nil, for: songID)
         var choices = defaults.dictionary(forKey: Self.choicesKey) as? [String: Data] ?? [:]
-        choices[songID] = candidate.flatMap { try? JSONEncoder().encode($0) }
+        choices[songID] = data
         defaults.set(choices, forKey: Self.choicesKey)
     }
 
