@@ -825,7 +825,8 @@ struct FavoritesView: View {
     private static let playlistPrefix = "playlist:"
     /// Nothing to show: no favorites, no Discover movies asked for, and no video playlist.
     private var isEmpty: Bool {
-        store.visibleFavorites.isEmpty && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty) && store.videoPlaylists.playlists.isEmpty
+        store.visibleFavorites.isEmpty && store.missingSourceFavorites.isEmpty
+            && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty) && store.videoPlaylists.playlists.isEmpty
     }
     /// The chosen kind while there are favorites of it; else everything, so the page is never empty.
     private var filter: FavoriteKind? {
@@ -834,7 +835,10 @@ struct FavoritesView: View {
     /// The visible favorites the page shows: in the chosen folder, found by the search, pinned ones first, then in the
     /// chosen order.
     private func shelf() -> [FavoriteItem] {
-        var items = store.visibleFavorites
+        // The visible favorites and the ones whose source is gone, which stay listed here so their titles
+        // can be searched on the remaining sources (#8305), in the order they were saved.
+        let shown = Set(store.visibleFavorites.map(\.key)).union(store.missingSourceFavorites.map(\.key))
+        var items = store.favorites.items.filter { shown.contains($0.key) }
         if let folder {
             let keys = Set(folder.keys)
             items = items.filter { keys.contains($0.key) }

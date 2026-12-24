@@ -488,20 +488,43 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         visibleFavoritesCache = (stamp, items)
         return items
     }
+    /// Saved films and episodes whose source is no longer in the current subscription: the complement of
+    /// `visibleFavorites` among the kinds that name a source. Widgets and Top Shelf keep hiding them
+    /// (#2783), but the Favorites page and the home row show them so the viewer can search the title on
+    /// the sources that remain, instead of the title vanishing with no way back to it (#8305). Empty
+    /// before a subscription has loaded, when nothing can be checked yet.
+    var missingSourceFavorites: [FavoriteItem] {
+        guard subscription != nil else { return [] }
+        let present = presentSourceKeys
+        return favorites.items.filter { item in
+            switch item {
+            case .video(let video): !present.contains("\(video.origin.absoluteString)|\(video.sourceKey)")
+            case .episode(let episode): !present.contains("\(episode.video.origin.absoluteString)|\(episode.video.sourceKey)")
+            default: false
+            }
+        }
+    }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
     /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825).
     /// Of the folder chosen for the row, when one is (#8396).
-    var homeFavorites: [FavoriteItem] { Favorites.home(visibleFavorites.filter { $0.kind != .music }, folder: favorites.homeFolder) }
+    var homeFavorites: [FavoriteItem] {
+        // Missing-source favorites stay listed here too (#8305): tapping one searches the remaining
+        // sources by title (`searchMissingFavoriteSource`) instead of the title being unreachable.
+        let shown = Set(visibleFavorites.map(\.key)).union(missingSourceFavorites.map(\.key))
+        let items = favorites.items.filter { shown.contains($0.key) && $0.kind != .music }
+        return Favorites.home(items, folder: favorites.homeFolder)
+    }
     /// That row's title: the folder's name while the row shows one.
     var homeFavoritesTitle: String {
         guard let folder = favorites.homeFolder, let first = homeFavorites.first, folder.keys.contains(first.key) else { return L10n.text("Favorites") }
         return folder.name
     }
 
-    /// The kinds that have visible favorites, for the Favorites page's filter chips (#2783).
+    /// The kinds the Favorites page shows, for its filter chips (#2783): the visible favorites, plus a kind
+    /// whose favorites are all from a source that is gone, which the page still lists for searching (#8305).
     var visibleKinds: [FavoriteKind] {
-        let present = Set(visibleFavorites.map(\.kind))
+        let present = Set(visibleFavorites.map(\.kind)).union(missingSourceFavorites.map(\.kind))
         return FavoriteKind.allCases.filter(present.contains)
     }
     /// The live playlists among `sources` by the subscription that lists them (#815).
