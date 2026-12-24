@@ -321,3 +321,31 @@ private struct LegacyCloudFavorite: Decodable {
     favorites.toggle(.music(bare))
     #expect(favorites.liked(bare).artwork == nil, "liked again, it starts from the saved copy")
 }
+
+/// Change Source on a dead favorite (#4775): the new source's copy takes the old one's place, pin and
+/// folder included, and a copy already favorited elsewhere folds into that place instead of doubling.
+@Test @MainActor func replacingAFavoriteKeepsItsPlacePinAndFolder() throws {
+    let suite = "favorites." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let favorites = Favorites(defaults: defaults)
+    let first = FavoriteItem.video(video("first", origin: origin))
+    let dead = FavoriteItem.video(video("show", origin: origin))
+    let last = FavoriteItem.video(video("last", origin: origin))
+    for item in [last, dead, first] { favorites.toggle(item) }
+    favorites.pin(dead)
+    let folder = try #require(favorites.createFolder(named: "Anime", with: [dead]))
+    let moved = FavoriteItem.video(video("show", origin: other))
+    #expect(favorites.replace(dead, with: moved))
+    #expect(favorites.items.map(\.key) == [first.key, moved.key, last.key])
+    #expect(favorites.pins == [moved.key])
+    #expect(favorites.folder(id: folder)?.keys == [moved.key])
+    #expect(Favorites(defaults: defaults).items.map(\.key) == [first.key, moved.key, last.key])
+    // The same copy favorited elsewhere folds into the replaced place; a stranger replaces nothing.
+    favorites.toggle(first)
+    favorites.toggle(first)
+    #expect(favorites.replace(moved, with: first))
+    #expect(favorites.items.map(\.key) == [first.key, last.key])
+    #expect(!favorites.replace(dead, with: last))
+    #expect(!favorites.replace(first, with: first))
+}

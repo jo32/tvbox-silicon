@@ -242,6 +242,20 @@ public struct MangaSourceInfo: Sendable {
 
     public func text(_ key: String) -> String { translation[key] ?? key }
 
+    /// A stable identity per explore page, position for position with `explore`, for pins: the page's
+    /// type and raw title, which a source update that only reorders its pages keeps, unlike the index
+    /// pins used before. Pages declaring the same type and title are told apart by their order among
+    /// themselves, the only difference they have. A page the source renames is a new page to a pin.
+    public var explorePinIDs: [String] {
+        var seen: [String: Int] = [:]
+        return explore.map { page in
+            let base = page.type + "\u{1}" + page.title
+            let nth = seen[base, default: 0]
+            seen[base] = nth + 1
+            return nth == 0 ? base : base + "\u{1}\(nth)"
+        }
+    }
+
     /// The category options that belong on `category`'s page, in script order: the rows
     /// to show and, position for position, the values `load` receives.
     public func visibleCategoryOptions(for category: String) -> [Option] {

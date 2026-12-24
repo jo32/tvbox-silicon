@@ -346,6 +346,23 @@ extension FavoriteItem {
         for case .music(let track) in removed { Self.musicToggled?(track, false) }
     }
 
+    /// Another source's copy of a favorite takes its place (#4775): the title keeps its place in the list,
+    /// its pin and its folders, instead of the new copy landing on top while the dead one stays behind.
+    /// A copy already favorited elsewhere folds into this place. False when `old` isn't a favorite, or
+    /// `new` is the same favorite.
+    @discardableResult public func replace(_ old: FavoriteItem, with new: FavoriteItem) -> Bool {
+        guard let index = items.firstIndex(where: { $0.matches(old) }), items[index].key != new.key else { return false }
+        let oldKey = items[index].key
+        var next = items.enumerated().filter { $0.offset == index || !$0.element.matches(new) }.map(\.element)
+        guard let place = next.firstIndex(where: { $0.matches(old) }) else { return false }
+        next[place] = new
+        items = next
+        rekeyShelves([oldKey: new.key])
+        persist()
+        notifyChange()
+        return true
+    }
+
     /// Drops live channels saved from removed subscriptions. `sourceID` covers favorites saved by current builds;
     /// `channelIDs` is the fallback for older favorites saved before channels carried their source (#5655). Only
     /// favorites with no source are matched by address, so a channel re-liked from another source is left alone.
