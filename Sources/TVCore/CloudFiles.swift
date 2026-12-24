@@ -288,12 +288,32 @@ public enum CloudFiles {
     public static func subtitles(beside channel: Channel) async -> [ExternalSubtitle] {
         guard let context = channel.historyContext, context.sourceKey == sourceKey, let drive = drive(key: context.episodeFlag),
               let files = try? await list(drive, folder: context.videoID) else { return [] }
-        var found = subtitles(files, in: drive)
+        return boundedSubtitles(subtitles(files, in: drive) + await subtitles(inSubfoldersOf: files, in: drive))
+    }
+
+    /// Only the subtitle files in a channel folder's `Subs` or `字幕` subfolders (#8779), listed now. A video
+    /// opened from its folder's listing already carries that folder's own subtitle files, so the listing path
+    /// never looked in the subfolders: one subtitle beside the episodes hid every one kept in `Subs`. This is
+    /// that missing half, on its own so the folder's own files are not offered twice. Same bounds as
+    /// `subtitles(beside:)`: exact names, one level down, at most four subfolders, a subfolder that won't list
+    /// is skipped. Empty for any other channel.
+    public static func subtitlesInSubfolders(beside channel: Channel) async -> [ExternalSubtitle] {
+        guard let context = channel.historyContext, context.sourceKey == sourceKey, let drive = drive(key: context.episodeFlag),
+              let files = try? await list(drive, folder: context.videoID) else { return [] }
+        return await subtitles(inSubfoldersOf: files, in: drive)
+    }
+
+    private static func subtitles(inSubfoldersOf files: [CloudFile], in drive: CloudFilesDrive) async -> [ExternalSubtitle] {
+        var found: [ExternalSubtitle] = []
         for folder in subtitleFolders(files) {
             if let inner = try? await list(drive, folder: folder.id) { found += subtitles(inner, in: drive) }
         }
-        // The same file listed twice (a drive naming a subfolder's file as the folder's own) is offered once, and
-        // a season's worth of languages stays bounded however many files the subfolders hold.
+        return boundedSubtitles(found)
+    }
+
+    /// The same file listed twice (a drive naming a subfolder's file as the folder's own) is offered once, and
+    /// a season's worth of languages stays bounded however many files the subfolders hold.
+    static func boundedSubtitles(_ found: [ExternalSubtitle]) -> [ExternalSubtitle] {
         var seen: Set<URL> = []
         return Array(found.filter { seen.insert($0.url).inserted }.prefix(500))
     }
