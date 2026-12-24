@@ -219,6 +219,30 @@ import VideoToolbox
         #expect(RemuxPlan.languageTag("chi") == "zh" && RemuxPlan.languageTag("und") == nil && RemuxPlan.languageTag("") == nil && RemuxPlan.languageTag("en") == "en")
     }
 
+    @Test func bccSkipsUnrepresentableCueTimesWithoutLosingItsNeighbours() {
+        let bcc = #"""
+        {"body":[
+          {"from":1.5000009,"to":1.2,"content":"clamped <&>"},
+          {"from":"nan","to":2,"content":"not a number"},
+          {"from":2,"to":"inf","content":"infinite end"},
+          {"from":"-inf","to":2,"content":"infinite start"},
+          {"from":2,"to":"-inf","content":"infinite end before start"},
+          {"from":1e300,"to":2,"content":"scaled outside Int64"},
+          {"from":2,"to":1e308,"content":"scaling overflows Double"},
+          {"from":2,"to":-1e300,"content":"invalid end despite clamp"},
+          {"from":9223372036854.775808,"to":9223372036854.775808,"content":"rounded positive limit"},
+          {"from":-9223372036854.777,"to":0,"content":"past negative limit"},
+          {"from":"2.25","to":3.5,"content":"later"},
+          {"from":-9223372036854.775808,"to":-9223372036854.775808,"content":"representable negative limit"}
+        ]}
+        """#
+        #expect(SubtitleFile.cues(Data(bcc.utf8)) == [
+            .init(start: Int64.min, end: Int64.min, text: "representable negative limit"),
+            .init(start: 1_500_000, end: 1_500_000, text: "clamped &lt;&amp;&gt;"),
+            .init(start: 2_250_000, end: 3_500_000, text: "later")
+        ])
+    }
+
     @Test func subtitleFilesBecomeCues() throws {
         // SubRip in GB 18030, as Chinese subtitle files often are, with a cue number and a timing without hours.
         let srt = "1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>你好</i>\r\n世界\r\n\r\n2\r\n01:02,250 --> 01:04,000\r\nA & B\r\n"

@@ -47,6 +47,20 @@ import Testing
         #expect(doc.texts(at: 2_000_000) == ["Top\nline"])
     }
 
+    @Test func bccDocumentKeepsValidCuesAndRejectsAnAllInvalidFile() throws {
+        let mixed = #"""
+        {"body":[{"from":0,"to":"NaN","content":"bad"},
+                 {"from":0.5,"to":2,"content":"A < B & C"},
+                 {"from":1,"to":1e100,"content":"bad too"}]}
+        """#
+        let doc = try document(mixed, name: "example.bcc")
+        #expect(doc.cues.count == 1)
+        #expect(doc.texts(at: 1_000_000) == ["A < B & C"])
+        #expect(throws: SubtitleLoadError.empty) {
+            try document(#"{"body":[{"from":"NaN","to":5,"content":"bad"}]}"#, name: "bad.bcc")
+        }
+    }
+
     @Test func rejectsEmptyAndHugeFiles() {
         #expect(throws: SubtitleLoadError.empty) { try document("no cues here") }
         #expect(throws: SubtitleLoadError.tooLarge) {

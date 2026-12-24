@@ -222,10 +222,15 @@ enum SubtitleFile {
               let body = json["body"]?.array else { return nil }
         return body.compactMap { item in
             guard let line = item.object, let from = line["from"]?.double, let to = line["to"]?.double,
-                  let content = line["content"]?.string, !content.isEmpty else { return nil }
+                  let content = line["content"]?.string, !content.isEmpty, from.isFinite, to.isFinite else { return nil }
+            // Both times must fit the microsecond clock, even if the end would be clamped to the start.
+            // The failable conversion also catches overflow during scaling; rounding toward zero keeps the
+            // ordinary Int64 conversion's precision without trapping at the floating-point Int64 bounds.
+            guard let start = Int64(exactly: (from * 1_000_000).rounded(.towardZero)),
+                  let end = Int64(exactly: (to * 1_000_000).rounded(.towardZero)) else { return nil }
             // Cue text is WebVTT's: its markup characters are escaped.
             let escaped = content.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
-            return RemuxPlan.Cue(start: Int64(from * 1_000_000), end: Int64(max(from, to) * 1_000_000), text: escaped)
+            return RemuxPlan.Cue(start: start, end: max(start, end), text: escaped)
         }
     }
 
