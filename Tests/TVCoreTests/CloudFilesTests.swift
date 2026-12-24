@@ -44,6 +44,9 @@ import Testing
         #expect(!CloudFile(id: "a", name: "Movie.srt", isFolder: false).isPlayable)
         #expect(CloudFile(id: "a", name: "Season 1.mp4", isFolder: true).kind == .folder)
         #expect(CloudFile.playsNatively("a.mp4") && !CloudFile.playsNatively("a.mkv") && !CloudFile.playsNatively("a.rmvb"))
+        // An audiobook file is audio the device opens as it is, like the .m4a it is made of.
+        #expect(CloudFile(id: "a", name: "Book.M4B", isFolder: false).kind == .audio)
+        #expect(CloudFile(id: "a", name: "Book.m4b", isFolder: false).isPlayable && CloudFile.playsNatively("Book.m4b"))
         // Every picture the comic reader takes is a picture in a drive too (#9121).
         for name in ["a.avif", "a.heif", "a.tif", "a.tiff", "a.jxl", "a.HEIC"] {
             #expect(CloudFile(id: "a", name: name, isFolder: false).kind == .image)
