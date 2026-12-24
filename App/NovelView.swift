@@ -884,17 +884,33 @@ struct NovelSearchView: View {
 
 // MARK: - Shelf
 
-private extension View {
+extension View {
     /// A chapter check can push the tapped book out of the first 20 while it loads (#8348).
-    /// Keep the cover on the page so losing the card doesn't dismiss the reader.
+    /// Keep the cover on the page so losing the card doesn't dismiss the reader. The Favorites
+    /// page's bookshelf section reads through it too (#9080).
     func shelfReader(_ reading: Binding<NovelReading?>) -> some View {
         #if os(macOS)
         self
         #else
-        fullScreenCover(item: reading) { NovelReaderView(reading: $0) }
+        modifier(ShelfReader(reading: reading))
         #endif
     }
 }
+
+#if !os(macOS)
+private struct ShelfReader: ViewModifier {
+    @Binding var reading: NovelReading?
+    /// The book tapped, whose cover the reader grows out of.
+    @State private var opened = OpenedCover()
+    @Environment(\.coverZoomSpace) private var covers
+    func body(content: Content) -> some View {
+        content.environment(\.openedCover, opened)
+            .fullScreenCover(item: $reading) {
+                NovelReaderView(reading: $0).interactiveDismissDisabled().grows(from: opened.zoom).environment(\.coverZoomSpace, covers)
+            }
+    }
+}
+#endif
 
 struct NovelShelfView: View {
     @State private var store = NovelStore.shared
