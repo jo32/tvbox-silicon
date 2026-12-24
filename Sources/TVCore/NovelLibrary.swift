@@ -869,6 +869,36 @@ public actor NovelBooks {
         savedIndexes(book, chapters: chapters).count
     }
 
+    /// Merges every cached chapter of `book` (in `chapters` order) into one UTF-8 `.txt` file in the temporary
+    /// directory for sharing or saving elsewhere (#9163). Returns nil when no chapters are cached on disk.
+    public func exportCachedText(_ book: NovelBook, chapters: [NovelChapter]) -> URL? {
+        var sections: [String] = []
+        let header = [book.name, book.author]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        if !header.isEmpty { sections.append(header.joined(separator: "\n")) }
+        var exportedCount = 0
+        for chapter in chapters where !chapter.isVolume {
+            let file = Self.contentFile(book, chapter)
+            guard let data = try? Data(contentsOf: file),
+                  let saved = try? JSONDecoder().decode(NovelContent.self, from: data),
+                  !saved.paragraphs.isEmpty else { continue }
+            let title = saved.title.isEmpty ? chapter.title : saved.title
+            let body = saved.paragraphs.joined(separator: "\n\n")
+            sections.append("\(title)\n\n\(body)")
+            exportedCount += 1
+        }
+        guard exportedCount > 0 else { return nil }
+        let safeName = book.name
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let filename = (safeName.isEmpty ? "novel" : safeName) + ".txt"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+        guard (try? sections.joined(separator: "\n\n\n").write(to: url, atomically: true, encoding: .utf8)) != nil else { return nil }
+        return url
+    }
+
     /// Reads the next few chapters ahead, quietly, so turning to them is instant.
     public func prefetch(_ book: NovelBook, chapters: [NovelChapter], after index: Int, count: Int = 2) async {
         var fetched = 0
