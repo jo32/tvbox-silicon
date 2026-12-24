@@ -11,6 +11,7 @@ or three live banner pages in the states inspected. Both apps retained substanti
 
 [Measurements](#measurements) · [Audience badges](#audience-badges) · [Rendering and loading](#rendering-and-loading) ·
 [Memory breakdown](#memory-breakdown) · [Experiments to run next](#experiments-to-run-next) ·
+[What changed afterwards](#what-changed-afterwards) ·
 [Reproduction](#reproduction) · [Runtime evidence](#runtime-evidence) · [Timing data](#timing-data)
 
 The [Rex architecture follow-up](rex-macos-architecture.md) traces navigation, shelf loading,
@@ -322,6 +323,35 @@ These are proposed Mac experiments. No product behavior changed as part of the i
    identifiers and orthogonal sections against the SwiftUI baseline. Measure frame-time percentiles
    and hitches with Instruments. Check horizontal position, scroll anchoring, keyboard focus, drag
    behavior and accessibility. The current data cannot quantify the benefit of a rewrite.
+
+## What changed afterwards
+
+The first three experiments were built for macOS, iOS and tvOS together. The measurements above describe
+1.8.63 and stay as they were.
+
+| Optimized Debug builds, page still, badges turning | CPU before | CPU after | Footprint before | Footprint after |
+|---|---:|---:|---:|---:|
+| Mac, two shelves down | 62.2% | 0.4% | 221 MB | 162 MB |
+| iPhone 17 simulator, 900 points down | 12.5% | 0.8% | 177 MB | 123 MB |
+| iPhone 17 simulator, after 5,000 points down and back | 15.1% | 0.2% | 177 MB | 122 MB |
+| Apple TV 4K simulator, top of the page | 9.8% | 1.0% | 194 MB | 148 MB |
+
+Each row is one or two runs of 12 to 15 seconds on the same cached lists, on a Mac with other builds running.
+CPU is the app's own process: Core Animation's share is drawn by the system and is not in it. GPU and energy
+were not measured. The Mac was not measured after a scroll.
+
+- **Badges** keep turning and look the same. `AudienceStack` draws each face once and Core Animation moves the
+  layers, so the app does no work between turns. Stacks out of sight, in a covered window or in the background
+  don't turn. A static or hover-only badge was not needed.
+- **Covers:** the hero keeps painted covers for the title on show and its neighbours (one to each side on the Mac, two
+  on iOS and tvOS); the others wait on disk. The painter keeps at most 24 MB. Collection cards, person pages and
+  list backgrounds read a colour without keeping a cover.
+- **Shelves:** each list is observed by itself, unchanged answers redraw nothing, and lists are asked for in page
+  order, eight at a time, hidden shelves last. A load belongs to the model, so a page rebuilt while it loads no
+  longer cancels it and stays empty.
+- **Not done:** retiring distant posters (experiment 4), as the iPhone's footprint after a scroll was no higher than
+  before it; and the AppKit collection (experiment 5), as nothing here showed hitches it would fix. In two pairs of
+  20-second automated scrolls on the iPhone simulator, frames over 25 ms were 14 and 11 before, 12 and 13 after.
 
 ## Reproduction
 

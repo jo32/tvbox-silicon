@@ -4,6 +4,14 @@ import CoreImage
 import ImageIO
 import TVCore
 
+/// The colour a cover gives the surface around it.
+struct DiscoverTint: Equatable, Sendable {
+    let red: Double
+    let green: Double
+    let blue: Double
+    var color: Color { Color(red: red, green: green, blue: blue) }
+}
+
 /// A bounded, off-main-thread paint pass. The bottom of a cover gradually loses detail and
 /// merges into its own colour, so the full-screen background and the scrolling shelves join.
 struct DiscoverPaint: @unchecked Sendable {
@@ -16,6 +24,7 @@ struct DiscoverPaint: @unchecked Sendable {
     var card = false
     var color: Color { Color(red: red, green: green, blue: blue) }
     var isDark: Bool { red * 0.2126 + green * 0.7152 + blue * 0.0722 < 0.58 }
+    var bytes: Int { image.bytesPerRow * image.height }
 }
 
 actor DiscoverPainter {
@@ -24,6 +33,71 @@ actor DiscoverPainter {
     private var cache: [String: DiscoverPaint] = [:]
     private var order: [String] = []
     private var pending: [String: Task<DiscoverPaint?, Never>] = [:]
+    /// Covers kept for a page opened again, at most this many bytes of pixels (a Mac cover is 3.5 MB, a phone's 6.5): the
+    /// page on screen holds its own.
+    private static let budget = 24 << 20
+    private var bytes = 0
+    private var tints: [String: DiscoverTint] = [:]
+    private var pendingTints: [String: Task<DiscoverTint?, Never>] = [:]
+
+    /// Only the colour `paint` would give, for a card or a page that shows no painted cover: nothing is blurred, and the
+    /// pixels go once they are read.
+    func tint(_ source: URL) async -> DiscoverTint? {
+        let key = source.absoluteString
+        if let tint = tints[key] { return tint }
+        if let task = pendingTints[key] { return await task.value }
+        let task = Task { () -> DiscoverTint? in
+            for url in [Self.rendition(source), source] {
+                if let (image, file) = await Self.decode(url, headers: [:]) {
+                    file.keep()
+                    let rgb = palette(image)
+                    return DiscoverTint(red: rgb.0, green: rgb.1, blue: rgb.2)
+                }
+                if url == source { break }
+            }
+            return nil
+        }
+        pendingTints[key] = task
+        let tint = await task.value
+        pendingTints[key] = nil
+        if let tint {
+            if tints.count >= 300 { tints.removeAll() }
+            tints[key] = tint
+        }
+        return tint
+    }
+
+    /// Puts a cover's file on disk without decoding it, so painting it later needs no network.
+    nonisolated static func fetch(_ source: URL) async -> Bool {
+        for url in [rendition(source), source] {
+            if let file = try? await PosterFile.load(url, headers: [:]),
+               let image = CGImageSourceCreateWithData(file.data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+               CGImageSourceGetCount(image) > 0 {
+                file.keep()
+                return true
+            }
+            if url == source { break }
+        }
+        return false
+    }
+
+    /// The rails use w500; the full-width cover needs enough pixels for the phone's display.
+    private nonisolated static func rendition(_ source: URL) -> URL {
+        guard ["images.tmdb.org", "image.tmdb.org"].contains(source.host ?? "") else { return source }
+        return URL(string: source.absoluteString.replacingOccurrences(of: "/w500/", with: "/w1280/").replacingOccurrences(of: "/w780/", with: "/w1280/")) ?? source
+    }
+
+    private nonisolated static func decode(_ url: URL, headers: [String: String]) async -> (CGImage, PosterFile)? {
+        guard let file = try? await PosterFile.load(url, headers: headers),
+              let source = CGImageSourceCreateWithData(file.data as CFData, nil),
+              let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1600,
+                kCGImageSourceShouldCacheImmediately: true,
+              ] as CFDictionary) else { return nil }
+        return (decoded, file)
+    }
 
     /// `headers` for a source's poster; `soft` blurs the whole cover, for a poster standing in for a backdrop (Watch Now's
     /// Up Next), whose sharp half would show its low resolution at the size of the screen. `shortFootWhenWide`: a
@@ -33,9 +107,7 @@ actor DiscoverPainter {
         let key = (soft ? "soft|" : "") + (shortFootWhenWide ? "wide|" : "") + source.absoluteString
         if let cached = cache[key] { return cached }
         if let task = pending[key] { return await task.value }
-        // The rails use w500; the full-width cover needs enough pixels for the phone's display.
-        let url = ["images.tmdb.org", "image.tmdb.org"].contains(source.host ?? "")
-            ? URL(string: source.absoluteString.replacingOccurrences(of: "/w500/", with: "/w1280/").replacingOccurrences(of: "/w780/", with: "/w1280/")) ?? source : source
+        let url = Self.rendition(source)
         let task = Task {
             #if DEBUG
             // QA: hold covers back to see the heroes' loading dots (-qaHeroCoverDelay <seconds>).
@@ -53,7 +125,8 @@ actor DiscoverPainter {
         if let result {
             cache[key] = result
             order.append(key)
-            if order.count > 12 { cache.removeValue(forKey: order.removeFirst()) }
+            bytes += result.bytes
+            while bytes > Self.budget, order.count > 1, let gone = cache.removeValue(forKey: order.removeFirst()) { bytes -= gone.bytes }
         }
         return result
     }
@@ -66,14 +139,7 @@ actor DiscoverPainter {
     }
 
     private func render(_ url: URL, headers: [String: String], soft: Bool, shortFootWhenWide: Bool) async -> DiscoverPaint? {
-        guard let file = try? await PosterFile.load(url, headers: headers),
-              let source = CGImageSourceCreateWithData(file.data as CFData, nil),
-              let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 1600,
-                kCGImageSourceShouldCacheImmediately: true,
-              ] as CFDictionary) else { return nil }
+        guard let (decoded, file) = await Self.decode(url, headers: headers) else { return nil }
         file.keep()
         let rgb = palette(decoded)
         // A video site's thumbnail carries its own lettering to its edges; blurred and faded at the foot, the
