@@ -4942,3 +4942,4 @@
 "Conversation" = "對話內容";
 "The conversation can show what you watch and search for. Check it before you share it." = "對話裡可能有你看過和搜尋過的內容，分享前請先看一遍。";
 "All (%lld)" = "全部 (%lld)";
+"Hide Unchecked Sources" = "隱藏未檢測的源";

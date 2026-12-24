@@ -4944,3 +4944,4 @@
 "Conversation" = "会話の内容";
 "The conversation can show what you watch and search for. Check it before you share it." = "会話には視聴した作品や検索した内容が含まれることがあります。共有する前に確認してください。";
 "All (%lld)" = "すべて (%lld)";
+"Hide Unchecked Sources" = "未検証のソースを隠す";
