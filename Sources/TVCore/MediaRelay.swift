@@ -392,7 +392,10 @@ final class RelaySession: @unchecked Sendable {
         guard let range, range.lowercased().hasPrefix("bytes=") else { return 0...length - 1 }
         let spec = (range.dropFirst(6).split(separator: ",").first ?? "").split(separator: "-", omittingEmptySubsequences: false)
         guard spec.count == 2 else { return 0...length - 1 }
-        let low = Int64(spec[0].trimmingCharacters(in: .whitespaces)), high = Int64(spec[1].trimmingCharacters(in: .whitespaces))
+        let first = spec[0].trimmingCharacters(in: .whitespaces), last = spec[1].trimmingCharacters(in: .whitespaces)
+        let low = Int64(first), high = Int64(last)
+        // A malformed or overflowing bound is not an omitted bound.
+        guard first.isEmpty || low != nil, last.isEmpty || high != nil else { return nil }
         let start: Int64, end: Int64
         if let low { start = low; end = min(high ?? length - 1, length - 1) }
         else if let high, high > 0 { start = max(0, length - high); end = length - 1 }
