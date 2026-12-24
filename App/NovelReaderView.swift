@@ -220,6 +220,12 @@ struct NovelPageKey: Equatable {
 
     // MARK: Fetching
 
+    /// A fetched chapter as shown: the picked script, then the reader's purification rules
+    /// (#3221, #8868). The fetched copy stays whole, so removing a rule restores the text.
+    private static func display(_ source: NovelContent) -> NovelContent {
+        NovelPurify(rules: NovelStore.shared.purifyRules).apply(NovelStore.shared.script.convert(source))
+    }
+
     func load(_ index: Int, refresh: Bool = false) async throws -> NovelContent {
         if !refresh, let content = contents[index] { return content }
         let source = try await NovelBooks.shared.content(book, chapters: chapters, index: index, refresh: refresh)
@@ -236,7 +242,7 @@ struct NovelPageKey: Equatable {
         if refresh { paged[index] = nil }
         lineStarts[index] = nil
         fetched[index] = source
-        let content = NovelStore.shared.script.convert(source)
+        let content = Self.display(source)
         contents[index] = content
         missing[index] = nil
         // Keep the chapters around the reader and around the one just loaded; drop the far ones. (Measuring from the
@@ -253,8 +259,7 @@ struct NovelPageKey: Equatable {
     /// Shows the chapters already fetched in the newly picked script (#1007): pages are set again and the scroll
     /// layout's lines made again, keeping the line at the top. Called as the choice changes, before the next frame.
     func reconvert() {
-        let script = NovelStore.shared.script
-        for (index, source) in fetched { contents[index] = script.convert(source) }
+        for (index, source) in fetched { contents[index] = Self.display(source) }
         paged = [:]; pagedKey = nil; lineStarts = [:]
         guard !loaded.isEmpty else { return }
         var existing: [Int: [NovelLine]] = [:]
@@ -812,6 +817,8 @@ struct NovelReaderView: View {
     @State private var customFontActions = false
     #endif
     @State private var backgroundFailed = false
+    /// The purification rule being typed in the text panel (#8868).
+    @State private var purifyDraft = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
@@ -2562,6 +2569,30 @@ struct NovelReaderView: View {
                 Toggle(L10n.text("Press and Hold to Read Aloud"), isOn: $store.longPressReadAloud).labelsHidden()
                 Spacer(minLength: 0)
             }
+            // #3221, #8868: text a site wraps around its chapters, removed from every chapter.
+            VStack(alignment: .leading, spacing: 8) {
+                settingLabel(L10n.text("Remove Text"))
+                ForEach(store.purifyRules, id: \.self) { rule in
+                    HStack(spacing: 8) {
+                        Text(rule).font(.caption).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        Button {
+                            store.purifyRules.removeAll { $0 == rule }
+                            model.reconvert()
+                        } label: {
+                            Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("Remove"))
+                    }
+                }
+                HStack(spacing: 8) {
+                    TextField(L10n.text("Text to remove from every chapter"), text: $purifyDraft)
+                        .font(.caption)
+                        .onSubmit(addPurifyRule)
+                    Button(L10n.text("Add"), action: addPurifyRule)
+                        .disabled(purifyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
             #endif
             // Chosen with no custom font on this device, the text is in the system font.
             let chosen = store.font == .custom && !fonts.hasCustomFont ? NovelFontChoice.system : store.font
@@ -2768,6 +2799,15 @@ struct NovelReaderView: View {
         UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
         #endif
         return String(format: "#%02X%02X%02X", Int(r * 255), Int(g * 255), Int(b * 255))
+    }
+
+    /// Adds the typed purification rule and shows the open chapters without its text (#8868).
+    private func addPurifyRule() {
+        let rule = purifyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rule.isEmpty, !store.purifyRules.contains(rule) else { return }
+        store.purifyRules.append(rule)
+        purifyDraft = ""
+        model.reconvert()
     }
 
     private func settingLabel(_ title: String) -> some View {

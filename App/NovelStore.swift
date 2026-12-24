@@ -108,6 +108,9 @@ import TVCore
     /// setting it off by accident while reading can turn just this trigger off (#7426) — the Listen panel and
     /// (on Mac) the context menu still start it.
     var longPressReadAloud: Bool { didSet { UserDefaults.standard.set(longPressReadAloud, forKey: "novel.longPressReadAloud") } }
+    /// Text removed from every chapter as it is shown (#3221, #8868): a site's ad lines and
+    /// footers. Literal text, kept across books, since the wrapping is the site's, not the book's.
+    var purifyRules: [String] { didSet { UserDefaults.standard.set(purifyRules, forKey: "novel.purifyRules") } }
     /// The picture behind the page, decoded off the main thread when the reader first opens; nil when none is set.
     private(set) var backgroundImage: CGImage?
     @ObservationIgnored private var backgroundLoaded = false
@@ -223,6 +226,7 @@ import TVCore
         swipeBack = reader.swipeBack
         swipeUpBack = reader.swipeUpBack
         longPressReadAloud = reader.longPressReadAloud
+        purifyRules = defaults.stringArray(forKey: "novel.purifyRules") ?? []
         recompute()
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NovelStore.shared.reloadSources() }
