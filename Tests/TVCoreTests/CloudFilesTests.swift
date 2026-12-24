@@ -66,6 +66,16 @@ import Testing
         #expect(CloudFiles.subtitleFolders([CloudFile(id: "7", name: " SUBTITLE ", isFolder: true)]).map(\.id) == ["7"])
     }
 
+    /// Subtitles gathered from a folder and its `Subs` subfolders are offered once each and bounded (#8779),
+    /// whichever path gathered them.
+    @Test func gatheredSubtitlesAreOfferedOnceAndBounded() {
+        let one = ExternalSubtitle(name: "S01E01.chs.srt", url: URL(string: "tvbox-files://file?id=1")!)
+        let many = (0..<600).map { ExternalSubtitle(name: "S01E01.\($0).srt", url: URL(string: "tvbox-files://file?id=\($0)")!) }
+        #expect(CloudFiles.boundedSubtitles([one, one]).map(\.name) == ["S01E01.chs.srt"])
+        #expect(CloudFiles.boundedSubtitles(many).count == 500)
+        #expect(CloudFiles.boundedSubtitles([]).isEmpty)
+    }
+
     @Test func aFileIsPlayedAndResumedByItsDriveAndID() throws {
         let file = CloudFile(id: "/Local/剧集/S01E01 #1.mp4", name: "S01E01 #1.mp4", isFolder: false)
         let server = AListServer(id: "abc", name: "NAS", address: "http://nas:5244")
