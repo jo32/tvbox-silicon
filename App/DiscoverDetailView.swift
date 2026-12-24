@@ -1279,6 +1279,8 @@ private struct DiscoverSeasonPicker: View {
     private(set) var chosen: SourceTitleMatch.Candidate?
     /// Every source asked has answered.
     private(set) var finished = false
+    /// Explicitly stopped by the viewer, unlike suspending a search when leaving its page.
+    private(set) var userStopped = false
     /// The name the title is searched by when the viewer set no keyword for it (#8141).
     @ObservationIgnored private let name: String
     /// The title's own id, which its season and source are kept under (#4726), and the source kept there.
@@ -1421,7 +1423,7 @@ private struct DiscoverSeasonPicker: View {
             searchedWith = signature
             generation += 1; pending = 0
             grace?.cancel(); grace = nil
-            found = []; matches = []; chosen = nil; finished = false
+            found = []; matches = []; chosen = nil; finished = false; userStopped = false
             wanted = SourceTitleMatch.Wanted(names: TitleSearchOverride.names(ownNames + otherNames, choice: current),
                                              year: year, numberedSeasons: numberedSeasons)
             search.reset()
@@ -1456,7 +1458,7 @@ private struct DiscoverSeasonPicker: View {
             }
             // Answered from the model's own cache, the results are in already.
             for result in search.results { absorb(result) }
-        } else if search.suspended {
+        } else if search.suspended && !userStopped {
             search.resumeSuspended(config: config)
         }
         settle()
@@ -1474,6 +1476,24 @@ private struct DiscoverSeasonPicker: View {
     func stop() {
         search.suspend()
         grace?.cancel(); grace = nil
+    }
+
+    /// Stop asking sources, keeping every answer already received, including answers waiting to be matched.
+    func stopByViewer() {
+        guard isCurrent, search.busy else { return }
+        userStopped = true
+        grace?.cancel(); grace = nil
+        search.stop()
+        settle()
+    }
+
+    /// Only an explicit resume (or a changed search range/keyword) starts this search again.
+    func resumeByViewer(_ store: Store) {
+        guard isCurrent, userStopped, let config = store.subscription else { return }
+        userStopped = false
+        start(store)
+        search.resume(config: config)
+        settle()
     }
 
     func choose(_ candidate: SourceTitleMatch.Candidate) {
@@ -1533,10 +1553,10 @@ private struct DiscoverSeasonPicker: View {
     /// that comes later goes under Change Source rather than swapping the episodes under the viewer.
     /// The source last played is chosen as soon as it has the title again (#4726).
     private func settle() {
-        let done = pending == 0 && !search.suspended && search.completed >= search.total
+        let done = pending == 0 && (userStopped || (!search.suspended && search.completed >= search.total))
         // None of the first sources has the title: the others are asked without a tap (#4925), rather than the page saying
         // no source has it. `onProgress` comes once more when the search has stopped.
-        if done, matches.isEmpty, !search.leftOut.isEmpty, let subscribed {
+        if done, !userStopped, matches.isEmpty, !search.leftOut.isEmpty, let subscribed {
             if !search.busy { search.askLeftOut(config: subscribed) }
             return
         }
@@ -1604,9 +1624,22 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 12) {
                         heading
-                        DiscoverSourceSearchLimit(search: sources.search)
+                        DiscoverSourceSearchLimit(search: sources.search, stopped: sources.userStopped)
                         DiscoverTitleSearchNote(sources: sources)
-                        if sources.finished {
+                        if sources.userStopped {
+                            DiscoverSourceSearchControls(sources: sources)
+                            if !sources.matches.isEmpty {
+                                Button { changing = true } label: {
+                                    Label(L10n.text("Change Source"), systemImage: "magnifyingglass")
+                                }
+                                #if os(tvOS)
+                                .glassPill()
+                                #else
+                                .controlButton()
+                                #endif
+                            }
+                            titleSearchButton
+                        } else if sources.finished {
                             if !sources.chosenSourceGone {
                                 Text(L10n.text(selectedSeason == nil ? "None of your sources has this title." : "None of your sources has this season."))
                                     .font(.subheadline).foregroundStyle(.secondary)
@@ -1637,6 +1670,7 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
                         } else {
                             DiscoverSourceSearchProgress(search: sources.search)
                                 .accessibilityIdentifier("discover.sources.searching")
+                            DiscoverSourceSearchControls(sources: sources)
                         }
                     }
                     .padding(.horizontal, horizontalInset)
@@ -1698,13 +1732,14 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
 private struct DiscoverSourceSearchLimit: View {
     @Environment(Store.self) private var store
     let search: SearchModel
+    var stopped = false
     var body: some View {
         if let message = search.resultLimitMessage {
             Text(message).font(.footnote).foregroundStyle(.secondary)
         }
         // #4925: the page asks the first sources only. The others can be asked from here once it is done, or in
         // Global Search (Search Sources), which asks every source.
-        if !search.leftOut.isEmpty {
+        if !stopped, !search.leftOut.isEmpty {
             Text(L10n.text("Only the first %lld of %lld sources are searched here.", search.total, search.total + search.leftOut.count))
                 .font(.footnote).foregroundStyle(.secondary)
             if !search.busy, let config = store.subscription {
@@ -1717,6 +1752,34 @@ private struct DiscoverSourceSearchLimit: View {
                 .controlButton()
                 #endif
                 .accessibilityIdentifier("discover.sources.leftOut")
+            }
+        }
+    }
+}
+
+private struct DiscoverSourceSearchControls: View {
+    @Environment(Store.self) private var store
+    let sources: DiscoverSources
+
+    var body: some View {
+        if sources.userStopped || sources.search.busy {
+            HStack {
+                if sources.userStopped {
+                    Text(L10n.text("Stopped.")).font(.footnote).foregroundStyle(.secondary)
+                }
+                Button {
+                    if sources.userStopped { sources.resumeByViewer(store) }
+                    else { sources.stopByViewer() }
+                } label: {
+                    Label(L10n.text(sources.userStopped ? "Resume" : "Stop"),
+                          systemImage: sources.userStopped ? "play.fill" : "stop.fill")
+                }
+                #if os(tvOS)
+                .glassPill()
+                #else
+                .controlButton()
+                #endif
+                .accessibilityIdentifier(sources.userStopped ? "discover.sources.resume" : "discover.sources.stop")
             }
         }
     }
@@ -1869,12 +1932,13 @@ private struct DiscoverSourcePicker: View {
             .scrollIndicators(.hidden)
             VStack(alignment: .leading, spacing: 6) {
                 DiscoverTitleSearchNote(sources: sources)
-                if !sources.finished {
+                if !sources.finished && !sources.userStopped {
                     ProgressView(value: Double(sources.search.completed), total: Double(max(1, sources.search.total)))
                         .progressViewStyle(.linear).tint(.secondary)
                     Text(L10n.text("Searched %lld of %lld sources", sources.search.completed, sources.search.total))
                         .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 }
+                DiscoverSourceSearchControls(sources: sources)
             }
         }
         .padding(.horizontal, 20)
@@ -1904,9 +1968,9 @@ private struct DiscoverSourcePicker: View {
 
     /// Under the cards: why some results were left out, or that no source has the title.
     @ViewBuilder private var listFooter: some View {
-        VStack(alignment: .leading, spacing: 8) { DiscoverSourceSearchLimit(search: sources.search) }
+        VStack(alignment: .leading, spacing: 8) { DiscoverSourceSearchLimit(search: sources.search, stopped: sources.userStopped) }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
-        if sources.finished && sources.matches.isEmpty {
+        if sources.finished && !sources.userStopped && sources.matches.isEmpty {
             VStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.tertiary)
                 Text(L10n.text("None of your sources has this title.")).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -1935,14 +1999,15 @@ private struct DiscoverSourcePicker: View {
         .accessibilityAddTraits(checked ? .isSelected : [])
             .accessibilityIdentifier("discover.sources.option")
         }
-        DiscoverSourceSearchLimit(search: sources.search)
-        if !sources.finished {
+        DiscoverSourceSearchLimit(search: sources.search, stopped: sources.userStopped)
+        DiscoverSourceSearchControls(sources: sources)
+        if !sources.finished && !sources.userStopped {
             HStack(spacing: 10) {
                 ProgressView().appControlSize(.small)
                 Text(L10n.text("Searched %lld of %lld sources", sources.search.completed, sources.search.total))
                     .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
             }
-        } else if sources.matches.isEmpty {
+        } else if !sources.userStopped && sources.matches.isEmpty {
             Text(L10n.text("None of your sources has this title.")).foregroundStyle(.secondary)
         }
     }
