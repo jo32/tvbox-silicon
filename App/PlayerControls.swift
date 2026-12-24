@@ -53,7 +53,11 @@ struct PlayerControlsState: Equatable {
     var fullScreen: Bool?
     var saveFrame: Frame?
 
-    var ownRow: Bool { upright && !inline && !live }
+    // Upright, the buttons have a row of their own under the bar — except on a live broadcast, whose LIVE badge
+    // keeps them company. `bottom == .live` is that broadcast (`MobilePlayerView` sets it from `session.isBroadcast`);
+    // `live` alone is also true while a live channel connects or replays, where the old controls still gave the
+    // buttons their own row instead of squeezing them into the bar's row.
+    var ownRow: Bool { upright && !inline && bottom != .live }
     var visible: Bool { shown && !locked && !docked }
 }
 
