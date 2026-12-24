@@ -329,7 +329,7 @@ struct RemuxPlan: Sendable, Equatable {
         }
         let resolution = video.width > 0 ? "\(video.width)x\(video.height)" : "\(video.stream.width)x\(video.stream.height)"
         attributes.append("RESOLUTION=" + resolution)
-        if video.stream.frameRate > 0 { attributes.append(String(format: "FRAME-RATE=%.3f", video.stream.frameRate)) }
+        if video.stream.frameRate > 0 { attributes.append(MachineFormat.string("FRAME-RATE=%.3f", video.stream.frameRate)) }
         attributes.append("VIDEO-RANGE=\(videoRange)")
         if !audio.isEmpty { attributes.append("AUDIO=\"audio\"") }
         if !subtitles.isEmpty { attributes.append("SUBTITLES=\"subtitles\"") }
@@ -408,7 +408,7 @@ struct RemuxPlan: Sendable, Equatable {
                      "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-INDEPENDENT-SEGMENTS",
                      "#EXT-X-I-FRAMES-ONLY", "#EXT-X-MAP:URI=\"0.mp4\""]
         for (segment, duration) in durations.enumerated() {
-            lines.append(String(format: "#EXTINF:%.6f,", duration))
+            lines.append(MachineFormat.string("#EXTINF:%.6f,", duration))
             lines.append("0-\(segment).m4s")
         }
         lines.append("#EXT-X-ENDLIST")
@@ -424,7 +424,7 @@ struct RemuxPlan: Sendable, Equatable {
         let text = tracks[index].kind == .subtitle
         if !text { lines.append("#EXT-X-MAP:URI=\"\(index).mp4\"") }
         for (segment, duration) in durations.enumerated() {
-            lines.append(String(format: "#EXTINF:%.6f,", duration))
+            lines.append(MachineFormat.string("#EXTINF:%.6f,", duration))
             lines.append("\(index)-\(segment).\(text ? "vtt" : "m4s")")
         }
         lines.append("#EXT-X-ENDLIST")

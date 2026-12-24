@@ -575,7 +575,7 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
             for (offset, segment) in listed.enumerated() {
                 if segment.discontinuity { lines.append("#EXT-X-DISCONTINUITY") }
                 if offset == 0 || segment.discontinuity { lines.append("#EXT-X-MAP:URI=\"\(track)-\(runs[offset]).mp4\"") }
-                lines.append(String(format: "#EXTINF:%.6f,", segment.duration))
+                lines.append(MachineFormat.string("#EXTINF:%.6f,", segment.duration))
                 lines.append("\(track)-\(first + offset).m4s")
             }
             if !live { lines.append("#EXT-X-ENDLIST") }

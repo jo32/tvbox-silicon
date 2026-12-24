@@ -105,7 +105,7 @@ public enum DashStreams {
             var attributes = ["BANDWIDTH=\(rates.reduce(0) { $0 + $1.peak })", "AVERAGE-BANDWIDTH=\(rates.reduce(0) { $0 + $1.average })",
                               "CODECS=\"\([item.codecs, sound?.0.codecs].compactMap { $0 }.joined(separator: ","))\"",
                               "RESOLUTION=\(item.width)x\(item.height)", "VIDEO-RANGE=\(range)"]
-            if let rate = item.frameRate { attributes.append(String(format: "FRAME-RATE=%.3f", rate)) }
+            if let rate = item.frameRate { attributes.append(MachineFormat.string("FRAME-RATE=%.3f", rate)) }
             if sound != nil { attributes.append("AUDIO=\"audio\"") }
             streamInfo[item.quality] = attributes.joined(separator: ",")
             let variant = ["#EXT-X-STREAM-INF:" + attributes.joined(separator: ","), address(name)]
@@ -159,7 +159,7 @@ public enum DashStreams {
                      "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-INDEPENDENT-SEGMENTS",
                      "#EXT-X-MAP:URI=\"\(address)\",BYTERANGE=\"\(index.initialization.count)@\(index.initialization.lowerBound)\""]
         for reference in index.references {
-            lines.append(String(format: "#EXTINF:%.5f,", Double(reference.duration) / Double(index.timescale)))
+            lines.append(MachineFormat.string("#EXTINF:%.5f,", Double(reference.duration) / Double(index.timescale)))
             lines.append("#EXT-X-BYTERANGE:\(reference.size)@\(reference.offset)")
             lines.append(address)
         }

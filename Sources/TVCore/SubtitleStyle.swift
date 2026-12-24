@@ -315,10 +315,10 @@ extension SubtitleStyle {
     /// foot to where `subtitlePlacement` puts it for one line; left alone, mpv keeps the file's own place.
     public var mpvProperties: [(name: String, value: String)] {
         let style = effectiveTextStyle
-        func number(_ value: Double) -> String { String(format: "%.2f", value) }
+        func number(_ value: Double) -> String { MachineFormat.string("%.2f", value) }
         func color(_ rgba: RGBA, alpha: Double) -> String {
             let rgba = rgba.clamped
-            return [rgba.red, rgba.green, rgba.blue, min(max(alpha, 0), 1)].map { String(format: "%.3f", $0) }.joined(separator: "/")
+            return [rgba.red, rgba.green, rgba.blue, min(max(alpha, 0), 1)].map { MachineFormat.string("%.3f", $0) }.joined(separator: "/")
         }
         let letters = style.size / 100 * 720
         let step = max(1, letters * 0.04)

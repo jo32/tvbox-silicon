@@ -210,7 +210,7 @@ final class CENCFragmentSession: SegmentedStream, @unchecked Sendable {
         var lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:\(max(1, Int((spans.max() ?? 1).rounded(.up))))",
                      "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-MAP:URI=\"0-0.mp4\""]
         for (i, span) in spans.enumerated() {
-            lines.append(String(format: "#EXTINF:%.3f,", span))
+            lines.append(MachineFormat.string("#EXTINF:%.3f,", span))
             lines.append("0-\(i).m4s")
         }
         lines.append("#EXT-X-ENDLIST")

@@ -683,7 +683,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
             for (offset, segment) in shown.enumerated() {
                 if segment.discontinuity { lines.append("#EXT-X-DISCONTINUITY") }
                 if offset == 0 || segment.discontinuity { lines.append("#EXT-X-MAP:URI=\"\(track)-\(segment.run).mp4\"") }
-                lines.append(String(format: "#EXTINF:%.3f,", segment.duration))
+                lines.append(MachineFormat.string("#EXTINF:%.3f,", segment.duration))
                 lines.append("\(track)-\(segment.index).m4s")
             }
             if finished && processing == nil { lines.append("#EXT-X-ENDLIST") }
