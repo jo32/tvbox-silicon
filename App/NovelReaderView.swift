@@ -853,6 +853,10 @@ struct NovelReaderView: View {
             if !dark, store.pageColor == .theme, store.textColor == .white { return (theme.background, theme.text) }
             if !dark, store.textColor == .theme, store.pageColor == .black { return (theme.background, theme.text) }
         }
+        // Both halves set apart from the theme can still be set to the same colour (#5016).
+        if let page = store.pageColor.hex, let text = store.textColor.hex {
+            return (Color(novelHex: page), Color(novelHex: NovelContrast.readableText(page: page, text: text)))
+        }
         return (store.pageColor.color ?? theme.background, store.textColor.color ?? theme.text)
     }
     private var style: NovelTypeStyle {
