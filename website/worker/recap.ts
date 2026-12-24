@@ -1,11 +1,12 @@
 // /y/<id>: someone's year on Yingxia, shared from the app. The app sends a snapshot of what it kept on the device when
 // the person taps Share (nothing is published before that), and yingxia-accounts hands it back at GET /v1/recaps/<id>.
-// Two looks: "basic", and "premiere" for Pro members (full-screen backdrops, drifting posters, numbers that count up).
+// Two looks: "basic" is a pile of printed color sheets (recap-print.ts), "premiere" the film Pro members get, below.
 // The server picks the look from the account, so the app can't. A section with nothing in it is left out. There is no
 // "hours watched": the app doesn't keep that.
 import { SF } from "../src/sf-icons";
+import { PRINT_CSS, PRINT_HEAD, PRINT_SCRIPT, printPage } from "./recap-print";
+import { S, TURN, WISH, type RecapLang } from "./recap-text";
 
-export type RecapLang = "en" | "ja" | "ko" | "zh-Hant" | "zh-Hans";
 interface Person { id: string | null; name: string; avatar: string | null; tier: string }
 interface RecapWork { work: string; episodes?: number; at?: number }
 interface RecapSong { title: string; artists: string[]; artwork?: string; plays?: number }
@@ -35,32 +36,6 @@ export interface RecapKit {
   cta: () => string;
 }
 
-const S = {
-  title: { en: "{name}’s {year}", ja: "{name}さんの{year}年", ko: "{name}님의 {year}년", "zh-Hant": "{name} 的 {year}", "zh-Hans": "{name} 的 {year}" },
-  subtitle: { en: "A year on Yingxia", ja: "映匣で過ごした一年", ko: "Yingxia와 함께한 한 해", "zh-Hant": "在映匣的一年", "zh-Hans": "在映匣的一年" },
-  through: { en: "Through {date}", ja: "{date}まで", ko: "{date}까지", "zh-Hant": "截至 {date}", "zh-Hans": "截至 {date}" },
-  movies: { en: "Films", ja: "映画", ko: "영화", "zh-Hant": "部電影", "zh-Hans": "部电影" },
-  shows: { en: "Series", ja: "シリーズ", ko: "시리즈", "zh-Hant": "部劇集", "zh-Hans": "部剧集" },
-  episodes: { en: "Episodes", ja: "エピソード", ko: "에피소드", "zh-Hant": "集", "zh-Hans": "集" },
-  songs: { en: "Songs", ja: "曲", ko: "곡", "zh-Hant": "首歌", "zh-Hans": "首歌" },
-  novels: { en: "Novels", ja: "小説", ko: "소설", "zh-Hant": "本小說", "zh-Hans": "本小说" },
-  comics: { en: "Comics", ja: "マンガ", ko: "만화", "zh-Hant": "部漫畫", "zh-Hans": "部漫画" },
-  most: { en: "Most watched", ja: "いちばん観た作品", ko: "가장 많이 본 작품", "zh-Hant": "看得最多", "zh-Hans": "看得最多" },
-  episodeCount: { en: "{n} episodes", ja: "{n} 話", ko: "{n}화", "zh-Hant": "{n} 集", "zh-Hans": "{n} 集" },
-  wall: { en: "The year in posters", ja: "ポスターで振り返る一年", ko: "포스터로 보는 한 해", "zh-Hant": "海報裡的這一年", "zh-Hans": "海报里的这一年" },
-  months: { en: "Month by month", ja: "月ごとの記録", ko: "월별 기록", "zh-Hant": "每個月", "zh-Hans": "每个月" },
-  busiest: { en: "{month} was the busiest, with {n} titles.", ja: "いちばん多かったのは{month}、{n} 作品。", ko: "가장 많이 본 달은 {month}, {n}편.", "zh-Hant": "{month}看得最多，共 {n} 部。", "zh-Hans": "{month}看得最多，共 {n} 部。" },
-  titles: { en: "{month}: {n} titles", ja: "{month}：{n} 作品", ko: "{month}: {n}편", "zh-Hant": "{month}：{n} 部", "zh-Hans": "{month}：{n} 部" },
-  music: { en: "On repeat", ja: "くり返し聴いた曲", ko: "반복해서 들은 노래", "zh-Hant": "單曲循環", "zh-Hans": "单曲循环" },
-  plays: { en: "{n} plays", ja: "{n} 回再生", ko: "{n}회 재생", "zh-Hant": "播放 {n} 次", "zh-Hans": "播放 {n} 次" },
-  books: { en: "The year in books", ja: "読んだ本", ko: "읽은 책", "zh-Hant": "讀過的書", "zh-Hans": "读过的书" },
-  chapters: { en: "{n} chapters", ja: "{n} 章", ko: "{n}화", "zh-Hant": "{n} 章", "zh-Hans": "{n} 章" },
-  first: { en: "First of the year", ja: "今年の一本目", ko: "올해의 첫 작품", "zh-Hant": "今年第一部", "zh-Hans": "今年第一部" },
-  last: { en: "Most recent", ja: "いちばん最近", ko: "가장 최근 작품", "zh-Hant": "最近一部", "zh-Hans": "最近一部" },
-  share: { en: "Share", ja: "共有", ko: "공유", "zh-Hant": "分享", "zh-Hans": "分享" },
-  copy: { en: "Copy Link", ja: "リンクをコピー", ko: "링크 복사", "zh-Hant": "拷貝連結", "zh-Hans": "拷贝链接" },
-  copied: { en: "Copied", ja: "コピーしました", ko: "복사됨", "zh-Hant": "已拷貝", "zh-Hans": "已拷贝" },
-} satisfies Record<string, Record<RecapLang, string>>;
 
 const CSS = `
 html{overflow-x:hidden;overflow-y:scroll}
@@ -273,21 +248,7 @@ body.premiere{background:#0b0b0d;color:#f5f5f7}
 }
 `;
 
-const WISH = {
-  from: { en: "A wish from {name}", ja: "{name}より", ko: "{name}님이 전하는 인사", "zh-Hant": "{name} 祝你", "zh-Hans": "{name} 祝你" },
-  greeting: { en: "Happy New Year", ja: "良いお年を", ko: "새해 복 많이 받으세요", "zh-Hant": "新年快樂", "zh-Hans": "新年快乐" },
-  wish: { en: "May {year} bring you good films, good songs and good books", ja: "{year}年も、いい映画と音楽と本に出会えますように", ko: "{year}년에도 좋은 영화와 음악, 책과 함께하세요", "zh-Hant": "願 {year} 年有好片、好歌和好書相伴", "zh-Hans": "愿 {year} 年有好片、好歌和好书相伴" },
-};
 
-// The film's buttons; the arrow keys do the same.
-const TURN = {
-  up: { en: "Previous section", ja: "前のセクション", ko: "이전 섹션", "zh-Hant": "上一節", "zh-Hans": "上一节" },
-  down: { en: "Next section", ja: "次のセクション", ko: "다음 섹션", "zh-Hant": "下一節", "zh-Hans": "下一节" },
-  sound: { en: "Play Sound", ja: "音声を再生", ko: "소리 켜기", "zh-Hant": "打開聲音", "zh-Hans": "打开声音" },
-  mute: { en: "Mute", ja: "消音", ko: "음소거", "zh-Hant": "靜音", "zh-Hans": "静音" },
-  before: { en: "Previous", ja: "前へ", ko: "이전", "zh-Hant": "上一個", "zh-Hans": "上一个" },
-  after: { en: "Next", ja: "次へ", ko: "다음", "zh-Hant": "下一個", "zh-Hans": "下一个" },
-};
 const navButton = (name: string, icon: string, label: string) => {
   const [width, height, transform, path] = SF[icon];
   return `<button type="button" class="f-${name}" aria-label="${label}" title="${label}"><svg viewBox="0 0 ${width} ${height}" aria-hidden="true"><path transform="${transform}" d="${path}"/></svg></button>`;
@@ -314,6 +275,8 @@ const turn = (count: number) => {
   return `@keyframes y-turn{0%{opacity:0;transform:scale(1)}${p(fade)}{opacity:1}${p(slot)}{opacity:1}${p(slot + fade)}{opacity:0;transform:scale(1.07)}100%{opacity:0}}`;
 };
 
+const TOTALS = ["movies", "shows", "episodes", "songs", "novels", "comics"] as const;
+
 export async function recapPage(recap: Recap, lang: RecapLang, kit: RecapKit) {
   const { esc, fill } = kit;
   const premiere = recap.style === "premiere";
@@ -334,13 +297,11 @@ export async function recapPage(recap: Recap, lang: RecapLang, kit: RecapKit) {
   const facts = (item: RecapWork, d: Details) => item.episodes ? fill(S.episodeCount[lang], { n: number.format(item.episodes) }) : [d.year, d.genres?.[0]].filter(Boolean).join(" · ");
 
   const lead = [...top.map((item) => item.work), ...wall].map((work) => found.get(work)).filter((d): d is Details => !!d?.backdrop);
-  // One picture: not the most watched title's when there is another, since that one is large right below.
-  const pictures = [...new Set(lead)];
-  const shots = premiere ? pictures.slice(0, 4) : pictures.slice(pictures.length > 1 ? 1 : 0).slice(0, 1);
+  const shots = [...new Set(lead)].slice(0, 4);
   const cover = `<div class="y-cover${shots.length > 1 ? " many" : ""}" style="--of:${shots.length}">${shots.map((d, i) => shot(d, ` style="--i:${i}"`)).join("")}
 <div class="in"><div class="y-year" aria-hidden="true">${recap.year}</div><div class="y-by">${kit.avatar(recap.person, 60)}<div><h1>${esc(name)}${kit.tier(recap.person.tier)}</h1><p>${esc(S.subtitle[lang])} · ${esc(fill(S.through[lang], { date: day(recap.until) }))}</p></div></div></div></div>`;
 
-  const totals = (["movies", "shows", "episodes", "songs", "novels", "comics"] as const).filter((key) => recap.totals[key])
+  const totals = TOTALS.filter((key) => recap.totals[key])
     .map((key) => `<div><dt>${esc(S[key][lang])}</dt><dd data-n="${Number(recap.totals[key])}">${number.format(recap.totals[key]!)}</dd></div>`).join("");
 
   const ranked = top.map((item) => ({ item, d: found.get(item.work) })).filter((entry): entry is { item: RecapWork; d: Details } => !!entry.d);
@@ -355,16 +316,15 @@ ${ranked.length > 1 ? `<ol class="y-rank" start="2">${ranked.slice(1).map(({ ite
     return `<div class="y-lane${back ? " back" : ""}">${full.map((d, i) => tile(d, i >= items.length)).join("")}${full.map((d) => tile(d, true)).join("")}</div>`;
   };
   const half = Math.ceil(posters.length / 2);
-  const wallHTML = posters.length < 4 ? "" : `<section>${heading("wall")}<div class="y-wall">${premiere
-    ? lane(posters.slice(0, half), false) + lane(posters.slice(half), true)
-    : posters.slice(0, posters.length >= 8 ? posters.length - (posters.length % 8) : 4).map((d) => tile(d)).join("")}</div></section>`;
+  const wallHTML = posters.length < 4 ? "" : `<section>${heading("wall")}<div class="y-wall">${lane(posters.slice(0, half), false)}${lane(posters.slice(half), true)}</div></section>`;
 
   const months = (recap.months ?? []).slice(0, 12).map((n) => Math.max(0, Number(n) || 0));
   const peak = Math.max(0, ...months);
   const month = (i: number, style: "long" | "narrow" | "short") => new Intl.DateTimeFormat(lang, { month: style, timeZone: "UTC" }).format(new Date(Date.UTC(2026, i, 1)));
+  const monthName = (i: number) => (lang === "en" || lang === "ko" ? month(i, "short") : `${i + 1}月`);
   const best = months.indexOf(peak);
   const chart = months.length === 12 && months.filter(Boolean).length > 1 ? `<section>${heading("months")}<p class="y-lede">${esc(fill(S.busiest[lang], { month: month(best, "long"), n: peak }))}</p>
-<ul class="y-bars">${months.map((n, i) => `<li tabindex="0"${i === best ? ' class="max"' : ""} aria-label="${esc(fill(S.titles[lang], { month: month(i, "long"), n }))}"><div class="track" aria-hidden="true"><span class="n">${n}</span><i style="height:${n ? Math.max(2, (n / peak) * 86).toFixed(1) : 0}%;--i:${i}"></i></div><span class="m" aria-hidden="true">${esc(lang === "en" ? month(i, "short") : lang === "ko" ? month(i, "short") : String(i + 1) + "月")}</span></li>`).join("")}</ul></section>` : "";
+<ul class="y-bars">${months.map((n, i) => `<li tabindex="0"${i === best ? ' class="max"' : ""} aria-label="${esc(fill(S.titles[lang], { month: month(i, "long"), n }))}"><div class="track" aria-hidden="true"><span class="n">${n}</span><i style="height:${n ? Math.max(2, (n / peak) * 86).toFixed(1) : 0}%;--i:${i}"></i></div><span class="m" aria-hidden="true">${esc(monthName(i))}</span></li>`).join("")}</ul></section>` : "";
 
   const songs = (recap.songs ?? []).slice(0, 5);
   const art = (url?: string) => (kit.https(url) ? `<img src="${esc(kit.https(url))}" alt="" loading="lazy">` : '<span class="none"></span>');
@@ -379,6 +339,35 @@ ${ranked.length > 1 ? `<ol class="y-rank" start="2">${ranked.slice(1).map(({ ite
   });
   const pair = ends.length === 2 ? `<section><div class="y-pair">${ends.join("")}</div></section>` : "";
 
+  const summary = TOTALS.filter((key) => recap.totals[key])
+    .map((key) => (lang.startsWith("zh") ? `${number.format(recap.totals[key]!)} ${S[key][lang]}` : `${S[key][lang]} ${number.format(recap.totals[key]!)}`)).join(" · ");
+  const head = {
+    title: `${title} · ${S.subtitle[lang]}`,
+    description: summary,
+    image: kit.picture(lead[0]?.backdrop, "w1280"),
+  };
+  if (!premiere) {
+    const wide = (d: Details) => kit.picture(d.backdrop, "w1280") || kit.picture(d.poster, "w780");
+    return {
+      ...head, css: PRINT_CSS, script: PRINT_SCRIPT, bodyClass: "print", themeColor: "#ff4a1c", headScript: PRINT_HEAD, module: "",
+      body: printPage({
+        lang, year: recap.year, name, person: kit.avatar(recap.person, 56), through: fill(S.through[lang], { date: day(recap.until) }),
+        totals: TOTALS.filter((key) => recap.totals[key]).map((key) => ({ label: S[key][lang], n: number.format(recap.totals[key]!) })),
+        top: ranked.map(({ item, d }) => ({ name: d.name, facts: facts(item, d), link: d.link ?? "", wide: wide(d) })),
+        posters: posters.map((d) => ({ name: d.name, src: kit.picture(d.poster, "w342") })),
+        months: chart ? months.map((n, i) => ({ short: monthName(i), label: fill(S.titles[lang], { month: month(i, "long"), n }), n })) : [],
+        busiest: fill(S.busiest[lang], { month: month(best, "long"), n: peak }),
+        ends: ([["first", recap.first], ["last", recap.last]] as const).flatMap(([key, item]) => {
+          const d = item && found.get(item.work);
+          return d ? [{ name: d.name, facts: "", link: d.link ?? "", wide: wide(d), label: [S[key][lang], item!.at && day(item!.at)].filter(Boolean).join(" · ") }] : [];
+        }),
+        songs: songs.map((song) => ({ title: song.title, artists: song.artists.join(" / "), plays: song.plays ? fill(S.plays[lang], { n: number.format(song.plays) }) : "", art: kit.https(song.artwork) })),
+        books: books.map((book) => ({ title: book.title, author: book.author ?? "", facts: book.chapters ? fill(S.chapters[lang], { n: number.format(book.chapters) }) : "", cover: kit.https(book.cover) })),
+        esc, fill, isCJK: kit.isCJK,
+      }) + kit.cta(),
+    };
+  }
+
   // The Pro film's own copy of the year. "<" is escaped so no title can close the script.
   const data = {
     year: recap.year,
@@ -391,28 +380,24 @@ ${ranked.length > 1 ? `<ol class="y-rank" start="2">${ranked.slice(1).map(({ ite
       facts: [book.author, book.chapters ? fill(S.chapters[lang], { n: number.format(book.chapters) }) : ""].filter(Boolean).join(" \u00b7 "),
     })),
   };
-  const film = premiere ? `<div class="film" aria-hidden="true"><div class="f-stage"><canvas class="f-3d"></canvas><canvas class="f-2d"></canvas>
+  const film = `<div class="film" aria-hidden="true"><div class="f-stage"><canvas class="f-3d"></canvas><canvas class="f-2d"></canvas>
 <div class="f-intro"><b>${esc(name)}</b><span>${esc(S.subtitle[lang])}</span></div><div class="f-hint"></div>
 <p class="f-head${kit.isCJK(S.wall[lang]) ? " cjk" : ""}"></p><div class="f-cap"><p class="f-rank"></p><p class="f-big"></p><p class="f-small"></p></div><div class="f-foot"></div><div class="f-cut"></div></div></div>
 <nav class="f-nav">${navButton("left", "chevron.left", TURN.before[lang])}${navButton("right", "chevron.right", TURN.after[lang])}${navButton("up", "chevron.down", TURN.up[lang])}${navButton("down", "chevron.down", TURN.down[lang])}<button type="button" class="f-sound" aria-pressed="false" data-on="${TURN.sound[lang]}" data-off="${TURN.mute[lang]}">${TURN.sound[lang]}</button></nav>
-<script type="application/json" id="film-data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>` : "";
-  const alt = (html: string) => (premiere ? html.replace(/^<(section|div) class="/, '<$1 class="f-alt ').replace(/^<section>/, '<section class="f-alt">') : html);
+<script type="application/json" id="film-data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
+  const alt = (html: string) => html.replace(/^<(section|div) class="/, '<$1 class="f-alt ').replace(/^<section>/, '<section class="f-alt">');
 
   // Pro years end with a wish to whoever is looking.
-  const wish = premiere ? `<section class="y-wish" data-lang="${lang}"><p>${esc(fill(WISH.from[lang], { name }))}</p><h2>${WISH.greeting[lang]}</h2><p>${esc(fill(WISH.wish[lang], { year: String(recap.year + 1) }))}</p></section>` : "";
+  const wish = `<section class="y-wish" data-lang="${lang}"><p>${esc(fill(WISH.from[lang], { name }))}</p><h2>${WISH.greeting[lang]}</h2><p>${esc(fill(WISH.wish[lang], { year: String(recap.year + 1) }))}</p></section>`;
   const share = `<div class="y-share"><button type="button" data-share>${esc(S.share[lang])}</button><button type="button" class="second" data-copy="${esc(S.copied[lang])}">${esc(S.copy[lang])}</button></div>`;
-  const summary = (["movies", "shows", "episodes", "songs", "novels", "comics"] as const).filter((key) => recap.totals[key])
-    .map((key) => (lang.startsWith("zh") ? `${number.format(recap.totals[key]!)} ${S[key][lang]}` : `${S[key][lang]} ${number.format(recap.totals[key]!)}`)).join(" · ");
   return {
-    title: `${title} · ${S.subtitle[lang]}`,
-    description: summary,
-    image: kit.picture(lead[0]?.backdrop, "w1280"),
+    ...head,
     css: CSS.replace("/*TURN*/", turn(Math.max(2, shots.length))),
     script: SCRIPT,
-    bodyClass: premiere ? "premiere" : "",
-    themeColor: premiere ? "#0b0b0d" : "#ffffff",
-    headScript: premiere ? DETECT : "",
-    module: premiere ? "/share/recap.js" : "",
+    bodyClass: "premiere",
+    themeColor: "#0b0b0d",
+    headScript: DETECT,
+    module: "/share/recap.js",
     body: `<div class="y">${film}${alt(cover)}${totals ? `<section class="y-sum"><dl class="y-totals">${totals}</dl></section>` : ""}${alt(most)}${wall.length >= 6 ? alt(wallHTML) : wallHTML}${chart}${songs.length >= 3 ? alt(music) : music}${(recap.books ?? []).length >= 3 ? alt(shelf) : shelf}${pair}${wish}${share}</div>${kit.cta()}`,
   };
 }
