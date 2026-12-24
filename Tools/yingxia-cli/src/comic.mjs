@@ -164,20 +164,34 @@ async function probeImage(url, caller, comicId, chapter) {
         if (caller.describe()?.comic?.imageConfig) config = await caller.invoke(`__venera.imageConfig("image", ${JSON.stringify(url)}, ${JSON.stringify(comicId)}, ${JSON.stringify(chapter)})`);
         const target = text(config?.url ?? url);
         if (!/^https?:\/\//i.test(target)) return { media: `non-HTTP image ${target.slice(0, 40)}` };
-        let answer = await fetchImage({ url: target, method: config?.method, headers: config?.headers, bodyBase64: config?.body ?? undefined });
-        if (!succeeded(answer) && config?.onLoadFailed) {
+        // One attempt whole, as the app: fetch, onResponse, then the is-it-a-picture
+        // check. A challenge page answered 200 fails only that last check, after
+        // decryption had its chance. A network failure answers code 0 with `failed`,
+        // so it already counts as not succeeded.
+        const attempt = async current => {
+            const answer = await fetchImage({ url: text(current?.url ?? target), method: current?.method, headers: current?.headers, bodyBase64: current?.body ?? undefined });
+            if (!succeeded(answer)) return { failed: answer.failed || `image HTTP ${answer.code}` };
+            let base64 = answer.base64 ?? '';
+            if (current?.onResponse) base64 = text(await caller.invoke(`__venera.onResponse(${current.id}, ${JSON.stringify(base64)})`));
+            const bytes = Buffer.from(base64, 'base64');
+            const type = text(answer.headers?.['content-type']);
+            const magic = bytes.subarray(0, 12).toString('hex');
+            const looksImage = /^image\//i.test(type) || /^(ffd8ff|89504e470d0a1a0a|47494638|52494646)/i.test(magic);
+            if (!looksImage) return { failed: `image is not image bytes (content-type ${type || 'none'}, first bytes ${magic.slice(0, 20)})` };
+            return { media: `${type || 'image'} ${bytes.length} bytes · ${magic.slice(0, 12)}` };
+        };
+        let result = await attempt(config);
+        if (result.failed && config?.onLoadFailed) {
+            // Asked once, like the app: the retry answers a whole config, loaded with
+            // its own method, body and headers — none of the failed request's headers
+            // travel to its address — and its failure is the answer, never a second ask.
             const retry = await caller.invoke(`__venera.onLoadFailed(${config.id})`);
-            if (retry?.url) answer = await fetchImage({ url: text(retry.url), headers: retry.headers });
+            if (retry?.url) {
+                config = retry;
+                result = await attempt(retry);
+            }
         }
-        if (!succeeded(answer)) return { error: answer.failed || `image HTTP ${answer.code}` };
-        let base64 = answer.base64 ?? '';
-        if (config?.onResponse) base64 = text(await caller.invoke(`__venera.onResponse(${config.id}, ${JSON.stringify(base64)})`));
-        const bytes = Buffer.from(base64, 'base64');
-        const type = text(answer.headers?.['content-type']);
-        const magic = bytes.subarray(0, 12).toString('hex');
-        const looksImage = /^image\//i.test(type) || /^(ffd8ff|89504e470d0a1a0a|47494638|52494646)/i.test(magic);
-        if (!looksImage) return { error: `image is not image bytes (content-type ${type || 'none'}, first bytes ${magic.slice(0, 20)})` };
-        return { media: `${type || 'image'} ${bytes.length} bytes · ${magic.slice(0, 12)}` };
+        return result.failed ? { error: result.failed } : result;
     } catch (error) { return { error: `image probe failed: ${error.message}` }; }
     finally { if (config) await caller.invoke(`__venera.release(${config.id})`, 5).catch(() => { }); }
 }

@@ -93,6 +93,10 @@ Dolby Vision. The "AVC" badge is the AVPlayer SDR path's H.264 copy, not the sou
   can't take it, it plays 8.1 with the curve fold. A failure falls back to mpv, then AVPlayer, as for any
   AetherEngine file. MEL, other profiles, the switch off, or an engine picked by hand play as before (AetherEngine
   picked by hand also composes FEL while the switch is on).
+- **A decoder that can't**: the engine's own check passes on iPhone 12 and 13, but their decoder then fails on 6 to 12
+  pictures a second (`-12909`) and the video flickers to its end (#7611, #7621). At the hundredth failure
+  (`DolbyVisionFEL.decoderFails`) the video goes on from the same place as with the switch off, and so do later FEL
+  files until the app opens again; the switch itself stays as the viewer set it.
 - **Tags and the info panel** say what plays: `DV P7 FEL` (both layers composed), `DV P7 FEL→P8.1` (8.1),
   `DV P7 FEL→HDR10` (mpv, the base layer), `DV P7 FEL→SDR` (converted for an SDR screen), and the info panel
   `Dolby Vision 7 FEL (HEVC)` and so on. The badge packs' "DV P7" pictures match every one of them.

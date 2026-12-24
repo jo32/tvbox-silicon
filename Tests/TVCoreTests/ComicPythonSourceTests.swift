@@ -25,18 +25,33 @@ import Testing
     #expect(home.info.hasCategoryComics)
     #expect(home.info.categoryParts.first?.categories == ["推荐", "最新"])
     #expect(home.info.categoryParts.first?.params == ["58", "59"])
-    // One option list for the reader: groups unioned by key, choices included.
-    #expect(home.filterKeys == ["sort", "state"])
-    #expect(home.info.categoryOptions.map(\.label) == ["排序", "状态"])
-    #expect(home.info.categoryOptions.first?.choices.map(\.value) == ["default", "new", "chapters"])
-    #expect(home.info.categoryOptions.first?.defaultValue == "default")
+    // Filters belong to the category that declared them: 推荐 (58) shows only its own
+    // sort (default/new), 最新 (59) its own sort (default/chapters) and state. Neither
+    // sees the other's groups or choices, and each category's keys line up position for
+    // position with the options its page shows.
+    #expect(home.filterKeys == ["58": ["sort"], "59": ["sort", "state"]])
+    #expect(home.info.categoryOptions.count == 3)
+    let recommended = home.info.visibleCategoryOptions(for: "推荐")
+    #expect(recommended.map(\.label) == ["排序"])
+    #expect(recommended.first?.choices.map(\.value) == ["default", "new"])
+    #expect(recommended.first?.defaultValue == "default")
+    #expect(recommended.count == home.filterKeys["58"]?.count)
+    let latest = home.info.visibleCategoryOptions(for: "最新")
+    #expect(latest.map(\.label) == ["排序", "状态"])
+    #expect(latest.first?.choices.map(\.value) == ["default", "chapters"])
+    #expect(latest.count == home.filterKeys["59"]?.count)
     #expect(home.comics.map(\.title) == ["甲"])
     #expect(home.comics.first?.subtitle == "12话")
     #expect(home.comics.first?.cover.hasPrefix("http://127.0.0.1") == true)
 
-    // The reader's positional picks go back under their filter keys; an empty pick is left
-    // to the spider's own default.
-    #expect(ComicPythonSource.extend(options: ["new", ""], filterKeys: home.filterKeys) == ["sort": "new"])
+    // The reader's positional picks go back under that category's own filter keys, so no
+    // foreign key rides in `extend`; an empty pick is left to the spider's own default.
+    #expect(ComicPythonSource.extend(options: ["new"], filterKeys: home.filterKeys["58"] ?? [])
+            == ["sort": "new"])
+    #expect(ComicPythonSource.extend(options: ["chapters", "serial"], filterKeys: home.filterKeys["59"] ?? [])
+            == ["sort": "chapters", "state": "serial"])
+    #expect(ComicPythonSource.extend(options: ["chapters", ""], filterKeys: home.filterKeys["59"] ?? [])
+            == ["sort": "chapters"])
 }
 
 @Test func pythonSpiderListsAndPagesMap() {
@@ -86,6 +101,22 @@ import Testing
     }
 }
 
+@Test func pythonSpiderDetailsSplitJoinedTypeNameIntoTags() throws {
+    // Some spiders join their tags in type_name with 、; each must be its own capsule, or tapping
+    // one searches the whole joined string and finds nothing. Repeats and empties drop out.
+    let details = try ComicPythonSource.details(
+        ["list": [["vod_id": "42", "vod_name": "丁", "type_name": "韩漫、剧情, 韩漫，，都市;校园", "vod_year": "2024"]]],
+        id: "42", source: "sm")
+    #expect(details.comic.tags == ["韩漫", "剧情", "都市", "校园", "2024"])
+    #expect(details.tags.first?.values == ["韩漫", "剧情", "都市", "校园"])
+
+    // A runaway field is capped instead of flooding the detail page.
+    let many = (1...40).map { "标签\($0)" }.joined(separator: "、")
+    #expect(ComicPythonSource.tagValues(many).count == 32)
+    #expect(ComicPythonSource.tagValues("韩漫") == ["韩漫"])
+    #expect(ComicPythonSource.tagValues("、，").isEmpty)
+}
+
 @Test func pythonSpiderPlayerAnswersPageImages() {
     #expect(ComicPythonSource.pics(["parse": 0, "url": "https://example.com/1.jpg",
                                     "pics": ["https://example.com/1.jpg", "https://example.com/2.jpg"]])
@@ -94,6 +125,34 @@ import Testing
             == ["https://example.com/1.jpg", "https://example.com/2.jpg"])
     #expect(ComicPythonSource.pics(["url": "https://example.com/only.jpg"]) == ["https://example.com/only.jpg"])
     #expect(ComicPythonSource.pics(["url": "", "msg": "本章暂无图片"]).isEmpty)
+}
+
+@Test func pythonSpiderPageHeadersRideWithTheirImages() {
+    // A Referer-gated page: the header is kept beside each image the answer named,
+    // and beside no other image on the same host.
+    let images = ComicPythonSource.pics([
+        "pics": ["https://img.example.com/a/1.jpg", "https://img.example.com/a/2.jpg"],
+        "header": ["Referer": "https://example.com/chapter/a", "User-Agent": "SpiderUA",
+                   "Cookie": "session=secret", "Authorization": "Bearer secret", "X-Token": "secret"],
+    ])
+    #expect(images.count == 2)
+    #expect(ComicPythonSource.headers(forPage: "https://img.example.com/a/1.jpg")
+            == ["Referer": "https://example.com/chapter/a", "User-Agent": "SpiderUA"])
+    #expect(ComicPythonSource.headers(forPage: "https://img.example.com/a/2.jpg")
+            == ["Referer": "https://example.com/chapter/a", "User-Agent": "SpiderUA"])
+    #expect(ComicPythonSource.headers(forPage: "https://img.example.com/b/1.jpg").isEmpty)
+
+    // The JSON-text form TVBox players also accept, and a later answer for the same
+    // image with no header clears the one kept before it.
+    _ = ComicPythonSource.pics(["url": "https://img.example.com/a/1.jpg",
+                                "header": "{\"Referer\": \"https://example.com/chapter/b\"}"])
+    #expect(ComicPythonSource.headers(forPage: "https://img.example.com/a/1.jpg")
+            == ["Referer": "https://example.com/chapter/b"])
+    _ = ComicPythonSource.pics(["url": "https://img.example.com/a/1.jpg"])
+    #expect(ComicPythonSource.headers(forPage: "https://img.example.com/a/1.jpg").isEmpty)
+    // The untouched page keeps its own header.
+    #expect(ComicPythonSource.headers(forPage: "https://img.example.com/a/2.jpg")
+            == ["Referer": "https://example.com/chapter/a", "User-Agent": "SpiderUA"])
 }
 
 @Test func pythonSpiderIsRecognisedAndNamed() {

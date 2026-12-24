@@ -160,6 +160,9 @@ import Testing
                  "App/DotPatterns.swift", "App/PlaybackTagStyleView.swift"]
     // Not values the assistant sets: pages' own state, servers and addresses, and choices made in the player's menus.
     let leftAlone: Set<String> = ["DanmakuService.preferredSourceKey", "DanmakuService.serverKey", "DanmakuService.serversKey",
+                                  // The tab bar's order, which Hide or Show Sections reads to list the sections as the
+                                  // bar has them; the editor arranges it, it isn't a setting the assistant sets.
+                                  "PhoneTabs.storageKey",
                                   "PlaybackSpeed.key", "ColorThemes.key", "ColorThemes.customKey",
                                   // The assistant's own switches: it must never turn itself off or stop asking first.
                                   "AgentSettings.enabledKey", "AgentSettings.asksKey", "AgentSettings.chatGPTSignInKey",

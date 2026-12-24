@@ -46,7 +46,7 @@ public enum RowOrder {
     static let hiddenKey = "watchNowLayout.hidden.v1"
     /// Each section's switch was one setting for the whole app, `homeShows.<section>`, before it was the profile's.
     public static let legacySwitchPrefix = "homeShows."
-    public let categoryRows = WatchNowRows()
+    public let categoryRows: WatchNowRows
     private var saved: [String]
     /// The sections switched off, by id.
     private var hidden: [String]
@@ -56,8 +56,11 @@ public enum RowOrder {
     /// Called after the order changes here (not after `adopt`), for iCloud sync.
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
 
-    /// `legacy` holds the app-wide switches of older builds (`defaults` itself when nil).
-    public init(defaults: UserDefaults = .standard, legacy: UserDefaults? = nil) {
+    /// `legacy` holds the app-wide switches of older builds (`defaults` itself when nil). `answers: nil` keeps
+    /// tests and QA's isolated data off disk.
+    public init(defaults: UserDefaults = .standard, legacy: UserDefaults? = nil, profile: String = Profile.mainID,
+                answers: AnswerCache? = nil) {
+        self.categoryRows = WatchNowRows(answers: answers, profile: profile)
         self.defaults = defaults
         let original = defaults.stringArray(forKey: Self.key) ?? []
         saved = Self.normalized(original)
@@ -266,23 +269,70 @@ public enum RowOrder {
     public struct Row { public var videos: [Video]; var date: Date }
     public private(set) var rows: [String: Row] = [:]
     @ObservationIgnored private var loading: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private let answers: AnswerCache?
+    private let profile: String
+    @ObservationIgnored private var restoring: Task<Void, Never>?
+    private var restored = false
+    /// Kept row keys in write order, oldest first, so the oldest can be evicted without a disk read on the main thread.
+    @ObservationIgnored private var index: [String] = []
+    /// The profile closed: a load still waiting for the disk must not start on the retired rows.
+    @ObservationIgnored private var closed = false
+
+    /// `answers: nil` for tests and QA's isolated data, which keep nothing on disk.
+    public init(answers: AnswerCache? = nil, profile: String = Profile.mainID) {
+        self.answers = answers; self.profile = profile
+    }
 
     /// Sync may still retain the outgoing layout after the profile closes.
     public func close() {
+        closed = true
+        restoring?.cancel(); restoring = nil
         for task in loading.values { task.cancel() }
         loading.removeAll()
         rows.removeAll()
     }
 
-    public static func key(category: Category, client: CatalogClient) -> String {
+    /// The origin in a client's address may carry a signature, so it is hashed before it enters a row key or the
+    /// on-disk index. Including `profile` keeps one profile's rows apart from another's.
+    public static func key(category: Category, client: CatalogClient, profile: String = Profile.mainID) -> String {
         let filters = CategoryFilter.initialChoices(category.filters)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        return "\(client.origin)|\(client.site.key)|\(category.id)|" + String(decoding: try! encoder.encode(filters), as: UTF8.self)
+        return AnswerCache.watchNowRowKey(profile,
+            AnswerCache.key(AnswerCache.watchNowOrigin(client.origin.absoluteString), client.site.key, category.id,
+                            String(decoding: try! encoder.encode(filters), as: UTF8.self)))
+    }
+
+    /// Reads the kept rows of this profile once, shared by the app's preload and the page's own loads. Each row goes
+    /// on screen as soon as it is decoded, before the source is asked for a new answer.
+    public func restore() async {
+        guard let answers, !restored else { return }
+        if let restoring { return await restoring.value }
+        let task = Task { await read() }
+        restoring = task
+        await task.value
+    }
+    private func read() async {
+        guard let answers else { return }
+        let indexKey = AnswerCache.watchNowRowsIndex(profile)
+        let keys = await Task.detached(priority: .userInitiated) { answers.kept([String].self, for: indexKey)?.value ?? [] }.value
+        guard !Task.isCancelled else { return }
+        index = keys
+        for key in keys {
+            guard !Task.isCancelled else { break }
+            let kept = await Task.detached(priority: .userInitiated) { answers.kept([Video].self, for: key) }.value
+            guard !Task.isCancelled else { return }
+            if let kept, rows[key] == nil {
+                rows[key] = Row(videos: kept.value, date: kept.fetched)
+                await Task.yield()
+            }
+        }
+        restored = true
+        restoring = nil
     }
 
     public func load(category: Category, client: CatalogClient, force: Bool = false) {
-        let key = Self.key(category: category, client: client)
+        let key = Self.key(category: category, client: client, profile: profile)
         load(key, force: force, context: client.reportContext) {
             let filters = CategoryFilter.initialChoices(category.filters)
             return try await PluginQueue.retrying {
@@ -292,6 +342,14 @@ public enum RowOrder {
     }
 
     func load(_ key: String, force: Bool, context: String, fetch: @escaping @Sendable () async throws -> [Video]) {
+        Task {
+            await restore()
+            guard !closed else { return }
+            loadRestored(key, force: force, context: context, fetch: fetch)
+        }
+    }
+
+    private func loadRestored(_ key: String, force: Bool, context: String, fetch: @escaping @Sendable () async throws -> [Video]) {
         if !force, let row = rows[key], Date().timeIntervalSince(row.date) < 600 { return }
         guard loading[key] == nil else { return }
         loading[key] = Task { [weak self] in
@@ -304,7 +362,9 @@ public enum RowOrder {
                 guard let self, !Task.isCancelled else { return }
                 var seen = Set<String>()
                 let videos = page.filter { seen.insert($0.id).inserted }
-                if rows[key]?.videos != videos { rows[key] = Row(videos: videos, date: Date()) } else { rows[key]?.date = Date() }
+                let date = Date()
+                if rows[key]?.videos != videos { rows[key] = Row(videos: videos, date: date) } else { rows[key]?.date = date }
+                keep(key, videos: videos, date: date)
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 Diagnostics.shared.failure("catalog", "watch now row \(context)", error)
@@ -312,7 +372,32 @@ public enum RowOrder {
                 if rows[key] == nil { rows[key] = Row(videos: [], date: Date()) }
             }
             guard let self else { return }
-            if rows.count > 40, let oldest = rows.min(by: { $0.value.date < $1.value.date })?.key { rows[oldest] = nil }
+            if rows.count > 40, let oldest = rows.min(by: { $0.value.date < $1.value.date })?.key {
+                rows[oldest] = nil
+                evict(oldest)
+            }
         }
+    }
+
+    private func keep(_ key: String, videos: [Video], date: Date) {
+        guard let answers else { return }
+        index.removeAll { $0 == key }
+        index.append(key)
+        while index.count > 40, let oldest = index.first {
+            index.removeFirst()
+            rows[oldest] = nil
+            evict(oldest)
+        }
+        let current = index, profile = profile
+        AnswerCache.watchNowWriter.async {
+            answers.store(videos, for: key, fetched: date)
+            answers.store(current, for: AnswerCache.watchNowRowsIndex(profile))
+        }
+    }
+
+    private func evict(_ key: String) {
+        guard let answers else { return }
+        index.removeAll { $0 == key }
+        AnswerCache.watchNowWriter.async { answers.remove(key) }
     }
 }

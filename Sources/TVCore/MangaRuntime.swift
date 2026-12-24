@@ -240,12 +240,12 @@ public actor MangaRuntime {
         let flight = flightKey(key, key)
         if pythonHomeFlights.task(for: flight) != nil { return try await answer(key, flight, in: pythonHomeFlights) }
         let id = UUID()
-        let task = Task { try await self.pythonHomeAfresh(key, installed: installed, flight: flight, id: id) }
+        let task = Task { try await self.pythonHomeAfresh(key, installed: installed, flight: flight, id: id, forExplore: forExplore) }
         pythonHomeFlights.register(id, task, for: flight)
         return try await answer(key, flight, in: pythonHomeFlights)
     }
 
-    private func pythonHomeAfresh(_ key: String, installed: MangaInstalledSource, flight: MangaFlightKey, id: UUID) async throws -> ComicPythonSource.Home {
+    private func pythonHomeAfresh(_ key: String, installed: MangaInstalledSource, flight: MangaFlightKey, id: UUID, forExplore: Bool) async throws -> ComicPythonSource.Home {
         do {
             let value = try await pythonRequest(key, params: [:])
             let home = ComicPythonSource.home(value, key: key, name: installed.name)
@@ -261,10 +261,16 @@ public actor MangaRuntime {
         } catch {
             // A refresh that fails keeps the home already known, rather than taking the
             // source's categories away with it; the next refresh is a TTL later, not per screen.
-            if let kept = pythonHomes[key], kept.revision == revision(of: key), !kept.metadataOnly {
+            // A metadata-only home (its comics carried a session proxy port, so only the
+            // categories and filters were kept) counts here too: info and category calls are
+            // answered from it exactly as from a fresh one. Explore asked for the comics
+            // themselves, which were never kept, so it still gets the failure rather than an
+            // empty grid — but the kept home is renewed either way, so the next info call
+            // serves the known categories instead of asking the failing spider again.
+            if let kept = pythonHomes[key], kept.revision == revision(of: key) {
                 guard mayPublish(key, flight), pythonHomeFlights.isCurrent(flight, id) else { throw CancellationError() }
-                pythonHomes[key] = (Date(), kept.revision, false, kept.home)
-                return kept.home
+                pythonHomes[key] = (Date(), kept.revision, kept.metadataOnly, kept.home)
+                if !kept.metadataOnly || !forExplore { return kept.home }
             }
             throw error
         }
@@ -584,7 +590,12 @@ extension MangaRuntime {
             let tid = param ?? home.categories.first { $0.name == name }?.id ?? name
             var number = 1
             if case .page(let value) = cursor { number = value }
-            let extend = ComicPythonSource.extend(options: options, filterKeys: home.filterKeys)
+            // Only this category's filter keys, position for position with the options its
+            // page showed (`showWhen`): another category's keys never ride in `extend`. A
+            // param naming no known id falls back to the category the page was opened as.
+            let filterKeys = home.filterKeys[tid]
+                ?? home.categories.first { $0.name == name }.flatMap { home.filterKeys[$0.id] } ?? []
+            let extend = ComicPythonSource.extend(options: options, filterKeys: filterKeys)
             let filters = String(decoding: try JSONSerialization.data(withJSONObject: extend), as: UTF8.self)
             let value = try await pythonRequest(key, params: ["t": tid, "pg": String(number), "filters": filters])
             return ComicPythonSource.page(value, source: key, requested: number)
@@ -893,11 +904,20 @@ extension MangaRuntime {
         var kept = false
         defer { if !kept { letGo(key) } }
         let value = try await raw(key, "__venera.imageConfig(\(Self.json(kind)), \(Self.json(url)), \(Self.json(comic)), \(Self.json(chapter)))") as? [String: Any] ?? [:]
-        let address = MangaValue.string(value["url"]) ?? url
-        guard let target = URL(string: address) ?? address.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:)) else {
+        guard let config = Self.imageConfig(value, fallbackAddress: url) else {
             throw TVError.unsupported(L10n.text("The page address is invalid."))
         }
         kept = true
+        return config
+    }
+
+    /// One image config as the prelude describes it — the first ask and an `onLoadFailed`
+    /// retry answer in the same shape, and both are read whole here.
+    private static func imageConfig(_ value: [String: Any], fallbackAddress: String? = nil) -> ImageConfig? {
+        guard let address = MangaValue.string(value["url"]) ?? fallbackAddress,
+              let target = URL(string: address) ?? address.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:)) else {
+            return nil
+        }
         var request = MangaHTTP.Request(url: target, method: MangaValue.string(value["method"]) ?? "GET")
         request.headers = (value["headers"] as? [String: Any] ?? [:]).compactMapValues { MangaValue.string($0) }
         if let body = value["body"] as? String { request.body = Data(base64Encoded: body) }
@@ -911,13 +931,13 @@ extension MangaRuntime {
         return Data(base64Encoded: MangaValue.string(value) ?? "") ?? data
     }
 
-    func retryRequest(_ key: String, config: Int) async -> MangaHTTP.Request? {
+    /// The config `onLoadFailed` answers with, whole: its method and body load the retry,
+    /// and its onResponse/modifyImage flags — not the failed config's — decide what runs on
+    /// the bytes. Taking only its address and headers fetched encrypted covers raw.
+    func retryConfig(_ key: String, config: Int) async -> ImageConfig? {
         guard !isTachiyomi(key), !isKomga(key), !isFile(key) else { return nil }
-        guard let value = try? await raw(key, "__venera.onLoadFailed(\(config))") as? [String: Any],
-              let address = MangaValue.string(value["url"]), let url = URL(string: address) else { return nil }
-        var request = MangaHTTP.Request(url: url)
-        request.headers = (value["headers"] as? [String: Any] ?? [:]).compactMapValues { MangaValue.string($0) }
-        return request
+        guard let value = try? await raw(key, "__venera.onLoadFailed(\(config))") as? [String: Any] else { return nil }
+        return Self.imageConfig(value)
     }
 
     /// Runs the config's modifyImage script on the decoded page.

@@ -179,6 +179,11 @@ public final class SharedPluginRuntime {
         return null;
     }
 
+    public synchronized void recoverListeners() throws Exception {
+        for (Source source : sources.values()) source.bridge().recoverListeners();
+        CloudDriveBridge.recoverStandardPort();
+    }
+
     /**
      * Closes idle spiders, least recently used first: all of them, or only until the heap has its
      * reserve again. Busy and streaming sources stay. Guarded by this.

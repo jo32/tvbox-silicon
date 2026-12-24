@@ -67,8 +67,9 @@ enum ComicPythonSource {
 
     /// What the source offers, from `homeContent`: its classes are the categories (their ids
     /// ride as the category params), its filters are the category options, and the home list
-    /// the host merged in is the one explore page. `filterKeys` names the option at each
-    /// position, so a category call can hand the picks back as the spider's `extend` dict.
+    /// the host merged in is the one explore page. `filterKeys` names, per category id, the
+    /// option at each position that category shows, so a category call can hand its picks
+    /// back as the spider's `extend` dict.
     struct Category: Sendable {
         var id: String
         var name: String
@@ -76,7 +77,7 @@ enum ComicPythonSource {
 
     struct Home: Sendable {
         var info: MangaSourceInfo
-        var filterKeys: [String]
+        var filterKeys: [String: [String]]
         var categories: [Category]
         var comics: [MangaComic]
         /// Why the home list is empty, when the spider or its site said (`msg` beside the
@@ -90,34 +91,48 @@ enum ComicPythonSource {
             guard let id = MangaValue.string(item["type_id"]), !id.isEmpty else { continue }
             categories.append(Category(id: id, name: MangaValue.string(item["type_name"]) ?? id))
         }
-        // Filters are per category; the reader shows one option list, so groups are unioned
-        // by key in class order, choices included.
+        // Filters are per category in TVBox (`filters[type_id]`): a group, choices included,
+        // belongs only to the category that declared it. Each group therefore becomes its
+        // own option limited to that category (`showWhen`, as Venera options declare it), and
+        // `filterKeys` keeps that category's keys in the order its visible options hand their
+        // picks back. Unioning groups by key across categories showed every category the
+        // others' filters and sent foreign keys and values in `extend`.
         let filters = value["filters"] as? [String: Any] ?? [:]
-        var filterKeys: [String] = []
-        var groups: [String: (label: String, choices: [(value: String, text: String)], fallback: String?)] = [:]
+        var options: [MangaSourceInfo.Option] = []
+        var filterKeys: [String: [String]] = [:]
         for category in categories {
+            var keys: [String] = []
+            var seen: [String: Int] = [:]
             for group in filters[category.id] as? [[String: Any]] ?? [] {
                 guard let filterKey = MangaValue.string(group["key"]), !filterKey.isEmpty else { continue }
-                if groups[filterKey] == nil {
-                    filterKeys.append(filterKey)
-                    groups[filterKey] = (MangaValue.string(group["name"]) ?? filterKey, [], MangaValue.string(group["init"]))
-                }
-                guard var entry = groups[filterKey] else { continue }
+                var choices: [(value: String, text: String)] = []
                 for choice in group["value"] as? [[String: Any]] ?? [] {
                     guard let choiceValue = MangaValue.string(choice["v"]) else { continue }
-                    if !entry.choices.contains(where: { $0.value == choiceValue }) {
-                        entry.choices.append((choiceValue, MangaValue.string(choice["n"]) ?? choiceValue))
+                    if !choices.contains(where: { $0.value == choiceValue }) {
+                        choices.append((choiceValue, MangaValue.string(choice["n"]) ?? choiceValue))
                     }
                 }
-                groups[filterKey] = entry
+                guard !choices.isEmpty else { continue }
+                if let index = seen[filterKey] {
+                    // One category declaring a key twice: its choices join the first group,
+                    // so the category still shows and sends that key once.
+                    for choice in choices where !options[index].choices.contains(where: { $0.value == choice.value }) {
+                        options[index].choices.append(choice)
+                    }
+                    continue
+                }
+                seen[filterKey] = options.count
+                keys.append(filterKey)
+                options.append(MangaSourceInfo.Option(type: "select",
+                                                      label: MangaValue.string(group["name"]) ?? filterKey,
+                                                      choices: choices,
+                                                      defaultValue: MangaValue.string(group["init"]),
+                                                      showWhen: [category.name]))
             }
+            // A repeated type_id declares the same filters; the first key list stands, so
+            // the keys stay position for position with either entry's visible options.
+            if filterKeys[category.id] == nil { filterKeys[category.id] = keys }
         }
-        let options = filterKeys.compactMap { filterKey -> MangaSourceInfo.Option? in
-            guard let group = groups[filterKey], !group.choices.isEmpty else { return nil }
-            return MangaSourceInfo.Option(type: "select", label: group.label, choices: group.choices,
-                                          defaultValue: group.fallback)
-        }
-        let keptKeys = filterKeys.filter { groups[$0]?.choices.isEmpty == false }
         let info = MangaSourceInfo(
             name: name, key: key, version: "",
             explore: [MangaSourceInfo.ExplorePage(title: name, type: "singlePage", paged: false)],
@@ -126,7 +141,7 @@ enum ComicPythonSource {
                 name: "", itemType: "category", categories: categories.map(\.name),
                 params: categories.map { Optional($0.id) })],
             categoryOptions: options, hasCategoryComics: !categories.isEmpty, canSearch: true)
-        return Home(info: info, filterKeys: keptKeys, categories: categories,
+        return Home(info: info, filterKeys: filterKeys, categories: categories,
                     comics: comics(value["list"], source: key),
                     message: Diagnostics.redact(MangaValue.string(value["comicFailure"] ?? value["msg"]) ?? ""))
     }
@@ -170,6 +185,20 @@ enum ComicPythonSource {
         return (String(id[..<split]), String(id[id.index(after: split)...]))
     }
 
+    /// The tags in a `type_name`: spiders join several with 、 or commas, and each
+    /// tag is its own capsule whose tap searches that tag, so the joined string must not stay one
+    /// value. Trimmed, empties and repeats dropped, order kept, capped so a runaway field cannot
+    /// flood the detail page; a single tag comes back as itself.
+    static func tagValues(_ text: String) -> [String] {
+        var seen = Set<String>(), values: [String] = []
+        for part in text.split(whereSeparator: { ",，、|｜;；\n".contains($0) }) {
+            let value = part.trimmingCharacters(in: .whitespaces)
+            if !value.isEmpty, seen.insert(value).inserted { values.append(value) }
+            if values.count == 32 { break }
+        }
+        return values
+    }
+
     /// A `detailContent` answer's first vod as comic details: each play line is a chapter
     /// group, each `name$value` episode a chapter. A vod with no episodes is a one-shot,
     /// which the reader opens with no chapter and `pages` answers from the comic's own id.
@@ -178,8 +207,9 @@ enum ComicPythonSource {
             throw TVError.unsupported(L10n.text("The source returned no details for this comic."))
         }
         var tags: [(name: String, values: [String])] = []
-        if let type = MangaValue.string(vod["type_name"]), !type.isEmpty {
-            tags.append((name: L10n.text("Category"), values: [type]))
+        if let type = MangaValue.string(vod["type_name"]) {
+            let values = tagValues(type)
+            if !values.isEmpty { tags.append((name: L10n.text("Category"), values: values)) }
         }
         if let year = MangaValue.string(vod["vod_year"]), !year.isEmpty {
             tags.append((name: L10n.text("Year"), values: [year]))
@@ -212,15 +242,83 @@ enum ComicPythonSource {
     }
 
     /// A `playerContent` answer's page images: its `pics` list, a `pics://a&&b` address, or
-    /// the single image address in `url`. The answer's `header` is not wired to the image
-    /// loader yet; a spider that needs headers on its pages serves them through its proxy.
+    /// the single image address in `url`. The answer's `header` is kept beside each image
+    /// it came with, so the loader sends it for that page and no other: a spider whose
+    /// pages answer 403 without a Referer no longer has to serve them through its proxy.
     static func pics(_ value: [String: Any]) -> [String] {
         let listed = MangaValue.strings(value["pics"]).filter { !$0.isEmpty }
-        if !listed.isEmpty { return listed }
-        guard let url = MangaValue.string(value["url"]), !url.isEmpty else { return [] }
-        if url.hasPrefix("pics://") {
-            return url.dropFirst("pics://".count).components(separatedBy: "&&").filter { !$0.isEmpty }
+        let images: [String]
+        if !listed.isEmpty {
+            images = listed
+        } else if let url = MangaValue.string(value["url"]), !url.isEmpty {
+            images = url.hasPrefix("pics://")
+                ? url.dropFirst("pics://".count).components(separatedBy: "&&").filter { !$0.isEmpty }
+                : [url]
+        } else {
+            images = []
         }
-        return [url]
+        PageHeaders.shared.keep(pageHeaders(value), for: images)
+        return images
+    }
+
+    /// The headers a `playerContent` answer carries for its pages, as a dict or as the
+    /// JSON text TVBox players also accept. Only the fields a page load may repeat are
+    /// kept: a cookie or authorization the spider names is not forwarded, because the
+    /// image session cannot strip it when a redirect crosses to another host, and a
+    /// credential must only ever reach the host it was meant for. A spider that needs
+    /// those on its pages still serves them through its proxy.
+    static func pageHeaders(_ value: [String: Any]) -> [String: String] {
+        let raw: [String: Any]
+        if let fields = value["header"] as? [String: Any] {
+            raw = fields
+        } else if let text = MangaValue.string(value["header"]), let data = text.data(using: .utf8),
+                  let fields = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            raw = fields
+        } else {
+            return [:]
+        }
+        let allowed: Set<String> = ["referer", "user-agent", "origin", "accept", "accept-language"]
+        var headers: [String: String] = [:]
+        for (field, item) in raw {
+            guard allowed.contains(field.lowercased()), let text = MangaValue.string(item),
+                  !text.isEmpty, text.count <= 4096,
+                  !(field + text).contains(where: \.isNewline) else { continue }
+            headers[field] = text
+        }
+        return headers
+    }
+
+    /// The headers kept for one page image, if its chapter's answer carried any.
+    static func headers(forPage url: String) -> [String: String] {
+        PageHeaders.shared.headers(for: url)
+    }
+
+    /// Page headers by image address, never by host: two chapters on one host can need
+    /// different Referers, and one chapter's must not ride on another's pages. An answer
+    /// with no header clears what an earlier answer kept for the same image. Bounded, not
+    /// timed: a chapter can stay open for an hour, and its page list is not asked for again.
+    final class PageHeaders: @unchecked Sendable {
+        static let shared = PageHeaders()
+        private let lock = NSLock()
+        private var kept: [String: [String: String]] = [:]
+        private var order: [String] = []
+
+        func keep(_ headers: [String: String], for images: [String]) {
+            lock.withLock {
+                for image in images {
+                    if kept.removeValue(forKey: image) != nil { order.removeAll { $0 == image } }
+                    guard !headers.isEmpty else { continue }
+                    kept[image] = headers
+                    order.append(image)
+                }
+                while order.count > 8192 {
+                    kept.removeValue(forKey: order.removeFirst())
+                }
+            }
+        }
+
+        func headers(for image: String) -> [String: String] {
+            lock.withLock { kept[image] ?? [:] }
+        }
     }
 }

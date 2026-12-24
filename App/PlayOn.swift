@@ -175,6 +175,8 @@ struct PlayOnButton: View {
     let channel: Channel
     let session: PlaybackSession
     let browser: PlayOnBrowser
+    /// The AirPlay picker is presenting (true) or done (false): the player holds its controls meanwhile.
+    var hold: (Bool) -> Void = { _ in }
     /// The receiver took it: the name it goes by.
     let sent: (String) -> Void
     @Environment(Store.self) private var store
@@ -222,14 +224,14 @@ struct PlayOnButton: View {
             #else
             Group {
                 if sending != nil { ProgressView().tint(.white) }
-                else { Image(systemName: "airplay.video").font(.airPlayGlyph) }
+                else { Image(systemName: "airplayvideo").font(.airPlayGlyph) }
             }
             .frame(width: 22, height: 22)
             #endif
         }
         #if os(iOS)
         // The picker AirPlay opens from, and where an iPad's popover points; all but invisible, not hidden.
-        .background { AirPlayPickerView(picker: airPlay).opacity(0.02).allowsHitTesting(false) }
+        .background { AirPlayPickerView(picker: airPlay, presenting: hold).opacity(0.02).allowsHitTesting(false) }
         #endif
         #if os(macOS)
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
@@ -341,12 +343,21 @@ extension Font {
     static let airPlayGlyph = playerGlyph
 }
 
-@MainActor final class AirPlayPicker {
+@MainActor final class AirPlayPicker: NSObject, @preconcurrency AVRoutePickerViewDelegate {
     fileprivate let view: AVRoutePickerView = {
         let view = AVRoutePickerView()
         view.prioritizesVideoDevices = true
         return view
     }()
+    var presenting: (Bool) -> Void = { _ in }
+
+    override init() {
+        super.init()
+        view.delegate = self
+    }
+
+    func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) { presenting(true) }
+    func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) { presenting(false) }
 
     func present() {
         func button(in view: UIView) -> UIButton? { view as? UIButton ?? view.subviews.lazy.compactMap(button).first }
@@ -356,8 +367,9 @@ extension Font {
 
 struct AirPlayPickerView: UIViewRepresentable {
     let picker: AirPlayPicker
+    var presenting: (Bool) -> Void = { _ in }
     func makeUIView(context: Context) -> AVRoutePickerView { picker.view }
-    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+    func updateUIView(_ view: AVRoutePickerView, context: Context) { picker.presenting = presenting }
 }
 #endif
 

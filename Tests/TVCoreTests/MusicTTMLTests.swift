@@ -164,6 +164,15 @@ private func ttml(_ content: String) -> String {
     #expect(lyrics.lines[0].words == nil)
 }
 
+/// One bad row among good ones: the plain sheet, which has every line, wins over a word sheet with a line missing.
+@Test func yrcWithAMalformedRowGivesWayToTheWholeLRC() throws {
+    let json: JSONValue = ["lrc": ["lyric": "[00:02.00]First\n[00:04.00]Second"],
+                           "yrc": ["lyric": "[2000,1000](2000,1000,0)First\n[4000,1000](4000,3000,0)Second"]]
+    #expect(try #require(NeteaseMusicCatalog.parseLyrics(json)).lines.map(\.text) == ["First", "Second"])
+    let alone: JSONValue = ["yrc": ["lyric": "[2000,1000](2000,1000,0)First\n[4000,1000](4000,3000,0)Second"]]
+    #expect(try #require(NeteaseMusicCatalog.parseLyrics(alone)).lines.map(\.text) == ["First"])
+}
+
 private struct WordLyricsTransport: MusicTransport {
     func send(_ request: URLRequest, limit: Int) async throws -> MusicHTTPResponse {
         let url = try #require(request.url)
@@ -253,6 +262,23 @@ private struct WordLyricsTransport: MusicTransport {
     #expect(lyrics.lines[0].text == "（你？好）")
     #expect(lyrics.lines[0].words?.map(\.text) == ["（你", "？好）"])
     #expect(lyrics.lines[0].words?.map(\.endTime) == [3, 5])
+}
+
+@Test func yrcOneMalformedRowDoesNotDropTheWholeSheet() throws {
+    // A word running past its line, words out of order, and a row with no word timing: each row is
+    // skipped and the good lines around them keep their word timing.
+    let lyrics = try #require(MusicLyrics.parseYRC("""
+    [1000,1000](1000,500,0)First(1500,500,0) line
+    [3000,1000](3000,2000,0)Outside
+    [5000,2000](6000,500,0)Reversed(5000,500,0) words
+    [8000,1000]No word timing
+    [10000,1000](10000,1000,0)Last line
+    """, platform: .netease))
+    #expect(lyrics.lines.map(\.text) == ["First line", "Last line"])
+    #expect(lyrics.lines[0].words?.map(\.time) == [1, 1.5])
+    #expect(lyrics.lines[1].time == 10)
+    // Nothing but malformed rows is still no lyrics, not an empty sheet.
+    #expect(MusicLyrics.parseYRC("[3000,1000](3000,2000,0)Outside", platform: .netease) == nil)
 }
 
 // Format examples: https://github.com/amll-dev/amll-ttml-db/wiki/格式规范
@@ -434,4 +460,15 @@ func ttmlBackgroundInheritsTheClosestValidWrapperInterval(timing: String) throws
                 "[2000,2000](3000,500,0)Reversed(2000,500,0)Words"] {
         #expect(MusicLyrics.parse(bad, platform: .qq) == nil)
     }
+}
+
+@Test func jsonCreditRecordsNeverSurfaceAsLyrics() {
+    // Some catalogs answer with JSON credit records for a song with no lyric sheet (#8804).
+    let credits = #"{"t":-1,"c":[{"tx":"作詞: "},{"tx":"Tim Henson"},{"tx":"/"},{"tx":"Nick Sampson"}]}"#
+    #expect(MusicLyrics.parse(credits, platform: .qq) == nil)
+    #expect(MusicLyrics.parse("\(credits)\n\(credits)", platform: .netease) == nil)
+    #expect(MusicLyrics.parse("[\(credits),\(credits)]", platform: .qq) == nil)
+    // Ordinary unsynced lyrics still show.
+    let plain = try? MusicLyrics.parse("Unsynced words", platform: .qq)
+    #expect(plain?.plainText == "Unsynced words" && plain?.synced == false)
 }

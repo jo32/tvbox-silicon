@@ -87,6 +87,10 @@ public actor StreamPrecache {
     /// The first segments of a playlist copied whole: a few seconds of media each, enough to start on while
     /// the rest plays as it always did.
     static let segmentCount = 3
+    /// The most of one segment copied: a segment is a few seconds of media, and one that names itself a
+    /// segment while running to gigabytes is copied only this far, the rest passing through from the source
+    /// as a single file's tail does. Three of them stay bounded with it.
+    static let segmentLimit: Int64 = 64 << 20
     /// A copy older than this is not served. It is handed out only for the address the source gave (a resolution
     /// `Store.nextAheadLifetime` old at most, or a fresh one), so its own age doesn't decide whether the link still
     /// works: it lives long enough that a resolve giving the same address again finds it instead of fetching it once
@@ -101,6 +105,27 @@ public actor StreamPrecache {
         /// How much of a single file was copied: a later warm asking for more (the chosen progress reached
         /// after an early few seconds) copies again instead of settling for the smaller prefix.
         let megabytes: Int
+        let progressOwner: UUID?
+    }
+
+    /// An in-memory byte snapshot; never waits for data or asks the source for a length.
+    public struct Progress: Sendable, Equatable {
+        public let downloadedBytes: Int64
+        public let totalBytes: Int64
+
+        static func snapshot(written: Int64, planned: Int64, finished: Bool, failed: Bool) -> Progress? {
+            guard planned > 0, !failed, !finished || written >= planned else { return nil }
+            return Progress(downloadedBytes: min(max(0, written), planned), totalBytes: planned)
+        }
+
+        static func combining(_ pieces: [Progress?]) -> Progress? {
+            guard !pieces.isEmpty, pieces.allSatisfy({ $0 != nil }) else { return nil }
+            let known = pieces.compactMap { $0 }
+            let downloaded = known.reduce(Int64(0)) { $0 + $1.downloadedBytes }
+            let total = known.reduce(Int64(0)) { $0 + $1.totalBytes }
+            guard total > 0, downloaded < total else { return nil }
+            return Progress(downloadedBytes: downloaded, totalBytes: total)
+        }
     }
 
     private var generation = 0
@@ -116,7 +141,7 @@ public actor StreamPrecache {
     /// quietly: precaching is an optimization, and the player plays as before without it. `fileExtension` names a single
     /// file's format when its address doesn't (a song's `?id=` link); otherwise the address's own extension is used.
     public func warm(_ url: URL, headers: [String: String], megabytes: Int = StreamPrecache.defaultMegabytes,
-                     fileExtension: String? = nil) async {
+                     fileExtension: String? = nil, progressOwner: UUID? = nil) async {
         guard !Task.isCancelled else { return }
         if let entry {
             if entry.url == url, Self.isPlaylist(url) || entry.megabytes >= megabytes, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
@@ -139,7 +164,7 @@ public actor StreamPrecache {
                 let named: String
                 if let fileExtension { named = fileExtension } else { named = await Self.fileExtension(of: url, session: session) }
                 local = try await MediaRelay.shared.add(session, entry: url, kind: .media, fileExtension: named)
-                guard await session.precache(url, prefix: Int64(megabytes) << 20) else {
+                guard await session.precache(url, prefix: Int64(megabytes) << 20, requiresRanges: true) else {
                     MediaRelay.shared.remove(session.id)
                     return
                 }
@@ -148,12 +173,25 @@ public actor StreamPrecache {
             // new successor's copy; copies already handed to a player stay alive as before.
             try Task.checkCancellation()
             guard generation == request else { throw CancellationError() }
-            entry = Entry(url: url, session: session, local: local, at: Date(), megabytes: megabytes)
+            entry = Entry(url: url, session: session, local: local, at: Date(), megabytes: megabytes, progressOwner: progressOwner)
             Diagnostics.shared.record(.info, "precache", "next episode prefetched host=\(url.host() ?? "-") playlist=\(Self.isPlaylist(url))")
         } catch {
             MediaRelay.shared.remove(session.id)
             Diagnostics.shared.record(.debug, "precache", "\(Diagnostics.describe(error))")
         }
+    }
+
+    /// Progress only for the warm owned by this playback and profile, not a previously warmed link or one given to a player.
+    /// Called by the Episodes panel while it is visible; does not change retention or start another request.
+    public func progress(for owner: UUID) -> Progress? {
+        guard let entry, Self.ownsProgress(owner, recorded: entry.progressOwner, age: Date().timeIntervalSince(entry.at),
+                                           handedOut: handedOut.contains(where: { $0.session.id == entry.session.id })) else { return nil }
+        let routes = Self.isPlaylist(entry.url) ? entry.session.mediaAddresses(Self.segmentCount) : [entry.url]
+        return entry.session.precacheProgress(for: routes)
+    }
+
+    static func ownsProgress(_ requested: UUID, recorded: UUID?, age: TimeInterval, handedOut: Bool) -> Bool {
+        requested == recorded && age < lifetime && !handedOut
     }
 
     /// The local address that serves `url` from its precached copies; nil when there is none, or it is stale. The
@@ -230,7 +268,7 @@ public actor StreamPrecache {
         }
         guard text.contains("#EXTINF") else { return }
         for segment in session.mediaAddresses(Self.segmentCount) {
-            await session.precache(segment, prefix: nil)
+            await session.precache(segment, prefix: Self.segmentLimit)
         }
     }
 

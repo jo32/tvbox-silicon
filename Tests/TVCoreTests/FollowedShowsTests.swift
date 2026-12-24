@@ -144,3 +144,31 @@ private final class LockedBox<Value: Sendable>: @unchecked Sendable {
     #expect(noon != nil && AirSchedule.day(noon!, timeZone: TimeZone(identifier: "America/New_York")!) == "2026-11-15")
     #expect(AirSchedule.isDate("2026-11-16") && !AirSchedule.isDate("2026-11-16x") && !AirSchedule.isDate("not-a-date"))
 }
+
+@Test func followingReferenceTimeIsValidatedAndKeptPerProfileAndShow() throws {
+    let firstName = "FollowingReferenceTime." + UUID().uuidString
+    let secondName = "FollowingReferenceTime." + UUID().uuidString
+    let first = try #require(UserDefaults(suiteName: firstName))
+    let second = try #require(UserDefaults(suiteName: secondName))
+    defer {
+        first.removePersistentDomain(forName: firstName)
+        second.removePersistentDomain(forName: secondName)
+    }
+    #expect(AirSchedule.normalizedReferenceTime("00:00") == "00:00")
+    #expect(AirSchedule.normalizedReferenceTime(" 23:59 ") == "23:59")
+    for invalid in ["", "24:00", "12:60", "1:00", "12:00:00", "１２:３０", "12.30"] {
+        #expect(AirSchedule.normalizedReferenceTime(invalid) == nil)
+    }
+    #expect(AirSchedule.setReferenceTime("20:30", showID: 1, defaults: first))
+    #expect(AirSchedule.referenceTime(showID: 1, defaults: first) == "20:30")
+    #expect(AirSchedule.referenceTime(showID: 2, defaults: first) == nil)
+    #expect(AirSchedule.referenceTime(showID: 1, defaults: second) == nil)
+    #expect(!AirSchedule.setReferenceTime("99:99", showID: 1, defaults: first))
+    #expect(AirSchedule.referenceTime(showID: 1, defaults: first) == "20:30")
+    let schedule = AirSchedule(showID: 1, season: 1, seasonName: "", total: 1,
+                               episodes: [.init(number: 1, airDate: nil)], networks: [], status: nil, fetched: .now)
+    #expect(schedule.next(today: "2026-12-24") == nil)
+    #expect(schedule.days.isEmpty)
+    #expect(AirSchedule.setReferenceTime(nil, showID: 1, defaults: first))
+    #expect(AirSchedule.referenceTime(showID: 1, defaults: first) == nil)
+}

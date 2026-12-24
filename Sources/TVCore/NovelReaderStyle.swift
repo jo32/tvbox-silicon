@@ -7,12 +7,16 @@ import UniformTypeIdentifiers
 public enum NovelTapTurnMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case standard
     case leftHanded = "left-handed"
+    /// Both outer zones turn forward (#8684, #7644): one-handed reading never needs the far side,
+    /// and going back stays on the swipe. The centre still wakes the controls.
+    case bothSidesNext = "both-sides-next"
 
     public var id: String { rawValue }
     public var title: String {
         switch self {
         case .standard: L10n.text("Standard")
         case .leftHanded: L10n.text("Left-Handed")
+        case .bothSidesNext: L10n.text("Both Sides Next")
         }
     }
 }
@@ -32,10 +36,16 @@ public enum NovelTapTurnHitTest {
     public static func pagedDirection(location: CGPoint, size: CGSize, mode: NovelTapTurnMode) -> NovelTapTurnDirection? {
         guard size.width > 0, size.height > 0 else { return nil }
         if location.x < size.width * 0.3 {
-            return mode == .standard ? .previous : .next
+            switch mode {
+            case .standard: return .previous
+            case .leftHanded, .bothSidesNext: return .next
+            }
         }
         if location.x > size.width * 0.7 {
-            return mode == .standard ? .next : .previous
+            switch mode {
+            case .standard, .bothSidesNext: return .next
+            case .leftHanded: return .previous
+            }
         }
         return nil
     }

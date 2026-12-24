@@ -459,6 +459,7 @@
 "Use Another URL" = "Use Another URL";
 "The source returned a web page instead of data. It may be offline or blocking apps." = "The source returned a web page instead of data. It may be offline or blocking apps.";
 "This subscription's plugin package doesn't include %@. Ask the subscription's maintainer or use another source." = "This subscription's plugin package doesn't include %@. Ask the subscription's maintainer or use another source.";
+"The plugin download isn't a plugin package. Its host may be offline." = "The plugin download isn't a plugin package. Its host may be offline.";
 "The plugin download returned a web page instead of a plugin. Its host may be offline." = "The plugin download returned a web page instead of a plugin. Its host may be offline.";
 "Software Update" = "Software Update";
 "Check for Updates…" = "Check for Updates…";
@@ -542,6 +543,7 @@
 "This link didn't return a video." = "This link didn't return a video.";
 "The server stopped allowing caching to resume. Retry to start again." = "The server stopped allowing caching to resume. Retry to start again.";
 "The server closed the connection early." = "The server closed the connection early.";
+"Not enough storage: %@ is free." = "Not enough storage: %@ is free.";
 "Not enough storage: this needs %@ more, and %@ is free." = "Not enough storage: this needs %@ more, and %@ is free.";
 "Offline Cache" = "Offline Cache";
 "Delete Cached Items After" = "Delete Cached Items After";
@@ -677,6 +679,9 @@
 "Hidden Sources" = "Hidden Sources";
 "Hidden" = "Hidden";
 "Hide or Show Sources" = "Hide or Show Sources";
+"Hide or Show Sections" = "Hide or Show Sections";
+"Switch sections off to keep them out of the tab bar and More." = "Switch sections off to keep them out of the tab bar and More.";
+"Choose the sections the tab bar and More show. Settings always stays." = "Choose the sections the tab bar and More show. Settings always stays.";
 "Appearance & Tab Bar" = "Appearance & Tab Bar";
 "%lld hidden" = "%lld hidden";
 "Choose many sources at once, or a whole subscription." = "Choose many sources at once, or a whole subscription.";
@@ -938,6 +943,7 @@
 "Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead. High and Standard ask every channel for 320 or 128 kbps lossy audio, which uses far less data." = "Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead. High and Standard ask every channel for 320 or 128 kbps lossy audio, which uses far less data.";
 "QQ Music" = "QQ Music";
 "NetEase Cloud Music" = "NetEase Cloud Music";
+"This Mac's sound output isn't working. Choose another output in System Settings › Sound, or restart the Mac." = "This Mac's sound output isn't working. Choose another output in System Settings › Sound, or restart the Mac.";
 "Playback stopped, and no other channel could continue it." = "Playback stopped, and no other channel could continue it.";
 "The other channel has a different version. Choose a channel to continue." = "The other channel has a different version. Choose a channel to continue.";
 "Live" = "Live";
@@ -1044,6 +1050,7 @@
 "Picture" = "Picture";
 "Sharper Picture" = "Sharper Picture";
 "Smooth Motion (60 fps)" = "Smooth Motion (60 fps)";
+"Low Power Mode is on, so Smooth Motion, Sharper Picture and SDR to HDR are paused." = "Low Power Mode is on, so Smooth Motion, Sharper Picture and SDR to HDR are paused.";
 "Upscales video smaller than your screen with on-device machine learning." = "Upscales video smaller than your screen with on-device machine learning.";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas.";
 "SDR to HDR" = "SDR to HDR";
@@ -1178,7 +1185,7 @@
 "Show Password" = "Show Password";
 "Hide Password" = "Hide Password";
 "Paste" = "Paste";
-"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address.";
+"No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address." = "No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address.";
 "Access Token" = "Access Token";
 "A Plex server doesn't take a password. Enter its access token instead." = "A Plex server doesn't take a password. Enter its access token instead.";
 "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows.";
@@ -1855,6 +1862,11 @@
 "Swipe or press the arrows to move the subtitle. Press Select when it's in place." = "Swipe or press the arrows to move the subtitle. Press Select when it's in place.";
 "Gestures" = "Gestures";
 "Brightness and Volume" = "Brightness and Volume";
+"Slide Up or Down" = "Slide Up or Down";
+"Switch Episodes" = "Switch Episodes";
+"With Switch Episodes, slide up for the next episode or live channel, or down for the previous one; movies keep the brightness and the volume." = "With Switch Episodes, slide up for the next episode or live channel, or down for the previous one; movies keep the brightness and the volume.";
+"This is the first episode" = "This is the first episode";
+"This is the last episode" = "This is the last episode";
 "Video Page" = "Video Page";
 "Play Series Automatically" = "Play Series Automatically";
 "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode.";
@@ -2468,6 +2480,8 @@
 "%d Hours" = "%d Hours";
 "End of Song" = "End of Song";
 "End of Episode" = "End of Episode";
+"After %d Songs" = "After %d Songs";
+"After %d Episodes" = "After %d Episodes";
 "Turn Off Sleep Timer" = "Turn Off Sleep Timer";
 "Until %@" = "Until %@";
 "Hide or Show Live TV" = "Hide or Show Live TV";
@@ -2621,7 +2635,9 @@
 "Cover Turn" = "Cover Turn";
 "Tap to Turn Pages" = "Tap to Turn Pages";
 "Tap Turn Direction" = "Tap Turn Direction";
+"Press and Hold to Read Aloud" = "Press and Hold to Read Aloud";
 "Left-Handed" = "Left-Handed";
+"Both Sides Next" = "Both Sides Next";
 "Background Image" = "Background Image";
 "Custom Font" = "Custom Font";
 "Choose Font…" = "Choose Font…";
@@ -3181,6 +3197,7 @@
 "Restoring…" = "Restoring…";
 "Restored %1$lld subscriptions, %2$lld favorites, %3$lld Continue Watching items and %4$lld sources." = "Restored %1$lld subscriptions, %2$lld favorites, %3$lld Continue Watching items and %4$lld sources.";
 "Enter the passwords of the %lld Cloud Files servers added." = "Enter the passwords of the %lld Cloud Files servers added.";
+"Not loaded yet: %@. They stay in your lists, and Yingxia tries them again later." = "Not loaded yet: %@. They stay in your lists, and Yingxia tries them again later.";
 "Couldn't restore: %@" = "Couldn't restore: %@";
 "No subscriptions with a web address yet. Subscriptions imported from files aren't listed." = "No subscriptions with a web address yet. Subscriptions imported from files aren't listed.";
 "%lld addresses. Subscriptions imported from files aren't listed." = "%lld addresses. Subscriptions imported from files aren't listed.";
@@ -3239,6 +3256,11 @@
 "Trending Searches" = "Trending Searches";
 "By Title" = "By Title";
 "By Source" = "By Source";
+"Remove %lld from Favorites?" = "Remove %lld from Favorites?";
+"Remove (%lld)" = "Remove (%lld)";
+"Documentaries" = "Documentaries";
+"Short Dramas" = "Short Dramas";
+"By Type" = "By Type";
 "Exact Titles" = "Exact Titles";
 "Fuzzy Match" = "Fuzzy Match";
 "No Exact Matches" = "No Exact Matches";
@@ -3539,7 +3561,7 @@
 "On-Air Badges" = "On-Air Badges";
 "With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "With On-Air Badges on, favorited live rooms show whether they are broadcasting.";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "On live TV there is nothing to skip, so a double tap set to Seek does nothing.";
-"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing.";
+"Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture." = "Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture.";
 "Low" = "Low";
 "Medium" = "Medium";
 "High" = "High";
@@ -3659,6 +3681,8 @@
 "%@ didn't answer. Try again later." = "%@ didn't answer. Try again later.";
 "Signing in to %@ isn't available on this device yet." = "Signing in to %@ isn't available on this device yet.";
 "Play Last Channel" = "Play Last Channel";
+"With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls." = "With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls.";
+"Select Opens the Channel List" = "Select Opens the Channel List";
 "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.";
 "No other source has this title." = "No other source has this title.";
 "This source doesn't have this episode yet." = "This source doesn't have this episode yet.";
@@ -3796,6 +3820,8 @@
 "Liquid Glass" = "Liquid Glass";
 "Controls Style" = "Controls Style";
 "Classic draws the player's buttons without Liquid Glass." = "Classic draws the player's buttons without Liquid Glass.";
+"New Player Controls (Beta)" = "New Player Controls (Beta)";
+"If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "If the app closes while playing, turn this off to go back to the previous controls, and send feedback.";
 "How Now Playing looks. It's also in the song's More menu." = "How Now Playing looks. It's also in the song's More menu.";
 "Studio (Player Style)" = "Studio";
 "Your free tries are used up." = "Your free tries are used up.";
@@ -4203,6 +4229,10 @@
 "Articles from your feeds appear here after they refresh." = "Articles from your feeds appear here after they refresh.";
 "Mark All as Read" = "Mark All as Read";
 "Remove Feed" = "Remove Feed";
+"Remove All Feeds (%d)" = "Remove All Feeds (%d)";
+"Remove “%@” Feeds (%d)" = "Remove “%@” Feeds (%d)";
+"Remove %d feeds?" = "Remove %d feeds?";
+"Their saved articles and read state are removed too." = "Their saved articles and read state are removed too.";
 "Its saved articles and read state are removed too." = "Its saved articles and read state are removed too.";
 "Open Original Article" = "Open Original Article";
 "Original Article" = "Original Article";
@@ -4270,8 +4300,13 @@
 "Show Who Watched on Title Pages" = "Show Who Watched on Title Pages";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "Turn off Show Who Watched on Title Pages to hide them on a title's own page too.";
 "Plugin Cache" = "Plugin Cache";
-"Prepared plugins & sign-ins — kept: %@" = "Prepared plugins & sign-ins — kept: %@";
-"Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept.";
+"Plugin sign-ins & data — kept: %@" = "Plugin sign-ins & data — kept: %@";
+"Plugin packages download again when a source next needs them. Prepared plugins are what your sources run from: after clearing them, each source takes longer to open the first time. Music sources and sign-ins are kept." = "Plugin packages download again when a source next needs them. Prepared plugins are what your sources run from: after clearing them, each source takes longer to open the first time. Music sources and sign-ins are kept.";
+"Prepared plugins: %@" = "Prepared plugins: %@";
+"In use, cleared when the app next opens: %@" = "In use, cleared when the app next opens: %@";
+"Clear prepared plugins" = "Clear prepared plugins";
+"Clear the prepared plugins?" = "Clear the prepared plugins?";
+"Each source prepares its plugin again when you next open it, which can take a few minutes. Plugins in use are cleared when the app next opens. Sign-ins are kept." = "Each source prepares its plugin again when you next open it, which can take a few minutes. Plugins in use are cleared when the app next opens. Sign-ins are kept.";
 "Clear plugin cache" = "Clear plugin cache";
 "Clear the plugin cache?" = "Clear the plugin cache?";
 "Turned Off" = "Turned Off";
@@ -4863,4 +4898,55 @@
 "Use This File" = "Use This File";
 "Don't Use" = "Don't Use";
 "The newest %lld show how they're doing. Open an older one to check it." = "The newest %lld show how they're doing. Open an older one to check it.";
+"Cover Shape" = "Cover Shape";
+"Landscape Covers" = "Landscape Covers";
+"Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers.";
+"Rename Server" = "Rename Server";
+"Copy Address" = "Copy Address";
+"Leave the name empty to show the server's address again." = "Leave the name empty to show the server's address again.";
+"Pause When Locked" = "Pause When Locked";
+"With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark.";
+"Check Book Sources" = "Check Book Sources";
+"Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to.";
+"Turn Off These (%lld)" = "Turn Off These (%lld)";
+"Turn Off %lld Book Sources?" = "Turn Off %lld Book Sources?";
+"They stay in their lists, where they can be turned on again." = "They stay in their lists, where they can be turned on again.";
+"Mini Progress Bar" = "Mini Progress Bar";
+"A thin line along the bottom shows how far the video is while the controls are hidden." = "A thin line along the bottom shows how far the video is while the controls are hidden.";
+"Turn Holidays off to hide all of it." = "Turn Holidays off to hide all of it.";
+"Return to Video Page at End" = "Return to Video Page at End";
+"With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays.";
+"Source Type" = "Source Type";
+"CatPaw" = "CatPaw";
+"Downloaded Videos" = "Downloaded Videos";
+"Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them.";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "Cover-Tinted Backgrounds";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme.";
+
+/* Merge round 48: source switching, air times */
+"Set Air Time" = "Set Air Time";
+"Air Time" = "Air Time";
+"Cancel Switching" = "Cancel Switching";
+"That source didn't answer in time. Try another one." = "That source didn't answer in time. Try another one.";
+"Last chapter" = "Last chapter";
+"1 chapter left" = "1 chapter left";
+"%d chapters left" = "%d chapters left";
+"Translate Button" = "Translate Button";
+"Remove Duplicates" = "Remove Duplicates";
+"Remove 1 duplicate cached song?" = "Remove 1 duplicate cached song?";
+"Remove %lld duplicate cached songs?" = "Remove %lld duplicate cached songs?";
+"Keeps the largest file for each song and removes extra copies." = "Keeps the largest file for each song and removes extra copies.";
+"Export Conversation" = "Export Conversation";
+"Found:" = "Found:";
+"Include Titles Found" = "Include Titles Found";
+"Conversation" = "Conversation";
+"The conversation can show what you watch and search for. Check it before you share it." = "The conversation can show what you watch and search for. Check it before you share it.";
+"All (%lld)" = "All (%lld)";
+"Keep Sign-Ins" = "Keep Sign-Ins";
+"Sign-ins clear when the app next opens" = "Sign-ins clear when the app next opens";
+"Clear plugin sign-ins & data" = "Clear plugin sign-ins & data";
+"Clear plugin sign-ins & data?" = "Clear plugin sign-ins & data?";
+"Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone.";
 "File Names" = "File Names";

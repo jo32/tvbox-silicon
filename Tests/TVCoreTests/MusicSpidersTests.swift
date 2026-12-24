@@ -47,6 +47,21 @@ private func scratchDefaults() -> UserDefaults {
     let songID = try #require(track.ids[.spider])
     #expect(MusicSpiderReference.decode(songID) == ["vod", "s", song.id])
 
+    // Remarks combining artist and length, either way round and with or without spaces:
+    // read whole, the artist was "周杰伦·3:45" and the length was lost.
+    for remarks in ["周杰伦·3:45", "周杰伦 · 3:45", "3:45 · 周杰伦", "周杰伦 · 3:45 · 网易云"] {
+        let combined = MusicSpiderItems.track(Video(id: "wy:3", name: "晴天", remarks: remarks), spider: spider)
+        #expect(combined.artists == ["周杰伦"], "\(remarks)")
+        #expect(combined.duration == 225, "\(remarks)")
+    }
+    #expect(MusicSpiderItems.artists("周杰伦 / 林俊杰 · 3:45") == ["周杰伦", "林俊杰"])
+    // The dot inside a transliterated name isn't a separator.
+    #expect(MusicSpiderItems.artists("泰勒·斯威夫特") == ["泰勒·斯威夫特"])
+    #expect(MusicSpiderItems.artists("泰勒·斯威夫特·3:45") == ["泰勒·斯威夫特"])
+    #expect(MusicSpiderItems.artists("无损 · 泰勒·斯威夫特 · 网易云") == ["泰勒·斯威夫特"])
+    #expect(MusicSpiderItems.length(inRemarks: "周杰伦 · 网易云") == nil)
+    #expect(MusicSpiderItems.length(inRemarks: "3:45") == 225)
+
     let list = Video(id: "playlist:9", name: "热歌")
     let episode = Episode(id: "wy:2", name: "稻香 - 周杰伦", address: "wy:2", flag: "专线")
     let fromList = MusicSpiderItems.track(episode, of: list, spider: spider)
@@ -107,4 +122,17 @@ private func scratchDefaults() -> UserDefaults {
     #expect(opened.map(\.title) == ["削傻龙"])
     #expect(asked.value == 1)
     #expect(try await catalog.searchCollections("test", kind: .album, page: 1).isEmpty)
+}
+
+/// An audiobook runs past the five hundred songs a playlist is cut at: every chapter is listed (#8770).
+@Test func aLongAudiobookListsAllItsChapters() async throws {
+    let chapters = (1...1200).map { "第\($0)集$https://audio.example/\($0).mp3" }.joined(separator: "#")
+    AgentStubProtocol.register("audiobook-source.example") { _, _ in
+        .init(text: #"{"list": [{"vod_id": "book", "vod_name": "神秘复苏", "vod_play_from": "听书", "vod_play_url": ""# + chapters + #""}]}"#)
+    }
+    let source = Site(key: "book", name: "听书", type: 1, api: "https://audiobook-source.example/api", raw: [:])
+    let spiders = MusicSpiders()
+    spiders.set([MusicSpider(id: "book", name: "听书", client: CatalogClient(site: source, origin: origin, http: HTTPClient(session: AgentStubProtocol.session())))])
+    let book = MusicCollection(kind: .playlist, platform: .spider, collectionID: MusicSpiderReference.encode(["vod", "book", "book"]), title: "神秘复苏")
+    #expect(try await MusicSpiderCatalog(registry: spiders).tracks(of: book).count == 1200)
 }

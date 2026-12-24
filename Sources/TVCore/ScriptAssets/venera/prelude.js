@@ -214,6 +214,17 @@ const preferredDefaults = { copy_manga: { auto_clear_device_info: true }, baozi:
 const declaredDefault = (key, name, item) => preferredDefaults[key]?.[name] ?? item?.default ?? null;
 const configs = new Map();
 let nextConfig = 1;
+// The description Swift loads an image by: the request plus which callbacks the config carries.
+// `imageConfig` and the `onLoadFailed` retry answer in this same shape, so a retry config's
+// method, body, onResponse and modifyImage are not dropped on the way back.
+function describeImageConfig(id, config, fallbackUrl) {
+    const headers = {};
+    for (const [name, value] of Object.entries(config.headers || {})) if (value != null) headers[name] = String(value);
+    return { id, url: config.url ?? fallbackUrl, method: String(config.method || 'GET').toUpperCase(), headers,
+        body: requestBody(config.data, headers), onResponse: typeof config.onResponse === 'function',
+        modifyImage: typeof config.modifyImage === 'string' && config.modifyImage.trim() ? true : false,
+        onLoadFailed: typeof config.onLoadFailed === 'function' };
+}
 function lookup(path) {
     let owner, target = source;
     for (const part of path.split('.')) { owner = target; target = target?.[/^\d+$/.test(part) ? Number(part) : part]; }
@@ -308,12 +319,7 @@ globalThis.__venera = {
             const id = nextConfig++;
             configs.set(id, config);
             while (configs.size > 400) configs.delete(configs.keys().next().value);
-            const headers = {};
-            for (const [name, value] of Object.entries(config.headers || {})) if (value != null) headers[name] = String(value);
-            return { value: { id, url: config.url ?? url, method: String(config.method || 'GET').toUpperCase(), headers,
-                body: requestBody(config.data, headers), onResponse: typeof config.onResponse === 'function',
-                modifyImage: typeof config.modifyImage === 'string' && config.modifyImage.trim() ? true : false,
-                onLoadFailed: typeof config.onLoadFailed === 'function' } };
+            return { value: describeImageConfig(id, config, url) };
         } catch (error) { return failure(error); }
     },
     // Covers on a list: the address and headers to load each with. A config that asks for more than
@@ -340,11 +346,15 @@ globalThis.__venera = {
             return { value: toBase64(result) };
         } catch (error) { return failure(error); }
     },
+    // The retry config replaces the old one under the same id, and answers whole — the same
+    // description `imageConfig` gives. Answering only its address and headers left Swift
+    // fetching it as a plain GET and skipping its onResponse/modifyImage, so an encrypted
+    // cover whose first address failed stayed blank after the retry.
     async onLoadFailed(id) {
         try {
             const config = await configs.get(id).onLoadFailed();
             configs.set(id, config ?? {});
-            return { value: config?.url ? { url: config.url, headers: config.headers || {} } : null };
+            return { value: config?.url ? describeImageConfig(id, config) : null };
         } catch (error) { return failure(error); }
     },
     // Runs the config's `modifyImage` script on a native image (MangaHost's image store).

@@ -1,6 +1,13 @@
 import SwiftUI
 import TVCore
 
+/// A comic source's home page rows sit closer together than a page's sections (#8620): one category per row left a
+/// wide gap between rows, so each shelf looked like a section of its own. Scoped here so other pages keep their
+/// usual `Layout.sectionSpacing`.
+enum MangaCategoryLayout {
+    static let rowSpacing: CGFloat = max(Layout.cardSpacing, Layout.sectionSpacing * 0.5)
+}
+
 /// The Manga section: what the viewer is reading and saved, then the chosen Venera source's explore pages.
 struct MangaView: View {
     @State private var store = MangaStore.shared
@@ -178,10 +185,12 @@ struct MangaSourceBrowse: View {
     private var info: MangaSourceInfo? { loadedSource == sourceID ? loadedInfo : nil }
 
     private var explorePinScope: String { PinnedTabs.scope(kind: "mangaExplore", owner: source) }
-    /// The explore pages as (position, page) pairs — `page` selects and loads by the source's own index, which is
-    /// fixed by the source's config and so is the pin's identity too — with the pinned ones first.
+    /// The explore pages as (position, page) pairs, with the pinned ones first. `page` selects and loads
+    /// by the source's own index, but a pin is saved under the page's stable id (`explorePinIDs`): a
+    /// source update that reorders its pages used to move every pin to whichever page took its index.
     private func orderedExplore(_ info: MangaSourceInfo) -> [EnumeratedSequence<[MangaSourceInfo.ExplorePage]>.Element] {
-        store.pinnedTabs.arrange(Array(info.explore.enumerated()), scope: explorePinScope, id: { "\($0.offset)" })
+        let pinIDs = info.explorePinIDs
+        return store.pinnedTabs.arrange(Array(info.explore.enumerated()), scope: explorePinScope, id: { pinIDs[$0.offset] })
     }
 
     var body: some View {
@@ -241,8 +250,16 @@ struct MangaSourceBrowse: View {
             guard !Task.isCancelled, infoRequest == request, loadedSource == sourceID else { return }
             failure = error.mangaMessage
         }
-        if page == 0, let info, let pin = store.pinnedTabs.firstPinned(Array(info.explore.enumerated()), scope: explorePinScope, id: { "\($0.offset)" }) {
-            page = pin.offset
+        if let info {
+            // Pins saved by index before stable ids: renamed to the page now at that index, and an index
+            // past the last page dropped, so no pin is left pointing at a page it never named.
+            let pinIDs = info.explorePinIDs
+            store.pinnedTabs.rename(scope: explorePinScope,
+                                    ids: Dictionary(uniqueKeysWithValues: pinIDs.enumerated().map { ("\($0.offset)", $0.element) }),
+                                    droppingUnmappedWhere: { Int($0) != nil })
+            if page == 0, let pin = store.pinnedTabs.firstPinned(Array(info.explore.enumerated()), scope: explorePinScope, id: { pinIDs[$0.offset] }) {
+                page = pin.offset
+            }
         }
     }
 
@@ -271,6 +288,23 @@ struct MangaSourceBrowse: View {
                 .buttonStyle(.plain)
                 .layoutPriority(1)
                 .accessibilityIdentifier("manga.source.open")
+                // The capsule above also opens categories, but nothing on it says so: a source whose
+                // explore is a single page (47O: only 推荐, its 22 categories in category.parts) shows
+                // no strip either, so the categories look absent. A labelled chip beside it is the
+                // discoverable way in (#8151, lost in the header redesign).
+                if hasCategories {
+                    Button { openRoute?(Route { AnyView(MangaCategoriesView(source: source)) }) } label: {
+                        Label(info?.ownCategoryTitle ?? L10n.text("Categories"),
+                              systemImage: "square.grid.2x2")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
+                            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("manga.source.categories")
+                }
                 MangaSourceSwitch()
                 Spacer(minLength: 8)
                 // Search this source alone, not every installed one (#4098).
@@ -289,12 +323,15 @@ struct MangaSourceBrowse: View {
                 .disabled(info == nil)
             }
             if let info, info.explore.count > 1 {
+                // The strip selects by index, as `page` does; the pin behind a chip is its stable id.
+                let pinIDs = info.explorePinIDs
                 SourceStrip(items: orderedExplore(info).map { .init(id: "\($0.offset)", name: info.text($0.element.title),
-                                                                   pinned: store.pinnedTabs.contains(scope: explorePinScope, id: "\($0.offset)")) },
+                                                                   pinned: store.pinnedTabs.contains(scope: explorePinScope, id: pinIDs[$0.offset])) },
                             selection: "\(page)", select: { page = Int($0) ?? 0 },
-                            actions: { id in AnyView(PinTabButton(pinned: store.pinnedTabs.contains(scope: explorePinScope, id: id)) {
-                                store.pinnedTabs.toggle(scope: explorePinScope, id: id)
-                                if store.pinnedTabs.contains(scope: explorePinScope, id: id) { page = Int(id) ?? 0 }
+                            actions: { id in AnyView(PinTabButton(pinned: store.pinnedTabs.contains(scope: explorePinScope, id: pinIDs[Int(id) ?? 0])) {
+                                let pinID = pinIDs[Int(id) ?? 0]
+                                store.pinnedTabs.toggle(scope: explorePinScope, id: pinID)
+                                if store.pinnedTabs.contains(scope: explorePinScope, id: pinID) { page = Int(id) ?? 0 }
                             }) })
             }
         }
@@ -351,13 +388,14 @@ struct MangaSourceBrowse: View {
                 .mangaPill()
             }
             if let info, info.explore.count > 1 {
+                let pinIDs = info.explorePinIDs
                 ChipRow {
                     HStack(spacing: 10) {
                         ForEach(orderedExplore(info), id: \.offset) { index, item in
-                            let pinned = store.pinnedTabs.contains(scope: explorePinScope, id: "\(index)")
+                            let pinned = store.pinnedTabs.contains(scope: explorePinScope, id: pinIDs[index])
                             Chip(title: info.text(item.title), selected: index == page, symbol: pinned ? "pin.fill" : nil) { page = index }
                                 .pinTabMenu(pinned: pinned) {
-                                    store.pinnedTabs.toggle(scope: explorePinScope, id: "\(index)")
+                                    store.pinnedTabs.toggle(scope: explorePinScope, id: pinIDs[index])
                                     if !pinned { page = index }
                                 }
                         }
@@ -378,7 +416,7 @@ struct MangaSourceBrowse: View {
             let item = info.explore[min(page, info.explore.count - 1)]
             switch item.type {
             case "multiPartPage", "singlePageWithMultiPart":
-                VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                VStack(alignment: .leading, spacing: MangaCategoryLayout.rowSpacing) {
                     if loadingShelves && loadedPage != page { ProgressView().frame(maxWidth: .infinity).padding(40) }
                     if let shelfFailure, shelfFailure.page == page {
                         EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: shelfFailure.message, action: L10n.text("Try Again")) {
@@ -467,7 +505,7 @@ private struct MangaMixedPage: View {
     @State private var shelves: [MangaShelf] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+        VStack(alignment: .leading, spacing: MangaCategoryLayout.rowSpacing) {
             ForEach(shelves) { shelf in
                 MangaShelfRow(title: shelf.title, comics: shelf.comics, route: Route { AnyView(MangaShelfPage(title: shelf.title, comics: shelf.comics)) })
             }

@@ -70,6 +70,19 @@ class Handler(BaseHTTPRequestHandler):
             if not file.exists(): return self.send('Not found', 404, 'text/plain')
             if match[2].endswith('.ts'): time.sleep(1.8)
             return self.send(file.read_bytes(), mime='application/vnd.apple.mpegurl' if match[2].endswith('.m3u8') else 'video/mp2t')
+        # Live channels that play: a window sliding over the `--hls` clip, one address per channel (`-qaPage player-live`).
+        match = re.fullmatch(r'/live/(\d+)/(index\.m3u8|index\d+\.ts)', path)
+        if match:
+            if match[2].endswith('.ts'):
+                file = args.hls / match[2]
+                return self.send(file.read_bytes(), mime='video/mp2t') if file.exists() else self.send('Not found', 404, 'text/plain')
+            count, first = len(list(args.hls.glob('index*.ts'))), int(time.time() / 2)
+            lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:2', f'#EXT-X-MEDIA-SEQUENCE:{first}',
+                     f'#EXT-X-DISCONTINUITY-SEQUENCE:{first // count}']
+            for n in range(first, first + 6):
+                if n % count == 0 and n > first: lines.append('#EXT-X-DISCONTINUITY')
+                lines += ['#EXTINF:2.0,', f'index{n % count}.ts']
+            return self.send('\n'.join(lines), mime='application/vnd.apple.mpegurl')
         if path == '/empty-config.json': return self.send({'sites': [], 'lives': [{'name':'测试频道','url':base+'/live.m3u'}]})
         # A source whose video details never arrive, for Back while a page is still loading.
         # Also one whose details fail, and one whose video has no episodes, for Back once the page has given up.
@@ -155,6 +168,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send({'list':[{'vod_id':'drive','vod_name':'玩具总动员 5','vod_pic':base+'/poster.png','vod_remarks':'4K HDR',
                     'vod_content':'这是一段用于检查详情页布局的简介。 '*24,
                     'vod_play_from':'夸父原1$$$夸父智1$$$嘟嘟无限2','vod_play_url':'$$$'.join(f'[18.35GB] 玩-居-宗 01.mkv$file-{i}' for i in range(3))}]})
+            # One line of 11 episodes: the Apple TV player's Episodes tab with no line buttons.
+            if q.get('ids')=='12':
+                return self.send({'list':[{'vod_id':'12','vod_name':'单线路影片','vod_pic':base+'/poster.png',
+                    'vod_play_from':'独家6','vod_play_url':'#'.join(f'第{i:02d}集$episode-{i}' for i in range(1,12))}]})
             if 'ids' in q:
                 return self.send({'list':[{'vod_id':q['ids'],'vod_name':'测试影片 '+q['ids'],'vod_pic':base+'/poster.png',
                     'vod_content':'这是一段用于检查详情页布局的简介。 '*24,

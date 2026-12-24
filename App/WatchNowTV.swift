@@ -110,7 +110,7 @@ struct WatchNowTVPage: View {
         case .recommendations: RecommendationsView(config: config, rails: true).id("recommendations")
         case .favorites:
             if !store.homeFavorites.isEmpty {
-                WatchNowTVRail(title: L10n.text("Favorites"), seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .favorites }) {
+                WatchNowTVRail(title: store.homeFavoritesTitle, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .favorites }) {
                     ForEach(Array(store.homeFavorites.prefix(20))) { WatchNowTVFavorite(item: $0) }
                 }
                 .id("favorites")
@@ -169,7 +169,7 @@ private struct WatchNowTVHero: View {
                 if let logo = details?.logo {
                     WatchNowTVLogo(url: logo).id(logo)
                 } else {
-                    Text(entry.context.videoName).font(.system(size: 64, weight: .bold)).lineLimit(2)
+                    Text(entry.context.displayVideoName).font(.system(size: 64, weight: .bold)).lineLimit(2)
                         .frame(maxWidth: 900, alignment: .leading)
                 }
             }
@@ -237,7 +237,7 @@ private struct WatchNowTVHero: View {
                 }
                 .buttonStyle(WatchNowTVDotStyle())
                 .focused($focus, equals: .page(index))
-                .accessibilityLabel(entries[index].context.videoName)
+                .accessibilityLabel(entries[index].context.displayVideoName)
                 .accessibilityAddTraits(shown ? [.isSelected] : [])
                 .accessibilityIdentifier("home.upNext.page.\(index)")
             }
@@ -492,7 +492,7 @@ private struct WatchNowTVFavorite: View {
                 RouteLink { VideoDetailView(video: listing, client: client) } label: { cover }
                     .cardButton().contextMenu { FavoriteMenuButton(item: item, name: video.videoName) }
             } else {
-                Button { store.reportMissingFavoriteSource() } label: { cover }
+                Button { store.searchMissingFavoriteSource(video.videoName) } label: { cover }
                     .cardButton().contextMenu { FavoriteMenuButton(item: item, name: video.videoName) }
             }
         case .episode(let episode):
@@ -510,10 +510,14 @@ private struct WatchNowTVFavorite: View {
                 MusicArtwork(url: track.artwork, size: 170)
             }
         case .cloud(let file):
-            let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
-            plate(title: file.fileName, detail: CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey, action: { store.play(file) }) {
-                Image(systemName: cloud.symbol).font(.system(size: 72, weight: .medium)).foregroundStyle(cloud.tint)
+            let cloud = file.cloudFile
+            FavoriteCloudOpener(file: file) {
+                plateLabel(title: file.fileName, detail: CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey) {
+                    Image(systemName: cloud.symbol).font(.system(size: 72, weight: .medium)).foregroundStyle(cloud.tint)
+                }
             }
+            .buttonStyle(WatchNowTVPlateStyle())
+            .contextMenu { FavoriteMenuButton(item: item, name: name) }
         }
     }
 
@@ -528,20 +532,22 @@ private struct WatchNowTVFavorite: View {
     }
 
     private func plate<Art: View>(title: String, detail: String, action: @escaping () -> Void, @ViewBuilder art: () -> Art) -> some View {
-        Button(action: action) {
-            VStack(spacing: 14) {
-                art().frame(maxWidth: .infinity, maxHeight: .infinity)
-                VStack(spacing: 2) {
-                    Text(title).font(.system(size: 24, weight: .semibold))
-                    Text(detail.isEmpty ? " " : detail).font(.system(size: 20)).opacity(0.6)
-                }
-                .lineLimit(1).padding(.horizontal, 12)
+        Button(action: action) { plateLabel(title: title, detail: detail, art: art) }
+            .buttonStyle(WatchNowTVPlateStyle())
+            .contextMenu { FavoriteMenuButton(item: item, name: name) }
+    }
+
+    private func plateLabel<Art: View>(title: String, detail: String, @ViewBuilder art: () -> Art) -> some View {
+        VStack(spacing: 14) {
+            art().frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 2) {
+                Text(title).font(.system(size: 24, weight: .semibold))
+                Text(detail.isEmpty ? " " : detail).font(.system(size: 20)).opacity(0.6)
             }
-            .padding(.vertical, 22)
-            .frame(width: WatchNowTVCover.width, height: WatchNowTVCover.height)
+            .lineLimit(1).padding(.horizontal, 12)
         }
-        .buttonStyle(WatchNowTVPlateStyle())
-        .contextMenu { FavoriteMenuButton(item: item, name: name) }
+        .padding(.vertical, 22)
+        .frame(width: WatchNowTVCover.width, height: WatchNowTVCover.height)
     }
 }
 
@@ -554,7 +560,7 @@ struct WatchNowTVCategoryRail: View {
     let client: CatalogClient
     let seeAll: Route
     private var isIndex: Bool { (client.site.raw["indexs"]?.int ?? 0) == 1 }
-    private var key: String { WatchNowRows.key(category: category, client: client) }
+    private var key: String { WatchNowRows.key(category: category, client: client, profile: store.profile.id) }
 
     var body: some View {
         let row = store.watchNowLayout.categoryRows.rows[key]
@@ -599,6 +605,8 @@ struct WatchNowTVCategoryRail: View {
     var pageProgress: CGFloat = 0
     var dragging = false
     var paints: [String: DiscoverPaint] = [:]
+    /// Whether each title's picture was chosen for a wide hero.
+    @ObservationIgnored private var shapes: [String: Bool] = [:]
     var details: [String: TMDBMatch.Details] = [:]
     var paint: DiscoverPaint? { selected.flatMap { paints[$0] } }
     /// Titles whose cover could not be loaded.
@@ -607,10 +615,11 @@ struct WatchNowTVCategoryRail: View {
 
     /// Artwork for each title, two at a time, the shown one first: on Apple TV and the Mac the TMDB backdrop, else its own
     /// poster; on iPhone the TMDB cover, else its own. TMDB's details come from the title's page, else from a lookup of
-    /// the hero's own (`heroDetails`).
-    func load(_ entries: [PlaybackHistoryEntry]) async {
+    /// the hero's own (`heroDetails`). `wide`: the hero is wider than tall, as an iPad's is; it takes the backdrop too.
+    func load(_ entries: [PlaybackHistoryEntry], wide: Bool = true) async {
         if selected == nil || !entries.contains(where: { $0.id == selected }) { selected = entries.first?.id }
-        let missing = entries.filter { paints[$0.id] == nil }
+        // Turned wide or upright: each title's other picture replaces the one shown, which stays until then.
+        let missing = entries.filter { paints[$0.id] == nil || shapes[$0.id] != wide }
         await withTaskGroup(of: (String, TMDBMatch.Details?, DiscoverPaint?).self) { group in
             var remaining = missing.makeIterator()
             func enqueue(_ entry: PlaybackHistoryEntry) {
@@ -624,16 +633,21 @@ struct WatchNowTVCategoryRail: View {
                     } else { nil }
                     #elseif os(macOS)
                     // The Mac's Watch Now hero is wide like Apple TV's: TMDB's landscape backdrop when there is one, so
-                    // the carousel shows the whole picture (#6795); else the title's own cover (`macCover`).
+                    // the carousel shows the whole picture (#6795); else the title's own cover (`wideCover`).
                     let paint: DiscoverPaint? = if let backdrop = details?.backdrop {
                         await DiscoverPainter.shared.paint(backdrop)
                     } else {
-                        await Self.macCover(details: details, context: entry.context)
+                        await Self.wideCover(details: details, context: entry.context)
                     }
                     #else
                     // The phone's hero is portrait: a cover fills it, sharp at the top, as Discover's. A source's own
                     // landscape thumbnail is far shorter there than a poster: only its lowest third blurs and fades.
-                    let paint: DiscoverPaint? = if let poster = details?.heroPoster ?? details?.poster {
+                    // An iPad's hero is wide, as the Mac's.
+                    let paint: DiscoverPaint? = if wide, let backdrop = details?.backdrop {
+                        await DiscoverPainter.shared.paint(backdrop)
+                    } else if wide {
+                        await Self.wideCover(details: details, context: entry.context)
+                    } else if let poster = details?.heroPoster ?? details?.poster {
                         await DiscoverPainter.shared.paint(poster)
                     } else if let poster = entry.context.poster {
                         await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:], shortFootWhenWide: Self.portraitHero)
@@ -646,17 +660,17 @@ struct WatchNowTVCategoryRail: View {
             for await (id, details, paint) in group {
                 guard !Task.isCancelled else { group.cancelAll(); break }
                 if let details { self.details[id] = details }
-                if let paint { paints[id] = paint } else { failed.insert(id) }
+                if let paint { paints[id] = paint; shapes[id] = wide } else { failed.insert(id) }
                 if let entry = remaining.next() { enqueue(entry) }
             }
         }
     }
 
-    #if os(macOS)
-    /// The Mac hero without a TMDB backdrop: the title's own cover when it is landscape (a Bilibili video's, a source's
+    #if !os(tvOS)
+    /// The Mac's or an iPad's wide hero without a TMDB backdrop: the title's own cover when it is landscape (a Bilibili video's, a source's
     /// thumbnail, what Continue Watching shows), else TMDB's poster, else the own cover whatever its shape, all sharp
     /// as before #6799. The soft poster that change used blurred a landscape cover into a bare gradient.
-    private nonisolated static func macCover(details: TMDBMatch.Details?, context: PlaybackHistoryContext) async -> DiscoverPaint? {
+    private nonisolated static func wideCover(details: TMDBMatch.Details?, context: PlaybackHistoryContext) async -> DiscoverPaint? {
         let own: DiscoverPaint? = if let poster = context.poster {
             await DiscoverPainter.shared.paint(poster, headers: context.posterHeaders ?? [:])
         } else { nil }
@@ -684,7 +698,7 @@ struct WatchNowTVCategoryRail: View {
         // The viewer said it isn't on TMDB, or the page asked lately and TMDB has no single match: neither would this.
         if await store.choice(for: key) != nil { return nil }
         if await store.answer(for: key) != nil { return nil }
-        let own = "watchnow|" + key
+        let own = TMDBMatchStore.watchNowKey(for: key)
         if let kept = await store.kept(for: own), kept.status == .matched { return kept.details }
         if await store.answer(for: own) != nil { return nil }
         var request = TMDBMatch.Request(video: Video(id: context.videoID, name: context.videoName),
@@ -701,16 +715,18 @@ struct WatchNowTVCategoryRail: View {
         }
     }
 
-    /// The details the title's page found: the work the viewer chose for it, else a match kept on this device.
-    /// Display only, so the kept answer is read however old it is (#5456): the expiry in `answer(for:)` is for
-    /// asking again, and the page still re-asks there; a card showing last week's backdrop beats one that lost it.
+    /// The work the viewer chose, or a kept match from the title page, then the hero's own match (#8995).
+    /// Display only, so matched details remain usable however old they are (#5456); a history card may reuse
+    /// the hero's backdrop but must not trigger a new matching request itself.
     nonisolated static func knownDetails(_ context: PlaybackHistoryContext) async -> TMDBMatch.Details? {
         guard TMDBMatch.enabled else { return nil }
         let key = TMDBMatchStore.key(source: context.sourceKey, video: context.videoID)
-        switch await TMDBMatchStore.shared.choice(for: key) {
+        let known = await TMDBMatchStore.shared.watchNowMatch(
+            for: key, allowsHeroFallback: !TMDBMatch.skipsSource(key: context.sourceKey, api: ""))
+        switch known.choice {
         case .some(.none): return nil
         case .some(.work(let type, let id, let season)): return try? await TMDBMatch.details(type, id: id, season: season)
-        case nil: return await TMDBMatchStore.shared.kept(for: key)?.details
+        case nil: return known.details
         }
     }
 }

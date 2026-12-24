@@ -133,6 +133,17 @@ public final class CloudDriveBridge implements AutoCloseable {
         return 502;
     }
 
+    /**
+     * Rebuilds this source's listeners after the app returns to the foreground. iOS can invalidate
+     * a listening socket while the process stays alive; the JDK dispatcher may then sit in select
+     * on a socket that no longer accepts, so a health probe and a fresh HttpServer are needed even
+     * when native accept restored the fd.
+     */
+    public synchronized void recoverListeners() throws IOException {
+        ensureAvailable();
+        recoverNetwork();
+    }
+
     /** Apple can invalidate sockets while the app is suspended without destroying its JVM. */
     public synchronized void ensureAvailable() throws IOException {
         if (closed) throw new IOException("Plugin proxy was closed");
@@ -332,6 +343,32 @@ public final class CloudDriveBridge implements AutoCloseable {
 
     /** The port of the TVBox-style {@code /proxy} server (9978 unless taken), or -1 when none could be opened. */
     public static synchronized int standardPort() { return standard == null ? -1 : standard.getAddress().getPort(); }
+
+    /** Reopens the shared {@code /proxy} port if suspension left its listener dead. */
+    public static synchronized void recoverStandardPort() {
+        if (standard == null) return;
+        int port = standard.getAddress().getPort();
+        HttpURLConnection probe = null;
+        try {
+            probe = (HttpURLConnection)URI.create("http://127.0.0.1:" + port + "/proxy?do=ck").toURL().openConnection(java.net.Proxy.NO_PROXY);
+            probe.setRequestMethod("GET"); probe.setConnectTimeout(750); probe.setReadTimeout(1500);
+            probe.setUseCaches(false); probe.setRequestProperty("Connection", "close");
+            if (probe.getResponseCode() == 200) return;
+        } catch (IOException unavailable) {
+            // Bind the same range again; plugins look the port up on each request.
+        } finally { if (probe != null) probe.disconnect(); }
+        standard.stop(0); standard = null;
+        if (standardWorkers != null) { standardWorkers.shutdownNow(); standardWorkers = null; }
+        startStandardPort();
+        System.err.println("STANDARD_PORT_RECOVERED");
+    }
+
+    private static synchronized void recoverNetwork() {
+        if (network == null) return;
+        network.stop(0);
+        network = null;
+        openToNetwork(true);
+    }
 
     /** Whether something already answers on a loopback port: a connect that succeeds means taken. */
     private static boolean occupied(int port) {

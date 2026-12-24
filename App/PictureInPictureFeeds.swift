@@ -52,6 +52,8 @@ import UIKit
     var hasPicture: Bool { true }
     /// The window closed, or never opened.
     func didStop() {}
+    /// The window starts on its way back into the app.
+    func willStop() {}
     /// Reads play, pause and the length again.
     func playbackChanged() {}
 
@@ -192,7 +194,7 @@ import UIKit
 /// and the player's layer has neither in it. With such subtitles or comments on, the window's source is this layer
 /// instead: while the window is up, and only then, AVPlayer's frames are scaled down (at most 1280x720, on the GPU) and
 /// the lines and comments drawn on them, on a queue of its own. With the window down nothing runs, and the layer, over
-/// the player's picture, stays empty and clear.
+/// the player's picture, stays empty and clear; it has only had one frame, out of sight (`warm`).
 @MainActor final class OverlayPictureInPictureFeed: PictureInPictureFeed {
     private let layer: AVSampleBufferDisplayLayer
     private let painter: OverlayPainter
@@ -208,6 +210,8 @@ import UIKit
     private var output: AVPlayerItemVideoOutput?
     private var timebase: CMTimebase?
     private var danmakuLoad: String?
+    /// The layer has had a frame, or is getting its first (`warm`).
+    private var warmed = false
 
     override init(session: PlaybackSession) {
         let layer = AVSampleBufferDisplayLayer()
@@ -245,9 +249,36 @@ import UIKit
         if running { follow(item) }
     }
 
+    /// iOS opens the window on a layer that never had a frame nearly twice as late (1.65 s after the app leaves instead
+    /// of 0.87 s in the simulator), and on iPhones the first try after a video opened did nothing while the next one worked
+    /// (#8864, #9076). So the layer gets the frame on screen once, unseen, and is emptied again: nothing keeps running.
+    func warm(from screen: @escaping @MainActor () -> AVPlayerLayer?) {
+        guard !warmed else { return }
+        warmed = true
+        Task { [weak self] in
+            // A slow source's first picture can take a while.
+            for _ in 0..<120 {
+                guard let self, !running else { return }
+                if let shown = screen()?.displayedPixelBuffer(), let time = session?.player.currentTime() {
+                    setHidden(true)
+                    painter.warm(with: shown, at: time)
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self, !running else { return }
+            painter.stop()
+            layer.flushAndRemoveImage()
+            try? await Task.sleep(for: .milliseconds(300))
+            if !running { setHidden(false) }
+        }
+    }
+
     override func willStart() {
         guard !running, let session else { return }
         running = true
+        setHidden(false)
         let player = session.player
         // AVPlayer keeps decoding in the background only for its own layer's window; this window shows another layer.
         policy = player.audiovisualBackgroundPlaybackPolicy
@@ -279,9 +310,27 @@ import UIKit
         painter.open(on: shown, at: item.currentTime())
     }
 
+    /// While the window is up iOS puts a large Picture in Picture symbol in this layer, and fades it out only once the
+    /// window has landed: it flashed over the video (#8859). iOS fades what the layer showed before the window closed, so
+    /// it has to be out of sight by then. Nothing is lost, the player's own picture is under it.
+    override func willStop() { setHidden(true) }
+
+    private func setHidden(_ hidden: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.opacity = hidden ? 0 : 1
+        CATransaction.commit()
+    }
+
     override func didStop() {
         guard running else { return }
         running = false
+        // Back once the fade (0.3 s) is over: the layer is empty then, and ready for the next window.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, !running else { return }
+            setHidden(false)
+        }
         painter.stop()
         follow(nil)
         if let jumps { NotificationCenter.default.removeObserver(jumps); self.jumps = nil }
@@ -449,6 +498,17 @@ private final class OverlayPainter: @unchecked Sendable {
             // Flushed here, or the next tick would drop this frame before it shows.
             if lock.withLock({ defer { flushes = false }; return flushes }) { renderer.flush() }
             draw(source, at: time, immediately: true)
+        }
+    }
+
+    /// One frame for a layer that never had one (`OverlayPictureInPictureFeed.warm`). It doesn't count as a picture to
+    /// open the window on: it is taken away again.
+    func warm(with source: CVPixelBuffer, at time: CMTime) {
+        nonisolated(unsafe) let source = source
+        queue.async { [self] in
+            guard !drewFrame, timer == nil else { return }
+            draw(source, at: time, immediately: true)
+            lock.withLock { drew = false }
         }
     }
 

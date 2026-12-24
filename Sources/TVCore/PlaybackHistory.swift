@@ -34,9 +34,24 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         return [place, sourceKey, videoID, videoName].joined(separator: "\u{1F}")
     }
 
+    /// The video's name as shown, following the season line being watched (#9058, `SeasonTitles.title(_:following:)`).
+    /// Identity (`id`, `titleKey`, sync) keeps the saved name.
+    public var displayVideoName: String { SeasonTitles.title(videoName, following: episodeFlag) }
+
     /// The title the player shows: the video and its episode, except when the two
     /// are the same and would read twice ("第1集 · 第1集", #2363).
-    public var displayName: String { Self.displayName(video: videoName, episode: episodeName) }
+    public var displayName: String { Self.displayName(video: displayVideoName, episode: episodeName) }
+
+    /// The player header's visible name, distinct from the stored catalog/history identity. If the catalog title
+    /// is exactly the line's first video's name and the current video is unnumbered, lead with the current video
+    /// alone: otherwise the unchanged first title fills the marquee before its new episode text can be seen (#9012).
+    public func playerTitle(linesNamedAfterFirstEpisode: Set<String>) -> String {
+        let episode = episodeName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard linesNamedAfterFirstEpisode.contains(episodeFlag), !episode.isEmpty,
+              episode != videoName.trimmingCharacters(in: .whitespacesAndNewlines),
+              TMDBMatch.episodeNumber(episode) == nil else { return displayName }
+        return episode
+    }
 
     /// "video · episode", or one of them when the other is empty or the two are the same name.
     public static func displayName(video: String, episode: String, language: String? = nil) -> String {

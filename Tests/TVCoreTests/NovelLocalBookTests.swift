@@ -46,6 +46,28 @@ import Testing
         #expect(try NovelLocalBook.decodeTxt(gb) == body)
     }
 
+    private var big5: String.Encoding {
+        String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.big5.rawValue)))
+    }
+
+    /// A Big5 book read as GB18030 is mojibake, not an error: the reading that looks like Chinese wins,
+    /// for a TXT book and for an EPUB chapter alike, declared or not.
+    @Test func decodesBig5AndDeclaredGbk() throws {
+        let body = String(repeating: "這是一個關於江湖的故事，他說我們明天再見，謝謝你的幫助。", count: 4)
+        let bytes = try #require(body.data(using: big5))
+        #expect(try NovelLocalBook.decodeTxt(bytes) == body)
+        #expect(NovelLocalBook.decodeEpubText(bytes) == body)
+        let declared = Data("<?xml version=\"1.0\" encoding=\"big5\"?>".utf8) + bytes
+        #expect(NovelLocalBook.decodeEpubText(declared).hasSuffix(body))
+        let simplified = String(repeating: "这是一个关于江湖的故事，他说我们明天再见，谢谢你的帮助。", count: 4)
+        let gbk = Data("<html><head><meta charset=\"gbk\"></head><body>".utf8)
+            + (try #require(simplified.data(using: gb18030)))
+        #expect(NovelLocalBook.decodeEpubText(gbk).hasSuffix(simplified))
+        #expect(try NovelLocalBook.decodeTxt(try #require(simplified.data(using: gb18030))) == simplified)
+        let mislabelled = "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>" + simplified
+        #expect(NovelLocalBook.decodeEpubText(Data(mislabelled.utf8)) == mislabelled)
+    }
+
     // MARK: TXT chapters
 
     @Test func txtSplitsOnChapterHeadingsAndKeepsParagraphs() throws {
@@ -134,6 +156,15 @@ import Testing
         #expect(throws: NovelLocalBook.Failure.damaged) {
             try NovelLocalBook.parse(name: "book.epub", data: Data("PK\u{3}\u{4}not a zip".utf8))
         }
+    }
+
+    /// An EPUB whose one XHTML file is the whole book is cut as a TXT one is (#8735).
+    @Test func epubOfOneLongFileIsCutIntoParts() throws {
+        let line = String(repeating: "字", count: 1000)
+        let body = Array(repeating: "<p>\(line)</p>", count: 95).joined()
+        let book = try NovelLocalBook.parse(name: "whole.epub", data: epub(chapters: [("全书", body), ("尾声", "完")]))
+        #expect(book.chapters.count == 4)
+        #expect(book.chapters.flatMap(\.paragraphs).count == 96)
     }
 
     // MARK: HTML
@@ -283,4 +314,18 @@ private enum ZipStored {
     #expect(Set(book.chapters.map(\.title)).count == 3)
     let short = try NovelLocalBook.parse(name: "short.txt", data: Data(line.utf8))
     #expect(short.chapters.count == 1)
+
+    // One paragraph with no newlines at all is cut inside itself, nothing lost.
+    let solid = String(repeating: "a", count: 95_000)
+    let oneParagraph = try NovelLocalBook.parse(name: "solid.txt", data: Data(solid.utf8))
+    #expect(oneParagraph.chapters.count == 3)
+    #expect(oneParagraph.chapters.allSatisfy { $0.paragraphs.reduce(0) { $0 + $1.utf16.count } <= 40_000 })
+    #expect(oneParagraph.chapters.flatMap(\.paragraphs).joined() == solid)
+
+    // The cut prefers a sentence end: every piece but the last ends a sentence.
+    let sentences = String(repeating: "这是一个句子。", count: 9_000)
+    let pieces = NovelLocalBook.cut(sentences)
+    #expect(pieces.count > 1)
+    #expect(pieces.dropLast().allSatisfy { $0.hasSuffix("。") })
+    #expect(pieces.joined() == sentences)
 }

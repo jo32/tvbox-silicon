@@ -158,24 +158,56 @@ public enum NovelLocalBook {
 
     // MARK: TXT
 
-    /// Decodes TXT in the encodings Chinese web novels actually ship in: UTF-8 (with or without BOM), UTF-16
-    /// and the GB18030 family. A BOM wins; otherwise UTF-8 first, then GB18030, so UTF-8 text never mojibakes.
+    /// Decodes TXT in the encodings Chinese web novels actually ship in: UTF-8 (with or without BOM), UTF-16,
+    /// GB18030 and Big5. A BOM wins; otherwise UTF-8 first, then whichever of GB18030 and Big5 reads as
+    /// Chinese — the subtitle reader's reading (`SubtitleFile.text`), since Big5 bytes are valid GB18030
+    /// too and trying GB first mojibaked every Big5 book.
     static func decodeTxt(_ data: Data) throws -> String {
-        if data.starts(with: [0xEF, 0xBB, 0xBF]) {
-            return String(data: data.dropFirst(3), encoding: .utf8) ?? String(decoding: data.dropFirst(3), as: UTF8.self)
+        if data.starts(with: [0xFF, 0xFE]), String(data: data.dropFirst(2), encoding: .utf16LittleEndian) == nil {
+            throw Failure.unreadableEncoding
         }
-        if data.starts(with: [0xFF, 0xFE]) {
-            guard let text = String(data: data.dropFirst(2), encoding: .utf16LittleEndian) else { throw Failure.unreadableEncoding }
+        if data.starts(with: [0xFE, 0xFF]), String(data: data.dropFirst(2), encoding: .utf16BigEndian) == nil {
+            throw Failure.unreadableEncoding
+        }
+        guard let text = SubtitleFile.text(data, encoding: .automatic) else { throw Failure.unreadableEncoding }
+        return text
+    }
+
+    /// An EPUB member's text. The XML declaration or a meta charset names the encoding when a Chinese
+    /// tool wrote GBK or Big5 instead of the UTF-8 the format asks for; undeclared bytes go through the
+    /// same reading as a TXT book. Reading everything as UTF-8 turned those chapters into replacement
+    /// characters.
+    static func decodeEpubText(_ bytes: Data) -> String {
+        // Bytes that read as UTF-8 are UTF-8, whatever a careless tool declared.
+        if let utf8 = String(data: bytes, encoding: .utf8) { return utf8 }
+        if let declared = declaredEncoding(bytes), let text = String(data: bytes, encoding: declared) {
             return text
         }
-        if data.starts(with: [0xFE, 0xFF]) {
-            guard let text = String(data: data.dropFirst(2), encoding: .utf16BigEndian) else { throw Failure.unreadableEncoding }
-            return text
+        return SubtitleFile.text(bytes)
+    }
+
+    /// The encoding an XHTML head declares (`<?xml … encoding="GBK"?>`, `<meta charset="big5">`), read
+    /// from the ASCII head alone: the declaration itself is ASCII in every encoding at issue.
+    static func declaredEncoding(_ bytes: Data) -> String.Encoding? {
+        let head = String(decoding: bytes.prefix(1024), as: UTF8.self).lowercased()
+        for marker in ["encoding=", "charset="] {
+            guard let range = head.range(of: marker) else { continue }
+            let label = String(head[range.upperBound...].drop { $0 == "\"" || $0 == "'" || $0 == " " }
+                .prefix { $0.isLetter || $0.isNumber || "-_".contains($0) })
+            guard !label.isEmpty else { continue }
+            switch label {
+            case "utf-8", "utf8": return .utf8
+            case "gbk", "gb2312", "gb18030", "x-gbk", "gb_2312-80": return SubtitleEncoding.gb18030.foundation
+            case "big5", "big5-hkscs", "cn-big5", "x-x-big5": return SubtitleEncoding.big5.foundation
+            case "shift_jis", "shift-jis", "sjis": return .shiftJIS
+            default:
+                let cf = CFStringConvertIANACharSetNameToEncoding(label as CFString)
+                if cf != kCFStringEncodingInvalidId {
+                    return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))
+                }
+            }
         }
-        if let utf8 = String(data: data, encoding: .utf8) { return utf8 }
-        let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
-        if let gbText = String(data: data, encoding: gb) { return gbText }
-        throw Failure.unreadableEncoding
+        return nil
     }
 
     /// A line that opens a chapter: 第一章 / 第 1 章 / 卷一 / Chapter 3 and similar. Kept deliberately broad;
@@ -228,18 +260,59 @@ public enum NovelLocalBook {
     static let chapterLength = 40_000
 
     /// A chapter of a book without chapter lines is the whole file: laying it out froze the reader (#8735). Such a
-    /// chapter is cut between paragraphs, its parts numbered.
+    /// chapter is cut between paragraphs, its parts numbered. The same goes for an EPUB whose one XHTML file is
+    /// the whole book, and for a single paragraph longer than a chapter on its own — no newlines, or one huge
+    /// `<p>` — which is cut inside itself, at a sentence end where one is near.
     static func split(_ chapter: Chapter) -> [Chapter] {
+        let paragraphs = chapter.paragraphs.flatMap { paragraph in
+            paragraph.utf16.count > chapterLength && !NovelContent.isImageMarker(paragraph)
+                ? cut(paragraph) : [paragraph]
+        }
         var parts: [[String]] = [[]], length = 0
-        for paragraph in chapter.paragraphs {
+        for paragraph in paragraphs {
             let count = paragraph.utf16.count
             if length > 0, length + count > chapterLength { parts.append([]); length = 0 }
             parts[parts.count - 1].append(paragraph); length += count
         }
         guard parts.count > 1 else { return [chapter] }
+        // Illustrations follow their marker paragraphs into whichever part they landed in.
+        var images = chapter.images[...]
         return parts.enumerated().map { index, paragraphs in
-            Chapter(title: index == 0 ? chapter.title : "\(chapter.title) (\(index + 1))", paragraphs: paragraphs)
+            let markers = paragraphs.count(where: NovelContent.isImageMarker)
+            let partImages = Array(images.prefix(markers))
+            images = images.dropFirst(partImages.count)
+            return Chapter(title: index == 0 ? chapter.title : "\(chapter.title) (\(index + 1))",
+                           paragraphs: paragraphs, images: partImages)
         }
+    }
+
+    /// One paragraph longer than a chapter, cut into chapter-sized pieces: at the last sentence end
+    /// in the second half of a piece where there is one, else at the limit itself. No piece is over
+    /// `chapterLength` UTF-16 units, and no character is split.
+    static func cut(_ paragraph: String) -> [String] {
+        let enders: Set<Character> = ["。", "！", "？", ".", "!", "?", "…"]
+        var pieces: [String] = []
+        var rest = paragraph[...]
+        while rest.utf16.count > chapterLength {
+            var length = 0
+            var limit = rest.startIndex
+            var sentence: String.Index?
+            var index = rest.startIndex
+            while index < rest.endIndex {
+                let next = rest.index(after: index)
+                let count = String(rest[index]).utf16.count
+                if length + count > chapterLength { break }
+                length += count
+                limit = next
+                if length >= chapterLength / 2, enders.contains(rest[index]) { sentence = next }
+                index = next
+            }
+            let at = sentence ?? limit
+            pieces.append(String(rest[..<at]).trimmingCharacters(in: .whitespaces))
+            rest = rest[at...].drop(while: { $0 == " " || $0 == "\t" })
+        }
+        if !rest.isEmpty { pieces.append(String(rest)) }
+        return pieces
     }
 
     static let metadataPrefixes = ["书名：", "书名:", "作者：", "作者:"]
@@ -295,9 +368,7 @@ public enum NovelLocalBook {
         }
         func text(_ path: String) -> String? {
             guard let bytes = read(path) else { return nil }
-            return String(data: bytes, encoding: .utf8)
-                ?? String(data: bytes, encoding: .unicode)
-                ?? String(decoding: bytes, as: UTF8.self)
+            return decodeEpubText(bytes)
         }
 
         // The container file points at the OPF; some books put it at a fixed path instead.
@@ -402,6 +473,8 @@ public enum NovelLocalBook {
             images.append(contentsOf: result.images)
         }
         guard !chapters.isEmpty else { throw Failure.noText }
+        // One XHTML file can be the whole book: cut an over-long chapter as a TXT one is (#8735).
+        chapters = chapters.flatMap(split)
         if title.isEmpty { title = name }
         var parsed = ParsedBook(format: .epub, title: title, author: author, chapters: chapters,
                                 images: images, language: language, identifier: identifier)

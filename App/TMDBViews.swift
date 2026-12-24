@@ -213,6 +213,8 @@ struct CatalogRatings: View {
                 RatingBadgeRow(values: values, size: size, limit: compact ? 2 : .max, onPicture: onPicture)
             }
         }
+        // A card on a title's page is another title: its badges must not open the page's own links (#8751).
+        .environment(\.ratingLinkContext, nil)
         .accessibilityIdentifier("rating.\(item.key)")
     }
 }
@@ -749,6 +751,26 @@ struct TMDBRelatedRow: View {
     }
 }
 
+#if os(iOS)
+/// The same titles in the column beside an iPad's player: posters across it, row after row.
+struct TMDBRelatedGrid: View {
+    let titles: [TMDBMatch.Candidate]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.text("You May Like")).font(.headline)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: TMDBMetrics.spacing, alignment: .top)],
+                      alignment: .leading, spacing: 16) {
+                ForEach(titles, id: \.key) { title in
+                    RouteLink { DiscoverDetailView(item: title.catalogItem) } label: { DiscoverTile(item: title.catalogItem) }
+                        .tmdbCardButton()
+                        .accessibilityIdentifier("tmdb.related.\(title.key)")
+                }
+            }
+        }
+    }
+}
+#endif
+
 /// The facts that don't fit in a line: who made it, where, when, its original name.
 struct TMDBInfoGrid: View {
     let details: TMDBMatch.Details
@@ -1129,28 +1151,32 @@ struct EpisodeNumberArt: View {
     let name: String
     /// Over the show's backdrop: white, on a shade that keeps it readable, at the leading edge clear of the runtime.
     var onImage = false
+    @Environment(\.tileCoverSize) private var tileSize
     var body: some View {
-        GeometryReader { proxy in
-            let number = TMDBMatch.episodeNumber(name)
-            let label = number.map { String(format: "%02d", $0) } ?? (name.count <= 6 ? name : nil)
-            let height = proxy.size.height
-            ZStack(alignment: onImage ? .bottomLeading : .bottomTrailing) {
-                if onImage {
-                    LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.6)], startPoint: .topTrailing, endPoint: .bottomLeading)
-                } else {
-                    LinearGradient(colors: [Color.primary.opacity(0.05), Color.primary.opacity(0.13)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                }
-                if let label {
-                    Text(label)
-                        .font(.system(size: height * (number == nil ? 0.3 : 0.62), weight: .heavy).italic())
-                        .foregroundStyle(onImage ? Color.white.opacity(0.92) : Color.primary.opacity(0.78))
-                        .shadow(color: .black.opacity(onImage ? 0.3 : 0), radius: 6)
-                        .lineLimit(1).minimumScaleFactor(0.3)
-                        .padding(.horizontal, height * 0.12).padding(.bottom, height * (number == nil ? 0.12 : 0.02))
-                }
-            }
+        Group {
+            if let tileSize { art(height: tileSize.height) } else { GeometryReader { proxy in art(height: proxy.size.height) } }
         }
         .accessibilityHidden(true)
+    }
+
+    private func art(height: CGFloat) -> some View {
+        let number = TMDBMatch.episodeNumber(name)
+        let label = number.map { String(format: "%02d", $0) } ?? (name.count <= 6 ? name : nil)
+        return ZStack(alignment: onImage ? .bottomLeading : .bottomTrailing) {
+            if onImage {
+                LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.6)], startPoint: .topTrailing, endPoint: .bottomLeading)
+            } else {
+                LinearGradient(colors: [Color.primary.opacity(0.05), Color.primary.opacity(0.13)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            if let label {
+                Text(label)
+                    .font(.system(size: height * (number == nil ? 0.3 : 0.62), weight: .heavy).italic())
+                    .foregroundStyle(onImage ? Color.white.opacity(0.92) : Color.primary.opacity(0.78))
+                    .shadow(color: .black.opacity(onImage ? 0.3 : 0), radius: 6)
+                    .lineLimit(1).minimumScaleFactor(0.3)
+                    .padding(.horizontal, height * 0.12).padding(.bottom, height * (number == nil ? 0.12 : 0.02))
+            }
+        }
     }
 }
 
@@ -1277,6 +1303,8 @@ struct TMDBEpisodeTile: View {
                 }
             }
         }
+        // What is on the picture knows its size from here, not from the layout (`tileCoverSize`).
+        .environment(\.tileCoverSize, width.map { CGSize(width: $0, height: $0 * 9 / 16) })
         .frame(width: width, alignment: .leading)
         .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
         .contentShape(Rectangle())
