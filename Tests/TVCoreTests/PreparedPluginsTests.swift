@@ -61,3 +61,34 @@ import Testing
     #expect(exists(versioned(new)[0]))
     #expect(!exists("EmbeddedPlugins/Cleared"))
 }
+
+/// Clearing profiles is its own choice: it waits for the next launch, then every profile goes and nothing else does.
+@Test func pluginProfilesClearAtTheNextLaunch() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let suite = "profiles-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { try? FileManager.default.removeItem(at: home); defaults.removePersistentDomain(forName: suite) }
+    let profiles = ["EmbeddedPlugins/source/profile/cookie", "EmbeddedPlugins/Runtimes/digest/profile/p.xml",
+                    "EmbeddedNode/Profiles/bundle/db.json", "EmbeddedPython/Profiles/spider/db.json"]
+    let kept = ["MusicExtensions/song.js", "EmbeddedPlugins/Jars/digest.jar"]
+    for path in profiles + kept {
+        let file = home.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 5000).write(to: file)
+    }
+    func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: home.appendingPathComponent(path).path) }
+
+    let run = PreparedPlugins(homes: [home], defaults: defaults)
+    run.launch()
+    #expect(run.profileBytes() > 0)
+    run.clearProfiles()
+    #expect(run.profilesPending)
+    for path in profiles + kept { #expect(exists(path), "\(path)") }
+
+    let next = PreparedPlugins(homes: [home], defaults: defaults)
+    next.launch()
+    for path in profiles { #expect(!exists(path), "\(path)") }
+    for path in kept { #expect(exists(path), "\(path)") }
+    #expect(!next.profilesPending)
+    #expect(next.profileBytes() == 0)
+}

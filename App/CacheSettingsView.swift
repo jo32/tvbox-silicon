@@ -13,6 +13,9 @@ struct CacheSettingsView: View {
     @State private var preparedBytes: Int64 = 0
     @State private var preparedPending = PluginCache.preparedPending
     @State private var confirmsPrepared = false
+    @State private var profileBytes: Int64 = 0
+    @State private var profilesPending = PluginCache.profilesPending
+    @State private var confirmsProfiles = false
     #if !os(tvOS)
     @State private var confirmsComics = false
     @State private var confirmsBooks = false
@@ -50,6 +53,7 @@ struct CacheSettingsView: View {
             pluginBytes = await Task.detached { await PluginCache.bytes() }.value
             preparedBytes = await Task.detached { PluginCache.preparedBytes() }.value
             pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
+            profileBytes = await Task.detached { PluginCache.profileBytes() }.value
             #if !os(tvOS)
             books = await Task.detached { NovelBooks.savedText() }.value
             #endif
@@ -58,6 +62,7 @@ struct CacheSettingsView: View {
         .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
         .pluginCacheConfirmation(isPresented: $confirmsPlugins, perform: clearPlugins)
         .preparedPluginsConfirmation(isPresented: $confirmsPrepared, perform: clearPrepared)
+        .pluginProfilesConfirmation(isPresented: $confirmsProfiles, perform: clearProfiles)
         #endif
     }
 
@@ -118,6 +123,11 @@ struct CacheSettingsView: View {
         }
     }
 
+    private func clearProfiles() {
+        PluginCache.clearProfiles()
+        profilesPending = PluginCache.profilesPending
+    }
+
     /// Downloaded plugin packages, and on the Mac the folders stopped plugin sessions left (#4721, #4890): counted as
     /// Plugins on the storage card, but no page showed or freed them. Prepared plugins have a button of their own: they
     /// take minutes to make again. What `PluginCache` never clears: plugin profiles (their sign-ins) and music scripts.
@@ -146,6 +156,13 @@ struct CacheSettingsView: View {
                 SettingsRow(symbol: "lock", tint: .purple,
                             title: L10n.text("Plugin sign-ins & data — kept: %@",
                                              ByteCountFormatter.string(fromByteCount: pluginKeptBytes, countStyle: .file)))
+            }
+            if profileBytes > 0 {
+                SettingsActionRow(symbol: "trash", title: L10n.text(profilesPending ? "Sign-ins clear when the app next opens" : "Clear plugin sign-ins & data"), destructive: true) { confirmsProfiles = true }
+                    .disabled(clearingPlugins || profilesPending).accessibilityIdentifier("cache.clearProfiles")
+                    #if !os(tvOS)
+                    .pluginProfilesConfirmation(isPresented: $confirmsProfiles, perform: clearProfiles)
+                    #endif
             }
         }
     }
@@ -241,6 +258,17 @@ private extension View {
             Button(L10n.text("Cancel"), role: .cancel) {}
         } message: {
             Text(L10n.text("Each source prepares its plugin again when you next open it, which can take a few minutes. Plugins in use are cleared when the app next opens. Sign-ins are kept."))
+        }
+    }
+
+    /// Asks before clearing the plugin profiles, saying plainly that sign-ins are lost; placed like the others.
+    func pluginProfilesConfirmation(isPresented: Binding<Bool>, perform: @escaping () -> Void) -> some View {
+        confirmationDialog(L10n.text("Clear plugin sign-ins & data?"), isPresented: isPresented, titleVisibility: .visible) {
+            Button(L10n.text("Clear plugin sign-ins & data"), role: .destructive, action: perform)
+                .accessibilityIdentifier("cache.confirmClearProfiles")
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone."))
         }
     }
 }
