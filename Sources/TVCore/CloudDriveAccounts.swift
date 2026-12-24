@@ -46,7 +46,9 @@ public struct CloudDriveAccounts: Codable, Sendable {
             baiduCookie = cookie; changed = true
         }
         // A plugin's own Quark sign-in comes with both halves FTY needs (LoginPrompt.collectedAccount); UC's is a cookie.
-        if let cookie = offered["quarkCookie"] as? String, cookie.contains("__pus="),
+        // Without `__puus` a plugin's Quark cookie plays nothing (#9094); taking it would replace a
+        // complete saved cookie with half of one.
+        if let cookie = offered["quarkCookie"] as? String, cookie.contains("__pus="), cookie.contains("__puus="),
            let ticket = offered["quarkServiceTicket"] as? String, !ticket.isEmpty,
            quarkCookie != cookie || quarkServiceTicket != ticket {
             quarkCookie = cookie; quarkServiceTicket = ticket; changed = true
