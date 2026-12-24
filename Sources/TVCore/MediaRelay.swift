@@ -49,7 +49,13 @@ actor MediaRelay {
     private nonisolated func base(of url: URL) -> URL? { URL(string: "http://127.0.0.1:\(url.port ?? 0)/\(token)/") }
 
     private func base(port: Int? = nil) async throws -> URL {
-        if let address, listener?.state == .ready { return address }
+        // iOS takes back a suspended app's listening sockets, and the listener may still say it is ready while its port
+        // refuses: a stream opened after a pause in the background got the dead address (#9470).
+        if let address, let current = listener, current.state == .ready {
+            guard await PlaybackFailure.loopbackPortRefuses(address) else { return address }
+            // Another caller may have replaced it meanwhile.
+            guard listener === current else { return try await base(port: port) }
+        }
         if let starting { return try await starting.value }
         listener?.cancel(); listener = nil; address = nil
         let task = Task { try await self.listen(port: port) }
