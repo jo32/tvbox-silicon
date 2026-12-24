@@ -223,9 +223,10 @@ export function selectSites(config, { only = [], runtimes = [], keys = [] } = {}
 
 export function findSite(config, name) {
     const sites = config.sites.filter(isSiteEntry);
+    // No source name is a shorthand only for a single site, not a match for missing keys or names.
+    if (name == null || name === '') return sites.length === 1 ? sites[0] : undefined;
     return sites.find(s => s.key === name) ?? sites.find(s => s.name === name)
-        ?? sites.find(s => String(s.key).toLowerCase() === String(name).toLowerCase())
-        ?? (sites.length === 1 && !name ? sites[0] : undefined);
+        ?? sites.find(s => String(s.key).toLowerCase() === String(name).toLowerCase());
 }
 
 // JSON with sorted keys, as the app's JSONEncoder(.sortedKeys) writes a structured ext.

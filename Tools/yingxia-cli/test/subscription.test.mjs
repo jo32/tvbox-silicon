@@ -73,6 +73,27 @@ test('subscription JSON tolerance matches the app', async () => {
         /lists subscriptions/);
 });
 
+test('an omitted source selects only a one-site subscription', () => {
+    const keyless = { name: 'Keyless', type: 3, api: './other.js' };
+    const nameless = { key: 'nameless', type: 3, api: './nameless.js' };
+    const named = { key: 'demo', name: 'Demo Source', type: 3, api: './demo.js' };
+    // Entries missing fields stay in a subscription for lint to report. Neither a missing key
+    // nor a missing name is a match for an omitted argument, even when only one source is valid.
+    for (const sites of [[keyless, named], [nameless, named], [named, keyless], [named, nameless]]) {
+        assert.equal(findSite({ sites }, undefined), undefined);
+        assert.equal(findSite({ sites }, null), undefined);
+        assert.equal(findSite({ sites }, ''), undefined);
+    }
+    assert.equal(findSite({ sites: [] }), undefined);
+    assert.equal(findSite({ sites: [null, named] }), named);
+    const config = { sites: [keyless, nameless, named] };
+    assert.equal(findSite(config, 'demo'), named);
+    assert.equal(findSite(config, 'Demo Source'), named);
+    assert.equal(findSite(config, 'DEMO'), named);
+    assert.equal(findSite(config, 'Keyless'), keyless);
+    assert.equal(findSite(config, 'does-not-exist'), undefined);
+});
+
 test('a single spider at its own address wraps as a one-site subscription', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yx-single-'));
     const file = path.join(dir, 'comicbox.js');
