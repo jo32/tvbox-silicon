@@ -26,13 +26,14 @@ function run(file, args) {
 // Everything a host needs beside its entry point, as package.sh stages it (and paths.mjs assembles a
 // checkout): a bundle missing any of these passes a check of the three entry files and then fails at
 // run time, one source at a time. Answers the missing ones by their place in the bundle; a file that
-// is there but empty counts as missing, as does a folder with nothing in it.
+// is there but empty counts as missing, as does a folder with nothing in it. The one exception is
+// python/base/__init__.py, a package marker that is empty by design: only its absence counts.
 export function missingHostAssets(L, platform = process.platform) {
     const files = [
         ['script/host.mjs', path.join(L.scriptHost, 'host.mjs')],
         ['python/host.py', path.join(L.pythonHost, 'host.py')],
         ['python/cancellation.py', path.join(L.pythonHost, 'cancellation.py')],
-        ...['__init__.py', 'spider.py', 'proxy_children.py', 'music.py', 'music_client.py', 'music_helpers.py']
+        ...['spider.py', 'proxy_children.py', 'music.py', 'music_client.py', 'music_helpers.py']
             .map(name => [`python/base/${name}`, path.join(L.pythonHost, 'base', name)]),
         ['java/host.jar', path.join(L.javaHost, 'host.jar')],
         ...(L.nodeHost ? ['main.mjs', 'agents.mjs', 'operations.mjs', 'worker.mjs']
@@ -54,6 +55,7 @@ export function missingHostAssets(L, platform = process.platform) {
         ] : []),
     ];
     const missing = [];
+    if (!fs.existsSync(path.join(L.pythonHost, 'base', '__init__.py'))) missing.push('python/base/__init__.py');
     for (const [name, file] of files) {
         let size = 0;
         try { size = fs.statSync(file).size; } catch { }
