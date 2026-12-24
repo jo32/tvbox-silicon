@@ -4918,3 +4918,7 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "「再生終了後に詳細ページへ戻る」をオンにすると、最終話や映画の再生が終わったときにプレーヤーを閉じ、開いたページに戻ります（Apple TV と同じ）。プレーヤーで「次のエピソードを自動再生」をオンにしておく必要があります。オフのときはプレーヤーはそのまま止まります。";
 "Source Type" = "ソースの種類";
 "CatPaw" = "CatPaw";
+"Remove Duplicates" = "重複を削除";
+"Remove 1 duplicate cached song?" = "重複したキャッシュ曲1曲を削除しますか？";
+"Remove %lld duplicate cached songs?" = "重複したキャッシュ曲%lld曲を削除しますか？";
+"Keeps the largest file for each song and removes extra copies." = "各曲で最もファイルサイズの大きいものを残し、重複コピーを削除します。";

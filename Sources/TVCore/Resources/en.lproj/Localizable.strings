@@ -4918,3 +4918,7 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays.";
 "Source Type" = "Source Type";
 "CatPaw" = "CatPaw";
+"Remove Duplicates" = "Remove Duplicates";
+"Remove 1 duplicate cached song?" = "Remove 1 duplicate cached song?";
+"Remove %lld duplicate cached songs?" = "Remove %lld duplicate cached songs?";
+"Keeps the largest file for each song and removes extra copies." = "Keeps the largest file for each song and removes extra copies.";
