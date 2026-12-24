@@ -414,15 +414,28 @@ public extension TMDBMatch.Details {
             if Set(stated).count < stated.count { return names.map { _ in nil } }
         }
         // Seasons before this one, for numbers that run on across seasons.
-        let before = seasons.filter { $0.number >= 1 && $0.number < season.number }.reduce(0) { $0 + $1.episodeCount }
+        var before = 0
+        for earlier in seasons where earlier.number >= 1 && earlier.number < season.number {
+            let (sum, overflow) = before.addingReportingOverflow(earlier.episodeCount)
+            guard !overflow else { return names.map { _ in nil } }
+            before = sum
+        }
         let count = season.episodes.count
         return names.indices.map { index in
             guard let number = useNumbers ? numbers[index] : index + 1 else { return nil }
             // The source counts from 1 where TMDB's season is already part-way through; a number past what's left is
             // the source using TMDB's own count.
-            if offset > 0, numbering == .season, number + offset <= count { return byNumber[number + offset] }
-            if numbering == .absolute || (number > count && before > 0 && number - before >= 1 && number - before <= count) {
-                return byNumber[number - before] ?? (numbering == .absolute ? nil : byNumber[number])
+            if offset > 0, numbering == .season {
+                let (shifted, overflow) = number.addingReportingOverflow(offset)
+                guard !overflow else { return nil }
+                if shifted <= count { return byNumber[shifted] }
+            }
+            if numbering == .absolute || (number > count && before > 0) {
+                let (relative, overflow) = number.subtractingReportingOverflow(before)
+                guard !overflow else { return nil }
+                if numbering == .absolute || (relative >= 1 && relative <= count) {
+                    return byNumber[relative] ?? (numbering == .absolute ? nil : byNumber[number])
+                }
             }
             return byNumber[number]
         }
