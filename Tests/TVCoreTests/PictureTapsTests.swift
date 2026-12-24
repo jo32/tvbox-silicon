@@ -126,7 +126,8 @@ import Testing
     #expect(PictureDoubleTap.seek.effective(canToggleFullScreen: false, canSeek: true) == .seek)
     #expect(PictureDoubleTap.seek.effective(canToggleFullScreen: true, canSeek: false) == .off)
     #expect(PictureDoubleTap.fullScreen.effective(canToggleFullScreen: true, canSeek: false) == .fullScreen)
-    // Only Play/Pause pauses a live channel.
+    // On live TV the picture can turn, so Full Screen applies there too (#8692); only Play/Pause pauses.
+    #expect(PictureDoubleTap.fullScreen.effective(canToggleFullScreen: true, canSeek: false) == .fullScreen)
     #expect(PictureDoubleTap.playPause.effective(canToggleFullScreen: false, canSeek: false) == .playPause)
     let live = PictureDoubleTap.allCases.filter { $0.effective(canToggleFullScreen: false, canSeek: false) == .playPause }
     #expect(live == [.playPause])
@@ -236,4 +237,57 @@ import Testing
     #expect(!PlayerButtons.offersSkipSettings(enabled: false, canSkip: true, isLive: false))
     #expect(!PlayerButtons.offersSkipSettings(enabled: true, canSkip: false, isLive: false))
     #expect(!PlayerButtons.offersSkipSettings(enabled: true, canSkip: true, isLive: true))
+}
+
+@Test func thePictureAspectPickerIncludesTheNewRatiosAndKeepsTheOldChoices() {
+    #expect(PictureAspect.allCases == [.original, .widescreen, .standard, .fiveFour, .sixteenTen, .eighteenNine])
+    #expect(PictureAspect.original.ratio == nil)
+    #expect(PictureAspect.widescreen.ratio == CGFloat(16.0 / 9.0))
+    #expect(PictureAspect.standard.ratio == CGFloat(4.0 / 3.0))
+    #expect(PictureAspect.fiveFour.ratio == CGFloat(5.0 / 4.0))
+    #expect(PictureAspect.sixteenTen.ratio == CGFloat(16.0 / 10.0))
+    #expect(PictureAspect.eighteenNine.ratio == CGFloat(18.0 / 9.0))
+}
+
+@Test func pictureAspectStoredValuesRoundTripWithoutChangingOldValues() throws {
+    // The raw strings are stored both in the player settings and in a title's remembered picture.
+    #expect(PictureAspect(rawValue: "original") == .original)
+    #expect(PictureAspect(rawValue: "widescreen") == .widescreen)
+    #expect(PictureAspect(rawValue: "standard") == .standard)
+    #expect(PictureAspect(rawValue: "unknown") == nil)
+    for aspect in PictureAspect.allCases {
+        let encoded = try JSONEncoder().encode(aspect)
+        #expect(try JSONDecoder().decode(PictureAspect.self, from: encoded) == aspect)
+    }
+    // A title remembered before the additional choices were introduced still decodes.
+    let old = Data("""
+        {"scope":"old-title","fill":"fit","aspect":"standard"}
+        """.utf8)
+    let entry = try JSONDecoder().decode(TitlePicture.Entry.self, from: old)
+    #expect(entry.aspect == .standard)
+    #expect(entry.fill == .fit)
+    #expect(entry.scope == "old-title")
+}
+
+@Test func titlePicturesWithNewRatiosRemainReadableInOlderBuilds() throws {
+    // Model the old enum and array decoder: an unknown raw value would otherwise fail the entire array.
+    enum OldAspect: String, Codable { case original, widescreen, standard }
+    struct OldEntry: Codable {
+        var scope: String
+        var fill: VideoFill
+        var aspect: OldAspect
+    }
+
+    let entries: [TitlePicture.Entry] = [
+        .init(scope: "old", fill: .fill, aspect: .standard),
+        .init(scope: "new1", fill: .fit, aspect: .fiveFour),
+        .init(scope: "new2", fill: .fit, aspect: .sixteenTen),
+        .init(scope: "new3", fill: .fit, aspect: .eighteenNine)
+    ]
+    let data = try JSONEncoder().encode(entries)
+    #expect(try JSONDecoder().decode([TitlePicture.Entry].self, from: data) == entries)
+    let oldEntries = try JSONDecoder().decode([OldEntry].self, from: data)
+    #expect(oldEntries.map(\.scope) == ["old", "new1", "new2", "new3"])
+    #expect(oldEntries.map(\.aspect) == [.standard, .original, .original, .original])
+    #expect(oldEntries.first?.fill == .fill)
 }

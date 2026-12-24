@@ -6,8 +6,10 @@ import Foundation
 /// running sessions otherwise keep the code they started with until the app is killed; and on the Mac the session
 /// folders plugin processes left behind when the app quit or stopped mid-session (`JarHostSessions`).
 ///
-/// Never cleared, on any platform: a running plugin's session folder; prepared (converted) plugins and their runtimes,
-/// which the plugin runtime reads while a source is open and which take minutes to prepare again; plugin profiles, which
+/// Prepared (converted) plugins and their runtimes take minutes to make again, so they are a clear of their own
+/// (`clearPrepared`, `PreparedPlugins`).
+///
+/// Never cleared, on any platform: a running plugin's session folder; plugin profiles, which
 /// hold the plugins' own sign-ins and settings (on tvOS they sit in Caches, under EmbeddedPlugins); and music scripts
 /// (tvOS keeps them in Caches too, and one imported from a file has nowhere to come back from).
 public enum PluginCache {
@@ -21,13 +23,28 @@ public enum PluginCache {
         return total
     }
 
-    /// What the plugin folders hold that clearing never touches: prepared (converted) plugins and their runtimes,
-    /// plugin profiles and their sign-ins, music scripts, and a running plugin's session. The storage card counts
-    /// all of it as Plugins, so without this line its slice and the clearable figure above couldn't be reconciled
-    /// (#8063): card Plugins = `bytes()` + this. Walks folders: call it off the main actor.
+    /// What the plugin folders hold that clearing never touches: plugin profiles and their sign-ins, music scripts, and
+    /// a running plugin's session. The storage card counts all of it as Plugins, so without this line its slice and the
+    /// clearable figures couldn't be reconciled (#8063): card Plugins = `bytes()` + `preparedBytes()` + this. Walks
+    /// folders: call it off the main actor.
     public static func keptBytes() async -> Int64 {
-        max(0, roots.reduce(0) { $0 + allocatedBytes(in: $1) } - (await bytes()))
+        max(0, roots.reduce(0) { $0 + allocatedBytes(in: $1) } - (await bytes()) - preparedBytes())
     }
+
+    /// What the prepared plugins take. Walks folders: call it off the main actor.
+    public static func preparedBytes() -> Int64 { PreparedPlugins.shared.bytes() }
+
+    /// The prepared plugins still there are in use, and go when the app next opens.
+    public static var preparedPending: Bool { PreparedPlugins.shared.isPending }
+
+    /// Clears the prepared plugins no runtime has used since the app opened; the others go when it next opens.
+    public static func clearPrepared() {
+        PreparedPlugins.shared.clear()
+        Diagnostics.shared.record(.info, "jar.cache", "prepared plugins cleared\(preparedPending ? "; the ones in use go at the next launch" : "")")
+    }
+
+    /// Finishes a `clearPrepared` that waited for the app to open again. Call it off the main actor.
+    public static func finishClearing() { PreparedPlugins.shared.launch() }
 
     /// Every folder the storage card counts as Plugins, in both homes a platform may keep them in (Application
     /// Support, or Caches where that is all tvOS allows; a folder that doesn't exist measures zero).

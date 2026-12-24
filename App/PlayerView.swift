@@ -51,6 +51,9 @@ extension PictureAspect {
         case .original: L10n.text("Original Aspect Ratio")
         case .widescreen: "16:9"
         case .standard: "4:3"
+        case .fiveFour: "5:4"
+        case .sixteenTen: "16:10"
+        case .eighteenNine: "18:9"
         }
     }
 }
@@ -150,6 +153,7 @@ struct PlaybackView: View {
     #if os(tvOS)
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var playbackSpeed: Float { session.chosenSpeed }
     /// Picture › Fill Screen, kept like the iPhone's Fit and Fill (#3737): a choice held only by this screen went back to
@@ -271,8 +275,10 @@ struct PlaybackView: View {
             }
             .animation(.smooth(duration: 0.25), value: session.playerNotice)
             .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
-            // The network speed line (#2261): in the title-safe corner across from the info panel, with or without the bar.
-            if showsNetworkSpeed && session.error == nil {
+            // The network speed line (#2261): in the title-safe corner across from the info panel, with the bar, and
+            // without it too unless Always Show is off (#7642), when it goes with the bar.
+            if NetworkSpeedReadout.shows(shown: showsNetworkSpeed, always: alwaysShowsNetworkSpeed,
+                                          controls: transportBar.visible) && session.error == nil {
                 PlaybackSpeedReadout(session: session)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
@@ -296,7 +302,8 @@ struct PlaybackView: View {
             #elseif os(iOS)
             MobilePlayerView(channel: channel, session: session, pip: pip, showsDanmaku: $showsDanmaku, upscalesVideo: $upscalesVideo, smoothsVideo: $smoothsVideo,
                              waiting: waitContent, chromeVisible: chromeVisible, toggleChrome: toggleChrome, poke: poke, hold: holdChrome,
-                             close: exit, layout: playerLayout, toggleFullScreen: watch.map { _ in toggleFullScreen })
+                             close: exit, layout: playerLayout, toggleFullScreen: watch.map { _ in toggleFullScreen },
+                             stopsInline: watch?.stops == true)
             #else
             NativePlayerView(player: session.player, comments: session.danmaku, showsDanmaku: $showsDanmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision,
                              subtitles: session.subtitles).ignoresSafeArea()
@@ -511,7 +518,7 @@ struct PlaybackView: View {
             }
             // Unfolding iPhone Duo replaces the watch page with the regular detail page: hand the live session over
             // to the full-screen cover so playback never stops (#1967, #1528, #2103).
-            if watch != nil, WatchPage.isLargeDisplay, store.playing == channel, session.error == nil,
+            if watch != nil, WatchPage.unfolded, store.playing == channel, session.error == nil,
                !FloatingPlayback.shared.holds(session) {
                 PlaybackHandoff.shared.park(channel, session: session, pip: pip)
             }
@@ -2624,6 +2631,11 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
             wirePiP()
         }
         target.title = channel.name
+        target.seekHUD.hide()
+        session.onRelativeSeek = { [weak target] start, end, duration in
+            guard let target, target.isVisible else { return }
+            target.seekHUD.show(from: start, to: end, duration: duration)
+        }
         // The next episode updates the view in place: a new one would rebuild the player view, a flash between episodes.
         let root = DesktopPlaybackRoot(channel: channel, session: session, pip: pip, window: target, store: store)
         if let host = target.contentView as? DesktopHostingView<DesktopPlaybackRoot> { host.rootView = root }
@@ -2710,6 +2722,8 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
         pip.reset()
         session.stop()
         window?.volumeHUD.hide()
+        window?.seekHUD.hide()
+        session.onRelativeSeek = nil
         window?.contentView = nil
         window = nil
         let callback = onClose
@@ -2721,6 +2735,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
 @MainActor final class PlaybackWindow: NSWindow {
     weak var session: PlaybackSession?
     let volumeHUD = DesktopVolumeHUD()
+    let seekHUD = DesktopSeekHUD()
 
     private var scroll = ScrollAxisLock()
     /// The second click of a double-click went to full screen: its mouse-up is not passed on either.
@@ -2814,6 +2829,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
         guard seconds != 0 else { return }
         let start = swipeTarget ?? session.currentSeconds
         let target = min(max(0, (start.isFinite ? start : 0) + seconds), duration)
+        seekHUD.hide()
         swipeTarget = target
         session.seekPlayback(to: target, tolerance: 0.5)
         swipeEnd?.cancel()
@@ -2852,6 +2868,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     /// The key-up goes to whichever window is key by then, so a hold ends here.
     override func resignKey() {
         arrowReleased(skips: false)
+        seekHUD.hide()
         super.resignKey()
     }
 
@@ -3248,6 +3265,63 @@ private struct DesktopVolumeLabel: View {
     }
 }
 
+/// Mirrors the volume capsule but stays visible even while the transport buttons are showing: a click on those
+/// buttons must receive the same feedback as a quiet arrow-key skip.
+@MainActor @Observable final class DesktopSeekHUD {
+    private(set) var sample: SeekFeedback.Sample?
+    @ObservationIgnored private var feedback = SeekFeedback()
+    @ObservationIgnored private var hideTask: Task<Void, Never>?
+
+    func show(from start: Double, to target: Double, duration: Double) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let next = feedback.record(from: start, to: target, duration: duration, at: now) else { hide(); return }
+        withAnimation(.easeOut(duration: 0.15)) { sample = next }
+        hideTask?.cancel()
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(SeekFeedback.interval))
+            guard !Task.isCancelled else { return }
+            self?.hide()
+        }
+    }
+
+    func hide() {
+        hideTask?.cancel()
+        hideTask = nil
+        feedback.reset()
+        if sample != nil { withAnimation(.easeOut(duration: 0.25)) { sample = nil } }
+    }
+}
+
+private struct DesktopSeekLabel: View {
+    let hud: DesktopSeekHUD
+    let volume: DesktopVolumeHUD
+    let session: PlaybackSession
+    let saver: FrameSaver
+
+    var body: some View {
+        if let sample = hud.sample {
+            HStack(spacing: 8) {
+                Image(systemName: sample.delta < 0 ? "gobackward" : "goforward")
+                Text(sample.text).monospacedDigit()
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .playerSurface(.regular, in: Capsule(), backed: true)
+            .environment(\.colorScheme, .dark)
+            // Under the same notices as volume, and below the volume pill when both are visible.
+            .padding(.top, (session.boost == nil ? 56 : 104) + (saver.outcome == nil ? 0 : 72) + (volume.visible ? 48 : 0))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L10n.text("Playback Position"))
+            .accessibilityValue(Text(sample.text))
+            .accessibilityIdentifier("player.seekFeedback")
+        }
+    }
+}
+
 private struct DesktopPlaybackRoot: View {
     let channel: Channel
     let session: PlaybackSession
@@ -3301,6 +3375,7 @@ private struct DesktopPlaybackView: View {
     @State private var showsGuide = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     /// Devices with Yingxia open, for the Play On button; and the one the video was sent to.
     @State private var tvBrowser = PlayOnBrowser()
     @State private var playingOn: String?
@@ -3391,6 +3466,9 @@ private struct DesktopPlaybackView: View {
                 }
                 .animation(.easeOut(duration: 0.2), value: showsChrome)
                 DesktopVolumeLabel(hud: window.volumeHUD, session: session, saver: frames)
+                if !pip.active, playingOn == nil, session.error == nil, !session.loading, seekable {
+                    DesktopSeekLabel(hud: window.seekHUD, volume: window.volumeHUD, session: session, saver: frames)
+                }
                 FrameSaverNotice(saver: frames, top: 60)
                 // Under the top row of buttons, and with them: it goes when they do, so the picture is the viewer's
                 // again (#1446).
@@ -3411,7 +3489,8 @@ private struct DesktopPlaybackView: View {
                 // The network speed line (#2261): the top corner across from the info panel, under the buttons while they show.
                 // With the controls hidden and Always Show keeping the time and battery in that corner, it sits under
                 // them instead of on them, as on iPhone (#7944).
-                if showsNetworkSpeed && session.error == nil && playingOn == nil {
+                if NetworkSpeedReadout.shows(shown: showsNetworkSpeed, always: alwaysShowsNetworkSpeed,
+                                              controls: showsChrome) && session.error == nil && playingOn == nil {
                     PlaybackSpeedReadout(session: session)
                         .padding(.trailing, 16)
                         .padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !pip.active) ? 60 : 16)
@@ -3496,8 +3575,12 @@ private struct DesktopPlaybackView: View {
         .onChange(of: session.boost != nil) { _, boosting in if boosting { idle.hide() } }
         // The seek bar follows whichever engine plays (`MPVPlayback`).
         .onChange(of: session.mpv.map(ObjectIdentifier.init)) { _, _ in
+            window.seekHUD.hide()
             if let mpv = session.mpv { clock.attach(mpv) } else { clock.attach(session.player) }
         }
+        .onChange(of: showsTransport) { _, shown in if !shown { window.seekHUD.hide() } }
+        .onChange(of: seekable) { _, shown in if !shown { window.seekHUD.hide() } }
+        .onChange(of: scrubbing) { _, held in if held { window.seekHUD.hide() } }
         .onAppear {
             floats = window.level == .floating; idle.attach(window); window.volumeHUD.setChromeVisible(showsChrome); tvBrowser.start(); CastController.shared.refresh()
             fullScreen = window.styleMask.contains(.fullScreen)
@@ -3652,7 +3735,10 @@ private struct DesktopPlaybackView: View {
     /// video's info or hide it (#520).
     private var infoRow: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            PlayerTitleLogo(channel: channel)
+            VStack(alignment: .leading, spacing: 4) {
+                VideoSleepTimerCountdown()
+                PlayerTitleLogo(channel: channel)
+            }
             Spacer(minLength: 0)
             if showsTags {
                 PlaybackBadges(session: session, active: showsChrome) {
@@ -3907,6 +3993,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
@@ -3956,6 +4043,9 @@ private struct DesktopOptionsMenu: View, Equatable {
         Toggle(L10n.text("Float on Top"), isOn: $floats)
         Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
         Toggle(L10n.text("Show Network Speed"), isOn: $showsNetworkSpeed)
+        if showsNetworkSpeed {
+            Toggle(L10n.text("Always Show"), isOn: $alwaysShowsNetworkSpeed)
+        }
         Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
         // Only in full screen, where the menu bar's clock and battery are hidden (#3327).
         Toggle(L10n.text("Show Time and Battery in Full Screen"), isOn: $showsStatus)
@@ -4391,13 +4481,18 @@ extension Store {
         guard channel.replay == nil, let store, store.autoPlayNext else { return }
         let file = store.nextFile(after: channel)
         let next = store.nextEpisode(after: channel)
+        // Apple TV always returns to the detail page at the end (#8293); iPhone, iPad and the Mac with Return to Video
+        // Page at End on (#1827).
         #if os(tvOS)
-        let leaves = session?.isLive == false && store.playing == channel && store.catalog(for: channel).map { catalog in
+        let returns = true
+        #else
+        let returns = PlaybackEndReturn.isOn()
+        #endif
+        let episodeOfPage = store.catalog(for: channel).map { catalog in
             channel.historyContext?.episode(in: catalog.playlist.episodes) != nil
         } == true
-        #else
-        let leaves = false
-        #endif
+        let leaves = PlaybackEndReturn.leaves(returnsAtEnd: returns, live: session?.isLive, stillPlaying: store.playing == channel,
+                                              episodeOfPage: episodeOfPage)
         // A video playlist played in order (#6024) goes on to its next entry once this one is done.
         let playlist = store.videoPlaylists.step(afterEnding: channel.historyContext, hasNextEpisode: next != nil,
                                                  isPlayable: { store.playsInPlaylist($0) })
@@ -4406,7 +4501,8 @@ extension Store {
         case .nextFile: if let file { store.playing = file }
         case .nextEpisode: if let next { store.selectEpisode(next, from: channel) }
         case .nextInPlaylist: if case .next(let item) = playlist { store.playPlaylistEntry(item) }
-        // Apple TV: the last episode ended, so return to the page the player opened from (the detail page, #8293).
+        // The last episode ended, so return to the page the player opened from (the detail page): Apple TV (#8293), or
+        // another player with Return to Video Page at End on (#1827). An iPhone watch page shows its cover again.
         case .exit: store.playing = nil
         case .stay: break
         }

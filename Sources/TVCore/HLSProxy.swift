@@ -383,6 +383,7 @@ public actor HLSProxy {
 
     /// A playlist, whole: at most 16 MB, and given up on as soon as its first kilobyte is a stream instead of text.
     private func download(_ url: URL, timeout: TimeInterval) async throws -> Upstream {
+        await SpiderPlayback.shared.wake(url)
         var request = URLRequest(url: HostRedirects.shared.rewrite(url), timeoutInterval: timeout)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
@@ -413,6 +414,7 @@ public actor HLSProxy {
 
     /// A segment's answer, up to its headers: two tries of 20 s for a connection that drops or a 502, 503 or 504.
     private func open(_ url: URL, range: String?) async throws -> (HTTPBytes, HTTPURLResponse) {
+        await SpiderPlayback.shared.wake(url)
         var attempt = 0
         while true {
             attempt += 1

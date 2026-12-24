@@ -802,11 +802,9 @@ struct SourcesLibraryView: View {
             let live = store.allLiveSources.count
             return live > 0 ? L10n.text("%lld live playlists", live) : nil
         case .music:
-            let _ = store.sourceKindsRevision
-            return count((CloudMusic.current?.channels.count ?? 0) + store.lxSources.count + musicExtensions.count
-                         + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count)
+            return count(musicSourceCount)
         case .manga: return count(MangaStore.shared.repositories.isEmpty ? MangaStore.shared.sources.count : MangaStore.shared.repositories.count)
-        case .novels: return count(NovelStore.shared.lists.count)
+        case .novels: return count(NovelStore.shared.enabledKeys.count)
         case .rss: return count(FeedStore.shared.feeds.count)
         case .subscriptions, .off, .local, .manage: return nil
         }
@@ -1083,6 +1081,20 @@ struct SourcesLibraryView: View {
             .disabled(store.importing)
             Button { open { Self.settingsPage(entry) } } label: {
                 Label(L10n.text("Subscription Settings"), menuIcon: "slider.horizontal.3")
+            }
+            // Every source of this subscription out of Playback History and Continue Watching at once (#8501,
+            // #2538), through the batch change that had no caller: one save, one sync. Per source it was a tap
+            // each on the source's own menu, which a subscription of hundreds made impractical. Partly hidden
+            // counts as shown, so the tap hides the rest; all hidden, it shows them all again.
+            if let document = store.documents[entry.address], !document.sites.isEmpty {
+                let allHidden = document.sites.allSatisfy { store.hiddenHistorySources.contains($0, origin: document.origin) }
+                Button {
+                    store.hiddenHistorySources.setHidden(document.sites, origin: document.origin, hidden: !allHidden)
+                } label: {
+                    Label(L10n.text(allHidden ? "Show in Playback History" : "Hide from Playback History"),
+                          menuIcon: allHidden ? "clock.arrow.circlepath" : "eye.slash")
+                }
+                .accessibilityIdentifier("sources.subscription.hideHistory." + entry.title)
             }
             // tvOS has no pasteboard.
             #if !os(tvOS)
@@ -1455,14 +1467,25 @@ struct SourcesLibraryView: View {
         }
     }
 
+    /// The music sources actually in use (#9131): switched-off channels, LX sources, extensions and
+    /// spider sources don't count, as their own rows' "on" counts already said.
+    private var musicSourceCount: Int {
+        let _ = store.sourceKindsRevision
+        let preferences = store.music.preferences
+        let channels = (CloudMusic.current?.channels ?? []).filter { preferences.enabled($0.id) }.count
+        let spiders = preferences.enabled(.spider)
+            ? MusicSpiders.shared.all.filter { preferences.enabled(.spiderSource($0.id)) }.count : 0
+        return channels + store.lxSources.filter(\.enabled).count + musicExtensions.filter(\.enabled).count
+            + spiders + MusicOwnModel.shared.servers.count
+    }
+
     /// Where Music's songs come from (they were in Music Settings): one page per kind. The kinds are the single
     /// entry point here; their contents belong on those pages, not spelled out again on this top-level section.
     /// In particular, listing every LX source here made this section grow one row per source added, so with many
     /// sources it pushed every later section far down the page — even though each source is already on the LX
     /// Music Sources page this row links to (the same way extensions and spider sources stay on their own pages).
     private var musicSection: some View {
-        let _ = store.sourceKindsRevision
-        let count = (CloudMusic.current?.channels.count ?? 0) + store.lxSources.count + musicExtensions.count + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count
+        let count = musicSourceCount
         let kinds = MusicSourceKind.shown
         let options = kinds.filter { $0 != .order }
         let enabled = FoldedSourcePreview.active(options, enabled: musicKindIsConfigured) { _ in nil }
@@ -1486,12 +1509,14 @@ struct SourcesLibraryView: View {
     }
 
     private func musicKindIsConfigured(_ kind: MusicSourceKind) -> Bool {
+        let preferences = store.music.preferences
         switch kind {
         case .order: return false
-        case .channels: return CloudMusic.current?.channels.contains { !store.music.preferences.disabled.contains($0.id) } ?? false
+        case .channels: return CloudMusic.current?.channels.contains { preferences.enabled($0.id) } ?? false
         case .lx: return store.lxSources.contains(where: \.enabled)
         case .extensions: return musicExtensions.contains(where: \.enabled)
-        case .spiders: return !MusicSpiders.shared.all.isEmpty
+        case .spiders:
+            return preferences.enabled(.spider) && MusicSpiders.shared.all.contains { preferences.enabled(.spiderSource($0.id)) }
         case .servers: return !MusicOwnModel.shared.servers.isEmpty
         case .local: return MusicOwnModel.shared.localSongs > 0
         }
@@ -1504,12 +1529,14 @@ struct SourcesLibraryView: View {
         case .order: return nil
         case .channels:
             let channels = CloudMusic.current?.channels ?? []
-            return channels.isEmpty ? nil : L10n.text("%lld on", channels.filter { !store.music.preferences.disabled.contains($0.id) }.count)
+            return channels.isEmpty ? nil : L10n.text("%lld on", channels.filter { store.music.preferences.enabled($0.id) }.count)
         case .lx: return store.lxSources.isEmpty ? nil : L10n.text("%lld on", store.lxSources.filter(\.enabled).count)
         case .extensions: return musicExtensions.isEmpty ? nil : L10n.text("%lld on", musicExtensions.filter(\.enabled).count)
         case .spiders:
-            let count = MusicSpiders.shared.all.count
-            return count == 0 ? nil : L10n.text("%lld on", count)
+            let preferences = store.music.preferences
+            let count = preferences.enabled(.spider)
+                ? MusicSpiders.shared.all.filter { preferences.enabled(.spiderSource($0.id)) }.count : 0
+            return MusicSpiders.shared.all.isEmpty ? nil : L10n.text("%lld on", count)
         case .servers: return own.servers.isEmpty ? nil : L10n.text("%lld servers", own.servers.count)
         case .local: return own.localSongs > 0 ? MusicCount.songs(own.localSongs) : nil
         }
@@ -1534,7 +1561,7 @@ struct SourcesLibraryView: View {
 
     private var novelSection: some View {
         let novels = NovelStore.shared
-        return LibrarySection(id: "novels", title: L10n.text("Novels"), count: novels.lists.count,
+        return LibrarySection(id: "novels", title: L10n.text("Novels"), count: novels.enabledKeys.count,
                               footer: L10n.text("Novels shows while a Legado book source list is among your subscriptions.")) {
             LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 ForEach(novels.lists.map { SubscriptionExtra.novel($0.address) }) { extraRow($0) }
@@ -2171,13 +2198,15 @@ private struct LibraryLazyGridLayout: SwiftUI.Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
         let rows = rows(subviews, width: bounds.width)
         heights.remember(tops: rows.tops, columns: rows.count)
-        let proposed = ProposedViewSize(width: rows.column, height: nil)
         for subview in subviews {
             let index = subview[LibraryGridSlot.self]
-            guard index >= 0, index / rows.count < rows.tops.count else { continue }
+            let row = index / rows.count
+            guard index >= 0, row + 1 < rows.tops.count else { continue }
+            // The row's height: a card shorter than its neighbour fills it.
+            let proposed = ProposedViewSize(width: rows.column, height: rows.tops[row + 1] - rows.tops[row] - spacing)
             // Top of the row, centred in its column, as `LibraryGrid` places an item.
             let x = bounds.minX + CGFloat(index % rows.count) * (rows.column + spacing) + rows.column / 2
-            subview.place(at: CGPoint(x: x, y: bounds.minY + rows.tops[index / rows.count]), anchor: .top, proposal: proposed)
+            subview.place(at: CGPoint(x: x, y: bounds.minY + rows.tops[row]), anchor: .top, proposal: proposed)
         }
     }
 
@@ -2997,7 +3026,8 @@ private struct SubscriptionCard: View {
     var body: some View {
         row
         .padding(.horizontal, LibraryMetrics.padding).padding(.vertical, LibraryMetrics.padding * 0.85)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // As tall as its row, whatever the card beside it holds.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: .clear, focused: focused) }
         .opacity(entry.enabled ? 1 : 0.7)
         .accessibilityElement(children: .combine)
@@ -3255,7 +3285,7 @@ private struct CollectionCard: View {
             }
         }
         .padding(LibraryMetrics.padding)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: style.tint, focused: focused) }
         .accessibilityElement(children: .combine)
     }

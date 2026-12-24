@@ -3,13 +3,19 @@ import TVCore
 
 /// The holidays the website publishes (`website/public/festivals.json`). While one lasts the app wears its colour theme
 /// and decorations (unless Holiday Themes is off), snow or confetti falls over Watch Now once a launch, and the Holidays
-/// tab, first in the tab bar unless Holiday Page puts it elsewhere, has its live channels, films, songs and
-/// subscriptions.
+/// tab, in More unless Holiday Page puts it elsewhere, has its live channels, films, songs and subscriptions. More
+/// has a present on it until that page is opened. Holidays switched off leaves all of it out.
 @MainActor @Observable final class Festivals {
     static let shared = Festivals()
 
-    /// The holiday on now for this build.
+    /// The holiday on now for this build; nil with Holidays switched off.
     private(set) var current: FestivalFeed.Festival?
+    /// Settings › Color Theme › Holidays: off, there is no holiday anywhere in the app.
+    var enabled: Bool {
+        didSet { defaults.set(enabled, forKey: Keys.enabled); refresh() }
+    }
+    /// The last holiday whose page was opened.
+    private var opened: String?
     /// Settings › Color Theme › Holiday Themes: whether the app wears a holiday's look while it lasts. The viewer's own
     /// choice once they make one; until then the holiday's `appTheme.platforms`, or on everywhere but the Mac.
     var dressesUp: Bool {
@@ -34,8 +40,14 @@ import TVCore
     }
     /// Settings › Color Theme › Holiday Page: where the holiday's page goes while it lasts.
     var placement: FestivalPlacement {
-        didSet { defaults.set(placement.rawValue, forKey: Keys.placement) }
+        get { chosenPlacement ?? .usual }
+        set {
+            chosenPlacement = newValue
+            defaults.set(newValue.rawValue, forKey: Keys.placement)
+        }
     }
+    /// The viewer's own Holiday Page, once they make one.
+    private var chosenPlacement: FestivalPlacement?
     /// The holiday's live channels found in the viewer's playlists, in the feed's order; nil until looked for.
     private(set) var liveChannels: [Channel]?
     /// The holiday and the playlists `liveChannels` were found for.
@@ -68,7 +80,9 @@ import TVCore
         feed = cache.feed
         savedDressesUp = defaults.object(forKey: Keys.dressesUp) as? Bool
         hiddenShelves = defaults.stringArray(forKey: Keys.hiddenShelves) ?? []
-        placement = defaults.string(forKey: Keys.placement).flatMap(FestivalPlacement.init(rawValue:)) ?? .first
+        chosenPlacement = defaults.string(forKey: Keys.placement).flatMap(FestivalPlacement.init(rawValue:))
+        enabled = defaults.object(forKey: Keys.enabled) as? Bool ?? true
+        opened = defaults.string(forKey: Keys.opened)
         refresh()
     }
 
@@ -86,27 +100,26 @@ import TVCore
         return current.flatMap { hiddenShelves.contains($0.id) ? nil : $0 }
     }
     /// Where the Holidays tab is now: nowhere outside a holiday, or when Holiday Page puts the holiday elsewhere.
-    var tab: FestivalPlacement? { current != nil && placement.isTab ? placement : nil }
-
-    /// A sidebar's or tab bar's sections with the Holidays tab put where it goes. It is never in a saved order: it comes
-    /// and goes with the holiday.
-    func placing(_ sections: [AppSection]) -> [AppSection] {
-        switch tab {
-        case .first: [.festival] + sections
-        case .last: sections + [.festival]
-        default: sections
-        }
+    var tab: HolidayTab.Place? {
+        current == nil ? nil : placement.tab
+    }
+    /// Whether the holiday's page hasn't been opened yet, for the badge on More.
+    var isNew: Bool { current != nil && current?.id != opened }
+    func markOpened(_ festival: FestivalFeed.Festival) {
+        guard opened != festival.id else { return }
+        opened = festival.id
+        defaults.set(festival.id, forKey: Keys.opened)
     }
 
+    /// A sidebar's or tab bar's sections with the Holidays tab put where it goes. Dragging it in Edit Tab Bar saves its
+    /// place in the order and sets Holiday Page to match (`HolidayTab`).
+    func placing(_ sections: [AppSection]) -> [AppSection] { HolidayTab.order(.festival, at: tab, in: sections) }
+
     #if os(iOS)
-    /// The phone's tab bar with the Holidays tab first or last in it. A bar with a free place keeps every tab the
-    /// viewer put there; a full bar's last tab leads More while the holiday lasts.
+    /// The phone's tab bar and More with the Holidays tab put where it goes.
     func placing(_ tabs: PhoneTabs, slots: Int) -> PhoneTabs {
-        guard let tab, !tabs.bar.isEmpty else { return tabs }
-        var bar = tabs.bar, more = tabs.more
-        if bar.count >= slots { more.insert(bar.removeLast(), at: 0) }
-        if tab == .first { bar.insert(.festival, at: 0) } else { bar.append(.festival) }
-        return PhoneTabs(bar: bar, more: more, trimmed: tabs.trimmed)
+        let placed = HolidayTab.arrange(.festival, at: tab, bar: tabs.bar, more: tabs.more, slots: slots)
+        return PhoneTabs(bar: placed.bar, more: placed.more, trimmed: tabs.trimmed)
     }
     #endif
 
@@ -194,7 +207,7 @@ import TVCore
     }
 
     private func refresh() {
-        let next = feed.current(for: build)
+        let next = enabled ? feed.current(for: build) : nil
         if next != current {
             current = next
             liveChannels = nil; liveKey = nil
@@ -210,6 +223,8 @@ import TVCore
         static let dressesUp = "festivals.dressUp"
         static let hiddenShelves = "festivals.hiddenShelves"
         static let placement = "festivals.placement"
+        static let enabled = "festivals.enabled"
+        static let opened = "festivals.opened"
     }
 }
 
@@ -278,18 +293,38 @@ extension FestivalFeed.Style {
     }
 }
 
-/// Settings › Color Theme › Holiday Page: a tab of its own, first or last; a row on Watch Now; or nowhere.
+/// Settings › Color Theme › Holiday Page: a tab of its own, first or last; in More; a row on Watch Now; or nowhere.
+/// Dragging the Holidays tab in Edit Tab Bar sets this too.
 enum FestivalPlacement: String, CaseIterable, Identifiable {
-    case first, last, watchNow, off
+    case first, last, more, watchNow, off
     var id: String { rawValue }
-    var isTab: Bool { self == .first || self == .last }
+    /// Its page's place among the sections; nil when it isn't one of them.
+    var tab: HolidayTab.Place? {
+        switch self {
+        case .first: .first
+        case .last: .last
+        case .more: .more
+        case .watchNow, .off: nil
+        }
+    }
+    /// Until the viewer picks one: More, or the end of the sidebar where there is no More.
+    static var usual: FestivalPlacement { offered.contains(.more) ? .more : .last }
     var title: String {
         switch self {
         case .first: L10n.text("First Tab")
         case .last: L10n.text("Last Tab")
+        case .more: L10n.text("In More")
         case .watchNow: L10n.text("On Watch Now")
         case .off: L10n.text("Off")
         }
     }
-    var next: FestivalPlacement { Self.allCases[(Self.allCases.firstIndex(of: self)! + 1) % Self.allCases.count] }
+    /// The places this device has: only iPhone and iPad have More.
+    static var offered: [FestivalPlacement] {
+        #if os(iOS)
+        allCases
+        #else
+        allCases.filter { $0 != .more }
+        #endif
+    }
+    var next: FestivalPlacement { Self.offered[((Self.offered.firstIndex(of: self) ?? 0) + 1) % Self.offered.count] }
 }

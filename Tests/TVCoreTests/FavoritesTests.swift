@@ -116,6 +116,62 @@ private func episode(_ id: String, flag: String, name: String, episodeID: String
     #expect(!favorites.contains(.cloud(otherDrive)))
 }
 
+private struct LegacyCloudFavorite: Decodable {
+    let driveKey: String
+    let folderID: String
+    let folderName: String
+    let fileID: String
+    let fileName: String
+    let size: Int64
+}
+
+@Test @MainActor func cloudFolderFavoritesStayDistinctAndRoundTrip() throws {
+    let suite = "favorites." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    // Old backup/synced entries lack the optional field. Their old identity and kind stay unchanged.
+    let legacy = Data(#"{"driveKey":"alist.server","folderID":"parent","folderName":"Parent","fileID":"same","fileName":"Movie.mp4","size":10}"#.utf8)
+    let file = try JSONDecoder().decode(FavoriteCloudFile.self, from: legacy)
+    #expect(file.isFolder == nil)
+    #expect(FavoriteItem.cloud(file).key == "cloud|alist.server|same")
+    #expect(!file.cloudFile.isFolder)
+    #expect(VideoPlaylists.accepts(.cloud(file)))
+    let folder = FavoriteCloudFile(driveKey: file.driveKey, folderID: file.folderID, folderName: file.folderName,
+                                   fileID: "folder-entry", fileName: "Movie.mp4", size: 0, isFolder: true)
+    let item = FavoriteItem.cloud(folder)
+    #expect(item.kind == .cloud)
+    #expect(item.key == "cloud|alist.server|folder-entry")
+    var oldReader = folder
+    oldReader.isFolder = nil
+    #expect(item.matches(.cloud(oldReader)), "Older builds must compute the same iCloud and folder membership key")
+    #expect(!item.matches(.cloud(file)))
+    #expect(folder.cloudFile.isFolder)
+    #expect(folder.cloudFile.kind == .folder)
+    #expect(!folder.cloudFile.isPlayable)
+    let legacyReader = try JSONDecoder().decode(LegacyCloudFavorite.self, from: JSONEncoder().encode(folder))
+    #expect(legacyReader.driveKey == folder.driveKey)
+    #expect(legacyReader.fileID == folder.fileID)
+    #expect(!VideoPlaylists.accepts(item))
+    var other = folder
+    other.driveKey = "alist.other"
+    #expect(!item.matches(.cloud(other)))
+    let favorites = Favorites(defaults: defaults)
+    favorites.toggle(.cloud(file))
+    favorites.toggle(item)
+    let first = try #require(favorites.createFolder(named: "First", with: [item]))
+    let second = try #require(favorites.createFolder(named: "Second"))
+    favorites.setItem(item, inFolder: first, false)
+    favorites.setItem(item, inFolder: second, true)
+    let restored = Favorites(defaults: defaults)
+    #expect(restored.items.contains(item))
+    #expect(restored.contains(.cloud(file)))
+    #expect(!restored.isInFolder(item, first))
+    #expect(restored.isInFolder(item, second))
+    restored.toggle(item)
+    #expect(restored.contains(.cloud(file)))
+    #expect(!restored.contains(item))
+}
+
 @Test @MainActor func roomFavoritesMatchByAddress() {
     let favorites = Favorites(defaults: UserDefaults(suiteName: "favorites." + UUID().uuidString)!)
     let room = channel("Host", url: "bilibili-live://room/42")
@@ -264,4 +320,32 @@ private func episode(_ id: String, flag: String, name: String, episodeID: String
     favorites.toggle(.music(bare))
     favorites.toggle(.music(bare))
     #expect(favorites.liked(bare).artwork == nil, "liked again, it starts from the saved copy")
+}
+
+/// Change Source on a dead favorite (#4775): the new source's copy takes the old one's place, pin and
+/// folder included, and a copy already favorited elsewhere folds into that place instead of doubling.
+@Test @MainActor func replacingAFavoriteKeepsItsPlacePinAndFolder() throws {
+    let suite = "favorites." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let favorites = Favorites(defaults: defaults)
+    let first = FavoriteItem.video(video("first", origin: origin))
+    let dead = FavoriteItem.video(video("show", origin: origin))
+    let last = FavoriteItem.video(video("last", origin: origin))
+    for item in [last, dead, first] { favorites.toggle(item) }
+    favorites.pin(dead)
+    let folder = try #require(favorites.createFolder(named: "Anime", with: [dead]))
+    let moved = FavoriteItem.video(video("show", origin: other))
+    #expect(favorites.replace(dead, with: moved))
+    #expect(favorites.items.map(\.key) == [first.key, moved.key, last.key])
+    #expect(favorites.pins == [moved.key])
+    #expect(favorites.folder(id: folder)?.keys == [moved.key])
+    #expect(Favorites(defaults: defaults).items.map(\.key) == [first.key, moved.key, last.key])
+    // The same copy favorited elsewhere folds into the replaced place; a stranger replaces nothing.
+    favorites.toggle(first)
+    favorites.toggle(first)
+    #expect(favorites.replace(moved, with: first))
+    #expect(favorites.items.map(\.key) == [first.key, last.key])
+    #expect(!favorites.replace(dead, with: last))
+    #expect(!favorites.replace(first, with: first))
 }

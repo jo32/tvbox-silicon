@@ -47,11 +47,50 @@ struct FavoriteMenuButton: View {
         FavoriteShelfMenuItems(item: item)
         // A title, an episode or a file can go in a video playlist from wherever its menu is (#6024).
         VideoPlaylistMenuItems(item: item)
+        // A saved film or episode, and a Continue Watching title (whose menu holds its film favorite), can be
+        // looked up on every current source by its saved title (#8305, #6170, #3054): the way back when its
+        // own source is gone, and a change of source when it is not. The title comes from the item, not the
+        // menu's name, which for an episode is the episode's name.
+        if store.subscription != nil {
+            switch item {
+            case .video(let video) where !video.videoName.isEmpty:
+                Button(L10n.text("Search Sources"), menuIcon: "magnifyingglass") { store.searchVideos(video.videoName) }
+            case .episode(let episode) where !episode.video.videoName.isEmpty:
+                Button(L10n.text("Search Sources"), menuIcon: "magnifyingglass") { store.searchVideos(episode.video.videoName) }
+            default:
+                EmptyView()
+            }
+        }
         // A menu row is short: the title is already on the card it was opened from.
         Button(L10n.text(on ? "Unlike" : "Like"), systemImage: on ? "heart.slash" : "heart") {
             store.favorites.toggle(item)
         }
         .accessibilityLabel(on ? L10n.text("Remove %@ from favorites", name) : L10n.text("Add %@ to favorites", name))
+    }
+}
+
+/// A cloud favorite opens a directory as a directory, or plays a saved file as before.
+struct FavoriteCloudOpener<Label: View>: View {
+    @Environment(Store.self) private var store
+    @Environment(\.stripDrag) private var drag
+    let file: FavoriteCloudFile
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        if file.isFolder == true, let drive = CloudFiles.drive(key: file.driveKey) {
+            RouteLink {
+                CloudFolderView(drive: drive, folder: file.fileID, name: file.fileName, parentTitle: file.folderName)
+            } label: { label() }
+        } else {
+            Button {
+                guard drag?.active != true else { return }
+                if file.isFolder == true {
+                    store.error = L10n.text("This file's drive is no longer in Cloud Files.")
+                } else {
+                    store.play(file)
+                }
+            } label: { label() }
+        }
     }
 }
 
@@ -452,7 +491,7 @@ extension Store {
         switch item {
         case .video(let video): catalogClient(for: video) != nil
         case .episode(let episode): catalogClient(for: episode.video) != nil
-        case .cloud(let file): CloudFiles.drive(key: file.driveKey) != nil
+        case .cloud(let file): file.isFolder != true && CloudFiles.drive(key: file.driveKey) != nil
         case .live, .music: false
         }
     }
@@ -468,14 +507,15 @@ extension Store {
     func playPlaylistEntry(_ item: FavoriteItem) {
         switch item {
         case .episode(let episode): play(episode)
-        case .cloud(let file): play(file)
+        case .cloud(let file):
+            if file.isFolder != true { play(file) }
         case .video(let video): playTitle(video)
         case .live, .music: break
         }
     }
 
     private func playTitle(_ video: FavoriteVideo) {
-        guard let client = catalogClient(for: video) else { reportMissingFavoriteSource(); return }
+        guard let client = catalogClient(for: video) else { searchMissingFavoriteSource(video.videoName); return }
         let scope = EpisodeSkipSettings.scope(origin: video.origin, source: video.sourceKey, video: video.videoID)
         if let watched = playbackHistory.entries.filter({ $0.context.id == scope }).max(by: { $0.updatedAt < $1.updatedAt }) {
             resume(watched)

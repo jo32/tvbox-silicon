@@ -5,6 +5,7 @@ import Foundation
 /// `proxy(params)` answers them with the real bytes. Nothing listens there on Apple devices: the app gives such an
 /// address to the source that made it (`CatalogClient.spiderProxy`) when the picture is shown, so a page of posters is
 /// listed at once and each one is fetched and decrypted only when it comes on screen, then cached like any other.
+/// The player reads a playlist behind such an address through `SpiderPlayback`.
 public enum SpiderProxy {
     /// Whether `url` is a JavaScript source's proxy address (`do=js`), on any loopback host and port.
     public static func handles(_ url: URL) -> Bool {
@@ -18,21 +19,27 @@ public enum SpiderProxy {
     public static func data(for url: URL) async throws -> Data? {
         guard handles(url) else { return nil }
         let query = url.query(percentEncoded: true) ?? ""
-        let key = LoopbackPlaylist.parameters(query).first { $0.name == "siteKey" }?.value
-        guard let client = routes.client(key) else { throw TVError.invalidURL }
-        let answer: LoopbackPlaylist.Answer
-        do { answer = try await client.spiderProxy(query) }
+        let client = try client(for: query), answer = try await answer(query)
+        if let location = answer.redirect { return try await client.http.get(location).0 }
+        guard (200..<300).contains(answer.status) else { throw TVError.http(answer.status) }
+        return answer.body
+    }
+
+    /// What the source a proxy address's `query` names answers it with.
+    static func answer(_ query: String) async throws -> LoopbackPlaylist.Answer {
+        let client = try client(for: query)
+        do { return try await client.spiderProxy(query) }
         catch {
             if !(error is CancellationError) {
                 Diagnostics.shared.record(.warning, "spider.proxy", "source=\(client.site.key) failed: \(error.localizedDescription)")
             }
             throw error
         }
-        if let location = answer.location, (300..<400).contains(answer.status) || answer.body.isEmpty {
-            return try await client.http.get(location).0
-        }
-        guard (200..<300).contains(answer.status) else { throw TVError.http(answer.status) }
-        return answer.body
+    }
+
+    private static func client(for query: String) throws -> CatalogClient {
+        guard let client = routes.client(LoopbackPlaylist.parameters(query).first { $0.name == "siteKey" }?.value) else { throw TVError.invalidURL }
+        return client
     }
 
     /// Remembers `client`'s source as the one its proxy addresses go to: called for every request a JavaScript source

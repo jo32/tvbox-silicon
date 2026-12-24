@@ -294,6 +294,11 @@ struct CloudFolderView: View {
         .accessibilityIdentifier("files.layout")
     }
 
+    private var localFolderID: String? {
+        if case .local(let local) = drive { return local.id }
+        return nil
+    }
+
     /// The folder's folders, videos and comic archives as posters; its other files stay in the list.
     private func posterGrid(_ files: [CloudFile], shown arranged: [CloudFile]) -> some View {
         let shown = arranged.filter { $0.isFolder || $0.isComicArchive || ($0.kind == .video && drive.plays($0)) }
@@ -316,10 +321,15 @@ struct CloudFolderView: View {
                             .cardButton()
                             .accessibilityIdentifier("files.poster." + file.name)
                         } else {
-                            CloudPosterLink(file: file, client: client, parent: parent, play: file.isFolder ? nil : { play(file, in: files) }) {
+                            CloudPosterLink(file: file, client: client, parent: parent, play: file.isFolder ? nil : { play(file, in: files) }, localFolderID: localFolderID) {
                                 CloudFolderView(drive: drive, folder: file.id, name: file.name, parentTitle: parent, inheritsPosters: true)
                             }
-                            .contextMenu { if file.isFolder { comicLibraryButton(file) } }
+                            .contextMenu {
+                                if file.isFolder {
+                                    FavoriteMenuButton(item: favorite(file), name: file.name)
+                                    comicLibraryButton(file)
+                                }
+                            }
                         }
                     }
                 }
@@ -341,19 +351,34 @@ struct CloudFolderView: View {
         }
     }
 
+    /// Keep only the drive's key and its own folder/file ids, just as with the existing file favorites.
+    private func favorite(_ file: CloudFile) -> FavoriteItem {
+        .cloud(FavoriteCloudFile(driveKey: drive.key, folderID: folder, folderName: name,
+                                fileID: file.id, fileName: file.name, size: file.size,
+                                isFolder: file.isFolder ? true : nil))
+    }
+
     @ViewBuilder private func row(_ file: CloudFile, in files: [CloudFile]) -> some View {
         #if !os(tvOS)
-        let label = FileBrowserRow(file: file, size: size(file), date: dateText(file.modified))
+        let label = FileBrowserRow(file: file, size: size(file), date: dateText(file.modified), localFolderID: localFolderID)
         #else
         let label = FileRowLabel(symbol: file.symbol, tint: file.tint, title: file.name, subtitle: subtitle(file), chevron: file.isFolder, artwork: file.artwork)
         #endif
         if file.isFolder {
+            let item = favorite(file)
             FolderLink(drive: drive, folder: file.id, name: file.name, parentTitle: name) {
-                HStack(spacing: 8) { label; if file.watched == true { WatchedMark() } }
+                HStack(spacing: 8) {
+                    label
+                    if file.watched == true { WatchedMark() }
+                    if store.favorites.contains(item) {
+                        Image(systemName: "heart.fill").foregroundStyle(Brand.rose).fixedSize().accessibilityHidden(true)
+                    }
+                }
             }
                 .contextMenu {
                     fileMenu(file) {
                         pinButton(file)
+                        FavoriteMenuButton(item: item, name: file.name)
                         Button(L10n.text("Read as Comic"), menuIcon: "book") {
                             comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
                         }
@@ -376,7 +401,7 @@ struct CloudFolderView: View {
                 .fileRow()
                 .contextMenu { fileMenu(file) { pinButton(file) } }
         } else if drive.plays(file) {
-            let item = FavoriteItem.cloud(FavoriteCloudFile(driveKey: drive.key, folderID: folder, folderName: name, fileID: file.id, fileName: file.name, size: file.size))
+            let item = favorite(file)
             Button { play(file, in: files) } label: {
                 HStack(spacing: 8) {
                     label
@@ -963,7 +988,7 @@ struct AListServerForm: View {
                     if probed == nil { probed = try await WebDAV.shared.probe(url, username: username, password: server.password) }
                 }
                 guard var found = probed else {
-                    error = L10n.text("No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address.")
+                    error = L10n.text("No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address.")
                     return
                 }
                 found.id = server.id
@@ -1137,6 +1162,13 @@ private struct FileBrowserRow: View {
     let file: CloudFile
     let size: String
     let date: String
+    var localFolderID: String? = nil
+    @Environment(Store.self) private var store
+    @State private var localFrame: (LocalVideoThumbnails.Request, CGImage)?
+    private var thumbnailRequest: LocalVideoThumbnails.Request? {
+        guard !Incognito.shared.isOn else { return nil }
+        return LocalVideoThumbnails.Request(profileID: store.profile.id, folderID: localFolderID, file: file)
+    }
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     #if os(macOS)
     private let tile: CGFloat = 38, radius: CGFloat = 9, glyph: CGFloat = 16, nameSize: CGFloat = 14, detailSize: CGFloat = 12
@@ -1176,6 +1208,13 @@ private struct FileBrowserRow: View {
         #endif
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        .task(id: thumbnailRequest) {
+            let request = thumbnailRequest
+            localFrame = nil
+            guard let request, let frame = await LocalVideoThumbnails.shared.image(for: request),
+                  !Task.isCancelled, thumbnailRequest == request else { return }
+            localFrame = (request, frame)
+        }
         #if os(macOS)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1).padding(.horizontal, 14)
@@ -1193,6 +1232,10 @@ private struct FileBrowserRow: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if let artwork = file.artwork {
             PosterImage(url: artwork, symbol: file.symbol)
+                .frame(width: tile, height: tile).clipShape(shape)
+                .accessibilityHidden(true)
+        } else if let request = thumbnailRequest, let localFrame, localFrame.0 == request {
+            Image(decorative: localFrame.1, scale: 1).resizable().scaledToFill()
                 .frame(width: tile, height: tile).clipShape(shape)
                 .accessibilityHidden(true)
         } else {

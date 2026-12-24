@@ -130,10 +130,7 @@ typealias MusicTrack = TVCore.MusicTrack
         }
     }
     /// How fast listening chapters play; songs always play at 1× (#2540). Remembered across launches.
-    private(set) var audiobookSpeed: Double = {
-        let saved = UserDefaults.standard.double(forKey: "musicAudiobookSpeed")
-        return saved > 0 ? saved : 1
-    }()
+    private(set) var audiobookSpeed = MusicListeningSpeed.load()
     /// Whether the track playing is a novel audiobook's chapter (a Legado book source's).
     var isAudiobook: Bool { track?.source.map { NovelListening.isAudiobook($0.context) } ?? false }
     /// Whether the track playing offers a speed: everything a source sent here — an audiobook's chapter,
@@ -168,11 +165,14 @@ typealias MusicTrack = TVCore.MusicTrack
     /// a chapter already playing switches at once. Songs are never affected: the picker only shows
     /// where a speed is offered, and a new track resets the rate in `loadCurrent`.
     func setAudiobookSpeed(_ speed: Double) {
-        audiobookSpeed = speed
-        UserDefaults.standard.set(speed, forKey: "musicAudiobookSpeed")
+        // The sheet can still be closing when the queue advances to a song. Ignore any late adjustment.
         guard offersSpeed else { return }
-        player.defaultRate = Float(speed)
-        if player.rate != 0 { player.rate = Float(speed) }
+        let rate = MusicListeningSpeed.normalized(speed)
+        guard audiobookSpeed != rate else { return }
+        audiobookSpeed = rate
+        MusicListeningSpeed.save(rate)
+        player.defaultRate = Float(rate)
+        if player.rate != 0 { player.rate = Float(rate) }
     }
     var preferences = MusicPreferences.load() {
         didSet { if preferences != oldValue { preferences.save(); dropPrepared(); dropIncoming() } }

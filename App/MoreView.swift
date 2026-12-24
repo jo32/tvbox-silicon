@@ -251,6 +251,9 @@ struct MoreView: View {
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
     /// Tiles or one list of rows (#2849); remembered.
     @AppStorage(Self.layoutKey) private var layout = MoreLayout.tiles
+    // These two libraries notify about changes but are not Observable. Keep only their counts, not copies of the entries.
+    @State private var musicExtensionCount = 0
+    @State private var musicServerCount = 0
     /// Whether the Favorites page shows the movies starred on Discover, and so counts them (#6854).
     @StoredSetting("favorites.discoverMovies") private var showsDiscoverMovies = false
     static let layoutKey = "more.layout"
@@ -295,6 +298,16 @@ struct MoreView: View {
         // not the modifier), so this may not help a reporter on 26.1+.
         .musicPlayerInset()
         .screenTitle(L10n.text("More"))
+        .onAppear {
+            musicExtensionCount = MusicExtensionLibrary.shared.extensions.count
+            musicServerCount = MusicServerLibrary.shared.servers.count
+        }
+        .onReceive(NotificationCenter.default.publisher(for: MusicExtensionLibrary.changed)) { _ in
+            musicExtensionCount = MusicExtensionLibrary.shared.extensions.count
+        }
+        .onReceive(NotificationCenter.default.publisher(for: MusicServerLibrary.changed)) { _ in
+            musicServerCount = MusicServerLibrary.shared.servers.count
+        }
         #if !os(macOS)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -353,7 +366,7 @@ struct MoreView: View {
                     Toggle("", isOn: .constant(on)).labelsHidden().settingsSwitch()
                         .allowsHitTesting(false).accessibilityHidden(true)
                 } else if badge {
-                    NewBadge()
+                    NewBadge(symbol: section == .festival ? "gift.fill" : nil)
                 } else if let count {
                     Text(count, format: .number).font(.subheadline).monospacedDigit()
                         .foregroundStyle(.secondary).lineLimit(1)
@@ -374,6 +387,7 @@ struct MoreView: View {
         switch section {
         case .settings: !updates.available.isEmpty
         case .messages: !announcements.unread.isEmpty
+        case .festival: Festivals.shared.isNew
         default: false
         }
     }
@@ -382,6 +396,10 @@ struct MoreView: View {
         switch section {
         case .messages: announcements.all.count
         case .sites: store.subscription.map { store.orderedSites($0).count }
+        case .music: musicSourceCount
+        // Count actual installed comic sources and loaded, deduplicated book sources, not the lists advertising them.
+        case .manga: MangaStore.shared.sources.count
+        case .novels: NovelStore.shared.sources.count
         case .history: store.visibleHistory.count
         // The starred Discover movies count too while they show on the Favorites page (#6854).
         case .favorites: store.visibleFavorites.count + (showsDiscoverMovies ? store.followedTitles.titles.count : 0)
@@ -391,6 +409,17 @@ struct MoreView: View {
             DownloadLibrary.shared.items.count + MusicDownloadLibrary.shared.items.count + Self.cachedComics
         default: nil
         }
+    }
+
+    /// Same kinds as the Music section of Sources: configured providers, including those switched off,
+    /// not suggestions, local songs or folders. The active subscription supplies channels and marked spiders;
+    /// the other music libraries stay device-wide, as on their own pages.
+    private var musicSourceCount: Int {
+        // CloudMusic and MusicSpiders hold snapshots set by Store when the subscription or source marks change.
+        let _ = store.subscriptionRevision
+        let _ = store.sourceKindsRevision
+        return (CloudMusic.current?.channels.count ?? 0) + store.lxSources.count + musicExtensionCount
+            + MusicSpiders.shared.all.count + musicServerCount
     }
 
     private static var cachedComics: Int {
@@ -447,7 +476,7 @@ private struct MoreTile: View {
                     Toggle("", isOn: .constant(switchedOn)).labelsHidden().settingsSwitch()
                         .allowsHitTesting(false).accessibilityHidden(true)
                 } else if badge {
-                    NewBadge()
+                    NewBadge(symbol: section == .festival ? "gift.fill" : nil)
                 } else if section == .settings, wide, let version {
                     Text(version).font(.subheadline.weight(.medium)).monospacedDigit()
                         .foregroundStyle(.secondary).lineLimit(1)
@@ -512,15 +541,37 @@ struct TabBarEditorPage: View {
 
     var body: some View {
         if PhoneTabs.inUse(horizontal: horizontalSizeClass) {
-            TabBarEditor(tabs: PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections),
-                         slots: slots) { tabs in
+            // The Holidays tab is in the editor like any other while a holiday lasts, wherever Holiday Page puts it
+            // (in More when it is on Watch Now or off, so it can be dragged into the bar); where it is dropped sets
+            // Holiday Page. Left where it was in More, a Watch Now row or Off stays as it was.
+            var initial = Festivals.shared.placing(
+                PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
+            if Festivals.shared.current != nil, !initial.bar.contains(.festival), !initial.more.contains(.festival) {
+                initial.more.append(.festival)
+            }
+            let place = initial.bar.firstIndex(of: .festival)
+            return AnyView(TabBarEditor(tabs: initial, slots: slots) { tabs in
+                // Only a tab that was moved: other drags leave a new holiday's tab to go to More by itself.
+                let index = tabs.bar.firstIndex(of: .festival)
+                if index != place {
+                    if let index { Festivals.shared.placement = index == 0 ? .first : .last }
+                    else if tabs.more.contains(.festival) { Festivals.shared.placement = .more }
+                }
                 // A bar left shorter than this screen's places stays that short (#3488).
                 var tabs = tabs
                 tabs.trimmed = tabs.bar.count < slots
                 storedTabs = tabs.stored
-            }
+            })
         } else {
-            TabBarEditor(sidebar: PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)) { storedTabs = $0.stored }
+            let sidebar = Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
+            return AnyView(TabBarEditor(
+                sidebar: sidebar
+            ) { tabs in
+                if let index = (tabs.bar + tabs.more).firstIndex(of: .festival), index != sidebar.firstIndex(of: .festival) {
+                    Festivals.shared.placement = index == 0 ? .first : .last
+                }
+                storedTabs = tabs.stored
+            })
         }
     }
 }
@@ -769,8 +820,8 @@ private struct TabIconPicker: View {
 private struct LiveTabBarPreview: View {
     let model: TabBarPreviewModel
     let slots: Int
-    /// With the Holidays tab while one is on, as the real bar has it: a full bar's last tab is then in More (#8957).
-    var body: some View { TabBarPreview(bar: Festivals.shared.placing(PhoneTabs(bar: model.bar, more: []), slots: slots).bar) }
+    /// The editor lists the Holidays tab while one is on, so its bar is the real one (#8957, #8816).
+    var body: some View { TabBarPreview(bar: model.bar) }
 }
 
 /// Real two-section `UICollectionView` list for editing the phone's tab bar and More sections.
