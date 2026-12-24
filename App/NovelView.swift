@@ -60,6 +60,9 @@ struct NovelView: View {
         }
         .background { Backdrop() }
         .tabTitle(L10n.text("Novels"))
+        // An audiobook plays in the music player (#9132): its strip belongs here too, or minimizing
+        // Now Playing leaves no way back to it from the Novels section.
+        .musicPlayerInset()
         .onAppear { store.checkShelf() }
         .shelfReader($reading)
         #if !os(tvOS)
