@@ -13,6 +13,8 @@ struct MusicMacBar: View {
     @State private var showsLyricsPicker = false
     @State private var showsSongInfo = false
     @State private var showsSkip = false
+    /// The song the bar still shows while it leaves.
+    @State private var lastTrack: MusicTrack?
     #if DEBUG
     private static var qaOpened = false
     #endif
@@ -86,11 +88,12 @@ struct MusicMacBar: View {
 
     /// Cover, title and artist over a hairline of progress; the whole of it opens Now Playing.
     private func song(_ music: MusicPlaybackSession) -> some View {
-        Button { open(music.nowPlayingPanel) } label: {
+        let track = music.track ?? lastTrack
+        return Button { open(music.nowPlayingPanel) } label: {
             HStack(spacing: 10) {
-                MusicArtwork(url: music.track?.artwork, size: 36)
+                MusicArtwork(url: track?.artwork, size: 36).musicCoverPlace(.bar)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(music.track?.title ?? "").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    Text(track?.title ?? "").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     Group {
                         if let notice = music.notice {
                             Text(notice).foregroundStyle(Brand.amber)
@@ -99,7 +102,7 @@ struct MusicMacBar: View {
                         } else if music.phase == .resolving {
                             Text(L10n.text("Finding the best channel…"))
                         } else {
-                            Text(MusicMacNowPlaying.byline(music.track))
+                            Text(MusicMacNowPlaying.byline(track))
                         }
                     }
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
@@ -115,6 +118,7 @@ struct MusicMacBar: View {
         .frame(minWidth: 160, maxWidth: 360)
         .help(L10n.text("Now Playing"))
         .accessibilityLabel(L10n.text("Now Playing"))
+        .onChange(of: music.track, initial: true) { _, track in if let track { lastTrack = track } }
     }
 }
 
@@ -127,15 +131,22 @@ extension View {
 
 private struct MusicBarInset: ViewModifier {
     @Environment(Store.self) private var store
+    @State private var shown: Bool??
+    private var shows: Bool? { store.music.showsStrip(videoPlaying: store.playing != nil) ? true : nil }
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
-            if store.music.showsStrip(videoPlaying: store.playing != nil) {
+            // Always there, so the bar's coming and going is heard: it rises in and the page makes room for it.
+            VStack(spacing: 0) {
+            if (shown ?? shows) != nil {
                 // 閱讀器隱藏控制列時，音樂列也淡出；保留安全區域的高度，頁面文字不會因此重新排版。
                 MusicMacBar()
                     .opacity(store.readerChromeVisible ? 1 : 0)
                     .allowsHitTesting(store.readerChromeVisible)
                     .animation(.smooth(duration: 0.2), value: store.readerChromeVisible)
+                    .transition(ContinuousMotion.barTransition)
             }
+            }
+            .lingers(shows, in: $shown)
         }
     }
 }
@@ -435,7 +446,7 @@ struct MusicMacMenu: View {
             }
             .pickerStyle(.menu)
             SleepTimerMenu(item: music.sleepItem)
-            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
+            Button(role: .destructive) { music.stopFromBar() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
                 .frame(width: 30, height: 30).contentShape(Circle())

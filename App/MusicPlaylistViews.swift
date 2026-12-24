@@ -347,7 +347,7 @@ struct MusicPlaylistView: View {
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("No Matching Songs"))
                 }
                 ForEach(shown) { track in
-                    MusicTrackRow(track: track, picker: picker, pickable: shown, removeFromPlaylist: { store.playlists.remove(track, from: id) }) {
+                    MusicTrackRow(track: track, picker: picker, pickable: shown, removeFromPlaylist: { withAnimation(ContinuousMotion.rows) { store.playlists.remove(track, from: id) } }) {
                         // The whole playlist stays the queue, even when the field narrows what shows: playing a song
                         // found by searching goes on to its neighbours in the playlist.
                         store.music.play(MusicQueue(tracks: tracks, start: tracks.firstIndex(of: track) ?? 0, source: title))

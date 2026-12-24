@@ -55,6 +55,8 @@ struct MusicMiniPlayer: View {
     @State private var dragOrigin: DragOrigin?
     @State private var dragInvalidated = false
     @State private var motion: SwipeMotion?
+    /// The song the strip still shows while it leaves.
+    @State private var lastTrack: MusicTrack?
 
     private struct DragOrigin {
         let queue: MusicQueue
@@ -81,7 +83,7 @@ struct MusicMiniPlayer: View {
         HStack(spacing: inline ? 10 : 12) {
             ZStack {
                 let outgoing = motion?.outgoing
-                songLabel(track: outgoing?.track ?? music.track, failure: outgoing != nil ? outgoing?.failure : music.failure)
+                songLabel(track: outgoing?.track ?? music.track ?? lastTrack, failure: outgoing != nil ? outgoing?.failure : music.failure)
                     .offset(x: swipe)
                     .opacity(swipe == 0 ? 1 : max(0, 1 - abs(swipe) / max(contentWidth, 120)))
                     .accessibilityHidden(outgoing != nil)
@@ -104,7 +106,7 @@ struct MusicMiniPlayer: View {
                 if !inline {
                     button("forward.fill", label: "Next") { music.next() }.disabled(!music.canAdvance)
                     // Closes the strip without opening Now Playing first; Continue Playing keeps the song.
-                    button("xmark", label: "Stop") { music.stop() }.font(.body).foregroundStyle(.secondary)
+                    button("xmark", label: "Stop") { music.stopFromBar() }.font(.body).foregroundStyle(.secondary)
                 }
             }
             .font(.title3)
@@ -161,6 +163,7 @@ struct MusicMiniPlayer: View {
             if let motion, motion.queue != queue { cancelSwipe() }
             if let origin = dragOrigin, origin.queue != queue { cancelSwipe() }
         }
+        .onChange(of: music.track, initial: true) { _, track in if let track { lastTrack = track } }
         .onChange(of: store.profile.id) { _, _ in cancelSwipe() }
         .onChange(of: inline) { _, _ in cancelSwipe() }
         .onChange(of: reduceMotion) { _, _ in cancelSwipe() }
@@ -169,7 +172,7 @@ struct MusicMiniPlayer: View {
         // A preview of its own: lifted for the menu, the strip left its glass behind (the system draws that around the
         // tab bar's accessory), and its cover and title floated over the list, apart from an empty capsule (#7514).
         .contextMenu {
-            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
+            Button(role: .destructive) { music.stopFromBar() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
         } preview: {
             HStack(spacing: 12) {
                 MusicArtwork(url: music.track?.artwork, size: 44)
@@ -194,7 +197,7 @@ struct MusicMiniPlayer: View {
 
     private func songLabel(track: MusicTrack?, failure: String?) -> some View {
         HStack(spacing: inline ? 10 : 12) {
-            MusicArtwork(url: track?.artwork, size: inline ? 28 : 34, fades: true)
+            MusicArtwork(url: track?.artwork, size: inline ? 28 : 34, fades: true).musicCoverPlace(.bar)
             VStack(alignment: .leading, spacing: 1) {
                 Text(track?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
                 if let failure {
