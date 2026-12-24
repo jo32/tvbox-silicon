@@ -74,6 +74,7 @@ public actor MusicHealth {
             records[key] = record; scheduleSave(); return
         }
         guard error.countsAgainstChannel else { return }
+        let previousCooldown = record.cooldownUntil
         record.failures += 1; record.lastFailure = now
         let doubling = min(Self.longestCooldown, Self.firstCooldown * pow(2, Double(record.failures - 1)))
         switch error {
@@ -84,6 +85,11 @@ public actor MusicHealth {
         default:
             // A single timeout or bad answer is noted; the second in a row starts the cooldown.
             if record.failures >= 2 { record.cooldownUntil = now.addingTimeInterval(doubling) }
+        }
+        // An overlapping failed request must not shorten a Retry-After already in effect.
+        if let previousCooldown, previousCooldown > now,
+           previousCooldown > (record.cooldownUntil ?? now) {
+            record.cooldownUntil = previousCooldown
         }
         records[key] = record
         scheduleSave()
