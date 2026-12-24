@@ -202,6 +202,15 @@ import Testing
         #expect(!QuarkStub.calls.contains { $0.hasPrefix("/1/clouddrive/share/sharepage/save") })
     }
 
+    /// One drive folder past five thousand entries pages by its `_total`, not a fixed page count that
+    /// silently dropped the rest.
+    @Test func aQuarkFolderPagesPastFiveThousand() async throws {
+        QuarkStub.reset()
+        let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" })
+        let files = try await drive.list("big")
+        #expect(files.count == 5001 && files.last?.name == "F5001.mkv")
+    }
+
     @Test func aGuestThatMayNotBrowseSignsInOnce() async throws {
         AListStub.reset()
         let server = AListServer(id: "s", name: "Stub", address: "https://alist.test", username: "me", password: "pw")
@@ -785,6 +794,14 @@ final class QuarkStub: URLProtocol, @unchecked Sendable {
                 ["fid": "v2", "file_name": "E2.mkv", "dir": false, "size": 200, "obj_category": "video", "share_fid_token": "t2"],
                 ["fid": "srt", "file_name": "E2.srt", "dir": false, "share_fid_token": "ts"],
                 ["fid": "v1", "file_name": "E1.mkv", "dir": false, "share_fid_token": "t1"]]]]
+        case "/1/clouddrive/file/sort" where value("pdir_fid") == "big":
+            let page = Int(value("_page") ?? "1") ?? 1
+            let first = (page - 1) * 100 + 1
+            let last = min(page * 100, 5001)
+            let rows: [[String: Any]] = first <= last ? (first...last).map {
+                ["fid": "f\($0)", "file_name": "F\($0).mkv", "dir": false, "size": 1]
+            } : []
+            answer = ["status": 200, "code": 0, "metadata": ["_total": 5001], "data": ["list": rows]]
         case "/1/clouddrive/file/sort":
             // A same-named file already sits in the top folder; only a size match makes it this share's copy.
             answer = ["status": 200, "code": 0, "metadata": ["_total": 1], "data": ["list": [
