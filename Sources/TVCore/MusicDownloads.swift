@@ -174,6 +174,53 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         if !missing.isEmpty { remove(missing) }
     }
 
+    /// Completed cached songs that duplicate another completed copy (same normalized title, artists, and version
+    /// tags), keeping the largest file (and newest when sizes tie) in each group (#8875).
+    public var duplicateIDs: [String] {
+        duplicatePairs.map(\.remove)
+    }
+
+    private var duplicatePairs: [(remove: String, keep: String)] {
+        var groups: [MusicDownloadDuplicateKey: [MusicDownload]] = [:]
+        for item in completed {
+            let key = MusicDownloadDuplicateKey(track: item.track)
+            guard !key.title.isEmpty else { continue }
+            groups[key, default: []].append(item)
+        }
+        var pairs: [(remove: String, keep: String)] = []
+        for group in groups.values where group.count > 1 {
+            let sorted = group.sorted { lhs, rhs in
+                if lhs.size != rhs.size { return lhs.size > rhs.size }
+                return (lhs.finished ?? lhs.created) > (rhs.finished ?? rhs.created)
+            }
+            let keep = sorted[0].id
+            for drop in sorted.dropFirst() {
+                pairs.append((remove: drop.id, keep: keep))
+            }
+        }
+        return pairs
+    }
+
+    /// Removes completed duplicate songs, keeping the largest copy in each group and remapping saved album or
+    /// playlist references to the kept copy (#8875).
+    @discardableResult
+    public func removeDuplicates() -> Int {
+        let pairs = duplicatePairs
+        guard !pairs.isEmpty else { return 0 }
+        let replacement = Dictionary(uniqueKeysWithValues: pairs.map { ($0.remove, $0.keep) })
+        collections = collections.map { entry in
+            var entry = entry
+            var seen: Set<String> = []
+            entry.trackIDs = entry.trackIDs.compactMap { id in
+                let mapped = replacement[id] ?? id
+                return seen.insert(mapped).inserted ? mapped : nil
+            }
+            return entry
+        }
+        remove(pairs.map(\.remove))
+        return pairs.count
+    }
+
     /// Stops every song on its way and keeps it paused, also after a relaunch, until `resumeAll()`.
     public func pauseAll() {
         for item in items where item.status == .queued || item.isActive {
@@ -465,5 +512,24 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         guard let data = try? JSONEncoder().encode(collections) else { return }
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try? data.write(to: collectionIndex, options: .atomic)
+    }
+}
+
+private struct MusicDownloadDuplicateKey: Hashable {
+    let title: String
+    let artists: [String]
+    let tags: Set<MusicVersionTag>
+
+    init(track: MusicTrack) {
+        title = Self.normalize(track.title)
+        artists = track.artists.map(Self.normalize).filter { !$0.isEmpty }.sorted()
+        tags = track.tags
+    }
+
+    private static func normalize(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
     }
 }

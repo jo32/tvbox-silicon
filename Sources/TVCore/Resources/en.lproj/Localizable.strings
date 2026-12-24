@@ -4934,3 +4934,7 @@
 "1 chapter left" = "1 chapter left";
 "%d chapters left" = "%d chapters left";
 "Translate Button" = "Translate Button";
+"Remove Duplicates" = "Remove Duplicates";
+"Remove 1 duplicate cached song?" = "Remove 1 duplicate cached song?";
+"Remove %lld duplicate cached songs?" = "Remove %lld duplicate cached songs?";
+"Keeps the largest file for each song and removes extra copies." = "Keeps the largest file for each song and removes extra copies.";

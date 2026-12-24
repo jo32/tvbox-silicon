@@ -4932,3 +4932,7 @@
 "1 chapter left" = "還剩 1 章";
 "%d chapters left" = "還剩 %d 章";
 "Translate Button" = "翻譯按鈕";
+"Remove Duplicates" = "移除重複";
+"Remove 1 duplicate cached song?" = "移除 1 首重複的快取歌曲？";
+"Remove %lld duplicate cached songs?" = "移除 %lld 首重複的快取歌曲？";
+"Keeps the largest file for each song and removes extra copies." = "每首歌保留體積最大的檔案，移除多餘副本。";
