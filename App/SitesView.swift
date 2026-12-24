@@ -242,7 +242,9 @@ struct SitesView: View {
                 // The subscription chips stay pinned above the list while it scrolls (#2364): they are the
                 // only way between groups on iPhone, iPad and Mac, and the list below them is long. tvOS
                 // keeps its folds, so it has no chips to pin. Hidden while searching, as they were in the stack.
-                .topBar {
+                // The recommendation picker's bar also carries the source-type chips and a multi-row
+                // group grid, making it tall: a soft scroll edge blurs the first rows under it (#9096).
+                .topBar(hardEdge: pick != nil) {
                     VStack(alignment: .leading, spacing: 0) {
                         // Separate from the group picker: type narrows the existing groups,
                         // while the group filter still chooses their order and membership.
