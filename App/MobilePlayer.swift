@@ -250,6 +250,8 @@ struct MobilePlayerView: View {
     /// Full screen, the controls and every touch on the picture can be locked, so a hand on the screen doesn't skip or
     /// pause. A tap then shows the lock button alone for a moment.
     @State private var locked = false
+    /// Incremented on each touch-triggered skip forward/back to fire a soft haptic (#9231).
+    @State private var skipHaptic = 0
     @State private var showsLock = false
     @State private var lockTask: Task<Void, Never>?
     /// The episode that Next, or the end of this one, asked for and its source couldn't give: said over the picture for
@@ -596,6 +598,7 @@ struct MobilePlayerView: View {
         }
         #endif
         .sensoryFeedback(.impact(weight: .medium), trigger: locked)
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: skipHaptic)
         // Full screen, the status bar stays hidden, controls or not: with it came the Dynamic Island's Now Playing
         // activity over the picture each time the controls showed (#1149). The controls have the time and battery of
         // their own (`statusBadge`, `titleStatus`), so a long video doesn't hide the time (#901). A watch page shows
@@ -805,6 +808,7 @@ struct MobilePlayerView: View {
             // Hidden whether the controls were up or not.
             hideChrome()
             session.skip(seconds)
+            skipHaptic += 1
             nowPlaying.update(title: channel.name, session: session)
             withAnimation(.snappy(duration: 0.25)) { skipped = (seconds > 0, total) }
             skippedTask?.cancel()
@@ -1777,7 +1781,7 @@ struct MobilePlayerView: View {
         actions.favorite = { store.toggleFavorite(channel) }
         actions.pip = { pip.toggle() }
         actions.playPause = { session.togglePlayback() }
-        actions.skip = { session.skip($0); sought() }
+        actions.skip = { session.skip($0); skipHaptic += 1; sought() }
         actions.next = { store.step(back: false, from: channel, session: session)?.go() }
         actions.episodes = { showsEpisodes = true }
         actions.channels = { withAnimation(.snappy(duration: 0.3)) { showsChannels = true } }
@@ -1929,7 +1933,7 @@ struct MobilePlayerView: View {
         HStack(spacing: 20) {
             if seekable && !tapsSkip {
                 let step = SkipInterval.seconds(skipInterval)
-                Button { session.skip(-step); sought() } label: { Image(systemName: SkipInterval.symbol(forward: false, seconds: step)) }
+                Button { session.skip(-step); skipHaptic += 1; sought() } label: { Image(systemName: SkipInterval.symbol(forward: false, seconds: step)) }
                     .buttonStyle(PlayerCircleStyle(size: inline ? 40 : 52))
                     .accessibilityLabel(L10n.text("Back %@ seconds", String(Int(step))))
             }
@@ -1942,7 +1946,7 @@ struct MobilePlayerView: View {
                 .accessibilityIdentifier("player.playPause")
             if seekable && !tapsSkip {
                 let step = SkipInterval.seconds(skipInterval)
-                Button { session.skip(step); sought() } label: { Image(systemName: SkipInterval.symbol(forward: true, seconds: step)) }
+                Button { session.skip(step); skipHaptic += 1; sought() } label: { Image(systemName: SkipInterval.symbol(forward: true, seconds: step)) }
                     .buttonStyle(PlayerCircleStyle(size: inline ? 40 : 52))
                     .accessibilityLabel(L10n.text("Forward %@ seconds", String(Int(step))))
             }
