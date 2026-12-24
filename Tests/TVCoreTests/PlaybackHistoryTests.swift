@@ -730,3 +730,16 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(WatchNowQueue.upNext(all).map(\.context.episodeID) == ["1", "2", "3", "4", "5"])
     #expect(WatchNowQueue.upNext(all, limit: 2).map(\.context.episodeID) == ["1", "2"])
 }
+
+/// The Episodes button's place counts the playing episode's own line, not every line together (#7943).
+@Test func playingEpisodesPlaceIsOnItsOwnLine() {
+    let context = PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, sourceKey: "a", sourceName: "A", videoID: "1",
+                                         videoName: "Show", episodeID: "b2", episodeName: "02", episodeFlag: "B")
+    let episodes = [Episode(id: "a1", name: "01", address: "a1", flag: "A"), Episode(id: "a2", name: "02", address: "a2", flag: "A"),
+                    Episode(id: "a3", name: "03", address: "a3", flag: "A"),
+                    Episode(id: "b1", name: "01", address: "b1", flag: "B"), Episode(id: "b2", name: "02", address: "b2", flag: "B")]
+    let place = context.position(in: episodes)
+    #expect(place?.number == 2 && place?.count == 2)
+    #expect(context.position(in: Array(episodes.prefix(3))) == nil)
+    #expect(context.position(in: []) == nil)
+}

@@ -43,6 +43,8 @@ struct PlayerControlsState: Equatable {
     var seek = SeekBarView.State()
     var next: Next?
     var episodes = false, channels = false, guide = false, backToLive = false, live = false
+    /// The Episodes button's words, with the place of the one playing (#7943).
+    var episodesTitle = L10n.text("Episodes")
     var danmaku: Bool?, subtitles: Bool?
     /// The video is muted (Start Muted, or the keyboard): its button stands with the choices until tapped (#8716, #7062).
     var muted = false
@@ -694,7 +696,7 @@ final class PlayerControlsController: UIViewController {
         let tight = s.upright && (s.live || s.backToLive)
         var list: [UIView] = [], choice: [UIView] = []
         if let value = s.next { nextButton.accessibilityLabel = value.title; nextButton.isEnabled = !value.busy; list.append(nextButton) }
-        if s.episodes { name(episodes, PlayerEpisodesSheet.symbol, L10n.text("Episodes")); list.append(episodes) }
+        if s.episodes { name(episodes, PlayerEpisodesSheet.symbol, s.episodesTitle); list.append(episodes) }
         if s.channels { name(channels, PlayerChannelsSheet.symbol, tight ? nil : L10n.text("Channel List")); list.append(channels) }
         if s.guide { name(guide, PlayerGuideSheet.symbol, tight ? nil : L10n.text("Program Guide")); list.append(guide) }
         if s.backToLive { name(backToLive, "dot.radiowaves.left.and.right", L10n.text("Back to Live")); list.append(backToLive) }
@@ -924,7 +926,7 @@ final class PlayerControlsController: UIViewController {
             guard fullRowWidth > 0, fullRowWidth <= room else { return }
             wordsDropped = false
             let tight = s.upright && (s.live || s.backToLive)
-            if s.episodes { name(episodes, PlayerEpisodesSheet.symbol, L10n.text("Episodes")) }
+            if s.episodes { name(episodes, PlayerEpisodesSheet.symbol, s.episodesTitle) }
             if s.channels { name(channels, PlayerChannelsSheet.symbol, tight ? nil : L10n.text("Channel List")) }
             if s.guide { name(guide, PlayerGuideSheet.symbol, tight ? nil : L10n.text("Program Guide")) }
             if s.backToLive { name(backToLive, "dot.radiowaves.left.and.right", L10n.text("Back to Live")) }

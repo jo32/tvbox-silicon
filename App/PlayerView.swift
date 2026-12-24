@@ -3802,7 +3802,7 @@ private struct DesktopPlaybackView: View {
                     if seekable { speedButton }
                     if episodes {
                         PlayerEpisodesButton(channel: channel, isPresented: $showsEpisodes) {
-                            labeled(PlayerEpisodesSheet.symbol, L10n.text("Episodes"))
+                            labeled(PlayerEpisodesSheet.symbol, PlayerEpisodesSheet.buttonTitle(for: channel, in: store))
                         }
                         .buttonStyle(.plain)
                     }

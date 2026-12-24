@@ -124,6 +124,13 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         return renumbered.count == 1 ? renumbered.first : nil
     }
 
+    /// Where the episode is on its own line, from 1, and how many the line has (#7943); nil when the list doesn't hold it.
+    public func position(in episodes: [Episode]) -> (number: Int, count: Int)? {
+        guard let current = episode(in: episodes) else { return nil }
+        let line = episodes.filter { $0.flag == current.flag }
+        return line.firstIndex { $0.id == current.id }.map { ($0 + 1, line.count) }
+    }
+
     /// Only Continue Watching has a fresh, complete list to tell a renamed line from a partial result.
     public func resumeEpisode(inFreshDetail episodes: [Episode]) -> Episode? {
         if let match = episode(in: episodes) { return match }

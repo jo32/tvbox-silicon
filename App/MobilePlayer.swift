@@ -1749,6 +1749,7 @@ struct MobilePlayerView: View {
         if !inline {
             if let next = store.step(back: false, from: channel, session: session) { state.next = .init(title: next.title(back: false), busy: next.busy) }
             state.episodes = PlayerEpisodesSheet.offered(for: channel, in: store)
+            if state.episodes { state.episodesTitle = PlayerEpisodesSheet.buttonTitle(for: channel, in: store) }
             state.channels = PlayerChannelsSheet.offered(for: channel, session: session, in: store)
             state.guide = PlayerGuideSheet.offered(for: channel, in: store)
             state.backToLive = PlayerBackToLiveButton<EmptyView>.offered(for: channel, in: store)
@@ -1998,7 +1999,7 @@ struct MobilePlayerView: View {
                             PlayerEpisodesButton(channel: channel, isPresented: $showsEpisodes) {
                                 HStack(spacing: 6) {
                                     Image(systemName: PlayerEpisodesSheet.symbol)
-                                    Text(L10n.text("Episodes"))
+                                    Text(PlayerEpisodesSheet.buttonTitle(for: channel, in: store)).monospacedDigit()
                                 }
                                 .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
                                 .padding(.horizontal, 12).frame(height: 36)

@@ -92,6 +92,20 @@ struct PlayerEpisodesSheet: View {
         return (store.catalog(for: channel)?.video.episodes.count ?? 0) > 1
     }
 
+    /// The Episodes button's words: "Episodes 3/16", the place of the one playing on its line (#7943), or the word alone
+    /// where the place isn't known.
+    @MainActor static func buttonTitle(for channel: Channel, in store: Store) -> String {
+        let place: (number: Int, count: Int)? = if channel.url.scheme == DownloadLibrary.scheme {
+            nil
+        } else if let folder = store.folder(for: channel) {
+            folder.files.firstIndex { $0.id == channel.historyContext?.episodeID }.map { ($0 + 1, folder.files.count) }
+        } else {
+            store.catalog(for: channel).flatMap { channel.historyContext?.position(in: $0.video.episodes) }
+        }
+        guard let place, place.count > 1 else { return L10n.text("Episodes") }
+        return L10n.text("Episodes") + " \(place.number)/\(place.count)"
+    }
+
     /// The episode playing now: the next one may have started by itself while the sheet was open.
     private var playing: Channel {
         store.playing.flatMap {
