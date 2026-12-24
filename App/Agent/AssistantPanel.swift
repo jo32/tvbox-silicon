@@ -111,12 +111,19 @@ struct AssistantPanel: View {
     }
 }
 
-/// Clear Conversation and Assistant Settings.
+/// Export Conversation, Clear Conversation, and Assistant Settings.
 private struct AssistantMoreMenu<Icon: View>: View {
     @Environment(AssistantController.self) private var assistant
     @ViewBuilder let icon: () -> Icon
     var body: some View {
         Menu {
+            #if !os(tvOS)
+            if let transcript = assistant.exportedTranscript {
+                ShareLink(item: transcript, preview: SharePreview(L10n.text("Export Conversation"))) {
+                    Label(L10n.text("Export Conversation"), menuIcon: "square.and.arrow.up")
+                }
+            }
+            #endif
             Button(role: .destructive) { assistant.clear() } label: { Label(L10n.text("Clear Conversation"), menuIcon: "trash") }
                 .disabled(assistant.messages.isEmpty)
             Button { assistant.showsSettings = true } label: { Label(L10n.text("Assistant Settings"), menuIcon: "gearshape") }
