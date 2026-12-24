@@ -191,34 +191,59 @@ public struct ProgramGuide: Sendable {
         return ProgramGuide(schedules: schedules, exact: exact)
     }
 
-    /// `20261114083000 +0800`.
+    /// `20261114083000 +0800`, or a minute-precision stamp.
     static func xmltvDate(_ text: String?) -> Date? {
         guard let text else { return nil }
-        var parts = text.split(separator: " ", omittingEmptySubsequences: true)
-        // `20261114083000+0800`: some guides leave out the space, and the offset was dropped (hours off).
-        if parts.count == 1, let first = parts.first, let sign = first.dropFirst(12).firstIndex(where: { $0 == "+" || $0 == "-" }) {
-            parts = [first[..<sign], first[sign...]]
-        }
-        guard let stamp = parts.first?.utf8.map({ Int($0) - 48 }), stamp.count >= 12, stamp.prefix(14).allSatisfy({ (0...9).contains($0) })
-        else { return nil }
+        let parts = text.split(whereSeparator: \.isWhitespace)
+        guard (1...2).contains(parts.count), let first = parts.first else { return nil }
+        // Guides may attach the timezone directly to the stamp. A partial second, extra digits, or trailing
+        // garbage is not another precision: the programme needs a full date, hour and minute.
+        let digits = first.prefix { $0.isASCII && $0.isNumber }
+        let attached = first.dropFirst(digits.count)
+        guard digits.count == 12 || digits.count == 14, attached.isEmpty || parts.count == 1 else { return nil }
+        let stamp = digits.utf8.map { Int($0) - 48 }
         func number(_ range: Range<Int>) -> Int { range.reduce(0) { $0 * 10 + stamp[$1] } }
-        var offset = 0
-        if parts.count > 1 {
-            // `+0800`, and the spellings guides also write: `+08:00`, `+08`. Reading only the first
-            // dropped the offset and put every programme hours out.
-            let zone = parts[1]
-            let sign = zone.first == "-" ? -1 : 1
-            let digits = zone.dropFirst().filter { $0 != ":" }
-            if (zone.first == "+" || zone.first == "-"), [2, 4].contains(digits.count), digits.allSatisfy(\.isNumber) {
-                let value = Int(digits) ?? 0
-                let hours = digits.count == 2 ? value : value / 100
-                let minutes = digits.count == 2 ? 0 : value % 100
-                if hours <= 14, minutes < 60 { offset = sign * (hours * 60 + minutes) * 60 }
+        let year = number(0..<4), month = number(4..<6), day = number(6..<8)
+        let hours = number(8..<10), minutes = number(10..<12)
+        let seconds = stamp.count == 14 ? number(12..<14) : 0
+        guard year > 0, (1...12).contains(month), (0..<24).contains(hours),
+              (0..<60).contains(minutes), (0..<60).contains(seconds) else { return nil }
+        let leap = year.isMultiple(of: 4) && (!year.isMultiple(of: 100) || year.isMultiple(of: 400))
+        let daysInMonth = switch month {
+        case 2: leap ? 29 : 28
+        case 4, 6, 9, 11: 30
+        default: 31
+        }
+        guard (1...daysInMonth).contains(day) else { return nil }
+
+        let zone = attached.isEmpty ? parts.dropFirst().first : attached
+        var offset = 0 // XMLTV assumes UTC only when no timezone is specified.
+        if let zone {
+            switch zone.uppercased() {
+            case "UTC", "GMT", "Z": break
+            case "BST": offset = 3600 // XMLTV's DTD explicitly uses BST for +0100.
+            default:
+                guard zone.first == "+" || zone.first == "-" else { return nil }
+                let sign = zone.first == "-" ? -1 : 1
+                let value = Array(zone.utf8.dropFirst())
+                func pair(_ i: Int) -> Int? {
+                    guard (48...57).contains(value[i]), (48...57).contains(value[i + 1]) else { return nil }
+                    return Int(value[i] - 48) * 10 + Int(value[i + 1] - 48)
+                }
+                let minute: Int?
+                switch value.count {
+                case 2: minute = 0
+                case 4: minute = pair(2)
+                case 5 where value[2] == 58: minute = pair(3) // +HH:MM, not a colon in any position.
+                default: return nil
+                }
+                guard let hour = pair(0), let minute, hour <= 14, minute < 60,
+                      hour < 14 || minute == 0 else { return nil }
+                offset = sign * (hour * 60 + minute) * 60
             }
         }
-        let days = daysFromCivil(number(0..<4), number(4..<6), number(6..<8))
-        let seconds = days * 86_400 + number(8..<10) * 3600 + number(10..<12) * 60 + (stamp.count >= 14 ? number(12..<14) : 0) - offset
-        return Date(timeIntervalSince1970: TimeInterval(seconds))
+        let days = daysFromCivil(year, month, day)
+        return Date(timeIntervalSince1970: TimeInterval(days * 86_400 + hours * 3600 + minutes * 60 + seconds - offset))
     }
 
     /// Days from 1970-01-01 to a proleptic Gregorian date (Howard Hinnant's `days_from_civil`).
@@ -327,7 +352,12 @@ private final class XMLTVReader: NSObject, XMLParserDelegate {
             text = ""; reading = true
         case "programme":
             guard let id = attributes["channel"], keeps(id), let start = ProgramGuide.xmltvDate(attributes["start"]) else { return }
-            let end = ProgramGuide.xmltvDate(attributes["stop"]) ?? .distantFuture
+            // A malformed explicit end is not an omitted end: don't invent a time for an invalid programme.
+            let end: Date
+            if let stop = attributes["stop"], !stop.allSatisfy(\.isWhitespace) {
+                guard let parsed = ProgramGuide.xmltvDate(stop) else { return }
+                end = parsed
+            } else { end = .distantFuture }
             // Without an end, a programme that started over half a day before the window is long over.
             let over = end == .distantFuture ? start < from.addingTimeInterval(-43_200) : end <= from
             guard !over, start < to else { return }
