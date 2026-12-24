@@ -12,6 +12,8 @@ public struct Supporter: Codable, Sendable, Equatable, Identifiable {
 
     /// The payment's day, for "Nov 29".
     public var paidDate: Date? {
+        // Calendar.date(from:) rolls invalid components into another day; a payment day must be exact.
+        guard AirSchedule.isDate(paid) else { return nil }
         let parts = paid.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         var calendar = Calendar(identifier: .gregorian)
