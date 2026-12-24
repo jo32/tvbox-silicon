@@ -2545,6 +2545,49 @@ struct SiteView: View {
     #endif
 }
 
+#if !os(tvOS)
+/// A single-column video row on a source page so long titles can be read in full (#4546).
+private struct SiteVideoListRow: View {
+    let video: Video
+    let shape: Double
+
+    private var meta: String {
+        [video.displayRemarks, video.year ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        let thumbWidth: CGFloat = shape > 1 ? 112 : 68
+        HStack(alignment: .top, spacing: 12) {
+            Color.clear.aspectRatio(shape, contentMode: .fit)
+                .overlay { PosterImage(url: video.poster, headers: video.posterHeaders, symbol: "film", shape: shape) }
+                .frame(width: thumbWidth)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(video.displayName)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !meta.isEmpty {
+                    Text(meta)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 2)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .padding(.top, 4)
+        }
+        .padding(.vertical, 6)
+        .contentShape(.rect)
+    }
+}
+#endif
+
 private struct SiteContentView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
