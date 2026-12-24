@@ -1,5 +1,8 @@
 import SwiftUI
 import TVCore
+#if !os(tvOS)
+import UniformTypeIdentifiers
+#endif
 
 /// A table of contents row, worked out once: the chapter's number in Arabic digits (from "第一百二十章"), and its title
 /// without that part, so numbers line up in a column of their own.
@@ -988,6 +991,18 @@ struct NovelDownloadSheet: View {
             HStack {
                 Button(L10n.text("Cancel"), action: close)
                 Spacer(minLength: 8)
+                #if !os(tvOS)
+                if offlineLoaded, !offline.isEmpty {
+                    ShareLink(item: NovelCachedTextExport(book: model.book, chapters: candidates),
+                              preview: SharePreview(ContentText.display(model.book.name))) {
+                        Label(L10n.text("Export Cached"), systemImage: "square.and.arrow.up")
+                            .labelStyle(.iconOnly)
+                    }
+                    .help(L10n.text("Export Cached"))
+                    .disabled(downloading)
+                    .accessibilityIdentifier("novel.download.export")
+                }
+                #endif
             }
             .overlay { Text(L10n.text("Select Chapters to Download")).font(.headline) }
             .padding(.horizontal, 16).padding(.vertical, 10)
@@ -1090,3 +1105,20 @@ struct NovelDownloadSheet: View {
         }
     }
 }
+
+#if !os(tvOS)
+/// Lazily builds the merged UTF-8 `.txt` file of cached chapters only when Export Cached is tapped (#9163).
+private struct NovelCachedTextExport: Transferable {
+    let book: NovelBook
+    let chapters: [NovelChapter]
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .plainText) { item in
+            guard let url = await NovelBooks.shared.exportCachedText(item.book, chapters: item.chapters) else {
+                throw TVError.unsupported(L10n.text("No cached chapters to export."))
+            }
+            return SentTransferredFile(url)
+        }
+    }
+}
+#endif
