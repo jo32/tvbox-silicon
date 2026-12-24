@@ -2131,6 +2131,7 @@
 "Restart Now" = "Restart Now";
 "Restart Yingxia to use the new language." = "Restart Yingxia to use the new language.";
 "Show Source Text in the App's Script" = "Show Source Text in the App's Script";
+"Already included while Show Source Text in the App's Script is on." = "Already included while Show Source Text in the App's Script is on.";
 "Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language.";
 
 /* Live plugins */
