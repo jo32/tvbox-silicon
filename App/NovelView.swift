@@ -920,16 +920,35 @@ struct NovelShelfView: View {
     @State private var confirming = false
     /// A full shelf is long: a search finds a book by its title or author, as typed or by pinyin (#7271).
     @State private var query = ""
+    /// Books and audiobooks share one shelf, mixed together; these chips show one kind at a time
+    /// (#2168, #6181, #7369). They appear only on a shelf that holds both kinds.
+    private enum ShelfKind { case all, books, audio }
+    @State private var kind = ShelfKind.all
+    private var shelf: [NovelLibrary.ShelfBook] { NovelLibrary.shown(store.shelf) }
     private var shown: [NovelLibrary.ShelfBook] {
-        let shelf = NovelLibrary.shown(store.shelf)
+        let entries = shelf.filter { kind == .all || $0.book.isAudio == (kind == .audio) }
         let typed = SourceNameMatch.Query(query)
-        guard !typed.isEmpty else { return shelf }
-        SourceNameMatch.warm(shelf.flatMap { [$0.book.name, $0.book.author] })
-        return shelf.filter { SourceNameMatch.matches(typed, $0.book.name) || SourceNameMatch.matches(typed, $0.book.author) }
+        guard !typed.isEmpty else { return entries }
+        SourceNameMatch.warm(entries.flatMap { [$0.book.name, $0.book.author] })
+        return entries.filter { SourceNameMatch.matches(typed, $0.book.name) || SourceNameMatch.matches(typed, $0.book.author) }
     }
     var body: some View {
         let shown = shown
+        let all = shelf
+        let books = all.filter { !$0.book.isAudio }.count
         ScrollView {
+            if books > 0 && books < all.count {
+                ChipRow {
+                    HStack(spacing: 10) {
+                        Chip(title: L10n.text("All (%lld)", all.count), selected: kind == .all) { kind = .all }
+                        Chip(title: "\(L10n.text("Books")) (\(books))", selected: kind == .books) { kind = .books }
+                        Chip(title: "\(L10n.text("Audiobooks")) (\(all.count - books))", selected: kind == .audio) { kind = .audio }
+                    }
+                }
+                .padding(.horizontal, Layout.gutter)
+                .padding(.top, Layout.gutter)
+                .tvFocusSection()
+            }
             if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
             LazyVGrid(columns: NovelLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                 ForEach(shown) { entry in
