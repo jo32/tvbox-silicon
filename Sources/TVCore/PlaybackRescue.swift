@@ -114,27 +114,25 @@ public enum PlaybackRescue {
         return known.contains(original.lowercased()) ? original.lowercased() : "mp4"
     }
 
-    /// How long a link opened as what its server sent before (`expecting`) may take, before it opens the usual way.
-    static let expectedBudget: Duration = .seconds(12)
-
     /// Opens `url` the way its first bytes ask for, and returns what AVPlayer opens instead. Throws when the link
     /// answers with an error, sends a web page or an endless sound, can't be read either, or takes over `budget`.
     /// `expecting`: what the link is known to send (`LiveStreamKinds`), opened as that without reading it first; it throws
     /// `FLVLive.NotFLV` or `TSLive.NotTS` when it sends something else.
     public static func open(_ url: URL, headers: [String: String], trouble: Trouble, expecting: LiveStreamKinds.Kind? = nil) async throws -> Rescued {
-        let limit = expecting == nil ? budget : expectedBudget
+        // The same for both: a stream sent in real time can take over twelve seconds to open, and a shorter limit for an
+        // expected one threw away what was just ready and opened it all over again (#9484).
         return try await withThrowingTaskGroup(of: Rescued?.self) { group in
             group.addTask {
                 if let expecting { return try await openLive(url, headers: headers, trusting: trouble == .insecure, as: expecting) }
                 return try await openNow(url, headers: headers, trouble: trouble)
             }
-            group.addTask { try await Task.sleep(for: limit); return nil }
+            group.addTask { try await Task.sleep(for: budget); return nil }
             defer { group.cancelAll() }
             if let rescued = try await group.next() ?? nil { return rescued }
             group.cancelAll()
             // What the cancelled try still opened is closed again.
             while let late = try? await group.next() { if let late { stop(late.url) } }
-            throw TVError.unsupported("no answer within \(limit)")
+            throw TVError.unsupported("no answer within \(budget)")
         }
     }
 

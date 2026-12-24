@@ -343,6 +343,23 @@ extension FLVLiveTests {
         #expect(playlist.split(separator: "\n").filter { $0.hasSuffix(".m4s") }.count >= 3)
     }
 
+    /// Keyframes four seconds apart: two segments are enough to open with, a third would cost four more seconds (#9484).
+    @Test func longSegmentsOpenWithTwo() async throws {
+        let resource = try #require(Bundle.module.url(forResource: "live-h264-aac", withExtension: "flv", subdirectory: "Fixtures"))
+        var cutter = FLVCutter()
+        var run = try #require(cutter.feed(Data(contentsOf: resource)).first)
+        run.duration = 4
+        let server = try await LiveServer.start([:])
+        defer { server.stop() }
+        let url = try #require(URL(string: "http://127.0.0.1:\(server.port)/drip?udp"))
+        let session = FLVLiveSession(url: url, headers: [:], device: RemuxSession.device(), cutter: OneCutPerRead(run: run))
+        defer { session.close() }
+
+        try await session.start()
+        let playlist = try #require(await session.playlist(0))
+        #expect(playlist.split(separator: "\n").filter { $0.hasSuffix(".m4s") }.count == 2)
+    }
+
     /// A TS stream whose program lists an audio track that never comes plays its picture without sound, as before
     /// audio was checked, instead of refusing every cut.
     @Test func aListedAudioTrackThatNeverComesPlaysWithoutSound() async throws {
