@@ -68,12 +68,13 @@ public enum LiveLineMemory {
     }
 
     /// The line to start on for this channel, when one was remembered and is still among its lines.
-    public static func startIndex(for scope: String, lines: [Channel], defaults: UserDefaults) -> Int? {
+    /// `byIndex` is false when the lines were sorted (#5516): their places say nothing then, only the address does.
+    public static func startIndex(for scope: String, lines: [Channel], byIndex: Bool = true, defaults: UserDefaults) -> Int? {
         guard lines.count > 1, let entry = load(defaults).first(where: { $0.scope == scope }) else { return nil }
         // Prefer the address: a reorder must not pick a different line that happens to share the index.
         if let byURL = lines.firstIndex(where: { $0.url.absoluteString == entry.url }) { return byURL }
         // A renewal can change the host while keeping the order; the index is a safe fallback then.
-        return lines.indices.contains(entry.index) ? entry.index : nil
+        return byIndex && lines.indices.contains(entry.index) ? entry.index : nil
     }
 
     /// What is remembered for `scope`, if anything: where it points, how it was remembered, and whether it's pinned.

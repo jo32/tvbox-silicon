@@ -101,3 +101,13 @@ private func rankingLine(_ name: String, _ address: String) -> Channel {
     display.displayChanged(true)
     #expect(display.hasFreshFrame && check.note(.picture, line: 1, attempt: attempt))
 }
+
+@Test func linesSortByTheirMeasuredResponseTime() {
+    let lines = ["slow", "unknown", "dead", "quick", "other"].map {
+        rankingLine($0, "https://live.example/\($0)")
+    }
+    let results: [String: ChannelProbe.Result] = ["slow": .answered(milliseconds: 380), "dead": .failed, "quick": .answered(milliseconds: 90)]
+    #expect(LiveLineRanking.sorted(lines) { results[$0.lastPathComponent] }.map(\.name) == ["quick", "slow", "unknown", "other", "dead"])
+    // Nothing measured: the playlist's order.
+    #expect(LiveLineRanking.sorted(lines) { _ in nil } == lines)
+}

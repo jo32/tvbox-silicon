@@ -4538,6 +4538,8 @@
 "Merge Channels Across Playlists" = "재생목록 간 채널 합치기";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "‘재생목록 간 채널 합치기’를 켜면 다른 재생목록에 있는 같은 이름 채널의 라인도 함께 쓰고, 한 라인이 안 되면 다음 라인으로 넘어갑니다.";
 "Check Lines" = "라인 확인";
+"Sort Lines by Response Time" = "응답 시간순으로 라인 정렬";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "‘응답 시간순으로 라인 정렬’을 켜면 최근 5분 동안 ‘라인 확인’이나 ‘응답 시간’으로 측정한 결과에 따라 채널의 라인이 빠른 순서로 나열됩니다.";
 "Show Hidden Lines" = "숨긴 라인 보기";
 "Checking lines…" = "라인 확인 중…";
 "All %lld lines answered." = "라인 %lld개가 모두 응답했습니다.";

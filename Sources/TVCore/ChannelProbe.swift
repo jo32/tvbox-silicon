@@ -70,6 +70,9 @@ public actor ChannelProbe {
         answers.result(for: url, now: now()).map(Self.speed)
     }
 
+    /// The answer last kept for `url` while it is fresh, without awaiting the actor (`LiveLineRanking.sorted`).
+    public nonisolated func cachedResult(_ url: URL) -> Result? { answers.result(for: url, now: now()) }
+
     /// Only web addresses: a plugin's, RTMP's or RTSP's would need the player's own reader.
     public static func probes(_ url: URL) -> Bool { ["http", "https"].contains(url.scheme?.lowercased() ?? "") }
 

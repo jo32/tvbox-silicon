@@ -355,6 +355,9 @@ import TVCore
         list.append(flag("live_select_opens_channels", LiveChannelZap.selectKey, "Select Opens the Channel List", page: playback, standard: true,
                          anchor: "playback", keywords: ["live", "remote", "select", "channel list", "直播", "遥控器", "确认键", "频道列表"],
                          available: { _ in AppTools.platform == "tvOS" }))
+        list.append(flag("live_sort_lines", LiveLineRanking.sortsKey, "Sort Lines by Response Time", page: playback, standard: false,
+                         anchor: AppTools.platform == "macOS" ? "playback.liveSortLines" : "playback",
+                         keywords: ["live", "lines", "sort", "response", "speed", "直播", "线路", "排序", "响应"]))
         // Same-named channels of different playlists as one channel with all their lines (#5947).
         list.append(flag("live_merge_playlists", LiveLineIndex.enabledKey, "Merge Channels Across Playlists", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.liveMergePlaylists" : "playback",

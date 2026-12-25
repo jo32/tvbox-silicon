@@ -4544,6 +4544,8 @@
 "Merge Channels Across Playlists" = "跨播放列表合并频道";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "开启“跨播放列表合并频道”后，频道会带上你其他播放列表里同名频道的线路，一条线路播不了时自动换下一条。";
 "Check Lines" = "检测线路";
+"Sort Lines by Response Time" = "按响应速度排列线路";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "开启“按响应速度排列线路”后，频道的线路从快到慢排列，依据是最近五分钟内“检测线路”或“响应时间”测到的结果。";
 "Show Hidden Lines" = "显示已隐藏的线路";
 "Checking lines…" = "正在检测线路…";
 "All %lld lines answered." = "%lld 条线路都有响应。";

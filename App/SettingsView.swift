@@ -1163,6 +1163,7 @@ struct FormSettingsView: View {
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
+    @StoredSetting(LiveLineRanking.sortsKey) private var sortsLines = false
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @StoredSetting(PlaybackEndReturn.key) private var returnsToPageAtEnd = PlaybackEndReturn.standard
@@ -1525,6 +1526,13 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("liveOnAirBadges"))
+                // A channel's lines quickest first, in the player's list (#5516).
+                Toggle(isOn: $sortsLines) {
+                    FormLabel(symbol: "speedometer", tint: .blue, title: L10n.text("Sort Lines by Response Time"), subtitle: L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.liveSortLines")
+                .settingsAnchor(.playbackRow("liveSortLines"))
                 // Same-named channels of different playlists as one channel with all their lines (#5947, #5516).
                 Toggle(isOn: $mergesPlaylists) {
                     FormLabel(symbol: "arrow.triangle.merge", tint: .indigo, title: L10n.text("Merge Channels Across Playlists"), subtitle: L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails."))
@@ -2657,6 +2665,8 @@ private extension FormSettingsView {
             subtitle: PlaybackEndReturn.note, keywords: ["end", "finish", "return", "back", "detail", "page", "last episode", "播完", "结束", "返回", "详情页", "最后一集", "播放完毕"])
         add(.playbackRow("liveLastChannel"), title: L10n.text("Play Last Channel"), section: secPlayback,
             keywords: ["live", "channel", "last", "resume", "直播", "频道", "上次", "自动播放"])
+        add(.playbackRow("liveSortLines"), title: L10n.text("Sort Lines by Response Time"), section: secPlayback,
+            keywords: ["live", "line", "sort", "speed", "response", "直播", "线路", "排序", "响应", "速度"])
         add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
             keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
         add(.playbackRow("lockSide"), title: L10n.text("Lock Button"), section: secPlayback,
@@ -2789,6 +2799,8 @@ private extension FormSettingsView {
             keywords: ["auto", "play", "series", "episode", "自动", "播放", "剧集", "选集"])
         add(.playbackRow("returnsAtEnd"), title: L10n.text("Return to Video Page at End"), section: secPlayback,
             subtitle: PlaybackEndReturn.note, keywords: ["end", "finish", "return", "back", "detail", "page", "last episode", "播完", "结束", "返回", "详情页", "最后一集", "播放完毕"])
+        add(.playbackRow("liveSortLines"), title: L10n.text("Sort Lines by Response Time"), section: secPlayback,
+            keywords: ["live", "line", "sort", "speed", "response", "直播", "线路", "排序", "响应", "速度"])
         add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
             subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."), keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
         add(.startSpeed, title: L10n.text("Start Speed"), section: secPlayback,
@@ -3007,6 +3019,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
+    @StoredSetting(LiveLineRanking.sortsKey) private var sortsLines = false
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(CloudflareCheckWindows.key) private var showsCloudflareChecks = true
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
@@ -3210,6 +3223,7 @@ struct PlaybackSettingsView: View {
             }
             // Live TV opens on the channel watched last, skipping the playlist and the channel list (#3985).
             SettingsGroup(title: L10n.text("Live TV"), footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
+                          + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes.")
                           + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 Toggle(isOn: $playsLastChannel) {
                     FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"))
@@ -3224,6 +3238,13 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.liveOnAirBadges")
                 .settingsAnchor(.playbackRow("liveOnAirBadges"))
+                // A channel's lines quickest first, in the player's list (#5516).
+                Toggle(isOn: $sortsLines) {
+                    FormLabel(symbol: "speedometer", tint: .blue, title: L10n.text("Sort Lines by Response Time"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.liveSortLines")
+                .settingsAnchor(.playbackRow("liveSortLines"))
                 // Same-named channels of different playlists as one channel with all their lines (#5947, #5516).
                 Toggle(isOn: $mergesPlaylists) {
                     FormLabel(symbol: "arrow.triangle.merge", tint: .indigo, title: L10n.text("Merge Channels Across Playlists"))
@@ -4778,6 +4799,7 @@ struct TVSettingsView: View {
     @StoredSetting(LiveChannelZap.selectKey) private var selectOpensChannels = true
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
+    @StoredSetting(LiveLineRanking.sortsKey) private var sortsLines = false
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @AppStorage(DisplayModeRule.hdrOnlyKey) private var matchesHDROnly = false
@@ -4916,11 +4938,13 @@ struct TVSettingsView: View {
             // Live TV opens on the channel watched last (#3985).
             TVSettingsSection(footer: L10n.text("With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls.")
                               + " " + L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
+                              + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes.")
                               + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 TVSettingsToggle(title: L10n.text("Select Opens the Channel List"), isOn: $selectOpensChannels)
                     .accessibilityIdentifier("settings.live.selectOpensChannels")
                 TVSettingsToggle(title: L10n.text("Play Last Channel"), isOn: $playsLastChannel)
                 TVSettingsToggle(title: L10n.text("On-Air Badges"), isOn: $showsOnAirBadges)
+                TVSettingsToggle(title: L10n.text("Sort Lines by Response Time"), isOn: $sortsLines)
                 TVSettingsToggle(title: L10n.text("Merge Channels Across Playlists"), isOn: $mergesPlaylists)
                     .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
             }

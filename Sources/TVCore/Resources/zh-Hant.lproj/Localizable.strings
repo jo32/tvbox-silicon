@@ -4544,6 +4544,8 @@
 "Merge Channels Across Playlists" = "跨播放列表合併頻道";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "開啟「跨播放列表合併頻道」後，頻道會帶上你其他播放列表裡同名頻道的線路，一條線路播不了時自動換下一條。";
 "Check Lines" = "檢測線路";
+"Sort Lines by Response Time" = "按回應速度排列線路";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "開啟「按回應速度排列線路」後，頻道的線路從快到慢排列，依據是最近五分鐘內「檢測線路」或「回應時間」測到的結果。";
 "Show Hidden Lines" = "顯示已隱藏的線路";
 "Checking lines…" = "正在檢測線路…";
 "All %lld lines answered." = "%lld 條線路都有回應。";
