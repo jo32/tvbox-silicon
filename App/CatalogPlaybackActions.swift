@@ -293,10 +293,31 @@ extension View {
     /// The Mac's sheets keep the window's appearance, as before.
     @ViewBuilder func playerSheet() -> some View {
         #if os(iOS)
-        preferredColorScheme(.dark)
+        preferredColorScheme(.dark).playerSheetStatusBar()
         #else
         self
         #endif
     }
 }
+
+#if os(iOS)
+extension EnvironmentValues {
+    /// Inside the full-screen player, which hides the status bar.
+    @Entry var playerHidesStatusBar = false
+}
+
+extension View {
+    /// A sheet over the full-screen player hides the status bar as the player does. Dragged to the top on an iPad, the
+    /// sheet has a say in it: the bar came back, moved the sheet's safe area and with it the sheet, which gave the say
+    /// back to the player, and the two never settled: the app froze (#9901, read from its watchdog reports).
+    func playerSheetStatusBar() -> some View { modifier(PlayerSheetStatusBar()) }
+}
+
+private struct PlayerSheetStatusBar: ViewModifier {
+    @Environment(\.playerHidesStatusBar) private var hidden
+    func body(content: Content) -> some View {
+        content.statusBarHidden(hidden && UIDevice.current.userInterfaceIdiom == .pad)
+    }
+}
+#endif
 #endif

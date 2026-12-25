@@ -911,6 +911,8 @@ typealias MusicTrack = TVCore.MusicTrack
                 guard self.generation == run else { return }
                 chosen.untried = self.alternatives.filter { $0 != candidate }
                 self.record(chosen.attempts)
+                MusicDownloadLibrary.shared.remember(candidate, for: track)
+                MusicSongCache.shared.replace(track, with: candidate)
                 self.start(chosen, at: previous.flatMap { MusicRecovery.canResume(from: $0, to: chosen.probe) ? at : nil }, run: run)
             } catch {
                 guard self.generation == run else { return }

@@ -96,6 +96,26 @@ private final class SongStub: URLProtocol, @unchecked Sendable {
         #expect(cache.has(fresh.track, preference: .losslessPreferred))
     }
 
+    /// #9948: the version without the singer was kept, and kept playing after the listener switched to another channel.
+    @Test func aChannelPickedByHandReplacesTheKeptCopy() async throws {
+        let (cache, root, _) = makeCache()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = selection("p", bytes: 2048)
+        cache.keep(first); await cache.fetching?.value
+        // The channel it came from already: the copy stays.
+        cache.replace(first.track, with: first.candidate)
+        #expect(cache.has(first.track, preference: .high))
+        let picked = MusicPlaybackSelection(track: first.track, candidate: MusicCandidate(platform: .netease, songID: "p2", provider: .lx),
+                                            stream: ResolvedMusicStream(url: URL(string: "https://songs.invalid/3000/p2.mp3")!),
+                                            probe: first.probe, degraded: false, attempts: [], untried: [])
+        cache.replace(first.track, with: picked.candidate)
+        #expect(cache.selection(for: first.track, preference: .high) == nil && cache.size == 0)
+        cache.keep(picked); await cache.fetching?.value
+        let kept = try #require(cache.selection(for: first.track, preference: .high))
+        #expect(kept.candidate == picked.candidate)
+        #expect(try Data(contentsOf: kept.stream.url).count == 3000)
+    }
+
     @Test func theSongsPlayedLongestAgoMakeRoom() async throws {
         let (cache, root, _) = makeCache()
         defer { try? FileManager.default.removeItem(at: root) }

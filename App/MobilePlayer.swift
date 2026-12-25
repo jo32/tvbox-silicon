@@ -706,7 +706,7 @@ struct MobilePlayerView: View {
             CatalogDanmakuSettingsView(model: session.catalogDanmaku, channelName: channel.name).playerSheet().environment(store)
         }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: session).playerSheet().environment(store) }
-        .sheet(isPresented: $showsSubtitleSettings) { SubtitleSettingsSheet() }
+        .sheet(isPresented: $showsSubtitleSettings) { SubtitleSettingsSheet().playerSheetStatusBar() }
         .sheet(isPresented: Binding(get: { showsPanel && panelInSheet }, set: { if !$0 { closePanel() } }), onDismiss: runPanelAction) {
             panel(docked: false)
                 .presentationDetents([.medium, .large])
@@ -723,6 +723,7 @@ struct MobilePlayerView: View {
                 .presentationBackground(.clear)
         }
         .driveTVSignIn($tvSignIn) {}
+        .environment(\.playerHidesStatusBar, !inline)
         // A sheet or prompt over the player holds the controls, as the seek bar does while held (#2341).
         .task(id: EpisodeTitleRead(episode: channel.historyContext?.episodeID, shown: chromeVisible)) { await readEpisodeTitle() }
         .onChange(of: presentationOpen) { _, open in
@@ -738,7 +739,7 @@ struct MobilePlayerView: View {
     private var keyboardEnabled: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && scenePhase == .active && !locked && !pip.active && playingOn == nil
             && !importsSubtitleFile && !asksSubtitleAddress && !searchesSubtitles && !showsEpisodes && !showsChannels && !showsGuide
-            && !showsDanmakuList && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip && !showsSync && !showsPanel
+            && !showsDanmakuList && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip && !showsSync && !showsPanel && !showsSources
     }
 
     /// A sheet or prompt opened from the controls: the controls stay until it closes, then count down again (#2341).

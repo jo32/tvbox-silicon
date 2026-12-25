@@ -156,6 +156,16 @@ import Foundation
         return request
     }
 
+    /// The listener switched `track` to `candidate`: a copy kept from another channel goes, or it would play again next
+    /// time, before the channel picked and before a download (#9948). The new one is kept once it has played a while.
+    public func replace(_ track: MusicTrack, with candidate: MusicCandidate) {
+        if job?.id == track.id { job?.task.cancel(); job = nil }
+        guard let entry = entries[track.id], entry.candidate != candidate else { return }
+        entries[track.id] = nil
+        try? FileManager.default.removeItem(at: root.appending(path: entry.file))
+        save()
+    }
+
     /// The song being fetched, for tests to wait on.
     var fetching: Task<Void, Never>? { job?.task }
 
