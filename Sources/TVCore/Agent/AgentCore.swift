@@ -18,13 +18,15 @@ public struct AgentMessage: Codable, Equatable, Sendable, Identifiable {
     public var cards: [AgentCard]?
     public var date: Date
     /// For an assistant turn: what the model thought before it, when its server sent that. Never shown; only sent back
-    /// to the same model, as some servers ask (#9876).
+    /// to the same model on the same server, as some servers ask (#9876).
     public var reasoning: Reasoning?
 
     public struct Reasoning: Codable, Equatable, Sendable {
-        public var model: String
+        /// The server and model it came from (`AgentModelClient.reasoningOrigin`): two relays can both call a model
+        /// "deepseek-reasoner", and a conversation goes on when the viewer switches between them.
+        public var origin: String
         public var text: String
-        public init(model: String, text: String) { self.model = model; self.text = text }
+        public init(origin: String, text: String) { self.origin = origin; self.text = text }
     }
 
     public init(id: UUID = UUID(), role: Role, text: String, toolCalls: [AgentToolCall] = [], toolCallID: String? = nil,
@@ -189,9 +191,13 @@ public protocol AgentModelClient: Sendable {
     /// `stream` with a key the provider routes requests that share a long prefix by, so they hit its prompt cache
     /// (`prompt_cache_key`). Clients whose server doesn't take one ignore it.
     func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String?) -> AsyncThrowingStream<AgentEvent, Error>
+    /// Names where `model`'s reasoning comes from, to send it back there alone. Never holds a key or a sign-in.
+    func reasoningOrigin(model: String) -> String
 }
 
 extension AgentModelClient {
+    public func reasoningOrigin(model: String) -> String { model }
+
     public func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String?) -> AsyncThrowingStream<AgentEvent, Error> {
         stream(model: model, instructions: instructions, messages: messages, tools: tools)
     }

@@ -134,7 +134,7 @@ public protocol AgentDescribedTool: AgentTool {
                     guard current(run) else { break }
                     switch event {
                     case .text(let text): streamingText += text
-                    case .reasoning(let text): reasoning = .init(model: asked, text: (reasoning?.text ?? "") + text)
+                    case .reasoning(let text): reasoning = .init(origin: client.reasoningOrigin(model: asked), text: (reasoning?.text ?? "") + text)
                     case .toolCall(let call): calls.append(call)
                     case .finished: break
                     }
