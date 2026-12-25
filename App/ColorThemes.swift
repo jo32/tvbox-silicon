@@ -420,14 +420,21 @@ struct ThemeRGB: Equatable, Sendable {
     private var defaults: UserDefaults { Profiles.shared.currentDefaults }
 
     private init() {
-        let defaults = Profiles.shared.currentDefaults
-        chosen = defaults.string(forKey: Self.key).flatMap(ColorTheme.init(rawValue:)) ?? .standard
-        let saved = defaults.dictionary(forKey: Self.customKey) as? [String: String] ?? [:]
-        let custom = Dictionary(uniqueKeysWithValues: saved.compactMap { key, value in
-            CustomThemeElement(rawValue: key).flatMap { element in ThemeRGB(saved: value).map { (element, $0) } }
-        })
+        let (theme, custom) = Self.saved(in: Profiles.shared.currentDefaults)
+        chosen = theme
         self.custom = custom
         customPalette = ThemePalette.custom(custom)
+    }
+
+    /// A profile's theme and Custom colours. One that never picked its own shows the main profile's, as every profile did
+    /// while the theme was shared.
+    private static func saved(in defaults: UserDefaults) -> (ColorTheme, [CustomThemeElement: ThemeRGB]) {
+        let theme = defaults.string(forKey: key) ?? UserDefaults.standard.string(forKey: key)
+        let colors = defaults.dictionary(forKey: customKey) ?? UserDefaults.standard.dictionary(forKey: customKey)
+        return (theme.flatMap(ColorTheme.init(rawValue:)) ?? .standard,
+                Dictionary(uniqueKeysWithValues: (colors as? [String: String] ?? [:]).compactMap { key, value in
+                    CustomThemeElement(rawValue: key).flatMap { element in ThemeRGB(saved: value).map { (element, $0) } }
+                }))
     }
 
     func customColor(_ element: CustomThemeElement) -> ThemeRGB { custom[element] ?? element.fallback }
@@ -472,12 +479,8 @@ struct ThemeRGB: Equatable, Sendable {
     /// Reads the saved choice again (a restored backup wrote it, or another profile opened, #1594), so it
     /// shows at once; a holiday's theme stays on. Custom's colours come with it.
     func reloadChoice() {
-        let saved = defaults.string(forKey: Self.key).flatMap(ColorTheme.init(rawValue:)) ?? .standard
+        let (saved, next) = Self.saved(in: defaults)
         if chosen != saved { chosen = saved }
-        let stored = defaults.dictionary(forKey: Self.customKey) as? [String: String] ?? [:]
-        let next = Dictionary(uniqueKeysWithValues: stored.compactMap { key, value in
-            CustomThemeElement(rawValue: key).flatMap { element in ThemeRGB(saved: value).map { (element, $0) } }
-        })
         if next != custom { custom = next; customPalette = ThemePalette.custom(next) }
     }
 
@@ -492,8 +495,21 @@ struct ThemeRGB: Equatable, Sendable {
         }
         guard theme != chosen else { return }
         chosen = theme
-        if theme == .standard { defaults.removeObject(forKey: Self.key) }
+        save(theme)
+    }
+
+    /// Classic is the main profile's unsaved state; another profile saves it, or it would show the main profile's theme.
+    private func save(_ theme: ColorTheme) {
+        if theme == .standard, Profiles.shared.current.isMain { defaults.removeObject(forKey: Self.key) }
         else { defaults.set(theme.rawValue, forKey: Self.key) }
+    }
+
+    /// Classic again for the open profile (Restore Default Settings); a holiday's theme stays on. Whether it was another.
+    func resetChoice() -> Bool {
+        guard chosen != .standard else { return false }
+        chosen = .standard
+        save(.standard)
+        return true
     }
 }
 

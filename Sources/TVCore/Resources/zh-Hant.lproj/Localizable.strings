@@ -702,7 +702,7 @@
 "Local Cache" = "本機快取";
 "Restore Default Settings" = "恢復預設設定";
 "Restore Default Settings?" = "要恢復預設設定嗎？";
-"Appearance, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept." = "外觀、播放、控制項和彈幕設定會恢復預設。訂閱、帳號、收藏、歷史、下載和封鎖詞都會保留。";
+"Appearance, Discover's layout, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept." = "外觀、探索頁面配置、播放、控制項和彈幕設定會恢復預設。訂閱、帳號、收藏、歷史、下載和封鎖詞都會保留。";
 "%lld settings restored." = "已恢復 %lld 項設定。";
 "Cached Content" = "快取內容";
 "Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained." = "封面保留30天、彈幕7天、劇集目錄6小時，總量上限256 MB，優先保留播放歷史裡的劇。成功找到的劇集位址對應僅保留最近20部。";
@@ -5110,3 +5110,4 @@
 "Long Press Actions" = "長按快速操作";
 "Choose what a long press on each tab opens. More keeps its own menu." = "選擇長按每個標籤時開啟的功能。「更多」保留自己的選單。";
 "Reset Long Press Actions" = "重設長按快速操作";
+"Press Again to Restore Defaults" = "再按一次以恢復預設";

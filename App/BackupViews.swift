@@ -41,6 +41,9 @@ struct BackupSettingsView: View {
     @Environment(\.openRoute) private var openRoute
     private var center: BackupCenter { BackupCenter.shared }
     @State private var confirmsReset = false
+    #if os(tvOS)
+    @FocusState private var resetFocused: Bool
+    #endif
     /// How many settings the last Restore Default Settings put back.
     @State private var resetCount: Int?
     #if !os(tvOS)
@@ -81,13 +84,13 @@ struct BackupSettingsView: View {
             webDAVGroup
             resetGroup
         }
+        #if !os(tvOS)
         .confirmationDialog(L10n.text("Restore Default Settings?"), isPresented: $confirmsReset, titleVisibility: .visible) {
             Button(L10n.text("Restore Defaults"), role: .destructive) { resetCount = Self.restoreDefaultSettings() }
             Button(L10n.text("Cancel"), role: .cancel) {}
         } message: {
             Text(Self.resetNote)
         }
-        #if !os(tvOS)
         .fileExporter(isPresented: $exporting, document: exportFile, contentType: .json,
                       defaultFilename: BackupFileName.export(date: Date())) { result in
             switch result {
@@ -106,14 +109,25 @@ struct BackupSettingsView: View {
     }
 
     private static var resetNote: String {
-        L10n.text("Appearance, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept.")
+        L10n.text("Appearance, Discover's layout, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept.")
     }
 
     /// Restore Default Settings (#6292), for whoever has changed too much to find the way back.
     private var resetGroup: some View {
         SettingsGroup(footer: resetCount.map { L10n.text("%lld settings restored.", $0) } ?? Self.resetNote) {
+            #if os(tvOS)
+            // A second press confirms: a dialog on a page pushed on Apple TV hangs (#272).
+            SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text(confirmsReset ? "Press Again to Restore Defaults" : "Restore Default Settings"),
+                              destructive: true) {
+                if confirmsReset { resetCount = Self.restoreDefaultSettings(); confirmsReset = false } else { confirmsReset = true }
+            }
+            .focused($resetFocused)
+            .onChange(of: resetFocused) { _, focused in if !focused { confirmsReset = false } }
+            .accessibilityIdentifier("backup.resetSettings")
+            #else
             SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text("Restore Default Settings"), destructive: true) { confirmsReset = true }
                 .accessibilityIdentifier("backup.resetSettings")
+            #endif
         }
     }
 
@@ -128,13 +142,13 @@ struct BackupSettingsView: View {
     ]
 
     /// The settings a backup carries and the player's own, less what isn't a matter of taste: the words the viewer blocked,
-    /// and what the app may send or ask, which stays as it was chosen.
+    /// what the app may send or ask, and which subscriptions update and alert by themselves, which stay as they were chosen.
+    /// The colour theme is the open profile's (#1594), so another profile's stays.
     private static func restoreDefaultSettings() -> Int {
+        let themed = ColorThemes.shared.resetChoice()
         let count = SettingsReset.reset(.standard, keys: playerSettings.union(Store.backupSettings.keys),
-                                        keeping: ["danmakuBlockedWords", ErrorReports.key, MetadataProxy.key, TMDBMatch.key, PlaybackSkipLookup.enabledKey])
-        // Read once at launch, as after a restore.
-        ColorThemes.shared.reloadChoice()
-        return count
+                                        keeping: ["danmakuBlockedWords", ColorThemes.key, SubscriptionAutoUpdate.key, FollowNotifications.alertsEnabledKey, ErrorReports.key, MetadataProxy.key, TMDBMatch.key, PlaybackSkipLookup.enabledKey])
+        return count + (themed ? 1 : 0)
     }
 
     @ViewBuilder private var webDAVGroup: some View {
