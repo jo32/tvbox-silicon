@@ -568,11 +568,16 @@ struct NovelPageKey: Equatable {
     }
 
     /// The word at a typeset location, for the dictionary (#7562); empty on the chapter's opening.
-    func lookUpTerm(chapter: Int, location: Int) -> String {
+    func lookUpTerm(chapter: Int, location: Int) -> String { pressed(chapter, location, NovelLookUp.term) }
+
+    /// The sentence at a typeset location, for Remove Text (#8868); empty on the chapter's opening.
+    func sentence(chapter: Int, location: Int) -> String { pressed(chapter, location, NovelLookUp.sentence) }
+
+    private func pressed(_ chapter: Int, _ location: Int, _ find: (String, Int) -> String) -> String {
         guard let content = contents[chapter] else { return "" }
         let body = NovelTypeStyle.paragraphs(content).joined(separator: "\n")
         let start = NovelTypeStyle.length(content) - (body as NSString).length
-        return location < start ? "" : NovelLookUp.term(in: body, at: location - start)
+        return location < start ? "" : find(body, location - start)
     }
 
     /// How far below the top line on screen line `id` starts, in points (negative above it); nil when not known.
@@ -827,6 +832,9 @@ struct NovelReaderView: View {
     @State private var backgroundFailed = false
     /// The purification rule being typed in the text panel (#8868).
     @State private var purifyDraft = ""
+    /// The sentence a press asked to remove from every chapter, which the reader can cut down first (#8868).
+    @State private var pressedText = ""
+    @State private var removesPressedText = false
     /// The word a press asked to look up (#7562), in its sheet.
     #if os(iOS)
     @State private var lookUpTerm: NovelLookUpTerm?
@@ -1109,6 +1117,13 @@ struct NovelReaderView: View {
         .sheet(item: $lookUpTerm) { term in
             NovelDictionaryView(term: term.id).ignoresSafeArea().presentationDetents([.medium, .large])
         }
+        #endif
+        #if !os(tvOS)
+        .alert(L10n.text("Remove Text"), isPresented: $removesPressedText) {
+            TextField(L10n.text("Text to remove from every chapter"), text: $pressedText)
+            Button(L10n.text("Cancel"), role: .cancel) {}
+            Button(L10n.text("Remove"), role: .destructive) { removeFromEveryChapter(pressedText) }
+        } message: { Text(L10n.text("Text to remove from every chapter")) }
         #endif
         .onDisappear {
             model.save(force: true)
@@ -1653,7 +1668,11 @@ struct NovelReaderView: View {
                     if store.longPressAction == .lookUp {
                         lookUp(NovelLookUp.term(in: line.text, at: offset))
                     } else if let start = model.typesetStart(ofLine: line.id) {
-                        beginReading(chapter: start.chapter, location: start.location + offset, containing: true)
+                        if store.longPressAction == .removeText {
+                            askToRemove(model.sentence(chapter: start.chapter, location: start.location + offset))
+                        } else {
+                            beginReading(chapter: start.chapter, location: start.location + offset, containing: true)
+                        }
                     }
                 }
             )
@@ -2059,6 +2078,16 @@ struct NovelReaderView: View {
         #endif
     }
 
+    /// Remove Text on a pressed sentence (#8868): asks first, as it goes from every chapter.
+    private func askToRemove(_ sentence: String) {
+        guard !sentence.isEmpty else { return }
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        #endif
+        pressedText = sentence
+        removesPressedText = true
+    }
+
     /// The press at `point` on the page: the sentence under it.
     private func readFromPoint(_ point: CGPoint, frame: NovelPageFrame, key: NovelPageKey) {
         guard let place = model.place, let pages = model.pages(place.chapter, key) else { return }
@@ -2069,6 +2098,8 @@ struct NovelReaderView: View {
         guard let location = pages.characterIndex(column: pages.spread(containing: place.location) * frame.columns + column, at: inColumn) else { return }
         if store.longPressAction == .lookUp {
             lookUp(model.lookUpTerm(chapter: place.chapter, location: location))
+        } else if store.longPressAction == .removeText {
+            askToRemove(model.sentence(chapter: place.chapter, location: location))
         } else {
             beginReading(chapter: place.chapter, location: location, containing: true)
         }
@@ -2657,7 +2688,7 @@ struct NovelReaderView: View {
             // #7426: pressing and holding a sentence starts Read Aloud, which a resting finger sets off by
             // accident. Off, only that trigger goes: the Listen panel still starts it. Apple TV has no press.
             #if !os(tvOS)
-            // Or it looks the word up (#7562).
+            // Or it looks the word up (#7562), or removes the sentence from every chapter (#8868).
             pickerRow(L10n.text("Press and Hold"), selection: $store.longPress) {
                 Text(L10n.text("Off")).tag(NovelLongPressAction?.none)
                 ForEach(NovelLongPressAction.allCases) { action in
@@ -2911,11 +2942,15 @@ struct NovelReaderView: View {
 
     /// Adds the typed purification rule and shows the open chapters without its text (#8868).
     private func addPurifyRule() {
-        let rule = purifyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !rule.isEmpty, !store.purifyRules.contains(rule) else { return }
+        if removeFromEveryChapter(purifyDraft) { purifyDraft = "" }
+    }
+
+    @discardableResult private func removeFromEveryChapter(_ text: String) -> Bool {
+        let rule = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rule.isEmpty, !store.purifyRules.contains(rule) else { return false }
         store.purifyRules.append(rule)
-        purifyDraft = ""
         model.reconvert()
+        return true
     }
 
     private func settingLabel(_ title: String) -> some View {
