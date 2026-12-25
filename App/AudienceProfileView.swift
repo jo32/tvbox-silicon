@@ -373,7 +373,7 @@ private struct ProfileWatchedShelf: View {
     /// "S1 · E3" for a show, else when they watched it ("3 days ago").
     private static func detail(_ entry: Audience.Profile.Watched) -> String {
         if let season = entry.season, let episode = entry.episode { return L10n.text("S%lld · E%lld", season, episode) }
-        return Date(timeIntervalSince1970: entry.last).formatted(.relative(presentation: .named))
+        return Date(timeIntervalSince1970: entry.last).formatted(.relative(presentation: .named).locale(L10n.locale))
     }
 
     private func load() async {

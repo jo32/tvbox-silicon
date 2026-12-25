@@ -28,7 +28,7 @@ import TVCore
 
     /// From a reader, whenever it saves its place. `part` names the chapter within the book, `chapter` is its place from 0.
     func read(_ book: ReadingCommunity.Book, part: String, chapter: Int, of chapters: Int, at date: Date = Date()) {
-        guard Incognito.shared.remembers, Profiles.shared.current.isMain, !book.title.isEmpty else { return }
+        guard Incognito.remembers(book.isNovel ? .novels : .manga), Profiles.shared.current.isMain, !book.title.isEmpty else { return }
         let key = book.key
         guard let since = opened[key] else { opened[key] = date; return }
         guard date.timeIntervalSince(since) >= Self.minimumTime else { return }
@@ -52,7 +52,7 @@ import TVCore
 
     /// Sends what waits, one batch at a time; also as the app goes to the background and comes back.
     func flush() {
-        guard !sending, !pending.isEmpty, Incognito.shared.remembers, let token = AccountKeychain.token() else { return }
+        guard !sending, !pending.isEmpty, Incognito.remembers(.novels), Incognito.remembers(.manga), let token = AccountKeychain.token() else { return }
         sending = true
         waitingSince = nil
         let batch = Array(pending.prefix(ReadingCommunity.readsPerRequest))
@@ -132,7 +132,7 @@ struct ProfileReadRow: View {
     let list: Audience.Profile.ReadList
 
     var body: some View {
-        ProfileMediaRow(title: L10n.text("Recently Read")) {
+        ProfileMediaRow(title: L10n.text("Recently Read by Them")) {
             ForEach(list.items) { item in
                 RouteLink {
                     if item.isNovel { NovelSearchView(asked: item.title) } else { MangaSearchView(asked: item.title) }

@@ -114,14 +114,17 @@ public struct MusicQueue: Codable, Equatable, Sendable {
 
     /// "Previous" restarts the song once it has played a few seconds, as players do.
     public static let restartThreshold: Double = 3
+    /// Music Settings: Previous always goes to the song before, never restarts this one (#4895).
+    public static let previousAlwaysTrackKey = "musicPreviousAlwaysTrack"
 
     /// Whether "Previous" at `seconds` into the current item starts it again rather than going back one. A song restarts
     /// after `restartThreshold`; a book's chapter goes back to the chapter before (#3848): a chapter runs many minutes, and
     /// restarting it from the top lost the listener's place instead of turning back a chapter. On the first song with the
     /// whole queue repeating there is still one to go back to, the last (#3907).
-    public func restartsOnPrevious(at seconds: Double, repeat mode: MusicRepeatMode = .off) -> Bool {
+    /// `alwaysPrevious` (`previousAlwaysTrackKey`) goes back one from anywhere in a song too.
+    public func restartsOnPrevious(at seconds: Double, repeat mode: MusicRepeatMode = .off, alwaysPrevious: Bool = false) -> Bool {
         guard previousIndex(repeat: mode) != nil else { return true }
-        if current?.source != nil { return false }
+        if alwaysPrevious || current?.source != nil { return false }
         return seconds > Self.restartThreshold
     }
 
@@ -317,7 +320,7 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
 
     private func record(_ entry: MusicHistoryEntry) {
-        guard incognito.remembers else { return }
+        guard incognito.remembers(.of(entry.track?.source?.context)) else { return }
         history.removeAll { $0.id == entry.id }
         history.insert(entry, at: 0)
         if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
@@ -342,7 +345,8 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
 
     public func saveResumePoint(_ point: MusicResumePoint?) {
-        guard incognito.remembers, point != resumePoint else { return }
+        // Clearing it follows what it would clear.
+        guard incognito.remembers(.of((point ?? resumePoint)?.queue.tracks.first?.source?.context)), point != resumePoint else { return }
         resumePoint = point
         scheduleSave()
     }

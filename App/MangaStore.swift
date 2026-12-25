@@ -10,6 +10,18 @@ import TVCore
     static let shared = MangaStore()
 
     private(set) var sources: [MangaInstalledSource] = MangaSources.shared.installed
+    /// Sources the viewer hid (#7182): still installed and listed under Comic Sources, but left out of
+    /// searching and browsing until shown again. The open profile's, as its sources are.
+    private(set) var hiddenSourceKeys: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "manga.hiddenSources") ?? [])
+    /// The sources searching and browsing ask: the installed ones not hidden.
+    var visibleSources: [MangaInstalledSource] { sources.filter { !hiddenSourceKeys.contains($0.key) } }
+    func setHidden(_ hidden: Bool, _ keys: [String]) {
+        if hidden { hiddenSourceKeys.formUnion(keys) } else { hiddenSourceKeys.subtract(keys) }
+        profileDefaults.set(Array(hiddenSourceKeys).sorted(), forKey: "manga.hiddenSources")
+        if let selectedSource, hiddenSourceKeys.contains(selectedSource) {
+            self.selectedSource = visibleSources.first?.key
+        }
+    }
     private(set) var cloudLibraries = CloudComicLibraries()
     private(set) var repositories: [URL] = MangaSources.shared.repositories
     /// Where the open profile keeps its comics; the main profile's until the store opens another (`open`).
@@ -36,7 +48,14 @@ import TVCore
         didSet { profileDefaults.set(selectedSource, forKey: "manga.source") }
     }
     var readerMode: MangaReaderMode {
-        didSet { UserDefaults.standard.set(readerMode.rawValue, forKey: "manga.readerMode") }
+        didSet {
+            UserDefaults.standard.set(readerMode.rawValue, forKey: "manga.readerMode")
+            if readerMode.paged { scrollsRightToLeft = readerMode == .rightToLeft }
+        }
+    }
+    /// Which way Horizontal Scroll runs: as the pages last turned, so a reader of Japanese comics keeps their direction.
+    private(set) var scrollsRightToLeft: Bool {
+        didSet { UserDefaults.standard.set(scrollsRightToLeft, forKey: "manga.scrollsRightToLeft") }
     }
     /// How a paged screen turns: the slide the reader already had, UIKit's paper curl, or an overlay (#8408). Kept
     /// across comics and launches; the vertical reader keeps its own scrolling whatever this says.
@@ -121,10 +140,12 @@ import TVCore
     private init() {
         selectedSource = UserDefaults.standard.string(forKey: "manga.source")
         #if os(tvOS)
-        readerMode = MangaReaderMode(rawValue: UserDefaults.standard.string(forKey: "manga.readerMode") ?? "") ?? .rightToLeft
+        let mode = MangaReaderMode(rawValue: UserDefaults.standard.string(forKey: "manga.readerMode") ?? "") ?? .rightToLeft
         #else
-        readerMode = MangaReaderMode(rawValue: UserDefaults.standard.string(forKey: "manga.readerMode") ?? "") ?? .vertical
+        let mode = MangaReaderMode(rawValue: UserDefaults.standard.string(forKey: "manga.readerMode") ?? "") ?? .vertical
         #endif
+        readerMode = mode
+        scrollsRightToLeft = UserDefaults.standard.object(forKey: "manga.scrollsRightToLeft") as? Bool ?? (mode == .rightToLeft)
         turnStyle = MangaTurnStyle(rawValue: UserDefaults.standard.string(forKey: "manga.turnStyle") ?? "") ?? .slide
         let shelf = shelfStore.load()
         favorites = shelf.favorites; history = shelf.history; bookmarks = shelf.bookmarks; readChapters = shelf.read; updates = shelf.updates
@@ -143,7 +164,7 @@ import TVCore
         if selectedSource == nil || !sources.contains(where: { $0.key == selectedSource }) { selectedSource = sources.first?.key }
     }
 
-    var currentSource: MangaInstalledSource? { sources.first { $0.key == selectedSource } ?? sources.first }
+    var currentSource: MangaInstalledSource? { visibleSources.first { $0.key == selectedSource } ?? visibleSources.first }
 
     // MARK: Profiles (#7714, #7700)
 
@@ -165,6 +186,7 @@ import TVCore
         favorites = shelf.favorites; history = shelf.history; bookmarks = shelf.bookmarks; readChapters = shelf.read; updates = shelf.updates
         modes = defaults.dictionary(forKey: "manga.readerModes") as? [String: String] ?? [:]
         MangaSources.shared.open(root: next.root)
+        hiddenSourceKeys = Set(defaults.stringArray(forKey: "manga.hiddenSources") ?? [])
         selectedSource = defaults.string(forKey: "manga.source")
         reloadSources()
         Diagnostics.shared.record(.info, "manga", "opened profile comics sources=\(sources.count) favorites=\(favorites.count) history=\(history.count)")
@@ -221,7 +243,7 @@ import TVCore
     func progress(_ comic: MangaComic) -> MangaLibrary.Progress? { history.first { $0.id == comic.identity } }
     func record(_ progress: MangaLibrary.Progress) {
         // Incognito (#3021): where reading stopped isn't kept, and the comic doesn't join Continue Reading.
-        guard Incognito.remembers else { return }
+        guard Incognito.remembers(.manga) else { return }
         // A Komga server keeps the page too, so its other readers resume there.
         MangaRuntime.shared.reportProgress(progress.comic.sourceKey, chapter: progress.chapterID,
                                            page: progress.page, pageCount: progress.pageCount)
@@ -386,11 +408,20 @@ import TVCore
         shelfStore.save(updates: updates)
     }
 
+    /// The same check for `ShelfNotifications`, waited for, and stopped when the caller is.
+    func checkUpdatesForAlerts(grew: @escaping (MangaComic, _ newChapters: Int, _ count: Int) -> Void) async {
+        guard !checkingUpdates else { return }
+        checkUpdates(grew: grew)
+        guard checkingUpdates, let task = updateTask else { return }
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+    }
+
     /// Asks each favorite's source for its chapters, one comic after another, at most every six hours. Started when
     /// the Manga page shows; it carries on if the viewer leaves, so a check that began isn't wasted.
     /// `force`: the viewer asked (the Favorites page's refresh), so the six-hour wait doesn't apply and
     /// every favorite is asked, not one rotating batch of forty.
-    func checkUpdates(force: Bool = false) {
+    /// `grew` hears of each comic with chapters neither the last check nor the viewer had seen.
+    func checkUpdates(force: Bool = false, grew: @escaping (MangaComic, _ newChapters: Int, _ count: Int) -> Void = { _, _, _ in }) {
         guard !checkingUpdates, force || updates.due(), !favorites.isEmpty else { return }
         if let throttledUntil, throttledUntil > Date() { return }
         checkingUpdates = true
@@ -402,12 +433,26 @@ import TVCore
         let comics = force ? all : (0..<min(40, all.count)).map { all[(start + $0) % all.count] }
         let started = generation
         updateTask = Task(priority: .utility) {
+            var asked = 0
             let answered = await MangaUpdates.check(comics, current: { generation == started }) { comic in
-                try await MangaRuntime.shared.onlineDetails(comic.sourceKey, id: comic.id, fresh: true).chapters.count
+                asked += 1
+                return try await MangaRuntime.shared.onlineDetails(comic.sourceKey, id: comic.id, fresh: true).chapters.count
             } found: { comic, count in
+                // Chapters beyond both what the last check found and what the viewer has seen
+                // are new since then (#8139); a first count is not news (`MangaUpdates.found`).
+                let known = max(updates.latest[comic.identity] ?? 0, updates.seen[comic.identity] ?? 0)
+                let seen = updates.seen[comic.identity]
                 updates.found(count, for: comic.identity)
+                if let seen, count > known { grew(comic, count - seen, count) }
             }
-            guard !Task.isCancelled, generation == started else { return }
+            guard generation == started else { return }
+            if Task.isCancelled {
+                // A background check the system cut short: what it found stays, and the next goes on from there.
+                updates.nextCheck = start + max(0, asked - 1)
+                shelfStore.save(updates: updates)
+                checkingUpdates = false
+                return
+            }
             // A round where nothing answered (offline, sources down) is not a check: recording it
             // suppressed the retry for six hours.
             if answered > 0 {
@@ -442,6 +487,8 @@ import TVCore
 enum MangaReaderMode: String, CaseIterable, Identifiable {
     /// Pages one under another, scrolled continuously (webtoons, and most Chinese comics).
     case vertical
+    /// Pages side by side, scrolled continuously (#5322), the way the paged reader last turned.
+    case horizontal
     /// One page at a time, turned to the right (Western comics, manhua).
     case leftToRight
     /// One page at a time, turned to the left (Japanese manga).
@@ -450,6 +497,7 @@ enum MangaReaderMode: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .vertical: L10n.text("Vertical Scroll")
+        case .horizontal: L10n.text("Horizontal Scroll")
         case .leftToRight: L10n.text("Left to Right")
         case .rightToLeft: L10n.text("Right to Left")
         }
@@ -457,11 +505,12 @@ enum MangaReaderMode: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .vertical: "arrow.down.to.line.compact"
+        case .horizontal: "arrow.left.and.right"
         case .leftToRight: "arrow.right.to.line.compact"
         case .rightToLeft: "arrow.left.to.line.compact"
         }
     }
-    var paged: Bool { self != .vertical }
+    var paged: Bool { self == .leftToRight || self == .rightToLeft }
 }
 
 /// Covers from a source, requested as the source asks (MangaImages), decoded once and kept in memory.
