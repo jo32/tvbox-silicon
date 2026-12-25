@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import os
 
 /// Check Comic Sources (#7182): asks every installed comic source for one search, a few at a time and with a
 /// deadline, as Check Book Sources does for book sources, so the ones that stopped answering can be found in one
@@ -126,16 +127,18 @@ import Observation
     /// One source's search against the deadline. A source with no result for the word still answered;
     /// one that cannot search is asked only what it is, which still proves it loads.
     public nonisolated static let probe: @Sendable (MangaInstalledSource) async -> Answer = { source in
-        var needsSignIn = false
+        let asksSignIn = OSAllocatedUnfairLock(initialState: false)
         let outcome = await SourceCheck.probe(timeout: .seconds(deadline)) {
             try await MangaRuntime.shared.holding(source.key) {
                 let info = try await MangaRuntime.shared.info(source.key)
-                needsSignIn = info.canSignIn && !MangaSources.shared.hasAccount(source)
+                let asks = info.canSignIn && !MangaSources.shared.hasAccount(source)
+                asksSignIn.withLock { $0 = asks }
                 guard info.canSearch else { return }
                 _ = try await MangaRuntime.shared.search(source.key, keyword: keyword,
                     options: info.searchOptions.map { Optional.some($0.defaultOptionValue) }, cursor: nil)
             }
         }
+        let needsSignIn = asksSignIn.withLock { $0 }
         guard outcome.isFailure else { return Answer(outcome: outcome, needsSignIn: needsSignIn) }
         return await isConnected() ? Answer(outcome: outcome, needsSignIn: needsSignIn)
             : Answer(outcome: .skipped, needsSignIn: needsSignIn)

@@ -64,6 +64,9 @@ struct MangaView: View {
                         } else if !store.sources.isEmpty {
                             if let source = store.currentSource {
                                 MangaSourceBrowse(source: source.key, revision: source.revision)
+                            } else {
+                                EmptyResults(symbol: "eye.slash", title: L10n.text("No Comic Sources"),
+                                             message: L10n.text("Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources."))
                             }
                         }
                     }
@@ -131,7 +134,7 @@ private struct MangaSourcePickerTV: View {
         TVSettingsListPage(symbol: "books.vertical", title: L10n.text("Switch Source"),
                           subtitle: store.currentSource.map { ContentText.display($0.name) }) {
             TVSettingsSection(title: L10n.text("Comic Sources")) {
-                TVSettingsColumns { ForEach(store.sources) { source in
+                TVSettingsColumns { ForEach(store.visibleSources) { source in
                     let chosen = source.key == store.currentSource?.key
                     TVSettingsAction(title: ContentText.display(source.name), value: chosen ? "✓" : nil) {
                         store.selectedSource = source.key
@@ -1363,7 +1366,7 @@ private struct MangaSourceSwitch: View {
     var body: some View {
         Menu {
             Picker(L10n.text("Comic Sources"), selection: Binding(get: { store.currentSource?.key ?? "" }, set: { store.selectedSource = $0 })) {
-                ForEach(store.sources) { Text(ContentText.display($0.name)).tag($0.key) }
+                ForEach(store.visibleSources) { Text(ContentText.display($0.name)).tag($0.key) }
             }
             .pickerStyle(.inline)
         } label: {

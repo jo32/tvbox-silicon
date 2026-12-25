@@ -68,7 +68,7 @@ struct MangaSourcesView: View {
                     let failure = failures.failure(.comicSource, source.key)
                     RouteLink { MangaSourceSettingsView(key: source.key) } label: {
                         TVSettingsRowLabel(title: source.name, detail: source.version.isEmpty ? nil : source.version,
-                                           value: failure?.reason ?? (MangaSources.shared.hasAccount(source) ? L10n.text("Signed In") : nil),
+                                           value: failure?.reason ?? (store.hiddenSourceKeys.contains(source.key) ? L10n.text("Hidden") : MangaSources.shared.hasAccount(source) ? L10n.text("Signed In") : nil),
                                            warning: failure != nil, chevron: true)
                     }
                     .glassRow()
@@ -180,7 +180,8 @@ struct MangaSourcesView: View {
                             HStack {
                                 let failure = failures.failure(.comicSource, source.key)
                                 FormLabel(symbol: "book.closed.fill", tint: .orange, title: source.name,
-                                          subtitle: failure?.reason ?? (source.version.isEmpty ? source.key : "\(source.key) · \(source.version)"),
+                                          subtitle: failure?.reason ?? (store.hiddenSourceKeys.contains(source.key) ? L10n.text("Hidden") + " · " : "")
+                                            + (source.version.isEmpty ? source.key : "\(source.key) · \(source.version)"),
                                           warning: failure != nil)
                                 Spacer()
                                 if MangaSources.shared.hasAccount(source) {

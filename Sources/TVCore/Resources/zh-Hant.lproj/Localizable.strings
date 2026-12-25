@@ -4979,3 +4979,4 @@
 "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is hidden unless you choose to." = "每個源會被問一次搜尋，同時問 %lld 個。失敗或逾時未答的源會列在這裡；除非你選擇隱藏，否則不會隱藏任何源。";
 "They stay installed, where they can be shown again." = "它們仍會保留安裝，可在那裡重新顯示。";
 "Horizontal Scroll" = "左右滾動";
+"Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "所有漫畫來源都已隱藏。可在「漫畫來源 › 檢查漫畫來源」中重新顯示。";

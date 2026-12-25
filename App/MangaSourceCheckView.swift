@@ -17,19 +17,24 @@ extension MangaSourceCheck {
 struct MangaSourceCheckView: View {
     @State private var store = MangaStore.shared
     @State private var check = MangaSourceCheck.shared
+    #if !os(tvOS)
     @State private var confirmsHiding = false
     @State private var hiding: [MangaInstalledSource] = []
+    #endif
 
     var body: some View {
         let failing = check.failing(in: store.sources)
         let signIn = check.needingSignIn(in: store.sources)
         page(failing: failing, signIn: signIn)
+            // Apple TV hides at once (a dialog on a pushed page can hang there); each row shows its source again.
+            #if !os(tvOS)
             .confirmationDialog(L10n.text("Hide %lld Comic Sources?", hiding.count), isPresented: $confirmsHiding, titleVisibility: .visible) {
                 Button(L10n.text("Hide")) { store.setHidden(true, hiding.map(\.key)) }
                 Button(L10n.text("Cancel"), role: .cancel) {}
             } message: {
                 Text(L10n.text("They stay installed, where they can be shown again."))
             }
+            #endif
     }
 
     @ViewBuilder private func page(failing: [MangaInstalledSource], signIn: [MangaInstalledSource]) -> some View {
@@ -58,6 +63,12 @@ struct MangaSourceCheckView: View {
                     }
                 }
             }
+            let others = hiddenElsewhere(failing + signIn)
+            if !others.isEmpty {
+                SettingsGroup(title: L10n.text("Hidden")) {
+                    TVSettingsColumns { ForEach(others) { source in row(source, detail: "") } }
+                }
+            }
         }
         #else
         List {
@@ -82,6 +93,12 @@ struct MangaSourceCheckView: View {
                     ForEach(signIn) { source in toggleRow(source, detail: L10n.text("Needs Sign-In")) }
                 } header: { Text(L10n.text("Needs Sign-In")) }
             }
+            let others = hiddenElsewhere(failing + signIn)
+            if !others.isEmpty {
+                Section {
+                    ForEach(others) { source in toggleRow(source, detail: "") }
+                } header: { Text(L10n.text("Hidden")) }
+            }
         }
         .screenTitle(L10n.text("Check Comic Sources"))
         #endif
@@ -90,15 +107,24 @@ struct MangaSourceCheckView: View {
     private func shown(_ sources: [MangaInstalledSource]) -> [MangaInstalledSource] {
         sources.filter { !store.hiddenSourceKeys.contains($0.key) }
     }
+    /// Hidden sources neither list above shows: one that answers again, or was never checked, could not be shown again.
+    private func hiddenElsewhere(_ listed: [MangaInstalledSource]) -> [MangaInstalledSource] {
+        let keys = Set(listed.map(\.key))
+        return store.sources.filter { store.hiddenSourceKeys.contains($0.key) && !keys.contains($0.key) }
+    }
     private func confirm(_ sources: [MangaInstalledSource]) {
+        #if os(tvOS)
+        store.setHidden(true, shown(sources).map(\.key))
+        #else
         hiding = shown(sources)
         confirmsHiding = true
+        #endif
     }
     #if os(tvOS)
     private func row(_ source: MangaInstalledSource, detail: String) -> some View {
         let hidden = store.hiddenSourceKeys.contains(source.key)
         return Button { store.setHidden(!hidden, [source.key]) } label: {
-            TVSettingsRowLabel(title: source.name, detail: detail, value: L10n.text(hidden ? "Hidden" : "Hide"))
+            TVSettingsRowLabel(title: source.name, detail: detail.isEmpty ? nil : detail, value: L10n.text(hidden ? "Hidden" : "Hide"))
         }
         .glassRow()
     }
