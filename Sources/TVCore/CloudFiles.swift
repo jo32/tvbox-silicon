@@ -28,6 +28,17 @@ public struct CloudFile: Identifiable, Hashable, Codable, Sendable {
     public enum Kind: Sendable { case folder, video, audio, image, subtitle, other }
     public var kind: Kind { isFolder ? .folder : Self.kind(of: name) }
     public var isPlayable: Bool { kind == .video || kind == .audio }
+    /// A book the novel reader imports (TXT/EPUB/PDF, `NovelLocalBook`): in Cloud Files it
+    /// was dimmed and did nothing, though the same file picked locally reads (#3428).
+    public var isBook: Bool {
+        guard !isFolder, let format = NovelLocalBook.Format.from(name: name) else { return false }
+        #if os(tvOS)
+        return format != .pdf  // No PDFKit there.
+        #else
+        _ = format
+        return true
+        #endif
+    }
 
     public static func kind(of name: String) -> Kind {
         // The comic reader's own set (#9121): an AVIF, HEIF or TIFF picture in a drive was "other" and
@@ -351,6 +362,55 @@ public enum CloudFiles {
         case .alist(let server) where server.isPlex: return try await Plex.shared.source(server, id: id, name: name)
         case .alist(let server): return try await AList.shared.link(server, path: id, name: name)
         case .local(let folder): return try await LocalFolders.source(folder, path: id, name: name)
+        }
+    }
+
+    /// Downloads a cloud file into a temporary folder of its own, under its name: for importing a book from a drive
+    /// (#3428). It goes to disk piece by piece, never whole into memory. The size the drive lists is checked first, and
+    /// the read stops at the same limit, for a drive that understates it. The caller deletes the file's folder.
+    public static func download(_ file: CloudFile, in drive: CloudFilesDrive, limit: Int = NovelLocalBook.Limits.file) async throws -> URL {
+        guard file.size <= limit else { throw URLError(.dataLengthExceedsMaximum) }
+        var components = URLComponents()
+        components.scheme = scheme; components.host = "file"
+        components.queryItems = [URLQueryItem(name: "drive", value: drive.key),
+                                 URLQueryItem(name: "id", value: file.id),
+                                 URLQueryItem(name: "name", value: file.name)]
+        guard let address = components.url else { throw TVError.invalidURL }
+        let resolved = try await source(address)
+        var request = URLRequest(url: resolved.url)
+        for (name, value) in resolved.headers { request.setValue(value, forHTTPHeaderField: name) }
+        return try await save(request, name: file.name, limit: limit)
+    }
+
+    static func save(_ request: URLRequest, name: String, limit: Int, session: URLSession = .shared) async throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("book-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // A drive's file name is not trusted as a path.
+        let target = folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "_"))
+        do {
+            let (bytes, response) = try await session.httpBytes(for: request)
+            defer { bytes.task.cancel() }
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw TVError.http(http.statusCode) }
+            guard response.expectedContentLength <= limit else { throw URLError(.dataLengthExceedsMaximum) }
+            guard FileManager.default.createFile(atPath: target.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+            let output = try FileHandle(forWritingTo: target)
+            defer { try? output.close() }
+            let chunk = 256 * 1024
+            var buffer = Data(capacity: chunk), written = 0
+            for try await byte in bytes {
+                buffer.append(byte)
+                guard buffer.count == chunk || written + buffer.count > limit else { continue }
+                guard written + buffer.count <= limit else { throw URLError(.dataLengthExceedsMaximum) }
+                try output.write(contentsOf: buffer)
+                written += buffer.count
+                buffer.removeAll(keepingCapacity: true)
+            }
+            try Task.checkCancellation()
+            try output.write(contentsOf: buffer)
+            return target
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
         }
     }
 

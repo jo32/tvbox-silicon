@@ -79,7 +79,7 @@ public struct MPVTrack: Decodable, Sendable, Equatable, Identifiable {
     /// What `TrackLabel` names it by: the language's name, its title and its format.
     public var label: TrackLabel.Option {
         let language = language
-        let languageName = language.flatMap { Locale.current.localizedString(forIdentifier: $0) }
+        let languageName = language.flatMap { L10n.locale.localizedString(forIdentifier: $0) }
         let title = title?.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = languageName ?? (title?.isEmpty == false ? title! : format ?? "\(id)")
         // Forced and SDH as the container marks them, besides what the title names (#6818).
