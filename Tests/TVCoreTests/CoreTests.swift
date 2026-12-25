@@ -349,14 +349,3 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(result.status == 1001)
     #expect(result.instructions == 0)
 }
-
-/// A server's backup address (#2552): the same server there, and none when unset or the same.
-@Test func serverBackupAddress() {
-    var server = AListServer(name: "Emby", address: "https://emby.example.com", kind: .emby)
-    #expect(server.atBackupAddress == nil)
-    server.backupAddress = "http://192.168.1.10:8096"
-    #expect(server.atBackupAddress?.address == "http://192.168.1.10:8096")
-    #expect(server.atBackupAddress?.atBackupAddress == nil)
-    server.backupAddress = server.address
-    #expect(server.atBackupAddress == nil)
-}

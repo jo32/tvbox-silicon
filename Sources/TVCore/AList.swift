@@ -17,17 +17,9 @@ public struct AListServer: Codable, Hashable, Identifiable, Sendable {
     public var folderPassword: String
     /// What answers at `address`. Nil in servers saved before WebDAV shares could be added, which are all AList.
     public var kind: Kind?
-    /// Another address for the same server (#2552) — its LAN address beside a public one, say. Browsing and
-    /// playing try `address` first and this when that doesn't answer. Nil in servers saved before it existed.
+    /// Another address of the same server (#2552), its LAN address beside a public one, say, asked when the first doesn't
+    /// answer (`ServerAddresses`). Nil in servers saved before it existed; an SMB share has none.
     public var backupAddress: String?
-    /// This server at its backup address, or nil when it has none (or it is the address already).
-    public var atBackupAddress: AListServer? {
-        guard let backup = backupAddress?.trimmingCharacters(in: .whitespaces), !backup.isEmpty, backup != address else { return nil }
-        var copy = self
-        copy.address = backup
-        copy.backupAddress = nil
-        return copy
-    }
     public enum Kind: String, Codable, Sendable { case alist, webdav, emby, fnos, plex, smb }
     public var isWebDAV: Bool { kind == .webdav }
     /// An SMB share (`smb://host`): its folders are paths under the share, which is the first folder.
@@ -279,7 +271,7 @@ public actor AList {
             var download = URLComponents(string: server.address)!
             download.path += "/d" + path
             if let sign = data["sign"] as? String, !sign.isEmpty { download.queryItems = [URLQueryItem(name: "sign", value: sign)] }
-            address = download.url
+            address = download.url.map { ServerAddresses.live($0, server) }
         }
         guard let url = address.map({ Self.reachable($0, server: server) }) else {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", server.name))
@@ -293,7 +285,8 @@ public actor AList {
     /// to the address the server was added with.
     static func reachable(_ link: URL, server: AListServer) -> URL {
         guard ["localhost", "127.0.0.1", "0.0.0.0", "::1"].contains(link.host() ?? ""),
-              let base = URLComponents(string: server.address), let host = base.host,
+              let first = URL(string: server.address), let host = ServerAddresses.live(first, server).host(),
+              let base = URLComponents(url: ServerAddresses.live(first, server), resolvingAgainstBaseURL: false),
               !["localhost", "127.0.0.1"].contains(host),
               var parts = URLComponents(url: link, resolvingAgainstBaseURL: false) else { return link }
         parts.scheme = base.scheme; parts.host = host; parts.port = base.port
@@ -318,7 +311,7 @@ public actor AList {
         request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
         if let token = tokens[server.id] { request.setValue(token, forHTTPHeaderField: "Authorization") }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await ServerAddresses.data(for: request, of: server, session: session)
         guard let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             throw TVError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
         }
@@ -340,7 +333,7 @@ public actor AList {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["username": server.username, "password": server.password])
-        let (data, _) = try await session.data(for: request)
+        let (data, _) = try await ServerAddresses.data(for: request, of: server, session: session)
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         guard answer?["code"] as? Int == 200, let token = (answer?["data"] as? [String: Any])?["token"] as? String, !token.isEmpty else {
             Diagnostics.shared.record(.warning, "files", "alist login code=\(answer?["code"] ?? "-") \(answer?["message"] ?? "")")

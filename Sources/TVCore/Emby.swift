@@ -407,7 +407,7 @@ public actor Emby {
         Self.headers(server, token: signIn.token).forEach { request.setValue($1, forHTTPHeaderField: $0) }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
-        let (_, response) = try await session.data(for: request)
+        let (_, response) = try await ServerAddresses.data(for: request, of: server, session: session)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401, retry {
             signIns[server.id] = nil
@@ -466,7 +466,7 @@ public actor Emby {
         guard var address = URLComponents(string: server.address + (audio ? "/Audio/" : "/Videos/") + id + "/stream") else { throw TVError.invalidURL }
         address.queryItems = [URLQueryItem(name: "static", value: "true")]
         if let source = media?["Id"] as? String { address.queryItems?.append(URLQueryItem(name: "MediaSourceId", value: source)) }
-        guard let url = address.url, let signIn = signIns[server.id] else { throw TVError.invalidURL }
+        guard let url = address.url.map({ ServerAddresses.live($0, server) }), let signIn = signIns[server.id] else { throw TVError.invalidURL }
         let headers = Self.headers(server, token: signIn.token)
         var length = (media?["Size"] as? NSNumber)?.intValue ?? 0
         // A `.strm`'s size is the .strm's own: the server relays the address it names, which says its size.
@@ -497,7 +497,7 @@ public actor Emby {
         var request = URLRequest(url: url)
         Self.headers(server, token: signIn.token).forEach { request.setValue($1, forHTTPHeaderField: $0) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await ServerAddresses.data(for: request, of: server, session: session)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401, retry {
             signIns[server.id] = nil
@@ -536,7 +536,7 @@ public actor Emby {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         Self.headers(server, token: nil).forEach { request.setValue($1, forHTTPHeaderField: $0) }
         request.httpBody = try JSONSerialization.data(withJSONObject: ["Username": server.username, "Pw": server.password])
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await ServerAddresses.data(for: request, of: server, session: session)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         guard (200..<300).contains(status), let token = answer?["AccessToken"] as? String, !token.isEmpty,

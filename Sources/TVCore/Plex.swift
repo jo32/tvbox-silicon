@@ -168,7 +168,7 @@ public actor Plex {
             guard let url = parts.url else { throw TVError.invalidURL }
             var request = URLRequest(url: url)
             Self.headers(server).forEach { request.setValue($1, forHTTPHeaderField: $0) }
-            let (_, response) = try await session.data(for: request)
+            let (_, response) = try await ServerAddresses.data(for: request, of: server, session: session)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             Diagnostics.shared.record(.debug, "files", "plex \(path) \(report.event.rawValue) status=\(status)")
             guard (200..<300).contains(status) else { throw TVError.http(status) }
@@ -235,7 +235,7 @@ public actor Plex {
         let item = (container["Metadata"] as? [[String: Any]])?.first ?? [:]
         let media = (item["Media"] as? [[String: Any]])?.first
         let part = (media?["Part"] as? [[String: Any]])?.first
-        guard let key = part?["key"] as? String, let url = URL(string: server.address + key) else {
+        guard let key = part?["key"] as? String, let url = URL(string: server.address + key).map({ ServerAddresses.live($0, server) }) else {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", server.name))
         }
         return CloudStreams.Source(url: url, headers: Self.headers(server),
@@ -266,7 +266,7 @@ public actor Plex {
             request.setValue(String(start), forHTTPHeaderField: "X-Plex-Container-Start")
             request.setValue(String(size), forHTTPHeaderField: "X-Plex-Container-Size")
         }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await ServerAddresses.data(for: request, of: server, session: session)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 || status == 403 {
             Diagnostics.shared.record(.warning, "files", "plex GET status=\(status)")

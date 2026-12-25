@@ -1659,7 +1659,7 @@ struct PosterFile {
             if routed != resource.url {
                 data = try await MetadataProxy.first(relay: { try await HTTPClient().get(routed, headers: sent).0 },
                                                      host: { try await HTTPClient().get(resource.url, headers: sent).0 })
-            } else { data = try await HTTPClient().get(resource.url, headers: sent).0 }
+            } else { data = try await HTTPClient().get(MediaServerArtwork.live(resource.url), headers: sent).0 }
         }
         return PosterFile(data: data) {
             guard cached == nil, !inline else { return }
