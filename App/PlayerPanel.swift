@@ -197,7 +197,7 @@ struct PlayerPanel: View {
                 smoothsVideo.toggle()
             }
         }
-        PlayerPanelTile(symbol: "camera.fill", tint: .green, title: L10n.text("Save Frame")) {
+        PlayerPanelTile(symbol: "camera.fill", tint: .green, title: L10n.text("Save Frame"), feedback: false) {
             frames.save(session.player, title: channel.name)
         }
         .disabled(!session.showsPicture || frames.busy || !canSaveFrame)
@@ -571,6 +571,8 @@ struct PlayerPanelTile: View {
     /// The state for VoiceOver: a choice's value, or On/Off for a toggle.
     var value: String? = nil
     var on = false
+    /// A light tap under the finger, as the controls' buttons give (#6747); off where the action reports by itself.
+    var feedback = true
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
 
@@ -580,20 +582,24 @@ struct PlayerPanelTile: View {
     }
 
     init(symbol: String, tint: Color = .gray, title: String, name: String? = nil, value: String? = nil, on: Bool = false,
-         action: @escaping () -> Void) {
+         feedback: Bool = true, action: @escaping () -> Void) {
         self.symbol = symbol
         self.tint = tint
         self.title = title
         self.name = name
         self.value = value
         self.on = on
+        self.feedback = feedback
         self.action = action
     }
 
     static let height: CGFloat = 64
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            if feedback { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+            action()
+        } label: {
             VStack(spacing: 6) {
                 SettingsIcon(symbol: symbol, tint: tint, size: 24)
                 Text(title).font(.caption.weight(.semibold))

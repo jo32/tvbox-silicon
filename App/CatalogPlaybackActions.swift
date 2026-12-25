@@ -234,7 +234,13 @@ struct SourceSkipButton: View {
     var bottom: CGFloat = 96
     var body: some View {
         if let skip = session.skipOffer {
-            Button { session.skipSourceSegment() } label: {
+            Button {
+                #if os(iOS)
+                // The button leaves as it is tapped, so the tap is given here (#6747).
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                #endif
+                session.skipSourceSegment()
+            } label: {
                 Label(skip.kind == .intro ? L10n.text("Skip Intro") : L10n.text("Skip Outro"), systemImage: "forward.fill")
                     .font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 9)
                     .playerSurface(.regular.interactive(), in: Capsule(), backed: true)
