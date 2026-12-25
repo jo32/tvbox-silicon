@@ -28,17 +28,35 @@ import TVCore
         all.removeAll { $0.kind == failure.kind && $0.item == failure.item }
     }
 
+    /// The notice's close button (#9036): the viewer doesn't want to open the list just to clear the banner.
+    /// Like dismissing one by one, the next update reports whatever still fails afresh.
+    func dismissAll() { all = [] }
+
     /// Another profile has its own sources.
     func reset() { all = [] }
 }
 
-/// The Sources page's line about what the last update couldn't update; it opens the list of them.
+/// The Sources page's line about what the last update couldn't update; it opens the list of them. The small
+/// close button clears the banner without opening the list (#9036); the chevron still says the line itself opens.
 struct RefreshFailuresNotice: View {
     private let failures = RefreshFailures.shared
     var body: some View {
         if let notice = failures.notice {
             RouteLink { RefreshFailuresPage() } label: { StatusNotice(text: notice, disclosure: true) }
                 .panelCardButton(cornerRadius: 14)
+                .overlay(alignment: .trailing) {
+                    Button { failures.dismissAll() } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.text("Dismiss"))
+                    .accessibilityIdentifier("sources.refreshFailures.dismiss")
+                    .padding(.trailing, 30)
+                }
         }
     }
 }
