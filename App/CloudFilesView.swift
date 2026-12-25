@@ -135,6 +135,7 @@ struct CloudFilesView: View {
 /// so the folder reads as it does on the drive.
 struct CloudFolderView: View {
     @Environment(Store.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
     #if os(tvOS)
     @Environment(\.dismiss) private var dismiss
     #endif
@@ -291,11 +292,9 @@ struct CloudFolderView: View {
         // Coming back to a folder listed hours ago (transferred to yesterday, opened today) shows
         // what is there now, without a manual pull-to-refresh (#6592). A quick return from a
         // subfolder keeps its list and scroll position.
-        .onAppear {
-            if files != nil, failure == nil, let loadedAt, Date().timeIntervalSince(loadedAt) > 6 * 3600 {
-                Task { await load() }
-            }
-        }
+        .onAppear(perform: refreshIfOld)
+        // Left on screen while the app was away: nothing appears again then.
+        .onChange(of: scenePhase) { _, phase in if phase == .active { refreshIfOld() } }
         .cloudComicReader($comicRequest)
         #if !os(tvOS)
         .alert(L10n.text("Folder Password"), isPresented: $asksPassword) {
@@ -732,8 +731,14 @@ struct CloudFolderView: View {
                                                   subtitles: file.kind == .video ? CloudFiles.subtitles(files, in: drive) : []))
     }
 
+    private func refreshIfOld() {
+        guard files != nil, failure == nil, let loadedAt, Date().timeIntervalSince(loadedAt) > 6 * 3600 else { return }
+        Task { await load() }
+    }
+
     private func load(password: String? = nil, drive: CloudFilesDrive? = nil) async {
-        guard !loading else { return }
+        // A password just typed, or a server just edited, is never dropped for a listing still under way.
+        guard !loading || password != nil || drive != nil else { return }
         loading = true
         defer { loading = false }
         let drive = drive ?? self.drive
