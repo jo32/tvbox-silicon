@@ -291,7 +291,8 @@ struct SitesView: View {
                 // failure the episode sheet (#1173) and the chapter list (#3997) already work around. Ask
                 // again, a tenth of a second apart, until the choice has been on screen (about a second at most).
                 .task(id: pickerTarget) {
-                    guard let pickerTarget else { return }
+                    // Once shown, clearing a search or changing group leaves the list where it is (#2920).
+                    guard let pickerTarget, !pickedShown else { return }
                     for _ in 0..<12 {
                         await Task.yield()
                         proxy.scrollTo(pickerTarget, anchor: .center)
