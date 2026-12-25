@@ -2674,7 +2674,7 @@ private extension FormSettingsView {
         add(.playbackRow("buttonAudio"), title: L10n.text("Audio"), section: secPlayback,
             keywords: ["audio", "track", "language", "button", "音轨", "音频", "按钮", "配音"])
         add(.playbackRow("buttonAirPlay"), title: L10n.text("Player Buttons"), section: secPlayback,
-            keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "favorite", "heart", "按钮", "投屏", "画面尺寸", "旋转", "截图", "收藏"])
+            keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "favorite", "heart", "按钮", "投屏", "画面尺寸", "旋转", "截图", "收藏", "speed", "episodes", "倍速", "选集"])
         add(.playbackRow("keepControls"), title: L10n.text("Keep Controls Visible"), section: secPlayback,
             keywords: ["controls", "visible", "控制", "常显"])
         add(.playbackRow("controlsHideDelay"), title: L10n.text("Controls Hide After"), section: secPlayback,
@@ -2982,6 +2982,8 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = false
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
+    @StoredSetting(PlayerButtons.speedKey) private var showsSpeedButton = true
+    @StoredSetting(PlayerButtons.episodesKey) private var showsEpisodesButton = true
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
@@ -3385,6 +3387,19 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.subtitles")
                 .settingsAnchor(.playbackRow("buttonSubtitles"))
+                // Speed and Episodes by the seek bar, for whoever never uses them there (#5025).
+                Toggle(isOn: $showsSpeedButton) {
+                    FormLabel(symbol: "gauge.with.dots.needle.67percent", tint: .blue, title: L10n.text("Speed"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.speed")
+                .settingsAnchor(.playbackRow("buttonSpeed"))
+                Toggle(isOn: $showsEpisodesButton) {
+                    FormLabel(symbol: "list.bullet", tint: .indigo, title: L10n.text("Episodes"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.episodes")
+                .settingsAnchor(.playbackRow("buttonEpisodes"))
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     Toggle(isOn: $showsRotateButton) {
                         FormLabel(symbol: "rectangle.landscape.rotate", tint: .orange, title: L10n.text("Rotate"))

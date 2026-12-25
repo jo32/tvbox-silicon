@@ -184,6 +184,10 @@ public enum PlayerButtons {
     public static let skipKey = "player.button.skip"
     /// The Audio page in one tap while a video has several tracks (#8974). Off unless turned on, as the others are.
     public static let audioKey = "player.button.audio"
+    /// Speed and Episodes, beside the seek bar on iPhone and iPad (#5025). On unless turned off: hidden, holding the
+    /// picture still plays faster.
+    public static let speedKey = "player.button.speed"
+    public static let episodesKey = "player.button.episodes"
 
     public static func offersSkipSettings(enabled: Bool, canSkip: Bool, isLive: Bool) -> Bool {
         enabled && canSkip && !isLive
