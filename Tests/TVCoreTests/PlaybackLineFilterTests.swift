@@ -67,3 +67,38 @@ import Testing
     #expect(!PlaybackLineFilter.isHideFast(defaults))
     #expect(PlaybackLineFilter.hideFastKey == "player.hideFastLines")
 }
+
+@Test func preferredCloudLineUsesOnlyVisibleRecognizedLines() {
+    let flags = ["夸克原画", "百度极速", "百度原画#01", "百度原画#02", "UC原画", "普通"]
+    #expect(PreferredCloudLine.baidu.initialFlag(flags, hideFast: true) == "百度原画#01")
+    #expect(PreferredCloudLine.baidu.initialFlag(flags, hideFast: false) == "百度极速")
+    #expect(PreferredCloudLine.baidu.initialFlag(flags, current: "UC原画", hideFast: true) == "UC原画")
+    #expect(PreferredCloudLine.baidu.initialFlag(flags, current: "百度极速", hideFast: true) == "百度原画#01")
+    #expect(PreferredCloudLine.baidu.initialFlag(["夸克原画", "百度极速"], hideFast: true) == nil)
+    #expect(PreferredCloudLine.baidu.initialFlag(["百度极速"], hideFast: true) == "百度极速")
+    #expect(PreferredCloudLine.automatic.initialFlag(flags, hideFast: false) == nil)
+    #expect(PreferredCloudLine.aliyun.initialFlag(flags, hideFast: false) == nil)
+    #expect(PreferredCloudLine.uc.initialFlag([], hideFast: true) == nil)
+    #expect(PlaybackLineFilter.preferredFlag(flags, current: nil, hideFast: true, cloud: .baidu) == "百度原画#01")
+    #expect(PlaybackLineFilter.preferredFlag(flags, current: "UC原画", hideFast: true, cloud: .baidu) == "UC原画")
+    #expect(PlaybackLineFilter.preferredFlag(flags, current: nil, hideFast: true, cloud: .aliyun) == "夸克原画")
+}
+
+@Test func preferredCloudLineRejectsAmbiguousAndUnrelatedNames() {
+    #expect(PreferredCloudLine.quark.initialFlag(["百度 / 夸克", "夸父原画"], hideFast: false) == "夸父原画")
+    #expect(PreferredCloudLine.uc.initialFlag(["music", "ucinema", "quark-uc", "ＵＣ原画"], hideFast: false) == "ＵＣ原画")
+    #expect(PreferredCloudLine.pan115.initialFlag(["1150p", "第115集", "115原畫"], hideFast: false) == "115原畫")
+    #expect(PreferredCloudLine.baidu.initialFlag(["嘟嘟原画"], hideFast: false) == "嘟嘟原画")
+    #expect(PreferredCloudLine.aliyun.initialFlag(["阿狸", "Aliyun"], hideFast: false) == "阿狸")
+    #expect(PreferredCloudLine.xunlei.initialFlag(["迅雷原画"], hideFast: false) == "迅雷原画")
+    #expect(PreferredCloudLine.uc.initialFlag([String(repeating: "x", count: 513) + " UC"], hideFast: false) == nil)
+}
+
+@Test func preferredCloudLineDefaultsToAutomaticAndHandlesUnknownValues() throws {
+    let suite = try #require(UserDefaults(suiteName: "PreferredCloudLine." + UUID().uuidString))
+    #expect(PreferredCloudLine.current(defaults: suite) == .automatic)
+    suite.set(PreferredCloudLine.baidu.rawValue, forKey: PreferredCloudLine.key)
+    #expect(PreferredCloudLine.current(defaults: suite) == .baidu)
+    suite.set("unknown", forKey: PreferredCloudLine.key)
+    #expect(PreferredCloudLine.current(defaults: suite) == .automatic)
+}

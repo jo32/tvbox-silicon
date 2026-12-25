@@ -360,6 +360,7 @@
 "Browse" = "Browse";
 "Library" = "Library";
 "Episodes" = "Episodes";
+"Episodes & Precache" = "Episodes & Precache";
 "Reverse Order" = "Reverse Order";
 "Episode Covers" = "Episode Covers";
 "Download Offline" = "Download Offline";
@@ -650,6 +651,10 @@
 "Automatically skip intro and outro" = "Automatically skip intro and outro";
 "Use current position (%@)" = "Use current position (%@)";
 "Reset intro and outro" = "Reset intro and outro";
+"Other Parts" = "Other Parts";
+"Other Parts to Skip" = "Other Parts to Skip";
+"Add This Part" = "Add This Part";
+"For an ad in the middle, for example. These apply to this episode on this line only. Each is skipped once; go back to watch it." = "For an ad in the middle, for example. These apply to this episode on this line only. Each is skipped once; go back to watch it.";
 "Skip intro / outro" = "Skip intro / outro";
 "Save" = "Save";
 "Import Danmaku File" = "Import Danmaku File";
@@ -2773,6 +2778,8 @@
 "Right" = "Right";
 "Lock Button" = "Lock Button";
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "With Picture in Picture on, a video carries on in a small window when you leave the app.";
+"Return to Full Screen" = "Return to Full Screen";
+"A full-screen video you put in Picture in Picture opens full screen again when you return to it." = "A full-screen video you put in Picture in Picture opens full screen again when you return to it.";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.";
 "Show Video Tags" = "Show Video Tags";
 "Always Show Video Tags" = "Always Show Video Tags";
@@ -3775,7 +3782,6 @@
 "Reveal" = "Reveal";
 "Matching Pattern" = "Matching Pattern";
 "Shown in the player while a video gets ready. The video then comes in through the dots." = "Shown in the player while a video gets ready. The video then comes in through the dots.";
-"How the video comes in. Matching Pattern uses the one named under each pattern." = "How the video comes in. Matching Pattern uses the one named under each pattern.";
 "Ripple" = "Ripple";
 "Breath" = "Breath";
 "Double Helix" = "Double Helix";
@@ -4552,9 +4558,14 @@
 "Shows the download speed and the video's bitrate on one small line in a corner of the player." = "Shows the download speed and the video's bitrate on one small line in a corner of the player.";
 "Hide Video Info After" = "Hide Video Info After";
 
+"Channel Logo Address" = "Channel Logo Address";
+"The address needs http(s) and {name} in it." = "The address needs http(s) and {name} in it.";
+"For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up." = "For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up.";
 "Merge Channels Across Playlists" = "Merge Channels Across Playlists";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.";
 "Check Lines" = "Check Lines";
+"Sort Lines by Response Time" = "Sort Lines by Response Time";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes.";
 "Show Hidden Lines" = "Show Hidden Lines";
 "Checking lines…" = "Checking lines…";
 "All %lld lines answered." = "All %lld lines answered.";
@@ -4962,6 +4973,8 @@
 "Turn Off %lld Book Sources?" = "Turn Off %lld Book Sources?";
 "They stay in their lists, where they can be turned on again." = "They stay in their lists, where they can be turned on again.";
 "Mini Progress Bar" = "Mini Progress Bar";
+"Time Beside the Progress Bar" = "Time Beside the Progress Bar";
+"In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls.";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "A thin line along the bottom shows how far the video is while the controls are hidden.";
 "Turn Holidays off to hide all of it." = "Turn Holidays off to hide all of it.";
 "Return to Video Page at End" = "Return to Video Page at End";
@@ -5009,6 +5022,13 @@
 "Title Logo" = "Title Logo";
 "Plain Title" = "Plain Title";
 "Use the title logo when available, or always show the title as text on Watch Now's featured cover." = "Use the title logo when available, or always show the title as text on Watch Now's featured cover.";
+"How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal." = "How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal.";
+"Preferred Cloud Line" = "Preferred Cloud Line";
+"On a new video, prefer a visible line labeled with this drive. Keep the last watched line and season choices. A line that may need signing in waits for Play." = "On a new video, prefer a visible line labeled with this drive. Keep the last watched line and season choices. A line that may need signing in waits for Play.";
+"Slide Seek Span" = "Slide Seek Span";
+"How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "How much time a slow swipe across the width of the video moves. Faster swipes still move farther.";
+"Compact Corner Readout" = "Compact Corner Readout";
+"File Names" = "File Names";
 
 "Sources on Top" = "Sources on Top";
 "Sources on the Left" = "Sources on the Left";
@@ -5168,3 +5188,9 @@
 "Best Match" = "Best Match";
 "Largest File" = "Largest File";
 "Sharpest Picture" = "Sharpest Picture";
+"Always Show Clock" = "Always Show Clock";
+"Picture Position" = "Picture Position";
+"Centred" = "Centred";
+"Up %lld%%" = "Up %lld%%";
+"Down %lld%%" = "Down %lld%%";
+"Video Tags on Bottom Left" = "Video Tags on Bottom Left";

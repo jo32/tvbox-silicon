@@ -463,7 +463,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     @ObservationIgnored private var visibleFavoritesCache: (stamp: VisibleStamp, items: [FavoriteItem])?
     /// The subscription's sources as `origin|sourceKey`, with the revision they were read at: the history entries and
     /// favorites that name a source are looked up in it, instead of walking every source for each of them.
-    @ObservationIgnored private var presentSources: (revision: Int, keys: Set<String>)?
+    @ObservationIgnored private var presentSources: (revision: Int, keys: Set<String>, named: [String: Int])?
     /// What a cached `visibleHistory` or `visibleFavorites` was worked out from. Both lists share one stamp, so a change
     /// to either's inputs rebuilds both: cheap next to what they cost to work out.
     private struct VisibleStamp: Equatable {
@@ -492,7 +492,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if let cached = presentSources, cached.revision == subscriptionRevision { return cached.keys }
         guard let config = subscription else { return [] }
         let keys = Set(config.sites.map { "\($0.origin(or: config.origin).absoluteString)|\($0.sourceKey)" })
-        presentSources = (subscriptionRevision, keys)
+        presentSources = (subscriptionRevision, keys, config.sourcesByKeyAndName)
         return keys
     }
     /// Playback history whose source is not hidden.
@@ -509,11 +509,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Whether a history line's source is on this device: a title shows under the address this device's subscription
     /// has, when it is watched under two (#2064), and a show watched on two sources under the one that's here (#5069).
     private var historyLineOpens: (PlaybackHistoryContext) -> Bool {
-        let present = presentSourceKeys
+        let present = presentSourceKeys, named = presentSources?.named ?? [:]
         return { context in
             guard context.sourceKey != CloudFiles.sourceKey else { return true }
             if context.origin.scheme == "tvbox-offline" { return true }
-            return present.contains("\(context.origin.absoluteString)|\(context.sourceKey)")
+            if present.contains("\(context.origin.absoluteString)|\(context.sourceKey)") { return true }
+            // The line can still open when this device has the same source under another address (#9821).
+            return named[Subscription.historySource(key: context.sourceKey, name: context.sourceName)] == 1
         }
     }
     /// Bumped when Sources in History's merge switch changes, so the lists read from it are drawn again.
@@ -2193,25 +2195,29 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         "discover.autoplayTrailers": .bool, "discover.autoSearchSources": .bool, "favorites.discoverMovies": .bool,
         // Playback
         "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
-        "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, LiveChannelZap.selectKey: .bool, "live.mergePlaylists": .bool,
+        "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, LiveChannelZap.selectKey: .bool, "live.mergePlaylists": .bool, ChannelLogoAddress.key: .string,
         "videoSDRToHDRStrength": .string, "player.networkSpeed": .bool, "player.infoHideAfter": .double,
-        "player.bufferAhead": .int,
+        "player.bufferAhead": .int, PreferredCloudLine.key: .string,
         // Return to Video Page at End (#1827).
         PlaybackEndReturn.key: .bool,
+        PlayerButtons.sourceKey: .bool,
         "tmdbKeepSourceIntro": .bool, "subtitleSearchSeconds": .double, "watchPage.autoPlay": .bool, "watchPage.startsFullScreen": .bool,
         "watchPage.autoPlaySeries": .bool, "player.fullScreenOrientation": .string, "player.startsMuted": .bool,
         "downloads.portraitPlayback": .bool, "player.tags.look": .string, "player.tags.size": .string, PlaybackTagStyle.badgeBackgroundKey: .bool,
         // Controls, gestures and player buttons
+        PlayerButtons.speedKey: .bool, PlayerButtons.episodesKey: .bool,
         "player.keepControlsVisible": .bool, "player.controlsHideDelay": .double, "player.lockSide": .string, "player.backgroundSound": .bool,
-        LockPause.key: .bool, "player.pauseOnSettings": .bool,
-        "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, "player.slidesLevels": .bool, PictureSlide.episodesKey: .bool,
+        LockPause.key: .bool, "player.pauseOnSettings": .bool, PictureInPicturePreference.returnsFullScreenKey: .bool, TVPlayerClock.alwaysKey: .bool,
+        "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, PictureSeek.spanKey: .double, "player.slidesLevels": .bool, PictureSlide.episodesKey: .bool,
         "player.scrubThumbnails": .bool, "player.button.pictureSize": .bool, "player.button.pictureAspect": .bool, "player.button.danmaku": .bool, "player.button.subtitles": .bool,
-        "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool, PlayerButtons.skipKey: .bool, PlayerButtons.audioKey: .bool, MiniProgress.key: .bool,
+        "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool, PlayerButtons.skipKey: .bool, PlayerButtons.audioKey: .bool, MiniProgress.key: .bool, TimeBesideBar.key: .bool,
         // Danmaku
         "danmakuArea": .int, "danmakuFontSize": .double, "danmakuOpacity": .double, "danmakuSpeed": .double,
         "danmakuLineSpacing": .double, "danmakuDensity": .int, "danmakuScroll": .bool, "danmakuTop": .bool,
         "danmakuBottom": .bool, "danmakuShowsColors": .bool, "danmakuBlockedWords": .string, "danmakuAutoMatch": .bool,
         "danmakuOfficialLookup": .bool,
+        // Live TV: a channel's lines quickest first (#5516)
+        LiveLineRanking.sortsKey: .bool,
     ]
     /// The keys every backup before `settingsKeys` (#6342) held. Replace clears only these when such a backup lacks one;
     /// a key added to the list since is left as this device has it.
@@ -2238,6 +2244,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     continue
                 }
                 accepted[key] = value
+                continue
+            }
+            // Typed in, so not among a row's choices: empty, or an address that can be used (#6846).
+            if key == ChannelLogoAddress.key {
+                if case .string(let text) = value, text.isEmpty || ChannelLogoAddress.template(text) != nil { accepted[key] = value }
+                else { refused.insert(key) }
                 continue
             }
             // The Music page's Edit Layout (#9128), outside the catalog too. Names it doesn't know are left out as it is read.
@@ -3279,11 +3291,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
 
     /// The source a watched title came from. Any enabled subscription can hold it: it is found by its own origin
-    /// and original key. Nil for Cloud Files, and once the source is gone.
+    /// and original key, or by that key and its name when this device reaches the subscription at another address
+    /// (#2064, #9821). Nil for Cloud Files, and once the source is gone.
     func historyClient(_ entry: PlaybackHistoryEntry) -> CatalogClient? {
         guard entry.context.sourceKey != CloudFiles.sourceKey else { return nil }
-        if let config = subscription,
-           let site = config.sites.first(where: { $0.origin(or: config.origin) == entry.context.origin && $0.sourceKey == entry.context.sourceKey }) {
+        if let config = subscription, let site = config.site(forHistory: entry.context) {
             return CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL).applying(config)
         }
         // A title of a drive that isn't among the subscription's sources: a WebDAV share's, opened from Cloud Files' posters.

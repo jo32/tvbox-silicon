@@ -4302,6 +4302,10 @@ struct VideoDetailView: View {
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     /// Settings › Playback: leave the fast lines (极速/流畅…) out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    /// The line the optional preference picked on this visit; a plug-in may still need its own sign-in (#1707).
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @State private var preferenceChosenFlag: String?
+    @State private var preferenceNeedsManualPlay = false
     @State private var error: String?
     @State private var busy = false
     @State private var pendingPlan: PlaybackPlan?
@@ -4324,6 +4328,10 @@ struct VideoDetailView: View {
     /// 选集封面: the episodes as picture tiles even when TMDB has no still for them, the source's own cover
     /// standing in, else the episode number on a plate. Off, a source TMDB doesn't know keeps its small cards.
     @AppStorage("episodesShowCovers") private var showsEpisodeCovers = false
+    /// 文件名: the episode tiles lead with the source's file name rather than TMDB's title (#1981). Remembered for
+    /// every video, like 倒序; the tiles read it themselves.
+    @AppStorage(EpisodeTitleStyle.key) private var episodeTitleStyle = EpisodeTitleStyle.summary.rawValue
+    private var showsEpisodeFileNames: Bool { EpisodeTitleStyle.normalized(episodeTitleStyle) == .fileName }
     /// The video whose cover stands in on those tiles: the card the page opened from, else its details.
     private var episodeCoverPoster: Video { video.poster != nil ? video : detail ?? video }
     /// Play takes over focus from the loading placeholder; otherwise nothing is focused once details load.
@@ -4487,7 +4495,8 @@ struct VideoDetailView: View {
             // Play Automatically, once the source has answered with something to play. Not for a page left while its
             // details were still coming (it would play behind the viewer's back), nor under a list the viewer opened
             // meanwhile (Change Source, Cache, a quality): the viewer is choosing, so the page waits for Play.
-            let startsByItself = allowsAutomaticPlayback && !Task.isCancelled && !choosingOverPage
+            let preferenceNeedsPlay = preferenceChosenFlag == activeFlag && preferenceNeedsManualPlay
+            let startsByItself = allowsAutomaticPlayback && !Task.isCancelled && !choosingOverPage && !preferenceNeedsPlay
                 && PageAutoPlay.starts(episodes: activeEpisodes.count, autoPlays: autoPlays, series: autoPlaysSeries)
             #if os(iOS)
             // A video of one episode then plays by itself, from where the viewer stopped if watched before. One of
@@ -4789,7 +4798,7 @@ struct VideoDetailView: View {
                         // film. Not for sign-in failures: another line of the same drive needs the same sign-in.
                         if issue.signIn == nil, issue.ownSignIn == nil, let next = nextLineEpisode(after: issue.episode) {
                             Button(L10n.text("Try Another Line")) {
-                                selectedFlag = next.flag
+                                preferenceChosenFlag = nil; selectedFlag = next.flag
                                 startRequest { await play(next) }
                             }
                             .settingsButton()
@@ -4889,7 +4898,15 @@ struct VideoDetailView: View {
             // Start on the line watched last (#362), else on the season the title names when the lines are
             // seasons (#5329), else on one that can play: not one from a drive the viewer has no
             // way to sign in to.
-            if selectedFlag == nil { selectedFlag = watchedFlag ?? seasonFlag ?? CloudDrive.preferredFlag(flags) }
+            if selectedFlag == nil {
+                if let existing = watchedFlag ?? seasonFlag { selectedFlag = existing }
+                else {
+                    let preference = PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard
+                    preferenceChosenFlag = preference.initialFlag(allFlags, hideFast: hideFastLines)
+                    if preferenceChosenFlag != nil { preferenceNeedsManualPlay = !CloudDrive.canAutoPlayPreferred(preference) }
+                    selectedFlag = preferenceChosenFlag ?? CloudDrive.preferredFlag(flags)
+                }
+            }
             #if os(tvOS)
             Task { try? await Task.sleep(for: .milliseconds(100)); playFocused = true }
             #endif
@@ -5459,13 +5476,18 @@ struct VideoDetailView: View {
                         #if os(tvOS)
                         if items.count > 1 {
                             episodeOrderButton(count: items.count)
+                            if offersEpisodeFileNames(items) { episodeFileNameButton }
                         } else {
                             Text(L10n.text("Episodes")).font(.headline)
                         }
                         #else
                         Text(L10n.text("Episodes")).font(.headline)
                         Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-                        if items.count > 1 { episodeOrderButton; if offersEpisodeCovers(items) { episodeCoverButton } }
+                        if items.count > 1 {
+                            episodeOrderButton
+                            if offersEpisodeCovers(items) { episodeCoverButton }
+                            if offersEpisodeFileNames(items) { episodeFileNameButton }
+                        }
                         #endif
                         if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
                             SeasonsButton(video: video, client: client, shownName: followingLine(video.name), play: playSeasonEpisode)
@@ -5487,12 +5509,12 @@ struct VideoDetailView: View {
             ChipRow {
                 HStack(spacing: 8) {
                     ForEach(flags, id: \.self) { flag in
-                        Chip(title: flag.isEmpty ? L10n.text("Play") : ContentText.display(flag), selected: flag == activeFlag) { selectedFlag = flag }
+                        Chip(title: flag.isEmpty ? L10n.text("Play") : ContentText.display(flag), selected: flag == activeFlag) { preferenceChosenFlag = nil; selectedFlag = flag }
                     }
                 }
             }.tvFocusSection()
             #else
-            SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: activeFlag) { selectedFlag = $0 }
+            SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: activeFlag) { preferenceChosenFlag = nil; selectedFlag = $0 }
             #endif
         }
     }
@@ -5511,6 +5533,17 @@ struct VideoDetailView: View {
         .accessibilityLabel(L10n.text("Reverse Order"))
         .accessibilityAddTraits(reversesEpisodes ? .isSelected : [])
         .accessibilityIdentifier("episodes.reverse")
+    }
+
+    /// 文件名 beside the heading (#1981): the tiles lead with the file names, TMDB's titles under them, and back.
+    private var episodeFileNameButton: some View {
+        Button { episodeTitleStyle = EpisodeTitleStyle.normalized(episodeTitleStyle).toggled.rawValue } label: {
+            Image(systemName: showsEpisodeFileNames ? "doc.text.fill" : "doc.text")
+        }
+        .glassPill()
+        .accessibilityLabel(L10n.text("File Names"))
+        .accessibilityAddTraits(showsEpisodeFileNames ? .isSelected : [])
+        .accessibilityIdentifier("episodes.fileNames")
     }
     #else
     /// The small button beside the episode count that turns the lists around (倒序).
@@ -5547,7 +5580,38 @@ struct VideoDetailView: View {
         .accessibilityAddTraits(showsEpisodeCovers ? .isSelected : [])
         .accessibilityIdentifier("episodes.covers")
     }
+
+    /// The small button beside 选集封面 (文件名, #1981): the tiles lead with the source's file names, TMDB's titles under
+    /// them, so the 2160p or Dolby Vision copy is found without opening each episode; again for TMDB's titles.
+    private var episodeFileNameButton: some View {
+        Button { episodeTitleStyle = EpisodeTitleStyle.normalized(episodeTitleStyle).toggled.rawValue } label: {
+            Image(systemName: showsEpisodeFileNames ? "doc.text.fill" : "doc.text")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(showsEpisodeFileNames ? Brand.accent : Color.secondary)
+                .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.text("File Names"))
+        .accessibilityLabel(L10n.text("File Names"))
+        .accessibilityAddTraits(showsEpisodeFileNames ? .isSelected : [])
+        .accessibilityIdentifier("episodes.fileNames")
+    }
     #endif
+
+    /// 文件名 only where the episodes are picture tiles, the only place it changes anything: TMDB's titles on them,
+    /// or 选集封面's tiles, whose short labels (第1集) hide the file names too. Discover's title page always has tiles.
+    /// Asked of what the tiles themselves are made from, never matched again here: the button must show wherever they do.
+    /// `titled`: whether the page has TMDB's episodes for them, from a caller that already knows.
+    private func offersEpisodeFileNames(_ items: [Episode], titled: Bool? = nil) -> Bool {
+        guard items.count > 1 else { return false }
+        if showsEpisodeCovers { return true }
+        if let titled { return titled }
+        #if os(tvOS)
+        return !tmdbPending && !tmdb.episodeTiles(items, among: detail?.episodes ?? []).isEmpty
+        #else
+        return !watchStills(items).isEmpty
+        #endif
+    }
 
     /// What the pickers show for an episode: its short label when its line has them, else its name without the size tag.
     private func episodeTitle(_ episode: Episode) -> String {
@@ -5600,7 +5664,7 @@ struct VideoDetailView: View {
                                                 ? [episodeCoverPoster.poster].compactMap { $0 } : tmdb.episodeBackdrops,
                                             backdropHeaders: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
                                                 ? episodeCoverPoster.posterHeaders : [:],
-                                            watch: marks.state(episode.id))
+                                            watch: marks.state(episode.id), source: episode.name)
                         }
                         .tmdbCardButton()
                         .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
@@ -6480,6 +6544,7 @@ extension VideoDetailView {
         if items.count > 1 {
             episodeOrderButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle())
             if offersEpisodeCovers(items) { episodeCoverButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
+            if offersEpisodeFileNames(items) { episodeFileNameButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
         }
     }
 
@@ -6628,7 +6693,7 @@ extension VideoDetailView {
     @ViewBuilder private var watchLines: some View {
         if flags.count > 1 {
             SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: activeFlag) { flag in
-                selectedFlag = flag; episodePage = nil
+                preferenceChosenFlag = nil; selectedFlag = flag; episodePage = nil
                 guard playingHere != nil, let episodes = detail?.episodes else { return }
                 let playing = episodes.first { $0.id == currentEpisodeID }
                 // Seasons are not mirror lines: switching seasons restarts at the first episode (#5715).
@@ -6723,7 +6788,7 @@ extension VideoDetailView {
                                     ? [pickerPoster.poster].compactMap { $0 } : tmdb.episodeBackdrops,
                                 backdropHeaders: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
                                     ? pickerPoster.posterHeaders : [:],
-                                showsOverview: embed != nil, watch: watch)
+                                showsOverview: embed != nil, watch: watch, source: episode.name)
                     .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
             } else {
                 let alignment: Alignment = compact ? .center : .leading
@@ -6866,12 +6931,14 @@ extension VideoDetailView {
                 ToolbarItem(placement: .topBarLeading) { HStack(spacing: 4) {
                     episodeOrderButton
                     if !sheetListOnly && offersEpisodeCovers(items) { episodeCoverButton }
+                    if !sheetListOnly && offersEpisodeFileNames(items) { episodeFileNameButton }
                     EpisodeSheetLayoutButton(listOnly: $sheetListOnly)
                 } }
                 #else
                 ToolbarItem(placement: .automatic) { HStack(spacing: 4) {
                     episodeOrderButton
                     if !sheetListOnly && offersEpisodeCovers(items) { episodeCoverButton }
+                    if !sheetListOnly && offersEpisodeFileNames(items) { episodeFileNameButton }
                     EpisodeSheetLayoutButton(listOnly: $sheetListOnly)
                 } }
                 #endif
@@ -7041,6 +7108,7 @@ extension VideoDetailView {
             HStack(spacing: 16) {
                 if items.count > 1 {
                     episodeOrderButton(count: items.count)
+                    if offersEpisodeFileNames(items, titled: !metadata.isEmpty) { episodeFileNameButton }
                 } else {
                     Text(L10n.text("Episodes")).font(.title3.weight(.semibold))
                 }
@@ -7081,7 +7149,8 @@ extension VideoDetailView {
                             Button { startRequest { await play(episode) } } label: {
                                 TMDBEpisodeTile(name: episodeTitle(episode), info: metadata[episode.id], detail: episodeDetails[episode.id],
                                                 current: episode.id == current, loading: episode.id == loadingEpisode, width: 360,
-                                                backdrops: backdrops, showsOverview: true, watch: marks.state(episode.id))
+                                                backdrops: backdrops, showsOverview: true, watch: marks.state(episode.id),
+                                                source: episode.name)
                             }
                             .tmdbCardButton()
                             .accessibilityIdentifier("discover.sources.episode")
@@ -7661,6 +7730,16 @@ enum CloudDrive {
         let loaded = accounts ?? (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         let cookie = drive == .quark ? loaded.quarkCookie : loaded.ucCookie
         return !cookie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    /// For a line picked by an explicit default, only start playback automatically when the ordinary checks can
+    /// determine that it doesn't need a sign-in. Plugin-owned accounts (Baidu / Aliyun / 115 / Xunlei) remain manual.
+    static func canAutoPlayPreferred(_ preferred: PreferredCloudLine) -> Bool {
+        switch preferred {
+        case .baidu, .aliyun, .pan115, .xunlei: false
+        case .quark: canAutoPlay("夸克")
+        case .uc: canAutoPlay("UC")
+        case .automatic: true
+        }
     }
     /// The first line that can play now: not from a drive without a sign-in, nor one without the app's sign-in.
     /// Those lines still play when chosen: their plugin asks for the account with its own code.
@@ -8889,7 +8968,11 @@ private struct MergedSeasonsView: View {
             }
             var flags: [String] = []
             for episode in detail.episodes where !flags.contains(episode.flag) { flags.append(episode.flag) }
-            let flag = CloudDrive.preferredFlag(flags) ?? flags.first ?? ""
+            // Every season is a new title; its picker is a manual choice, so the preferred visible line can
+            // be offered here too. Without a matching preference, leave the existing policy untouched.
+            let preference = PreferredCloudLine.current()
+            let flag = preference.initialFlag(flags, hideFast: PlaybackLineFilter.isHideFast())
+                ?? CloudDrive.preferredFlag(flags) ?? flags.first ?? ""
             // The details may answer under another id than the season was found by; history keeps the found one,
             // as a season's own page keeps the id it was opened with.
             groups.append(SeasonGroup(season: item.season, video: detail.opened(as: item.video.id),

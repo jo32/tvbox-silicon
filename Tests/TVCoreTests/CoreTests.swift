@@ -101,6 +101,22 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(channels.map(\.headers["Referer"]) == [nil, "https://example.com/", nil, nil])
     #expect(channels[0].group == "央视频道")
 }
+/// #6614: a list can name one agent for the whole list on its `#EXTM3U` header; entries naming their own keep it.
+@Test func m3uHeaderAgentAppliesToEveryEntry() throws {
+    let text = """
+    #EXTM3U http-user-agent="ListAgent" http-referrer="https://list.example/"
+    #EXTINF:-1,Plain
+    https://example.com/plain.m3u8
+    #EXTINF:-1 http-user-agent="EntryAgent",Own
+    https://example.com/own.m3u8
+    #EXTINF:-1,Option
+    #EXTVLCOPT:http-user-agent=OptionAgent
+    https://example.com/option.m3u8
+    """
+    let channels = try Playlist.parse(text, origin: base, headers: ["User-Agent": "Default"])
+    #expect(channels.map(\.headers["User-Agent"]) == ["ListAgent", "EntryAgent", "OptionAgent"])
+    #expect(channels.map(\.headers["Referer"]) == ["https://list.example/", "https://list.example/", "https://list.example/"])
+}
 @Test func m3uAttributeParsingEdgeCases() throws {
     let text = """
     #EXTM3U url-tvg="https://fallback.example/a.xml" x-tvg-url="https://primary.example/b.xml"

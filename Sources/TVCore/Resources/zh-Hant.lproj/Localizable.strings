@@ -359,6 +359,7 @@
 "Browse" = "瀏覽";
 "Library" = "資料庫";
 "Episodes" = "選集";
+"Episodes & Precache" = "選集與預先載入";
 "Reverse Order" = "倒序";
 "Episode Covers" = "選集封面";
 "Download Offline" = "離線下載";
@@ -649,6 +650,10 @@
 "Automatically skip intro and outro" = "自動跳過片頭片尾";
 "Use current position (%@)" = "使用目前播放位置（%@）";
 "Reset intro and outro" = "清除片頭片尾設定";
+"Other Parts" = "其他片段";
+"Other Parts to Skip" = "其他要跳過的片段";
+"Add This Part" = "加入這一段";
+"For an ad in the middle, for example. These apply to this episode on this line only. Each is skipped once; go back to watch it." = "例如中間插播的廣告。只對這條線路的這一集有效。每段只跳過一次，往回拖就能看。";
 "Skip intro / outro" = "跳過片頭片尾";
 "Save" = "儲存";
 "Import Danmaku File" = "匯入彈幕檔案";
@@ -2770,6 +2775,8 @@
 "Right" = "右側";
 "Lock Button" = "鎖定按鈕";
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "打開子母畫面後，離開 App 時影片會在小視窗中繼續播放。";
+"Return to Full Screen" = "返回時恢復全螢幕";
+"A full-screen video you put in Picture in Picture opens full screen again when you return to it." = "全螢幕時開啟子母畫面，點返回後重新進入全螢幕。";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "影片標籤是全螢幕時進度列上方的簡短標籤，例如 4K 和 H265。";
 "Show Video Tags" = "顯示影片標籤";
 "Always Show Video Tags" = "始終顯示影片標籤";
@@ -3781,7 +3788,6 @@
 "Reveal" = "出現方式";
 "Matching Pattern" = "跟隨圖案";
 "Shown in the player while a video gets ready. The video then comes in through the dots." = "影片準備期間顯示在播放器中，隨後影片透過圓點出現。";
-"How the video comes in. Matching Pattern uses the one named under each pattern." = "影片出現的方式。「跟隨圖案」使用每個圖案下標示的方式。";
 "Ripple" = "漣漪";
 "Breath" = "呼吸";
 "Double Helix" = "雙螺旋";
@@ -4558,9 +4564,14 @@
 "Shows the download speed and the video's bitrate on one small line in a corner of the player." = "在播放器一角用一小行顯示下載速度和影片位元率。";
 "Hide Video Info After" = "影片資訊自動隱藏";
 
+"Channel Logo Address" = "台標位址";
+"The address needs http(s) and {name} in it." = "位址需要以 http(s) 開頭，並包含 {name}。";
+"For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up." = "用於播放清單沒有提供台標的頻道：填寫一個位址，用 {name} 代表頻道名稱。留空則不查找。";
 "Merge Channels Across Playlists" = "跨播放列表合併頻道";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "開啟「跨播放列表合併頻道」後，頻道會帶上你其他播放列表裡同名頻道的線路，一條線路播不了時自動換下一條。";
 "Check Lines" = "檢測線路";
+"Sort Lines by Response Time" = "按回應速度排列線路";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "開啟「按回應速度排列線路」後，頻道的線路從快到慢排列，依據是最近五分鐘內「檢測線路」或「回應時間」測到的結果。";
 "Show Hidden Lines" = "顯示已隱藏的線路";
 "Checking lines…" = "正在檢測線路…";
 "All %lld lines answered." = "%lld 條線路都有回應。";
@@ -4960,6 +4971,8 @@
 "Turn Off %lld Book Sources?" = "關閉 %lld 個書源？";
 "They stay in their lists, where they can be turned on again." = "它們仍保留在列表裡，可以隨時重新開啟。";
 "Mini Progress Bar" = "迷你進度列";
+"Time Beside the Progress Bar" = "時間顯示在進度列兩端";
+"In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "全螢幕播放時，已播放時間和剩餘時間顯示在進度列的左右兩端。需要開啟「新播放器控制項」。";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "控制項隱藏時，畫面底部用一條細線顯示播放進度。";
 "Turn Holidays off to hide all of it." = "關閉「節日」可隱藏所有節日內容。";
 "Return to Video Page at End" = "播完返回影片詳情頁";
@@ -5007,6 +5020,13 @@
 "Title Logo" = "劇名圖示";
 "Plain Title" = "純文字標題";
 "Use the title logo when available, or always show the title as text on Watch Now's featured cover." = "在立即觀看的大海報上，有劇名圖示時優先顯示圖示，或一律顯示文字標題。";
+"How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal." = "影片出現的方式。「跟隨圖案」使用每個圖案下標示的方式；「關」則不做出現效果，直接顯示畫面。";
+"Preferred Cloud Line" = "首選網盤線路";
+"On a new video, prefer a visible line labeled with this drive. Keep the last watched line and season choices. A line that may need signing in waits for Play." = "開啟新影片時，優先選擇標記為此網盤的可見線路。保留上次觀看的線路及季選擇。可能需要登入的線路會等待手動播放。";
+"Slide Seek Span" = "滑動快進跨度";
+"How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "緩慢橫向滑動畫面整個寬度所對應的時間。快速滑動仍會移動更遠。";
+"Compact Corner Readout" = "角落資訊合併一行";
+"File Names" = "檔名";
 
 "Sources on Top" = "來源在頂部";
 "Sources on the Left" = "來源在左側";
@@ -5166,3 +5186,9 @@
 "Best Match" = "最佳匹配";
 "Largest File" = "檔案最大";
 "Sharpest Picture" = "畫質最高";
+"Always Show Clock" = "始終顯示時鐘";
+"Picture Position" = "畫面位置";
+"Centred" = "置中";
+"Up %lld%%" = "上移 %lld%%";
+"Down %lld%%" = "下移 %lld%%";
+"Video Tags on Bottom Left" = "影片標籤在左下角";

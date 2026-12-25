@@ -1366,7 +1366,7 @@ struct DownloadShowPage: View {
             }
         } label: {
             TMDBEpisodeTile(name: EpisodeRow.title(item.episode), info: info, detail: EpisodeFileInfo.Detail(text: detail), width: nil,
-                            backdrops: backdrops.urls, backdropHeaders: backdrops.headers)
+                            backdrops: backdrops.urls, backdropHeaders: backdrops.headers, source: item.episode)
                 #if !os(tvOS)
                 // In the picture's top corner: its foot holds TMDB's running time.
                 .overlay(alignment: .topTrailing) { if let watched, picked == nil { watched.badge.padding(6) } }

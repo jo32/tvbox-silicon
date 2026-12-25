@@ -70,6 +70,13 @@ public actor ChannelProbe {
         answers.result(for: url, now: now()).map(Self.speed)
     }
 
+    /// The response time last measured for `url` while it is fresh, for a line's label (#9629); nil when it
+    /// was never measured or last failed. Reads the kept answers only — showing a menu asks nothing new.
+    public nonisolated func cachedMilliseconds(_ url: URL) -> Int? {
+        guard case .answered(let milliseconds)? = answers.result(for: url, now: now()) else { return nil }
+        return milliseconds
+    }
+
     /// Only web addresses: a plugin's, RTMP's or RTSP's would need the player's own reader.
     public static func probes(_ url: URL) -> Bool { ["http", "https"].contains(url.scheme?.lowercased() ?? "") }
 
@@ -117,6 +124,9 @@ public actor ChannelProbe {
         return result
     }
 
+    /// The answer last kept for `url` while it is fresh, without awaiting the actor (`LiveLineRanking.sortedIndices`).
+    public nonisolated func cachedResult(_ url: URL) -> Result? { answers.result(for: url, now: now()) }
+
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 6
@@ -131,5 +141,18 @@ public actor ChannelProbe {
         let (bytes, response) = try await session.httpBytes(for: request)
         bytes.task.cancel()
         return (response as? HTTPURLResponse)?.statusCode ?? 200
+    }
+}
+
+/// A live line's label in the player's line list (#7618, #9629): which line, the picture and the playlist its name gives,
+/// and how quickly it last answered when that is already known. A line with neither shows its host, so lines can be told
+/// apart: the host only, never the whole address, which can carry a token in its path or query.
+public enum LiveLineLabel {
+    public static func text(index: Int, quality: String? = nil, playlist: String? = nil, url: URL, milliseconds: Int?) -> String {
+        var parts = [L10n.text("Line %@", "\(index + 1)")]
+        let named = [quality, playlist].compactMap { $0 }.filter { !$0.isEmpty }
+        parts += named.isEmpty ? [url.host() ?? ""].filter { !$0.isEmpty } : named
+        if let milliseconds { parts.append("\(milliseconds) ms") }
+        return parts.joined(separator: " · ")
     }
 }

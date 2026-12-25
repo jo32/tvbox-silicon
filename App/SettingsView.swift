@@ -470,7 +470,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
             .picture
         case .playbackRow(let key):
             switch key {
-            case "liveLastChannel", "liveOnAirBadges", "liveMergePlaylists": .liveTV
+            case "liveLastChannel", "liveOnAirBadges", "liveSortLines", "liveMergePlaylists", "liveLogoAddress": .liveTV
             case "videoInfo", "infoHideAfter", "networkSpeed", "networkSpeedAlways", "tagStyle",
                  "controlsStyle", "keepControls", "controlsHideDelay": .player
             case "dolbyVisionFEL": .picture
@@ -927,6 +927,7 @@ enum KubaiSymbols {
         "photo.on.rectangle": "k-images-indigo",
         "pin.fill": "k-pin-purple",
         "pip": "k-picture-in-picture-purple",
+        "pip.exit": "k-picture-in-picture-purple",
         "pip.fill": "k-picture-in-picture-purple",
         "play.circle": "k-play-green",
         "play.circle.fill": "k-play-cyan",
@@ -1365,6 +1366,7 @@ struct FormSettingsView: View {
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
+    @StoredSetting(LiveLineRanking.sortsKey) private var sortsLines = false
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @StoredSetting(PlaybackEndReturn.key) private var returnsToPageAtEnd = PlaybackEndReturn.standard
@@ -1393,6 +1395,7 @@ struct FormSettingsView: View {
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
     // Hides recognized fast lines when another line remains (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     /// The language picked here, "" for the system's; choosing one shows at once (#9171).
@@ -1847,6 +1850,14 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.hideFastLines")
                 .settingsAnchor(.playbackRow("hideFastLines"))
+                Picker(selection: Binding(get: { PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard },
+                                          set: { preferredCloudLine = $0.rawValue })) {
+                    ForEach(PreferredCloudLine.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "cloud.fill", tint: .blue, title: L10n.text("Preferred Cloud Line"), subtitle: PreferredCloudLine.note)
+                }
+                .accessibilityIdentifier("settings.preferredCloudLine")
+                .settingsAnchor(.playbackRow("preferredCloudLine"))
                 Toggle(isOn: $showsSkipButton) {
                     FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Skip intro / outro"))
                 }
@@ -2017,6 +2028,13 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("liveOnAirBadges"))
+                // A channel's lines quickest first, in the player's list (#5516).
+                Toggle(isOn: $sortsLines) {
+                    FormLabel(symbol: "speedometer", tint: .blue, title: L10n.text("Sort Lines by Response Time"), subtitle: L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.liveSortLines")
+                .settingsAnchor(.playbackRow("liveSortLines"))
                 // Same-named channels of different playlists as one channel with all their lines (#5947, #5516).
                 Toggle(isOn: $mergesPlaylists) {
                     FormLabel(symbol: "arrow.triangle.merge", tint: .indigo, title: L10n.text("Merge Channels Across Playlists"), subtitle: L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails."))
@@ -2024,6 +2042,7 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
                 .settingsAnchor(.playbackRow("liveMergePlaylists"))
+                ChannelLogoAddressRow().settingsAnchor(.playbackRow("liveLogoAddress"))
             } header: {
                 Text(L10n.text("Live TV"))
             }
@@ -2969,6 +2988,9 @@ private extension FormSettingsView {
             keywords: ["hold", "speed", "长按", "倍速"])
         add(.playbackRow("skipInterval"), title: L10n.text("Skip Interval"), section: secPlayback,
             keywords: ["skip", "interval", "sec", "跳过", "秒"])
+        add(.playbackRow("slideSeekSpan"), title: L10n.text("Slide Seek Span"), section: secPlayback,
+            subtitle: L10n.text("How much time a slow swipe across the width of the video moves. Faster swipes still move farther."),
+            keywords: ["slide", "swipe", "seek", "span", "快进", "快退", "滑动", "步长", "跨度"])
         add(.playbackRow("doubleTap"), title: L10n.text("Double-Tap"), section: secPlayback,
             keywords: ["double", "tap", "skip", "seek", "full screen", "双击", "跳过", "快进", "全屏"])
         add(.playbackRow("brightness"), title: L10n.text("Slide Up or Down"), section: secPlayback,
@@ -2996,32 +3018,44 @@ private extension FormSettingsView {
             subtitle: PlaybackEndReturn.note, keywords: ["end", "finish", "return", "back", "detail", "page", "last episode", "播完", "结束", "返回", "详情页", "最后一集", "播放完毕"])
         add(.playbackRow("liveLastChannel"), title: L10n.text("Play Last Channel"), section: secPlayback,
             keywords: ["live", "channel", "last", "resume", "直播", "频道", "上次", "自动播放"])
+        add(.playbackRow("liveSortLines"), title: L10n.text("Sort Lines by Response Time"), section: secPlayback,
+            keywords: ["live", "line", "sort", "speed", "response", "直播", "线路", "排序", "响应", "速度"])
         add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
             keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
+        add(.playbackRow("liveLogoAddress"), title: L10n.text("Channel Logo Address"), section: secPlayback,
+            keywords: ["live", "channel", "logo", "icon", "直播", "频道", "台标", "图标"])
         add(.playbackRow("lockSide"), title: L10n.text("Lock Button"), section: secPlayback,
             keywords: ["lock", "button", "side", "锁定", "按钮"])
         add(.playbackRow("pip"), title: L10n.text("Picture in Picture"), section: secPlayback,
             keywords: ["pip", "picture", "画中画", "小窗"])
         add(.playbackRow("backgroundSound"), title: L10n.text("Play Sound in Background"), section: secPlayback,
             keywords: ["background", "audio", "sound", "后台", "音频", "声音"])
+        add(.playbackRow("pipReturnsFullScreen"), title: L10n.text("Return to Full Screen"), section: secPlayback,
+            keywords: ["pip", "picture in picture", "full screen", "return", "画中画", "全屏", "返回"])
         add(.playbackRow("pauseOnLock"), title: L10n.text("Pause When Locked"), section: secPlayback,
             keywords: ["lock", "locked", "screen", "pause", "sleep", "锁屏", "锁定", "暂停", "鎖定", "ロック", "잠금"])
         add(.playbackRow("pauseOnSettings"), title: L10n.text("Pause While Settings Open"), section: secPlayback,
             keywords: ["settings", "panel", "pause", "设置", "暂停", "設定", "설정"])
+        add(.playbackRow("buttonSource"), title: L10n.text("Change Source"), section: secPlayback,
+            keywords: ["source", "line", "switch", "button", "换源", "线路", "按钮"])
         add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
             keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"])
         add(.playbackRow("buttonAudio"), title: L10n.text("Audio"), section: secPlayback,
             keywords: ["audio", "track", "language", "button", "音轨", "音频", "按钮", "配音"])
         add(.playbackRow("buttonAirPlay"), title: L10n.text("Player Buttons"), section: secPlayback,
-            keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "favorite", "heart", "按钮", "投屏", "画面尺寸", "旋转", "截图", "收藏"])
+            keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "favorite", "heart", "按钮", "投屏", "画面尺寸", "旋转", "截图", "收藏", "speed", "episodes", "倍速", "选集"])
         add(.playbackRow("keepControls"), title: L10n.text("Keep Controls Visible"), section: secPlayback,
             keywords: ["controls", "visible", "控制", "常显"])
         add(.playbackRow("controlsHideDelay"), title: L10n.text("Controls Hide After"), section: secPlayback,
             keywords: ["controls", "hide", "delay", "timer", "控制", "隐藏", "延迟"])
         add(.playbackRow("miniProgress"), title: L10n.text("Mini Progress Bar"), section: secPlayback,
             keywords: ["progress", "bar", "line", "进度", "进度条", "迷你"])
+        add(.playbackRow("timeBesideBar"), title: L10n.text("Time Beside the Progress Bar"), section: secPlayback,
+            keywords: ["progress", "bar", "time", "remaining", "进度条", "时间", "剩余"])
         add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
             keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
+        add(.playbackRow("preferredCloudLine"), title: L10n.text("Preferred Cloud Line"), section: secPlayback,
+            subtitle: PreferredCloudLine.note, keywords: ["cloud", "drive", "line", "preferred", "网盘", "线路", "首选"])
         add(.playbackRow("subtitleStyle"), title: L10n.text("Subtitle Style"), section: secPlayback,
             keywords: ["subtitle", "style", "font", "字幕", "样式"])
         add(.playbackRow("subtitleSources"), title: L10n.text("Subtitle Sources"), section: secPlayback,
@@ -3156,8 +3190,12 @@ private extension FormSettingsView {
             keywords: ["auto", "play", "series", "episode", "自动", "播放", "剧集", "选集"])
         add(.playbackRow("returnsAtEnd"), title: L10n.text("Return to Video Page at End"), section: secPlayback,
             subtitle: PlaybackEndReturn.note, keywords: ["end", "finish", "return", "back", "detail", "page", "last episode", "播完", "结束", "返回", "详情页", "最后一集", "播放完毕"])
+        add(.playbackRow("liveSortLines"), title: L10n.text("Sort Lines by Response Time"), section: secPlayback,
+            keywords: ["live", "line", "sort", "speed", "response", "直播", "线路", "排序", "响应", "速度"])
         add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
             subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."), keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
+        add(.playbackRow("liveLogoAddress"), title: L10n.text("Channel Logo Address"), section: secPlayback,
+            keywords: ["live", "channel", "logo", "icon", "直播", "频道", "台标", "图标"])
         add(.startSpeed, title: L10n.text("Start Speed"), section: secPlayback,
             keywords: ["speed", "playback speed", "rate", "倍速", "速度", "播放速度"])
         add(.videoQuality, title: L10n.text("Default Quality"), section: secPlayback, subtitle: QualityDefault.note,
@@ -3171,6 +3209,8 @@ private extension FormSettingsView {
             keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏", "延迟"])
         add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
             keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
+        add(.playbackRow("preferredCloudLine"), title: L10n.text("Preferred Cloud Line"), section: secPlayback,
+            subtitle: PreferredCloudLine.note, keywords: ["cloud", "drive", "line", "preferred", "网盘", "线路", "首选"])
         add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
             keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"])
         add(.playbackRow("skipInterval"), title: L10n.text("Skip Interval"), section: secPlayback,
@@ -3353,22 +3393,33 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = false
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
+    @StoredSetting(PlayerButtons.speedKey) private var showsSpeedButton = true
+    @StoredSetting(PlayerButtons.episodesKey) private var showsEpisodesButton = true
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
+    #if os(iOS)
+    @StoredSetting(PlayerButtons.sourceKey) private var showsSourceButton = false
+    #endif
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
     #if os(iOS)
     @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
+    @StoredSetting(TimeBesideBar.key) private var timeBesideBar = false
     #endif
     @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     @StoredSetting(PlayerButtons.audioKey) private var showsAudioButton = false
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
+    #if os(iOS)
+    @StoredSetting(PictureInPicturePreference.returnsFullScreenKey) private var returnsFullScreen = false
+    #endif
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
     // Hides recognized fast lines when another line remains (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
+    @StoredSetting(PictureSeek.spanKey) private var slideSeekSpan = PictureSeek.span
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
@@ -3380,6 +3431,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
+    @StoredSetting(LiveLineRanking.sortsKey) private var sortsLines = false
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(CloudflareCheckWindows.key) private var showsCloudflareChecks = true
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
@@ -3476,6 +3528,15 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.skipInterval")
                 .settingsAnchor(.playbackRow("skipInterval"))
+                // The span of a swipe across the picture, separate from skip buttons and the seek bar (#8286).
+                Picker(selection: Binding(get: { PictureSeek.normalizedSpan(slideSeekSpan) }, set: { slideSeekSpan = $0 })) {
+                    ForEach(PictureSeek.spanChoices, id: \.self) { Text(L10n.text("%lld min", Int($0 / 60))).tag($0) }
+                } label: {
+                    FormLabel(symbol: "arrow.left.arrow.right", tint: .gray, title: L10n.text("Slide Seek Span"),
+                              subtitle: L10n.text("How much time a slow swipe across the width of the video moves. Faster swipes still move farther."))
+                }
+                .accessibilityIdentifier("settings.slideSeekSpan")
+                .settingsAnchor(.playbackRow("slideSeekSpan"))
                 // What two taps do (#3360): Full Screen only on iPhone, whose video page has a player to enlarge.
                 Picker(selection: $doubleTap) {
                     Text(L10n.text("Play/Pause")).tag(PictureDoubleTap.playPause)
@@ -3583,6 +3644,7 @@ struct PlaybackSettingsView: View {
             }
             // Live TV opens on the channel watched last, skipping the playlist and the channel list (#3985).
             SettingsGroup(title: L10n.text("Live TV"), footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
+                          + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes.")
                           + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 Toggle(isOn: $playsLastChannel) {
                     FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"))
@@ -3597,6 +3659,13 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.liveOnAirBadges")
                 .settingsAnchor(.playbackRow("liveOnAirBadges"))
+                // A channel's lines quickest first, in the player's list (#5516).
+                Toggle(isOn: $sortsLines) {
+                    FormLabel(symbol: "speedometer", tint: .blue, title: L10n.text("Sort Lines by Response Time"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.liveSortLines")
+                .settingsAnchor(.playbackRow("liveSortLines"))
                 // Same-named channels of different playlists as one channel with all their lines (#5947, #5516).
                 Toggle(isOn: $mergesPlaylists) {
                     FormLabel(symbol: "arrow.triangle.merge", tint: .indigo, title: L10n.text("Merge Channels Across Playlists"))
@@ -3605,6 +3674,7 @@ struct PlaybackSettingsView: View {
                 .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
                 .accessibilityIdentifier("settings.liveMergePlaylists")
                 .settingsAnchor(.playbackRow("liveMergePlaylists"))
+                ChannelLogoAddressRow().settingsAnchor(.playbackRow("liveLogoAddress"))
             }
             // The full-screen controls: which edge the lock is on (#1922), and Picture in Picture for those who
             // never want it (#1731).
@@ -3624,6 +3694,16 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.pictureInPicture")
                 .settingsAnchor(.playbackRow("pip"))
+                #if os(iOS)
+                if allowsPictureInPicture {
+                    Toggle(isOn: $returnsFullScreen) {
+                        FormLabel(symbol: "pip.exit", tint: .purple, title: L10n.text("Return to Full Screen"), subtitle: L10n.text("A full-screen video you put in Picture in Picture opens full screen again when you return to it."))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.pipReturnsFullScreen")
+                    .settingsAnchor(.playbackRow("pipReturnsFullScreen"))
+                }
+                #endif
                 // The sound alone when leaving the app (#2968), as a podcast or a concert is listened to.
                 Toggle(isOn: $playsSoundInBackground) {
                     FormLabel(symbol: "speaker.wave.2.fill", tint: .pink, title: L10n.text("Play Sound in Background"))
@@ -3676,6 +3756,14 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.miniProgress")
                 .settingsAnchor(.playbackRow("miniProgress"))
+                Toggle(isOn: $timeBesideBar) {
+                    FormLabel(symbol: "timer", tint: .teal, title: L10n.text("Time Beside the Progress Bar"),
+                              subtitle: L10n.text("In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls."))
+                }
+                .settingsSwitch()
+                .disabled(!newPlayerControls)
+                .accessibilityIdentifier("settings.timeBesideBar")
+                .settingsAnchor(.playbackRow("timeBesideBar"))
                 #endif
                 // Hides recognized fast lines when another line remains (#4447).
                 Toggle(isOn: $hideFastLines) {
@@ -3685,6 +3773,14 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.hideFastLines")
                 .settingsAnchor(.playbackRow("hideFastLines"))
+                Picker(selection: Binding(get: { PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard },
+                                          set: { preferredCloudLine = $0.rawValue })) {
+                    ForEach(PreferredCloudLine.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "cloud.fill", tint: .blue, title: L10n.text("Preferred Cloud Line"), subtitle: PreferredCloudLine.note)
+                }
+                .accessibilityIdentifier("settings.preferredCloudLine")
+                .settingsAnchor(.playbackRow("preferredCloudLine"))
             }
             // Which buttons the player shows (#3358), and one more to save the frame across from the lock (#2182).
             // Picture in Picture's button goes with its switch above.
@@ -3747,6 +3843,19 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.subtitles")
                 .settingsAnchor(.playbackRow("buttonSubtitles"))
+                // Speed and Episodes by the seek bar, for whoever never uses them there (#5025).
+                Toggle(isOn: $showsSpeedButton) {
+                    FormLabel(symbol: "gauge.with.dots.needle.67percent", tint: .blue, title: L10n.text("Speed"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.speed")
+                .settingsAnchor(.playbackRow("buttonSpeed"))
+                Toggle(isOn: $showsEpisodesButton) {
+                    FormLabel(symbol: "list.bullet", tint: .indigo, title: L10n.text("Episodes"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.episodes")
+                .settingsAnchor(.playbackRow("buttonEpisodes"))
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     Toggle(isOn: $showsRotateButton) {
                         FormLabel(symbol: "rectangle.landscape.rotate", tint: .orange, title: L10n.text("Rotate"))
@@ -3761,6 +3870,14 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.saveFrame")
                 .settingsAnchor(.playbackRow("buttonSaveFrame"))
+                #if os(iOS)
+                Toggle(isOn: $showsSourceButton) {
+                    FormLabel(symbol: "arrow.left.arrow.right", tint: .blue, title: L10n.text("Change Source"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.source")
+                .settingsAnchor(.playbackRow("buttonSource"))
+                #endif
                 Toggle(isOn: $showsSkipButton) {
                     FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Skip intro / outro"))
                 }
@@ -5247,11 +5364,13 @@ struct TVSettingsView: View {
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
+    @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveChannelZap.selectKey) private var selectOpensChannels = true
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
+    @StoredSetting(LiveLineRanking.sortsKey) private var sortsLines = false
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @AppStorage(DisplayModeRule.hdrOnlyKey) private var matchesHDROnly = false
@@ -5277,6 +5396,7 @@ struct TVSettingsView: View {
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     // Leaves the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
 
     var body: some View {
         TVSettingsLayout {
@@ -5376,6 +5496,14 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
             }
+            TVSettingsSection(footer: PreferredCloudLine.note) {
+                let mode = PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard
+                TVSettingsAction(title: L10n.text("Preferred Cloud Line"), value: mode.title) {
+                    let all = PreferredCloudLine.allCases
+                    preferredCloudLine = all[((all.firstIndex(of: mode) ?? 0) + 1) % all.count].rawValue
+                }
+                .accessibilityIdentifier("settings.preferredCloudLine")
+            }
             // A video's page plays by itself (#6671), as on iPhone and iPad; off unless turned on here. The series switch
             // shows only with Play Automatically on: a switch that can't be changed can't take focus either.
             TVSettingsSection(footer: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens.")
@@ -5390,11 +5518,13 @@ struct TVSettingsView: View {
             // Live TV opens on the channel watched last (#3985).
             TVSettingsSection(footer: L10n.text("With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls.")
                               + " " + L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
+                              + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes.")
                               + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 TVSettingsToggle(title: L10n.text("Select Opens the Channel List"), isOn: $selectOpensChannels)
                     .accessibilityIdentifier("settings.live.selectOpensChannels")
                 TVSettingsToggle(title: L10n.text("Play Last Channel"), isOn: $playsLastChannel)
                 TVSettingsToggle(title: L10n.text("On-Air Badges"), isOn: $showsOnAirBadges)
+                TVSettingsToggle(title: L10n.text("Sort Lines by Response Time"), isOn: $sortsLines)
                 TVSettingsToggle(title: L10n.text("Merge Channels Across Playlists"), isOn: $mergesPlaylists)
                     .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
             }
@@ -5448,6 +5578,8 @@ struct TVSettingsView: View {
                     TVSettingsToggle(title: L10n.text("Always Show"), isOn: $alwaysShowsNetworkSpeed)
                         .accessibilityIdentifier("settings.networkSpeedAlways")
                 }
+                TVSettingsToggle(title: L10n.text("Always Show Clock"), isOn: $alwaysShowsClock)
+                    .accessibilityIdentifier("settings.tvClockAlways")
                 TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
                     .accessibilityIdentifier("settings.videoTags")
                 if showsTags {

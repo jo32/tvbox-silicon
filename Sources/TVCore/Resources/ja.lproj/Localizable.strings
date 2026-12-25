@@ -359,6 +359,7 @@
 "Browse" = "ブラウズ";
 "Library" = "ライブラリ";
 "Episodes" = "エピソード";
+"Episodes & Precache" = "エピソードと先読み";
 "Reverse Order" = "逆順";
 "Episode Covers" = "エピソードカバー";
 "Download Offline" = "オフラインにダウンロード";
@@ -649,6 +650,10 @@
 "Automatically skip intro and outro" = "オープニングとエンディングを自動スキップ";
 "Use current position (%@)" = "現在の再生位置を使用（%@）";
 "Reset intro and outro" = "スキップ設定をリセット";
+"Other Parts" = "その他の部分";
+"Other Parts to Skip" = "スキップするその他の部分";
+"Add This Part" = "この部分を追加";
+"For an ad in the middle, for example. These apply to this episode on this line only. Each is skipped once; go back to watch it." = "途中の広告などに使えます。この回線のこのエピソードだけに適用されます。スキップは一度だけで、戻せば視聴できます。";
 "Skip intro / outro" = "オープニング・エンディングをスキップ";
 "Save" = "保存";
 "Import Danmaku File" = "弾幕ファイルを読み込む";
@@ -2770,6 +2775,8 @@
 "Right" = "右";
 "Lock Button" = "ロックボタン";
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "ピクチャ・イン・ピクチャがオンの場合、Appを離れても動画は小さなウインドウで再生を続けます。";
+"Return to Full Screen" = "全画面に戻す";
+"A full-screen video you put in Picture in Picture opens full screen again when you return to it." = "全画面からピクチャ・イン・ピクチャにした動画は、戻ると再び全画面で表示されます。";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "ビデオタグは、フルスクリーン時にシークバーの上に表示される4KやH265などの短いラベルです。";
 "Show Video Tags" = "ビデオタグを表示";
 "Always Show Video Tags" = "ビデオタグを常に表示";
@@ -3775,7 +3782,6 @@
 "Reveal" = "表示のしかた";
 "Matching Pattern" = "パターンに合わせる";
 "Shown in the player while a video gets ready. The video then comes in through the dots." = "動画の準備中にプレーヤーに表示され、そのあと動画がドットの中から現れます。";
-"How the video comes in. Matching Pattern uses the one named under each pattern." = "動画の現れ方です。「パターンに合わせる」では、各パターンの下に書かれたものを使います。";
 "Ripple" = "波紋";
 "Breath" = "呼吸";
 "Double Helix" = "二重らせん";
@@ -4552,9 +4558,14 @@
 "Shows the download speed and the video's bitrate on one small line in a corner of the player." = "プレーヤーの隅に、ダウンロード速度とビデオのビットレートを小さな1行で表示します。";
 "Hide Video Info After" = "ビデオ情報を隠すまで";
 
+"Channel Logo Address" = "チャンネルロゴのアドレス";
+"The address needs http(s) and {name} in it." = "アドレスには http(s) と {name} が必要です。";
+"For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up." = "プレイリストにロゴがないチャンネル用です。チャンネル名が入る場所に {name} を書いたアドレスを入力します。空のままなら何も検索しません。";
 "Merge Channels Across Playlists" = "プレイリストをまたいでチャンネルを統合";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "「プレイリストをまたいでチャンネルを統合」をオンにすると、ほかのプレイリストにある同じ名前のチャンネルの回線も使われ、再生できない回線は自動で次に切り替わります。";
 "Check Lines" = "回線をチェック";
+"Sort Lines by Response Time" = "回線を応答時間順に並べる";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "「回線を応答時間順に並べる」をオンにすると、直近5分間に「回線をチェック」または「応答時間」で測った結果をもとに、チャンネルの回線が速い順に並びます。";
 "Show Hidden Lines" = "非表示の回線を表示";
 "Checking lines…" = "回線をチェック中…";
 "All %lld lines answered." = "%lld 本の回線すべてが応答しました。";
@@ -4962,6 +4973,8 @@
 "Turn Off %lld Book Sources?" = "ブックソース%lld件をオフにしますか？";
 "They stay in their lists, where they can be turned on again." = "リストには残り、いつでもオンに戻せます。";
 "Mini Progress Bar" = "ミニ進行状況バー";
+"Time Beside the Progress Bar" = "再生バーの両端に時間を表示";
+"In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "全画面では、再生した時間と残り時間を再生バーの左右に表示します。「新しいプレーヤーコントロール」が必要です。";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "コントロールが隠れている間、画面下端の細い線で再生位置を示します。";
 "Turn Holidays off to hide all of it." = "「祝日」をオフにすると、すべて非表示になります。";
 "Return to Video Page at End" = "再生終了後に詳細ページへ戻る";
@@ -5009,6 +5022,13 @@
 "Title Logo" = "タイトルロゴ";
 "Plain Title" = "文字タイトル";
 "Use the title logo when available, or always show the title as text on Watch Now's featured cover." = "今すぐ観るの大きなポスターで、ロゴがある場合はロゴを使うか、常に文字のタイトルを表示します。";
+"How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal." = "動画の現れ方です。「パターンに合わせる」では、各パターンの下に書かれたものを使います。「オフ」では演出なしで、すぐに映像を表示します。";
+"Preferred Cloud Line" = "優先クラウド回線";
+"On a new video, prefer a visible line labeled with this drive. Keep the last watched line and season choices. A line that may need signing in waits for Play." = "新しい動画を開くとき、このドライブ名の付いた表示中の回線を優先します。前回視聴した回線とシーズンの選択は保持します。サインインが必要な可能性のある回線は再生操作を待ちます。";
+"Slide Seek Span" = "スワイプシーク幅";
+"How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "動画の画面幅をゆっくり横にスワイプしたときに移動する時間。速くスワイプするとさらに移動します。";
+"Compact Corner Readout" = "隅の表示を1行にまとめる";
+"File Names" = "ファイル名";
 
 "Sources on Top" = "ソースを上部に表示";
 "Sources on the Left" = "ソースを左側に表示";
@@ -5168,3 +5188,9 @@
 "Best Match" = "おすすめ順";
 "Largest File" = "ファイルが大きい順";
 "Sharpest Picture" = "画質が高い順";
+"Always Show Clock" = "時計を常に表示";
+"Picture Position" = "画面の位置";
+"Centred" = "中央";
+"Up %lld%%" = "上へ %lld%%";
+"Down %lld%%" = "下へ %lld%%";
+"Video Tags on Bottom Left" = "ビデオタグを左下に";
