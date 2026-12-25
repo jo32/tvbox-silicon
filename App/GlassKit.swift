@@ -163,8 +163,9 @@ extension View {
     /// The glass behind a player's button or label, or none with Classic controls. `backed`: a label shown over the
     /// picture on its own (the volume, a skip, a failure), which in Classic keeps a dark plate so it reads over a
     /// bright picture; the controls themselves have the controls' shading behind them and only cast a soft shadow.
-    func playerSurface(_ style: GlassStyle = .regular, in shape: some Shape, backed: Bool = false) -> some View {
-        modifier(PlayerSurface(style: style, shape: shape, backed: backed))
+    /// `plate`: how dark that plate is.
+    func playerSurface(_ style: GlassStyle = .regular, in shape: some Shape, backed: Bool = false, plate: Double = 0.55) -> some View {
+        modifier(PlayerSurface(style: style, shape: shape, backed: backed, plate: plate))
     }
 
     /// Passes the chosen `PlayerControlsStyle` down to the player's controls.
@@ -175,6 +176,7 @@ private struct PlayerSurface<S: Shape>: ViewModifier {
     let style: GlassStyle
     let shape: S
     let backed: Bool
+    let plate: Double
     @Environment(\.classicPlayerControls) private var classic
 
     @ViewBuilder func body(content: Content) -> some View {
@@ -184,7 +186,7 @@ private struct PlayerSurface<S: Shape>: ViewModifier {
             // Inside a group, whose own surface casts the shadow.
             content
         } else if backed {
-            content.background(.black.opacity(0.55), in: shape)
+            content.background(.black.opacity(plate), in: shape)
         } else {
             content.shadow(color: .black.opacity(0.55), radius: 3, y: 1)
         }
