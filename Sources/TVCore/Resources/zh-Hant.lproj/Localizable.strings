@@ -4933,6 +4933,10 @@
 "Pause When Locked" = "鎖定時暫停";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打開「鎖定時暫停」後，鎖定裝置會暫停影片，即使打開了「背景播放聲音」或「子母畫面」也一樣。裝置需要設定密碼，暫停可能在螢幕變黑後幾秒才生效。";
 "Check Book Sources" = "檢測書源";
+"Check Music Sources" = "檢測音樂源";
+"Turn Off These Music Sources (%lld)" = "關閉這些音樂源（%lld）";
+"Turn Off %lld Music Sources?" = "關閉 %lld 個音樂源？";
+"Each LX Music source is asked for one song's address, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "向每個洛雪音樂自訂源請求一首歌的播放位址，每次 %lld 個。失敗或沒有及時回應的源會列在這裡；除非你選擇，否則不會關閉任何源。";
 "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "每個書源只搜尋一次，同時檢測 %lld 個。出錯或逾時的書源會列在這裡；除非你選擇關閉，否則不會關閉任何書源。";
 "Turn Off These (%lld)" = "關閉這些書源（%lld）";
 "Turn Off %lld Book Sources?" = "關閉 %lld 個書源？";
