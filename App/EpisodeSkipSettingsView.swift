@@ -10,6 +10,8 @@ import TVCore
     var skipDuration: Double { get }
     /// The episode playing, where other parts of it can be skipped (`SkippedPart`); nil for an audiobook.
     var skipEpisode: String? { get }
+    /// The title and episode playing (`SkippedPart.file`), for a part's start marked but not added yet.
+    var skipFile: String? { get }
     func beginEditingSkip()
     func endEditingSkip()
     func applySkipSettings(_ settings: EpisodeSkipSettings)
@@ -17,10 +19,11 @@ import TVCore
 
 extension SkipTimesEditing {
     var skipEpisode: String? { nil }
+    var skipFile: String? { nil }
 }
 
 #if !os(tvOS)
-/// The start of a part marked but not added yet, by episode: its end is found by closing the sheet and playing on to it.
+/// The start of a part marked but not added yet, by title and episode (`skipFile`): its end is found by closing the sheet and playing on to it.
 @MainActor private enum MarkedPart { static var start: [String: String] = [:] }
 
 struct EpisodeSkipSettingsView: View {
@@ -41,6 +44,8 @@ struct EpisodeSkipSettingsView: View {
     @State private var parts: [SkippedPart] = []
     @State private var partStart = ""
     @State private var partEnd = ""
+    /// What the page opened on: a start left there is kept for that video, whatever plays by the time it closes.
+    @State private var file: String?
     private var typedPart: SkippedPart? {
         guard let episode = session.skipEpisode else { return nil }
         return SkippedPart.between(EpisodeSkipSettings.parseTime(partStart), EpisodeSkipSettings.parseTime(partEnd), episode: episode, duration: session.skipDuration)
@@ -194,7 +199,8 @@ struct EpisodeSkipSettingsView: View {
             let value = session.skipSettings, length = session.skipDuration
             enabled = value.enabled
             parts = value.parts
-            if let episode = session.skipEpisode { partStart = MarkedPart.start[episode] ?? "" }
+            file = session.skipFile
+            if let file { partStart = MarkedPart.start[file] ?? "" }
             introStart = value.introEnd > 0 && value.introStart > 0 ? EpisodeSkipSettings.formatTime(value.introStart) : ""
             intro = value.introEnd > 0 ? EpisodeSkipSettings.formatTime(value.introEnd) : ""
             outro = value.outroLength > 0 ? EpisodeSkipSettings.formatTime(value.outroLength) : ""
@@ -205,7 +211,7 @@ struct EpisodeSkipSettingsView: View {
         }
         .onChange(of: video?.onlineSkipStatus) { fillFound() }
         .onDisappear {
-            if let episode = session.skipEpisode { MarkedPart.start[episode] = partStart.isEmpty ? nil : partStart }
+            if let file { MarkedPart.start[file] = partStart.isEmpty ? nil : partStart }
             session.endEditingSkip()
         }
         #if os(macOS)

@@ -11,6 +11,11 @@ public struct SkippedPart: Codable, Hashable, Sendable {
 
     public static func episode(of context: PlaybackHistoryContext) -> String { context.episodeFlag + "|" + context.episodeName }
 
+    /// The one file `context` plays, whatever its title: "HD, episode 1" alone names an episode of any number of titles.
+    public static func file(of context: PlaybackHistoryContext) -> String {
+        String(decoding: (try? JSONEncoder().encode([context.id, context.episodeFlag, context.episodeID, context.episodeName])) ?? Data(), as: UTF8.self)
+    }
+
     /// The part two typed times make, nil unless the video has room for it.
     public static func between(_ start: Double?, _ end: Double?, episode: String, duration: Double) -> Self? {
         guard let start, let end, start >= 0, start < end, duration.isFinite, end <= duration else { return nil }

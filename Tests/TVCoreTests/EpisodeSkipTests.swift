@@ -214,3 +214,15 @@ import Testing
     #expect(SkippedPart.between(10, 20, episode: "a", duration: 15) == nil && SkippedPart.between(20, 10, episode: "a", duration: 60) == nil)
     #expect(SkippedPart.between(nil, 10, episode: "a", duration: 60) == nil && SkippedPart.between(10, 20, episode: "a", duration: 60) != nil)
 }
+
+/// A start marked in one title isn't offered in another whose episode has the same name on a line of the same name.
+@Test func aMarkedStartBelongsToOneTitlesEpisode() {
+    func context(_ video: String, _ episode: String = "1") -> PlaybackHistoryContext {
+        PlaybackHistoryContext(origin: URL(string: "https://example.com/")!, sourceKey: "s", sourceName: "", videoID: video, videoName: video,
+                               poster: nil, episodeID: episode, episodeName: "第1集", episodeFlag: "HD")
+    }
+    #expect(SkippedPart.episode(of: context("a")) == SkippedPart.episode(of: context("b")))
+    #expect(SkippedPart.file(of: context("a")) != SkippedPart.file(of: context("b")))
+    #expect(SkippedPart.file(of: context("a")) != SkippedPart.file(of: context("a", "2")))
+    #expect(SkippedPart.file(of: context("a")) == SkippedPart.file(of: context("a")))
+}
