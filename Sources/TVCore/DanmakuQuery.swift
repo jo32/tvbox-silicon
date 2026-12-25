@@ -213,11 +213,29 @@ enum DanmakuNames {
             ?? first(#"^(\d{1,3})(?:\s*[.、．:：_-]|\s|$)"#, in: rest, groups: 1) {
             found.episode = positive(Int(match[0])); return found
         }
+        if let number = releaseNumber(in: rest) {
+            found.episode = number
+            // "Name S2" beside the number: without it a later season's file would ask for the first one's comments.
+            found.season = found.season ?? first(#"(?i)(?<![a-z0-9])s0*([1-9]\d?)(?![a-z0-9])"#, in: rest, groups: 1).flatMap { Int($0[0]) }
+                ?? first(#"(?i)(?<![a-z0-9])([1-9]\d?)(?:st|nd|rd|th)\s+season(?![a-z])"#, in: rest, groups: 1).flatMap { Int($0[0]) }
+            return found
+        }
         // With the season taken out, a lone number left is the episode: "第2季-01-4K".
         if found.season != nil, let match = first(#"^[-_\s]*(\d{1,3})[-_\s]*$"#, in: rest, groups: 1) {
             found.episode = positive(Int(match[0]))
         }
         return found
+    }
+
+    /// The episode in a release group's file name, which starts with the group in brackets: a number alone in brackets
+    /// ("[Group][Name][17][1080P]") or after a dash ("[Group] Name - 17 [1080P]"), "v2" after it for a corrected file. Such
+    /// a file gave no number, so its comments were never found and a show picked by hand wasn't followed to the next
+    /// file (#9654). More than one such number says nothing, nor does the number of an opening, a trailer or a special.
+    private static func releaseNumber(in text: String) -> Int? {
+        guard text.range(of: #"^[【\[][^】\]]+[】\]]"#, options: .regularExpression) != nil,
+              text.range(of: #"(?i)(?<![a-z])(?:NCOP|NCED|SP|PV|CM|Menu)\d*(?![a-z])|[【\[](?:OP|ED)\d*[】\]]"#, options: .regularExpression) == nil else { return nil }
+        let numbers = Set(matches(#"(?i)[【\[]\s*(\d{1,3})(?:v\d)?\s*[】\]]"#, in: text) + matches(#"(?i)\s-\s*(\d{1,3})(?:v\d)?(?=\s*(?:[【\[(（]|$))"#, in: text))
+        return numbers.count == 1 ? positive(numbers.first.flatMap { Int($0) }) : nil
     }
 
     /// A title without edition notes, with its season apart: "庆余年第二季" is 庆余年, 2.

@@ -18,13 +18,25 @@ public final class Bitmap {
     private final int width, height;
     private final Config config;
     final int[] pixels;
+    /** A comic page the app draws (see PageDrawing): the copies noted so far, and no pixels. */
+    final PageDrawing.Notes notes;
     private boolean recycled;
 
     private Bitmap(int width, int height, Config config) {
         if (width <= 0 || height <= 0) throw new IllegalArgumentException("width and height must be > 0");
         if ((long) width * height > 64L * 1024 * 1024) throw new IllegalArgumentException("Bitmap too large: " + width + "x" + height);
         this.width = width; this.height = height; this.config = config == null ? Config.ARGB_8888 : config;
-        pixels = new int[width * height];
+        notes = PageDrawing.active() ? new PageDrawing.Notes(false) : null;
+        pixels = notes == null ? new int[width * height] : null;
+    }
+    private Bitmap(int width, int height) {
+        this.width = width; this.height = height; config = Config.ARGB_8888;
+        notes = new PageDrawing.Notes(true); pixels = null;
+    }
+    static Bitmap page(int width, int height) { return new Bitmap(width, height); }
+    private int[] pixels() {
+        if (pixels == null) throw new UnsupportedOperationException("A comic page's single pixels can't be read or painted here");
+        return pixels;
     }
 
     public static Bitmap createBitmap(int width, int height, Config config) { return new Bitmap(width, height, config); }
@@ -45,15 +57,15 @@ public final class Bitmap {
     public void recycle() { recycled = true; }
     public boolean isMutable() { return true; }
 
-    public int getPixel(int x, int y) { check(x, y); return pixels[y * width + x]; }
-    public void setPixel(int x, int y, int color) { check(x, y); pixels[y * width + x] = color; }
-    public void eraseColor(int color) { java.util.Arrays.fill(pixels, color); }
+    public int getPixel(int x, int y) { check(x, y); return pixels()[y * width + x]; }
+    public void setPixel(int x, int y, int color) { check(x, y); pixels()[y * width + x] = color; }
+    public void eraseColor(int color) { java.util.Arrays.fill(pixels(), color); }
     public void getPixels(int[] out, int offset, int stride, int x, int y, int w, int h) {
-        for (int row = 0; row < h; row++) System.arraycopy(pixels, (y + row) * width + x, out, offset + row * stride, w);
+        for (int row = 0; row < h; row++) System.arraycopy(pixels(), (y + row) * width + x, out, offset + row * stride, w);
     }
     public void setPixels(int[] colors, int offset, int stride, int x, int y, int w, int h) {
         if (x < 0 || y < 0 || w < 0 || h < 0 || x + w > width || y + h > height) throw new IllegalArgumentException("x + width and y + height must be inside the bitmap");
-        for (int row = 0; row < h; row++) System.arraycopy(colors, offset + row * stride, pixels, (y + row) * width + x, w);
+        for (int row = 0; row < h; row++) System.arraycopy(colors, offset + row * stride, pixels(), (y + row) * width + x, w);
     }
     private void check(int x, int y) {
         if (x < 0 || y < 0 || x >= width || y >= height) throw new IllegalArgumentException("x and y must be inside the bitmap");
@@ -63,6 +75,11 @@ public final class Bitmap {
     public boolean compress(CompressFormat format, int quality, OutputStream stream) {
         if (recycled || stream == null) return false;
         try {
+            if (notes != null) {
+                if (notes.page) notes.add(new Rect(0, 0, width, height), new RectF(0, 0, width, height), 0, 0);
+                stream.write(PageDrawing.encode(width, height, notes.parts));
+                return true;
+            }
             stream.write(new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'});
             ByteArrayOutputStream header = new ByteArrayOutputStream();
             writeInt(header, width); writeInt(header, height);
@@ -99,6 +116,7 @@ public final class Bitmap {
 
     /** Paints one pixel over what is there (source over), skipping pixels outside the bitmap. */
     void blend(int x, int y, int color) {
+        int[] pixels = pixels();
         if (x < 0 || y < 0 || x >= width || y >= height) return;
         int alpha = color >>> 24;
         if (alpha == 0) return;
