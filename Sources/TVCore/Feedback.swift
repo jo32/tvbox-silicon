@@ -85,7 +85,7 @@ public enum Feedback {
 
     /// A time later today, or a day and time.
     static func moment(_ date: Date) -> String {
-        Calendar.current.isDateInToday(date) ? date.formatted(date: .omitted, time: .shortened) : date.formatted(date: .abbreviated, time: .shortened)
+        Calendar.current.isDateInToday(date) ? date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)) : date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))
     }
 
     /// Characters kept; the server cuts there too.
@@ -181,9 +181,21 @@ public enum Feedback {
     /// (0...1), then posts the message with them.
     public static func send(_ message: String, kind: Kind, attachments: [Attachment] = [], defaults: UserDefaults = .standard,
                             progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Issue {
+        try await submit(message, kind: kind, attachments: attachments, defaults: defaults, progress: progress).issue
+    }
+
+    /// Whether this request opened an issue or was recognised as a previous message. The latter isn't proof that a
+    /// draft's current kind and attachments were sent (the duplicate hash deliberately covers only normalized text).
+    public struct Submission: Sendable {
+        public let issue: Issue
+        public let alreadySent: Bool
+    }
+
+    public static func submit(_ message: String, kind: Kind, attachments: [Attachment] = [], defaults: UserDefaults = .standard,
+                              progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Submission {
         // An identical message sent again within minutes opens nothing new: it is the issue it already opened (#2322).
         if let existing = duplicate(of: message, defaults: defaults) {
-            return Issue(number: existing.number, url: existing.url, tier: existing.tier, key: existing.key)
+            return Submission(issue: Issue(number: existing.number, url: existing.url, tier: existing.tier, key: existing.key), alreadySent: true)
         }
         #if DEBUG
         // Debug builds and simulators only send with `-qaFeedback <url>` (e.g. a local `wrangler dev`).
@@ -211,7 +223,7 @@ public enum Feedback {
         case 200..<300:
             guard let issue = try? JSONDecoder().decode(Issue.self, from: data) else { throw Failure.failed }
             remember(issue, message: message, kind: kind, defaults: defaults)
-            return issue
+            return Submission(issue: issue, alreadySent: false)
         case 429: throw refusal(data)
         default: throw Failure.failed
         }
@@ -401,8 +413,8 @@ public enum Feedback {
     }
 
     // MARK: Add Details
-    // The sender adds text and pictures to an issue it sent (#7234, #6980): a comment on it, posted by the server with
-    // the issue's key, which only this app was given. Pictures go up first, as a message's do.
+    // The sender adds text, pictures and videos to an issue it sent (#7234, #6980, #8800): a comment on it, posted
+    // by the server with the issue's key, which only this app was given. Attachments go up first, as a message's do.
 
     struct DetailsPayload: Encodable {
         let install, platform, app, build, key, message: String
@@ -427,7 +439,6 @@ public enum Feedback {
         let base = endpoint
         #endif
         let install = ErrorReports.shared.install
-        let pictures = pictures.filter { $0.kind == .image }
         let meter = UploadMeter(total: pictures.reduce(0) { $0 + $1.size }, report: progress)
         var uploaded: [String] = []
         for picture in pictures {
