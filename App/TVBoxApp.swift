@@ -53,6 +53,9 @@ import TVCore
         // The follow-update check's background leg registers before launch ends, as the scheduler requires.
         FollowNotifications.registerBackgroundTask()
         #endif
+        #if os(iOS) || os(macOS)
+        FollowNotifications.showWhileOpen()
+        #endif
         SubtitleTranslationSetup.install()
         // Sign-ins an older build saved in plain text go into the Keychain now, not only when next used (#3782).
         Task.detached(priority: .utility) { SecretMigration.run() }
