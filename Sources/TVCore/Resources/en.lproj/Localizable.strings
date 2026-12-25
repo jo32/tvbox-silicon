@@ -700,6 +700,10 @@
 "Delete selected (%lld)" = "Delete selected (%lld)";
 "Remove selected history and its cached content?" = "Remove selected history and its cached content?";
 "Local Cache" = "Local Cache";
+"Restore Default Settings" = "Restore Default Settings";
+"Restore Default Settings?" = "Restore Default Settings?";
+"Appearance, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept." = "Appearance, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept.";
+"%lld settings restored." = "%lld settings restored.";
 "Cached Content" = "Cached Content";
 "Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained." = "Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained.";
 "Artwork: %lld" = "Artwork: %lld";

@@ -700,6 +700,10 @@
 "Delete selected (%lld)" = "선택 항목 삭제(%lld)";
 "Remove selected history and its cached content?" = "선택한 기록과 캐시된 콘텐츠를 제거하겠습니까?";
 "Local Cache" = "로컬 캐시";
+"Restore Default Settings" = "기본 설정으로 복원";
+"Restore Default Settings?" = "기본 설정으로 복원할까요?";
+"Appearance, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept." = "화면 모양, 재생, 컨트롤, 탄막 설정이 기본값으로 돌아갑니다. 구독, 계정, 즐겨찾기, 기록, 다운로드, 차단한 단어는 유지됩니다.";
+"%lld settings restored." = "설정 %lld개를 복원했습니다.";
 "Cached Content" = "캐시된 콘텐츠";
 "Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained." = "아트워크는 30일, 탄막은 7일, 회차 목록은 6시간 동안 최대 256MB까지 보관됩니다. 기록에 있는 작품이 우선 보관됩니다. 성공한 작품 주소 매핑은 최근 20개만 보관됩니다.";
 "Artwork: %lld" = "아트워크: %lld";
