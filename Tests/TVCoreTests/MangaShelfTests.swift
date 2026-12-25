@@ -383,4 +383,11 @@ func comicShelfSaveCost() throws {
     #expect(MangaLibrary.sorted(favorites, by: .updates).map(\.comic.title) == ["Bleach", "Akira", "Naruto"])
     #expect(MangaLibrary.sorted(favorites, by: .title).map(\.comic.title) == ["Akira", "Bleach", "Naruto"])
     #expect(MangaLibrary.sorted(favorites, by: .added).map(\.comic.title) == ["Bleach", "Naruto", "Akira"])
+    // Recently read (#6857): one never read comes last, however lately it was added.
+    func read(_ title: String, daysAgo: Double) -> MangaLibrary.Progress {
+        MangaLibrary.Progress(comic: MangaComic(id: title, sourceKey: "s", title: title), chapterID: "1", chapterTitle: "1", chapterIndex: 0,
+                              chapterCount: 1, page: 0, pageCount: 1, updated: Date(timeIntervalSinceNow: -daysAgo * 86_400))
+    }
+    let history = [read("Naruto", daysAgo: 2), read("Akira", daysAgo: 1), read("Elsewhere", daysAgo: 0)]
+    #expect(MangaLibrary.sorted(favorites, by: .read, history: history).map(\.comic.title) == ["Akira", "Naruto", "Bleach"])
 }

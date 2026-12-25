@@ -1260,7 +1260,7 @@ struct MangaLibraryView: View {
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
     var body: some View {
         // Worked out once for the grid and its empty state; with nothing typed every comic stays.
-        let favorites = kind == .favorites ? MangaLibrary.sorted(store.favoritesByUpdates, by: sort).filter { $0.comic.matches(query) } : []
+        let favorites = kind == .favorites ? MangaLibrary.sorted(store.favoritesByUpdates, by: sort, history: store.history).filter { $0.comic.matches(query) } : []
         let history = kind == .history ? store.history.filter { $0.comic.matches(query) } : []
         let bookmarks = kind == .bookmarks ? MangaLibrary.bookmarkedComics(store.bookmarks).filter { $0.comic.matches(query) } : []
         ScrollView {
@@ -1301,6 +1301,7 @@ struct MangaLibraryView: View {
                 Menu {
                     Picker(L10n.text("Sort By"), selection: $sort) {
                         Text(L10n.text("New Chapters First")).tag(MangaLibrary.FavoriteSort.updates)
+                        Text(L10n.text("Recently Read")).tag(MangaLibrary.FavoriteSort.read)
                         Text(L10n.text("Title")).tag(MangaLibrary.FavoriteSort.title)
                         Text(L10n.text("Recently Added")).tag(MangaLibrary.FavoriteSort.added)
                     }
