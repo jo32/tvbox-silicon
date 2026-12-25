@@ -185,6 +185,8 @@ struct PointsLeaderboardView: View {
         var lines = [board.period == .lastMonth
             ? L10n.text("Points earned in the last 30 days, today included. People with the same points share a rank.")
             : L10n.text("Everyone's points so far. People with the same points share a rank.")]
+        // How many people are ranked, beside the viewer's place (#8491): the list itself ends at the first 50.
+        if let standing = board.standing { lines.append(L10n.text("You") + " · " + standing) }
         if let me = board.me {
             if !me.shown { lines.append(L10n.text("You've left the leaderboards. Turn on Show Me on Leaderboards in Settings › Account to come back.")) }
             else if me.rank == nil { lines.append(L10n.text("You don't have points here yet.")) }
