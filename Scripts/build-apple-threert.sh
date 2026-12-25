@@ -61,9 +61,12 @@ for SLICE in ios-arm64:aarch64-apple-ios:iphoneos: ios-arm64-simulator:aarch64-a
       "${LINKED[@]}" -lc++ -liconv -lresolv -Wl,-dead_strip -Wl,-x -install_name @rpath/ThreeRT.framework/ThreeRT -o "$FRAMEWORK/ThreeRT"
     PLIST=$FRAMEWORK/Info.plist
     plutil -create xml1 "$PLIST"
-    for PAIR in CFBundleIdentifier=dev.threert.film CFBundleExecutable=ThreeRT CFBundleName=ThreeRT CFBundlePackageType=FMWK CFBundleShortVersionString=0.2.1 CFBundleVersion=1 MinimumOSVersion=17.0; do
+    for PAIR in CFBundleIdentifier=dev.threert.film CFBundleExecutable=ThreeRT CFBundleInfoDictionaryVersion=6.0 CFBundleName=ThreeRT CFBundlePackageType=FMWK CFBundleShortVersionString=0.2.1 CFBundleVersion=1 MinimumOSVersion=17.0; do
       plutil -insert "${PAIR%%=*}" -string "${PAIR#*=}" "$PLIST"
     done
+    # App Store Connect reads it from every framework.
+    case "$SDK" in iphoneos) PLATFORM=iPhoneOS ;; *) PLATFORM=iPhoneSimulator ;; esac
+    plutil -insert CFBundleSupportedPlatforms -json "[\"$PLATFORM\"]" "$PLIST"
     cp "$SRC/LICENSE" "$FRAMEWORK/LICENSE"
     rsync -a --delete "$WORK/js/assets/licenses/" "$FRAMEWORK/licenses/"
   fi
