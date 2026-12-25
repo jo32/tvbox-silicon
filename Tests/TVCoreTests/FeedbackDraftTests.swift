@@ -95,7 +95,7 @@ import Testing
 
     @Test func duplicateReceiptIsDistinguishedWithoutSendingAnything() async throws {
         let suite = "feedback-draft-test-" + UUID().uuidString
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        nonisolated(unsafe) let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let issue = Feedback.Issue(number: 1, url: try #require(URL(string: "https://example.com/1")))
         Feedback.remember(issue, message: "already sent", kind: .bug, defaults: defaults)
