@@ -2364,6 +2364,10 @@ struct HiddenSourcesEditor: View {
     /// Groups opened by the user, by group id (#2282, #7717): when more than one group exists, groups start folded
     /// so long subscription lists don't require endless scrolling.
     @State private var expanded = Set<String>()
+    /// The hidden sources' own list, at the top (#6603), folded away: it is long for whoever hides many and picks them
+    /// group by group (#9659). It starts folded, as the groups do, with its count in the heading (#9521: two hundred
+    /// hidden sources to scroll past before the first group). Opened or folded, it stays that way the next time.
+    @StoredSetting("sources.hiddenListFolded") private var foldsHiddenList = true
     /// Hide All Sources asks first (#6015): hiding a hundred sources in one tap is easy to reach for when the ones to
     /// keep were the next taps.
     @State private var confirmsHideAll = false
@@ -2497,16 +2501,27 @@ struct HiddenSourcesEditor: View {
                 }
                 if !hiddenSites.isEmpty {
                     Section {
-                        ForEach(hiddenSites) { site in
-                            Button { setHidden([site], false) } label: { HiddenSourceRow(site: site, shown: false) }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("sources.hidden.onlyRow." + site.key)
-                                #if os(iOS)
-                                .listRowBackground(Surface())
-                                #endif
+                        if !foldsHiddenList {
+                            ForEach(hiddenSites) { site in
+                                Button { setHidden([site], false) } label: { HiddenSourceRow(site: site, shown: false) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("sources.hidden.onlyRow." + site.key)
+                                    #if os(iOS)
+                                    .listRowBackground(Surface())
+                                    #endif
+                            }
                         }
                     } header: {
-                        Text(L10n.text("%lld hidden", hiddenSites.count)).textCase(nil)
+                        Button { withAnimation(.smooth) { foldsHiddenList.toggle() } } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: foldsHiddenList ? "chevron.right" : "chevron.down")
+                                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                Text(L10n.text("%lld hidden", hiddenSites.count))
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .textCase(nil)
+                        .accessibilityIdentifier("sources.hidden.onlyFold")
                     }
                 }
                 ForEach(groups) { group in

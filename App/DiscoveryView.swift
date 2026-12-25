@@ -2838,7 +2838,8 @@ struct SourceLabel {
     var parts: [String]
     var text: String { [symbol, title].compactMap { $0 }.joined(separator: " ") }
     init(_ name: String) {
-        var text = Substring(name.trimmingCharacters(in: .whitespaces))
+        // A source named after its file shows without the extension (#8607).
+        var text = Substring(SourceName.shown(name.trimmingCharacters(in: .whitespaces)))
         if let first = text.first, first.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }) {
             symbol = String(first)
             text = text.dropFirst()

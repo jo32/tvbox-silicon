@@ -1547,6 +1547,9 @@ struct TMDBArtwork: View {
         }
     }
 
+    /// Drops a picture from the shared cache, so it is downloaded again.
+    static func forget(_ url: URL) { cache.removeObject(forKey: url as NSURL) }
+
     /// Downloads and decodes `url` into the shared cache off the main thread; nil when it doesn't load.
     static func load(_ url: URL, maxPixels: Int, headers: [String: String] = [:]) async -> CGImage? {
         if let cached = cached(url, atLeast: maxPixels) { return cached }

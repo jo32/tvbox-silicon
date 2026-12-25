@@ -61,6 +61,7 @@
 "JAR Runtime and Compatibility" = "JAR 런타임 및 호환성";
 "About Yingxia" = "Yingxia에 관하여";
 "macOS · iOS · tvOS / Native SwiftUI + AVPlayer" = "macOS · iOS · tvOS / 네이티브 SwiftUI + AVPlayer";
+"Official Website" = "공식 웹사이트";
 "Open Source Licenses" = "오픈 소스 라이선스";
 "Supports TVBox JSON subscriptions, M3U / TXT live playlists, and standard type 1 / type 4 JSON APIs. Media formats depend on the device. Local JavaScript and Python plugins are experimental on Mac, and JAR plugins are experimental on every platform; compatibility varies by source." = "TVBox JSON 구독, M3U / TXT 라이브 재생목록, 표준 type 1 / type 4 JSON API를 지원합니다. 미디어 형식은 기기에 따라 다릅니다. Mac의 로컬 JavaScript 및 Python 플러그인과 모든 플랫폼의 JAR 플러그인은 실험적 기능이며, 호환성은 소스마다 다릅니다.";
 "No Favorites Yet" = "아직 즐겨찾기 없음";
@@ -374,7 +375,9 @@
 "Sign In" = "로그인";
 "Sign Out" = "로그아웃";
 "Accounts" = "계정";
+"Account & Sync" = "계정 및 동기화";
 "Playback" = "재생";
+"Player" = "플레이어";
 "Advanced" = "고급";
 "About" = "정보";
 "Version %@" = "버전 %@";
@@ -698,6 +701,10 @@
 "Delete selected (%lld)" = "선택 항목 삭제(%lld)";
 "Remove selected history and its cached content?" = "선택한 기록과 캐시된 콘텐츠를 제거하겠습니까?";
 "Local Cache" = "로컬 캐시";
+"Restore Default Settings" = "기본 설정으로 복원";
+"Restore Default Settings?" = "기본 설정으로 복원할까요?";
+"Appearance, Discover's layout, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept." = "화면 모양, 발견 페이지 레이아웃, 재생, 컨트롤, 탄막 설정이 기본값으로 돌아갑니다. 구독, 계정, 즐겨찾기, 기록, 다운로드, 차단한 단어는 유지됩니다.";
+"%lld settings restored." = "설정 %lld개를 복원했습니다.";
 "Cached Content" = "캐시된 콘텐츠";
 "Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained." = "아트워크는 30일, 탄막은 7일, 회차 목록은 6시간 동안 최대 256MB까지 보관됩니다. 기록에 있는 작품이 우선 보관됩니다. 성공한 작품 주소 매핑은 최근 20개만 보관됩니다.";
 "Artwork: %lld" = "아트워크: %lld";
@@ -3275,6 +3282,7 @@
 "Show All Results" = "모든 결과 보기";
 "View Options" = "보기 옵션";
 "Leave Out Unticked" = "체크하지 않은 소스 제외";
+"Only My Drives" = "내 드라이브만 검색";
 "Only Ticked" = "체크한 소스만";
 "Ticked sources are searched. Hidden sources are never searched." = "체크한 소스를 검색합니다. 숨긴 소스는 검색하지 않습니다.";
 "Not Searched" = "검색 안 함";
@@ -4108,6 +4116,7 @@
 "Why should people watch it?" = "왜 볼 만한가요?";
 "Update Note" = "추천글 업데이트";
 "Share Link" = "링크 공유";
+"Share Yingxia" = "Yingxia 공유";
 "Share Image" = "이미지 공유";
 "Remove Recommendation" = "추천 삭제";
 "Recommended on your profile. Share it with a link or as a picture." = "프로필에 추천했습니다. 링크나 이미지로 공유해 보세요.";
@@ -4950,6 +4959,8 @@
 "Turn Holidays off to hide all of it." = "‘명절’을 끄면 모두 숨겨집니다.";
 "Return to Video Page at End" = "재생이 끝나면 비디오 페이지로 돌아가기";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "'재생이 끝나면 비디오 페이지로 돌아가기'를 켜면 마지막 회차나 영화가 끝났을 때 플레이어가 닫히고 플레이어를 연 페이지로 돌아갑니다(Apple TV와 같음). 플레이어에서 '다음 회차 자동 재생'을 켜 두어야 하며, 꺼져 있으면 플레이어는 그대로 멈춥니다.";
+"Source Visibility" = "소스 표시 설정";
+"Only browsable sources from the saved subscription are listed. Visibility choices apply when this subscription is on. Hidden sources stay out of Watch Now and search but remain in Hidden Sources." = "저장된 구독에서 탐색할 수 있는 소스만 표시됩니다. 이 구독이 켜져 있을 때 표시 설정이 적용됩니다. 숨긴 소스는 지금 보기 및 검색에 표시되지 않지만 숨긴 소스 목록에는 남아 있습니다.";
 "Source Type" = "소스 유형";
 "CatPaw" = "CatPaw";
 "Downloaded Videos" = "다운로드한 동영상";
@@ -4983,6 +4994,7 @@
 "Clear plugin sign-ins & data" = "플러그인 로그인 및 데이터 지우기";
 "Clear plugin sign-ins & data?" = "플러그인 로그인 및 데이터를 지울까요?";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "모든 플러그인의 로그인과 설정은 다음에 앱을 열 때 삭제되며, 다시 로그인해야 합니다. 음악 소스는 유지됩니다. 삭제 후에는 되돌릴 수 없습니다.";
+"Check Hidden Sources" = "숨긴 소스 확인";
 
 "Pause While Settings Open" = "설정 열 때 일시 정지";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "플레이어 설정 패널을 열면 동영상을 일시 정지하고, 닫으면 다시 재생합니다.";
@@ -5116,3 +5128,22 @@
 /* Watch Now manga and novel favorites (#7014) */
 "Favorite Comics" = "즐겨찾기 만화";
 "Favorite Novels" = "즐겨찾기 소설";
+"Problems" = "문제 있음";
+"Refresh Badge Pack" = "배지 팩 새로 고침";
+"Backup Address (Optional)" = "백업 주소 (선택)";
+
+/* Subscription drive authorization mode (#9204) */
+"Drive Authorization" = "인증 방식";
+"Unified Cloud Drive Auth" = "통합 클라우드 드라이브 인증";
+"Source Config Center" = "소스 자체 설정 센터";
+"Unified Auth & Config Center" = "통합 인증 및 설정 센터";
+"Uses Source Config Center" = "소스 자체 설정 센터 사용";
+"JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead." = "JAR 및 CatPawOpen 구독은 소스 변수와 통합 클라우드 드라이브 인증을 읽지 않습니다. 소스 자체 설정 센터에서 로그인하세요.";
+"Open sources to use Config Center" = "소스 목록을 열어 설정 센터로 이동";
+"Duplicate Profile" = "프로필 복제";
+"%@ Copy" = "%@ 복사본";
+"Long Press" = "길게 누르기";
+"Long Press Actions" = "길게 누르기 동작";
+"Choose what a long press on each tab opens. More keeps its own menu." = "각 탭을 길게 눌렀을 때 열 기능을 선택합니다. 「더 보기」는 자체 메뉴를 유지합니다.";
+"Reset Long Press Actions" = "길게 누르기 동작 초기화";
+"Press Again to Restore Defaults" = "다시 눌러 기본값으로 복원";

@@ -61,6 +61,7 @@
 "JAR Runtime and Compatibility" = "JAR Runtime and Compatibility";
 "About Yingxia" = "About Yingxia";
 "macOS · iOS · tvOS / Native SwiftUI + AVPlayer" = "macOS · iOS · tvOS / Native SwiftUI + AVPlayer";
+"Official Website" = "Official Website";
 "Open Source Licenses" = "Open Source Licenses";
 "Supports TVBox JSON subscriptions, M3U / TXT live playlists, and standard type 1 / type 4 JSON APIs. Media formats depend on the device. Local JavaScript and Python plugins are experimental on Mac, and JAR plugins are experimental on every platform; compatibility varies by source." = "Supports TVBox JSON subscriptions, M3U / TXT live playlists, and standard type 1 / type 4 JSON APIs. Media formats depend on the device. Local JavaScript and Python plugins are experimental on Mac, and JAR plugins are experimental on every platform; compatibility varies by source.";
 "No Favorites Yet" = "No Favorites Yet";
@@ -374,7 +375,9 @@
 "Sign In" = "Sign In";
 "Sign Out" = "Sign Out";
 "Accounts" = "Accounts";
+"Account & Sync" = "Account & Sync";
 "Playback" = "Playback";
+"Player" = "Player";
 "Advanced" = "Advanced";
 "About" = "About";
 "Version %@" = "Version %@";
@@ -698,6 +701,10 @@
 "Delete selected (%lld)" = "Delete selected (%lld)";
 "Remove selected history and its cached content?" = "Remove selected history and its cached content?";
 "Local Cache" = "Local Cache";
+"Restore Default Settings" = "Restore Default Settings";
+"Restore Default Settings?" = "Restore Default Settings?";
+"Appearance, Discover's layout, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept." = "Appearance, Discover's layout, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept.";
+"%lld settings restored." = "%lld settings restored.";
 "Cached Content" = "Cached Content";
 "Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained." = "Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained.";
 "Artwork: %lld" = "Artwork: %lld";
@@ -3278,6 +3285,7 @@
 "Show All Results" = "Show All Results";
 "View Options" = "View Options";
 "Leave Out Unticked" = "Leave Out Unticked";
+"Only My Drives" = "Only My Drives";
 "Only Ticked" = "Only Ticked";
 "Ticked sources are searched. Hidden sources are never searched." = "Ticked sources are searched. Hidden sources are never searched.";
 "Not Searched" = "Not Searched";
@@ -4108,6 +4116,7 @@
 "Why should people watch it?" = "Why should people watch it?";
 "Update Note" = "Update Note";
 "Share Link" = "Share Link";
+"Share Yingxia" = "Share Yingxia";
 "Share Image" = "Share Image";
 "Remove Recommendation" = "Remove Recommendation";
 "Recommended on your profile. Share it with a link or as a picture." = "Recommended on your profile. Share it with a link or as a picture.";
@@ -4950,6 +4959,8 @@
 "Turn Holidays off to hide all of it." = "Turn Holidays off to hide all of it.";
 "Return to Video Page at End" = "Return to Video Page at End";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays.";
+"Source Visibility" = "Source Visibility";
+"Only browsable sources from the saved subscription are listed. Visibility choices apply when this subscription is on. Hidden sources stay out of Watch Now and search but remain in Hidden Sources." = "Only browsable sources from the saved subscription are listed. Visibility choices apply when this subscription is on. Hidden sources stay out of Watch Now and search but remain in Hidden Sources.";
 "Source Type" = "Source Type";
 "CatPaw" = "CatPaw";
 "Downloaded Videos" = "Downloaded Videos";
@@ -4983,6 +4994,7 @@
 "Clear plugin sign-ins & data" = "Clear plugin sign-ins & data";
 "Clear plugin sign-ins & data?" = "Clear plugin sign-ins & data?";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone.";
+"Check Hidden Sources" = "Check Hidden Sources";
 
 "Pause While Settings Open" = "Pause While Settings Open";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "Pauses the video when you open the player's settings panel, and resumes when you close it.";
@@ -5116,3 +5128,22 @@
 /* Watch Now manga and novel favorites (#7014) */
 "Favorite Comics" = "Favorite Comics";
 "Favorite Novels" = "Favorite Novels";
+"Problems" = "Problems";
+"Refresh Badge Pack" = "Refresh Badge Pack";
+"Backup Address (Optional)" = "Backup Address (Optional)";
+
+/* Subscription drive authorization mode (#9204) */
+"Drive Authorization" = "Drive Authorization";
+"Unified Cloud Drive Auth" = "Unified Cloud Drive Auth";
+"Source Config Center" = "Source Config Center";
+"Unified Auth & Config Center" = "Unified Auth & Config Center";
+"Uses Source Config Center" = "Uses Source Config Center";
+"JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead." = "JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead.";
+"Open sources to use Config Center" = "Open sources to use Config Center";
+"Duplicate Profile" = "Duplicate Profile";
+"%@ Copy" = "%@ Copy";
+"Long Press" = "Long Press";
+"Long Press Actions" = "Long Press Actions";
+"Choose what a long press on each tab opens. More keeps its own menu." = "Choose what a long press on each tab opens. More keeps its own menu.";
+"Reset Long Press Actions" = "Reset Long Press Actions";
+"Press Again to Restore Defaults" = "Press Again to Restore Defaults";

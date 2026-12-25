@@ -4823,6 +4823,14 @@ struct PlaybackBadgeRow: View {
         .task(id: missing) { await retry() }
     }
 
+    /// Drops these pictures from memory, so the next row that draws them asks for them again (Refresh Badge Pack, #6386).
+    static func forget(_ pictures: [URL]) {
+        for url in pictures {
+            BadgePicture.cache.removeObject(forKey: url as NSURL)
+            TMDBArtwork.forget(url)
+        }
+    }
+
     /// Every half minute while pictures are missing; nothing runs once all are here.
     private func retry() async {
         while !missing.isEmpty {
@@ -4881,7 +4889,7 @@ struct PlaybackBadgeRow: View {
             init(_ image: CGImage, top: CGFloat, bottom: CGFloat) { self.image = image; self.top = top; self.bottom = bottom }
         }
         /// Trimmed pictures by address, so a row reappearing draws them on its first frame.
-        private static let cache: NSCache<NSURL, Trimmed> = {
+        static let cache: NSCache<NSURL, Trimmed> = {
             let cache = NSCache<NSURL, Trimmed>()
             cache.countLimit = 64
             return cache

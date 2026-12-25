@@ -61,6 +61,7 @@
 "JAR Runtime and Compatibility" = "JAR 執行環境與相容性檢測";
 "About Yingxia" = "關於映匣";
 "macOS · iOS · tvOS / Native SwiftUI + AVPlayer" = "macOS · iOS · tvOS / 原生 SwiftUI + AVPlayer";
+"Official Website" = "官方網站";
 "Open Source Licenses" = "開放原始碼授權";
 "Supports TVBox JSON subscriptions, M3U / TXT live playlists, and standard type 1 / type 4 JSON APIs. Media formats depend on the device. Local JavaScript and Python plugins are experimental on Mac, and JAR plugins are experimental on every platform; compatibility varies by source." = "支援 TVBox JSON 訂閱、M3U / TXT 直播清單與 type 1 / type 4 標準 JSON 介面。媒體格式依裝置而異。Mac 版提供實驗性本機 JavaScript 和 Python 外掛支援，所有平台皆提供實驗性 JAR 外掛支援，相容情況依來源而異。";
 "No Favorites Yet" = "尚無收藏";
@@ -373,7 +374,9 @@
 "Sign In" = "登入";
 "Sign Out" = "登出";
 "Accounts" = "帳戶";
+"Account & Sync" = "帳戶與同步";
 "Playback" = "播放";
+"Player" = "播放器";
 "Advanced" = "進階";
 "About" = "關於";
 "Version %@" = "版本 %@";
@@ -697,6 +700,10 @@
 "Delete selected (%lld)" = "刪除所選（%lld）";
 "Remove selected history and its cached content?" = "刪除所選歷史及關聯內容快取？";
 "Local Cache" = "本機快取";
+"Restore Default Settings" = "恢復預設設定";
+"Restore Default Settings?" = "要恢復預設設定嗎？";
+"Appearance, Discover's layout, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept." = "外觀、探索頁面配置、播放、控制項和彈幕設定會恢復預設。訂閱、帳號、收藏、歷史、下載和封鎖詞都會保留。";
+"%lld settings restored." = "已恢復 %lld 項設定。";
 "Cached Content" = "快取內容";
 "Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained." = "封面保留30天、彈幕7天、劇集目錄6小時，總量上限256 MB，優先保留播放歷史裡的劇。成功找到的劇集位址對應僅保留最近20部。";
 "Artwork: %lld" = "封面：%lld";
@@ -3275,6 +3282,7 @@
 "Show All Results" = "顯示全部結果";
 "View Options" = "顯示選項";
 "Leave Out Unticked" = "排除未勾選的來源";
+"Only My Drives" = "只搜我的網盤";
 "Only Ticked" = "只搜尋勾選的來源";
 "Ticked sources are searched. Hidden sources are never searched." = "勾選的來源會參與全域搜尋，已隱藏的來源不會參與。";
 "Not Searched" = "不搜尋";
@@ -4114,6 +4122,7 @@
 "Why should people watch it?" = "為什麼值得一看？";
 "Update Note" = "更新推薦語";
 "Share Link" = "分享連結";
+"Share Yingxia" = "分享映匣";
 "Share Image" = "分享圖片";
 "Remove Recommendation" = "移除推薦";
 "Recommended on your profile. Share it with a link or as a picture." = "已推薦到你的個人頁面。可以用連結或圖片分享出去。";
@@ -4948,6 +4957,8 @@
 "Turn Holidays off to hide all of it." = "關閉「節日」可隱藏所有節日內容。";
 "Return to Video Page at End" = "播完返回影片詳情頁";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "開啟「播完返回影片詳情頁」後，最後一集或電影播完時，播放器會關閉，回到你開啟它的頁面，和 Apple TV 一樣。需要在播放器裡開啟「自動播放下一集」；關閉時播放器停在原處。";
+"Source Visibility" = "來源可見性";
+"Only browsable sources from the saved subscription are listed. Visibility choices apply when this subscription is on. Hidden sources stay out of Watch Now and search but remain in Hidden Sources." = "僅列出訂閱已儲存的可瀏覽來源。可見性設定在此訂閱開啟時生效。隱藏來源不會出現在立即觀看與搜尋中，但仍可在已隱藏的來源中找到。";
 "Source Type" = "來源類型";
 "CatPaw" = "貓源";
 "Downloaded Videos" = "已下載影片";
@@ -4981,6 +4992,7 @@
 "Clear plugin sign-ins & data" = "清除外掛登入狀態與資料";
 "Clear plugin sign-ins & data?" = "清除外掛登入狀態與資料？";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "所有外掛的登入狀態和設定會在下次打開 App 時刪除，之後需要重新登入。音樂來源會保留。刪除後無法復原。";
+"Check Hidden Sources" = "檢測已隱藏的來源";
 
 "Pause While Settings Open" = "開啟設定時暫停播放";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "開啟播放器設定面板時暫停影片，關閉後恢復播放。";
@@ -5114,3 +5126,22 @@
 /* Watch Now manga and novel favorites (#7014) */
 "Favorite Comics" = "收藏的漫畫";
 "Favorite Novels" = "收藏的小說";
+"Problems" = "有問題";
+"Refresh Badge Pack" = "重新整理徽章包";
+"Backup Address (Optional)" = "備用地址（可選）";
+
+/* Subscription drive authorization mode (#9204) */
+"Drive Authorization" = "授權方式";
+"Unified Cloud Drive Auth" = "統一雲端硬碟授權";
+"Source Config Center" = "來源內建設定中心";
+"Unified Auth & Config Center" = "統一授權與設定中心";
+"Uses Source Config Center" = "使用來源內建設定中心";
+"JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead." = "JAR 與 CatPawOpen 訂閱不讀取來源變數與統一雲端硬碟授權，請前往來源內建設定中心登入。";
+"Open sources to use Config Center" = "開啟來源列表前往設定中心";
+"Duplicate Profile" = "複製設定檔";
+"%@ Copy" = "%@ 副本";
+"Long Press" = "長按";
+"Long Press Actions" = "長按快速操作";
+"Choose what a long press on each tab opens. More keeps its own menu." = "選擇長按每個標籤時開啟的功能。「更多」保留自己的選單。";
+"Reset Long Press Actions" = "重設長按快速操作";
+"Press Again to Restore Defaults" = "再按一次以恢復預設";
