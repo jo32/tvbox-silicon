@@ -153,6 +153,9 @@ struct RootView: View {
     @State private var hidesToolbar = false
     #if os(macOS)
     @State private var columns: NavigationSplitViewVisibility = .all
+    // Read once for this window. Writing the preference during a drag must not change the split view's ideal width
+    // and fight its own layout; AppKit keeps the live width for this window.
+    @State private var sidebarIdealWidth = MacSidebarWidthPreference.savedWidth()
     /// What the viewer had before the reader folded the sidebar away.
     @State private var columnsBefore: NavigationSplitViewVisibility = .all
     #endif
@@ -213,7 +216,9 @@ struct RootView: View {
             NavigationSplitView(columnVisibility: $columns) {
                 // Choosing the section already shown goes back to its first page, as the iPad's tab bar and sidebar do (#3694).
                 MacSidebar(reselect: { detailPath = NavigationPath() })
-                    .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 260)
+                    .background { MacSidebarWidthObserver() }
+                    .navigationSplitViewColumnWidth(min: MacSidebarWidthPreference.minimum, ideal: sidebarIdealWidth,
+                                                    max: MacSidebarWidthPreference.maximum)
             } detail: {
                 // The music bar floats over every page while a song is loaded, as in Music.
                 // The stack stays put across sections. Rebuilding it resets the sidebar column, so a
@@ -931,6 +936,125 @@ private struct PlayerPresentation: ViewModifier {
 }
 
 #if os(macOS)
+/// A device-local window preference, not a profile or a restored layout. Keep the previous width limits and default.
+private enum MacSidebarWidthPreference {
+    static let key = "mainWindow.sidebarWidth"
+    static let minimum: CGFloat = 190
+    static let standard: CGFloat = 216
+    static let maximum: CGFloat = 260
+
+    static func savedWidth() -> CGFloat {
+        #if DEBUG
+        // Isolated QA must not read or change the owner's window preferences, as for mainWindow.frame.
+        if UserDefaults.standard.bool(forKey: "qaIsolatedData") { return standard }
+        #endif
+        guard let value = UserDefaults.standard.object(forKey: key) as? NSNumber, value.doubleValue.isFinite else { return standard }
+        return min(maximum, max(minimum, CGFloat(value.doubleValue)))
+    }
+
+    /// Allow half a point of rounding at the native divider, not a squeezed or collapsed column.
+    static func measuredWidth(_ width: CGFloat) -> CGFloat? {
+        guard width.isFinite, width >= minimum - 0.5, width <= maximum + 0.5 else { return nil }
+        return min(maximum, max(minimum, width.rounded()))
+    }
+}
+
+/// Watches the native split view that actually contains this sidebar, without replacing its delegate or its gestures.
+/// NSViewRepresentable marks the pane so another split view (the assistant's inspector, or one inside a page) cannot
+/// write the preference. If the containing view cannot be identified, leave the previous width intact.
+private struct MacSidebarWidthObserver: NSViewRepresentable {
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+    func updateNSView(_ view: Anchor, context: Context) {}
+    static func dismantleNSView(_ view: Anchor, coordinator: ()) { view.finish(); view.stop() }
+
+    final class Anchor: NSView {
+        private struct Sample {
+            let width: CGFloat
+            let splitWidth: CGFloat
+            let windowWidth: CGFloat
+        }
+        private var pending: Sample?
+        private weak var pendingSplit: NSSplitView?
+        private var timer: Timer?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard let window else { return }
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "qaIsolatedData") { return }
+            #endif
+            let center = NotificationCenter.default
+            center.addObserver(self, selector: #selector(resized), name: NSSplitView.didResizeSubviewsNotification, object: nil)
+            center.addObserver(self, selector: #selector(closing), name: NSWindow.willCloseNotification, object: window)
+            center.addObserver(self, selector: #selector(closing), name: NSApplication.willTerminateNotification, object: nil)
+        }
+
+        private var enclosingSplit: NSSplitView? {
+            var ancestor = superview
+            while let view = ancestor {
+                if let split = view as? NSSplitView { return split }
+                ancestor = view.superview
+            }
+            return nil
+        }
+
+        private func sample(in split: NSSplitView) -> Sample? {
+            guard let window, split.window === window, !window.inLiveResize, split.isVertical,
+                  split === enclosingSplit, split.arrangedSubviews.count > 1,
+                  let pane = split.arrangedSubviews.first, isDescendant(of: pane),
+                  !pane.isHiddenOrHasHiddenAncestor, !split.isSubviewCollapsed(pane),
+                  let width = MacSidebarWidthPreference.measuredWidth(pane.frame.width) else { return nil }
+            return Sample(width: width, splitWidth: split.frame.width, windowWidth: window.frame.width)
+        }
+
+        @objc private func resized(_ notification: Notification) {
+            // AppKit explicitly documents these didResizeSubviewsNotification userInfo keys. Only a user's drag of
+            // the leading divider has both values; initial layout and ordinary window resizing do not. A user drag that
+            // collapses the sidebar is also rejected by the visible-pane check below.
+            guard notification.userInfo?["NSSplitViewUserResizeKey"] as? Int == 1,
+                  notification.userInfo?["NSSplitViewDividerIndex"] as? Int == 0,
+                  let split = notification.object as? NSSplitView, split === enclosingSplit else { return }
+            timer?.invalidate(); timer = nil
+            pending = sample(in: split)
+            pendingSplit = pending == nil ? nil : split
+            if pending != nil { schedule() }
+        }
+
+        private func schedule() {
+            // Coalesce the resize notifications from a drag, instead of making a defaults write for every frame.
+            timer = Timer.scheduledTimer(timeInterval: 0.15, target: self, selector: #selector(settled), userInfo: nil, repeats: false)
+        }
+        @objc private func settled(_ timer: Timer) {
+            self.timer = nil
+            if NSEvent.pressedMouseButtons & 1 != 0, pending != nil { schedule(); return }
+            finish()
+        }
+        @objc private func closing(_ notification: Notification) { finish() }
+
+        func finish() {
+            timer?.invalidate(); timer = nil
+            defer { pending = nil; pendingSplit = nil }
+            // Discard a sample if the pane was hidden, squeezed or replaced before the drag settled. In particular a
+            // pending width must not be saved when a narrow window or reading mode changes the native layout.
+            guard NSEvent.pressedMouseButtons & 1 == 0, let pending, let split = pendingSplit,
+                  let current = sample(in: split), current.width == pending.width,
+                  abs(current.splitWidth - pending.splitWidth) < 0.5,
+                  abs(current.windowWidth - pending.windowWidth) < 0.5 else { return }
+            if UserDefaults.standard.object(forKey: MacSidebarWidthPreference.key) as? Double != Double(current.width) {
+                UserDefaults.standard.set(Double(current.width), forKey: MacSidebarWidthPreference.key)
+            }
+        }
+
+        func stop() {
+            NotificationCenter.default.removeObserver(self)
+            timer?.invalidate(); timer = nil
+            pending = nil; pendingSplit = nil
+        }
+    }
+}
+
 /// Content-first sidebar: grouped rows, neutral selection, and ⌘1–⌘8 to switch sections.
 private struct MacSidebar: View {
     @Environment(Store.self) private var store
