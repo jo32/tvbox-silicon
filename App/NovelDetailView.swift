@@ -329,6 +329,8 @@ struct NovelDetailView: View {
                     // The plate adds ".fill" when on.
                     WatchPlateLabel(symbol: shelved ? "books.vertical" : "plus", caption: shelved ? L10n.text("On Bookshelf") : L10n.text("Add to Bookshelf"),
                                     on: shelved, tint: Brand.accent)
+                        // Its mark springs as the iPhone page's does (#4629); the caption stays still.
+                        .symbolEffect(.bounce, value: shelved && !reduceMotion)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("novel.shelf")
@@ -471,6 +473,7 @@ struct NovelDetailView: View {
                          on: shelved, tint: Brand.accent, id: "novel.shelf") {
                     withAnimation(.smooth) { toggleShelf() }
                 }
+                .symbolEffect(.bounce, value: shelved && !reduceMotion)
                 if entry?.started == true, !chapters.isEmpty {
                     MacPlate(symbol: "arrow.counterclockwise", caption: L10n.text("Start Over"), id: "novel.startOver") {
                         read(at: readable.first?.index ?? 0, position: 0)
