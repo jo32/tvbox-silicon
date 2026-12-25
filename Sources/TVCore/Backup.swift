@@ -401,6 +401,7 @@ public enum BackupSettings {
     /// Each profile's own, kept in its defaults.
     public static let profileKeys: [String: BackupValue.Kind] = [
         "autoPlayNextEpisode": .bool, "launchSection": .string, "liveGuideAddresses": .map,
+        RecommendationSource.launchKey: .string,
         // Playback's next-episode precache is a profile preference too: the store restores these three from
         // defaults after a restore, so they must be carried in the backup or the old device's values survive (#3656).
         "precacheNextEpisode": .bool, "precacheNextMegabytes": .int, "precacheNextProgress": .int,
