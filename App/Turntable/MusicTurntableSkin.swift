@@ -446,6 +446,8 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
                                            .init(color: .clear, location: 0.62)],
                                    startPoint: .leading, endPoint: .trailing)
                         .ignoresSafeArea()
+                        // It covers the deck too, which is still tapped and dragged.
+                        .allowsHitTesting(false)
                 }
                 .transition(.move(edge: .leading).combined(with: .opacity))
         } else {
