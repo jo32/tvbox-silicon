@@ -91,6 +91,37 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     /// The name Settings shows beside App Icon.
     var title: String { current?.title ?? L10n.text("Custom") }
 
+    /// Each Profile Has Its Own Icon (#1594): off, every profile shares the one icon, as before.
+    static let perProfileKey = "appIcon.perProfile"
+    /// A profile's own icon, in that profile's defaults: a choice's raw value, or `customName` for the Mac's picture.
+    private static let profileKey = "profile.appIcon"
+    private static let customName = "Custom"
+
+    /// Keeps the icon in use as `profile`'s own.
+    func remember(for profile: Profile) {
+        Profiles.shared.defaults(for: profile).set(current?.rawValue ?? Self.customName, forKey: Self.profileKey)
+    }
+
+    /// Another profile opened: the one left keeps its icon, and the one opened gets its own back. One that never had its
+    /// own keeps the icon in use.
+    func switched(from old: Profile, to new: Profile) {
+        guard UserDefaults.standard.bool(forKey: Self.perProfileKey) else { return }
+        remember(for: old)
+        guard let saved = Profiles.shared.defaults(for: new).string(forKey: Self.profileKey) else { return }
+        Task {
+            // The new profile's pages first: iOS says it changed the icon in an alert of its own.
+            try? await Task.sleep(for: .seconds(1))
+            guard Profiles.shared.current.id == new.id else { return }
+            if let choice = AppIconChoice(rawValue: saved) {
+                if choice != current, !choice.proOnly || AccountStore.shared.isPro { await choose(choice) }
+            } else {
+                #if os(macOS)
+                if saved == Self.customName, current != nil { chooseCustom() }
+                #endif
+            }
+        }
+    }
+
     /// The icon's artwork as the app draws it on its own pages (AppMark).
     var artwork: Image {
         #if os(macOS)
@@ -319,6 +350,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
 struct AppIconSettingsView: View {
     @State private var icons = AppIcons.shared
     @State private var accounts = AccountStore.shared
+    @StoredSetting(AppIcons.perProfileKey) private var perProfile = false
     #if os(macOS)
     @State private var choosesPicture = false
     #endif
@@ -375,6 +407,16 @@ struct AppIconSettingsView: View {
                     #endif
                 }
                 .padding(.vertical, 10)
+            }
+            if Profiles.shared.all.count > 1 {
+                SettingsGroup(footer: L10n.text("Opening another profile brings back the icon last used in it.")) {
+                    Toggle(isOn: $perProfile) {
+                        FormLabel(symbol: "person.2.fill", tint: .teal, title: L10n.text("Each Profile Has Its Own Icon"))
+                    }
+                    .settingsSwitch()
+                    .onChange(of: perProfile) { _, on in if on { icons.remember(for: Profiles.shared.current) } }
+                    .accessibilityIdentifier("appIcon.perProfile")
+                }
             }
             #if os(macOS)
             SettingsGroup(footer: L10n.text("A square picture works best. One with see-through corners, such as an icon made for the Mac, shows as it is.")) {

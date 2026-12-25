@@ -2380,6 +2380,8 @@
 
 /* Settings › App Icon */
 "App Icon" = "App 圖像";
+"Each Profile Has Its Own Icon" = "每個使用者使用自己的圖示";
+"Opening another profile brings back the icon last used in it." = "切換到另一個使用者時，會換回該使用者上次使用的圖示。";
 "Pocket" = "口袋";
 "Gray Pocket" = "灰口袋";
 "Layers" = "層疊";

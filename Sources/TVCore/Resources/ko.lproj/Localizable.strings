@@ -2380,6 +2380,8 @@
 
 /* Settings › App Icon */
 "App Icon" = "앱 아이콘";
+"Each Profile Has Its Own Icon" = "프로필마다 다른 아이콘 사용";
+"Opening another profile brings back the icon last used in it." = "다른 프로필을 열면 해당 프로필에서 마지막으로 사용한 아이콘으로 돌아갑니다.";
 "Pocket" = "포켓";
 "Gray Pocket" = "회색 포켓";
 "Layers" = "레이어";

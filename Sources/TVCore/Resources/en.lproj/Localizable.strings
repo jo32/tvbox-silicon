@@ -2383,6 +2383,8 @@
 
 /* Settings › App Icon */
 "App Icon" = "App Icon";
+"Each Profile Has Its Own Icon" = "Each Profile Has Its Own Icon";
+"Opening another profile brings back the icon last used in it." = "Opening another profile brings back the icon last used in it.";
 "Pocket" = "Pocket";
 "Gray Pocket" = "Gray Pocket";
 "Layers" = "Layers";

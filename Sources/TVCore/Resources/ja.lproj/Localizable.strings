@@ -2380,6 +2380,8 @@
 
 /* Settings › App Icon */
 "App Icon" = "アプリアイコン";
+"Each Profile Has Its Own Icon" = "プロフィールごとにアイコンを分ける";
+"Opening another profile brings back the icon last used in it." = "別のプロフィールを開くと、そのプロフィールで最後に使ったアイコンに戻ります。";
 "Pocket" = "ポケット";
 "Gray Pocket" = "グレーポケット";
 "Layers" = "レイヤー";

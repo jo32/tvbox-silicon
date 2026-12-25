@@ -823,10 +823,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         liveLineup = nil; liveGuide = nil; playbackCatalog = nil; filesFolder = nil; watchPageScopes = []; fullScreenPlayers = 0; episodeError = nil
         // The main profile's last changes go up before iCloud stops listening to it.
         if profile.isMain { cloudSync?.flushPending() }
+        let left = profile
         Profiles.shared.select(target)
         profile = Profiles.shared.current
         // The theme belongs to the profile (#1594): the new profile's own shows at once.
         ColorThemes.shared.open(profile)
+        AppIcons.shared.switched(from: left, to: profile)
         let library = Self.library(for: profile, base: baseDefaults)
         // The profile's comics (#7714, #7700), before iCloud listens again below: the main profile's sync must only
         // ever read the main profile's shelf and sources.
