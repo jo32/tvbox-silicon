@@ -4325,6 +4325,9 @@ struct VideoDetailView: View {
     @State private var selectedFlag: String?
     /// 倒序: the episode lists show the last episode first. Remembered for every video.
     @AppStorage("episodesReversed") private var reversesEpisodes = false
+    #if os(iOS)
+    @StoredSetting(WatchPage.episodesFirstKey) private var episodesFirst = false
+    #endif
     /// 选集封面: the episodes as picture tiles even when TMDB has no still for them, the source's own cover
     /// standing in, else the episode number on a plate. Off, a source TMDB doesn't know keeps its small cards.
     @AppStorage("episodesShowCovers") private var showsEpisodeCovers = false
@@ -6295,15 +6298,21 @@ struct VideoDetailView: View {
                     if !ratingValues.isEmpty { RatingBadgeRow(values: ratingValues, size: 14).transition(.opacity) }
                     mediaBadgeRow()
                 }
+                // What is playing or went wrong stays above them, as it does over the episodes further down.
+                let leads = episodesFirst && !splitsPage && detail != nil
+                if leads {
+                    playbackBanner
+                    watchEpisodes
+                }
                 sourceExtras
                 // Once the details are in, even with no episodes — and once they have failed, too: the heart
                 // and Change Source need none, as a Bilibili page already allows (#5490).
                 if detail != nil || error != nil { watchPlates }
-                playbackBanner
+                if !leads { playbackBanner }
                 tmdbStatus
                 if let detail { watchSynopsis(detail) }
                 if detail != nil {
-                    if !splitsPage { watchEpisodes }
+                    if !splitsPage, !leads { watchEpisodes }
                     tmdbExtras.padding(.top, 6)
                 } else if let error {
                     errorCard(error)
@@ -7281,6 +7290,8 @@ struct FollowsEpisode: ViewModifier {
 /// iPhone: a video's page is a watch page, its player at the top (`VideoDetailView`). Not on iPhone Duo's inner
 /// display (regular both ways), which has an iPad's room.
 enum WatchPage {
+    /// The episodes right under the title, above the cast, buttons and synopsis (#4878).
+    static let episodesFirstKey = "watchPage.episodesFirst"
     // Play Automatically's keys are `PageAutoPlay`'s (TVCore), shared with the Mac and Apple TV (#6671).
     /// A video started on its page fills the screen at once.
     static let fullScreenKey = "watchPage.startsFullScreen"
