@@ -5159,6 +5159,7 @@ struct TVPlayerTitleRow: View {
             }
             .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
             .shadow(color: .black.opacity(0.6), radius: 3)
+            .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
             .padding(.top, Metrics.clockTop)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             // Kept on the picture while the controls are hidden, when chosen (#7942); the rest of the row
@@ -5168,7 +5169,6 @@ struct TVPlayerTitleRow: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 80)
-        .opacity(1)
         .animation(.easeInOut(duration: 0.3), value: shows)
         .allowsHitTesting(false)
     }

@@ -351,6 +351,10 @@ import TVCore
         list.append(flag("live_play_last_channel", LastLiveChannel.resumeKey, "Play Last Channel", page: playback, standard: false,
                          anchor: "playback",
                          keywords: ["live", "last channel", "resume", "直播", "上次频道"]))
+        // The clock kept on the picture while the player's controls are hidden (Apple TV).
+        list.append(flag("always_show_clock", TVPlayerClock.alwaysKey, "Always Show Clock", page: playback, standard: false,
+                         anchor: "playback", keywords: ["clock", "time", "always", "时钟", "时间", "始终显示"],
+                         available: { _ in AppTools.platform == "tvOS" }))
         // The remote's Select on a playing live channel (Apple TV).
         list.append(flag("live_select_opens_channels", LiveChannelZap.selectKey, "Select Opens the Channel List", page: playback, standard: true,
                          anchor: "playback", keywords: ["live", "remote", "select", "channel list", "直播", "遥控器", "确认键", "频道列表"],

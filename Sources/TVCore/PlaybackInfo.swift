@@ -1,8 +1,5 @@
 import Foundation
 
-/// What the player's info panel shows (Settings → Show Video Info, off by default): the picture, the sound and the
-/// stream's rate, one line each, from what AVFoundation reports about the playing item; and the short tags over the
-/// seek bar (`badges`), which show with the controls. Only the wording lives here; the app reads the values.
 /// The Apple TV player's clock (#7942): with the transport bar as it always has, or kept on the picture while
 /// the controls are hidden when Always Show Clock is on. Off unless chosen, so the picture stays bare by default.
 public enum TVPlayerClock {
@@ -10,6 +7,9 @@ public enum TVPlayerClock {
     public static func shows(always: Bool, controls: Bool) -> Bool { always || controls }
 }
 
+/// What the player's info panel shows (Settings → Show Video Info, off by default): the picture, the sound and the
+/// stream's rate, one line each, from what AVFoundation reports about the playing item; and the short tags over the
+/// seek bar (`badges`), which show with the controls. Only the wording lives here; the app reads the values.
 public struct PlaybackInfo: Equatable, Sendable {
     public static let key = "showsPlaybackInfo"
 
