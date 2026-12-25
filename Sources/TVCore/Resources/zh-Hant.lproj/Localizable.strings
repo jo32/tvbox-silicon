@@ -5107,3 +5107,4 @@
 "Remove Station" = "刪除電台";
 "Refresh Subscriptions" = "重新整理訂閱";
 "Fetches every subscription again, so a music source that stopped working picks up its new address." = "重新拉取全部訂閱，讓失效的音樂源拿到新位址。";
+"Sync from Link Again" = "從連結再次同步";

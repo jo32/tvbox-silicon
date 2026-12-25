@@ -5109,3 +5109,4 @@
 "Remove Station" = "방송국 삭제";
 "Refresh Subscriptions" = "구독 새로고침";
 "Fetches every subscription again, so a music source that stopped working picks up its new address." = "모든 구독을 다시 가져와 작동하지 않는 음악 소스가 새 주소를 받습니다.";
+"Sync from Link Again" = "링크에서 다시 동기화";

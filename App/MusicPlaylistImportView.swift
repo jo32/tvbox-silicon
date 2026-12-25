@@ -687,7 +687,12 @@ struct MusicPlaylistImportView: View {
             store.playlists.add(session.tracksToSave, to: target.id)
             saved = store.playlists.playlists.first { $0.id == target.id } ?? target
         } else {
-            let created = store.playlists.create(name: name, fallback: defaultName(playlist), tracks: session.tracksToSave)
+            // Keep the share link with the playlist, so it can be synced again from its page (#6234). A pasted
+            // list or a file has no link to keep.
+            let link = MusicPlaylistLinks.find(in: text.trimmingCharacters(in: .whitespacesAndNewlines)) == nil ? nil
+                : text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let created = store.playlists.create(name: name, fallback: defaultName(playlist), tracks: session.tracksToSave,
+                                                 importedFrom: link)
             if let cover { try? MusicPlaylistArtwork.save(cover, id: created.id) }
             saved = created
         }
