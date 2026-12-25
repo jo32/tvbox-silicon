@@ -180,7 +180,12 @@ import UniformTypeIdentifiers
         let asked = query.context(context)
         // A drive's folder may name no work ("Season 1"): then only the file's name is matched.
         let lookup = DanmakuResolver.Lookup(fileName: query.fileName, searchesTitle: context.sourceKey != CloudFiles.sourceKey || query.hasTitle)
-        if asked != context, chain.hasPick(for: context), !chain.hasPick(for: asked) { return (context, lookup) }
+        if asked != context, chain.hasPick(for: context), !chain.hasPick(for: asked) {
+            // Picked before TMDB's title was known: the names read without it hold the pick too, with the episode's
+            // number, which the file's own name may not give as it is (#9654).
+            let unhinted = DanmakuQuery(context).context(context)
+            return (chain.hasPick(for: unhinted) ? unhinted : context, lookup)
+        }
         return (asked, lookup)
     }
 
