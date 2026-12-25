@@ -4955,3 +4955,6 @@
 "None of the sources here has been checked yet, and Hide Unchecked Sources is on." = "這裡的源都還沒有檢測過，而「隱藏未檢測的源」已開啟。";
 "Show Unchecked Sources" = "顯示未檢測的源";
 "Its live playlists are removed with it." = "它的直播清單也會一併移除。";
+
+"Multi-Row Categories" = "多行顯示分類";
+"Single-Row Categories" = "單行顯示分類";

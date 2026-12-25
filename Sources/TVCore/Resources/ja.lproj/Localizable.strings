@@ -4957,3 +4957,6 @@
 "None of the sources here has been checked yet, and Hide Unchecked Sources is on." = "ここにあるソースはまだどれも検証されておらず、「未検証のソースを隠す」がオンになっています。";
 "Show Unchecked Sources" = "未検証のソースを表示";
 "Its live playlists are removed with it." = "ライブ再生リストも一緒に削除されます。";
+
+"Multi-Row Categories" = "カテゴリを複数行表示";
+"Single-Row Categories" = "カテゴリを1行表示";
