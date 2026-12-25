@@ -4951,3 +4951,6 @@
 
 "All sources in this subscription are hidden. Remove this subscription?" = "此訂閱中的所有源皆已隱藏，是否刪除此訂閱？";
 "Other Source Checks" = "其他來源檢測";
+"Unchecked Sources Are Hidden" = "未檢測的源已隱藏";
+"None of the sources here has been checked yet, and Hide Unchecked Sources is on." = "這裡的源都還沒有檢測過，而「隱藏未檢測的源」已開啟。";
+"Show Unchecked Sources" = "顯示未檢測的源";

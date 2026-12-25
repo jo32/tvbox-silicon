@@ -4953,3 +4953,6 @@
 
 "All sources in this subscription are hidden. Remove this subscription?" = "このサブスクリプションのソースはすべて非表示です。このサブスクリプションを削除しますか？";
 "Other Source Checks" = "その他のソースチェック";
+"Unchecked Sources Are Hidden" = "未検証のソースは非表示です";
+"None of the sources here has been checked yet, and Hide Unchecked Sources is on." = "ここにあるソースはまだどれも検証されておらず、「未検証のソースを隠す」がオンになっています。";
+"Show Unchecked Sources" = "未検証のソースを表示";

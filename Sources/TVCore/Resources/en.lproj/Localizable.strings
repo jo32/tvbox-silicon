@@ -4953,3 +4953,6 @@
 
 "All sources in this subscription are hidden. Remove this subscription?" = "All sources in this subscription are hidden. Remove this subscription?";
 "Other Source Checks" = "Other Source Checks";
+"Unchecked Sources Are Hidden" = "Unchecked Sources Are Hidden";
+"None of the sources here has been checked yet, and Hide Unchecked Sources is on." = "None of the sources here has been checked yet, and Hide Unchecked Sources is on.";
+"Show Unchecked Sources" = "Show Unchecked Sources";

@@ -426,7 +426,7 @@ struct SitesView: View {
                         Toggle(L10n.text("Two Columns"), menuIcon: "square.grid.2x2", isOn: $twoAcross)
                             .accessibilityIdentifier("sources.edit.twoAcross")
                         #endif
-                        Toggle(L10n.text("Hide Unchecked Sources"), menuIcon: "questionmark.circle", isOn: $hideUnchecked)
+                        Toggle(L10n.text("Hide Unchecked Sources"), menuIcon: "circle.dashed", isOn: $hideUnchecked)
                             .accessibilityIdentifier("sources.edit.hideUnchecked")
                         // Many subscriptions carry the same source under different names; the duplicates are offered
                         // for hiding at once (#4026).
@@ -656,7 +656,12 @@ struct SitesView: View {
                     .onGeometryChange(for: KeepsScrollPosition.Lead.self) { [id = group.id] in .init(id: id, height: $0.size.height) } action: { summary = $0 }
             }
             let shown = filtering ? group.sites.filter(matchesHealth) : group.sites
-            if listed {
+            if filtering, hidesUnchecked, healthFilter == nil, shown.isEmpty, !group.sites.isEmpty {
+                EmptyResults(symbol: "eye.slash", title: L10n.text("Unchecked Sources Are Hidden"),
+                             message: L10n.text("None of the sources here has been checked yet, and Hide Unchecked Sources is on."),
+                             action: L10n.text("Show Unchecked Sources"), actionSymbol: "eye") { hideUnchecked = false }
+                    .accessibilityIdentifier("sources.unchecked.show")
+            } else if listed {
                 #if os(iOS)
                 // A subscription's own page is always the list: Two Columns is All Sources' choice, and its switch isn't
                 // on this page, so a subscription opened from its card can't land in a grid with no way back.
@@ -759,8 +764,11 @@ struct SitesView: View {
     private func matchesHealth(_ site: Site) -> Bool {
         let status = store.health(of: site)
         if let healthFilter { return status == healthFilter }
-        return !hideUnchecked || status != .unknown
+        return !hidesUnchecked || status != .unknown
     }
+    /// Only on All Sources, whose Edit menu has the switch: a new subscription opened from its card has nothing but
+    /// unchecked sources, and its page has no switch to bring them back.
+    private var hidesUnchecked: Bool { hideUnchecked && only == nil }
 
     /// The sources the page shows now: the ones Select All chooses.
     private var selectableSites: [Site] {
