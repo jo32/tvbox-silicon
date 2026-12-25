@@ -2393,11 +2393,14 @@ private extension FormSettingsView {
         .settingsAnchor(.contentScript)
     }
 
-    /// Optional conversion for the synopsis alone (#8290, #8291).
+    /// Optional conversion for the synopsis alone (#8290, #8291). When `showsContentInAppScript` is already on,
+    /// synopses are converted along with all other source text, so show the switch as on and explain why it is locked (#9233).
     var detailScriptToggle: some View {
-        Toggle(isOn: $detailDescriptionScript) {
+        Toggle(isOn: Binding(get: { showsContentInAppScript || detailDescriptionScript }, set: { detailDescriptionScript = $0 })) {
             FormLabel(symbol: "text.alignleft", tint: .blue, title: L10n.text("Detail Description Follows the App's Language"),
-                      subtitle: L10n.text("A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language."))
+                      subtitle: L10n.text(showsContentInAppScript
+                                          ? "Already included while Show Source Text in the App's Script is on."
+                                          : "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language."))
         }
         .settingsSwitch()
         .disabled(showsContentInAppScript)
@@ -3607,9 +3610,11 @@ struct AppearanceSettingsView: View {
                     .settingsAnchor(.contentScript)
                 }
                 if DetailScript.offered() {
-                    Toggle(isOn: $detailDescriptionScript) {
+                    Toggle(isOn: Binding(get: { showsContentInAppScript || detailDescriptionScript }, set: { detailDescriptionScript = $0 })) {
                         FormLabel(symbol: "text.alignleft", tint: .blue, title: L10n.text("Detail Description Follows the App's Language"),
-                                  subtitle: L10n.text("A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language."))
+                                  subtitle: L10n.text(showsContentInAppScript
+                                                      ? "Already included while Show Source Text in the App's Script is on."
+                                                      : "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language."))
                     }
                     .settingsSwitch()
                     .disabled(showsContentInAppScript)
@@ -4831,8 +4836,11 @@ struct TVSettingsView: View {
                 }
             }
             if DetailScript.offered() {
-                TVSettingsSection(footer: L10n.text("A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language.")) {
-                    TVSettingsToggle(title: L10n.text("Detail Description Follows the App's Language"), isOn: $detailDescriptionScript)
+                TVSettingsSection(footer: L10n.text(showsContentInAppScript
+                                                    ? "Already included while Show Source Text in the App's Script is on."
+                                                    : "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language.")) {
+                    TVSettingsToggle(title: L10n.text("Detail Description Follows the App's Language"),
+                                     isOn: Binding(get: { showsContentInAppScript || detailDescriptionScript }, set: { detailDescriptionScript = $0 }))
                         .disabled(showsContentInAppScript)
                         .accessibilityIdentifier("settings.detailScript")
                 }
