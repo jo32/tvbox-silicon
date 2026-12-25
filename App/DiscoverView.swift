@@ -1419,7 +1419,9 @@ private struct DiscoverHeroCarousel: View {
     var usesPosterTint = true
     @Environment(\.colorScheme) private var scheme
     #endif
-    #if os(macOS)
+    #if os(iOS)
+    @State private var cover = CoverZoom()
+    #elseif os(macOS)
     @State private var hovering = false
     @Environment(\.openRoute) private var openRoute
     #endif
@@ -1434,7 +1436,9 @@ private struct DiscoverHeroCarousel: View {
                 .frame(width: width, height: height)
             #elseif os(iOS)
             DiscoverNativeHeroPager(items: items, details: state.details, dark: usesPosterTint ? (state.paint?.isDark ?? true) : (scheme == .dark), leads: leads, selection: Binding(get: { selectedID }, set: { state.id = $0 }),
-                                    progress: { state.pageProgress = $0 }, dragging: { state.dragging = $0 })
+                                    progress: { state.pageProgress = $0 }, dragging: { state.dragging = $0 }, cover: cover)
+                // The whole banner: its picture is the page's backdrop, so there is no cover of its own to mark.
+                .zoomCover(cornerRadius: 0).environment(\.coverZoom, cover)
             #elseif os(macOS)
             // One title at a time: in the split view's detail a horizontal scroll view takes the sidebar's width as
             // a content inset, which shifted every page. The arrows and the dots move between titles.
@@ -1533,6 +1537,7 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
     @Binding var selection: String?
     let progress: (CGFloat) -> Void
     let dragging: (Bool) -> Void
+    let cover: CoverZoom
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> UICollectionView {
@@ -1583,10 +1588,10 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
             let item = parent.items[indexPath.item]
             let details = parent.details[item.key]
             let open = parent.openRoute
-            let dark = parent.dark, leads = parent.leads
+            let dark = parent.dark, leads = parent.leads, cover = parent.cover
             cell.backgroundColor = .clear
             cell.contentConfiguration = UIHostingConfiguration {
-                Button { open?(Route { AnyView(DiscoverDetailView(item: item)) }) } label: {
+                Button { open?(Route(cover: cover) { AnyView(DiscoverDetailView(item: item)) }) } label: {
                     DiscoverHero(item: item, details: details, leads: leads).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }.buttonStyle(.plain).foregroundStyle(dark ? Color.white : Color.black)
                     .accessibilityIdentifier("discover.hero.\(item.key)")
@@ -2659,6 +2664,7 @@ private struct DoubanTile: View {
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 .overlay(alignment: .bottomLeading) { DoubanAudienceBadge(item: item, size: 20).padding(6) }
+                .zoomCover(cornerRadius: 12)
             VStack(alignment: .leading, spacing: 1) {
                 Text(ContentText.display(item.title)).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 Group {
