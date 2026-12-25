@@ -111,6 +111,8 @@ public enum AListServers {
         for var server in servers {
             if let index = saved.firstIndex(where: { $0.address == server.address && $0.root == server.root }) {
                 server.id = saved[index].id
+                // A list that is added again doesn't know the other address the viewer gave (#2552).
+                if server.backupAddress == nil { server.backupAddress = saved[index].backupAddress }
                 saved[index] = server
             } else { saved.append(server) }
             result.append(server)

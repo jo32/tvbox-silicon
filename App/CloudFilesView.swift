@@ -931,6 +931,9 @@ struct AListServerForm: View {
 
     /// The server a Plex link code found, saved like any other.
     private func linked(_ found: AListServer) {
+        var found = found
+        // Signing in again keeps the server's other address (#2552).
+        if !isNew, found.backupAddress == nil { found.backupAddress = AListServers.load().first { $0.id == found.id }?.backupAddress }
         do {
             if isNew { try AListServers.add([found]) } else { try AListServers.update(found) }
             saved()
