@@ -46,6 +46,10 @@ struct MobilePlayerView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     @State private var decidedCacheOrientation = false
+    /// The system volume last seen, so a hardware volume press can be told from the first reading (#7062).
+    @State private var lastOutputVolume: Float?
+    /// Where the sound went at that reading: headphones and speakers each keep their own volume.
+    @State private var lastOutputRoute: [String] = []
     @State private var clock = PlayerClock()
     private var tracks: MediaTracks { session.mediaTracks }
     @State private var importsSubtitleFile = false
@@ -488,15 +492,17 @@ struct MobilePlayerView: View {
             .animation(.snappy(duration: 0.3), value: showsSync)
             // The player panel docked beside the picture (`PlayerPanel`); upright and on a watch page it is a sheet.
             if showsPanel && !panelInSheet {
-                PlayerPanelBackdrop(close: closePanel).transition(.opacity)
+                // `zIndex`: a view on its way out is drawn under the ones that stay. The closing panel went behind the
+                // picture at once and showed only beside it, a strip by the Dynamic Island (#9778).
+                PlayerPanelBackdrop(close: closePanel).transition(.opacity).zIndex(1)
                 PlayerPanelDock(close: closePanel) { panel(docked: true) }
-                    .transition(.move(edge: .trailing))
+                    .transition(.move(edge: .trailing)).zIndex(1)
             }
             // The live channels in the same place (#7302): in landscape their sheet covered the whole picture.
             if showsChannels && !panelInSheet {
-                PlayerPanelBackdrop(close: closeChannels).transition(.opacity)
+                PlayerPanelBackdrop(close: closeChannels).transition(.opacity).zIndex(1)
                 PlayerPanelDock(close: closeChannels) { PlayerChannelsSheet(channel: channel, session: session, undock: closeChannels) }
-                    .transition(.move(edge: .trailing))
+                    .transition(.move(edge: .trailing)).zIndex(1)
             }
         }
         // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
@@ -569,6 +575,15 @@ struct MobilePlayerView: View {
             if CastController.shared.device != nil { Task { await CastController.shared.stop() } }
         }
         .onChange(of: nowPlayingState, initial: true) { nowPlaying.update(title: channel.name, session: session) }
+        // The hardware volume buttons ask for sound, as sliding on the picture does: a muted video unmutes
+        // (#7062, #8716). The first reading is only remembered, so Start Muted still starts muted.
+        .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { volume in
+            // Plugging in headphones changes the reading too, without a button pressed: only the same route's counts.
+            let route = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.uid)
+            if let last = lastOutputVolume, last != volume, route == lastOutputRoute, session.muted { session.player.isMuted = false }
+            lastOutputVolume = volume
+            lastOutputRoute = route
+        }
         .onChange(of: nowPlayingArtwork, initial: true) { _, artwork in nowPlaying.show(artwork, session: session) }
         .sensoryFeedback(trigger: episodeSlide?.ready) { _, ready in ready == true ? .selection : nil }
         // Pausing ends the faster speed in the session; another episode or quality plays at the chosen one.
@@ -1643,6 +1658,16 @@ struct MobilePlayerView: View {
     /// Debug build on an iPhone ran out of its 1 MB main-thread stack building it, and playing anything crashed.
     private func toolbar(audio: Bool) -> AnyView {
         AnyView(HStack(spacing: 0) {
+            // Muted (Start Muted, or the keyboard): the way back to sound stands in the top row until tapped,
+            // as in the new controls (#7062, #8716). The classic controls had no such button.
+            if session.muted {
+                Button { session.player.isMuted = false } label: {
+                    Image(systemName: "speaker.slash.fill").font(.playerGlyph).frame(width: 24, height: 24)
+                }
+                .chromeButton()
+                .accessibilityLabel(L10n.text("Unmute"))
+                .accessibilityIdentifier("player.unmute")
+            }
             // With Yingxia found on an Apple TV or Mac, one menu holds those and AirPlay. Hiding the AirPlay button
             // (#3358) leaves that menu: it is how a video reaches those devices.
             if tvBrowser.receivers.isEmpty && CastController.shared.devices.isEmpty {

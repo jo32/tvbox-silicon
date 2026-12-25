@@ -3,7 +3,8 @@ import Testing
 import VideoToolbox
 @testable import TVCore
 
-struct DashStreamsTests {
+/// One at a time: some set the files `DashFileProtocol` serves.
+@Suite(.serialized) struct DashStreamsTests {
     /// Resolving the next episode ahead every few minutes of a long video must not drop the playback a player
     /// still reads (#4802): AVPlayer then failed mid-video with "This playback has expired".
     @Test func aPlayedStreamOutlivesLaterResolutions() throws {

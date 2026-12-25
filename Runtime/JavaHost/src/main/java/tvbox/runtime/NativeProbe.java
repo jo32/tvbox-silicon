@@ -218,7 +218,9 @@ public class NativeProbe extends AbstractJni {
             }));
             vm.setJni(new NativeProbe());
             var jarLoader = new java.net.URLClassLoader(new java.net.URL[]{ jar.toURI().toURL() }, NativeProbe.class.getClassLoader());
-            var context = new android.app.Application(new File(input.optString("profile", new File(cache, "profile").getPath())), jarLoader);
+            var profile = new File(input.optString("profile", new File(cache, "profile").getPath()));
+            PluginLeftovers.unlock(profile);
+            var context = new android.app.Application(profile, jarLoader);
             com.github.catvod.spider.Init.application = context;
             vm.setVerbose(Boolean.getBoolean("tvbox.traceJNI"));
             new AndroidModule(emulator, vm).register(emulator.getMemory());
@@ -275,6 +277,7 @@ public class NativeProbe extends AbstractJni {
     public static StandardRuntime openStandard(File jar, File cache, File profile) throws Exception {
         var loader = new PluginClassLoader(jar.getAbsolutePath(), cache.getAbsolutePath(), NativeProbe.class.getClassLoader());
         AndroidNativeRuntime.configure(loader, jar, cache);
+        PluginLeftovers.unlock(profile);
         var context = new android.app.Application(profile, loader);
         com.github.catvod.spider.Init.application = context;
         // FongMi's new spider SDK reaches the app through com.github.catvod.Runtime.
