@@ -161,13 +161,15 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
     /// switched off; entries saved before these existed decode as on.
     public var sitesEnabled: Bool = true
     public var liveEnabled: Bool = true
+    /// When it was added here, to list the newest first (#6467). Nil for one added before this was kept.
+    public var added: Date?
     public var id: String { address }
     public init(address: String, name: String = "", enabled: Bool = true, note: String = "",
-                sitesEnabled: Bool = true, liveEnabled: Bool = true) {
+                sitesEnabled: Bool = true, liveEnabled: Bool = true, added: Date? = nil) {
         self.address = address; self.name = name; self.enabled = enabled; self.note = note
-        self.sitesEnabled = sitesEnabled; self.liveEnabled = liveEnabled
+        self.sitesEnabled = sitesEnabled; self.liveEnabled = liveEnabled; self.added = added
     }
-    private enum CodingKeys: String, CodingKey { case address, name, enabled, note, sitesEnabled, liveEnabled }
+    private enum CodingKeys: String, CodingKey { case address, name, enabled, note, sitesEnabled, liveEnabled, added }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -178,6 +180,16 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
         note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
         sitesEnabled = try values.decodeIfPresent(Bool.self, forKey: .sitesEnabled) ?? true
         liveEnabled = try values.decodeIfPresent(Bool.self, forKey: .liveEnabled) ?? true
+        added = try values.decodeIfPresent(Date.self, forKey: .added)
+    }
+
+    /// The newest added first. Those from before the date was kept come after, the last in the list first: a subscription
+    /// is added at its end.
+    public static func newestFirst(_ entries: [SubscriptionEntry]) -> [SubscriptionEntry] {
+        entries.enumerated().sorted { a, b in
+            let one = a.element.added ?? .distantPast, two = b.element.added ?? .distantPast
+            return one == two ? a.offset > b.offset : one > two
+        }.map(\.element)
     }
     /// Its name, else where it lives and its file: many subscriptions share a host such as
     /// raw.githubusercontent.com, so a GitHub address reads as its repository. A Telegram channel reads as its @handle.

@@ -50,11 +50,12 @@ enum SubscriptionUse {
 /// order subscriptions merge in (an earlier subscription's source wins when two bring the same source), so sorting
 /// the list must never change that array.
 enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
-    case custom, name, status
+    case custom, added, name, status
     var id: String { rawValue }
     var title: String {
         switch self {
         case .custom: L10n.text("Custom Order")
+        case .added: L10n.text("Date Added")
         case .name: L10n.text("Name")
         case .status: L10n.text("Status")
         }
@@ -65,6 +66,8 @@ enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
         switch self {
         case .custom:
             return entries
+        case .added:
+            return SubscriptionEntry.newestFirst(entries)
         case .name:
             return entries.enumerated().sorted { a, b in
                 let order = a.element.title.localizedStandardCompare(b.element.title)
