@@ -4978,6 +4978,10 @@
 "Show Full Poster Titles" = "포스터 제목 전체 표시";
 "Show the whole title under posters in source and search grids. Rows can grow taller." = "소스와 검색 결과의 포스터 격자에서 전체 제목을 표시합니다. 행의 높이가 늘어날 수 있습니다.";
 "Sort by Response Time" = "응답 속도순 정렬";
+"Watch Now Hero Title" = "지금 보기 대형 포스터 제목";
+"Title Logo" = "제목 로고";
+"Plain Title" = "텍스트 제목";
+"Use the title logo when available, or always show the title as text on Watch Now's featured cover." = "지금 보기의 대형 포스터에서 로고가 있으면 사용하거나 항상 제목을 텍스트로 표시합니다.";
 
 "Pause While Settings Open" = "설정 열 때 일시 정지";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "플레이어 설정 패널을 열면 동영상을 일시 정지하고, 닫으면 다시 재생합니다.";

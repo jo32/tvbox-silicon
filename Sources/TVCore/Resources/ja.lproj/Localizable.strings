@@ -4978,6 +4978,10 @@
 "Show Full Poster Titles" = "ポスターのタイトルをすべて表示";
 "Show the whole title under posters in source and search grids. Rows can grow taller." = "ソースと検索結果のポスター一覧でタイトルを省略せずに表示します。行の高さが広くなる場合があります。";
 "Sort by Response Time" = "応答の速い順に並べ替え";
+"Watch Now Hero Title" = "今すぐ観るの大きなポスターのタイトル";
+"Title Logo" = "タイトルロゴ";
+"Plain Title" = "文字タイトル";
+"Use the title logo when available, or always show the title as text on Watch Now's featured cover." = "今すぐ観るの大きなポスターで、ロゴがある場合はロゴを使うか、常に文字のタイトルを表示します。";
 
 "Pause While Settings Open" = "設定を開いている間は一時停止";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "プレーヤーの設定パネルを開くと動画を一時停止し、閉じると再生を再開します。";

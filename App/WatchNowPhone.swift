@@ -330,6 +330,7 @@ private struct WatchNowPhoneHero: View {
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
+    @StoredSetting(WatchNowHeroTitle.key) private var titleStyle = WatchNowHeroTitle.logo
     let entries: [PlaybackHistoryEntry]
     let state: WatchNowHeroState
     let width: CGFloat
@@ -395,9 +396,10 @@ private struct WatchNowPhoneHero: View {
         return VStack(alignment: leads ? .leading : .center, spacing: 0) {
             Spacer(minLength: 0)
             Group {
+                let logo = titleStyle.preferredLogo(details?.logo)
                 if leads {
-                    HeroLeadingLogo(name: entry.context.displayVideoName, logo: details?.logo).id(details?.logo)
-                } else if let logo = details?.logo {
+                    HeroLeadingLogo(name: entry.context.displayVideoName, logo: logo).id(logo)
+                } else if let logo {
                     TMDBArtwork(url: logo, maxPixels: 1000, fill: false).accessibilityLabel(entry.context.displayVideoName)
                 } else {
                     Text(entry.context.displayVideoName).font(.system(size: 34, weight: .bold))

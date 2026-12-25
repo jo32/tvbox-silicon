@@ -4976,6 +4976,10 @@
 "Show Full Poster Titles" = "显示完整海报标题";
 "Show the whole title under posters in source and search grids. Rows can grow taller." = "在片源和搜索结果的海报网格中显示完整片名，卡片行可以随之增高。";
 "Sort by Response Time" = "按响应速度排序";
+"Watch Now Hero Title" = "现在观看大海报标题";
+"Title Logo" = "剧名图标";
+"Plain Title" = "纯文字标题";
+"Use the title logo when available, or always show the title as text on Watch Now's featured cover." = "在现在观看的大海报上优先显示剧名图标（有图标时），或始终显示文字标题。";
 
 "Pause While Settings Open" = "打开设置时暂停播放";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "打开播放器设置面板时暂停视频，关闭后恢复播放。";

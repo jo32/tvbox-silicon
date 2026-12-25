@@ -240,6 +240,10 @@ import TVCore
         list.append(flag("full_poster_titles", PosterTitlePreference.key, "Show Full Poster Titles", page: general,
                          standard: PosterTitlePreference.standard, anchor: "fullPosterTitles",
                          keywords: ["poster", "title", "name", "full", "long", "海报", "片名", "完整", "标题"], available: notTV))
+        list.append(texts("watch_now_hero_title", WatchNowHeroTitle.key, "Watch Now Hero Title", page: general, standard: WatchNowHeroTitle.logo.rawValue,
+                          choices: { WatchNowHeroTitle.allCases.map { ($0.rawValue, $0.title()) } },
+                          anchor: "watchNowHeroTitle", keywords: ["watch now", "hero", "title", "logo", "text", "剧名", "标题", "现在观看"],
+                          available: notTV))
         list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
                          keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
         // The kinds turned off under it (#8169), as the page's switches keep them: a comma-separated list of kind names.
