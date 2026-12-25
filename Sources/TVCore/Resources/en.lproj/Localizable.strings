@@ -4949,3 +4949,5 @@
 "Clear plugin sign-ins & data" = "Clear plugin sign-ins & data";
 "Clear plugin sign-ins & data?" = "Clear plugin sign-ins & data?";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone.";
+"Show Lyrics Translation" = "Show Lyrics Translation";
+"Shows translated lyrics under each line when the song's lyrics include a translation." = "Shows translated lyrics under each line when the song's lyrics include a translation.";
