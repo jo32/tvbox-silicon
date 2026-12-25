@@ -573,6 +573,7 @@ enum KubaiSymbols {
         // The Music page's My Library chips and tiles (#7951): Liked Albums & Playlists, Liked Artists.
         "square.stack.fill": "k-library-orange",
         "music.mic": "k-users-teal",
+        "headphones": "k-headphones-purple",
         // The player panel's rows and tiles (Sleep Timer, Audio, Previous Episode).
         "moon.zzz": "k-moon-cyan",
         "speaker.wave.2": "k-volume-pink",
