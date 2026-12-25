@@ -1427,14 +1427,14 @@ struct SourcesLibraryView: View {
                 // few are rows here, so a long subscription doesn't push the later sections down the page; Live TV has them all.
                 if !store.liveSources.isEmpty {
                     Button { store.section = .live } label: {
-                        LibraryRow(symbol: "dot.radiowaves.left.and.right", tint: Brand.rose, title: L10n.text("Watch Live"),
+                        LibraryRow(symbol: "k-radio-tower-red", tint: .red, title: L10n.text("Watch Live"),
                                    value: L10n.text("%lld live playlists", store.liveSources.count))
                     }
                     .tileButton()
                     .accessibilityIdentifier("sources.watchLive")
                     ForEach(store.liveSources.prefix(6)) { source in
                         RouteLink { ChannelListView(source: source) } label: {
-                            LibraryRow(symbol: "dot.radiowaves.left.and.right", tint: Brand.rose, title: source.name)
+                            LibraryRow(symbol: "k-monitor-rose", tint: Brand.rose, title: source.name)
                         }
                         .tileButton()
                         .accessibilityIdentifier("sources.live." + SourceLists.accessibilityID(source.id))
