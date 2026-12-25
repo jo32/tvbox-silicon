@@ -3041,6 +3041,10 @@ private extension FormSettingsView {
             keywords: ["auto", "play", "series", "episode", "自动", "播放", "剧集", "选集"])
         add(.playbackRow("fullScreen"), title: L10n.text("Start in Full Screen"), section: secPlayback,
             keywords: ["full", "screen", "全屏", "启动"])
+        if WatchPage.playsOnPad {
+            add(.playbackRow("episodesBelow"), title: L10n.text("Episodes Below the Player"), section: secPlayback,
+                keywords: ["ipad", "landscape", "episodes", "below", "横屏", "选集", "下方"])
+        }
         add(.playbackRow("returnsAtEnd"), title: L10n.text("Return to Video Page at End"), section: secPlayback,
             subtitle: PlaybackEndReturn.note, keywords: ["end", "finish", "return", "back", "detail", "page", "last episode", "播完", "结束", "返回", "详情页", "最后一集", "播放完毕"])
         add(.playbackRow("liveLastChannel"), title: L10n.text("Play Last Channel"), section: secPlayback,
@@ -3468,6 +3472,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
+    @StoredSetting(WatchPage.episodesBelowKey) private var episodesBelow = false
     @StoredSetting(PlaybackEndReturn.key) private var returnsToPageAtEnd = PlaybackEndReturn.standard
     @StoredSetting(DownloadPortraitPlayback.key) private var portraitOfflinePlayback = false
     @StoredSetting(FullScreenOrientation.key) private var fullScreenOrientation = FullScreenOrientation.standard.rawValue
@@ -3683,6 +3688,15 @@ struct PlaybackSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.watchFullScreen")
                     .settingsAnchor(.playbackRow("fullScreen"))
+                    // Only an iPad in landscape has them beside the player (#9430).
+                    if WatchPage.playsOnPad {
+                        Toggle(isOn: $episodesBelow) {
+                            FormLabel(symbol: "rectangle.bottomthird.inset.filled", tint: .teal, title: L10n.text("Episodes Below the Player"))
+                        }
+                        .settingsSwitch()
+                        .accessibilityIdentifier("settings.watchEpisodesBelow")
+                        .settingsAnchor(.playbackRow("episodesBelow"))
+                    }
                 }
             }
             // Live TV opens on the channel watched last, skipping the playlist and the channel list (#3985).

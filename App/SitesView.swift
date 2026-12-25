@@ -4274,6 +4274,7 @@ struct VideoDetailView: View {
     @State private var playerSession: PlaybackSession?
     /// Settings › Playback: a video started on its page goes Full Screen at once (#1065).
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
+    @StoredSetting(WatchPage.episodesBelowKey) private var episodesBelow = false
     /// Playback began on the page with Start in Full Screen on: Full Screen once the picture shows.
     @State private var fullScreenOnStart = false
     /// iPad: the page's room, inside the safe area (`padPage`).
@@ -4728,10 +4729,11 @@ struct VideoDetailView: View {
         false
         #endif
     }
-    /// iPad in landscape: the player and the video's details at the left, episodes and recommendations at the right.
+    /// iPad in landscape: the player and the video's details at the left, episodes and recommendations at the right,
+    /// unless Episodes Below the Player is on.
     private var splitsPage: Bool {
         #if os(iOS)
-        showsPadPage && padSize.width > padSize.height && padSize.width >= 760
+        showsPadPage && !episodesBelow && padSize.width > padSize.height && padSize.width >= 760
         #else
         false
         #endif
@@ -7284,6 +7286,8 @@ enum WatchPage {
     // Play Automatically's keys are `PageAutoPlay`'s (TVCore), shared with the Mac and Apple TV (#6671).
     /// A video started on its page fills the screen at once.
     static let fullScreenKey = "watchPage.startsFullScreen"
+    /// iPad in landscape: the episodes under the player with the video's details, as in portrait, not beside it (#9430).
+    static let episodesBelowKey = "watchPage.episodesBelow"
 
     @MainActor static func applies(_ horizontal: UserInterfaceSizeClass?, _ vertical: UserInterfaceSizeClass?) -> Bool {
         UIDevice.current.userInterfaceIdiom == .phone && !(horizontal == .regular && vertical == .regular)
