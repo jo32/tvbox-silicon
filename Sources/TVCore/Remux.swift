@@ -290,10 +290,14 @@ public enum Remux {
         try await httpSource(url, headers: headers, configuration: RangeConnection.configuration, renewal: renewal)
     }
 
+    /// A plugin's server on this device asks its drive again for every request, 5 to 10 s each (#9489), so the first one
+    /// asks for the whole file and is read on, instead of a second one after a look at the first bytes.
+    static func asksWholeFile(_ url: URL) -> Bool { LoopbackPlaylist.isLoopback(url) }
+
     static func httpSource(_ url: URL, headers: [String: String], configuration: URLSessionConfiguration,
                            renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async throws -> RemuxSource {
         let counter = CloudCounter()
-        let probe = try await RangeConnection.open(url, headers: headers, from: 0, through: 1, configuration: configuration, counter: counter)
+        let probe = try await RangeConnection.open(url, headers: headers, from: 0, through: asksWholeFile(url) ? nil : 1, configuration: configuration, counter: counter)
         return try await streaming(url, headers: headers, probe: probe, configuration: configuration, counter: counter, renewal: renewal)
     }
 
@@ -324,9 +328,11 @@ public enum Remux {
     }
 
     static func sniffedSource(_ url: URL, headers: [String: String], configuration: URLSessionConfiguration,
-                              accepting: (Data) -> Bool = handles(_:), renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
+                              accepting: (Data) -> Bool = handles(_:), renewal: (@Sendable () async -> CloudStreams.Source?)? = nil,
+                              wholeFile: Bool? = nil) async -> RemuxSource? {
         let counter = CloudCounter()
-        guard let probe = try? await RangeConnection.open(url, headers: headers, from: 0, through: 15, configuration: configuration, counter: counter) else { return nil }
+        let through: Int64? = wholeFile ?? asksWholeFile(url) ? nil : 15
+        guard let probe = try? await RangeConnection.open(url, headers: headers, from: 0, through: through, configuration: configuration, counter: counter) else { return nil }
         var head = Data()
         while head.count < 16, let data = try? await probe.read(at: Int64(head.count), count: 16 - head.count, readThrough: 0), !data.isEmpty { head.append(data) }
         guard accepting(head) else { probe.close(); return nil }
@@ -388,6 +394,9 @@ public final class SharedRemuxSource: RemuxSource, @unchecked Sendable {
 final class StreamingRemuxSource: RemuxSource, @unchecked Sendable {
     static let readThrough: Int64 = 8 << 20
     static let kept = 2
+    /// FFmpeg reads an MKV's last bytes and then jumps back a little to its index: a response this near the end starts
+    /// here, so both come from it instead of a second request (7 s each from a plugin's server, #9489).
+    static let tail: Int64 = 1 << 20
     /// The first wait before a response that couldn't open is asked for again.
     nonisolated(unsafe) static var retryBase = 0.5
     let length: Int64
@@ -428,7 +437,7 @@ final class StreamingRemuxSource: RemuxSource, @unchecked Sendable {
             try Task.checkCancellation()
             lock.withLock { connections.count >= Self.kept ? connections.removeFirst() : nil }?.close()
             Diagnostics.shared.record(.debug, "remux", "link reopened at=\(offset)")
-            let next = try await reopen(at: offset)
+            let next = try await reopen(at: opened == 1 ? min(offset, max(0, length - Self.tail)) : offset)
             let stale: Bool = lock.withLock {
                 if closed { return true }
                 connections.append(next)
