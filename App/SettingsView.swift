@@ -326,8 +326,8 @@ struct SettingsView: View {
 }
 
 #if os(macOS)
-/// The groups of the Mac Settings sidebar: short, focused pages instead of one long form. Each group owns whole
-/// sections of `FormSettingsView`, so no row moves and every anchor keeps its place.
+/// The groups of the Mac Settings sidebar: short, focused pages instead of one long form.
+/// A row's group here and in `macSettingsContent` must agree: MacSettingsCategoryTests compares them.
 enum MacSettingsCategory: String, CaseIterable, Identifiable {
     case account, appearance, playback, player, subtitles, liveTV, picture, advanced, about
 
@@ -1303,7 +1303,7 @@ struct FormSettingsView: View {
     }
     /// Selects the sidebar category that owns `anchor`, so a search result, the assistant or QA lands on the right page.
     private func selectMacCategory(forAnchor anchor: String) {
-        guard let target = searchItems.first(where: { $0.id.anchor == anchor })?.id else { return }
+        guard let target = SettingsRowAnchor.target(of: anchor) ?? searchItems.first(where: { $0.id.anchor == anchor })?.id else { return }
         let category = MacSettingsCategory.for(target)
         guard store.macSettingsCategory != category else { return }
         withAnimation(ContinuousMotion.settle) { store.macSettingsCategory = category }
@@ -1425,69 +1425,18 @@ struct FormSettingsView: View {
     // MARK: Settings groups
 
     #if os(macOS)
-    /// The sections for the category picked in the Mac sidebar. Rows live in the shared groups below, so each
-    /// setting is defined once and every search anchor keeps its place.
+    /// The sections for the category picked in the Mac sidebar.
     @ViewBuilder private var macSettingsContent: some View {
         if showing(.about) {
-    heroSection
-            #if !os(iOS)
+            heroSection
             Section {
                 SettingsLinkRow(symbol: "bubble.left.and.text.bubble.right.fill", tint: Brand.indigo, title: L10n.text("Send Feedback"),
-                                subtitle: L10n.text("Report a problem or share an idea")) { FeedbackView() }
-                    .settingsAnchor(.feedback)
+                    subtitle: L10n.text("Report a problem or share an idea")) { FeedbackView() }
+                .settingsAnchor(.feedback)
                 SettingsWebRow(symbol: "paperplane.fill", tint: Brand.cyan, title: L10n.text("Telegram Group"),
-                               subtitle: L10n.text("Chat with the developer and other users"), url: Support.telegram)
-                    .settingsAnchor(.telegram)
+                    subtitle: L10n.text("Chat with the developer and other users"), url: Support.telegram)
+                .settingsAnchor(.telegram)
             }
-            #endif
-            #if os(iOS)
-            // As in the Settings app: one-line rows with their state on the right, and the notes under
-            // each group instead of a second line and a small link inside the row.
-            Section {
-                // The app itself: its icon, name and version, and the update state on the right; a tap checks for an
-                // update, or shows the one that's waiting. Builds without an update channel show the app alone.
-                if Updates.channel != .none {
-                    Button {
-                        if updates.available.isEmpty { Task { await updates.check(manual: true) } } else { updates.show() }
-                    } label: { appRow(status: true) }
-                    // Rows that act in place still read like the rows around them, not like links.
-                    .tint(.primary)
-                    .disabled(updates.checking)
-                    .settingsAnchor(.softwareUpdate)
-                } else {
-                    appRow(status: false)
-                }
-                if !updates.currentNotes.isEmpty {
-                    Button(action: updates.showCurrentNotes) {
-                        HStack(spacing: 8) {
-                            FormLabel(symbol: "sparkles", tint: .purple, title: L10n.text("What's New in Version %@", updates.displayVersion))
-                                .foregroundStyle(.primary).lineLimit(1)
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                    }
-                    .tint(.primary)
-                    .settingsAnchor(.releaseNotes)
-                }
-                if !updates.history.isEmpty {
-                    FormLink(symbol: "clock.arrow.circlepath", tint: .indigo, title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
-                }
-                FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
-                    .settingsAnchor(.licenses)
-            } header: {
-                Text(L10n.text("About"))
-            } footer: {
-                VStack(alignment: .leading, spacing: 0) {
-                    if Updates.channel != .none {
-                        if let title = updates.availableTitle { Text(title) }
-                        else if let checked = updates.lastChecked { Text(L10n.text("Last checked %@", checked.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))) }
-                    }
-                    // The page ends on the copyright, centred, as the hero no longer carries it.
-                    Text(Brand.copyright).font(.caption2).foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity).padding(.top, 28)
-                }
-            }
-            #else
             Section {
                 HStack(spacing: 14) {
                     AppMark(size: FormMetrics.hero)
@@ -1508,24 +1457,22 @@ struct FormSettingsView: View {
                         .disabled(updates.checking)
                     } label: {
                         FormLabel(symbol: "checkmark.circle.fill", tint: .green, title: L10n.text("Yingxia is up to date"),
-                                  subtitle: updates.lastChecked.map { L10n.text("Last checked %@", $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))) })
+                            subtitle: updates.lastChecked.map { L10n.text("Last checked %@", $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))) })
                     }
                     .settingsAnchor(.softwareUpdate)
                 }
-                #if os(macOS)
                 if let installer = updates.installer {
                     Toggle(isOn: Binding(get: { installer.automaticallyInstalls }, set: { installer.automaticallyInstalls = $0 })) {
                         FormLabel(symbol: "arrow.down.circle.fill", tint: .blue, title: L10n.text("Install Updates Automatically"),
-                                  subtitle: L10n.text("Yingxia downloads updates in the background and installs them the next time it quits."))
+                            subtitle: L10n.text("Yingxia downloads updates in the background and installs them the next time it quits."))
                     }
                     .settingsSwitch()
                     .settingsAnchor(.autoInstallUpdates)
                 }
-                #endif
                 if !updates.currentNotes.isEmpty {
                     Button(action: updates.showCurrentNotes) {
                         FormLabel(symbol: "sparkles", tint: .purple, title: L10n.text("What's New in Version %@", updates.displayVersion))
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }.formRowButton()
                     .settingsAnchor(.releaseNotes)
                 }
@@ -1533,86 +1480,31 @@ struct FormSettingsView: View {
                     FormLink(symbol: "clock.arrow.circlepath", tint: .indigo, title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
                 }
                 FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
-                    .settingsAnchor(.licenses)
+                .settingsAnchor(.licenses)
             } header: {
                 Text(L10n.text("About"))
             } footer: {
                 if store.extrasUnlocked { Text(supportNote) }
             }
-            #endif
             // The thanks read as an appendix: under About, after the version and the licence, so the page
             // leads with the settings and ends with the credit.
             if store.extrasUnlocked { ContributorsSection() }
             if store.extrasUnlocked, AccountStore.shared.proAvailable { SupportersSection() }
         }
         if showing(.account) {
-            #if !os(iOS)
             // Who is signed in: their feedback points, and Pro.
             Section {
                 AccountSettingsRow().settingsAnchor(.account)
                 // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
                 if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
             }
-            #endif
-            #if os(iOS)
-            // The library and where it lives, one line each with its state on the right, as in the Settings app.
-            Section {
-                Button { openSection(.sites) } label: {
-                    HStack(spacing: 8) {
-                        FormLabel(symbol: "square.grid.2x2.fill", tint: .indigo, title: L10n.text("Sources & Accounts"))
-                            .foregroundStyle(.primary).lineLimit(1).layoutPriority(1)
-                        Spacer(minLength: 8)
-                        // The count alone, as the Settings app's values are: the row's name says what it counts.
-                        if !store.subscriptions.isEmpty {
-                            Text(store.subscriptions.count, format: .number).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .formRowButton()
-                .tint(.primary)
-                .accessibilityIdentifier("settings.sources")
-                .settingsAnchor(.sources)
-                FormLink(symbol: "person.2.fill", tint: .teal, title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
-                    .settingsAnchor(.profiles)
-                FormLink(symbol: "externaldrive.badge.timemachine", tint: .indigo, title: L10n.text("Backup & Restore"),
-                         value: BackupCenter.shared.lastSuccess.map(BackupNote.when)) { BackupSettingsView() }
-                    .accessibilityIdentifier("settings.backup")
-                    .settingsAnchor(.backup)
-            } header: {
-                Text(L10n.text("Library"))
-            }
-            // Two tiles side by side, so the way to the developer reads as a place, not two more rows.
-            Section {
-                HStack(spacing: 12) {
-                    // Pushed onto the stack's path via `openRoute`, not `navigationDestination(isPresented:)`: on
-                    // iOS 17 a boolean destination on a pushed Settings page inside a path-bound NavigationStack
-                    // loops layout/updates forever until jetsam kills the app (#2527).
-                    Button { openRoute?(Route { AnyView(FeedbackView()) }) } label: {
-                        SettingsTile(symbol: "bubble.left.and.text.bubble.right.fill", tint: Brand.indigo, title: L10n.text("Send Feedback"),
-                                     subtitle: L10n.text("Report a problem or share an idea"))
-                    }
-                    Button { openURL(Support.telegram) } label: {
-                        SettingsTile(symbol: "paperplane.fill", tint: Brand.cyan, title: L10n.text("Telegram Group"),
-                                     subtitle: L10n.text("Chat with the developer and other users"), external: true)
-                    }
-                }
-                // Its own style per button, so each tile takes its own taps rather than the row's.
-                .buttonStyle(SettingsCardButtonStyle())
-                .settingsCardRow()
-                .settingsAnchor(.feedback)
-            } header: {
-                Text(L10n.text("Help & Feedback"))
-            }
-            #else
             // Subscriptions, their live plugins and music, comic and book lists, cloud drives and platform sign-ins are
             // added and managed on the Sources tab; this row takes you there.
             Section {
                 Button { openSection(.sites) } label: {
                     HStack(spacing: 8) {
                         FormLabel(symbol: "square.grid.2x2.fill", tint: .indigo, title: L10n.text("Sources & Accounts"), subtitle: sourcesSummary)
-                            .foregroundStyle(.primary)
+                        .foregroundStyle(.primary)
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }
@@ -1628,19 +1520,15 @@ struct FormSettingsView: View {
 
             Section {
                 FormLink(symbol: "person.2.fill", tint: .teal, title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
-                    .settingsAnchor(.profiles)
+                .settingsAnchor(.profiles)
                 // Every profile and the sources added for the whole app, in a file or on a WebDAV server (#3049, #3057).
                 FormLink(symbol: "externaldrive.badge.timemachine", tint: .indigo, title: L10n.text("Backup & Restore"),
-                         value: BackupCenter.shared.lastSuccess.map(BackupNote.when)) { BackupSettingsView() }
-                    .accessibilityIdentifier("settings.backup")
-                    .settingsAnchor(.backup)
+                    value: BackupCenter.shared.lastSuccess.map(BackupNote.when)) { BackupSettingsView() }
+                .accessibilityIdentifier("settings.backup")
+                .settingsAnchor(.backup)
             }
-            #endif
-            #if os(macOS)
             // On iPhone and iPad it is in Privacy, with the other switches about who sees what.
             AppLockSettingsSection()
-            #endif
-            #if !os(iOS)
             // Only the main profile's library syncs (#1456).
             if store.profile.isMain {
                 ICloudSyncSection(anchored: true)
@@ -1649,22 +1537,20 @@ struct FormSettingsView: View {
                 // Hiding it may have been deliberate — a keyless entry does nothing — but a missing entry reads as a bug.
                 Section {
                     FormLink(symbol: "list.and.film", tint: .red, title: L10n.text("Trakt"),
-                             value: Trakt.isAvailable ? nil : L10n.text("Not Available")) { TraktAccountView() }
-                        .disabled(!Trakt.isAvailable)
-                        .settingsAnchor(.trakt)
-                        .accessibilityIdentifier("settings.trakt")
+                        value: Trakt.isAvailable ? nil : L10n.text("Not Available")) { TraktAccountView() }
+                    .disabled(!Trakt.isAvailable)
+                    .settingsAnchor(.trakt)
+                    .accessibilityIdentifier("settings.trakt")
                 } footer: {
                     if !Trakt.isAvailable { Text(L10n.text("This build has no Trakt key, so Trakt sign-in is unavailable.")) }
                 }
             }
 
-            #endif
         }
         if showing(.appearance) {
-            #if !os(iOS)
             Section {
                 FormLink(symbol: AppSection.home.icon, tint: Brand.cyan, title: L10n.text("Watch Now")) { WatchNowSettingsView() }
-                    .settingsAnchor(.watchNow)
+                .settingsAnchor(.watchNow)
                 FormLink(symbol: "sparkles", tint: Brand.cyan, title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) {
                     AssistantSettingsView()
                 }
@@ -1672,8 +1558,8 @@ struct FormSettingsView: View {
                 .settingsAnchor(.assistant)
                 if AppIcons.isAvailable {
                     FormLink(symbol: "paintpalette.fill", tint: .pink, title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
-                        .accessibilityIdentifier("settings.appIcon")
-                        .settingsAnchor(.appIcon)
+                    .accessibilityIdentifier("settings.appIcon")
+                    .settingsAnchor(.appIcon)
                 }
                 FormLink(symbol: "swatchpalette.fill", tint: .purple, title: L10n.text("Color Theme"), value: ColorThemes.shared.current.title) {
                     ColorThemeSettingsView()
@@ -1689,21 +1575,17 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.appearance")
                 .settingsAnchor(.appearance)
-                #if os(macOS)
                 HeroTintSettingRow()
-                #endif
                 IconStylePicker()
                 // Which sites' scores a title shows (#5393): all of them until some are turned off.
                 FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }
-                    .accessibilityIdentifier("settings.ratingSources")
-                    .settingsAnchor(.ratingSources)
+                .accessibilityIdentifier("settings.ratingSources")
+                .settingsAnchor(.ratingSources)
                 FormLink(symbol: "4k.tv.fill", tint: .orange, title: L10n.text("Media Badges"),
-                         value: L10n.text(showsMediaBadges ? "On" : "Off")) { MediaBadgesView() }
-                    .accessibilityIdentifier("settings.mediaBadges")
-                    .settingsAnchor(.mediaBadges)
-                #if os(macOS)
+                    value: L10n.text(showsMediaBadges ? "On" : "Off")) { MediaBadgesView() }
+                .accessibilityIdentifier("settings.mediaBadges")
+                .settingsAnchor(.mediaBadges)
                 CoverShapePicker()
-                #endif
                 Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
                     ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
                 } label: {
@@ -1711,21 +1593,19 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.launchPage")
                 .settingsAnchor(.launchPage)
-                #if os(macOS)
+                LaunchRecommendationSetting()
                 // As Chrome's Warn Before Quitting: a stray ⌘Q doesn't close the app (#6078).
                 Toggle(isOn: $holdsToQuit) {
                     FormLabel(symbol: "power", tint: .red, title: L10n.text("Hold ⌘Q to Quit"),
-                              subtitle: L10n.text("A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once."))
+                        subtitle: L10n.text("A quick ⌘Q only says to hold it; holding it for a moment quits. Quit in the menu bar quits at once."))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.holdToQuit")
                 .settingsAnchor(.holdToQuit)
-                #endif
                 // iPhone and iPad list the app's language in the Settings app; on the Mac it is hidden deep in System
                 // Settings, so it is picked here.
                 languagePickerRows
             }
-            #endif
         }
         if showing(.playback) {
             Section {
@@ -1736,11 +1616,11 @@ struct FormSettingsView: View {
                     .settingsSwitch()
                     .settingsAnchor(.showDanmaku)
                     FormLink(symbol: "slider.horizontal.3", tint: .teal, title: L10n.text("Danmaku Settings")) { DanmakuSettingsView() }
-                        .accessibilityIdentifier("settings.danmakuSettings")
-                        .settingsAnchor(.danmakuSettings)
+                    .accessibilityIdentifier("settings.danmakuSettings")
+                    .settingsAnchor(.danmakuSettings)
                     Toggle(isOn: $receivesCasts) {
                         FormLabel(symbol: "tv.and.mediabox.fill", tint: BilibiliMark.blue, title: L10n.text("Cast from the Bilibili App"),
-                                  subtitle: L10n.text("With your phone on the same network, tap the TV button in a Bilibili video and choose %@.", L10n.text("Yingxia")))
+                            subtitle: L10n.text("With your phone on the same network, tap the TV button in a Bilibili video and choose %@.", L10n.text("Yingxia")))
                     }
                     .onChange(of: receivesCasts) { _, on in
                         if on { BilibiliCastController.shared.start(store) } else { BilibiliCastController.shared.stop() }
@@ -1749,7 +1629,7 @@ struct FormSettingsView: View {
                 }
                 Toggle(isOn: $receivesPlayOn) {
                     FormLabel(symbol: "play.tv.fill", tint: Brand.indigo, title: L10n.text("Play from Other Devices"),
-                              subtitle: L10n.text("With Yingxia open here, your other devices on the same network can send it what they play: tap Play On in their player."))
+                        subtitle: L10n.text("With Yingxia open here, your other devices on the same network can send it what they play: tap Play On in their player."))
                 }
                 .settingsSwitch()
                 .onChange(of: receivesPlayOn) { _, on in
@@ -1766,14 +1646,15 @@ struct FormSettingsView: View {
                 // A video's page plays by itself (#6671), as on iPhone and iPad; off unless turned on here.
                 Toggle(isOn: $autoPlays) {
                     FormLabel(symbol: "play.fill", tint: .pink, title: L10n.text("Play Automatically"),
-                              subtitle: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens."))
+                        subtitle: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens."))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.watchAutoPlay")
                 .settingsAnchor(.playbackRow("autoPlay"))
-                Toggle(isOn: $autoPlaysSeries) {
+                // Needs Play Automatically: reads off while that is off, and keeps the choice for when it is on again (#9601).
+                Toggle(isOn: Binding(get: { autoPlays && autoPlaysSeries }, set: { autoPlaysSeries = $0 })) {
                     FormLabel(symbol: "play.rectangle.on.rectangle.fill", tint: .pink, title: L10n.text("Play Series Automatically"),
-                              subtitle: L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode."))
+                        subtitle: L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode."))
                 }
                 .settingsSwitch()
                 .disabled(!autoPlays)
@@ -1782,7 +1663,7 @@ struct FormSettingsView: View {
                 // The last episode or a film ended: the player window closes, as Apple TV's player does (#1827, #8293).
                 Toggle(isOn: $returnsToPageAtEnd) {
                     FormLabel(symbol: "arrow.uturn.backward", tint: .teal, title: L10n.text("Return to Video Page at End"),
-                              subtitle: PlaybackEndReturn.note)
+                        subtitle: PlaybackEndReturn.note)
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.returnsToPageAtEnd")
@@ -1790,7 +1671,7 @@ struct FormSettingsView: View {
                 // Optional 0.1× steps for people who find the standard speeds too far apart (#4032).
                 Toggle(isOn: $fineSpeedControl) {
                     FormLabel(symbol: "slider.horizontal.3", tint: .orange, title: L10n.text("Fine Playback Speed"),
-                              subtitle: L10n.text("Offer 0.1× steps from 0.5× to 2× in the player and here."))
+                        subtitle: L10n.text("Offer 0.1× steps from 0.5× to 2× in the player and here."))
                 }
                 .settingsSwitch()
                 // Turning fine steps off can leave the picker below showing a speed its menu no longer offers.
@@ -1801,7 +1682,7 @@ struct FormSettingsView: View {
                     ForEach(PlaybackSpeed.menuSpeeds(), id: \.self) { Text(PlaybackSpeed.speedLabel($0)).tag($0) }
                 } label: {
                     FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Start Speed"),
-                              subtitle: L10n.text("Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes."))
+                        subtitle: L10n.text("Each new title starts at this speed. A speed you pick in the player is remembered for that title and its episodes."))
                 }
                 .onAppear { startSpeed = PlaybackSpeed.load() }
                 .accessibilityIdentifier("settings.playbackSpeed")
@@ -1809,7 +1690,7 @@ struct FormSettingsView: View {
                 // Hides recognized fast lines when another line remains (#4447).
                 Toggle(isOn: $hideFastLines) {
                     FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Hide Fast Lines"),
-                              subtitle: L10n.text("Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible."))
+                        subtitle: L10n.text("Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible."))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.hideFastLines")
@@ -1825,18 +1706,18 @@ struct FormSettingsView: View {
                     ForEach(SkipInterval.choices, id: \.self) { Text(L10n.text("%lld s", Int($0))).tag($0) }
                 } label: {
                     FormLabel(symbol: SkipInterval.symbol(forward: true, seconds: skipInterval), tint: .blue,
-                              title: L10n.text("Skip Interval"))
+                        title: L10n.text("Skip Interval"))
                 }
                 .accessibilityIdentifier("settings.skipInterval")
                 .settingsAnchor(.playbackRow("skipInterval"))
                 // Holding the right arrow key plays at this speed until it is let go. No Off here: the key still
                 // speeds up when the iPhone's touch-and-hold is off (#1149), so an Off set there reads as the standard.
                 Picker(selection: Binding(get: { SpeedBoost.isOn(holdSpeed) ? holdSpeed : SpeedBoost.standard },
-                                          set: { holdSpeed = $0 })) {
+                        set: { holdSpeed = $0 })) {
                     ForEach(SpeedBoost.startRates, id: \.self) { Text($0.formatted(.number.precision(.fractionLength(0...2))) + "×").tag($0) }
                 } label: {
                     FormLabel(symbol: "forward.fill", tint: .orange, title: L10n.text("Touch and Hold Speed"),
-                              subtitle: L10n.text("Hold the right arrow key to play at this speed."))
+                        subtitle: L10n.text("Hold the right arrow key to play at this speed."))
                 }
                 .accessibilityIdentifier("settings.holdSpeed")
                 .settingsAnchor(.playbackRow("holdSpeed"))
@@ -1871,7 +1752,7 @@ struct FormSettingsView: View {
                 FormLink(symbol: "circle.dotted", tint: .indigo, title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                 .settingsAnchor(.playbackRow("loadingAnimation"))
                 FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
-                    .settingsAnchor(.playURL)
+                .settingsAnchor(.playURL)
             } header: {
                 Text(L10n.text("Playback"))
             }
@@ -1879,92 +1760,92 @@ struct FormSettingsView: View {
 
         if showing(.player) {
             Section {
-                    Toggle(isOn: $showsPlaybackInfo) {
-                        FormLabel(symbol: "info.circle.fill", tint: .blue, title: L10n.text("Show Video Info"), subtitle: SettingsNote.playbackInfo)
-                    }
-                    .settingsSwitch()
-                    .settingsAnchor(.showVideoInfo)
-                    // Each time it shows, it goes again after this long (#3035).
-            if showsPlaybackInfo {
-                Picker(selection: $infoHideAfter) {
-                    Text(L10n.text("Never")).tag(0.0)
-                    ForEach(PlaybackInfoHide.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
-                } label: {
-                    FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Hide Video Info After"))
-                }
-                .settingsAnchor(.playbackRow("infoHideAfter"))
-            }
-            // Just the speed, apart from the full info (#2261, #6831).
-            Toggle(isOn: $showsNetworkSpeed) {
-                FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Show Network Speed"), subtitle: L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player."))
-            }
-            .settingsSwitch()
-            .settingsAnchor(.playbackRow("networkSpeed"))
-            // Off, the line comes and goes with the controls (#7642).
-            if showsNetworkSpeed {
-                Toggle(isOn: $alwaysShowsNetworkSpeed) {
-                    FormLabel(symbol: "pin.fill", tint: .orange, title: L10n.text("Always Show"))
+                Toggle(isOn: $showsPlaybackInfo) {
+                    FormLabel(symbol: "info.circle.fill", tint: .blue, title: L10n.text("Show Video Info"), subtitle: SettingsNote.playbackInfo)
                 }
                 .settingsSwitch()
-                .settingsAnchor(.playbackRow("networkSpeedAlways"))
-            }
-            // How the tags over the seek bar look, and which show (#3935); the player's menu turns them off.
-            FormLink(symbol: "tag.fill", tint: .blue, title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
+                .settingsAnchor(.showVideoInfo)
+                // Each time it shows, it goes again after this long (#3035).
+                if showsPlaybackInfo {
+                    Picker(selection: $infoHideAfter) {
+                        Text(L10n.text("Never")).tag(0.0)
+                        ForEach(PlaybackInfoHide.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
+                    } label: {
+                        FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Hide Video Info After"))
+                    }
+                    .settingsAnchor(.playbackRow("infoHideAfter"))
+                }
+                // Just the speed, apart from the full info (#2261, #6831).
+                Toggle(isOn: $showsNetworkSpeed) {
+                    FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Show Network Speed"), subtitle: L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player."))
+                }
+                .settingsSwitch()
+                .settingsAnchor(.playbackRow("networkSpeed"))
+                // Off, the line comes and goes with the controls (#7642).
+                if showsNetworkSpeed {
+                    Toggle(isOn: $alwaysShowsNetworkSpeed) {
+                        FormLabel(symbol: "pin.fill", tint: .orange, title: L10n.text("Always Show"))
+                    }
+                    .settingsSwitch()
+                    .settingsAnchor(.playbackRow("networkSpeedAlways"))
+                }
+                // How the tags over the seek bar look, and which show (#3935); the player's menu turns them off.
+                FormLink(symbol: "tag.fill", tint: .blue, title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
                 .settingsAnchor(.playbackRow("tagStyle"))
-            Picker(selection: Binding(get: { MacPlayerWindowSize(rawValue: playerWindowSize) ?? .keep },
-                                      set: { playerWindowSize = $0.rawValue })) {
-                ForEach(MacPlayerWindowSize.allCases, id: \.self) { Text($0.title).tag($0) }
-            } label: {
-                FormLabel(symbol: "rectangle.expand.vertical", tint: .indigo,
-                          title: L10n.text("Default Window Size"),
-                          subtitle: L10n.text("The size a new player window opens at: the size it had last time, a multiple of the video's own pixel size, or the largest size that fits the screen."))
-            }
-            .accessibilityIdentifier("settings.playerWindowSize")
-            .settingsAnchor(.playerWindowSize)
-            // The player's buttons on Liquid Glass, or Classic with none (#3453). Liquid Glass unless chosen.
-            Picker(selection: $controlsStyle) {
-                ForEach(PlayerControlsStyle.allCases) { Text($0.title).tag($0.rawValue) }
-            } label: {
-                FormLabel(symbol: "circle.circle", tint: .indigo, title: L10n.text("Controls Style"),
-                          subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."))
-            }
-            .accessibilityIdentifier("settings.controlsStyle")
-            .settingsAnchor(.playbackRow("controlsStyle"))
-            // The controls stay up instead of fading while a video plays, as on iPhone and iPad.
-            Toggle(isOn: $keepsControlsVisible) {
-                FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
-            }
-            .settingsSwitch()
-            .accessibilityIdentifier("settings.keepControlsVisible")
-            .settingsAnchor(.playbackRow("keepControls"))
-            // How long the controls stay up after the last interaction. 0 is the desktop's own delay.
-            // A 3.5 s value saved before that choice was removed reads as 3 s (#6873).
-            Picker(selection: Binding(get: { PlayerControlsHideDelay.normalized(controlsHideDelay) }, set: { controlsHideDelay = $0 })) {
-                Text(L10n.text("Default")).tag(0.0)
-                ForEach(PlayerControlsHideDelay.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
-            } label: {
-                FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Controls Hide After"))
-            }
-            .accessibilityIdentifier("settings.controlsHideDelay")
-            .settingsAnchor(.playbackRow("controlsHideDelay"))
-            .onAppear { PlayerControlsHideDelay.migrate() }
+                Picker(selection: Binding(get: { MacPlayerWindowSize(rawValue: playerWindowSize) ?? .keep },
+                        set: { playerWindowSize = $0.rawValue })) {
+                    ForEach(MacPlayerWindowSize.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "rectangle.expand.vertical", tint: .indigo,
+                        title: L10n.text("Default Window Size"),
+                        subtitle: L10n.text("The size a new player window opens at: the size it had last time, a multiple of the video's own pixel size, or the largest size that fits the screen."))
+                }
+                .accessibilityIdentifier("settings.playerWindowSize")
+                .settingsAnchor(.playerWindowSize)
+                // The player's buttons on Liquid Glass, or Classic with none (#3453). Liquid Glass unless chosen.
+                Picker(selection: $controlsStyle) {
+                    ForEach(PlayerControlsStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                } label: {
+                    FormLabel(symbol: "circle.circle", tint: .indigo, title: L10n.text("Controls Style"),
+                        subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."))
+                }
+                .accessibilityIdentifier("settings.controlsStyle")
+                .settingsAnchor(.playbackRow("controlsStyle"))
+                // The controls stay up instead of fading while a video plays, as on iPhone and iPad.
+                Toggle(isOn: $keepsControlsVisible) {
+                    FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.keepControlsVisible")
+                .settingsAnchor(.playbackRow("keepControls"))
+                // How long the controls stay up after the last interaction. 0 is the desktop's own delay.
+                // A 3.5 s value saved before that choice was removed reads as 3 s (#6873).
+                Picker(selection: Binding(get: { PlayerControlsHideDelay.normalized(controlsHideDelay) }, set: { controlsHideDelay = $0 })) {
+                    Text(L10n.text("Default")).tag(0.0)
+                    ForEach(PlayerControlsHideDelay.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Controls Hide After"))
+                }
+                .accessibilityIdentifier("settings.controlsHideDelay")
+                .settingsAnchor(.playbackRow("controlsHideDelay"))
+                .onAppear { PlayerControlsHideDelay.migrate() }
             } header: {
                 Text(L10n.text("Player"))
             }
         }
         if showing(.subtitles) {
             Section {
-            FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
+                FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
                 .settingsAnchor(.subtitleStyle)
-            FormLink(symbol: "text.magnifyingglass", tint: .orange, title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
+                FormLink(symbol: "text.magnifyingglass", tint: .orange, title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
                 .settingsAnchor(.subtitleSources)
-            // Which languages online subtitle search shows, in what order (#6262).
-            FormLink(symbol: "character.bubble", tint: .orange, title: L10n.text("Subtitle Languages")) { SubtitleLanguagesView() }
+                // Which languages online subtitle search shows, in what order (#6262).
+                FormLink(symbol: "character.bubble", tint: .orange, title: L10n.text("Subtitle Languages")) { SubtitleLanguagesView() }
                 .settingsAnchor(.subtitleLanguages)
-            // The subtitle kinds automatic picking tries, in the viewer's order (#8289).
-            FormLink(symbol: "list.bullet", tint: .orange, title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
+                // The subtitle kinds automatic picking tries, in the viewer's order (#8289).
+                FormLink(symbol: "list.bullet", tint: .orange, title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
                 .settingsAnchor(.subtitlePriority)
-            SubtitleTranslationEnginePicker()
+                SubtitleTranslationEnginePicker()
                 .settingsAnchor(.translationEngine)
             } header: {
                 Text(L10n.text("Subtitles"))
@@ -1972,49 +1853,49 @@ struct FormSettingsView: View {
         }
         if showing(.liveTV) {
             Section {
-            // Live TV opens on the channel watched last (#3985).
-            Toggle(isOn: $playsLastChannel) {
-                FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"), subtitle: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist."))
-            }
-            .settingsSwitch()
-            .settingsAnchor(.playbackRow("liveLastChannel"))
-            // Whether favorited live rooms are on the air, on the Favorites page.
-            Toggle(isOn: $showsOnAirBadges) {
-                FormLabel(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("On-Air Badges"), subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."))
-            }
-            .settingsSwitch()
-            .settingsAnchor(.playbackRow("liveOnAirBadges"))
-            // Same-named channels of different playlists as one channel with all their lines (#5947, #5516).
-            Toggle(isOn: $mergesPlaylists) {
-                FormLabel(symbol: "arrow.triangle.merge", tint: .indigo, title: L10n.text("Merge Channels Across Playlists"), subtitle: L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails."))
-            }
-            .settingsSwitch()
-            .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
-            .settingsAnchor(.playbackRow("liveMergePlaylists"))
+                // Live TV opens on the channel watched last (#3985).
+                Toggle(isOn: $playsLastChannel) {
+                    FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"), subtitle: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist."))
+                }
+                .settingsSwitch()
+                .settingsAnchor(.playbackRow("liveLastChannel"))
+                // Whether favorited live rooms are on the air, on the Favorites page.
+                Toggle(isOn: $showsOnAirBadges) {
+                    FormLabel(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("On-Air Badges"), subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."))
+                }
+                .settingsSwitch()
+                .settingsAnchor(.playbackRow("liveOnAirBadges"))
+                // Same-named channels of different playlists as one channel with all their lines (#5947, #5516).
+                Toggle(isOn: $mergesPlaylists) {
+                    FormLabel(symbol: "arrow.triangle.merge", tint: .indigo, title: L10n.text("Merge Channels Across Playlists"), subtitle: L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails."))
+                }
+                .settingsSwitch()
+                .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
+                .settingsAnchor(.playbackRow("liveMergePlaylists"))
             } header: {
                 Text(L10n.text("Live TV"))
             }
         }
         if showing(.picture) {
             Section {
-            // What plays when a source offers several qualities, instead of asking on every new source (#2609, #1708).
-            Picker(selection: Binding(get: { QualityDefault(rawValue: qualityDefault) ?? .standard }, set: { qualityDefault = $0.rawValue })) {
-                ForEach(QualityDefault.allCases, id: \.self) { Text($0.title).tag($0) }
-            } label: {
-                FormLabel(symbol: "sparkles.tv", tint: .purple, title: L10n.text("Default Quality"), subtitle: QualityDefault.note)
-            }
-            .accessibilityIdentifier("settings.qualityDefault")
-            .settingsAnchor(.videoQuality)
-            // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
-            if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
-                Toggle(isOn: $composesDolbyVisionFEL) {
-                    FormLabel(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("Full Dolby Vision (FEL)"),
-                              subtitle: DolbyVisionFEL.note)
+                // What plays when a source offers several qualities, instead of asking on every new source (#2609, #1708).
+                Picker(selection: Binding(get: { QualityDefault(rawValue: qualityDefault) ?? .standard }, set: { qualityDefault = $0.rawValue })) {
+                    ForEach(QualityDefault.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "sparkles.tv", tint: .purple, title: L10n.text("Default Quality"), subtitle: QualityDefault.note)
                 }
-                .settingsSwitch()
-                .accessibilityIdentifier("settings.dolbyVisionFEL")
-                .settingsAnchor(.playbackRow("dolbyVisionFEL"))
-            }
+                .accessibilityIdentifier("settings.qualityDefault")
+                .settingsAnchor(.videoQuality)
+                // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
+                if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
+                    Toggle(isOn: $composesDolbyVisionFEL) {
+                        FormLabel(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("Full Dolby Vision (FEL)"),
+                            subtitle: DolbyVisionFEL.note)
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.dolbyVisionFEL")
+                    .settingsAnchor(.playbackRow("dolbyVisionFEL"))
+                }
             } header: {
                 Text(L10n.text("Picture"))
             }
@@ -2046,33 +1927,20 @@ struct FormSettingsView: View {
                 } header: {
                     Text(L10n.text("Picture"))
                 } footer: {
-                    #if !os(tvOS)
                     EnhancementPausedNote()
-                    #endif
                 }
             }
         }
         if showing(.advanced) {
             Section {
-                #if os(iOS)
-                // Local Cache is the storage card at the top.
-                FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
-                    .settingsAnchor(.playURL)
-                #else
                 FormLink(symbol: "internaldrive", tint: .blue, title: L10n.text("Local Cache")) { CacheSettingsView() }
-                    .settingsAnchor(.localCache)
-                #endif
+                .settingsAnchor(.localCache)
                 if store.extrasUnlocked {
                     FormLink(symbol: "cpu.fill", tint: .orange, title: L10n.text("JAR Runtime and Compatibility")) { RuntimeView() }
-                        .settingsAnchor(.jarRuntime)
+                    .settingsAnchor(.jarRuntime)
                 }
                 FormLink(symbol: "doc.text.magnifyingglass", tint: .gray, title: L10n.text("Diagnostic Logs")) { DiagnosticsView() }
-                    .settingsAnchor(.diagnostics)
-                #if os(iOS)
-                // The two switches that send something off the device, with their notes, on a page of their own.
-                FormLink(symbol: "hand.raised.fill", tint: .blue, title: L10n.text("Privacy")) { PrivacySettingsView() }
-                    .settingsAnchor(.privacy)
-                #else
+                .settingsAnchor(.diagnostics)
                 Toggle(isOn: $sendsErrorReports) {
                     FormLabel(symbol: "ladybug.fill", tint: .red, title: L10n.text("Send Error Reports"), subtitle: errorReportsNote)
                 }
@@ -2095,7 +1963,6 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.metadataProxy")
                 .settingsAnchor(.metadataProxy)
-                #endif
             } header: {
                 Text(L10n.text("Advanced"))
             }
@@ -2104,7 +1971,6 @@ struct FormSettingsView: View {
     #else
     @ViewBuilder private var iosSettingsContent: some View {
         heroSection
-        #if os(iOS)
         // The library and where it lives, one line each with its state on the right, as in the Settings app.
         Section {
             Button { openSection(.sites) } label: {
@@ -2155,84 +2021,22 @@ struct FormSettingsView: View {
         } header: {
             Text(L10n.text("Help & Feedback"))
         }
-        #else
-        // Subscriptions, their live plugins and music, comic and book lists, cloud drives and platform sign-ins are
-        // added and managed on the Sources tab; this row takes you there.
         Section {
-            Button { openSection(.sites) } label: {
-                HStack(spacing: 8) {
-                    FormLabel(symbol: "square.grid.2x2.fill", tint: .indigo, title: L10n.text("Sources & Accounts"), subtitle: sourcesSummary)
-                        .foregroundStyle(.primary)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                }
-                .contentShape(Rectangle())
-            }
-            .formRowButton()
-            .tint(.primary)
-            .accessibilityIdentifier("settings.sources")
-            .settingsAnchor(.sources)
-        } footer: {
-            Text(L10n.text("Subscriptions, cloud drives, platform sign-ins and live plugins are added and managed on the Sources tab."))
-        }
-
-        Section {
-            FormLink(symbol: "person.2.fill", tint: .teal, title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
-                .settingsAnchor(.profiles)
-            // Every profile and the sources added for the whole app, in a file or on a WebDAV server (#3049, #3057).
-            FormLink(symbol: "externaldrive.badge.timemachine", tint: .indigo, title: L10n.text("Backup & Restore"),
-                     value: BackupCenter.shared.lastSuccess.map(BackupNote.when)) { BackupSettingsView() }
-                .accessibilityIdentifier("settings.backup")
-                .settingsAnchor(.backup)
-        }
-        #endif
-        Section {
-            #if os(iOS)
             // Local Cache is the storage card at the top.
             FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
                 .settingsAnchor(.playURL)
-            #else
-            FormLink(symbol: "internaldrive", tint: .blue, title: L10n.text("Local Cache")) { CacheSettingsView() }
-                .settingsAnchor(.localCache)
-            #endif
             if store.extrasUnlocked {
                 FormLink(symbol: "cpu.fill", tint: .orange, title: L10n.text("JAR Runtime and Compatibility")) { RuntimeView() }
                     .settingsAnchor(.jarRuntime)
             }
             FormLink(symbol: "doc.text.magnifyingglass", tint: .gray, title: L10n.text("Diagnostic Logs")) { DiagnosticsView() }
                 .settingsAnchor(.diagnostics)
-            #if os(iOS)
             // The two switches that send something off the device, with their notes, on a page of their own.
             FormLink(symbol: "hand.raised.fill", tint: .blue, title: L10n.text("Privacy")) { PrivacySettingsView() }
                 .settingsAnchor(.privacy)
-            #else
-            Toggle(isOn: $sendsErrorReports) {
-                FormLabel(symbol: "ladybug.fill", tint: .red, title: L10n.text("Send Error Reports"), subtitle: errorReportsNote)
-            }
-            .settingsSwitch()
-            .onChange(of: sendsErrorReports) { _, on in if !on { ErrorReports.shared.discard() } }
-            .settingsAnchor(.errorReports)
-            Toggle(isOn: $looksUpTMDB) {
-                FormLabel(symbol: "film.stack.fill", tint: .teal, title: L10n.text("Look Up Titles on TMDB"), subtitle: tmdbNote)
-            }
-            .settingsSwitch()
-            .settingsAnchor(.tmdbLookup)
-            Toggle(isOn: $keepsSourceIntro) {
-                FormLabel(symbol: "text.alignleft", tint: .teal, title: L10n.text("Keep the Source's Own Intro"))
-            }
-            .settingsSwitch()
-            .settingsAnchor(.keepSourceIntro)
-            Toggle(isOn: $proxiesMetadata) {
-                FormLabel(symbol: "network", tint: .indigo, title: L10n.text("Load Pictures and Info Through Yingxia"), subtitle: metadataProxyNote)
-            }
-            .settingsSwitch()
-            .accessibilityIdentifier("settings.metadataProxy")
-            .settingsAnchor(.metadataProxy)
-            #endif
         } header: {
             Text(L10n.text("Advanced"))
         }
-        #if os(iOS)
         // As in the Settings app: one-line rows with their state on the right, and the notes under
         // each group instead of a second line and a small link inside the row.
         Section {
@@ -2279,59 +2083,6 @@ struct FormSettingsView: View {
                     .frame(maxWidth: .infinity).padding(.top, 28)
             }
         }
-        #else
-        Section {
-            HStack(spacing: 14) {
-                AppMark(size: FormMetrics.hero)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.text("Yingxia")).font(.title3.weight(.semibold))
-                    if let version { Text(version).font(.subheadline).foregroundStyle(.secondary) }
-                    Text(Brand.copyright).font(.caption).foregroundStyle(.tertiary)
-                }
-                .lineLimit(1)
-            }
-            .padding(.vertical, 6)
-            .accessibilityElement(children: .combine)
-            if updates.available.isEmpty, Updates.channel != .none {
-                LabeledContent {
-                    Button { Task { await updates.check(manual: true) } } label: {
-                        if updates.checking { ProgressView().appControlSize(.small) } else { Text(L10n.text("Check Now")) }
-                    }
-                    .disabled(updates.checking)
-                } label: {
-                    FormLabel(symbol: "checkmark.circle.fill", tint: .green, title: L10n.text("Yingxia is up to date"),
-                              subtitle: updates.lastChecked.map { L10n.text("Last checked %@", $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))) })
-                }
-                .settingsAnchor(.softwareUpdate)
-            }
-            #if os(macOS)
-            if let installer = updates.installer {
-                Toggle(isOn: Binding(get: { installer.automaticallyInstalls }, set: { installer.automaticallyInstalls = $0 })) {
-                    FormLabel(symbol: "arrow.down.circle.fill", tint: .blue, title: L10n.text("Install Updates Automatically"),
-                              subtitle: L10n.text("Yingxia downloads updates in the background and installs them the next time it quits."))
-                }
-                .settingsSwitch()
-                .settingsAnchor(.autoInstallUpdates)
-            }
-            #endif
-            if !updates.currentNotes.isEmpty {
-                Button(action: updates.showCurrentNotes) {
-                    FormLabel(symbol: "sparkles", tint: .purple, title: L10n.text("What's New in Version %@", updates.displayVersion))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }.formRowButton()
-                .settingsAnchor(.releaseNotes)
-            }
-            if !updates.history.isEmpty {
-                FormLink(symbol: "clock.arrow.circlepath", tint: .indigo, title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
-            }
-            FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
-                .settingsAnchor(.licenses)
-        } header: {
-            Text(L10n.text("About"))
-        } footer: {
-            if store.extrasUnlocked { Text(supportNote) }
-        }
-        #endif
         // The thanks read as an appendix: under About, after the version and the licence, so the page
         // leads with the settings and ends with the credit.
         if store.extrasUnlocked { ContributorsSection() }
@@ -2638,8 +2389,8 @@ extension SettingsSearchTarget {
 /// A Settings row's anchor by the name of its search target (`"playOn"`, `"iCloudSync"`), for the assistant's
 /// `settings_open` (App/Agent/Tools/SettingsCatalog.swift); nil for a name with no row.
 enum SettingsRowAnchor {
-    static func named(_ name: String) -> String? {
-        let targets: [SettingsSearchTarget] = [
+    private static var targets: [SettingsSearchTarget] {
+        [
             .account, .appLock, .feedback, .telegram, .sources, .profiles, .backup,
             .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
@@ -2647,6 +2398,16 @@ enum SettingsRowAnchor {
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .keepSourceIntro, .metadataProxy, .holdToQuit,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses,
         ]
+    }
+
+    /// The row an anchor belongs to, also when the search leaves it out.
+    static func target(of anchor: String) -> SettingsSearchTarget? {
+        let playback = SettingsSearchTarget.playbackRow("").anchor
+        if anchor.hasPrefix(playback) { return .playbackRow(String(anchor.dropFirst(playback.count))) }
+        return targets.first { $0.anchor == anchor }
+    }
+
+    static func named(_ name: String) -> String? {
         // A row of the Playback rows by its key ("playback.liveOnAirBadges"), where the Mac's form draws it.
         if name.hasPrefix("playback.") { return SettingsSearchTarget.playbackRow(String(name.dropFirst(9))).anchor }
         return targets.first { "\($0)" == name }?.anchor
@@ -2837,16 +2598,16 @@ private extension FormSettingsView {
     func jump(to target: SettingsSearchTarget) {
         searching = false
         searchQuery = ""
+        if target.inSourcesTab {
+            openSection(.sites)
+            return
+        }
         #if os(macOS)
         let category = MacSettingsCategory.for(target)
         if store.macSettingsCategory != category {
             withAnimation(ContinuousMotion.settle) { store.macSettingsCategory = category }
         }
         #endif
-        if target.inSourcesTab {
-            openSection(.sites)
-            return
-        }
         let request = SettingsJumpRequest(anchor: target.anchor)
         jumpRequest = request
         // A row on a pushed page isn't in this form's scroll view. Open that page and carry the request
@@ -3168,6 +2929,9 @@ private extension FormSettingsView {
             keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
         #endif
         #if os(macOS)
+        // On iPhone and iPad it is a row of Privacy.
+        add(.appLock, title: L10n.text("App Lock"), section: secGeneral,
+            keywords: ["lock", "passcode", "password", "touch id", "应用锁", "密码", "锁定", "隐私"])
         add(.holdToQuit, title: L10n.text("Hold ⌘Q to Quit"), section: secGeneral,
             keywords: ["quit", "cmd q", "cmdq", "cmd+q", "command q", "commandq", "⌘q", "hold", "退出", "长按"])
         #endif
@@ -3185,6 +2949,27 @@ private extension FormSettingsView {
             keywords: ["play on", "handoff", "cast", "dlna", "接力", "投屏", "设备"])
         add(.showVideoInfo, title: L10n.text("Show Video Info"), section: secPlayback, subtitle: SettingsNote.playbackInfo,
             keywords: ["info", "fps", "bitrate", "codec", "resolution", "信息", "码率", "帧率", "分辨率"])
+        // Rows that only show under another one (Always Show, Hide Video Info After) are left out: they may not be there.
+        add(.playbackRow("networkSpeed"), title: L10n.text("Show Network Speed"), section: secPlayback,
+            keywords: ["network", "speed", "bitrate", "download", "网速", "速度", "码率", "下载"])
+        add(.playbackRow("bufferAhead"), title: L10n.text("Buffer Ahead"), section: secPlayback, subtitle: BufferAhead.note(),
+            keywords: ["buffer", "cache", "preload", "seek", "缓冲", "缓存", "预加载", "卡顿", "快进"])
+        add(.playbackRow("tagStyle"), title: L10n.text("Video Tag Style"), section: secPlayback,
+            keywords: ["tags", "badges", "style", "color", "size", "标签", "勋章", "样式", "颜色"])
+        add(.playbackRow("fineSpeed"), title: L10n.text("Fine Playback Speed"), section: secPlayback,
+            keywords: ["speed", "step", "0.1", "倍速", "速度", "微调"])
+        add(.playbackRow("lookUpSkipTimes"), title: L10n.text("Look Up Intro and Outro Times Online"), section: secPlayback,
+            keywords: ["intro", "outro", "online", "lookup", "片头", "片尾", "在线"])
+        add(.playbackRow("loadingAnimation"), title: L10n.text("Loading Animation"), section: secPlayback,
+            keywords: ["loading", "spinner", "animation", "加载", "动画"])
+        add(.playbackRow("liveLastChannel"), title: L10n.text("Play Last Channel"), section: secPlayback,
+            keywords: ["live", "last channel", "resume", "直播", "上次频道"])
+        add(.playbackRow("liveMergePlaylists"), title: L10n.text("Merge Channels Across Playlists"), section: secPlayback,
+            keywords: ["live", "merge", "playlists", "lines", "直播", "合并", "线路", "播放列表"])
+        if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
+            add(.playbackRow("dolbyVisionFEL"), title: L10n.text("Full Dolby Vision (FEL)"), section: secPlayback,
+                keywords: ["dolby vision", "dv", "fel", "profile 7", "hdr", "杜比视界", "杜比", "双层"])
+        }
         add(.playbackRow("autoPlay"), title: L10n.text("Play Automatically"), section: secPlayback,
             subtitle: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens."),
             keywords: ["auto", "play", "next", "自动", "播放", "下一集"])
@@ -3266,6 +3051,8 @@ private extension FormSettingsView {
             keywords: ["error", "crash", "report", "privacy", "错误报告", "崩溃", "隐私"])
         add(.tmdbLookup, title: L10n.text("Look Up Titles on TMDB"), section: secAdvanced, subtitle: tmdbNote,
             keywords: ["tmdb", "metadata", "poster", "cast", "刮削", "海报", "演员"])
+        add(.keepSourceIntro, title: L10n.text("Keep the Source's Own Intro"), section: secAdvanced,
+            keywords: ["intro", "description", "synopsis", "简介", "介绍", "源"])
         add(.metadataProxy, title: L10n.text("Load Pictures and Info Through Yingxia"), section: secAdvanced, subtitle: metadataProxyNote,
             keywords: ["proxy", "cloudflare", "tmdb", "douban", "poster", "image", "代理", "豆瓣", "海报", "图片"])
         #endif

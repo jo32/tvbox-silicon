@@ -349,7 +349,7 @@ import TVCore
                          anchor: AppTools.platform == "macOS" ? "playback.liveOnAirBadges" : "playback",
                          keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"]))
         list.append(flag("live_play_last_channel", LastLiveChannel.resumeKey, "Play Last Channel", page: playback, standard: false,
-                         anchor: "playback",
+                         anchor: AppTools.platform == "macOS" ? "playback.liveLastChannel" : "playback",
                          keywords: ["live", "last channel", "resume", "直播", "上次频道"]))
         // The remote's Select on a playing live channel (Apple TV).
         list.append(flag("live_select_opens_channels", LiveChannelZap.selectKey, "Select Opens the Channel List", page: playback, standard: true,
@@ -442,7 +442,8 @@ import TVCore
                          keywords: ["mute", "muted", "silent", "sound off", "静音", "无声", "声音"]))
         // Dolby Vision 7 FEL composed in AetherEngine (Docs/dolby-vision-fel.md); only where the switch is offered.
         list.append(flag("full_dolby_vision_fel", DolbyVisionFEL.key, "Full Dolby Vision (FEL)", page: playback, standard: true,
-                         anchor: "playback", keywords: ["dolby vision", "dv", "fel", "profile 7", "blu-ray", "杜比视界", "双层", "蓝光"],
+                         anchor: AppTools.platform == "macOS" ? "playback.dolbyVisionFEL" : "playback",
+                         keywords: ["dolby vision", "dv", "fel", "profile 7", "blu-ray", "杜比视界", "双层", "蓝光"],
                          available: { _ in DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) }))
         list.append(flag("airplay_button", PlayerButtons.airPlayKey, "AirPlay", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "投屏", "按钮"]))
