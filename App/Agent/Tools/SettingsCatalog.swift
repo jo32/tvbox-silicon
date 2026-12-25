@@ -207,6 +207,8 @@ import TVCore
         list.append(flag("hero_tint", HeroTintPreference.key, "Cover-Tinted Backgrounds", page: general,
                          standard: HeroTintPreference.standard, anchor: "heroTint",
                          keywords: ["cover", "background", "tint", "discover", "watch now", "沉浸色", "背景", "封面"], available: notTV))
+        list.append(flag("rating_background", RatingSites.plateKey, "Rating Background", page: { L10n.text("Rating Sources") }, standard: true,
+                         keywords: ["rating", "score", "discover", "评分", "背景", "底框"], available: notTV))
         list.append(texts("icon_style", IconStyle.key, "Icon Style", page: general, standard: IconStyle.kubai.rawValue,
                           choices: { IconStyle.allCases.map { ($0.rawValue, $0.title) } },
                           anchor: "iconStyle", keywords: ["icons", "kubai", "sf symbols", "图标", "图标样式"]))

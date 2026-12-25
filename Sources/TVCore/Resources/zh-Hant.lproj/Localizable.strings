@@ -1514,6 +1514,8 @@
 "Popularity ↑" = "熱度由低到高";
 "Rating Sources" = "評分來源";
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "只顯示保留站點的評分，依此順序排。關掉一個，其餘的照舊。";
+"Rating Background" = "評分背景";
+"The dark plate behind the scores on Discover's large pictures." = "「發現」大圖上評分後面的深色底框。";
 "Rating ↓" = "評分由高到低";
 "Rating ↑" = "評分由低到高";
 "Newest First" = "最新優先";

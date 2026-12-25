@@ -5,6 +5,8 @@ import TVCore
 /// Appearance › Rating Sources. Kept in the defaults as the names turned off, so a site added later starts on.
 enum RatingSites {
     static let key = "ratings.hidden"
+    /// The dark plate behind the scores on Discover's large pictures (#9959); on unless switched off.
+    static let plateKey = "ratings.plate"
 
     /// The sites a viewer chooses between, in the order the badges put them.
     enum Kind: String, CaseIterable, Identifiable {
@@ -287,13 +289,26 @@ struct RatingBadgeRow: View {
             }
             .accessibilityElement(children: .combine)
             if onPicture {
-                row.environment(\.colorScheme, .dark).foregroundStyle(.white)
-                    .padding(.horizontal, size * 0.6).padding(.vertical, size * 0.32)
-                    .background(.black.opacity(0.42), in: Capsule())
-                    .overlay { Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
+                row.environment(\.colorScheme, .dark).foregroundStyle(.white).modifier(RatingPlate(size: size))
             } else {
                 row
             }
+        }
+    }
+}
+
+/// What the scores on a picture sit on: a dark capsule, or a shadow of their own with it switched off (#9959), so white
+/// scores still read on a light picture. A view of its own, so only these rows watch the setting.
+private struct RatingPlate: ViewModifier {
+    let size: CGFloat
+    @StoredSetting(RatingSites.plateKey) private var shows = true
+    func body(content: Content) -> some View {
+        if shows {
+            content.padding(.horizontal, size * 0.6).padding(.vertical, size * 0.32)
+                .background(.black.opacity(0.42), in: Capsule())
+                .overlay { Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
+        } else {
+            content.shadow(color: .black.opacity(0.7), radius: 3, y: 1)
         }
     }
 }

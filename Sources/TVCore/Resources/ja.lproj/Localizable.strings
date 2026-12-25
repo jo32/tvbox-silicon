@@ -1514,6 +1514,8 @@
 "Popularity ↑" = "人気の低い順";
 "Rating Sources" = "評価ソース";
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "残したサイトの評価だけをこの順に表示します。1つを切ってもほかは変わりません。";
+"Rating Background" = "評価の背景";
+"The dark plate behind the scores on Discover's large pictures." = "「見つける」の大きな画像で、評価の後ろに敷く暗い背景です。";
 "Rating ↓" = "評価の高い順";
 "Rating ↑" = "評価の低い順";
 "Newest First" = "新しい順";
