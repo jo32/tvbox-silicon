@@ -2252,11 +2252,6 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 else { refused.insert(key) }
                 continue
             }
-            // The studios and platforms left off Discover (#7630): a name it doesn't know hides nothing.
-            if key == TMDBCatalog.Brand.hiddenKey {
-                if case .string = value { accepted[key] = value } else { refused.insert(key) }
-                continue
-            }
             // The Music page's Edit Layout (#9128), outside the catalog too. Names it doesn't know are left out as it is read.
             if key == MusicHomeSection.orderKey || key == MusicHomeSection.hiddenKey {
                 if case .string = value { accepted[key] = value } else { refused.insert(key) }
@@ -2264,6 +2259,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             }
             if discoverLayoutSwitches.contains(key) {
                 if case .bool = value { accepted[key] = value } else { refused.insert(key) }
+                continue
+            }
+            // The studios and platforms left off Discover (#7630): a name it doesn't know hides nothing.
+            if key == TMDBCatalog.Brand.hiddenKey {
+                if case .string = value { accepted[key] = value } else { refused.insert(key) }
                 continue
             }
             let json: JSONValue? = switch value {
