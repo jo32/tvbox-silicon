@@ -4056,6 +4056,14 @@ struct SubscriptionDetailView: View {
                 } label: {
                     FormLabel(symbol: "note.text", tint: .gray, title: L10n.text("Note"))
                 }
+                if let copy, let authMode = SubscriptionAuthMode.mode(for: copy.sites) {
+                    LabeledContent {
+                        Text(authMode.label).foregroundStyle(.secondary)
+                    } label: {
+                        FormLabel(symbol: "key.fill", tint: authMode == .configCenter ? .indigo : .orange, title: L10n.text("Drive Authorization"))
+                    }
+                    .accessibilityIdentifier("settings.subscription.authMode")
+                }
                 if ImportedFiles.isImported(current.address) {
                     LabeledContent {
                         Text(current.address).lineLimit(2).truncationMode(.middle).textSelection(.enabled).foregroundStyle(.secondary)
@@ -5478,6 +5486,9 @@ struct TVSubscriptionPage: View {
                 }
                 TVSettingsField(title: L10n.text("Name"), text: Binding(get: { current.name }, set: { store.renameSubscription(current, to: $0) }))
                 TVSettingsField(title: L10n.text("Note"), text: Binding(get: { current.note }, set: { store.noteSubscription(current, to: $0) }), prose: true)
+                if let copy, let authMode = SubscriptionAuthMode.mode(for: copy.sites) {
+                    TVSettingsRowLabel(title: L10n.text("Drive Authorization"), value: authMode.label)
+                }
                 if !ImportedFiles.isImported(current.address) {
                     // A mirror, or where the subscription moved (#982). The field hands over the text once, when its alert closes.
                     TVSettingsField(title: L10n.text("Subscription URL"), text: Binding(get: { current.address }, set: { typed in
@@ -6395,6 +6406,16 @@ private struct LaunchRecommendationSettingsView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+extension SubscriptionAuthMode {
+    var label: String {
+        switch self {
+        case .unified: L10n.text("Unified Cloud Drive Auth")
+        case .configCenter: L10n.text("Source Config Center")
+        case .mixed: L10n.text("Unified Auth & Config Center")
         }
     }
 }
