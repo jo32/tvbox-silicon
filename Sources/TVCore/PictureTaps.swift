@@ -182,6 +182,8 @@ public enum PlayerButtons {
     /// A direct entry to setting intro/outro times for eligible videos (#8933, #8719). Off unless turned on, as
     /// the other pinned buttons are: the options have it anyway.
     public static let skipKey = "player.button.skip"
+    /// Change Source in one tap (#5262), for a video that stalls. Off unless turned on, as the others are.
+    public static let sourceKey = "player.button.source"
     /// The Audio page in one tap while a video has several tracks (#8974). Off unless turned on, as the others are.
     public static let audioKey = "player.button.audio"
     /// Speed and Episodes, beside the seek bar on iPhone and iPad (#5025). On unless turned off: hidden, holding the
