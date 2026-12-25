@@ -396,8 +396,16 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
 @Test func copiesSortByTheBitrateTheyName() {
     #expect(VideoQualityHint.bitrate("4K 25Mbps") == 25_000_000)
     #expect(VideoQualityHint.bitrate("1080P 码率：8.5M") == 8_500_000)
-    #expect(VideoQualityHint.bitrate("AAC 320kbps") == 320_000)
+    #expect(VideoQualityHint.bitrate("1080P 6500 kbps") == 6_500_000)
+    // A sound track's rate isn't the picture's, wherever it stands beside its codec.
+    for text in ["Movie 4K AAC 320kbps", "DDP5.1 768kbps", "1509kbps DTS", "音频码率：640K", "TrueHD 7.1 5Mbps", "192kbps"] {
+        #expect(VideoQualityHint.bitrate(text) == nil, "\(text)")
+    }
+    #expect(VideoQualityHint.bitrate("4K 25Mbps DDP5.1 768kbps") == 25_000_000)
+    #expect(VideoQualityHint.bitrate("AAC 320kbps 4K 25Mbps") == 25_000_000)
+    #expect(VideoQualityHint.bitrate("8Mbps AAC") == 8_000_000)
     #expect(VideoQualityHint.bitrate("[850MB] 第8集") == nil)
     #expect(VideoQualityHint.highestBitrateFirst(["a", "b 1GB", "c 8Mbps", "d 3GB", "e 25 Mbps"], text: { $0 })
             == ["e 25 Mbps", "c 8Mbps", "d 3GB", "b 1GB", "a"])
+    #expect(VideoQualityHint.highestBitrateFirst(["a AAC 320kbps", "b 1GB"], text: { $0 }) == ["b 1GB", "a AAC 320kbps"])
 }
