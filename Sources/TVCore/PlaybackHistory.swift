@@ -53,10 +53,13 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         return episode
     }
 
-    /// "video · episode", or one of them when the other is empty or the two are the same name.
+    /// "video · episode", or one of them when the other is empty or the two are the same name. The episode
+    /// half is the short label History shows (#9446): a drive line's file name ("[1.44GB]Show S01E02 - 第02集 -
+    /// 4K….mp4") repeated the title and trailed the size, quality and codec the player's badges already say,
+    /// so the header read as a file name, not the show. A name with no episode number in it is kept as it is.
     public static func displayName(video: String, episode: String, language: String? = nil) -> String {
         let video = video.trimmingCharacters(in: .whitespacesAndNewlines)
-        let episode = EpisodeLabels.displayLabel(episode.trimmingCharacters(in: .whitespacesAndNewlines), language: language)
+        let episode = EpisodeLabels.historyLabel(episode.trimmingCharacters(in: .whitespacesAndNewlines), language: language)
         guard !episode.isEmpty else { return video }
         guard video.lowercased() != episode.lowercased() else { return video }
         return video.isEmpty ? episode : "\(video) · \(episode)"
