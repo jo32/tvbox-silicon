@@ -497,7 +497,7 @@ struct PlayerPanel: View {
                         .settingsSwitch().disabled(!showsStatus)
                     Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
-                    Toggle(isOn: $statusOnTopLeft) { Label(L10n.text("Show on Top Left"), menuIcon: "rectangle.inset.topleft.filled") }
+                    Toggle(isOn: $statusOnTopLeft) { Label(L10n.text("Show on Top Left"), menuIcon: "rectangle.tophalf.inset.filled") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
                 }
             }
