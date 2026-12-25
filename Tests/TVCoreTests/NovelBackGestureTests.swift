@@ -67,3 +67,16 @@ import Testing
         #expect(!(swipe && trailing) && !(swipe && pull) && !(trailing && pull))
     }
 }
+
+@Test func novelBackGesturePageTurnFromNearTheEdgeIsNotABack() {
+    // A page turn starting a thumb's width in from either edge, or flicking a short way from the edge
+    // itself, turns the page: it must not close the book (user report, on device).
+    let size = CGSize(width: 390, height: 800)
+    #expect(!NovelBackGesture.inLeadingEdge(CGPoint(x: 20, y: 400)))
+    #expect(!NovelBackGesture.inTrailingEdge(CGPoint(x: size.width - 20, y: 400), in: size))
+    #expect(!NovelBackGesture.isSwipeBack(CGSize(width: 100, height: 0)))
+    #expect(!NovelBackGesture.isSwipeBackFromTrailing(CGSize(width: -100, height: 0)))
+    // A deliberate back still works: from the edge itself, travelling well past a page flick.
+    #expect(NovelBackGesture.inLeadingEdge(CGPoint(x: 6, y: 400)))
+    #expect(NovelBackGesture.isSwipeBack(CGSize(width: 160, height: 0)))
+}
