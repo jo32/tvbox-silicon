@@ -111,6 +111,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// The movies favorited from Discover (#2782).
     private(set) var followedTitles: FollowedTitles
     var importing = false
+    /// Progress of Check Before Importing while probing sources and live playlists (#9594).
+    var importCheckProgress: SubscriptionImportCheck.Progress? = nil
     /// Subscriptions the viewer asked to check whose check found failed or unchecked sources or live playlists
     /// (#3216), each waiting for the viewer to choose what to import, in the order their links were added, kept to the
     /// page and the profile that asked. None is dropped while its page is open and its profile stays open.
@@ -756,7 +758,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         importConflicts.dismissAll()
         // An import stops with the profile it was asked in, and what its check held waits for no other (#3216).
         profileGeneration += 1
-        importCheck?.cancel(); importCheck = nil
+        importCheck?.cancel(); importCheck = nil; importCheckProgress = nil
         if let pending = reviews.queue.current { reviews.dropHeldImports(for: pending.presenter) }
         sourceCheck.stop()
         sourceRefresh?.cancel()
@@ -1181,11 +1183,20 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     // No check starts for a page that closed or a profile that changed (also guarded just above).
                     guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
                     let timeout = Duration.seconds(SourceCheckDeadline.current)
+                    let total = value.sites.count + value.lives.count
+                    importCheckProgress = total > 0 ? SubscriptionImportCheck.Progress(checked: 0, total: total) : nil
+                    defer { importCheckProgress = nil }
                     let run = Task {
                         await staging.probe {
                             await SubscriptionImportCheck.inspect(
                                 value, siteProbe: SubscriptionImportCheck.siteProbe(value, timeout: timeout),
-                                liveProbe: SubscriptionImportCheck.liveProbe())
+                                liveProbe: SubscriptionImportCheck.liveProbe(),
+                                onProgress: { [weak self] progress in
+                                    Task { @MainActor [weak self] in
+                                        guard let self, self.importCheck != nil, self.importOrigin == origin else { return }
+                                        self.importCheckProgress = progress
+                                    }
+                                })
                         }
                     }
                     importCheck = run
@@ -1193,6 +1204,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                         await withTaskCancellationHandler { await run.value } onCancel: { run.cancel() }
                     })
                     if importCheck == run { importCheck = nil }
+                    importCheckProgress = nil
                     // The page closed or the profile changed while the check ran: nothing of it is held or imported.
                     guard let report = checked, !run.isCancelled else { throw CancellationError() }
                     if report.needsReview {
