@@ -17,6 +17,17 @@ public struct AListServer: Codable, Hashable, Identifiable, Sendable {
     public var folderPassword: String
     /// What answers at `address`. Nil in servers saved before WebDAV shares could be added, which are all AList.
     public var kind: Kind?
+    /// Another address for the same server (#2552) — its LAN address beside a public one, say. Browsing and
+    /// playing try `address` first and this when that doesn't answer. Nil in servers saved before it existed.
+    public var backupAddress: String?
+    /// This server at its backup address, or nil when it has none (or it is the address already).
+    public var atBackupAddress: AListServer? {
+        guard let backup = backupAddress?.trimmingCharacters(in: .whitespaces), !backup.isEmpty, backup != address else { return nil }
+        var copy = self
+        copy.address = backup
+        copy.backupAddress = nil
+        return copy
+    }
     public enum Kind: String, Codable, Sendable { case alist, webdav, emby, fnos, plex, smb }
     public var isWebDAV: Bool { kind == .webdav }
     /// An SMB share (`smb://host`): its folders are paths under the share, which is the first folder.
