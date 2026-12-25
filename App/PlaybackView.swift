@@ -5875,7 +5875,7 @@ extension PlaybackSession {
         recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
         let resume = currentSeconds
         let active = generation
-        Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(Int(resume))s")
+        Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(resume.isFinite ? Int(resume) : -1)s")
         stopMPV()
         failedEngines = []
         detachItem()
