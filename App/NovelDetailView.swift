@@ -46,9 +46,14 @@ struct NovelDetailView: View {
         _alternatives = State(initialValue: alternatives)
     }
 
-    private var current: NovelBook { details ?? book }
+    private var current: NovelBook {
+        var shown = details ?? book
+        // A cover picked from another source's copy stands over this source's own (#2046).
+        if let cover = entry?.coverOverride, !cover.isEmpty { shown.cover = cover }
+        return shown
+    }
     /// The shelf's copy, found by the filled-in details too: a list entry without the author doesn't match the shelf's.
-    private var entry: NovelLibrary.ShelfBook? { store.shelfBook(current) ?? store.shelfBook(book) }
+    private var entry: NovelLibrary.ShelfBook? { store.shelfBook(details ?? book) ?? store.shelfBook(book) }
     private func toggleShelf() { store.toggleShelf(entry?.book ?? current, count: chapters.count) }
     private var readable: [NovelChapter] { chapters.filter { !$0.isVolume } }
 
@@ -702,6 +707,16 @@ struct NovelSourcePicker: View {
                             Button { store.sourcePins.toggle(other.sourceKey, for: book) } label: {
                                 Label(L10n.text(pinned ? "Unpin" : "Pin to Top"), systemImage: pinned ? "pin.slash" : "pin")
                             }
+                            if !other.cover.isEmpty {
+                                Button { store.setCoverOverride(other.cover, for: book) } label: {
+                                    Label(L10n.text("Use This Cover"), systemImage: "photo")
+                                }
+                            }
+                            if store.shelfBook(book)?.coverOverride != nil {
+                                Button { store.setCoverOverride(nil, for: book) } label: {
+                                    Label(L10n.text("Use Source Cover"), systemImage: "photo.badge.arrow.down")
+                                }
+                            }
                         }
                     }
                 }
@@ -751,6 +766,18 @@ struct NovelSourcePicker: View {
                         .accessibilityLabel(L10n.text(pinned ? "Unpin" : "Pin to Top"))
                         .accessibilityAddTraits(pinned ? .isSelected : [])
                         .accessibilityIdentifier("novel.source.pin." + other.sourceKey)
+                    }
+                    .contextMenu {
+                        if !other.cover.isEmpty {
+                            Button { store.setCoverOverride(other.cover, for: book) } label: {
+                                Label(L10n.text("Use This Cover"), systemImage: "photo")
+                            }
+                        }
+                        if store.shelfBook(book)?.coverOverride != nil {
+                            Button { store.setCoverOverride(nil, for: book) } label: {
+                                Label(L10n.text("Use Source Cover"), systemImage: "photo.badge.arrow.down")
+                            }
+                        }
                     }
                 }
                 if all.isEmpty && !query.isEmpty {

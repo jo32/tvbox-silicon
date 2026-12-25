@@ -394,6 +394,18 @@ import TVCore
         shelf.firstIndex { $0.id == book.match } ?? NovelLibrary.looseIndex(shelf, for: book)
     }
     func shelfBook(_ book: NovelBook) -> NovelLibrary.ShelfBook? { shelfIndex(book).map { shelf[$0] } }
+    /// Keeps a cover picked from another source's copy (#2046); nil goes back to the source's own.
+    /// A book not on the shelf yet is put there, as reading it would.
+    func setCoverOverride(_ cover: String?, for book: NovelBook) {
+        if let index = shelfIndex(book) {
+            shelf[index].coverOverride = cover
+        } else {
+            var entry = NovelLibrary.ShelfBook(book: book)
+            entry.coverOverride = cover
+            shelf.insert(entry, at: 0)
+        }
+        saveShelf()
+    }
     func isOnShelf(_ book: NovelBook) -> Bool { shelfBook(book) != nil }
     /// Books the details page's shelf button took off in this session, by id: adding one back restores its place and
     /// bookmarks. One Select on On Bookshelf took a started book off, and the next put it back as unread (QA, 12-22).
@@ -854,7 +866,7 @@ struct NovelCard: View {
     }
 
     init(entry: NovelLibrary.ShelfBook) {
-        book = entry.book
+        book = entry.displayBook
         caption = NovelProgressText.short(entry)
         newChapters = entry.newChapters
     }

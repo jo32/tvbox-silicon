@@ -78,6 +78,9 @@ public enum NovelLibrary {
         private var chapterCountAtRead: Int?
         /// When `newChapters` last grew: until another book is read after that, the book leads the shelf.
         public var newSince: Date?
+        /// A cover the reader picked from another source's copy of this book (#2046), in the
+        /// source's own cover form (`url,{"headers":…}`); nil reads the book's own cover.
+        public var coverOverride: String?
         /// One shelf entry per title and author, whichever source it is read from.
         public var id: String { book.match }
         public init(book: NovelBook, added: Date = Date(), chapterIndex: Int = 0, chapterTitle: String = "", chapterCount: Int = 0, position: Double = 0,
@@ -101,6 +104,14 @@ public enum NovelLibrary {
             newChapters = ((try? c.decodeIfPresent(Int.self, forKey: .newChapters)) ?? nil) ?? 0
             chapterCountAtRead = try? c.decodeIfPresent(Int.self, forKey: .chapterCountAtRead)
             newSince = (try? c.decodeIfPresent(Date.self, forKey: .newSince)) ?? nil
+            coverOverride = (try? c.decodeIfPresent(String.self, forKey: .coverOverride)) ?? nil
+        }
+        /// The book as shown: with the picked cover over its source's own (#2046).
+        public var displayBook: NovelBook {
+            guard let coverOverride, !coverOverride.isEmpty else { return book }
+            var shown = book
+            shown.cover = coverOverride
+            return shown
         }
         public var started: Bool { chapterIndex > 0 || position > 0 || !chapterTitle.isEmpty }
         /// New chapters still ahead of the reading place: never more than the chapters after it, never below 0.
@@ -166,6 +177,7 @@ public enum NovelLibrary {
             entry.newChapters = Self.unreadNew(max(newChapters, recent.newChapters), count: entry.chapterCount,
                                                chapterIndex: entry.chapterIndex)
             entry.newSince = entry.newChapters > 0 ? [newSince, recent.newSince].compactMap { $0 }.max() : nil
+            entry.coverOverride = recent.coverOverride ?? coverOverride
             return entry
         }
 

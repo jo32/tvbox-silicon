@@ -4874,6 +4874,8 @@
 "Only the first %lld of %lld sources are searched here." = "여기서는 처음 %lld개 소스만 검색합니다(전체 %lld개).";
 "Remove Text" = "텍스트 제거";
 "Text to remove from every chapter" = "모든 챕터에서 제거할 텍스트";
+"Use This Cover" = "이 표지 사용";
+"Use Source Cover" = "소스 표지 사용";
 "Search the Other %lld Sources" = "나머지 소스 %lld개 검색";
 "Video Playlist" = "재생목록";
 "Add to Video Playlist" = "재생목록에 추가";
