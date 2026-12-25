@@ -65,7 +65,8 @@ struct SearchSourcesEditor: View {
     }
     /// The viewer's own drives and media servers, for searching just them (#6859).
     private func driveSites(_ groups: [SourceGroup]) -> [Site] {
-        groups.first { $0.kind == .cloudFiles }?.sites ?? []
+        // By the source, not the group: one kept in a group of the viewer's own is still a drive.
+        unique(groups).filter(\.isCloudFiles)
     }
     private func onlyDrives(_ groups: [SourceGroup]) {
         guard let origin else { return }
