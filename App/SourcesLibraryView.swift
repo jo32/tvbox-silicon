@@ -3842,6 +3842,9 @@ struct AddSourceSheet: View {
     @State private var choosesFile = false
     @State private var server: AListServer?
     @State private var failure: String?
+    /// A picked file that couldn't be added is said in an alert: the line above Add is easy to miss, and can be
+    /// scrolled away from Add from File below it (#9785).
+    @State private var fileFailed = false
     @State private var adding = false
     /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
     @State private var conflictPresenter = UUID()
@@ -3886,7 +3889,7 @@ struct AddSourceSheet: View {
                     groupChoice
                     checkChoice
                     if let failure {
-                        Label(failure, systemImage: "exclamationmark.triangle").font(LibraryFont.footnote).foregroundStyle(.secondary)
+                        Label(failure, systemImage: "exclamationmark.triangle").font(LibraryFont.footnote).foregroundStyle(Brand.amber)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     addButton
@@ -3934,11 +3937,16 @@ struct AddSourceSheet: View {
                 // Cancelling the picker or the question about a clashing name keeps the sheet open as it was (#1682).
                 switch await store.importSubscriptionFiles(result, group: chosenGroup, presenter: conflictPresenter) {
                 case .imported: dismiss()
-                case .failed: failure = store.importError
+                case .failed:
+                    failure = store.importError
+                    fileFailed = failure != nil
                 case .cancelled: break
                 }
             }
         }
+        .alert(L10n.text("Couldn't Add the File"), isPresented: $fileFailed) {
+            Button(L10n.text("OK"), role: .cancel) {}
+        } message: { Text(failure ?? "") }
         .sheet(item: $server) { AListServerForm(server: $0, saved: {}) }
         // The check the viewer asked for found failing sources or live playlists (#3216): they pick what to import, one
         // held subscription after another. Links that failed to load stay in the box; the sheet closes when none did.
