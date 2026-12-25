@@ -179,6 +179,41 @@ private actor FetchCancellationProbe {
     #expect(model.loaded && model.videos.first?.name == "returned")
 }
 
+/// Issue #8669: a source opened from Watch Now shows the covers Watch Now had while its home loads. Leaving for a video before
+/// the home answered, then coming back, keeps them on screen instead of loading the page again from the top.
+@MainActor @Test func leavingASeededPageKeepsItsCoversForTheReturn() async {
+    let model = CatalogBrowser()
+    let probe = FetchCancellationProbe()
+    model.seed(videos: page(["a", "b", "c"], pageCount: 1).videos, categories: [Category(id: "movies", name: "电影")])
+    let first = Task {
+        await model.load(.home) { _ in
+            await probe.start()
+            try await Task.sleep(for: .seconds(10))
+            return page("late")
+        }
+    }
+    while !(await probe.started) { await Task.yield() }
+    // As leaving the page does: its task is cancelled, and the page lets go of the request.
+    first.cancel()
+    model.cancel()
+    await first.value
+    #expect(!model.loaded && model.request == .home)
+    #expect(model.videos.map(\.id) == ["a", "b", "c"])
+
+    await model.load(model.request) { _ in
+        let shown = await model.videos.map(\.id)
+        #expect(shown == ["a", "b", "c"])
+        return page(["a", "b", "c"], pageCount: 1)
+    }
+    #expect(model.loaded && model.videos.map(\.id) == ["a", "b", "c"])
+    // The refresh is done: asking for the home again is an ordinary load.
+    let again = Task { await model.load(.home) { _ in try await Task.sleep(for: .milliseconds(50)); return page("new") } }
+    while !model.busy { await Task.yield() }
+    #expect(model.videos.isEmpty)
+    await again.value
+    #expect(model.videos.map(\.id) == ["new"])
+}
+
 /// Issue #1267: a Watch Now category heading opens the source on that category, with the chips Watch Now already has.
 @MainActor @Test func catalogOpenedOnACategoryKeepsSeededChips() async {
     let model = CatalogBrowser()

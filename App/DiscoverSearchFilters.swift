@@ -16,7 +16,7 @@ enum DiscoverFilterSection: String, CaseIterable {
             case .genres: value = filter.genres.sorted().compactMap { DiscoverGenres.names[$0].map { L10n.text($0) } }.joined(separator: "、")
             case .years: value = filter.from == filter.to ? filter.from : "\(filter.from)–\(filter.to)"
             case .sort: value = L10n.text(["popularity.desc": "Popularity ↓", "popularity.asc": "Popularity ↑", "vote_average.desc": "Rating ↓", "vote_average.asc": "Rating ↑", "date.desc": "Newest First", "date.asc": "Oldest First", "vote_count.desc": "Most Votes", "revenue.desc": "Highest Revenue"][filter.sort] ?? "Popularity ↓")
-            case .platform: value = ["213":"Netflix", "2739":"Disney+", "2552":"Apple TV+", "49":"HBO", "1024":"Prime Video", "174":"Warner Bros.", "33":"Universal", "4":"Paramount", "34":"Sony Pictures", "2":"Disney"][filter.company] ?? ""
+            case .platform: value = ["213":"Netflix", "2739":"Disney+", "2552":"Apple TV+", "49":"HBO", "1024":"Prime Video", "4330":"Paramount+", "174":"Warner Bros.", "33":"Universal", "4":"Paramount", "34":"Sony Pictures", "2":"Disney"][filter.company] ?? ""
             case .language: value = filter.originalLanguage.isEmpty ? "" : Locale(identifier: TMDBMatch.language).localizedString(forLanguageCode: filter.originalLanguage) ?? ""
             case .region: value = filter.region.isEmpty ? "" : Locale(identifier: TMDBMatch.language).localizedString(forRegionCode: filter.region) ?? ""
             case .keywords: value = filter.keywords.map(\.name).joined(separator: "、")
@@ -200,7 +200,7 @@ struct DiscoverSearchFilters: View {
         }
     }
     static func platforms(_ kind: TMDBCatalog.SearchKind) -> [(String, String)] {
-        kind == .tv ? [("213", "Netflix"), ("2739", "Disney+"), ("2552", "Apple TV+"), ("49", "HBO"), ("1024", "Prime Video")]
+        kind == .tv ? [("213", "Netflix"), ("2739", "Disney+"), ("2552", "Apple TV+"), ("49", "HBO"), ("1024", "Prime Video"), ("4330", "Paramount+")]
             : [("174", "Warner Bros."), ("33", "Universal"), ("4", "Paramount"), ("34", "Sony Pictures"), ("2", "Disney")]
     }
     static func sortOptions(_ kind: TMDBCatalog.SearchKind) -> [(String, String)] {
