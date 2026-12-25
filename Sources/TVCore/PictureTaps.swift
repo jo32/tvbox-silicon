@@ -260,6 +260,9 @@ public enum PlaybackTags {
     public static let key = "player.showsTags"
     /// The tags stay in the corner while the controls are hidden, as the time and battery can (#6850). Off by default.
     public static let alwaysKey = "player.tagsAlways"
+    /// The always-shown tags sit in the bottom-left corner instead of the bottom-right (#5991), for pictures
+    /// whose own marks sit bottom-right. Off by default: the corner they have always had.
+    public static let bottomLeftKey = "player.tagsBottomLeft"
 }
 
 /// The battery in the player's status as a number instead of the gauge (#1743). iOS tells apps the level in steps of

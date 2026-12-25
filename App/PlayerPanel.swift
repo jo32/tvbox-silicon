@@ -63,15 +63,20 @@ struct PlayerPanel: View {
     /// This title's size, owned by the player (#8257).
     @Binding var videoFill: VideoFill
     @Binding var pictureAspect: PictureAspect
+    // The same two settings as Playback Settings and MobilePlayer, not a separate player preference.
+    @StoredSetting(PictureLevel.key) private var slidesLevels = true
+    @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
+    @StoredSetting(PlaybackTags.bottomLeftKey) private var tagsOnBottomLeft = false
     @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
+    @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
 
     init(channel: Channel, session: PlaybackSession, inline: Bool, docked: Bool, start: PlayerPanelPage?,
@@ -109,6 +114,8 @@ struct PlayerPanel: View {
         }
         .animation(.smooth(duration: 0.3), value: page)
         .environment(\.colorScheme, .dark)
+        // A container of its own: without it the name went onto the header's buttons over theirs, Close's among them.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.panel")
     }
 
@@ -411,6 +418,19 @@ struct PlayerPanel: View {
 
     private var picturePage: some View {
         form {
+            // Change the existing gesture without leaving the player (#9101). Both control styles open this panel.
+            Section {
+                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes) },
+                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes })) {
+                    Text(L10n.text("Brightness and Volume")).tag(PictureSlide.levels)
+                    Text(L10n.text("Switch Episodes")).tag(PictureSlide.episodes)
+                    Text(L10n.text("Off")).tag(PictureSlide.off)
+                } label: {
+                    Label(L10n.text("Slide Up or Down"), menuIcon: "arrow.up.and.down")
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("player.panel.slide")
+            }
             // iPhone and iPad on OS 26: Sharper Picture, SDR to HDR and Smooth Motion.
             if VideoEnhancement.offered {
                 if VideoEnhancement.canUpscale { PlayerUpscalerMenu(inline: true) }
@@ -468,6 +488,8 @@ struct PlayerPanel: View {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }.settingsSwitch()
                     Toggle(isOn: $alwaysShowsTags) { Label(L10n.text("Always Show Video Tags"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsTags)
+                    Toggle(isOn: $tagsOnBottomLeft) { Label(L10n.text("Video Tags on Bottom Left"), menuIcon: "arrow.down.left") }
+                        .settingsSwitch().disabled(!showsTags || !alwaysShowsTags)
                 }
                 Section {
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }.settingsSwitch()
@@ -479,6 +501,8 @@ struct PlayerPanel: View {
                     Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsStatus)
                     Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
+                        .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
+                    Toggle(isOn: $statusOnTopLeft) { Label(L10n.text("Show on Top Left"), menuIcon: "rectangle.tophalf.inset.filled") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
                 }
             }
@@ -607,7 +631,9 @@ private struct PlayerPanelDocking: ViewModifier {
             .containerRelativeFrame(.horizontal) { width, _ in min(380, width * 0.45) }
             .frame(maxHeight: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .playerSurface(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous), backed: true)
+            // Classic has no glass to blur the picture, and a label's plate let it and its subtitles show through a whole
+            // page of small text (#9667): the panel's is darker.
+            .playerSurface(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous), backed: true, plate: 0.85)
             // Clear of the screen's top and bottom edges in landscape, where the safe area has no inset at the top.
             .padding(.vertical, 12).padding(.trailing, 10)
             .offset(x: drag)
