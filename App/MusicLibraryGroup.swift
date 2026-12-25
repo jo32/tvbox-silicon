@@ -129,9 +129,9 @@ struct MusicLibraryItem: Identifiable {
         let artists = store.favorites.musicArtists.count
         if artists > 0 { items.append(.init(kind: .artists, title: MusicLikedArtistsView.title, short: L10n.text("Artists"), count: artists)) }
         // Always, even with none yet: the ways to make the first playlist (#7711) and to find the first show (#7406).
-        // Its folded chip uses the same name as its tile, and no "0" when there are no playlists (#9670).
+        // No "0" on its folded chip when there are no playlists (#9670).
         let playlists = store.playlists.playlists.count
-        items.append(.init(kind: .playlists, title: MusicPlaylistsView.title, short: MusicPlaylistsView.title,
+        items.append(.init(kind: .playlists, title: MusicPlaylistsView.title, short: L10n.text("Playlists"),
                            count: playlists > 0 ? playlists : nil))
         let shows = store.podcasts.shows.count
         items.append(.init(kind: .podcasts, title: PodcastsView.title, short: PodcastsView.title, count: shows,
