@@ -372,6 +372,15 @@ private struct PagedSongs: MusicCatalogSource {
     #expect(try JSONDecoder().decode(MusicSearchFilter.self, from: Data(#"{"decade":2000}"#.utf8)) == MusicSearchFilter(decade: .d2000))
 }
 
+@Test func albumOrderPutsUndatedAlbumsLast() {
+    func album(_ id: String, _ year: String?) -> MusicCollection {
+        MusicCollection(kind: .album, platform: .qq, collectionID: id, title: id, year: year)
+    }
+    let found = [album("a", "2005"), album("b", nil), album("c", "2011-08-01"), album("d", "2005"), album("e", "1999"), album("f", nil)]
+    #expect(MusicAlbumOrder.newest.sorted(found).map(\.collectionID) == ["c", "a", "d", "e", "b", "f"])
+    #expect(MusicAlbumOrder.oldest.sorted(found).map(\.collectionID) == ["e", "a", "d", "c", "b", "f"])
+}
+
 @MainActor @Test func searchFiltersNarrowByYearGenreAndLanguage() async throws {
     func track(_ id: String, _ title: String, _ year: Int?, _ genre: MusicGenre?, _ language: MusicLanguage?) -> MusicTrack {
         var track = song(title, id); track.year = year; track.genre = genre; track.language = language; return track
