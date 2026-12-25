@@ -22,6 +22,16 @@ extension Store {
         false
         #endif
     }
+    #if !os(macOS)
+    /// The video on screen's playback, or the one in its floating window.
+    var videoSession: PlaybackSession? {
+        #if os(iOS)
+        FloatingPlayback.shared.parked?.session ?? PlaybackSession.current
+        #else
+        TVFloatingPlayback.shared.parked?.session ?? PlaybackSession.current
+        #endif
+    }
+    #endif
 }
 
 struct PicturePresentation: Equatable {
@@ -2574,6 +2584,8 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     static let shared = PlayerWindowController()
     private var window: PlaybackWindow?
     private let session = PlaybackSession()
+    // PiP hides the view without closing the playback window. Keep its remote alive until close.
+    private let remote = MacNowPlaying()
     /// Owned here so hiding the window for Picture in Picture never stops it (#2533, #2318, #1847).
     private let pip = DesktopPictureInPicture()
     private var pipWindow = MacPiPWindowState()
@@ -2637,10 +2649,14 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
             target.seekHUD.show(from: start, to: end, duration: duration)
         }
         // The next episode updates the view in place: a new one would rebuild the player view, a flash between episodes.
-        let root = DesktopPlaybackRoot(channel: channel, session: session, pip: pip, window: target, store: store)
+        let root = DesktopPlaybackRoot(channel: channel, session: session, pip: pip, window: target, store: store, remote: remote)
         if let host = target.contentView as? DesktopHostingView<DesktopPlaybackRoot> { host.rootView = root }
         else { target.contentView = DesktopHostingView(rootView: root) }
         startCatalogPlayback(session, channel: channel, store: store)
+        remote.step = { [weak store, session] back in
+            store?.step(back: back, from: channel, session: session)
+        }
+        remote.start(session, title: channel.name)
         let continuing = isContinuing(channel, after: previous, store: store)
         switch pipWindow.willPresent(continuing: continuing) {
         case .restoreWindow:
@@ -2718,6 +2734,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
 
     func windowWillClose(_ notification: Notification) {
         presented = nil
+        remote.stop()
         pipWindow.windowClosed()
         pip.reset()
         session.stop()
@@ -3328,10 +3345,15 @@ private struct DesktopPlaybackRoot: View {
     let pip: DesktopPictureInPicture
     let window: PlaybackWindow
     let store: Store
+    let remote: MacNowPlaying
     var body: some View {
         DesktopPlaybackView(channel: channel, session: session, pip: pip, window: window).environment(store)
             // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
             .playerControlsStyle()
+            .onChange(of: session.paused) { _, _ in remote.refresh(session, title: nil) }
+            .onChange(of: session.chosenSpeed) { _, _ in remote.refresh(session, title: nil) }
+            .onChange(of: session.boost) { _, _ in remote.refresh(session, title: nil) }
+            .onChange(of: session.hasTimeline) { _, _ in remote.refresh(session, title: nil) }
     }
 }
 
@@ -3357,6 +3379,7 @@ private struct DesktopPlaybackView: View {
     /// The time and battery in full screen, where the menu bar with its own is hidden (#3327).
     @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
     @State private var fullScreen = false
     /// Save Frame in the options (#1342).
     @State private var frames = FrameSaver()
@@ -3458,8 +3481,8 @@ private struct DesktopPlaybackView: View {
                 Group {
                     if fullScreen && showsStatus && alwaysShowsStatus && !showsChrome && !pip.active && playingOn == nil {
                         PlayerStatusCorner()
-                            .padding(.top, 14).padding(.trailing, 16)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                            .padding(.top, 14).padding(statusOnTopLeft ? .leading : .trailing, 16)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: statusOnTopLeft ? .topLeading : .topTrailing)
                             .allowsHitTesting(false)
                             .transition(.opacity)
                     }
@@ -3493,7 +3516,7 @@ private struct DesktopPlaybackView: View {
                                               controls: showsChrome) && session.error == nil && playingOn == nil {
                     PlaybackSpeedReadout(session: session)
                         .padding(.trailing, 16)
-                        .padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !pip.active) ? 60 : 16)
+                        .padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !statusOnTopLeft && !pip.active) ? 60 : 16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .animation(.easeOut(duration: 0.2), value: showsChrome)
                 }
@@ -3999,6 +4022,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
 
     /// The bindings and settings reach the menu by themselves; only these decide what it is built from.
     nonisolated static func == (a: Self, b: Self) -> Bool {
@@ -4053,6 +4077,9 @@ private struct DesktopOptionsMenu: View, Equatable {
             Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage)
             Toggle(L10n.text("Show Network Type"), isOn: $showsNetworkType)
             Toggle(L10n.text("Always Show"), isOn: $alwaysShowsStatus)
+            if alwaysShowsStatus {
+                Toggle(L10n.text("Show on Top Left"), isOn: $statusOnTopLeft)
+            }
         }
         if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
         if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
@@ -4563,23 +4590,37 @@ struct PlaybackInfoPanel: View {
 
     private struct Row: Identifiable { let id: String; let text: String }
 
+    #if os(tvOS)
+    /// The playing file's or episode's name, at the top of the Apple TV panel (#9596). None for a live channel.
+    private var fileName: String {
+        guard !session.isLive, let channel = session.castChannel else { return "" }
+        return EpisodeFileInfo.playingName(episode: channel.historyContext?.episodeName, url: channel.url) ?? ""
+    }
+    #endif
+
     var body: some View {
-        let rows = [Row(id: "film", text: info.video ?? ""), Row(id: "waveform", text: info.audio ?? ""),
+        #if os(tvOS)
+        let titleRow = [Row(id: "doc.text", text: fileName)]
+        #else
+        let titleRow: [Row] = []
+        #endif
+        let rows = (titleRow + [Row(id: "film", text: info.video ?? ""), Row(id: "waveform", text: info.audio ?? ""),
                     Row(id: "speedometer", text: info.network() ?? ""),
                     // The file's size, where it's known (#3636).
                     Row(id: "doc", text: info.file() ?? ""),
                     // A drive's transcoded copy plays, not the file: what the file had is gone (Dolby Vision, HDR).
                     Row(id: "icloud.slash", text: info.driveCopy ?? ""),
                     // A reminder that this play won't be in the history (#3021).
-                    Row(id: "eye.slash", text: Incognito.shared.isOn ? L10n.text("Incognito: not saved to history") : "")].filter { !$0.text.isEmpty }
+                    Row(id: "eye.slash", text: Incognito.shared.covers(.video) ? L10n.text("Incognito: not saved to history") : "")]).filter { !$0.text.isEmpty }
         VStack(alignment: .leading, spacing: Metrics.spacing) {
             ForEach(rows) { row in
                 HStack(spacing: Metrics.spacing * 2.5) {
                     Image(systemName: row.id).foregroundStyle(.white.opacity(0.75)).frame(width: Metrics.icon)
-                    Text(row.text).lineLimit(1)
+                    Text(row.text).lineLimit(1).truncationMode(row.id == "doc.text" ? .middle : .tail)
                 }
             }
         }
+        .frame(maxWidth: Metrics.maxWidth, alignment: .leading)
         .font(.system(size: Metrics.font, weight: .medium)).monospacedDigit()
         .foregroundStyle(.white.opacity(0.92))
         .padding(.horizontal, Metrics.padding * 1.3).padding(.vertical, Metrics.padding)
@@ -4617,8 +4658,10 @@ struct PlaybackInfoPanel: View {
     private enum Metrics {
         #if os(tvOS)
         static let font: CGFloat = 21, spacing: CGFloat = 6, padding: CGFloat = 14, icon: CGFloat = 28, edge: CGFloat = 1.4
+        static let maxWidth: CGFloat? = 960
         #else
         static let font: CGFloat = 11.5, spacing: CGFloat = 3, padding: CGFloat = 8, icon: CGFloat = 15, edge: CGFloat = 0.8
+        static let maxWidth: CGFloat? = nil
         #endif
     }
 }
@@ -4698,7 +4741,7 @@ struct PlaybackBadges: View {
         let shown = style.shown(tags)
         let pictures = style.look == .badges && !badgePack.isEmpty ? badges : []
         content(shown, pictures)
-            .opacity(shown.isEmpty && pictures.isEmpty && !Incognito.shared.isOn ? 0 : 1)
+            .opacity(shown.isEmpty && pictures.isEmpty && !Incognito.shared.covers(.video) ? 0 : 1)
             .animation(.smooth(duration: 0.25), value: shown)
             .animation(.smooth(duration: 0.25), value: pictures)
             .task(id: active) {
@@ -4733,9 +4776,9 @@ struct PlaybackBadges: View {
 
     @ViewBuilder private func row(_ shown: [PlaybackInfo.Tag], _ pictures: [BadgePack.Badge]) -> some View {
         if pictures.isEmpty {
-            PlaybackTagRow(tags: shown, style: style, incognito: Incognito.shared.isOn)
+            PlaybackTagRow(tags: shown, style: style, incognito: Incognito.shared.covers(.video))
         } else {
-            PlaybackBadgeRow(badges: pictures, tags: shown, style: style, incognito: Incognito.shared.isOn)
+            PlaybackBadgeRow(badges: pictures, tags: shown, style: style, incognito: Incognito.shared.covers(.video))
         }
     }
 
@@ -4765,15 +4808,35 @@ struct PlaybackBadgeRow: View {
     let tags: [PlaybackInfo.Tag]
     let style: PlaybackTagStyle
     var incognito = false
-    /// The pictures that didn't load; asked for again the next time the row appears.
+    /// The pictures that didn't load, or not yet: one that comes late takes its place back, and the others are asked
+    /// for again while the row shows. One slow moment left the plain tags up for as long as the row stayed (#9806).
     @State private var missing: Set<URL> = []
 
     var body: some View {
-        if badges.allSatisfy({ missing.contains($0.image) }) {
-            PlaybackTagRow(tags: tags, style: style, incognito: incognito)
-        } else {
-            row
+        Group {
+            if badges.allSatisfy({ missing.contains($0.image) }) {
+                PlaybackTagRow(tags: tags, style: style, incognito: incognito)
+            } else {
+                row
+            }
         }
+        .task(id: missing) { await retry() }
+    }
+
+    /// Every half minute while pictures are missing; nothing runs once all are here.
+    private func retry() async {
+        while !missing.isEmpty {
+            try? await Task.sleep(for: .seconds(30))
+            for url in missing {
+                guard !Task.isCancelled else { return }
+                if await TMDBArtwork.load(url, maxPixels: 384) != nil { arrived(url) }
+            }
+        }
+    }
+
+    private func arrived(_ url: URL) {
+        guard missing.contains(url) else { return }
+        withAnimation(.easeOut(duration: 0.3)) { _ = missing.remove(url) }
     }
 
     private var row: some View {
@@ -4788,7 +4851,8 @@ struct PlaybackBadgeRow: View {
                         .accessibilityLabel(AppSection.incognito.title).accessibilityIdentifier("player.incognito")
                 }
                 ForEach(badges, id: \.self) { badge in
-                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale, tile: style.badgeTiles) { missing.insert(badge.image) }
+                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale, tile: style.badgeTiles,
+                                 missing: missing.contains(badge.image), onMissing: { missing.insert(badge.image) }, onArrived: { arrived(badge.image) })
                         .accessibilityLabel(badge.name)
                 }
             }
@@ -4806,7 +4870,11 @@ struct PlaybackBadgeRow: View {
         let scale: Double
         /// Glass behind the picture (`PlaybackTagStyle.badgeTiles`).
         let tile: Bool
+        /// Counted as not here; asked for again when that ends.
+        let missing: Bool
         let onMissing: () -> Void
+        /// Called once the picture is here, however late.
+        let onArrived: () -> Void
         @State private var trimmed: Trimmed?
         final class Trimmed {
             let image: CGImage, top: CGFloat, bottom: CGFloat
@@ -4833,8 +4901,8 @@ struct PlaybackBadgeRow: View {
                     Color.clear.frame(width: 0, height: height)
                 }
             }
-            .task(id: url) {
-                guard trimmed == nil, Self.cache.object(forKey: url as NSURL) == nil else { return }
+            .task(id: [url.absoluteString, missing ? "missing" : ""]) {
+                guard !missing, trimmed == nil, Self.cache.object(forKey: url as NSURL) == nil else { return }
                 // The controls hide after a few seconds, long before a blocked host times out. The download goes on
                 // without this view, so a slow picture is there the next time.
                 let late = Task {
@@ -4853,6 +4921,7 @@ struct PlaybackBadgeRow: View {
                 let shown = Trimmed(ink, top: tips.top, bottom: tips.bottom)
                 Self.cache.setObject(shown, forKey: url as NSURL)
                 trimmed = shown
+                onArrived()
             }
         }
     }
@@ -5027,6 +5096,7 @@ struct TVPlayerTitleRow: View {
     let channel: Channel
     let session: PlaybackSession
     let transportBar: TransportBarVisibility
+    @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
 
     var body: some View {
         let shows = transportBar.visible && session.showsPicture && session.error == nil
@@ -5037,9 +5107,11 @@ struct TVPlayerTitleRow: View {
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
             PlayerTitleLogo(channel: channel)
+                .opacity(shows ? 1 : 0)
                 .padding(.bottom, Metrics.logoBottom)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             PlaybackBadges(session: session, active: shows)
+                .opacity(shows ? 1 : 0)
                 .padding(.bottom, Metrics.tagsBottom)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             TimelineView(.everyMinute) { context in
@@ -5050,10 +5122,14 @@ struct TVPlayerTitleRow: View {
             .shadow(color: .black.opacity(0.6), radius: 3)
             .padding(.top, Metrics.clockTop)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            // Kept on the picture while the controls are hidden, when chosen (#7942); the rest of the row
+            // still comes and goes with the transport bar.
+            .opacity(session.showsPicture && session.error == nil
+                     && TVPlayerClock.shows(always: alwaysShowsClock, controls: transportBar.visible) ? 1 : 0)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 80)
-        .opacity(shows ? 1 : 0)
+        .opacity(1)
         .animation(.easeInOut(duration: 0.3), value: shows)
         .allowsHitTesting(false)
     }
@@ -5613,7 +5689,11 @@ private extension View {
     var step: ((_ back: Bool) -> PlayerStep?)?
 
     func start(_ session: PlaybackSession, title: String) {
-        guard targets.isEmpty else { return }
+        guard targets.isEmpty else {
+            // The desktop window reuses its session for subsequent episodes.
+            refresh(session, title: title)
+            return
+        }
         let commands = MPRemoteCommandCenter.shared()
         func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor (PlaybackSession) -> Void) {
             command.isEnabled = true
@@ -5628,7 +5708,7 @@ private extension View {
             targets.append((command, target))
         }
         on(commands.playCommand) { if $0.paused { $0.togglePlayback() } }
-        on(commands.pauseCommand) { $0.player.pause() }
+        on(commands.pauseCommand) { $0.pausePlayback() }
         on(commands.togglePlayPauseCommand) { $0.togglePlayback() }
         commands.skipForwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
         commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
@@ -5662,7 +5742,7 @@ private extension View {
     func refresh(_ session: PlaybackSession, title: String?) {
         guard !targets.isEmpty else { return }
         let center = MPNowPlayingInfoCenter.default()
-        var info = center.nowPlayingInfo ?? [:]
+        var info: [String: Any] = title == nil ? (center.nowPlayingInfo ?? [:]) : [:]
         if let title { info[MPMediaItemPropertyTitle] = title }
         info[MPNowPlayingInfoPropertyPlaybackRate] = session.paused ? 0.0 : Double(session.boost ?? (session.mpv == nil ? session.player.rate : session.chosenSpeed))
         let commands = MPRemoteCommandCenter.shared()
@@ -5680,8 +5760,11 @@ private extension View {
     func stop() {
         for (command, target) in targets { command.removeTarget(target) }
         targets = []
+        step = nil
         if let jumps { NotificationCenter.default.removeObserver(jumps) }
         jumps = nil
+        // Closed from the app, music may hear of it first and have its song back there already: leave that.
+        guard MusicRemoteControl.shared?.active != true else { return }
         let center = MPNowPlayingInfoCenter.default()
         center.nowPlayingInfo = nil
         if #available(macOS 10.15, *) { center.playbackState = .stopped }
