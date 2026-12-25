@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import TVCore
 
-/// #9773: Offline Cache uses Discover's Large / Medium / Small poster sizes. On an iPhone Large is two to a row,
+/// #9773: besides its wide cards, Offline Cache has Discover's Large / Medium / Small poster sizes. On an iPhone Large is two to a row,
 /// Medium three and Small four, so each choice looks different.
 @Test func downloadGridSizesFitDifferentCounts() {
     #expect(DownloadGridSize.large.minimumWidth(posterWidth: 116) == 130)
@@ -11,9 +11,9 @@ import Testing
     #expect(DownloadGridSize.large.spacing(standard: 13) == 13)
     #expect(DownloadGridSize.small.spacing(standard: 13) == 10)
     for phone in [375.0, 393, 402, 430] {
-        #expect(DownloadGridSize.allCases.map { $0.columns(pageWidth: phone, gutter: 16, posterWidth: 116, spacing: 13) } == [2, 3, 4])
+        #expect(DownloadGridSize.allCases.dropFirst().map { $0.columns(pageWidth: phone, gutter: 16, posterWidth: 116, spacing: 13) } == [2, 3, 4])
     }
-    let mac = DownloadGridSize.allCases.map { $0.columns(pageWidth: 1240, gutter: 24, posterWidth: 156, spacing: 18) }
+    let mac = DownloadGridSize.allCases.dropFirst().map { $0.columns(pageWidth: 1240, gutter: 24, posterWidth: 156, spacing: 18) }
     #expect(mac[0] < mac[1] && mac[1] < mac[2])
     #expect(DownloadGridSize(rawValue: "huge") == nil)
     #expect(DownloadGridSize.key == "downloads.gridSize")
