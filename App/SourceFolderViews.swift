@@ -98,6 +98,19 @@ struct SourceFolderActions: View {
                 .accessibilityIdentifier("sources.group.add")
         }
         #endif
+        // The whole group on or off at once (#7627): partly hidden counts as shown, so the tap
+        // hides the rest; all hidden, it shows them all again.
+        let groupSites = store.sourceGroups(includeHidden: true).first { $0.folderID == folder.id }?.sites ?? []
+        if !groupSites.isEmpty, let origin = store.subscription?.origin {
+            let allHidden = groupSites.allSatisfy { store.hiddenSources.contains($0, origin: origin) }
+            Button {
+                withAnimation(.smooth) { store.hiddenSources.setHidden(groupSites, origin: origin, hidden: !allHidden) }
+            } label: {
+                Label(L10n.text(allHidden ? "Show All Sources in Group" : "Hide All Sources in Group"),
+                      menuIcon: allHidden ? "eye" : "eye.slash")
+            }
+            .accessibilityIdentifier("sources.group.hideAll")
+        }
         Button { rename(folder) } label: { Label(L10n.text("Rename Group…"), menuIcon: "pencil") }
         // Groups line up as the viewer puts them (#7545), as subscriptions do from their cards' menus; Apple TV
         // included, as these are plain buttons.
