@@ -25,7 +25,8 @@ for language in languages:
     tables[language] = dict(rows)
 source = tables["en"]
 # Context-specific lookup keys intentionally differ from their visible English labels.
-english_labels = {"Filter Type": "Type", "Filter Genre": "Genre", "Catalog Series": "TV Shows",
+english_labels = {"Recently Read by Them": "Recently Read", "Episodes Watched": "Episodes",
+                  "Filter Type": "Type", "Filter Genre": "Genre", "Catalog Series": "TV Shows",
                   "Chinese Script": "Script", "Original Text": "Original", "Following Show": "Following",
                   "Following Calendar": "My Shows", "Episode %@ / %@": "Ep %@ of %@", "Unfollowed Show": "Unfollowed",
                   "New episodes show up in Following Calendar": "New episodes show up in My Shows",

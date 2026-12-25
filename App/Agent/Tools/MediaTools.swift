@@ -384,7 +384,7 @@ import TVCore
                 ], required: ["query"])) { args in
                     try context.require(.manga)
                     let query = try args.requiredString("query")
-                    let sources = MangaStore.shared.sources
+                    let sources = MangaStore.shared.visibleSources
                     guard !sources.isEmpty else { throw AgentToolError("No comic sources are installed.") }
                     var found: [JSONValue] = [], cards: [AgentCard] = [], failures = 0
                     // Every source at once, each with its own time limit.
