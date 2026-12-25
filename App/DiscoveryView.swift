@@ -226,6 +226,9 @@ struct GlobalSearchView: View {
     /// (`VideoQualityHint.tier`), read from what the results already say — no site is asked anything more. Off, the
     /// page keeps the order the sources answered in.
     @AppStorage("searchSortsByQuality") private var sortsByQuality = false
+    /// Only the sharpest copy of each work (#9273): the merged card keeps its best copy alone, so
+    /// tapping it opens that copy instead of the list of sources.
+    @AppStorage("searchBestCopyOnly") private var bestCopyOnly = false
     #if !os(tvOS)
     /// Results as rows of a small cover beside the whole title, instead of the poster grid: long or similar titles
     /// are cut to one line under a poster (#426).
@@ -299,11 +302,12 @@ struct GlobalSearchView: View {
     /// titles that are new since the last one (#3993).
     private var displayed: (cards: [SearchCard], others: Int) {
         let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
-                   "\(showsOthers)", "\(sortsByQuality)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
+                   "\(showsOthers)", "\(sortsByQuality)", "\(bestCopyOnly)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
         let listing = listing
         var cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
         if sortsByQuality { cards = Self.byQuality(cards, tier: cardCache.tier) }
+        if bestCopyOnly { cards = cards.map { SearchCard(id: $0.id, posters: [$0.best], showsYear: $0.showsYear) } }
         let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
         cardCache.key = key; cardCache.value = value
         return value
@@ -1049,6 +1053,9 @@ struct GlobalSearchView: View {
         Button { sortsByQuality.toggle() } label: { searchActionLabel(L10n.text("Sort by Quality"), symbol: "arrow.up.arrow.down") }
             .searchAction(selected: sortsByQuality)
             .accessibilityAddTraits(sortsByQuality ? .isSelected : [])
+        Button { bestCopyOnly.toggle() } label: { searchActionLabel(L10n.text("Best Copy Only"), symbol: "tv") }
+            .searchAction(selected: bestCopyOnly)
+            .accessibilityAddTraits(bestCopyOnly ? .isSelected : [])
         Button { editingSearchSources = true } label: { searchActionLabel(L10n.text("Sources to Search"), symbol: "checklist") }
             .searchAction(selected: store.searchSources.isLimited)
         #endif
@@ -1124,6 +1131,11 @@ struct GlobalSearchView: View {
             }
             .pickerStyle(.menu)
             .accessibilityIdentifier("search.sort")
+            Picker(selection: $bestCopyOnly) {
+                Label(L10n.text("All Copies"), menuIcon: "square.stack").tag(false)
+                Label(L10n.text("Best Copy Only"), menuIcon: "tv").tag(true)
+            } label: { EmptyView() }
+            .pickerStyle(.inline)
             Divider()
             Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
                 .accessibilityIdentifier("search.sources.open")
