@@ -201,9 +201,6 @@ struct NovelListView: View {
     @State private var store = NovelStore.shared
     @State private var filter = ""
     @State private var working = false
-    /// A verification-code picture the source's script is waiting on (#5384), and what was typed for it.
-    @State private var captcha: String?
-    @State private var captchaCode = ""
     @State private var message: String?
     /// The Name field's text, saved when it's submitted or the page closes rather than per keystroke.
     @State private var name: String
@@ -363,6 +360,11 @@ struct NovelSignInView: View {
     @State private var working = false
     /// What the source said (its toasts), or what went wrong.
     @State private var message: String?
+    /// A verification-code picture the source's script is waiting on (#5384), and what was typed for it.
+    @State private var captcha: String?
+    @State private var captchaCode = ""
+    /// Whether the waiting script was a sign-in rather than a button of the form.
+    @State private var captchaSubmitted = false
     #if !os(tvOS)
     @State private var website: NovelSignInPage?
     @Environment(\.openURL) private var openURL
@@ -378,14 +380,33 @@ struct NovelSignInView: View {
                 TVSettingsToggle(title: L10n.text("Use This Source"), isOn: Binding(get: { store.enabledKeys.contains(source.key) },
                                                                                     set: { store.setEnabled($0, [source.key]) }))
             }
+            if let captcha {
+                SettingsGroup(title: L10n.text("Verification Code"), footer: captchaNote) {
+                    captchaPicture(captcha)
+                    TVSettingsField(title: L10n.text("Verification Code"), text: $captchaCode, secret: false)
+                    TVSettingsAction(title: L10n.text("Continue"), busy: working) { sendCaptcha() }.disabled(captchaEmpty || working)
+                }
+            }
             if let form { tvForm(form) }
             else if let loadError { SettingsGroup(footer: loadError) { TVSettingsAction(title: L10n.text("Retry")) { Task { await load() } } } }
             else { ProgressView() }
         }
         .task { await load() }
-        .sheet(isPresented: captchaShown) { captchaSheet }
         #else
         List {
+            if let captcha {
+                Section {
+                    captchaPicture(captcha)
+                    TextField(L10n.text("Verification Code"), text: $captchaCode)
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                        .autocorrectionDisabled()
+                        .onSubmit { if !captchaEmpty, !working { sendCaptcha() } }
+                    SettingsActionRow(symbol: "checkmark", title: L10n.text("Continue"), busy: working) { sendCaptcha() }
+                        .disabled(captchaEmpty || working)
+                } header: { Text(L10n.text("Verification Code")) } footer: { Text(captchaNote) }
+            }
             if let form { formSections(form) }
             else if let loadError {
                 Section {
@@ -395,10 +416,10 @@ struct NovelSignInView: View {
         }
         .screenTitle(source.name)
         .task { await load() }
-        .sheet(isPresented: captchaShown) { captchaSheet }
         .sheet(item: $website) { page in
             NovelWebSignIn(source: source, page: page.url) { outcome in
                 if let changed = outcome.values { values.merge(changed) { $1 } }
+                if let picture = outcome.captcha { ask(picture, submitted: true); sourceChanged(); return }
                 message = outcome.said.isEmpty ? L10n.text("Signed in.") : outcome.said.joined(separator: "\n")
                 // The source's script went on to another page.
                 if let address = outcome.browser, let next = URL(string: address) { website = NovelSignInPage(url: next) }
@@ -541,43 +562,27 @@ struct NovelSignInView: View {
         if let shown = try? await NovelRuntime.shared.signInForm(source) { form = shown }
     }
 
-    private var captchaShown: Binding<Bool> {
-        Binding(get: { captcha != nil }, set: { if !$0 { captcha = nil } })
+    // The picture the source's script asks about, on the page itself: Apple TV can't show a sheet over a pushed page.
+    private var captchaNote: String { L10n.text("Type the code in the picture to finish signing in to this source.") }
+    private var captchaEmpty: Bool { captchaCode.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    @ViewBuilder private func captchaPicture(_ picture: String) -> some View {
+        if let image = Self.captchaImage(picture) {
+            image.resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 120)
+                .accessibilityLabel(L10n.text("Verification Code"))
+        } else {
+            Text(L10n.text("Unable to Load")).foregroundStyle(.secondary)
+        }
     }
 
-    /// The picture the source asked about, and a field for its code; sending it lets the script go on.
-    private var captchaSheet: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    if let captcha, let image = Self.captchaImage(captcha) { image.resizable().scaledToFit().frame(maxHeight: 120) }
-                    TextField(L10n.text("Verification Code"), text: $captchaCode)
-                        .autocorrectionDisabled()
-                        #if !os(macOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                } footer: {
-                    Text(L10n.text("Type the code in the picture to finish signing in to this source."))
-                }
-            }
-            .navigationTitle(L10n.text("Verification Code"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.text("Cancel")) { captcha = nil }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.text("Continue")) {
-                        let code = captchaCode
-                        captcha = nil; captchaCode = ""
-                        run(submitted: true) { try await NovelRuntime.shared.verificationCode(source, code: code) }
-                    }
-                    .disabled(captchaCode.trimmingCharacters(in: .whitespaces).isEmpty || working)
-                }
-            }
-        }
-        #if !os(tvOS)
-        .presentationDetents([.medium])
-        #endif
+    private func ask(_ picture: String, submitted: Bool) {
+        captchaCode = ""; captchaSubmitted = submitted; captcha = picture
+    }
+
+    /// The code goes back to the script, which carries on from where it asked.
+    private func sendCaptcha() {
+        let code = captchaCode.trimmingCharacters(in: .whitespaces)
+        run(submitted: captchaSubmitted) { try await NovelRuntime.shared.verificationCode(source, code: code) }
     }
 
     private static func captchaImage(_ dataAddress: String) -> Image? {
@@ -601,7 +606,7 @@ struct NovelSignInView: View {
     }
 
     private func signOut() {
-        working = true; message = nil
+        working = true; message = nil; captcha = nil
         Task {
             defer { working = false }
             do {
@@ -616,7 +621,7 @@ struct NovelSignInView: View {
     }
 
     private func run(submitted: Bool = false, _ work: @escaping () async throws -> NovelSignInOutcome) {
-        working = true; message = nil
+        working = true; message = nil; captcha = nil
         Task {
             defer { working = false }
             do {
@@ -624,8 +629,8 @@ struct NovelSignInView: View {
                 if let changed = outcome.values { values.merge(changed) { $1 } }
                 if submitted { sourceChanged(); await refresh() }
                 if let picture = outcome.captcha {
-                    captchaCode = ""
-                    captcha = picture
+                    ask(picture, submitted: submitted)
+                    if !outcome.said.isEmpty { message = outcome.said.joined(separator: "\n") }
                     return
                 }
                 if let address = outcome.browser, let url = URL(string: address) {

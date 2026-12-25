@@ -1512,7 +1512,7 @@ Object.assign(Analyzer.prototype, {
     // sign-in then sends. Outside sign-in there is nobody to ask.
     getVerificationCode(imageUrl) {
         const run = signInNow;
-        if (!run) fail('This source needs a verification code, which Yingxia cannot show here.');
+        if (!run) fail('This source needs a verification code, which Yingxia cannot show.');
         if (run.page || run.captcha) throw new SignInStop();
         const address = absoluteURL(this.baseUrl ?? S.bookSourceUrl, String(imageUrl ?? ''));
         const [page] = splitOptions(address);
