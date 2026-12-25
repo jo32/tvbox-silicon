@@ -11,7 +11,7 @@ enum MusicLibraryFold: String {
 /// podcasts, music videos, cached songs, their servers and local folder.
 struct MusicLibraryItem: Identifiable {
     enum Kind: Hashable {
-        case liked, collections, artists, playlists, podcasts, videos, cached, server(String), local
+        case liked, collections, artists, playlists, podcasts, audiobooks, videos, cached, server(String), local
 
         /// The Kubai still each one leads with, by its SF Symbol (`KubaiSymbols`), on the chips and tiles alike.
         var symbol: String {
@@ -21,6 +21,7 @@ struct MusicLibraryItem: Identifiable {
             case .artists: "music.mic"
             case .playlists: "music.note.list"
             case .podcasts: "dot.radiowaves.left.and.right"
+            case .audiobooks: "headphones"
             case .videos: "play.rectangle.fill"
             case .cached: "arrow.down.circle.fill"
             case .server: "server.rack"
@@ -36,6 +37,7 @@ struct MusicLibraryItem: Identifiable {
             case .artists: .teal
             case .playlists: .cyan
             case .podcasts: .red
+            case .audiobooks: .purple
             case .videos: .pink
             case .cached: .green
             case .server, .local: .blue
@@ -50,6 +52,7 @@ struct MusicLibraryItem: Identifiable {
             case .artists: "music.likedArtists"
             case .playlists: "music.playlists"
             case .podcasts: "music.podcasts"
+            case .audiobooks: "music.audiobooks"
             case .videos: "music.videos"
             case .cached: "music.cached"
             case .server(let id): "music.server.\(id)"
@@ -64,6 +67,7 @@ struct MusicLibraryItem: Identifiable {
             case .artists: MusicLikedArtistsView()
             case .playlists: MusicPlaylistsView()
             case .podcasts: PodcastsView()
+            case .audiobooks: NovelShelfView(onlyAudio: true)
             case .videos: MusicVideosView()
             case .cached: MusicDownloadsView()
             case .server(let id): MusicServerView(serverID: id)
@@ -87,11 +91,12 @@ struct MusicLibraryItem: Identifiable {
     var detail: String? = nil
     var id: Kind { kind }
 
-    /// On the folded summary only once it holds something: an empty Playlists or Podcasts chip would be noise. Servers and
+    /// On the folded summary only once it holds something: an empty Podcasts chip would be noise. Playlists
+    /// always shows (#9670): it is where the first playlist is made, and the folded row has the room. Servers and
     /// the local folder exist only once set up, so they always show.
     var inSummary: Bool {
         switch kind {
-        case .server, .local: true
+        case .playlists, .server, .local: true
         default: (count ?? 0) > 0
         }
     }
@@ -115,6 +120,11 @@ struct MusicLibraryItem: Identifiable {
         let shows = store.podcasts.shows.count
         items.append(.init(kind: .podcasts, title: PodcastsView.title, short: PodcastsView.title, count: shows,
                            detail: shows == 0 ? L10n.text("Find shows and subscribe") : nil))
+        // The audiobooks on the bookshelf (#8044), once there are any.
+        let audiobooks = NovelLibrary.shown(NovelStore.shared.shelf).filter(\.book.isAudio).count
+        if audiobooks > 0 {
+            items.append(.init(kind: .audiobooks, title: L10n.text("Audiobooks"), short: L10n.text("Audiobooks"), count: audiobooks))
+        }
         // Always as well (#7952): the MVs of the songs the listener knows. Nothing to count, so a tile only, no chip.
         items.append(.init(kind: .videos, title: MusicVideosView.title, short: MusicVideosView.title, count: nil))
         if !downloads.items.isEmpty {
