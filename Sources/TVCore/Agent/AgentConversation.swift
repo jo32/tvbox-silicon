@@ -84,9 +84,9 @@ public protocol AgentDescribedTool: AgentTool {
         guard isRunning else { return }
         generation += 1
         task?.cancel(); task = nil
-        let text = streamingText
-        streamingText = ""
-        if !text.isEmpty { append(AgentMessage(role: .assistant, text: text)) }
+        let text = streamingText, thought = reasoning
+        streamingText = ""; reasoning = nil
+        if !text.isEmpty { append(AgentMessage(role: .assistant, text: text, reasoning: thought)) }
         resolveConfirmation(false)
         runningTool = nil
         isRunning = false
@@ -107,6 +107,9 @@ public protocol AgentDescribedTool: AgentTool {
 
     // MARK: The loop
 
+    /// What the model thought so far in the turn being streamed, kept with it (`AgentMessage.reasoning`).
+    @ObservationIgnored private var reasoning: AgentMessage.Reasoning?
+
     private func start() {
         failure = nil
         isRunning = true
@@ -122,14 +125,16 @@ public protocol AgentDescribedTool: AgentTool {
         var wrappingUp = false
         while current(run) {
             let started = Date()
-            streamingText = ""
+            streamingText = ""; reasoning = nil
             var calls: [AgentToolCall] = []
             do {
-                let stream = client.stream(model: model, instructions: instructions(), messages: messages, tools: toolbox.specs)
+                let asked = model
+                let stream = client.stream(model: asked, instructions: instructions(), messages: messages, tools: toolbox.specs)
                 for try await event in stream {
                     guard current(run) else { break }
                     switch event {
                     case .text(let text): streamingText += text
+                    case .reasoning(let text): reasoning = .init(origin: client.reasoningOrigin(model: asked), text: (reasoning?.text ?? "") + text)
                     case .toolCall(let call): calls.append(call)
                     case .finished: break
                     }
@@ -142,9 +147,9 @@ public protocol AgentDescribedTool: AgentTool {
                 return end()
             }
             guard current(run) else { return }
-            let text = streamingText
-            streamingText = ""
-            if !text.isEmpty || !calls.isEmpty { append(AgentMessage(role: .assistant, text: text, toolCalls: calls)) }
+            let text = streamingText, thought = reasoning
+            streamingText = ""; reasoning = nil
+            if !text.isEmpty || !calls.isEmpty { append(AgentMessage(role: .assistant, text: text, toolCalls: calls, reasoning: thought)) }
             Diagnostics.shared.record(.info, "assistant", "turn round=\(rounds) tools=\(calls.map(\.name).joined(separator: ",")) \(AgentHTTP.elapsed(started))")
             if calls.isEmpty { return end() }
             if wrappingUp {
