@@ -194,11 +194,17 @@ public final class LiveLineIndex: @unchecked Sendable {
     /// player's line list (#7618); nil where that name says nothing.
     public func qualities(of lines: [Channel]) -> [String?] {
         guard let own = lines.first else { return [] }
-        let entries = lock.withLock { built.entries[LiveChannelName.key(own.name)] ?? [] }
-        let listed = Dictionary(entries.map { ($0.url, $0.quality) }, uniquingKeysWith: { first, _ in first })
+        // By playlist and address: two playlists can list one address under names that say different pictures.
+        let listed = lock.withLock {
+            Dictionary((built.entries[LiveChannelName.key(own.name)] ?? []).map {
+                ([built.sources[Int($0.source)], $0.url], $0.quality)
+            }, uniquingKeysWith: { first, _ in first })
+        }
         let named = LiveChannelName.quality(own.name)
         return lines.map { line in
-            if let entry = listed[line.url.absoluteString] { return entry.map { LiveChannelName.qualities[Int($0)] } }
+            if let source = line.sourceID, let entry = listed[[source, line.url.absoluteString]] {
+                return entry.map { LiveChannelName.qualities[Int($0)] }
+            }
             // Every line carries the playing channel's name: only its own playlist's are known by it.
             return line.sourceID == own.sourceID ? named : nil
         }

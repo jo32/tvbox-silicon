@@ -43,6 +43,15 @@ import Testing
     for _ in 0..<200 where index.count == 0 { try? await Task.sleep(for: .milliseconds(10)) }
     let lines = index.lines(for: own, merging: true, hidden: [])
     #expect(lines.count == 3 && index.qualities(of: lines) == ["HD", "4K", nil])
+    // One address both list, played from the second playlist: the name it has there counts, not the first one's.
+    let shared = channel("CCTV-6 4K", "https://cdn.example/6.m3u8", source: b.id)
+    let both = LiveLineIndex()
+    both.refresh([a, b]) { source in
+        source.id == a.id ? [channel("CCTV-6 HD", "https://cdn.example/6.m3u8", source: a.id)]
+            : [shared, channel("CCTV-6", "https://b.example/6.m3u8", source: b.id)]
+    }
+    for _ in 0..<200 where both.count == 0 { try? await Task.sleep(for: .milliseconds(10)) }
+    #expect(both.qualities(of: both.lines(for: shared, merging: true, hidden: [])) == ["4K", nil])
     // Without the index, another playlist's line doesn't take this one's picture.
     #expect(LiveLineIndex().qualities(of: lines) == ["HD", nil, nil])
 }
