@@ -21,6 +21,13 @@ import Testing
         #expect(BaiduFiles.file(["server_filename": "x"]) == nil)
     }
 
+    @Test func aDownloadLinkCarriesTheDrivesPageAsReferrer() {
+        // Without it Baidu's CDN answers 403 for some files, pictures among them (#9121).
+        let headers = BaiduFiles.downloadHeaders(cookie: Self.signedIn)
+        #expect(headers["Cookie"] == Self.signedIn && headers["User-Agent"] == BaiduFiles.downloadAgent)
+        #expect(headers["Referer"] == "https://pan.baidu.com/disk/home")
+    }
+
     @Test func theDriveListsAFolderByItsPath() async throws {
         BaiduStub.reset()
         let files = try await drive().list("/电视剧")

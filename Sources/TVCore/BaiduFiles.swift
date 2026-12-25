@@ -186,7 +186,14 @@ actor BaiduFiles {
               let url = URL(string: address), let size = Self.number(item["size"]), size > 0 else {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
         }
-        return CloudStreams.Source(url: url, headers: ["Cookie": jar.header, "User-Agent": Self.downloadAgent], length: Int(size), name: name)
+        return CloudStreams.Source(url: url, headers: Self.downloadHeaders(cookie: jar.header), length: Int(size), name: name)
+    }
+
+    /// The headers a download link wants: the account's cookies and its own clients' User-Agent, with the
+    /// drive's page as referrer. Without the referrer Baidu's CDN refuses some files outright (HTTP 403),
+    /// pictures in a folder among them (#9121), while the same link plays as a video through the copy.
+    static func downloadHeaders(cookie: String) -> [String: String] {
+        ["Cookie": cookie, "User-Agent": downloadAgent, "Referer": "https://pan.baidu.com/disk/home"]
     }
 
     static func isPlaylist(_ data: Data) -> Bool {
