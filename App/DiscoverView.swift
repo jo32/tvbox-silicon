@@ -2443,6 +2443,9 @@ private struct DiscoverListView: View {
         .background { DiscoverCanvas(poster: items.first?.poster) }
         .foregroundStyle(.white).preferredColorScheme(.dark)
         .navigationTitle(feed.title)
+        #if os(macOS)
+        .darkToolbarTitle()
+        #endif
         #if os(iOS)
         // This page is painted dark whatever the system setting. Without a dark toolbar scheme the title and
         // back button use the system's light-mode ink, invisible against the dark canvas (#7392), as on the
@@ -2833,6 +2836,9 @@ private struct DoubanListView: View {
         .toolbar(.hidden, for: .navigationBar)
         #else
         .navigationTitle(feed.title)
+        #if os(macOS)
+        .darkToolbarTitle()
+        #endif
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 sortMenu

@@ -235,6 +235,9 @@ struct DiscoverCalendarView: View {
         }
         }
         .navigationTitle(L10n.text("Airing Schedule"))
+        #if os(macOS)
+        .darkToolbarTitle()
+        #endif
         // The size menu the other See All pages carry (#5484): the day's grid and its neighbours share one choice.
         .toolbar { ToolbarItem(placement: .primaryAction) { DiscoverGridSizeMenu(size: $gridSize) } }
         #if os(iOS)
