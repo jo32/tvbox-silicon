@@ -117,6 +117,17 @@ struct SourceFolderActions: View {
                       menuIcon: allHidden ? "eye" : "eye.slash")
             }
             .accessibilityIdentifier("sources.group.hideAll")
+            #if !os(tvOS)
+            // Each one on its own (#7627): the group's page leaves out those hidden, so they are shown again from here.
+            Menu {
+                ForEach(groupSites) { site in
+                    Toggle(SourceLabel(site.name).text, isOn: Binding(get: { !store.hiddenSources.contains(site, origin: origin) },
+                                                                       set: { store.hiddenSources.setHidden([site], origin: origin, hidden: !$0) }))
+                }
+                .keepsMenuOpen()
+            } label: { Label(L10n.text("Hide or Show Sources"), menuIcon: "checklist") }
+                .accessibilityIdentifier("sources.group.hideEach")
+            #endif
         }
         Button { rename(folder) } label: { Label(L10n.text("Rename Group…"), menuIcon: "pencil") }
         // Groups line up as the viewer puts them (#7545), as subscriptions do from their cards' menus; Apple TV
