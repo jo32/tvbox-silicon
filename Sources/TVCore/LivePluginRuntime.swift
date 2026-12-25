@@ -885,6 +885,20 @@ public enum LivePluginAccounts {
     static let service = "com.tvbox.yingxia.live-plugin-cookies"
     nonisolated(unsafe) private static var cache: [String: String] = [:]
     private static let lock = NSLock()
+    nonisolated(unsafe) private static var revisions: [String: UInt64] = [:]
+
+    /// An opaque, process-local generation for sign-in observations, never a credential or its hash.
+    public static func revision(_ id: String) -> UInt64 { lock.withLock { revisions[id, default: 0] } }
+
+    static func invalidate(_ id: String) {
+        lock.withLock { revisions[id, default: 0] &+= 1 }
+    }
+
+    /// Missing only when both Keychain items are absent, not when reading either failed.
+    static func confirmedMissing(_ id: String) -> Bool {
+        Keychain.copyMatching(base(id) as CFDictionary, nil) == errSecItemNotFound
+            && LivePluginTokens.confirmedMissing(id) && !isSignedIn(id)
+    }
 
     public static func cookie(_ id: String) -> String {
         if let cached = lock.withLock({ cache[id] }) { return cached }
@@ -910,6 +924,7 @@ public enum LivePluginAccounts {
     }
 
     public static func setCookie(_ id: String, _ cookie: String?) {
+        invalidate(id)
         let value = cookie?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         Keychain.delete(base(id) as CFDictionary)
         if !value.isEmpty {
@@ -920,6 +935,7 @@ public enum LivePluginAccounts {
             if status != errSecSuccess { Diagnostics.shared.record(.warning, "plugins", "keychain save failed status=\(status)") }
         }
         lock.withLock { cache[id] = value }
+        invalidate(id)
         NotificationCenter.default.post(name: changed, object: id)
     }
 
@@ -948,7 +964,12 @@ public enum LivePluginTokens {
         return value
     }
 
+    static func confirmedMissing(_ id: String) -> Bool {
+        Keychain.copyMatching(base(id) as CFDictionary, nil) == errSecItemNotFound
+    }
+
     static func set(_ id: String, _ credential: [String: JSONValue]?, notify: Bool = true) {
+        LivePluginAccounts.invalidate(id)
         Keychain.delete(base(id) as CFDictionary)
         if let credential, let data = try? JSONEncoder().encode(JSONValue.object(credential)) {
             var item = base(id)
@@ -958,6 +979,7 @@ public enum LivePluginTokens {
             if status != errSecSuccess { Diagnostics.shared.record(.warning, "plugins", "keychain save failed status=\(status)") }
         }
         lock.withLock { cache[id] = .some(credential) }
+        LivePluginAccounts.invalidate(id)
         if notify { NotificationCenter.default.post(name: LivePluginAccounts.changed, object: id) }
     }
 
@@ -1028,6 +1050,25 @@ extension LivePlugins {
         return await signsInByDeviceCode(id)
     }
 
+    /// A user-requested list status. Unknown/auth/network errors do not become proof of expiration.
+    /// This leaves the sign-in flow's existing validation policy untouched.
+    public func checkSignInEvidence(_ id: String) async -> LivePluginSignInEvidence {
+        let revision = LivePluginAccounts.revision(id)
+        let result: LivePluginSignInEvidence
+        if LivePluginAccounts.confirmedMissing(id) {
+            result = .missing
+        } else if LivePluginAccounts.isSignedIn(id), await LivePluginRuntime.shared.has(id, "validateCredential") {
+            do {
+                let reply = try await LivePluginRuntime.shared.call(id, "validateCredential", ["credentialAvailable": .bool(true)], timeout: 20)
+                result = LivePluginSignInEvidence.interpret(reply.object ?? [:])
+            } catch { result = .unknown }
+        } else {
+            result = .unknown
+        }
+        guard !Task.isCancelled, LivePluginAccounts.revision(id) == revision else { return .unknown }
+        return result
+    }
+
     /// Saves a new sign-in's cookie, unless the plugin says it doesn't sign in: then the one before it stays. A plugin that
     /// can't tell keeps it.
     public func keepSignIn(_ id: String, cookie: String) async -> Bool {
@@ -1055,5 +1096,27 @@ extension LivePlugins {
         } catch let error as LivePluginError where error.code == "AUTH_REQUIRED" || error.code == "AUTH_EXPIRED" {
             return false
         } catch { return nil }
+    }
+}
+
+/// What a deliberate check actually established. The presence of a credential is not validation.
+public enum LivePluginSignInEvidence: Equatable, Sendable {
+    case missing, valid, expired, unknown
+
+    static func interpret(_ object: [String: JSONValue]) -> Self {
+        // Generic `ok` can merely mean the request succeeded. Only accept sign-in-specific flags or known states.
+        var answers: [Self] = []
+        for key in ["valid", "isValid", "loggedIn", "isLoggedIn"] {
+            if case .bool(let valid)? = object[key] { answers.append(valid ? .valid : .expired) }
+        }
+        for key in ["state", "status"] {
+            switch object[key]?.string?.lowercased() {
+            case "valid", "logged_in", "active": answers.append(.valid)
+            case "expired", "invalid", "missing": answers.append(.expired)
+            default: break
+            }
+        }
+        guard let first = answers.first, answers.allSatisfy({ $0 == first }) else { return .unknown }
+        return first
     }
 }

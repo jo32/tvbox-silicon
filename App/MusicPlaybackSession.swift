@@ -322,6 +322,10 @@ typealias MusicTrack = TVCore.MusicTrack
             MainActor.assumeIsolated { self?.discardStaleQuality() }
         }
         configurePlayer()
+        sound.mixingChanged = { [weak self] in
+            // Only the music's own session: a video, or nothing, playing keeps the one it has.
+            if let self, self.isPlaying { self.activateAudioSession() }
+        }
         #if DEBUG
         SleepTimer.shared.qaStart()
         #endif
@@ -838,9 +842,11 @@ typealias MusicTrack = TVCore.MusicTrack
     }
 
     /// Back to the start of the song once a few seconds played, otherwise to the song before; a book's chapter goes to
-    /// the chapter before (`MusicQueue.restartsOnPrevious`).
+    /// the chapter before (`MusicQueue.restartsOnPrevious`). With Previous Always Goes to Previous Song on
+    /// (#4895), it goes to the song before however far in this one is; on the first song it still restarts.
     func previous() {
-        if queue?.restartsOnPrevious(at: currentSeconds, repeat: queueRepeat) != false { seek(to: 0); return }
+        let always = UserDefaults.standard.bool(forKey: MusicQueue.previousAlwaysTrackKey)
+        if queue?.restartsOnPrevious(at: currentSeconds, repeat: queueRepeat, alwaysPrevious: always) != false { seek(to: 0); return }
         guard var queue, let back = queue.previousIndex(repeat: queueRepeat), queue.jump(to: back) != nil else { return }
         self.queue = queue
         consecutiveFailures = 0
@@ -1225,6 +1231,16 @@ typealias MusicTrack = TVCore.MusicTrack
     /// the Channels list and, through `trackWidened`, the liked copy.
     private func widen(after selection: MusicPlaybackSelection) {
         guard let current = track, current.id == selection.track.id, current.source == nil, !current.isOwn else { return }
+        // Its own source had no stream, and a catalog's copy found by title and artist alone plays (#9543): the song in
+        // the queue and in Liked Songs stays its source's, whose stream another length would rule out next time.
+        if current.matchesOnlyByName, current.ids[selection.candidate.platform] == nil {
+            if var queue, current.artwork == nil, let artwork = selection.track.artwork {
+                var covered = current
+                covered.artwork = artwork
+                if queue.widen(covered) { self.queue = queue }
+            }
+            return
+        }
         if selection.track.ids.count > current.ids.count { adopt(selection.track) }
         findOnMusicSources()
         findCover()
@@ -2347,7 +2363,9 @@ typealias MusicTrack = TVCore.MusicTrack
 
     private func activateAudioSession() {
         #if !os(macOS)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        // Play Alongside Other Apps (#8266): mix instead of interrupting, when the listener asked for it.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default,
+                                                         options: sound.settings.mixWithOthers ? [.mixWithOthers] : [])
         try? AVAudioSession.sharedInstance().setActive(true)
         // Beside the video player's line, for reports of video far louder than music (#5314, #5768).
         Diagnostics.shared.record(.info, "music", "audio start player=\(player.volume) route=\(PlaybackSession.audioRoute())\(PlaybackSession.audioLevels())")

@@ -87,7 +87,7 @@ struct NovelSourceCheckView: View {
     private var status: String {
         if check.running { return L10n.text("Checking %lld of %lld", check.done, check.total) }
         guard let date = check.finishedAt else { return L10n.text("Not checked yet") }
-        return L10n.text("Last checked %@", date.formatted(date: .abbreviated, time: .shortened))
+        return L10n.text("Last checked %@", date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))
     }
     private func counts(_ failing: Int) -> String {
         L10n.text("%lld responding", check.working(in: store.sources)) + " · " + L10n.text("%lld not responding", failing)

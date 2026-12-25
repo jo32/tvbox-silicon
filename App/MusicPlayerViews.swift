@@ -487,6 +487,7 @@ struct MusicLyricsScriptPicker: View {
 struct MusicLyricLines: View {
     @Environment(Store.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(MusicLyricTranslation.key) private var showsTranslation = true
     let lyrics: MusicLyrics
     let current: Int?
     let size: CGFloat
@@ -508,10 +509,12 @@ struct MusicLyricLines: View {
                         #if os(tvOS)
                         // As Music on Apple TV: every line bold and white, the others faded.
                         MusicLyricRow(line: line, fontSize: size, auxiliarySize: translationSize, active: active,
-                                      synced: lyrics.synced, color: .white, music: store.music, alignment: alignment)
+                                      synced: lyrics.synced, color: .white, music: store.music, alignment: alignment,
+                                      showsTranslation: showsTranslation)
                         #else
                         MusicLyricSheetRow(line: line, fontSize: size, auxiliarySize: translationSize, active: active,
-                                           synced: lyrics.synced, music: store.music, alignment: alignment)
+                                           synced: lyrics.synced, music: store.music, alignment: alignment,
+                                           showsTranslation: showsTranslation)
                         #endif
                     }
                     .scaleEffect(reduceMotion ? 1 : (wordTimed ? (active ? 1 : 0.97) : (active ? 1.03 : 1)), anchor: alignment.anchor)
@@ -1074,6 +1077,7 @@ struct MusicSettingsView: View {
     @State private var showsOrder = false
     @StoredSetting(MusicSongCache.automaticKey) private var cachesDuringPlayback = true
     @StoredSetting(MusicSongCache.limitKey) private var songCacheMegabytes = MusicSongCache.defaultMegabytes
+    @StoredSetting(MusicQueue.previousAlwaysTrackKey) private var previousAlwaysTrack = false
     #if os(tvOS)
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     @StoredSetting(MusicRemoteSkipsSongs.key) private var remoteSkipsSongs = false
@@ -1081,6 +1085,7 @@ struct MusicSettingsView: View {
     @StoredSetting(MusicRemoteControl.lyricLineKey) private var lyricsInNowPlaying = false
     @StoredSetting(MusicRemoteControl.lyricModeKey) private var lyricMode = "full"
     @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
+    @StoredSetting(MusicCoverLyrics.key) private var lyricsUnderCover = false
     #endif
 
     private var automaticCache: Binding<Bool> {
@@ -1149,6 +1154,9 @@ struct MusicSettingsView: View {
             // What Left and Right do in Now Playing (#4397).
             TVSettingsSection(footer: L10n.text("Clicking left or right on the remote in Now Playing goes to the previous or next song, as in Apple Music, instead of back or ahead 10 seconds.")) {
                 TVSettingsToggle(title: L10n.text("Left and Right Change Songs"), isOn: $remoteSkipsSongs)
+            }
+            TVSettingsSection(footer: L10n.text("Previous goes to the song before however far into this one you are, instead of restarting it once a few seconds have played.")) {
+                TVSettingsToggle(title: L10n.text("Previous Always Goes to Previous Song"), isOn: $previousAlwaysTrack)
             }
             // The order music sources are asked in (owner 12-16).
             TVSettingsSection {
@@ -1229,6 +1237,12 @@ struct MusicSettingsView: View {
                     Text(automaticCacheNote)
                 }
                 MusicPlayerStyleSection()
+                Section {
+                    Toggle(L10n.text("Previous Always Goes to Previous Song"), isOn: $previousAlwaysTrack).settingsSwitch()
+                        .accessibilityIdentifier("music.previousAlwaysTrack")
+                } footer: {
+                    Text(L10n.text("Previous goes to the song before however far into this one you are, instead of restarting it once a few seconds have played."))
+                }
                 // The order music sources are asked in (owner 12-16), also from the Audio Source sheet.
                 Section {
                     #if os(iOS)
@@ -1255,6 +1269,13 @@ struct MusicSettingsView: View {
                     Text(L10n.text("Font, size, colors, line spacing, the next line and floating lyrics."))
                 }
                 #if os(iOS)
+                // #9276: the line being sung without opening the lyrics. Off unless switched on.
+                Section {
+                    Toggle(L10n.text("Lyrics Under the Cover"), isOn: $lyricsUnderCover).settingsSwitch()
+                        .accessibilityIdentifier("music.lyricsUnderCover")
+                } footer: {
+                    Text(L10n.text("In the Standard player held upright, shows the line being sung and the next ones under the song's title when its lyrics are timed. Tap them to open the lyrics."))
+                }
                 // #8165: the lyrics left alone while a song plays. Off unless switched on.
                 Section {
                     Toggle(L10n.text("Auto-Hide Controls in Lyrics"), isOn: $lyricsAutoHide).settingsSwitch()
