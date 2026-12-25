@@ -108,6 +108,14 @@ struct MusicSpiderSourcesSection: View {
         }
         if !rows.suggested.isEmpty {
             SettingsGroup(title: L10n.text("Suggested"), footer: L10n.text("Named like music sources. Add one to use its search and charts in Music.")) {
+                if rows.suggested.count > 1 {
+                    SettingsActionRow(symbol: "arrow.down.circle", title: L10n.text("Install All (%lld)", rows.suggested.count)) {
+                        withAnimation(.smooth) {
+                            store.setMediaKind(.music, for: rows.suggested.map { (site: $0.site, origin: $0.origin) })
+                        }
+                    }
+                    .accessibilityIdentifier("music.spiders.addAll")
+                }
                 ForEach(rows.suggested) { row in suggestedRow(row) }
             }
         }
@@ -660,6 +668,15 @@ struct MusicExtensionDetail: View {
                     if !abilities.isEmpty {
                         FormLabel(symbol: "checklist", tint: MusicSourceKind.extensions.tint, title: L10n.text("Can Do"), subtitle: abilities.joined(separator: " · "))
                     }
+                    // Search this extension alone (#9161): Music search asks every enabled extension at once,
+                    // so one extension's own results couldn't be seen by themselves.
+                    if item.enabled, item.has("search") {
+                        RouteLink { MusicExtensionSearchPage(item: item) } label: {
+                            FormLabel(symbol: "magnifyingglass", tint: .blue, title: L10n.text("Search in This Extension"))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .formRowButton().tint(.primary)
+                    }
                     if let origin = item.origin {
                         Button { model.update(item) } label: {
                             FormLabel(symbol: "arrow.clockwise", tint: .blue, title: model.busy ? L10n.text("Updating…") : L10n.text("Update"))
@@ -687,6 +704,45 @@ struct MusicExtensionDetail: View {
                 }
             }
         }
+    }
+}
+
+/// One extension's own search (#9161): the same search model Music uses, over a catalog of just this
+/// extension, so its results show by themselves. Tapping a song plays it with the rest as its queue.
+private struct MusicExtensionSearchPage: View {
+    let item: MusicExtension
+    @Environment(Store.self) private var store
+    @State private var query = ""
+    @State private var search: MusicSearchModel
+
+    init(item: MusicExtension) {
+        self.item = item
+        _search = State(initialValue: MusicSearchModel(catalogs: [MusicExtensionCatalog(only: item.id)]))
+    }
+
+    var body: some View {
+        List {
+            if search.busy, search.results.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(L10n.text("Searching…")).foregroundStyle(.secondary)
+                }
+            } else if search.failed {
+                Text(L10n.text("This extension didn't answer. Try again in a moment.")).foregroundStyle(.secondary)
+            } else if search.empty {
+                Text(L10n.text("No songs found.")).foregroundStyle(.secondary)
+            }
+            ForEach(search.results) { track in
+                MusicTrackRow(track: track) {
+                    let index = search.results.firstIndex(of: track) ?? 0
+                    store.music.play(MusicQueue(tracks: search.results, start: index, source: item.name))
+                }
+            }
+        }
+        .navigationTitle(item.name)
+        .searchable(text: $query, prompt: Text(L10n.text("Song or artist")))
+        .onChange(of: query) { _, text in search.search(text) }
+        .onSubmit(of: .search) { search.search(query, immediately: true) }
     }
 }
 

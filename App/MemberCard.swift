@@ -161,11 +161,11 @@ struct MemberCard: View {
 
     private var status: (caption: String, value: String)? {
         switch tier {
-        case .pro(let until?): (L10n.text("Valid Until"), until.formatted(.dateTime.year().month().day()))
+        case .pro(let until?): (L10n.text("Valid Until"), until.formatted(.dateTime.year().month().day().locale(L10n.locale)))
         case .pro(.none): (L10n.text("Yingxia Pro"), L10n.text("Lifetime"))
-        case .core(let until?): (L10n.text("Valid Until"), until.formatted(.dateTime.year().month().day()))
+        case .core(let until?): (L10n.text("Valid Until"), until.formatted(.dateTime.year().month().day().locale(L10n.locale)))
         case .core(.none): (L10n.text("Yingxia Core"), L10n.text("Lifetime"))
-        case .member: memberSince.map { (L10n.text("Member Since"), $0.formatted(.dateTime.year().month())) }
+        case .member: memberSince.map { (L10n.text("Member Since"), $0.formatted(.dateTime.year().month().locale(L10n.locale))) }
         }
     }
 
