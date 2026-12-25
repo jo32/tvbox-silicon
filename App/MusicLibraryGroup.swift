@@ -377,8 +377,11 @@ private struct MusicLibraryTile: View {
     private typealias Metrics = MusicLibraryGroup.Metrics
 
     var body: some View {
+        // The icon, the name and a second line are 66 points of the tile's 88: with the room between them and 12 around,
+        // the name was squeezed smaller than on the tiles beside it (#9670). Two lines of text go without that room.
+        let twoLines = item.detail != nil
         RouteLink { item.kind.destination } label: {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: twoLines ? 0 : 2) {
                 HStack(alignment: .top) {
                     SettingsIcon(symbol: item.kind.symbol, tint: item.kind.tint, size: Metrics.tileIcon)
                     Spacer(minLength: 6)
@@ -387,13 +390,13 @@ private struct MusicLibraryTile: View {
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
                 }
-                Spacer(minLength: 6)
+                Spacer(minLength: twoLines ? 0 : 6)
                 Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
                 if let detail = item.detail {
                     Text(detail).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            .padding(12)
+            .padding([.horizontal, .top], 12).padding(.bottom, twoLines ? 8 : 12)
             .frame(maxWidth: .infinity, minHeight: Metrics.tileHeight, maxHeight: Metrics.tileHeight, alignment: .topLeading)
             .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous))
