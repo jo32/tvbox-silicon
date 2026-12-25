@@ -181,9 +181,21 @@ public enum Feedback {
     /// (0...1), then posts the message with them.
     public static func send(_ message: String, kind: Kind, attachments: [Attachment] = [], defaults: UserDefaults = .standard,
                             progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Issue {
+        try await submit(message, kind: kind, attachments: attachments, defaults: defaults, progress: progress).issue
+    }
+
+    /// Whether this request opened an issue or was recognised as a previous message. The latter isn't proof that a
+    /// draft's current kind and attachments were sent (the duplicate hash deliberately covers only normalized text).
+    public struct Submission: Sendable {
+        public let issue: Issue
+        public let alreadySent: Bool
+    }
+
+    public static func submit(_ message: String, kind: Kind, attachments: [Attachment] = [], defaults: UserDefaults = .standard,
+                              progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Submission {
         // An identical message sent again within minutes opens nothing new: it is the issue it already opened (#2322).
         if let existing = duplicate(of: message, defaults: defaults) {
-            return Issue(number: existing.number, url: existing.url, tier: existing.tier, key: existing.key)
+            return Submission(issue: Issue(number: existing.number, url: existing.url, tier: existing.tier, key: existing.key), alreadySent: true)
         }
         #if DEBUG
         // Debug builds and simulators only send with `-qaFeedback <url>` (e.g. a local `wrangler dev`).
@@ -211,7 +223,7 @@ public enum Feedback {
         case 200..<300:
             guard let issue = try? JSONDecoder().decode(Issue.self, from: data) else { throw Failure.failed }
             remember(issue, message: message, kind: kind, defaults: defaults)
-            return issue
+            return Submission(issue: issue, alreadySent: false)
         case 429: throw refusal(data)
         default: throw Failure.failed
         }
