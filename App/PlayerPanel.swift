@@ -6,7 +6,7 @@ import TVCore
 /// A page of the player panel (`PlayerPanel`): what one of its root rows or tiles opens. One level under the root, never
 /// deeper; a choice on a page is a list on that page, not another menu.
 enum PlayerPanelPage: Hashable {
-    case source, audio, subtitles, danmaku, picture, skip, episodes, engine, info, speed, sleep
+    case source, audio, subtitles, danmaku, picture, size, skip, episodes, engine, info, speed, sleep
 
     var title: String {
         switch self {
@@ -15,6 +15,7 @@ enum PlayerPanelPage: Hashable {
         case .subtitles: L10n.text("Subtitles")
         case .danmaku: L10n.text("Danmaku")
         case .picture: L10n.text("Picture")
+        case .size: L10n.text("Picture Size")
         case .skip: L10n.text("Skip intro / outro")
         case .episodes: L10n.text("Episodes & Precache")
         case .engine: L10n.text("Player Engine")
@@ -179,15 +180,15 @@ struct PlayerPanel: View {
             }
             .disabled(previous.busy)
         }
+        // Both open the choices, as Sleep Timer does: going through them a tap at a time ran past the one wanted (#9155).
         PlayerPanelTile(symbol: "arrow.up.left.and.arrow.down.right", tint: .indigo, title: videoFill.title,
                         name: L10n.text("Picture Size"), value: videoFill.title, on: videoFill != .fit) {
-            videoFill = videoFill.nextSize
+            page = .size
         }
         .accessibilityIdentifier("player.panel.pictureSize")
         PlayerPanelTile(symbol: "aspectratio", tint: .indigo, title: pictureAspect.title,
                         name: L10n.text("Picture Aspect Ratio"), value: pictureAspect.title, on: pictureAspect != .original) {
-            let all = PictureAspect.allCases
-            pictureAspect = all[((all.firstIndex(of: pictureAspect) ?? 0) + 1) % all.count]
+            page = .size
         }
         .accessibilityIdentifier("player.panel.aspect")
         sleepTimerTile
@@ -306,6 +307,7 @@ struct PlayerPanel: View {
         case .subtitles: subtitlesPage
         case .danmaku: danmakuPage
         case .picture: picturePage
+        case .size: form { sizePickers }
         case .skip: skipPage
         case .episodes: form { CatalogPlaybackItems(channel: channel, session: session, list: true) { EmptyView() } }
         case .engine: form { PlayerEngineMenu(session: session, inline: true) }
@@ -448,24 +450,32 @@ struct PlayerPanel: View {
                     }
                 }
             }
-            Picker(L10n.text("Picture Size"), selection: $videoFill) {
-                ForEach(VideoFill.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.inline)
-            .accessibilityIdentifier("player.videoFill")
-            Picker(L10n.text("Picture Aspect Ratio"), selection: $pictureAspect) {
-                ForEach(PictureAspect.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.inline)
-            .accessibilityIdentifier("player.pictureAspect")
+            sizePickers
+        }
+    }
+
+    /// Picture Size and Picture Aspect Ratio, on the Picture page and on the page their tiles open.
+    @ViewBuilder private var sizePickers: some View {
+        Picker(L10n.text("Picture Size"), selection: $videoFill) {
+            ForEach(VideoFill.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.inline)
+        .accessibilityIdentifier("player.videoFill")
+        // Only Fill has more picture above and below than it shows (#5120).
+        if videoFill == .fill && !inline {
             Picker(L10n.text("Picture Position"), selection: $pictureShift) {
                 ForEach(PictureShift.choices, id: \.self) { choice in
-                    Text(choice == 0 ? L10n.text("Centred") : (choice < 0 ? L10n.text("Up %lld%%", Int(-choice * 100)) : L10n.text("Down %lld%%", Int(choice * 100)))).tag(choice)
+                    Text(choice == 0 ? L10n.text("Centred") : L10n.text(choice < 0 ? "Up %lld%%" : "Down %lld%%", Int((abs(choice) * 100).rounded()))).tag(choice)
                 }
             }
             .pickerStyle(.inline)
             .accessibilityIdentifier("player.pictureShift")
         }
+        Picker(L10n.text("Picture Aspect Ratio"), selection: $pictureAspect) {
+            ForEach(PictureAspect.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.inline)
+        .accessibilityIdentifier("player.pictureAspect")
     }
 
     private var skipPage: some View {

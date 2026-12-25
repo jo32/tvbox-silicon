@@ -1710,8 +1710,8 @@ struct MobilePlayerView: View {
                     playingOn = receiver
                 }
             }
-            // Pinned from Settings › Player Buttons (off unless turned on): the one-tap Picture Size, and the Picture
-            // Aspect Ratio menu (#5305, #6923). Both are in the panel's tiles and Picture page too.
+            // Pinned from Settings › Player Buttons (off unless turned on): the Picture Size and Picture
+            // Aspect Ratio menus (#5305, #6923, #9155). Both are in the panel's tiles and Picture page too.
             if !inline { AnyView(Group {
                 if showsPictureSizeButton {
                     // A menu of the sizes, as Picture Aspect Ratio beside it (#9155): cycling one tap at a
@@ -1922,7 +1922,7 @@ struct MobilePlayerView: View {
         actions.source = { showsSources = true }
         actions.skipSettings = { showsSkip = true }
         actions.audio = { openPanel(.audio) }
-        actions.pickFill = { pickVideoFill(videoFill.nextSize) }
+        actions.pickFill = { pickVideoFill($0) }
         actions.pickAspect = pickPictureAspect
         actions.favorite = { store.toggleFavorite(channel) }
         actions.pip = { pip.toggle() }
@@ -3355,13 +3355,6 @@ extension VideoFill {
         case .fit: "rectangle.center.inset.filled"
         case .fill: "arrow.up.left.and.arrow.down.right"
         case .stretch: "arrow.left.and.right"
-        }
-    }
-    var nextSize: VideoFill {
-        switch self {
-        case .fit: .fill
-        case .fill: .stretch
-        case .stretch: .fit
         }
     }
 }

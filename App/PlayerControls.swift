@@ -64,10 +64,11 @@ struct PlayerControlsState: Equatable {
 }
 
 @MainActor struct PlayerControlsActions {
-    var close = {}, keep = {}, settings = {}, pickFill = {}, favorite = {}, pip = {}, playPause = {}, next = {}, episodes = {}, channels = {}
+    var close = {}, keep = {}, settings = {}, favorite = {}, pip = {}, playPause = {}, next = {}, episodes = {}, channels = {}
     var guide = {}, backToLive = {}, danmaku = {}, danmakuPanel = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}, unmute = {}
     var source = {}, skipSettings = {}, audio = {}
     var pickAspect: (PictureAspect) -> Void = { _ in }
+    var pickFill: (VideoFill) -> Void = { _ in }
     var skip: (Double) -> Void = { _ in }
     var hold: (Bool) -> Void = { _ in }
     /// A system picker (AirPlay) is presenting (true) or done (false): hold the controls as a sheet does.
@@ -512,7 +513,6 @@ final class PlayerControlsController: UIViewController {
     private func wire() {
         back.tapped = { [weak self] in self?.actions.close() }
         lock.tapped = { [weak self] in self?.actions.lock() }
-        on(fill) { $0.pickFill() }
         on(favorite) { $0.favorite() }
         on(pip) { $0.pip() }
         on(source) { $0.source() }
@@ -544,7 +544,15 @@ final class PlayerControlsController: UIViewController {
                 UIAction(title: choice.title, state: choice == self?.state.aspect ? .on : .off) { _ in self?.actions.pickAspect(choice) }
             }
         }
-        for button in [speed, aspect] {
+        // A list of the sizes, as the ratios have: a tap went to the next one, and past the one wanted (#9155).
+        fill.showsMenuAsPrimaryAction = true
+        fill.preferredMenuElementOrder = .fixed
+        fill.menu = menu { [weak self] in
+            VideoFill.allCases.map { choice in
+                UIAction(title: choice.title, state: choice == self?.state.fill ? .on : .off) { _ in self?.actions.pickFill(choice) }
+            }
+        }
+        for button in [speed, aspect, fill] {
             button.addAction(UIAction { [weak self] _ in self?.actions.keep() }, for: .menuActionTriggered)
         }
         // Held, the panel opens on its Danmaku page; the button's own tap is called off.
