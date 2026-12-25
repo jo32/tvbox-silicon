@@ -57,6 +57,24 @@ struct SourceMatchesSheet: View {
     let choose: (SourceTitleMatch.Candidate) -> Void
     let searchAll: () -> Void
     @Environment(\.dismiss) private var dismiss
+    /// How the copies line up (#5707): as ranked, largest file first, or sharpest picture first — read from
+    /// what each copy's title and note already say, so no source is asked anything more.
+    @AppStorage("sourceCopiesSort") private var sort = "ranked"
+    private var shown: [SourceTitleMatch.Candidate] {
+        switch sort {
+        case "largest":
+            return sources.matches.enumerated().sorted {
+                let left = VideoQualityHint.sizeBytes($0.element.video.name + " " + $0.element.video.remarks) ?? 0
+                let right = VideoQualityHint.sizeBytes($1.element.video.name + " " + $1.element.video.remarks) ?? 0
+                return left == right ? $0.offset < $1.offset : left > right
+            }.map(\.element)
+        case "sharpest":
+            return VideoQualityHint.sorted(sources.matches, titles: { [$0.video.name + " " + $0.video.remarks] },
+                                           sources: { [$0.site.name] })
+        default:
+            return sources.matches
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -70,7 +88,7 @@ struct SourceMatchesSheet: View {
                         .accessibilityIdentifier("player.sources.cancelSwitch")
                 }
                 Section {
-                    ForEach(sources.matches) { match in row(match) }
+                    ForEach(shown) { match in row(match) }
                 } footer: {
                     if !sources.finished {
                         HStack(spacing: 8) {
@@ -94,6 +112,18 @@ struct SourceMatchesSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Picker(L10n.text("Sort By"), selection: $sort) {
+                            Text(L10n.text("Best Match")).tag("ranked")
+                            Text(L10n.text("Largest File")).tag("largest")
+                            Text(L10n.text("Sharpest Picture")).tag("sharpest")
+                        }
+                    } label: {
+                        Label(L10n.text("Sort By"), systemImage: "arrow.up.arrow.down")
+                    }
+                    .accessibilityIdentifier("player.sources.sort")
+                }
             }
         }
         .environment(\.glassControls, true)
