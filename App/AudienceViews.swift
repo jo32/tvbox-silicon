@@ -66,7 +66,7 @@ struct AudienceStack: View {
     }
 
     static func moreText(_ count: Int) -> String {
-        count < 1000 ? "+\(count)" : "+" + count.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))
+        count < 1000 ? "+\(count)" : "+" + count.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)).locale(L10n.locale))
     }
 }
 

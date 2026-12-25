@@ -4809,15 +4809,35 @@ struct PlaybackBadgeRow: View {
     let tags: [PlaybackInfo.Tag]
     let style: PlaybackTagStyle
     var incognito = false
-    /// The pictures that didn't load; asked for again the next time the row appears.
+    /// The pictures that didn't load, or not yet: one that comes late takes its place back, and the others are asked
+    /// for again while the row shows. One slow moment left the plain tags up for as long as the row stayed (#9806).
     @State private var missing: Set<URL> = []
 
     var body: some View {
-        if badges.allSatisfy({ missing.contains($0.image) }) {
-            PlaybackTagRow(tags: tags, style: style, incognito: incognito)
-        } else {
-            row
+        Group {
+            if badges.allSatisfy({ missing.contains($0.image) }) {
+                PlaybackTagRow(tags: tags, style: style, incognito: incognito)
+            } else {
+                row
+            }
         }
+        .task(id: missing) { await retry() }
+    }
+
+    /// Every half minute while pictures are missing; nothing runs once all are here.
+    private func retry() async {
+        while !missing.isEmpty {
+            try? await Task.sleep(for: .seconds(30))
+            for url in missing {
+                guard !Task.isCancelled else { return }
+                if await TMDBArtwork.load(url, maxPixels: 384) != nil { arrived(url) }
+            }
+        }
+    }
+
+    private func arrived(_ url: URL) {
+        guard missing.contains(url) else { return }
+        withAnimation(.easeOut(duration: 0.3)) { _ = missing.remove(url) }
     }
 
     private var row: some View {
@@ -4832,7 +4852,8 @@ struct PlaybackBadgeRow: View {
                         .accessibilityLabel(AppSection.incognito.title).accessibilityIdentifier("player.incognito")
                 }
                 ForEach(badges, id: \.self) { badge in
-                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale, tile: style.badgeTiles) { missing.insert(badge.image) }
+                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale, tile: style.badgeTiles,
+                                 missing: missing.contains(badge.image), onMissing: { missing.insert(badge.image) }, onArrived: { arrived(badge.image) })
                         .accessibilityLabel(badge.name)
                 }
             }
@@ -4850,7 +4871,11 @@ struct PlaybackBadgeRow: View {
         let scale: Double
         /// Glass behind the picture (`PlaybackTagStyle.badgeTiles`).
         let tile: Bool
+        /// Counted as not here; asked for again when that ends.
+        let missing: Bool
         let onMissing: () -> Void
+        /// Called once the picture is here, however late.
+        let onArrived: () -> Void
         @State private var trimmed: Trimmed?
         final class Trimmed {
             let image: CGImage, top: CGFloat, bottom: CGFloat
@@ -4877,8 +4902,8 @@ struct PlaybackBadgeRow: View {
                     Color.clear.frame(width: 0, height: height)
                 }
             }
-            .task(id: url) {
-                guard trimmed == nil, Self.cache.object(forKey: url as NSURL) == nil else { return }
+            .task(id: [url.absoluteString, missing ? "missing" : ""]) {
+                guard !missing, trimmed == nil, Self.cache.object(forKey: url as NSURL) == nil else { return }
                 // The controls hide after a few seconds, long before a blocked host times out. The download goes on
                 // without this view, so a slow picture is there the next time.
                 let late = Task {
@@ -4897,6 +4922,7 @@ struct PlaybackBadgeRow: View {
                 let shown = Trimmed(ink, top: tips.top, bottom: tips.bottom)
                 Self.cache.setObject(shown, forKey: url as NSURL)
                 trimmed = shown
+                onArrived()
             }
         }
     }
