@@ -412,6 +412,7 @@ import TVCore
         shelf.removeAll { $0.id == oldID || $0.id == entry.id }
         shelf.insert(entry, at: 0)
         saveShelf(deferDiskWrite: deferDiskWrite)
+        ReadingReporter.shared.read(.init(book), part: String(chapter.index), chapter: chapter.index, of: count)
     }
 
     // The check belongs to the shelf, so opening the full grid does not cancel the remaining books.

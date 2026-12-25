@@ -240,10 +240,12 @@ import TVCore
             NotificationCenter.default.post(name: Self.favoritesChanged, object: nil)
         }
         NotificationCenter.default.post(name: Self.historyChanged, object: nil)
+        ReadingReporter.shared.read(.init(progress.comic), part: progress.chapterID ?? "", chapter: progress.chapterIndex, of: progress.chapterCount)
         // The reader lists the chapters: what came out is seen.
         saw(progress.chapterCount, of: progress.comic)
     }
     func forget(_ progress: MangaLibrary.Progress) {
+        YearLogStore.shared.forget(ReadingCommunity.Book(progress.comic))
         history.removeAll { $0.id == progress.id }
         shelfStore.save(history: history)
         NotificationCenter.default.post(name: Self.historyChanged, object: nil)
@@ -251,6 +253,7 @@ import TVCore
         if readChapters.forget(progress.id) { shelfStore.save(read: readChapters) }
     }
     func clearHistory() {
+        YearLogStore.shared.forgetAll(.comic)
         history = []
         shelfStore.save(history: history)
         NotificationCenter.default.post(name: Self.historyChanged, object: nil)

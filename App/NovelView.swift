@@ -629,6 +629,12 @@ struct NovelSearchView: View {
     /// Bumped to search the same words again (after the scope changes).
     @State private var round = 0
 
+    /// `asked`: words to search for as it opens (a book on someone's profile).
+    init(asked: String = "") {
+        _query = State(initialValue: asked)
+        _submitted = State(initialValue: asked)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.headerSpacing) {

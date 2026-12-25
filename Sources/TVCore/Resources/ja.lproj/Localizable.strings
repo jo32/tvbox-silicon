@@ -4075,10 +4075,11 @@
 "Couldn't load this profile." = "プロフィールを読み込めませんでした。";
 "Days Active" = "利用日数";
 "Recently Watched" = "最近視聴した作品";
+"Recently Read" = "最近読んだ作品";
 "See All (%lld)" = "すべて（%lld）";
 "Titles watched: %lld" = "視聴した作品：%lld";
 "Show History on My Profile" = "プロフィールに視聴履歴を表示";
-"People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "あなたのプロフィールを開いた人は、あなたが視聴した作品を見られます。オフにすると見られなくなりますが、各作品の視聴者には引き続き表示されます。";
+"People who open your profile see the titles you watched, the songs you played and the novels and comics you read. With this off they don't, though you still show in each title's audience." = "あなたのプロフィールを開いた人は、あなたが視聴した作品、再生した曲、読んだ小説やマンガを見られます。オフにすると見られなくなりますが、各作品の視聴者には引き続き表示されます。";
 "%@ keeps their watch history private." = "%@ さんは視聴履歴を非公開にしています。";
 "Badge Pack" = "バッジパック";
 "Badge Pack URL" = "バッジパックの URL";
@@ -4103,7 +4104,7 @@
 "Recommendations: %lld" = "おすすめ：%lld";
 "Share Profile" = "プロフィールを共有";
 "View My Profile" = "自分のプロフィールを見る";
-"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "リンクを知っている人は、あなたの名前、写真、おすすめを見られます。「プロフィールに視聴履歴を表示」がオンのときは、視聴した作品も見られます。";
+"Anyone with the link sees your name, picture and recommendations, and what you watched, played and read while Show History on My Profile is on." = "リンクを知っている人は、あなたの名前、写真、おすすめを見られます。「プロフィールに視聴履歴を表示」がオンのときは、視聴した作品、再生した曲、読んだ本も見られます。";
 "Report Note" = "コメントを報告";
 "Report this note?" = "このコメントを報告しますか？";
 "Report it if it's spam, abusive, or not about the title." = "スパムや嫂がらせ、作品と関係のない内容なら報告してください。";
@@ -4618,6 +4619,7 @@
 "Sign in under Settings › Account to share a playlist as a link." = "「設定 › アカウント」でサインインすると、プレイリストをリンクで共有できます。";
 "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "リンクを知っている人は誰でもこのプレイリストの曲を見て、映匣に読み込めます。もう一度共有すると曲が更新され、リンクはそのままです。";
 "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "音楽カタログから再生した曲は「ミュージック」ページの「映匣で人気の曲」に数えられ、カバーにあなたの名前と写真が表示されます。";
+"Novels and comics you read are listed only on your profile. Imported files and your own servers are never shared." = "読んだ小説やマンガは、あなたのプロフィールにだけ表示されます。読み込んだファイルや自分のサーバーの内容は共有されません。";
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · ポッドキャスト";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "この番組は Apple Podcasts で公開フィードがないため、追加できません。Apple Podcasts でしか聴けない番組（サブスクライバー限定の番組など）は、ほかのアプリで登録できません。";
 "This podcast's host didn't send its episode list." = "ポッドキャストの配信元からエピソード一覧が届きませんでした。";

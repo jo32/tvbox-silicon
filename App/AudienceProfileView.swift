@@ -2,7 +2,7 @@ import SwiftUI
 import TVCore
 
 /// Someone from a title's audience: their member card (as on their own Settings › Account, without its actions), what
-/// they earned points with, the titles they recommend with a note, and the titles they watched lately. On the viewer's
+/// they earned points with, the titles they recommend with a note, and what they watched, played and read lately. On the viewer's
 /// own, a Share button sends its web page's link, or a picture of it. Opened from the Audience page; only people who share
 /// what they watch have one (yingxia-accounts GET /v1/people/<id>).
 struct AudienceProfileView: View {
@@ -25,6 +25,8 @@ struct AudienceProfileView: View {
                     if let list = profile.recommendations, !list.items.isEmpty { recommends(list) }
                     if let list = profile.watched {
                         if !list.items.isEmpty { watched(list) }
+                        if let songs = profile.listened, !songs.items.isEmpty { ProfileListenedRow(list: songs) }
+                        if let books = profile.read, !books.items.isEmpty { ProfileReadRow(list: books) }
                     } else if profile.history == false {
                         Label(L10n.text("%@ keeps their watch history private.", person.shownName), systemImage: "eye.slash")
                             .font(.system(size: Metrics.heading * 0.7, weight: .medium)).foregroundStyle(.white.opacity(0.7))

@@ -4081,10 +4081,11 @@
 "Couldn't load this profile." = "無法載入這個個人頁面。";
 "Days Active" = "活躍天數";
 "Recently Watched" = "最近看過";
+"Recently Read" = "最近讀過";
 "See All (%lld)" = "全部（%lld）";
 "Titles watched: %lld" = "看過的作品：%lld";
 "Show History on My Profile" = "在個人檔案中顯示觀看紀錄";
-"People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "別人打開你的個人檔案時能看到你看過的作品。關閉後就看不到了，但你仍會出現在各作品的觀眾裡。";
+"People who open your profile see the titles you watched, the songs you played and the novels and comics you read. With this off they don't, though you still show in each title's audience." = "別人打開你的個人檔案時，能看到你看過的作品、聽過的歌曲，以及讀過的小說和漫畫。關閉後就看不到了，但你仍會出現在各作品的觀眾裡。";
 "%@ keeps their watch history private." = "%@ 未公開觀看紀錄。";
 "Badge Pack" = "徽章包";
 "Badge Pack URL" = "徽章包網址";
@@ -4109,7 +4110,7 @@
 "Recommendations: %lld" = "推薦：%lld";
 "Share Profile" = "分享個人頁面";
 "View My Profile" = "查看我的個人頁面";
-"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "任何拿到連結的人都能看到你的名字、頭像和推薦；開啟「在個人資料中顯示觀看紀錄」時，還能看到你看過的作品。";
+"Anyone with the link sees your name, picture and recommendations, and what you watched, played and read while Show History on My Profile is on." = "任何拿到連結的人都能看到你的名字、頭像和推薦；開啟「在個人檔案中顯示觀看紀錄」時，還能看到你看過、聽過和讀過的內容。";
 "Report Note" = "檢舉推薦語";
 "Report this note?" = "檢舉這則推薦語？";
 "Report it if it's spam, abusive, or not about the title." = "如果它是垃圾訊息、惡意內容或與作品無關，請檢舉。";
@@ -4624,6 +4625,7 @@
 "Sign in under Settings › Account to share a playlist as a link." = "在「設定 › 帳號」中登入後，即可將歌單分享為連結。";
 "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "拿到連結的人都能看到這個歌單裡的歌曲，並匯入到映匣。再次分享會更新歌曲，連結不變。";
 "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "你從音樂曲庫播放的歌曲會計入「音樂」頁的「映匣熱播單曲」，封面上會顯示你的名字和頭像。";
+"Novels and comics you read are listed only on your profile. Imported files and your own servers are never shared." = "你讀的小說和漫畫只會列在你的個人檔案裡。匯入的檔案和你自己伺服器上的內容絕不會分享。";
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · 播客";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "這個節目在 Apple Podcast 中沒有公開的訂閱源，無法加入。只能在 Apple Podcast 中收聽的節目（例如訂閱者專屬節目）無法在其他 App 中訂閱。";
 "This podcast's host didn't send its episode list." = "播客的託管方沒有傳回節目列表。";

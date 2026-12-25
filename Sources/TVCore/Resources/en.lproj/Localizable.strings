@@ -4075,10 +4075,11 @@
 "Couldn't load this profile." = "Couldn't load this profile.";
 "Days Active" = "Days Active";
 "Recently Watched" = "Recently Watched";
+"Recently Read" = "Recently Read";
 "See All (%lld)" = "See All (%lld)";
 "Titles watched: %lld" = "Titles watched: %lld";
 "Show History on My Profile" = "Show History on My Profile";
-"People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience.";
+"People who open your profile see the titles you watched, the songs you played and the novels and comics you read. With this off they don't, though you still show in each title's audience." = "People who open your profile see the titles you watched, the songs you played and the novels and comics you read. With this off they don't, though you still show in each title's audience.";
 "%@ keeps their watch history private." = "%@ keeps their watch history private.";
 "Badge Pack" = "Badge Pack";
 "Badge Pack URL" = "Badge Pack URL";
@@ -4103,7 +4104,7 @@
 "Recommendations: %lld" = "Recommendations: %lld";
 "Share Profile" = "Share Profile";
 "View My Profile" = "View My Profile";
-"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on.";
+"Anyone with the link sees your name, picture and recommendations, and what you watched, played and read while Show History on My Profile is on." = "Anyone with the link sees your name, picture and recommendations, and what you watched, played and read while Show History on My Profile is on.";
 "Report Note" = "Report Note";
 "Report this note?" = "Report this note?";
 "Report it if it's spam, abusive, or not about the title." = "Report it if it's spam, abusive, or not about the title.";
@@ -4618,6 +4619,7 @@
 "Sign in under Settings › Account to share a playlist as a link." = "Sign in under Settings › Account to share a playlist as a link.";
 "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link.";
 "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers.";
+"Novels and comics you read are listed only on your profile. Imported files and your own servers are never shared." = "Novels and comics you read are listed only on your profile. Imported files and your own servers are never shared.";
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps.";
 "This podcast's host didn't send its episode list." = "This podcast's host didn't send its episode list.";

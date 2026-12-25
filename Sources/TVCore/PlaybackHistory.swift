@@ -371,8 +371,12 @@ public enum WatchNowQueue {
         insert(entry)
     }
 
+    /// The year's log on this device (`YearLogStore`), which this history writes to: the main profile's.
+    @ObservationIgnored public var year: YearLogStore?
+
     /// `entry` as the newest line of its title, within the limit.
     private func insert(_ entry: PlaybackHistoryEntry) {
+        year?.watched(entry)
         entries.removeAll { $0.id == entry.id }
         entries.insert(entry, at: 0)
         let dropped = entries.dropFirst(Self.limit)
@@ -440,6 +444,7 @@ public enum WatchNowQueue {
     public func removeExact(_ ids: Set<String>) {
         refreshPendingEntries()
         guard !ids.isEmpty else { return }
+        year?.forgetVideos(entries.filter { ids.contains($0.id) }.map(\.context))
         for entry in entries where ids.contains(entry.id) { clean(entry) }
         entries.removeAll { ids.contains($0.id) }
         persist(); onChange?()
@@ -449,10 +454,11 @@ public enum WatchNowQueue {
         refreshPendingEntries()
         let titles = Set(entries.filter { ids.contains($0.id) }.map(\.context.titleKey))
         let removed = { (entry: PlaybackHistoryEntry) in ids.contains(entry.id) || titles.contains(entry.context.titleKey) }
+        year?.forgetVideos(entries.filter(removed).map(\.context))
         for entry in entries where removed(entry) { clean(entry) }
         entries.removeAll(where: removed); persist(); onChange?()
     }
-    public func clear() { refreshPendingEntries(); for entry in entries { clean(entry) }; entries.removeAll(); persist(); onChange?() }
+    public func clear() { refreshPendingEntries(); year?.forgetAll(.video); for entry in entries { clean(entry) }; entries.removeAll(); persist(); onChange?() }
 
     /// Watched titles whose source is not hidden, and whose source the viewer did not hide from the history only
     /// (`HiddenHistorySources`, #4497), one line per title (#2064). When a title sits under two subscription addresses,
