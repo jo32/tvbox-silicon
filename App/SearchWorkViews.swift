@@ -120,7 +120,7 @@ struct SearchWorkSourcesView: View {
                 LazyVStack(spacing: rowSpacing) {
                     ForEach(visiblePosters) { item in
                         RouteLink {
-                            CatalogDestination(video: item.video, client: CatalogClient(site: item.site, origin: config.origin, jarURL: config.spiderURL), offersSearchFollow: true)
+                            CatalogDestination(video: item.video, client: CatalogClient(site: item.site, origin: config.origin, jarURL: config.spiderURL))
                         } label: { row(item) }
                         .glassRow()
                         .contextMenu {
