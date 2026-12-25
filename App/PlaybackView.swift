@@ -748,6 +748,14 @@ import CoreAudio
     private var playing: Channel?
     /// What plays now, its live room or plugin address already resolved: what a TV is sent (#749).
     var castChannel: Channel? { playing }
+    /// Whether the video comes through a server a plugin runs in this app, directly or behind the app's own reader.
+    func playsThroughPlugin() async -> Bool {
+        for url in [playing?.url, proxyOrigin].compactMap(\.self) {
+            if LoopbackPlaylist.isLoopback(url) { return true }
+            if let source = await CloudStreams.source(for: url), LoopbackPlaylist.isLoopback(source.url) { return true }
+        }
+        return false
+    }
     /// The episode plays from a download on this device, which no server or connection holds up.
     private var savedDownload = false
     private var automatic: URL?
@@ -1329,10 +1337,10 @@ import CoreAudio
         rescueAttempt.tried = true
         detachItem(); observation = nil; loading = true
         Diagnostics.shared.record(.warning, "player", "rescue trouble=\(trouble.rawValue) host=\(url.host() ?? "-") \(failure.map(Self.describe) ?? "-")")
-        let began = ContinuousClock.now
+        let began = ContinuousClock.now, live = isLive
         preparation = Task { [weak self] in
             var rescued: PlaybackRescue.Rescued?
-            do { rescued = try await PlaybackRescue.open(source, headers: channel.headers, trouble: trouble) }
+            do { rescued = try await PlaybackRescue.open(source, headers: channel.headers, trouble: trouble, live: live) }
             catch { if !Task.isCancelled { Diagnostics.shared.record(.warning, "player", "rescue declined host=\(source.host() ?? "-") \(Self.describe(error))") } }
             guard let self, self.generation == active, !Task.isCancelled else {
                 if let rescued { PlaybackRescue.stop(rescued.url) }
@@ -1355,7 +1363,7 @@ import CoreAudio
         guard let kind = LiveStreamKinds.expected(channel.url) else { return nil }
         let began = ContinuousClock.now
         do {
-            let rescued = try await PlaybackRescue.open(channel.url, headers: channel.headers, trouble: .ignoredRange, expecting: kind)
+            let rescued = try await PlaybackRescue.open(channel.url, headers: channel.headers, trouble: .ignoredRange, expecting: kind, live: true)
             guard generation == active, !Task.isCancelled else { PlaybackRescue.stop(rescued.url); return nil }
             rescueAttempt.tried = true; rescueAttempt.address = rescued.url; rescueAttempt.rung = rescued.rung
             rescueAttempt.origin = channel.url; rescueAttempt.trouble = .ignoredRange; rescueAttempt.began = began
@@ -2367,7 +2375,7 @@ import CoreAudio
             description = nil
         }
         if item.currentMediaSelection.selectedMediaOption(in: group) != option { mediaTracks.select(option, in: tracks) }
-        externalSubtitles.nativeChosen()
+        externalSubtitles.viewerChoseNative()
         SubtitleChoice.remember(description, for: subtitleScope, source: trackSource)
     }
 
@@ -4219,7 +4227,8 @@ import CoreAudio
         lastHistoryPosition = nil
         requestedResumePosition = channel.resumePosition
         pendingResume = channel.resumePosition.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-        restoringPosition = false; restoredPosition = nil; checkingPicture = false; soughtAhead = nil; exactResume = false
+        restoringPosition = false; restoredPosition = nil; checkingPicture = false; soughtAhead = nil
+        exactResume = SeekTolerance.exactResume(scheme: channel.url.scheme)
         subtitleScope = Self.subtitleScope(for: channel)
         trackSource = channel.historyContext?.trackChoiceSource
         skipScope = channel.skipScope
@@ -5505,7 +5514,7 @@ extension PlaybackSession {
         let track = id.flatMap { id in mpv.subtitleTracks.first { $0.id == id } }
         guard id == nil || track != nil else { return }
         if mpv.selectedSubtitle != id { mpv.selectSubtitle(id) }
-        externalSubtitles.nativeChosen()
+        externalSubtitles.viewerChoseNative()
         SubtitleChoice.remember(track?.label, for: subtitleScope, source: trackSource)
     }
 
@@ -5867,7 +5876,7 @@ extension PlaybackSession {
         recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
         let resume = currentSeconds
         let active = generation
-        Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(Int(resume))s")
+        Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(resume.isFinite ? Int(resume) : -1)s")
         stopMPV()
         failedEngines = []
         detachItem()

@@ -40,7 +40,7 @@ import TVCore
             return
         }
         guard round == mine, state == .starting else { return }
-        let identifier = SpeechLanguage.identifier(appLanguage: Bundle.main.preferredLocalizations.first ?? "en", current: Locale.current.identifier,
+        let identifier = SpeechLanguage.identifier(appLanguage: L10n.resolvedLanguage(), current: Locale.current.identifier,
                                                    supported: SFSpeechRecognizer.supportedLocales().map { $0.identifier })
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: identifier)) ?? SFSpeechRecognizer(), recognizer.isAvailable else {
             state = .idle; failure = L10n.text("Speech recognition isn't available right now. Try again later.")

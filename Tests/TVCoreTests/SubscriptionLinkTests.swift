@@ -52,3 +52,24 @@ import Testing
     let slash = try #require(URL(string: "yingxia://import?url=https%3A%2Fexample.com%2Ftv.json"))
     #expect(SubscriptionImportLink(slash)?.address.absoluteString == "https://example.com/tv.json")
 }
+
+/// `type=` sends an import link to a subtitle source, a danmaku server or a badge pack (#7416); every other link reads as before.
+@Test func importLinkTypeNamesWhatItAdds() throws {
+    let address = "url=https%3A%2F%2Fexample.com%2Fa.js"
+    for (type, kind) in [("subtitle", SettingImportLink.Kind.subtitle), ("danmaku", .danmaku), ("badges", .badges), ("Badges", .badges)] {
+        let url = try #require(URL(string: "yingxia://import?type=\(type)&\(address)"))
+        let link = try #require(SettingImportLink(url), "\(type)")
+        #expect(link.kind == kind)
+        #expect(link.address.absoluteString == "https://example.com/a.js")
+        // Never both: a subtitle script must not be offered as a subscription.
+        #expect(SubscriptionImportLink(url) == nil, "\(type)")
+    }
+    for text in ["yingxia://import?\(address)", "yingxia://import?type=subscription&\(address)", "yingxia://import?type=other&\(address)"] {
+        let url = try #require(URL(string: text))
+        #expect(SettingImportLink(url) == nil, "\(text)")
+        #expect(SubscriptionImportLink(url)?.address.absoluteString == "https://example.com/a.js", "\(text)")
+    }
+    for text in ["yingxia://import?type=subtitle", "yingxia://import?type=badges&url=file%3A%2F%2F%2Fetc%2Fhosts", "yingxia://search?type=danmaku&\(address)"] {
+        #expect(SettingImportLink(try #require(URL(string: text))) == nil, "\(text)")
+    }
+}

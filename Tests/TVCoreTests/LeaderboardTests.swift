@@ -38,3 +38,15 @@ import Testing
     #expect(board.period == .allTime && board.days == nil && board.people.isEmpty && board.me == nil)
     #expect(Leaderboard.address(.lastMonth).query == "period=30d")
 }
+
+/// The viewer's place is shown with how many people are ranked (#8491), and only when they have one.
+@Test func leaderboardStandingCountsEveryoneRanked() {
+    func board(count: Int, me: Leaderboard.Me?) -> Leaderboard { Leaderboard(period: .allTime, count: count, people: [], me: me) }
+    #expect(board(count: 4812, me: .init(id: "e", points: 12, rank: 23, shown: true)).standing == L10n.text("%lld of %lld", 23, 4812))
+    // Signed out, no points yet, or left the leaderboards: no place to show.
+    #expect(board(count: 4812, me: nil).standing == nil)
+    #expect(board(count: 4812, me: .init(id: "e", points: 0, rank: nil, shown: true)).standing == nil)
+    #expect(board(count: 4812, me: .init(id: "e", points: 12, rank: 23, shown: false)).standing == nil)
+    // An answer whose total can't be right is left out instead of reading "23 of 0".
+    #expect(board(count: 0, me: .init(id: "e", points: 12, rank: 23, shown: true)).standing == nil)
+}
