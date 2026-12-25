@@ -337,6 +337,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
 /// One kind of music source on its own page. On iPhone, iPad and Mac LX Music sources and music extensions are cards
 /// with their own pages and an Add sheet; Apple TV keeps its settings list.
 struct MusicSourcesPage: View {
+    @Environment(Store.self) private var store
     let kind: MusicSourceKind
     var body: some View {
         page
@@ -371,6 +372,17 @@ struct MusicSourcesPage: View {
                 #else
                 MusicLocalFoldersSection()
                 #endif
+            }
+            // A music source that stopped working is usually its subscription's copy gone stale (#5794): the
+            // refresh the Sources library has, here where the music sources are, instead of a trip to Sources.
+            if store.hasRefreshableSources {
+                SettingsGroup(footer: L10n.text("Fetches every subscription again, so a music source that stopped working picks up its new address.")) {
+                    SettingsActionRow(symbol: "arrow.clockwise", tint: .blue, title: L10n.text("Refresh Subscriptions")) {
+                        Task { await store.refreshSubscriptions() }
+                    }
+                    .disabled(store.importing)
+                    .accessibilityIdentifier("musicSources.refreshSubscriptions")
+                }
             }
         }
     }
