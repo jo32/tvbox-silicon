@@ -168,7 +168,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         refreshLiveLineIndex()
     }
     /// The playlist `liveLineup` is (`LiveSource.id`); nil for the favorites and a search's list.
-    @ObservationIgnored private var liveLineupSource: String?
+    @ObservationIgnored private(set) var liveLineupSource: String?
     /// Keeps a playlist's channel as it starts, and each one switched to in the player, for Play Last Channel (#3985).
     private func rememberLiveChannel(_ channel: Channel) {
         guard let source = liveLineupSource, channel.replay == nil, liveLineup?.position(of: channel) != nil, Incognito.remembers

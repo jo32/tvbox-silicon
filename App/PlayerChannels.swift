@@ -53,6 +53,7 @@ struct PlayerChannelsSheet: View {
     @State private var browsedGuide: LiveGuide?
     @State private var loadingSource: String?
     @State private var browseFailed = false
+    @State private var browseTask: Task<Void, Never>?
 
     static let symbol = "list.bullet.rectangle"
 
@@ -66,8 +67,9 @@ struct PlayerChannelsSheet: View {
 
     private var title: String { browsed?.title ?? store.lineup(for: playing)?.title ?? playing.name }
 
-    @ViewBuilder var body: some View {
-        if let undock { docked(undock) } else { sheet }
+    var body: some View {
+        Group { if let undock { docked(undock) } else { sheet } }
+            .onDisappear { browseTask?.cancel() }
     }
 
     /// A channel picked here plays with the list still open, to try the next one; a tap on the picture closes it.
@@ -141,7 +143,7 @@ struct PlayerChannelsSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.text("Live Sources")).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                     SourceStrip(items: store.liveSources.map { .init(id: $0.id, name: $0.name) },
-                                selection: browsedSource?.id ?? "") { id in
+                                selection: loadingSource ?? browsedSource?.id ?? store.liveLineupSource ?? "") { id in
                         if let source = store.liveSources.first(where: { $0.id == id }) { browse(source) }
                     }
                     .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
@@ -277,23 +279,27 @@ struct PlayerChannelsSheet: View {
         }
     }
 
-    /// Loads another source's channels into this list, keeping the current list if it fails.
+    /// Loads another source's channels into this list, keeping the current list if it fails. Another choice made
+    /// while one loads replaces it; the source playing goes back to its own list.
     private func browse(_ source: LiveSource) {
-        guard loadingSource == nil, browsedSource?.id != source.id else { return }
+        guard loadingSource != source.id else { return }
+        browseTask?.cancel()
+        loadingSource = nil; browseFailed = false
+        if source.id == store.liveLineupSource, store.lineup(for: playing) != nil {
+            browsed = nil; browsedSource = nil; browsedGuide = nil; group = nil
+            return
+        }
+        guard browsedSource?.id != source.id else { return }
         loadingSource = source.id
-        browseFailed = false
-        Task {
-            do {
-                let playlist = try await HTTPClient().playlist(source)
-                guard !playlist.channels.isEmpty else { throw TVError.unsupported(L10n.text("No channels")) }
-                browsed = LiveLineup(title: source.name, channels: playlist.channels)
-                browsedSource = source
-                browsedGuide = LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: store)
-                group = nil
-            } catch {
-                browseFailed = true
-            }
+        browseTask = Task {
+            let playlist = try? await HTTPClient().playlist(source)
+            guard !Task.isCancelled else { return }
             loadingSource = nil
+            guard let playlist, !playlist.channels.isEmpty else { browseFailed = true; return }
+            browsed = LiveLineup(title: source.name, channels: playlist.channels)
+            browsedSource = source
+            browsedGuide = LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: store)
+            group = nil
         }
     }
 
@@ -303,6 +309,8 @@ struct PlayerChannelsSheet: View {
             picked = true
             if let browsed {
                 store.watch(item, in: browsed, guide: browsedGuide, source: browsedSource)
+                // It is the playing list now.
+                self.browsed = nil; browsedSource = nil; browsedGuide = nil
             } else {
                 store.playing = item
             }
