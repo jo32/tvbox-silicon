@@ -28,6 +28,9 @@ public struct CloudFile: Identifiable, Hashable, Codable, Sendable {
     public enum Kind: Sendable { case folder, video, audio, image, subtitle, other }
     public var kind: Kind { isFolder ? .folder : Self.kind(of: name) }
     public var isPlayable: Bool { kind == .video || kind == .audio }
+    /// A book the novel reader imports (TXT/EPUB/PDF, `NovelLocalBook`): in Cloud Files it
+    /// was dimmed and did nothing, though the same file picked locally reads (#3428).
+    public var isBook: Bool { !isFolder && NovelLocalBook.Format.from(name: name) != nil }
 
     public static func kind(of name: String) -> Kind {
         // The comic reader's own set (#9121): an AVIF, HEIF or TIFF picture in a drive was "other" and
@@ -349,6 +352,29 @@ public enum CloudFiles {
         case .alist(let server): return try await AList.shared.link(server, path: id, name: name)
         case .local(let folder): return try await LocalFolders.source(folder, path: id, name: name)
         }
+    }
+
+    /// A cloud file's bytes, bounded: for importing a book from a drive (#3428). The size
+    /// the drive lists is checked first, and the read itself stops at the same limit, so a
+    /// drive that understates a file cannot fill memory. Headers stay on this request.
+    public static func download(_ file: CloudFile, in drive: CloudFilesDrive, limit: Int = NovelLocalBook.Limits.file) async throws -> Data {
+        guard file.size <= limit else { throw URLError(.dataLengthExceedsMaximum) }
+        var components = URLComponents()
+        components.scheme = scheme; components.host = "file"
+        components.queryItems = [URLQueryItem(name: "drive", value: drive.key),
+                                 URLQueryItem(name: "id", value: file.id),
+                                 URLQueryItem(name: "name", value: file.name)]
+        guard let address = components.url else { throw TVError.invalidURL }
+        let resolved = try await source(address)
+        var request = URLRequest(url: resolved.url)
+        for (name, value) in resolved.headers { request.setValue(value, forHTTPHeaderField: name) }
+        let (data, response) = try await BoundedHTTPData.load(request, session: .shared, maximumBytes: limit) { response in
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw TVError.http(http.statusCode)
+            }
+        }
+        _ = response
+        return data
     }
 
     /// The address AVPlayer opens for a `tvbox-files:` address: the file streamed from its drive.
