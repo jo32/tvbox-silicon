@@ -486,6 +486,15 @@ struct MusicDownloadMenuItems: View {
             // Cloud Files streams from its drive (#7896).
             EmptyView()
         } else if !tracks.isEmpty, saved.count == tracks.count {
+            #if !os(tvOS)
+            if saved.count == 1, let item = saved.first, let exportable = library.exportableFile(for: item) {
+                Button {
+                    CachedFileExporter.shared.export(file: exportable.url, suggestedName: exportable.suggestedName)
+                } label: {
+                    Label(L10n.text("Export to Files"), menuIcon: "square.and.arrow.up")
+                }
+            }
+            #endif
             Button(role: .destructive) { library.remove(saved.map(\.id)) } label: {
                 Label(L10n.text(saved.allSatisfy { $0.status == .completed } ? "Remove from Cache" : "Cancel Caching"), menuIcon: "trash")
             }
