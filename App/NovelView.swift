@@ -303,7 +303,7 @@ struct NovelExploreBrowse: View {
             } else if loadedRevision != revision {
                 ProgressView().frame(maxWidth: .infinity).padding(40)
             } else if let current {
-                NovelBookGrid(id: source.key + current.key) { page in
+                NovelBookGrid(id: source.key + current.key, kept: { await NovelBooks.shared.keptExplore(source.key, url: current.kind.url) }) { page in
                     try await NovelBooks.shared.explore(source.key, url: current.kind.url, page: page)
                 }
                 .id(revision)
@@ -391,12 +391,16 @@ struct NovelExploreBrowse: View {
         let requestedRevision = revision
         loadedRevision = nil
         failure = nil
+        // The lists as last seen show at once; the source's answer replaces them (#2121).
+        let kept = await NovelBooks.shared.keptExploreKinds(source.key)
+        guard !Task.isCancelled, revision == requestedRevision else { return }
+        if let kept { kinds = kept; loadedRevision = requestedRevision }
         do {
             let loaded = try await NovelBooks.shared.exploreKinds(source.key)
             guard !Task.isCancelled, revision == requestedRevision else { return }
             kinds = loaded
         } catch {
-            guard !Task.isCancelled, revision == requestedRevision else { return }
+            guard !Task.isCancelled, revision == requestedRevision, kept == nil else { return }
             kinds = nil
             failure = error.novelMessage
         }
@@ -606,6 +610,8 @@ struct NovelExploreSourcePicker: View {
 /// An endless grid of books, a page at a time.
 struct NovelBookGrid: View {
     var id: String
+    /// The first page as last seen, shown until `load` answers (#2121).
+    var kept: (() async -> [NovelBook]?)? = nil
     let load: (Int) async throws -> [NovelBook]
     @State private var books: [NovelBook] = []
     @State private var page = 0
@@ -656,6 +662,14 @@ struct NovelBookGrid: View {
     private func reset() async {
         generation += 1
         books = []; page = 0; finished = false; failure = nil
+        if let kept {
+            let gen = generation
+            loading = true
+            let last = await kept()
+            guard gen == generation else { return }
+            loading = false
+            if let last { books = last }
+        }
         await more()
     }
 
@@ -671,9 +685,10 @@ struct NovelBookGrid: View {
         do {
             let found = try await load(page + 1)
             guard gen == generation else { return }
-            let known = Set(books.map(\.id))
-            let fresh = found.filter { !known.contains($0.id) }
-            books += fresh
+            // The first page takes the place of what was kept from last time.
+            var known = page == 0 ? [] : Set(books.map(\.id))
+            let fresh = found.filter { known.insert($0.id).inserted }
+            books = page == 0 ? fresh : books + fresh
             page += 1
             // A list without pages answers every page with the same books.
             finished = fresh.isEmpty
