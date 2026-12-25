@@ -13,3 +13,8 @@
 "Play a link with ${applicationName}" = "${applicationName}でURLを再生";
 "Continue watching in ${applicationName}" = "${applicationName}で視聴を続ける";
 "Resume watching in ${applicationName}" = "${applicationName}で続きを見る";
+"Continue reading in ${applicationName}" = "${applicationName}で読書を続ける";
+"Resume reading in ${applicationName}" = "${applicationName}で続きを読む";
+"Play a podcast in ${applicationName}" = "${applicationName}でポッドキャストを再生";
+"Play podcasts in ${applicationName}" = "${applicationName}でポッドキャストを再生して";
+"Resume my podcast in ${applicationName}" = "${applicationName}でポッドキャストを再開";
