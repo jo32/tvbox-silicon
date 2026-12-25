@@ -108,6 +108,15 @@ struct PlaybackTagStyleView: View {
         Binding(get: { style.look.rawValue }, set: { look = $0 })
     }
 
+    /// The pack's address, editable only in the badges look, which an edit saves. With no look ever picked, the look in
+    /// force came from the address: clearing it to type another turned the look plain and locked the field (#9549).
+    private var addressBinding: Binding<String> {
+        Binding(get: { badgePack }, set: { address in
+            look = PlaybackTagStyle.Look.badges.rawValue
+            badgePack = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        })
+    }
+
     private func shows(_ kind: PlaybackTagStyle.Kind) -> Binding<Bool> {
         Binding(get: { !style.hidden.contains(kind) }, set: { on in
             var kinds = style.hidden
@@ -129,7 +138,7 @@ struct PlaybackTagStyleView: View {
                 }
             }
             TVSettingsSection(title: L10n.text("Badge Pack"), footer: packFooter) {
-                TVSettingsField(title: L10n.text("Badge Pack URL"), text: $badgePack, emptyValue: L10n.text("Off"))
+                TVSettingsField(title: L10n.text("Badge Pack URL"), text: addressBinding, emptyValue: L10n.text("Off"))
                     .disabled(style.look != .badges)
                 TVSettingsToggle(title: L10n.text("Badge Background"), isOn: badgeBackgroundBinding)
                     .disabled(style.look != .badges)
@@ -166,7 +175,7 @@ struct PlaybackTagStyleView: View {
                 }
             }
             SettingsGroup(title: L10n.text("Badge Pack"), footer: packFooter) {
-                TextField(L10n.text("Badge Pack URL"), text: Binding(get: { badgePack }, set: { badgePack = $0.trimmingCharacters(in: .whitespacesAndNewlines) }),
+                TextField(L10n.text("Badge Pack URL"), text: addressBinding,
                           prompt: Text(L10n.text("Badge Pack URL")))
                     .autocorrectionDisabled()
                     #if os(iOS)

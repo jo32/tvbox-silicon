@@ -150,31 +150,54 @@ actor AliyunFiles {
             } catch {
                 guard video else { throw error }
                 Diagnostics.shared.record(.info, "files", "aliyun original refused, using the transcoded copy: \(error.localizedDescription)")
-                return CloudStreams.markCopy(CloudStreams.registerPlaylist(try await transcoded(id), headers: Self.mediaHeaders),
-                                             CloudStreams.DriveCopy(drive: self.name, refused: true))
+                return try await copy(id, refused: true)
             }
         }
         guard video else { throw CloudFilesError.unsupportedFormat((name as NSString).pathExtension) }
-        return CloudStreams.markCopy(CloudStreams.registerPlaylist(try await transcoded(id), headers: Self.mediaHeaders),
-                                     CloudStreams.DriveCopy(drive: self.name, refused: false))
+        return try await copy(id, refused: false)
+    }
+
+    /// The transcoded copy, ready to play. Its link can be refused like the original's (#9555): said here, with the
+    /// server's reason, as the player only had the system's "no permission" to show.
+    private func copy(_ id: String, refused: Bool) async throws -> URL {
+        let url = try await transcoded(id)
+        var headers = Self.mediaHeaders
+        do { headers = try await reach(url).headers }
+        catch let refusal as Refusal {
+            guard let reason = refusal.reason else { throw TVError.http(refusal.status) }
+            throw TVError.unsupported(L10n.text("%@ says: %@", self.name, reason))
+        } catch is CancellationError { throw CancellationError() }
+        catch { /* Not an answer from the server: the player tries the link itself. */ }
+        return CloudStreams.markCopy(CloudStreams.registerPlaylist(url, headers: headers), CloudStreams.DriveCopy(drive: self.name, refused: refused))
     }
 
     static let mediaHeaders = ["Referer": referer]
+    /// The ways a link is asked for, in turn while the server refuses it (HTTP 403): from today's web page, from that
+    /// page in a browser, from its page before the move to alipan.com, and from no page.
+    static let mediaWays: [[String: String]] = [
+        mediaHeaders,
+        ["Referer": referer, "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"],
+        ["Referer": "https://www.aliyundrive.com/"],
+        [:],
+    ]
+    private struct Refusal: Error { let status: Int; let reason: String? }
 
     /// The file's download link.
     func link(_ id: String, name: String) async throws -> CloudStreams.Source {
         guard let place = try Self.place(id, drives: []) else { throw TVError.invalidURL }
-        let answer = try await call("/v2/file/get_download_url", ["drive_id": place.drive, "file_id": place.file, "expire_sec": 14400])
-        guard let address = [answer["url"], answer["cdn_url"]].compactMap({ $0 as? String }).first(where: { !$0.isEmpty }),
+        let given = try await call("/v2/file/get_download_url", ["drive_id": place.drive, "file_id": place.file, "expire_sec": 14400])
+        guard let address = [given["url"], given["cdn_url"]].compactMap({ $0 as? String }).first(where: { !$0.isEmpty }),
               let url = URL(string: address) else {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
         }
-        let size = Pan115Files.number(answer["size"]).map(Int.init) ?? 0
+        let size = Pan115Files.number(given["size"]).map(Int.init) ?? 0
         // Asked for its first byte even when the answer gave the size: the download server can refuse a link the API
         // just handed out (HTTP 403, #7566). Thrown here, `stream` plays the drive's transcoded copy instead of
         // a stream that never starts.
-        let probed = try await length(url)
-        return CloudStreams.Source(url: url, headers: Self.mediaHeaders, length: size > 0 ? size : probed, name: name)
+        let answer: (headers: [String: String], length: Int)
+        do { answer = try await reach(url) } catch let refusal as Refusal { throw TVError.http(refusal.status) }
+        guard size > 0 || answer.length > 0 else { throw TVError.http(200) }
+        return CloudStreams.Source(url: url, headers: answer.headers, length: size > 0 ? size : answer.length, name: name)
     }
 
     /// The best finished transcoded copy (an HLS playlist): 4K, 1080p, 720p, 540p, then 360p.
@@ -201,19 +224,26 @@ actor AliyunFiles {
         return (best?["url"] as? String).flatMap(URL.init(string:))
     }
 
-    /// The file's length, from the link's answer to its first byte.
-    private func length(_ url: URL) async throws -> Int {
-        var request = URLRequest(url: url, timeoutInterval: 20)
-        Self.mediaHeaders.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
-        request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        let (body, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            Diagnostics.shared.record(.warning, "files", "aliyun link refused host=\(url.host() ?? "-") status=\((response as? HTTPURLResponse)?.statusCode ?? 0) reason=\(Self.refusal(body) ?? "-")")
-            throw TVError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
+    /// Asks a link for its first byte: the headers the server takes it with, and the file's length (0 when not told).
+    private func reach(_ url: URL) async throws -> (headers: [String: String], length: Int) {
+        var refusal: Refusal?
+        for (index, headers) in Self.mediaWays.enumerated() {
+            var request = URLRequest(url: url, timeoutInterval: 20)
+            headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+            request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+            let (body, response) = try await session.data(for: request)
+            let http = response as? HTTPURLResponse, status = http?.statusCode ?? 0
+            if let http, (200..<300).contains(status) {
+                if index > 0 { Diagnostics.shared.record(.info, "files", "aliyun link taken way=\(index)") }
+                let whole = status == 200 ? max(0, Int(http.expectedContentLength)) : 0
+                return (headers, GuangyaFiles.total(http.value(forHTTPHeaderField: "Content-Range")) ?? whole)
+            }
+            let reason = Self.refusal(body)
+            Diagnostics.shared.record(.warning, "files", "aliyun link refused way=\(index) host=\(url.host() ?? "-") status=\(status) reason=\(reason ?? "-")")
+            if refusal == nil { refusal = Refusal(status: status, reason: reason) }
+            guard status == 403 else { break }
         }
-        if let total = GuangyaFiles.total(http.value(forHTTPHeaderField: "Content-Range")) { return total }
-        guard http.statusCode == 200, http.expectedContentLength > 0 else { throw TVError.http(http.statusCode) }
-        return Int(http.expectedContentLength)
+        throw refusal ?? Refusal(status: 0, reason: nil)
     }
 
     /// Why the storage server refused a link, for the log: the code and message of its XML answer. Its other fields name
