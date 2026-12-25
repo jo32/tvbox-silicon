@@ -928,7 +928,10 @@ extension MangaRuntime {
     func transformResponse(_ key: String, config: Int, data: Data) async throws -> Data {
         guard !isTachiyomi(key), !isKomga(key), !isFile(key) else { return data }
         let value = try await raw(key, "__venera.onResponse(\(config), \(Self.json(data.base64EncodedString())))", seconds: 60)
-        return Data(base64Encoded: MangaValue.string(value) ?? "") ?? data
+        // The raw bytes are what onResponse exists to replace (decryption, say): handing them back when its
+        // answer couldn't be read served — and cached — the encrypted page (#9668).
+        guard let transformed = MangaValue.string(value).flatMap({ Data(base64Encoded: $0) }) else { throw MangaNotAnImage() }
+        return transformed
     }
 
     /// The config `onLoadFailed` answers with, whole: its method and body load the retry,
@@ -963,10 +966,13 @@ extension MangaRuntime {
 
     private static func unscramble(_ session: Session, config: Int, image: CGImage) async throws -> CGImage {
         let bitmaps = session.host.bitmaps
-        guard let input = bitmaps.add(image) else { return image }
+        // No silent way back to the page as sent: it is cut into bands, and returning it whole-looking
+        // served — and cached — the stacked bands (#9668). Failing lets the reader ask again.
+        guard let input = bitmaps.add(image) else { throw MangaNotAnImage() }
         defer { bitmaps.clear() }
         let output = MangaValue.int(try await Self.call(session.script, "__venera.modify(\(config), \(input))", seconds: 30)) ?? input
-        return bitmaps.image(output) ?? image
+        guard let unscrambled = bitmaps.image(output) else { throw MangaNotAnImage() }
+        return unscrambled
     }
 
     /// Lets go of what `imageConfig` held. A runtime that closed since (reset) took its configs with it: none starts

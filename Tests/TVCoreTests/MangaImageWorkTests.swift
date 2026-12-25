@@ -394,3 +394,13 @@ private func settle(_ condition: () async -> Bool) async {
     #expect(retry.stage == .upscaled)
     #expect(await queue.enhance(retry.image, width: 100, tag: "both", stage: retry.stage) == nil)
 }
+
+/// Pages are cached under a key of their own, moved for #9668 so a page cached still cut into bands
+/// (its unscrambling couldn't run) is fetched again instead of served stacked for good. Covers keep
+/// the key they had.
+@Test func mangaPageCacheKeyLeavesScrambledCopiesBehind() {
+    let page = MangaImageRequest(source: "jm", url: "https://example.com/1.jpg", page: true, comic: "1", chapter: "2")
+    let cover = MangaImageRequest(source: "jm", url: "https://example.com/1.jpg", page: false, comic: nil, chapter: nil)
+    #expect(page.key == "page2\njm\nhttps://example.com/1.jpg")
+    #expect(cover.key == "jm\nhttps://example.com/1.jpg")
+}

@@ -114,8 +114,10 @@ struct MangaImageRequest: Hashable, Sendable {
     let chapter: String?
     var maximumBytes: Int { page ? 64 << 20 : 8 << 20 }
     /// The cache's key, as before: pages under keys of their own since #836 (some kept before then were stored
-    /// still scrambled), covers by source and address.
-    var key: String { (page ? "page\n" : "") + source + "\n" + url }
+    /// still scrambled), covers by source and address. Pages moved again for #9668: a page whose unscrambling
+    /// couldn't run was served and cached still cut into bands under the old key, so those copies are left
+    /// behind and the page is fetched — and put back together — again.
+    var key: String { (page ? "page2\n" : "") + source + "\n" + url }
 }
 
 /// Upscales comic pages, one at a time (a page's feature maps take a few hundred MB, and the GPU does one at a time

@@ -425,3 +425,35 @@ private actor MangaPluginGate {
     #expect(info.categoryParts.first?.categories == ["全部"])
     #expect(await gate.requests.count == 2)  // answered from the kept home, not the failing spider
 }
+
+/// A modifyImage script that fails must fail the page, not hand back the page as sent — cut into
+/// bands, it was served and cached stacked (#9668).
+@Test func mangaPageWhoseUnscramblingFailsIsNotServedScrambled() async throws {
+    let key = "unscramblefailtest"
+    let code = """
+    class UnscrambleFailTest extends ComicSource {
+        name = "Unscramble Fail Test"
+        key = "\(key)"
+        version = "1.0.0"
+        minAppVersion = "1.0.0"
+        url = ""
+        comic = {
+            onImageLoad: (url, comicId, epId) => ({
+                modifyImage: `let modifyImage = (image) => { throw new Error("no bands today") }`
+            })
+        }
+    }
+    """
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("manga-test-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let session = try await MangaRuntime.start(key: key, code: code, revision: "", profile: folder)
+    defer { session.script.close() }
+    let answer = await session.script.evaluate("__venera.imageConfig('image', 'https://example.com/1.jpg', '1', '2').then(JSON.stringify)", within: 10)
+    let config = try #require(answer["value"]?.string.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] })
+    let value = try #require(config["value"] as? [String: Any], "\(config)")
+    let id = try #require((value["id"] as? NSNumber)?.intValue)
+    let runtime = MangaRuntime()
+    await #expect(throws: (any Error).self) {
+        _ = try await runtime.modify(in: session, config: id, image: UnscramblePage.make(1, scrambled: true))
+    }
+}

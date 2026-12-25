@@ -369,9 +369,15 @@ public actor MangaImages {
             if let config, config.onResponse { data = try await runtime.transformResponse(source, config: config.id, data: data) }
             guard data.count <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
             try Task.checkCancellation()
-            if let config, config.modifyImage, let image = Self.decode(data) {
+            if let config, config.modifyImage {
+                // A page its source cuts into bands (禁漫天堂) is only readable once modifyImage has put it
+                // back together (#9668). Serving the raw bands when that couldn't run — and caching them
+                // under the page's key, where every later open found them again — left the chapter stacked
+                // bands for good. Fail instead: onLoadFailed is asked, and nothing is cached.
+                guard let image = Self.decode(data) else { throw MangaNotAnImage() }
                 let modified = try await runtime.modify(source, config: config.id, image: image)
-                if let encoded = Self.encode(modified) { data = encoded }
+                guard let encoded = Self.encode(modified) else { throw MangaNotAnImage() }
+                data = encoded
             }
             guard data.count <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
             try Task.checkCancellation()
