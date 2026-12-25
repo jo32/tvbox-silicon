@@ -121,6 +121,20 @@ public enum FullScreenOrientation: String, CaseIterable, Sendable {
         defaults.string(forKey: key).flatMap(FullScreenOrientation.init(rawValue:)) ?? standard
     }
 
+    /// Whether Full Screen turns again when the picture's shape changes while it plays, as from a wide advertisement to
+    /// a tall episode (#4308). Off unless chosen.
+    public static let followsPictureKey = "player.fullScreenFollowsPicture"
+
+    /// The turn Full Screen makes as the picture goes from one shape to another, or nil to stay as it is: only with
+    /// Automatic, which goes by the picture, and only when a wide picture gives way to a tall one or the other way
+    /// round. A size not known yet, or a square picture, turns nothing.
+    public func turn(from old: CGSize, to new: CGSize) -> Bool? {
+        guard self == .automatic, old.width > 0, old.height > 0, new.width > 0, new.height > 0,
+              old.width != old.height, new.width != new.height else { return nil }
+        let landscape = new.width > new.height
+        return landscape == (old.width > old.height) ? nil : landscape
+    }
+
     public var title: String {
         switch self {
         case .automatic: L10n.text("Automatic")

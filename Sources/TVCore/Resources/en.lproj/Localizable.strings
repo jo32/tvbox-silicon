@@ -5209,3 +5209,5 @@
 "Up %lld%%" = "Up %lld%%";
 "Down %lld%%" = "Down %lld%%";
 "Video Tags on Bottom Left" = "Video Tags on Bottom Left";
+"Turn Again When the Picture Changes" = "Turn Again When the Picture Changes";
+"With Turn Again When the Picture Changes on, Automatic also turns when a wide advertisement gives way to a tall video, or the other way round." = "With Turn Again When the Picture Changes on, Automatic also turns when a wide advertisement gives way to a tall video, or the other way round.";

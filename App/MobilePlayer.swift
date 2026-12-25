@@ -46,6 +46,9 @@ struct MobilePlayerView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     @State private var decidedCacheOrientation = false
+    /// Turn Again When the Picture Changes (#4308), and the last shape the picture had.
+    @StoredSetting(FullScreenOrientation.followsPictureKey) private var followsPicture = false
+    @State private var lastPictureSize = CGSize.zero
     /// The system volume last seen, so a hardware volume press can be told from the first reading (#7062).
     @State private var lastOutputVolume: Float?
     /// Where the sound went at that reading: headphones and speakers each keep their own volume.
@@ -550,6 +553,17 @@ struct MobilePlayerView: View {
             if let landscape = orientation.screenPlayerLandscape(pictureSize: size, download: download) {
                 PlayerOrientation.set(landscape: landscape)
             }
+        }
+        // An advertisement and the episode after it can stand differently (#4308): a watch page's Full Screen turns to
+        // the new shape, unless the rotate button has already decided for this player.
+        .onChange(of: session.subtitles.pictureSize, initial: true) { _, size in
+            guard size.width > 0, size.height > 0 else { return }
+            let old = lastPictureSize
+            lastPictureSize = size
+            guard followsPicture, watch?.fullScreen == true, !decidedCacheOrientation, !pip.active, PlayerOrientation.available,
+                  horizontalSizeClass == .compact || verticalSizeClass == .compact,
+                  let landscape = FullScreenOrientation.current().turn(from: old, to: size) else { return }
+            PlayerOrientation.set(landscape: landscape)
         }
         // The seek bar follows whichever engine plays (`MPVPlayback`).
         .onChange(of: session.mpv.map(ObjectIdentifier.init)) { _, _ in

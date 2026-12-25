@@ -514,6 +514,8 @@ import TVCore
                          anchor: "playback", keywords: ["swipe", "slide", "next episode", "short drama", "上滑", "滑动", "下一集", "短剧"]))
         list.append(flag("scrub_preview_thumbnails", ScrubPreview.thumbnailsKey, "Scrub Preview Thumbnails", page: gestures, standard: true,
                          anchor: "playback", keywords: ["scrub", "preview", "thumbnail", "seek", "预览", "缩略图", "进度"]))
+        list.append(flag("full_screen_follows_picture", FullScreenOrientation.followsPictureKey, "Turn Again When the Picture Changes", page: playback, standard: false,
+                         anchor: "playback", keywords: ["rotate", "orientation", "advertisement", "全屏", "方向", "广告", "竖屏", "横屏"], available: { _ in phone }))
         list.append(texts("full_screen_orientation", FullScreenOrientation.key, "Full Screen Orientation", page: playback,
                           standard: FullScreenOrientation.standard.rawValue,
                           choices: { FullScreenOrientation.allCases.map { ($0.rawValue, $0.title) } }, anchor: "playback",

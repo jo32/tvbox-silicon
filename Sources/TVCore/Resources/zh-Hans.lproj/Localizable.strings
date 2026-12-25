@@ -5207,3 +5207,5 @@
 "Up %lld%%" = "上移 %lld%%";
 "Down %lld%%" = "下移 %lld%%";
 "Video Tags on Bottom Left" = "视频标签在左下角";
+"Turn Again When the Picture Changes" = "画面方向变化时重新旋转";
+"With Turn Again When the Picture Changes on, Automatic also turns when a wide advertisement gives way to a tall video, or the other way round." = "打开「画面方向变化时重新旋转」后，横屏广告播完换成竖屏视频，或者反过来时，「自动」也会跟着旋转。";
