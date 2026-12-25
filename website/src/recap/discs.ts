@@ -28,13 +28,15 @@ export class Discs {
   private ray = new Raycaster();
   private phone = false;
 
-  constructor(private film: Film, renderer: WebGLRenderer) {
+  constructor(private film: Film, renderer: WebGLRenderer | null) {
     const { scene } = this;
     scene.background = new Color(0x000000);
-    const maker = new PMREMGenerator(renderer);
-    scene.environment = maker.fromScene(new RoomEnvironment(), 0.03).texture;
-    scene.environmentIntensity = 0.42;
-    maker.dispose();
+    if (renderer) {
+      const maker = new PMREMGenerator(renderer);
+      scene.environment = maker.fromScene(new RoomEnvironment(), 0.03).texture;
+      scene.environmentIntensity = 0.42;
+      maker.dispose();
+    }
     const key = new SpotLight(0xffffff, 38, 30, 0.6, 0.8), side = new DirectionalLight(0x9db8ff, 0.7);
     key.position.set(-2, 6, 7);
     side.position.set(6, 2, 2);
@@ -83,7 +85,7 @@ export class Discs {
     this.camera.updateProjectionMatrix();
   }
 
-  private get at() { return this.slide.at; }
+  get at() { return this.slide.at; }
   // The song a drag comes to rest on, by where it is and how fast it was going when let go.
   get resting() { return clamp(this.slide.at, 0, this.cases.length - 1); }
   // At an item at once, without passing the others.

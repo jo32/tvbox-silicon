@@ -5,6 +5,7 @@ import {
   SRGBColorSpace, Vector2,
 } from "three";
 import { type Caption, type Film, Spring, type View, clamp, mix, picture, smooth } from "./util";
+import { veiled } from "./veil";
 
 // Cover, lettering, and two colours for the picture.
 const PALETTES: [string, string, string, string][] = [
@@ -15,16 +16,6 @@ const SANS = `Inter, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Not
 const cjk = (text: string) => /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(text);
 const BOARD = 0.035, WIDTH = 1.52, HIGH = 2.16, STEP = 0.98, LEAVES = 5;
 
-// Sinks a whole book into the dark by its `veil` (0-1), in place of fog by depth, which would shade a cover
-// unevenly.
-function veiled<T extends Material>(material: T, veil: { value: number }) {
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.veil = veil;
-    shader.fragmentShader = shader.fragmentShader.replace("void main", "uniform float veil;\nvoid main").replace("#include <fog_fragment>", "gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, veil);");
-  };
-  return material;
-}
-
 interface Volume { group: Group; cover: Group; leaves: Mesh[]; face: MeshBasicMaterial; open: Spring; veil: { value: number } }
 
 export class Books {
@@ -33,7 +24,7 @@ export class Books {
   private books: Volume[] = [];
   private slide = new Spring(70, 12.5);
   private clock = 0;
-  private opened = -1;
+  opened = -1;
   private still = 0;
   beyond = 0;
   // Thrown by a finger: runs on as far as that carries it, but at least one for a flick, and slows down onto an item.
@@ -92,7 +83,7 @@ export class Books {
     this.far = this.phone ? Math.max(8.6, 3.95 / this.camera.aspect) : 7.1;
   }
 
-  private get at() { return this.slide.at; }
+  get at() { return this.slide.at; }
   // The book a drag comes to rest on, by where it is and how fast it was going when let go.
   get resting() { return clamp(this.slide.at, 0, this.books.length - 1); }
   // At an item at once, without passing the others.

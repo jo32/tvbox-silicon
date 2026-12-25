@@ -125,6 +125,9 @@ html{overflow-x:hidden;overflow-y:scroll}
 .film-on .y>section.y-sum{margin-top:26px}
 .f-stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .f-stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.film-under,.film-under body,.film-under .film{background:none!important}
+.film-under body{position:relative}
+.f-below{position:absolute;left:0;right:0;bottom:0;z-index:-1;background:#0b0b0d}
 .f-stage[data-part=hall],.f-stage[data-part=ring],.f-stage:is([data-part=discs],[data-part=books]){cursor:grab}
 .f-stage.held{cursor:grabbing!important}
 .f-3d{opacity:0}

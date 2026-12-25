@@ -79,6 +79,9 @@ export class Ring {
     this.glass.uniforms.rim.value = Math.min(RIM, this.view.x * 0.2);
   }
 
+  // How far round it is, for the app's own drawing (native.ts).
+  get at() { return this.spin.at; }
+
   // The finger turned out to be moving the page.
   still() { this.spin.speed = 0; this.free = true; }
 

@@ -626,7 +626,9 @@ private struct PlayerPanelDocking: ViewModifier {
             .containerRelativeFrame(.horizontal) { width, _ in min(380, width * 0.45) }
             .frame(maxHeight: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .playerSurface(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous), backed: true)
+            // Classic has no glass to blur the picture, and a label's plate let it and its subtitles show through a whole
+            // page of small text (#9667): the panel's is darker.
+            .playerSurface(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous), backed: true, plate: 0.85)
             // Clear of the screen's top and bottom edges in landscape, where the safe area has no inset at the top.
             .padding(.vertical, 12).padding(.trailing, 10)
             .offset(x: drag)

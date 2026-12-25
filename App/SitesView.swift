@@ -7411,6 +7411,31 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
             handBack()
+            if #available(iOS 26, *) { showBarAsPageShrinks() }
+        }
+
+        /// A page that grew out of its cover (CoverZoom.swift) shrinks back into it, and SwiftUI shows the tab bar again only
+        /// once that animation has come to rest: the page behind stood without its bar for two or three seconds (#9655).
+        /// The bar comes in as the page starts to shrink, or as the finger lets it go; a page that stays hides it again.
+        @available(iOS 26, *) private func showBarAsPageShrinks() {
+            guard let tabs = tabBarController, tabs.isTabBarHidden, let stack = navigationController, let coordinator = transitionCoordinator,
+                  let from = coordinator.viewController(forKey: .from), from.preferredTransition != nil, !stack.viewControllers.contains(from),
+                  let to = coordinator.viewController(forKey: .to), stack.viewControllers.last === to, !Self.holdsBar(to) else { return }
+            if coordinator.isInteractive {
+                coordinator.notifyWhenInteractionChanges { [weak tabs] context in
+                    if !context.isInteractive, !context.isCancelled { tabs?.setTabBarHidden(false, animated: true) }
+                }
+            } else {
+                tabs.setTabBarHidden(false, animated: true)
+            }
+            coordinator.animate(alongsideTransition: nil) { [weak tabs] context in
+                if context.isCancelled { tabs?.setTabBarHidden(true, animated: false) }
+            }
+        }
+
+        /// Whether a page hides the bar too: another watch page, gone back to from one opened on it.
+        private static func holdsBar(_ page: UIViewController) -> Bool {
+            page is Controller || page.children.contains(where: holdsBar)
         }
 
         private func hold() {
