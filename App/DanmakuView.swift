@@ -482,6 +482,7 @@ private struct DanmakuMotionPickers: View {
     @AppStorage(DanmakuStyle.topKey) private var top = true
     @AppStorage(DanmakuStyle.bottomKey) private var bottom = true
     @AppStorage(DanmakuFilter.colorsKey) private var colors = true
+    @AppStorage(DanmakuGradient.key) private var gradient = false
     @AppStorage(DanmakuStyle.spacingKey) private var spacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) private var density = DanmakuDensity.standard
 
@@ -505,6 +506,7 @@ private struct DanmakuMotionPickers: View {
         Toggle(L10n.text("Top Comments"), isOn: $top).settingsSwitch().accessibilityIdentifier("danmaku.top")
         Toggle(L10n.text("Bottom Comments"), isOn: $bottom).settingsSwitch().accessibilityIdentifier("danmaku.bottom")
         Toggle(L10n.text("Colored Comments"), isOn: $colors).settingsSwitch().accessibilityIdentifier("danmaku.colors")
+        Toggle(L10n.text("Gradient Comments"), isOn: $gradient).settingsSwitch().disabled(!colors).accessibilityIdentifier("danmaku.gradient")
     }
 }
 #endif
@@ -677,9 +679,10 @@ final class DanmakuEngine: @unchecked Sendable {
     }
 
     private func image(_ comment: Danmaku, size: CGFloat, scale: CGFloat) -> CGImage? {
-        let key = "\(comment.color):\(size):\(scale):\(comment.text)"
+        let gradient = DanmakuGradient.enabled()
+        let key = "\(comment.color):\(gradient):\(size):\(scale):\(comment.text)"
         if let image = images[key] { return image }
-        guard let image = DanmakuText.image(comment.text, color: comment.color, size: size, scale: scale) else { return nil }
+        guard let image = DanmakuText.image(comment.text, color: comment.color, gradient: gradient, size: size, scale: scale) else { return nil }
         if images.count >= 400 { images.removeAll(keepingCapacity: true) }
         images[key] = image
         return image
@@ -714,18 +717,28 @@ enum DanmakuText {
     private static func line(_ text: String, _ attributes: [NSAttributedString.Key: Any]) -> CTLine {
         CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
     }
+    /// The text with a colour of its own for each character (#6251).
+    private static func gradientLine(_ text: String, color: UInt32, font: CTFont) -> CTLine {
+        let whole = NSMutableAttributedString(string: text, attributes: [.init(kCTFontAttributeName as String): font])
+        for (index, color) in zip(text.indices, DanmakuGradient.colors(for: text, color: color)) {
+            let tone = CGColor(srgbRed: CGFloat(color >> 16 & 0xFF) / 255, green: CGFloat(color >> 8 & 0xFF) / 255, blue: CGFloat(color & 0xFF) / 255, alpha: 1)
+            whole.addAttribute(.init(kCTForegroundColorAttributeName as String), value: tone, range: NSRange(index...index, in: text))
+        }
+        return CTLineCreateWithAttributedString(whole)
+    }
     private static let padding: CGFloat = 3
 
     static func width(_ text: String, size: CGFloat) -> Double {
         Double(CTLineGetTypographicBounds(line(text, [.init(kCTFontAttributeName as String): font(size)]), nil, nil, nil)) + Double(padding * 2)
     }
 
-    static func image(_ text: String, color: UInt32, size: CGFloat, scale: CGFloat) -> CGImage? {
+    static func image(_ text: String, color: UInt32, gradient: Bool = false, size: CGFloat, scale: CGFloat) -> CGImage? {
         let font = font(size)
         let red = CGFloat(color >> 16 & 0xFF) / 255, green = CGFloat(color >> 8 & 0xFF) / 255, blue = CGFloat(color & 0xFF) / 255
         // Dark comments get a light outline so they stay readable.
         let dark = 0.299 * red + 0.587 * green + 0.114 * blue < 0.25
-        let fill = line(text, [.init(kCTFontAttributeName as String): font, .init(kCTForegroundColorAttributeName as String): CGColor(srgbRed: red, green: green, blue: blue, alpha: 1)])
+        let fill = gradient ? gradientLine(text, color: color, font: font)
+            : line(text, [.init(kCTFontAttributeName as String): font, .init(kCTForegroundColorAttributeName as String): CGColor(srgbRed: red, green: green, blue: blue, alpha: 1)])
         let outline = line(text, [.init(kCTFontAttributeName as String): font, .init(kCTStrokeWidthAttributeName as String): 6,
                                   .init(kCTStrokeColorAttributeName as String): CGColor(gray: dark ? 1 : 0, alpha: dark ? 0.8 : 0.7)])
         var ascent: CGFloat = 0, descent: CGFloat = 0

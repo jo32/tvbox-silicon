@@ -665,6 +665,7 @@ import TVCore
         danmakuSettings.append(flag("danmaku_top", DanmakuStyle.topKey, "Top Comments", page: danmaku, standard: true))
         danmakuSettings.append(flag("danmaku_bottom", DanmakuStyle.bottomKey, "Bottom Comments", page: danmaku, standard: true))
         danmakuSettings.append(flag("danmaku_colors", DanmakuFilter.colorsKey, "Colored Comments", page: danmaku, standard: true))
+        danmakuSettings.append(flag("danmaku_gradient", DanmakuGradient.key, "Gradient Comments", page: danmaku, standard: false))
         danmakuSettings.append(AgentSetting(
             id: "danmaku_blocked_words", key: DanmakuFilter.wordsKey, title: { L10n.text("Blocked Words") }, titleKey: "Blocked Words", page: danmaku, kind: .text,
             keywords: ["block", "filter", "屏蔽"],
