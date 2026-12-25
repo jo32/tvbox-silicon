@@ -1636,8 +1636,11 @@ struct ChannelLogo: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
         .task(id: addresses) {
-            guard !cachedOnly, art == nil else { return }
+            // A logo from further down the list shows meanwhile, but the ones before it are still tried: the playlist's
+            // own takes its place once it loads again.
+            guard !cachedOnly, art?.url != addresses.first else { return }
             for url in addresses where !ChannelLogoArt.isMissing(url) {
+                if let found = ChannelLogoArt.cached(url) { loaded = found; return }
                 if let found = await ChannelLogoArt.load(url) { loaded = found; return }
                 guard !Task.isCancelled else { return }
                 // The playlist's own logo is asked for again on each visit, as before.
