@@ -11,12 +11,15 @@ import Foundation
 /// The arbitration rules for the two reading-page back gestures. Pure values so the boundary cases can be tested
 /// without a device.
 public enum NovelBackGesture {
-    /// How far in from the side/bottom edge a drag must start to be considered a back gesture.
-    public static let edgeWidth: CGFloat = 28
+    /// How far in from the side edge a drag must start to be considered a back gesture. Narrower than the
+    /// page margin: a page turn often starts a thumb's width in from the edge, and at 28 pt those turns
+    /// were read as backs and closed the book by chance (user report, on device).
+    public static let edgeWidth: CGFloat = 12
     /// The bottom edge is taller: its lowest strip is the iPhone's own Home gesture.
     public static let bottomEdgeHeight: CGFloat = 48
-    /// Travel before the gesture counts as a back, not a tap or a small accidental drag.
-    public static let minTravel: CGFloat = 80
+    /// Travel before the gesture counts as a back, not a tap, a small accidental drag, or the short flick
+    /// that turns a page from the edge.
+    public static let minTravel: CGFloat = 120
     /// A drag's main axis must be this much longer than its other axis, so a diagonal scroll near the edge still scrolls.
     public static let axisRatio: CGFloat = 1.3
 
