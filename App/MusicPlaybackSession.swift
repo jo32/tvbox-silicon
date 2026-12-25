@@ -521,7 +521,7 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsChoiceRevision += 1
         let revision = lyricsChoiceRevision
         guard var found = await Task.detached(priority: .userInitiated, operation: {
-            MusicLyrics.parseTTML(text, platform: .ext)
+            MusicLyrics.parseFile(text)
         }).value else {
             if lyricsChoiceRevision == revision, track?.id == songID { reloadAutomaticLyrics() }
             return false
