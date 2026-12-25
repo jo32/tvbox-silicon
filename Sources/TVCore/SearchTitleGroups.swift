@@ -274,8 +274,8 @@ public enum VideoQualityHint {
         return nil
     }
     private static let sound = #"(?:aac|e-?ac-?3|ac-?3|dd[p+]?|dts(?:-?(?:hd|x))?(?:[ .-]?ma)?|true-?hd|atmos|flac|opus|mp3|l?pcm|audio|音频|音頻|音轨|音軌|伴音)"#
-    /// With its channels after it, as in "DDP5.1 768kbps".
-    private static let soundBefore = "(?i)" + sound + #"[ ._:：@-]*(?:[1-9]\.[0-9])?[ ._:：@-]*$"#
+    /// With its channels or the word itself after it, as in "DDP5.1 768kbps" and "Audio bitrate: 768kbps".
+    private static let soundBefore = "(?i)" + sound + #"[ ._:：@-]*(?:[1-9]\.[0-9])?[ ._:：@-]*(?:bit[ -]?rate|码率|碼率|比特率)?[ ._:：@-]*$"#
     private static let soundAfter = #"(?i)^[ ._@-]*"# + sound + #"(?![a-z])"#
     private static let bitratePatterns = [#"(?i)([0-9]+(?:\.[0-9]+)?)\s*([km]bps)(?![a-z])"#, #"(?i)(?:码率|碼率|比特率)\s*[:：]?\s*([0-9]+(?:\.[0-9]+)?)\s*([km])"#]
         .map { try! NSRegularExpression(pattern: $0) }
