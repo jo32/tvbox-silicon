@@ -2585,7 +2585,8 @@ private extension FormSettingsView {
             }
         }
         add(.cloudDrive, title: L10n.text("Cloud Drive Accounts"), section: secSubs, subtitle: cloudSummary,
-            keywords: ["cloud", "drive", "quark", "baidu", "aliyun", "uc", "115", "webdav", "alist", "网盘", "云盘", "夸克", "百度", "阿里"])
+            keywords: ["cloud", "drive", "quark", "baidu", "aliyun", "uc", "115", "webdav", "alist", "网盘", "云盘", "夸克", "百度", "阿里",
+                       "baidu quality", "百度画质"])
         if let subscription = store.subscription, subscription.sites.contains(where: DriveAccess.applies(to:)) {
             add(.sourceVariables, title: L10n.text("Source Variables"), section: secSubs, subtitle: L10n.text("Cookies and sign-ins for sources"),
                 keywords: ["cookie", "env", "variable", "token", "变量", "环境变量"])

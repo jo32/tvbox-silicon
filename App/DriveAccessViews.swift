@@ -83,18 +83,16 @@ struct DriveAccessGroup: View {
     }
 }
 
-/// Baidu's playback quality cap (#1527), in Cloud Drive Accounts beside the sign-ins it applies to.
+/// Baidu's playback quality cap (#1527), in Cloud Drive Accounts while Baidu is signed in.
 struct BaiduQualityGroup: View {
-    @AppStorage(BaiduFiles.qualityKey) private var cap = ""
+    @AppStorage(BaiduQuality.key) private var cap = ""
 
     var body: some View {
         SettingsGroup(title: L10n.text("Baidu Playback Quality"),
                       footer: L10n.text("The sharpest copy Baidu streams. Automatic takes the best your account allows; a lower quality starts sooner on a slow connection. An SVIP account still plays the original file.")) {
             Picker(selection: $cap) {
                 Text(L10n.text("Automatic")).tag("")
-                Text(verbatim: "1080p").tag("1080")
-                Text(verbatim: "720p").tag("720")
-                Text(verbatim: "480p").tag("480")
+                ForEach(BaiduQuality.heights, id: \.self) { Text(verbatim: $0 + "p").tag($0) }
             } label: {
                 FormLabel(symbol: "play.rectangle.fill", tint: .blue, title: L10n.text("Quality"))
             }

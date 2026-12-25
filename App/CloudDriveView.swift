@@ -44,7 +44,7 @@ struct CloudDriveView: View {
             }
             DriveTVSignInGroup(accounts: accounts)
             DriveAccessGroup()
-            BaiduQualityGroup()
+            if CloudProvider.baidu.isSignedIn(accounts) { BaiduQualityGroup() }
             if store.extrasUnlocked {
             SettingsGroup(title: L10n.text("Advanced"),
                           footer: L10n.text("You can also paste existing credentials. They are stored locally and supplied to the subscription plugins you run. Saving restarts plugin sessions.")) {
@@ -392,7 +392,7 @@ struct CloudDriveView: View {
             }
             DriveTVSignInGroup(accounts: accounts)
             DriveAccessGroup()
-            BaiduQualityGroup()
+            if CloudProvider.baidu.isSignedIn(accounts) { BaiduQualityGroup() }
             if store.extrasUnlocked {
                 // The Mac's Advanced group, as a page per drive (#8755): a code to scan needs another phone, and a
                 // cookie put in Source Variables never reaches this sign-in. Guangya and Xunlei keep structured

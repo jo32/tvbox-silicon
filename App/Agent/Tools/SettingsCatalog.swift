@@ -333,6 +333,9 @@ import TVCore
                           choices: { QualityDefault.allCases.map { ($0.rawValue, $0.title) } },
                           anchor: AppTools.platform == "macOS" ? "videoQuality" : "playback",
                           keywords: ["quality", "original", "proxy", "清晰度", "画质", "原画", "代理"]))
+        list.append(texts("baidu_quality", BaiduQuality.key, "Baidu Playback Quality", page: { L10n.text("Cloud Drive Accounts") }, standard: "",
+                          choices: { [("", L10n.text("Automatic"))] + BaiduQuality.heights.map { ($0, $0 + "p") } },
+                          anchor: "cloudDrive", keywords: ["baidu", "quality", "百度", "清晰度", "画质"]))
         list.append(flag("show_video_info", PlaybackInfo.key, "Show Video Info", page: playback, standard: false, anchor: "showVideoInfo",
                          keywords: ["codec", "resolution", "bitrate", "信息"]))
         list.append(numbers("video_info_hide_after", PlaybackInfoHide.key, "Hide Video Info After", page: playback, standard: 0,
