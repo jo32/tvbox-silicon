@@ -5210,4 +5210,7 @@
 "Year in Review Shared" = "年間まとめの共有";
 "+%lld a year, when someone opens your link" = "年に +%lld、リンクが開かれたとき";
 "The first time someone opens the link to your Year in Review. Once for each year." = "年間まとめのリンクが初めて開かれたときにもらえます。各年につき1回です。";
-"Share the link: you get %lld points when someone opens it." = "リンクを共有しよう：誰かが開くと %lld ポイントもらえます。";
+"Share It, Get %lld Points" = "共有して %lld ポイント";
+"You Got %lld Points" = "%lld ポイント獲得済み";
+"Someone opened the link to your Year in Review." = "年間まとめのリンクが開かれました。";
+"+%lld points" = "+%lld ポイント";

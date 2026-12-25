@@ -261,6 +261,13 @@ struct RecapEditor: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 RecapStage(film: film, title: opening, posters: stagePosters(material), numbers: numbers(material))
+                if kind == .year, let rules = AccountStore.shared.account?.points?.rules {
+                    // The sheet's stack takes no routes (as for the pickers below), so the guide offers none of its own there.
+                    let guide = PointsGuideView(offersFeedback: false, offersSignIn: false)
+                    let hint = pointsHint(rules.recapOpened, earned: page?.opened == 1)
+                    Group { if tab != nil { RouteLink { guide } label: { hint } } else { NavigationLink { guide } label: { hint } } }
+                        .buttonStyle(.plain).accessibilityIdentifier("recap.points")
+                }
                 if kind == .profile {
                     header("In Your Words")
                     VStack(spacing: 0) {
@@ -303,6 +310,25 @@ struct RecapEditor: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) { actions(material) }
+    }
+    /// What sharing the year earns, or that it did; opens How Points Work.
+    private func pointsHint(_ points: Int, earned: Bool) -> some View {
+        HStack(spacing: 14) {
+            KubaiArt(artwork: earned ? "k-badge-verified-green" : "k-share-blue", side: 36) {
+                Image(systemName: earned ? "checkmark.seal.fill" : "square.and.arrow.up").font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(earned ? .green : .blue).frame(width: 36, height: 36)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(earned ? L10n.text("You Got %lld Points", points) : L10n.text("Share It, Get %lld Points", points)).font(.subheadline.weight(.semibold))
+                Text(L10n.text(earned ? "Someone opened the link to your Year in Review." : "The first time someone opens the link to your Year in Review. Once for each year."))
+                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .multilineTextAlignment(.leading)
+        .padding(16).recapCard()
+        .contentShape(.rect(cornerRadius: 22))
     }
     private func header(_ words: String) -> some View {
         Text(L10n.text(words)).font(.title3.bold()).padding(.horizontal, 4).padding(.top, 14).accessibilityAddTraits(.isHeader)
@@ -431,9 +457,6 @@ struct RecapEditor: View {
             }
             if page == nil {
                 Text(L10n.text("Makes a web page with only what you chose here. Anyone with its link can open it."))
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            } else if kind == .year, let rules = AccountStore.shared.account?.points?.rules {
-                Text(L10n.text("Share the link: you get %lld points when someone opens it.", rules.recapOpened))
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
         }
@@ -672,7 +695,19 @@ struct RecapPageView: View {
         .environment(\.colorScheme, .dark)
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 10) {
-                ShareLink(item: page.url) { icon("square.and.arrow.up") }.accessibilityLabel(L10n.text("Share Link"))
+                if page.earns, let points = AccountStore.shared.account?.points?.rules.recapOpened {
+                    ShareLink(item: page.url) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .semibold))
+                            Text(L10n.text("+%lld points", points)).font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                        }
+                        .foregroundStyle(.white).padding(.horizontal, 14).frame(height: 44)
+                        .background(.black.opacity(0.55), in: Capsule()).contentShape(Capsule())
+                    }
+                    .accessibilityLabel(L10n.text("Share It, Get %lld Points", points))
+                } else {
+                    ShareLink(item: page.url) { icon("square.and.arrow.up") }.accessibilityLabel(L10n.text("Share Link"))
+                }
                 Button { dismiss() } label: { icon("xmark") }.accessibilityLabel(L10n.text("Close")).accessibilityIdentifier("recap.close")
             }
             .buttonStyle(.plain)
