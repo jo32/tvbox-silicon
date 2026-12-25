@@ -3262,7 +3262,7 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.pauseOnLock")
                 .settingsAnchor(.playbackRow("pauseOnLock"))
                 Toggle(isOn: $pausesOnSettings) {
-                    FormLabel(symbol: "gearshape.fill", tint: .orange, title: L10n.text("Pause While Settings Open"),
+                    FormLabel(symbol: "pause.circle", tint: .orange, title: L10n.text("Pause While Settings Open"),
                               subtitle: L10n.text("Pauses the video when you open the player's settings panel, and resumes when you close it."))
                 }
                 .settingsSwitch()

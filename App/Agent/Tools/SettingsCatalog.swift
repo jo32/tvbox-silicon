@@ -432,6 +432,8 @@ import TVCore
         #if os(iOS)
         list.append(flag("pause_when_locked", LockPause.key, "Pause When Locked", page: controls, standard: false,
                          anchor: "playback", keywords: ["lock", "lock screen", "pause", "锁屏", "锁定", "暂停"]))
+        list.append(flag("pause_while_settings_open", "player.pauseOnSettings", "Pause While Settings Open", page: controls, standard: false,
+                         anchor: "playback", keywords: ["settings panel", "pause", "设置面板", "暂停"]))
         #endif
         list.append(flag("start_muted", PlayerStartMuted.key, "Start Muted", page: playback, standard: false, anchor: "playback",
                          keywords: ["mute", "muted", "silent", "sound off", "静音", "无声", "声音"]))

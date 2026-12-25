@@ -674,7 +674,12 @@ struct MobilePlayerView: View {
         }
         .driveTVSignIn($tvSignIn) {}
         // A sheet or prompt over the player holds the controls, as the seek bar does while held (#2341).
-        .onChange(of: presentationOpen) { _, open in hold(open) }
+        .onChange(of: presentationOpen) { _, open in
+            hold(open)
+            if !open { resumeAfterPanel() }
+        }
+        // Played by hand with the panel open: a pause after that is the viewer's own.
+        .onChange(of: session.paused) { _, paused in if !paused { pausedForPanel = false } }
     }
 
     // MARK: Hardware keyboard
@@ -1897,7 +1902,7 @@ struct MobilePlayerView: View {
     private func openPanel(_ page: PlayerPanelPage? = nil) {
         cancelPendingTap()
         if pausesOnSettings, !session.isLive, !session.paused {
-            session.togglePlayback()
+            session.pausePlayback()
             pausedForPanel = true
         }
         panelStart = page
@@ -1908,12 +1913,15 @@ struct MobilePlayerView: View {
         danmakuHeld = false
         guard showsPanel else { return }
         withAnimation(.snappy(duration: 0.3)) { showsPanel = false }
-        if pausedForPanel {
-            pausedForPanel = false
-            if session.paused { session.togglePlayback() }
-        }
         // The sheet runs it once it has gone (`onDismiss`); docked, nothing is in the way.
         if !panelInSheet { runPanelAction() }
+    }
+
+    /// Plays on once the panel has closed, and the sheet it opened too (#9089).
+    private func resumeAfterPanel() {
+        guard pausedForPanel, panelAction == nil else { return }
+        pausedForPanel = false
+        if session.paused { session.togglePlayback() }
     }
 
     /// A sheet or prompt the panel asked for: the panel closes first.
@@ -1932,7 +1940,8 @@ struct MobilePlayerView: View {
         case .danmakuSettings: showsDanmakuSettings = true
         case .subtitleSettings: showsSubtitleSettings = true
         case .skipTimes: showsSkip = true
-        case .sync(let kind): openSync(kind)
+        // Lining up subtitles or sound needs the video playing.
+        case .sync(let kind): openSync(kind); resumeAfterPanel()
         case .addSubtitleFile(let slot): subtitleSlot = slot; importsSubtitleFile = true
         case .addSubtitleAddress(let slot): subtitleSlot = slot; asksSubtitleAddress = true
         case .searchSubtitles(let slot): subtitleSlot = slot; searchesSubtitles = true
