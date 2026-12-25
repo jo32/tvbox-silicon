@@ -175,6 +175,8 @@ struct GlobalSearchView: View {
     @State private var swipeBackTo: AppSection?
     /// The sources being searched right now, under the summary; folded away unless asked for.
     @AppStorage("searchShowsActivity") private var showsActivity = false
+    /// Every source chip in rows instead of the one row that scrolls sideways (#9061). Kept until folded again.
+    @AppStorage("searchShowsAllSources") private var showsAllSources = false
     /// With this on, the chosen source chip is the whole search: the other sources are never asked (#3307).
     /// The choice carries over from search to search; it needs a chosen chip, so the button waits until one is.
     @AppStorage(SearchModel.restrictsKey) private var restrictsToSource = false
@@ -926,7 +928,11 @@ struct GlobalSearchView: View {
                     .focusSection()
                     #else
                     if !usesSourceSidebar {
-                        searchSourceStrip(chipItems, config, vertical: false)
+                        let items = chipItems, offersRows = items.count > Self.rowSources
+                        HStack(alignment: .top, spacing: 8) {
+                            searchSourceStrip(items, config, vertical: false, rows: offersRows && showsAllSources)
+                            if offersRows { sourceRowsButton }
+                        }
                     }
                     #endif
                 }
@@ -949,6 +955,22 @@ struct GlobalSearchView: View {
     #if !os(tvOS)
     /// Jumping to the end is offered where getting there takes many swipes (#7898).
     private static let manySources = 12, manyResults = 60
+    /// More sources than this and the row can open into several.
+    private static let rowSources = 6
+
+    private var sourceRowsButton: some View {
+        let title = L10n.text(showsAllSources ? "Show Less" : "Show All")
+        return Button { withAnimation(.smooth(duration: 0.3)) { showsAllSources.toggle() } } label: {
+            Image(systemName: "chevron.down")
+                .font(.footnote.weight(.semibold))
+                .rotationEffect(.degrees(showsAllSources ? 180 : 0))
+                .frame(minWidth: 16)
+        }
+        .searchAction(selected: showsAllSources)
+        .padding(.vertical, 4)
+        .accessibilityLabel(title).help(title)
+        .accessibilityIdentifier("search.sources.rows")
+    }
 
     /// The results as they are, or with the sources in a column on their left (#4152) when that was chosen.
     @ViewBuilder private func besideSourceColumn(_ results: some View) -> some View {
@@ -966,17 +988,17 @@ struct GlobalSearchView: View {
     }
 
     /// Both layouts use the same filtered, ordered items, selection and context actions.
-    private func searchSourceStrip(_ items: [SearchSourceItem], _ config: Subscription, vertical: Bool, compact: Bool = false) -> some View {
+    private func searchSourceStrip(_ items: [SearchSourceItem], _ config: Subscription, vertical: Bool, compact: Bool = false, rows: Bool = false) -> some View {
         let sites = Dictionary(items.compactMap { item in item.site.map { (item.id, $0) } }) { first, _ in first }
         let titles = (leave: L10n.text("Don't Search This Source"), choose: L10n.text("Sources to Search"))
         // Separate holders so an old layout disappearing cannot release a new layout's scrolling hold.
-        let holder = vertical ? "sidebarChips" : "chips"
+        let holder = vertical ? "sidebarChips" : rows ? "rowChips" : "chips"
         return SourceStrip(items: items.map { .init(id: $0.id, name: $0.name, count: $0.count, dot: $0.dot, detail: $0.subscription) },
                            selection: model.selectedSource ?? "",
                            select: { id in model.select(id.isEmpty ? nil : id) },
                            actions: { id in AnyView(chipActions(sites[id], config, titles: titles)) },
                            skipsUnchangedChips: true, offersEndJump: !vertical && items.count > Self.manySources,
-                           vertical: vertical, compactVertical: compact)
+                           vertical: vertical, compactVertical: compact, rows: rows)
             .holdsSearchUpdates(model, as: holder)
             .onDisappear { model.holdUpdates(false, for: holder) }
     }
@@ -2607,9 +2629,27 @@ struct SourceStrip: View {
     var offersEndJump = false
     var vertical = false
     var compactVertical = false
+    /// Every chip in rows, a few rows high and scrolling down for the rest (#9061).
+    var rows = false
+    private static let rowsHeight: CGFloat = 248
+    @State private var rowsContentHeight: CGFloat = 0
 
     var body: some View {
-        if vertical {
+        if rows {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    // Lazy, as the row is: a few hundred chips aren't all built each time sources answer (#6235).
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 6)], alignment: .leading, spacing: 6) { chips }
+                        .padding(.vertical, 4)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsContentHeight = $0 }
+                }
+                .frame(height: rowsContentHeight > 0 ? min(rowsContentHeight, Self.rowsHeight) : Self.rowsHeight)
+                // Back from a result, the source chosen before is in view again.
+                .onAppear {
+                    if items.contains(where: { $0.id == selection }) { proxy.scrollTo(selection, anchor: .center) }
+                }
+            }
+        } else if vertical {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 6) { chips }
@@ -2681,7 +2721,7 @@ struct SourceStrip: View {
 
     private var chips: some View {
         ForEach(items) { item in
-            let chip = StripChip(item: item, selected: item.id == selection, select: select, actions: actions, fillsRow: vertical, compactRow: compactVertical)
+            let chip = StripChip(item: item, selected: item.id == selection, select: select, actions: actions, fillsRow: vertical || rows, compactRow: compactVertical)
             Group {
                 if skipsUnchangedChips { chip.equatable() } else { chip }
             }
