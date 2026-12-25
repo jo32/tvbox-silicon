@@ -475,9 +475,12 @@ struct LiveRoomGrid: View {
         // Search results can list a room twice.
         var seen = Set<String>()
         let unique = rooms.filter { seen.insert($0.id).inserted }
+        // The rooms around this one travel with it into the player (#9135): its channel list and
+        // Previous/Next Channel switch rooms without leaving, as a playlist's channels do.
+        let lineup = LiveLineup(title: L10n.text("Live Rooms"), channels: unique.map(\.channel))
         LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.tileMin), spacing: Layout.cardSpacing)], spacing: Layout.gridRowSpacing) {
             ForEach(unique) { room in
-                LiveRoomCard(room: room, menuGuard: $menuGuard).onAppear { appeared(room) }
+                LiveRoomCard(room: room, lineup: lineup, menuGuard: $menuGuard).onAppear { appeared(room) }
             }
         }
     }
@@ -589,6 +592,8 @@ struct LiveSearchResults: View {
 struct LiveRoomCard: View {
     @Environment(Store.self) private var store
     let room: LiveRoom
+    /// The rooms this one was picked from, for switching inside the player (#9135).
+    var lineup: LiveLineup? = nil
     /// Set by the grid so a tap that only leaves the favorite menu doesn't open this room (#7324).
     @Binding var menuGuard: MenuDismissGuard
 
@@ -599,7 +604,16 @@ struct LiveRoomCard: View {
             // Leaving the long-press favorite menu is one tap; don't let it start playback too (#7324).
             if menuGuard.consumesTap() { return }
             #endif
-            store.playing = room.channel
+            // A favorite streamer switches among the favorites (#9135, #4995): in landscape the
+            // channel list is then the favorites, ready to hop between them. Any other room
+            // switches among the rooms it was picked from.
+            if store.favorites.liveChannels.contains(where: { $0.id == room.channel.id }) {
+                store.watchFavorite(room.channel)
+            } else if let lineup, lineup.channels.count > 1 {
+                store.watch(room.channel, in: lineup)
+            } else {
+                store.playing = room.channel
+            }
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
