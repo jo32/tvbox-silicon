@@ -71,6 +71,7 @@ struct PlayerPanel: View {
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
+    @StoredSetting(PlaybackTags.bottomLeftKey) private var tagsOnBottomLeft = false
     @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
@@ -497,6 +498,8 @@ struct PlayerPanel: View {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }.settingsSwitch()
                     Toggle(isOn: $alwaysShowsTags) { Label(L10n.text("Always Show Video Tags"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsTags)
+                    Toggle(isOn: $tagsOnBottomLeft) { Label(L10n.text("Video Tags on Bottom Left"), menuIcon: "arrow.down.left") }
+                        .settingsSwitch().disabled(!showsTags || !alwaysShowsTags)
                 }
                 Section {
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }.settingsSwitch()

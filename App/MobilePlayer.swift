@@ -246,6 +246,7 @@ struct MobilePlayerView: View {
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
+    @StoredSetting(PlaybackTags.bottomLeftKey) private var tagsOnBottomLeft = false
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     /// Locking the device pauses the video even with either of those on (#8520). Off unless turned on.
     @StoredSetting(LockPause.key) private var pausesOnLock = false
@@ -1493,7 +1494,7 @@ struct MobilePlayerView: View {
         if showsTags && alwaysShowsTags && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
             PlaybackBadges(session: session, active: true)
                 .padding(.horizontal, 20).padding(.bottom, phoneSideways ? 8 : 16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: tagsOnBottomLeft ? .bottomLeading : .bottomTrailing)
                 .playerBleed(phoneSideways, edges: .bottom)
                 .allowsHitTesting(false)
                 .transition(.opacity)
