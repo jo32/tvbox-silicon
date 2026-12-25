@@ -1010,7 +1010,7 @@ struct NovelShelfView: View {
     private enum ShelfKind { case all, books, audio }
     @State private var kind = ShelfKind.all
     /// The shelf's order (#8490), kept across visits.
-    @AppStorage("novel.shelfSort") private var sort = NovelLibrary.ShelfSort.recent
+    @StoredSetting("novel.shelfSort") private var sort = NovelLibrary.ShelfSort.recent
     private var shelf: [NovelLibrary.ShelfBook] { NovelLibrary.sorted(store.shelf, by: sort) }
     private var shown: [NovelLibrary.ShelfBook] {
         let all = shelf, audio = all.filter(\.book.isAudio).count
@@ -1082,16 +1082,16 @@ struct NovelShelfView: View {
                 } else {
                     HStack(spacing: 14) {
                         Menu {
-                            Picker(L10n.text("Sort"), selection: $sort) {
+                            Picker(L10n.text("Sort By"), selection: $sort) {
                                 Text(L10n.text("Recently Read")).tag(NovelLibrary.ShelfSort.recent)
                                 Text(L10n.text("Title")).tag(NovelLibrary.ShelfSort.title)
                                 Text(L10n.text("Author")).tag(NovelLibrary.ShelfSort.author)
                                 Text(L10n.text("Recently Added")).tag(NovelLibrary.ShelfSort.added)
                             }
                         } label: {
-                            Image(systemName: "arrow.up.arrow.down")
+                            MenuIcon.toolbarImage("arrow.up.arrow.down")
                         }
-                        .accessibilityLabel(L10n.text("Sort"))
+                        .accessibilityLabel(L10n.text("Sort By"))
                         .accessibilityIdentifier("novel.shelf.sort")
                         Button(L10n.text("Edit")) { editing = true }
                             .accessibilityIdentifier("novel.shelf.edit")
