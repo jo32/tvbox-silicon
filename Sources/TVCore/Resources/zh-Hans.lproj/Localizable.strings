@@ -5078,3 +5078,7 @@
 "Its link stops working for everyone within a few minutes." = "几分钟内，所有人都无法再打开它的链接。";
 "Couldn't open the page." = "无法打开页面。";
 "Episodes Watched" = "集";
+"Long Press" = "长按";
+"Long Press Actions" = "长按快捷操作";
+"Choose what a long press on each tab opens. More keeps its own menu." = "选择长按每个标签时打开的功能。「更多」保留自己的菜单。";
+"Reset Long Press Actions" = "重置长按快捷操作";

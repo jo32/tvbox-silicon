@@ -5080,3 +5080,7 @@
 "Its link stops working for everyone within a few minutes." = "몇 분 안에 누구도 링크를 열 수 없게 됩니다.";
 "Couldn't open the page." = "페이지를 열 수 없습니다.";
 "Episodes Watched" = "화";
+"Long Press" = "길게 누르기";
+"Long Press Actions" = "길게 누르기 동작";
+"Choose what a long press on each tab opens. More keeps its own menu." = "각 탭을 길게 눌렀을 때 열 기능을 선택합니다. 「더 보기」는 자체 메뉴를 유지합니다.";
+"Reset Long Press Actions" = "길게 누르기 동작 초기화";
