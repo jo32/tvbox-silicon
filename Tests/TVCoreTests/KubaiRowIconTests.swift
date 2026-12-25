@@ -22,7 +22,7 @@ private let rowKeepsSF: Set<String> = ["chevron.down", "chevron.up"]
 private let symbolSwitches = [
     ("App/CloudDriveView.swift", "var symbol: String {"),            // Cloud drive rows
     ("App/HomeView.swift", "var symbol: String {"),                  // Settings › Watch Now sections
-    ("App/AccountView.swift", "private func statusSymbol("),         // Account › feedback status rows
+    ("App/AccountView.swift", "static func statusSymbol("),         // Account › feedback status rows
     ("App/PlaybackTagStyleView.swift", "static func symbol(_ kind:"), // Player info tag rows
     ("App/ColorThemes.swift", "var symbol: String {"),               // Custom colour theme rows
     ("App/BackupViews.swift", "static func symbol(_ part: BackupPart)"), // Copy from iPhone or iPad's parts to send

@@ -21,6 +21,64 @@ import Testing
     #expect(L10n.text("Sources", language: "ko-KR") == "소스")
     #expect(L10n.text("An unknown English key", language: "ja") == "An unknown English key")
 }
+@Test func theLanguageWantedFirstDecidesTheText() {
+    // The list is what the app shows in (#9171): its own choice first, then the device's.
+    #expect(L10n.match(["ja", "en"]) == "ja")
+    #expect(L10n.match(["zh-TW", "en"]) == "zh-Hant")
+    #expect(L10n.match(["zh-CN"]) == "zh-Hans")
+    #expect(L10n.match(["fr-FR", "ko-KR"]) == "ko")
+    #expect(L10n.match(["fr-FR"]) == "en")
+    #expect(L10n.match([]) == "en")
+    // A language the app isn't translated into leaves the next one to decide, as Apple's own matching does.
+    #expect(L10n.resolvedLanguage(preferences: ["fr-FR", "ja"]) == "ja")
+    #expect(L10n.resolvedLanguage(preferences: ["de-DE", "en-GB"]) == "en")
+    // A language asked for by name wins over the list.
+    #expect(L10n.resolvedLanguage("zh-Hant", preferences: ["ja"]) == "zh-Hant")
+}
+@Test func theLanguageWorkedOutIsKeptUntilItIsReadAgain() {
+    // The language is worked out from the preferences, and kept while a page reads its hundreds of keys. What #9171 was:
+    // the answer was the one the bundle fixed at launch, so a new language needed a restart; `languageChanged()` is what
+    // says the preferences must be read afresh (#9171).
+    L10n.languageChanged()
+    let first = L10n.resolvedLanguage()
+    #expect(L10n.supportedLanguages.contains(first))
+    // Reading it again while nothing changes says the same, whatever the viewer's languages are.
+    #expect(L10n.resolvedLanguage() == first)
+    L10n.languageChanged()
+    #expect(L10n.resolvedLanguage() == first)
+    // A list asked for is answered for itself, whatever was worked out before.
+    #expect(L10n.resolvedLanguage(preferences: ["ja", "en"]) == "ja")
+    #expect(L10n.resolvedLanguage(preferences: ["ko", "en"]) == "ko")
+    #expect(L10n.resolvedLanguage(preferences: ["ja", "en"]) == "ja")
+    // Explicit languages, and the text they read, never went through it.
+    #expect(L10n.text("Settings", language: "zh-Hant") == "設定")
+    #expect(L10n.resolvedLanguage("zh-Hant", preferences: ["ja"]) == "zh-Hant")
+}
+@Test func theAppsChoiceComesBeforeTheDevicesLanguages() {
+    // Settings writes AppleLanguages in the app's own defaults (#3617): the text follows it first (#9171).
+    let name = "L10nTests.languagePreferences"
+    let defaults = UserDefaults(suiteName: name)!
+    defaults.removePersistentDomain(forName: name)
+    defaults.set(["ko"], forKey: L10n.AppleLanguagesKey)
+    #expect(L10n.languagePreferences(defaults).first == "ko")
+    #expect(L10n.resolvedLanguage(preferences: L10n.languagePreferences(defaults)) == "ko")
+    // No choice of its own: the device's languages come next, in their order.
+    defaults.removeObject(forKey: L10n.AppleLanguagesKey)
+    let following = L10n.languagePreferences(defaults)
+    #expect(!following.isEmpty)
+    #expect(Array(following.prefix(Locale.preferredLanguages.count)) == Locale.preferredLanguages)
+    defaults.removePersistentDomain(forName: name)
+}
+@Test func textReadsTheLanguageWantedAtEachLookup() {
+    // Text is read in the language wanted at that lookup, not one fixed when the bundle loaded (#9171): a restart was
+    // needed because the bundle's own preference never changed. The same key reads in each language in one process.
+    #expect(L10n.text("Settings", language: "ko") == "설정")
+    #expect(L10n.text("Settings", language: "zh-Hans") == "设置")
+    #expect(L10n.text("Settings", language: "zh-Hant") == "設定")
+    #expect(L10n.text("Sources", language: "ja") != L10n.text("Sources", language: "ko"))
+    // Formatting follows the same language, so a number reads as that language writes it.
+    #expect(L10n.text("Searched %lld of %lld sources", 2, 12, language: "ja") == "2 / 12 ソースを検索済み")
+}
 @Test func watchNowSettingsAreTranslated() {
     let expected = ["en": "Show on Watch Now", "zh-Hans": "在“现在观看”中显示", "zh-Hant": "在「立即觀看」中顯示", "ja": "「今すぐ観る」に表示", "ko": "‘지금 보기’에 표시"]
     for language in L10n.supportedLanguages {
@@ -119,4 +177,12 @@ import Testing
     // Off (the default): a Traditional title under a Simplified interface, and the other way, are left alone.
     #expect(ContentText.display("這部電影講述了一個關於夢想與成長的故事。", language: "zh-Hans", enabled: false) == "這部電影講述了一個關於夢想與成長的故事。")
     #expect(ContentText.display("这部电影讲述了一个关于梦想与成长的故事。", language: "zh-Hant", enabled: false) == "这部电影讲述了一个关于梦想与成长的故事。")
+}
+
+/// A language chosen since the app opened names dates and languages in itself, and keeps the device's region (#9171).
+@Test func appLocaleTakesTheLanguageAndKeepsTheRegion() {
+    let locale = L10n.locale("zh-Hans", like: Locale(identifier: "en_JP"))
+    #expect(locale.language.languageCode?.identifier == "zh" && locale.region?.identifier == "JP")
+    #expect(locale.localizedString(forIdentifier: "ja") == "日语")
+    #expect(L10n.locale("en", like: Locale(identifier: "zh_CN")).localizedString(forIdentifier: "ja") == "Japanese")
 }
