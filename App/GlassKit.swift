@@ -318,6 +318,13 @@ extension View {
         }
     }
 
+    /// A page painted dark whatever the window's appearance, with its title in the toolbar: on macOS 26 the title stands
+    /// straight on the page, and in Light Mode it was black on black (#9904). The toolbar and its scroll edge stay as they
+    /// are; macOS 15 draws its band behind the title.
+    @ViewBuilder func darkToolbarTitle() -> some View {
+        if #available(macOS 26, *) { background { DetailToolbarAppearance(scheme: .dark) } } else { self }
+    }
+
     /// A page with no toolbar band, as Discover: the toolbar's buttons float over the page, which fades under them.
     func bandlessToolbar() -> some View { heroUnderToolbar(false) }
 
