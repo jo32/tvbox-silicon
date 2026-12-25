@@ -497,6 +497,7 @@ struct DiscoverView: View {
                 .modifier(DiscoverQAAnchor())
                 #endif
                 .refreshable {
+                    PosterRetry.shared.ask()
                     let feeds = activeDoubanFeeds
                     if !feeds.isEmpty {
                         async let douban: Void = model.loadDouban(feeds, refresh: true)
@@ -676,6 +677,7 @@ struct DiscoverView: View {
     private func refreshCovers() {
         guard !refreshingCovers else { return }
         refreshingCovers = true
+        PosterRetry.shared.ask()
         Task {
             let feeds = activeDoubanFeeds
             if !feeds.isEmpty {
