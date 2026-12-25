@@ -3838,6 +3838,7 @@ struct AddSourceSheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
+    @FocusState private var naming: Bool
     @State private var text = ""
     @State private var choosesFile = false
     @State private var server: AListServer?
@@ -3873,6 +3874,7 @@ struct AddSourceSheet: View {
                         // Naming the subscription at add time: it would otherwise go in as its host
                         // name, renamable only afterwards one list at a time (#3809).
                         TextField(L10n.text("Name (Optional)"), text: $customName)
+                            .focused($naming)
                             .textFieldStyle(.plain)
                             .font(LibraryFont.body)
                             .autocorrectionDisabled()
@@ -3895,6 +3897,12 @@ struct AddSourceSheet: View {
                 .padding(.horizontal, sheetGutter).padding(.vertical, 20)
                 .frame(maxWidth: 640).frame(maxWidth: .infinity)
                 .animation(.smooth(duration: 0.25), value: links)
+                #if os(iOS)
+                // Return makes a new line in the box, so the keyboard needs a way out: a tap beside the fields, or Done
+                // over it (#9786).
+                .contentShape(Rectangle())
+                .onTapGesture { focused = false; naming = false }
+                #endif
             }
             .scrollDismissesKeyboard(.interactively)
             .background { Backdrop() }
@@ -3904,6 +3912,12 @@ struct AddSourceSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+                #if os(iOS)
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(L10n.text("Done")) { focused = false; naming = false }
+                }
+                #endif
             }
         }
         #if os(iOS)
