@@ -117,10 +117,20 @@ struct BackupSettingsView: View {
         }
     }
 
-    /// The settings a backup carries, less what isn't a matter of taste: the words the viewer blocked, and what the app may
-    /// send or ask, which stays as it was chosen.
+    /// How the player looks and plays, which a backup leaves out as a matter of the device. By name: some are of one
+    /// platform only. Only switches and choices belong here, never what the viewer typed, picked for a title or saved.
+    private static let playerSettings: Set<String> = [
+        "player.engine", "player.newControls", "player.videoFill", "player.pictureAspect", "player.pictureInPicture", "player.hideFastLines",
+        "player.button.airPlay", "player.loadingPattern", "player.loadingReveal", "player.loadingTuning",
+        "player.showsTimeAndBattery", "player.mac.showsTimeAndBattery", "player.timeAndBatteryAlways", "player.timeAndBatteryTransparent",
+        "player.timeAndBatteryTopLeft", "player.cornerCompact", "player.batteryPercentage", "player.showsNetworkType",
+        "player.networkSpeedAlways", "player.tagsAlways", "player.tags.hidden",
+    ]
+
+    /// The settings a backup carries and the player's own, less what isn't a matter of taste: the words the viewer blocked,
+    /// and what the app may send or ask, which stays as it was chosen.
     private static func restoreDefaultSettings() -> Int {
-        let count = SettingsReset.reset(.standard, keys: Store.backupSettings.keys,
+        let count = SettingsReset.reset(.standard, keys: playerSettings.union(Store.backupSettings.keys),
                                         keeping: ["danmakuBlockedWords", ErrorReports.key, MetadataProxy.key, TMDBMatch.key, PlaybackSkipLookup.enabledKey])
         // Read once at launch, as after a restore.
         ColorThemes.shared.reloadChoice()
