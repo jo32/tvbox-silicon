@@ -5078,3 +5078,5 @@
 "Its link stops working for everyone within a few minutes." = "幾分鐘內，所有人都無法再打開它的連結。";
 "Couldn't open the page." = "無法打開頁面。";
 "Episodes Watched" = "集";
+"Time Beside the Progress Bar" = "時間顯示在進度列兩端";
+"In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "全螢幕播放時，已播放時間和剩餘時間顯示在進度列的左右兩端。需要開啟「新播放器控制項」。";

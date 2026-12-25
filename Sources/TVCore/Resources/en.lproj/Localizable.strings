@@ -5080,3 +5080,5 @@
 "Its link stops working for everyone within a few minutes." = "Its link stops working for everyone within a few minutes.";
 "Couldn't open the page." = "Couldn't open the page.";
 "Episodes Watched" = "Episodes";
+"Time Beside the Progress Bar" = "Time Beside the Progress Bar";
+"In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls.";

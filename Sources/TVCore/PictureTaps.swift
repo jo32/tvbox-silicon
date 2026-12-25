@@ -160,6 +160,12 @@ public enum MiniProgress {
     public static let key = "player.miniProgress"
 }
 
+/// The time played and the time left at the two ends of the seek bar instead of in a row above it (#8273), with the
+/// new player controls on iPhone and iPad. Off unless turned on.
+public enum TimeBesideBar {
+    public static let key = "player.timeBesideBar"
+}
+
 public enum PlayerButtons {
     public static let airPlayKey = "player.button.airPlay"
     public static let pictureSizeKey = "player.button.pictureSize"
