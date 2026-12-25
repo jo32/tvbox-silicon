@@ -63,6 +63,8 @@ import TVCore
     var font: NovelFontChoice { didSet { UserDefaults.standard.set(font.rawValue, forKey: "novel.font") } }
     var theme: NovelTheme { didSet { UserDefaults.standard.set(theme.rawValue, forKey: "novel.theme") } }
     var alwaysShowStatusBar: Bool { didSet { UserDefaults.standard.set(alwaysShowStatusBar, forKey: "novel.alwaysShowStatusBar") } }
+    /// Shows the current time (and battery on iPhone/iPad) in the reader's running head (#7956, #8153).
+    var showTimeAndBattery: Bool { didSet { UserDefaults.standard.set(showTimeAndBattery, forKey: "novel.showTimeAndBattery") } }
     /// The theme to follow when Automatic turns to dark (#3230); nil keeps `theme` for both halves of the day.
     var darkTheme: NovelTheme? {
         didSet {
@@ -98,6 +100,10 @@ import TVCore
     var textColor: NovelTextColor { didSet { UserDefaults.standard.set(textColor.rawValue, forKey: "novel.textColor") } }
     /// The page colour set apart from the theme (#3231); `.theme` follows the theme.
     var pageColor: NovelPageColor { didSet { UserDefaults.standard.set(pageColor.rawValue, forKey: "novel.pageColor") } }
+    /// The text colour when Automatic turns to dark (#5110); `.theme` follows the dark theme.
+    var darkTextColor: NovelTextColor { didSet { UserDefaults.standard.set(darkTextColor.rawValue, forKey: "novel.darkTextColor") } }
+    /// The page colour when Automatic turns to dark (#5110); `.theme` follows the dark theme.
+    var darkPageColor: NovelPageColor { didSet { UserDefaults.standard.set(darkPageColor.rawValue, forKey: "novel.darkPageColor") } }
     /// Reading-page back gestures. The side edges return by default, as an edge swipe does elsewhere in the
     /// app (#9093); the bottom edge stays opt-in, next to the Home gesture. A drag that starts inside an edge
     /// returns; one that starts in the content still turns the page or scrolls. Edge width, travel and axis
@@ -108,6 +114,21 @@ import TVCore
     /// setting it off by accident while reading can turn just this trigger off (#7426) — the Listen panel and
     /// (on Mac) the context menu still start it.
     var longPressReadAloud: Bool { didSet { UserDefaults.standard.set(longPressReadAloud, forKey: "novel.longPressReadAloud") } }
+    /// Text removed from every chapter as it is shown (#3221, #8868): a site's ad lines and
+    /// footers. Literal text, kept across books, since the wrapping is the site's, not the book's.
+    var purifyRules: [String] { didSet { UserDefaults.standard.set(purifyRules, forKey: "novel.purifyRules") } }
+    /// The running head (the chapter's title over the page) and the foot (pages left and the page
+    /// count), each the reader's to hide for a bare page (#9002). Both show until turned off.
+    var showsChapterTitle: Bool { didSet { UserDefaults.standard.set(showsChapterTitle, forKey: "novel.showsChapterTitle") } }
+    var showsPageCount: Bool { didSet { UserDefaults.standard.set(showsPageCount, forKey: "novel.showsPageCount") } }
+    /// What pressing and holding a sentence does (#7562): read aloud from there, as it always
+    /// has, or look the word up. `longPressReadAloud` off turns the press off entirely (`longPress`).
+    var longPressAction: NovelLongPressAction { didSet { UserDefaults.standard.set(longPressAction.rawValue, forKey: "novel.longPressAction") } }
+    /// The two as one choice, for the picker: nil is Off.
+    var longPress: NovelLongPressAction? {
+        get { longPressReadAloud ? longPressAction : nil }
+        set { longPressReadAloud = newValue != nil; if let newValue { longPressAction = newValue } }
+    }
     /// The picture behind the page, decoded off the main thread when the reader first opens; nil when none is set.
     private(set) var backgroundImage: CGImage?
     @ObservationIgnored private var backgroundLoaded = false
@@ -177,6 +198,7 @@ import TVCore
         font = reader.font
         theme = reader.theme
         alwaysShowStatusBar = reader.alwaysShowStatusBar
+        showTimeAndBattery = reader.showTimeAndBattery
         darkTheme = reader.darkTheme
         appearance = reader.appearance
         pageTurn = reader.pageTurn
@@ -189,9 +211,14 @@ import TVCore
         backgroundOpacity = reader.backgroundOpacity
         textColor = reader.textColor
         pageColor = reader.pageColor
+        darkTextColor = reader.darkTextColor
+        darkPageColor = reader.darkPageColor
         swipeBack = reader.swipeBack
         swipeUpBack = reader.swipeUpBack
         longPressReadAloud = reader.longPressReadAloud
+        longPressAction = reader.longPressAction
+        showsChapterTitle = reader.showsChapterTitle
+        showsPageCount = reader.showsPageCount
         removeBackground()
     }
 
@@ -208,6 +235,7 @@ import TVCore
         font = reader.font
         theme = reader.theme
         alwaysShowStatusBar = reader.alwaysShowStatusBar
+        showTimeAndBattery = reader.showTimeAndBattery
         darkTheme = reader.darkTheme
         appearance = reader.appearance
         pageTurn = reader.pageTurn
@@ -220,9 +248,15 @@ import TVCore
         backgroundOpacity = reader.backgroundOpacity
         textColor = reader.textColor
         pageColor = reader.pageColor
+        darkTextColor = reader.darkTextColor
+        darkPageColor = reader.darkPageColor
         swipeBack = reader.swipeBack
         swipeUpBack = reader.swipeUpBack
         longPressReadAloud = reader.longPressReadAloud
+        purifyRules = defaults.stringArray(forKey: "novel.purifyRules") ?? []
+        showsChapterTitle = reader.showsChapterTitle
+        showsPageCount = reader.showsPageCount
+        longPressAction = reader.longPressAction
         recompute()
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NovelStore.shared.reloadSources() }
@@ -360,6 +394,53 @@ import TVCore
         return results
     }
 
+    // MARK: Caching whole books
+
+    /// A whole-book cache under way, by shelf entry: kept here, so it goes on and shows on the book after the card
+    /// scrolled away or the shelf closed.
+    struct Caching: Equatable {
+        var done = 0, total = 0
+        /// Set when it is over and chapters are missing; the card says so for a moment.
+        var failed = 0
+        var text: String { total == 0 ? L10n.text("Downloading…") : L10n.text("Downloading… %@ of %@", "\(done)", "\(total)") }
+    }
+    private(set) var caching: [String: Caching] = [:]
+    @ObservationIgnored private var cachingTasks: [String: (run: UUID, task: Task<Void, Never>)] = [:]
+
+    /// Caches every chapter not already on disk, without opening the reader first. The freshest table of contents it
+    /// can get is the one cached from, so chapters added since come too; offline, the saved contents are used.
+    func cacheWholeBook(_ entry: NovelLibrary.ShelfBook) {
+        let id = entry.id, book = entry.book, run = UUID()
+        cancelCaching(entry)
+        caching[id] = Caching()
+        let task = Task {
+            var chapters = (try? await NovelBooks.shared.chapters(book, refresh: true)) ?? []
+            if chapters.isEmpty { chapters = (try? await NovelBooks.shared.chapters(book)) ?? [] }
+            guard cachingTasks[id]?.run == run else { return }
+            syncChapters(chapters, for: book)
+            let result = await NovelBooks.shared.downloadChapters(book, chapters: chapters, Array(chapters.indices)) { [weak self] done, total in
+                guard let self, self.cachingTasks[id]?.run == run else { return }
+                self.caching[id] = Caching(done: done, total: total)
+            }
+            guard cachingTasks[id]?.run == run else { return }
+            let missing = result.stopped ? (caching[id]?.total ?? 0) - result.saved : result.failed
+            if missing > 0 {
+                caching[id]?.failed = missing
+                try? await Task.sleep(for: .seconds(8))
+                guard cachingTasks[id]?.run == run else { return }
+            }
+            cachingTasks[id] = nil
+            caching[id] = nil
+        }
+        cachingTasks[id] = (run, task)
+    }
+
+    /// Stops after the chapters under way; the ones already cached stay.
+    func cancelCaching(_ entry: NovelLibrary.ShelfBook) {
+        cachingTasks.removeValue(forKey: entry.id)?.task.cancel()
+        caching[entry.id] = nil
+    }
+
     // MARK: Shelf
 
     /// The shelf's entry for a book, by its exact identity, else by title when the sources disagree on the author
@@ -369,6 +450,18 @@ import TVCore
         shelf.firstIndex { $0.id == book.match } ?? NovelLibrary.looseIndex(shelf, for: book)
     }
     func shelfBook(_ book: NovelBook) -> NovelLibrary.ShelfBook? { shelfIndex(book).map { shelf[$0] } }
+    /// Keeps a cover picked from another source's copy (#2046); nil goes back to the source's own.
+    /// A book not on the shelf yet is put there, as reading it would.
+    func setCoverOverride(_ cover: String?, for book: NovelBook) {
+        if let index = shelfIndex(book) {
+            shelf[index].chooseCover(cover)
+        } else {
+            var entry = NovelLibrary.ShelfBook(book: book)
+            entry.chooseCover(cover)
+            shelf.insert(entry, at: 0)
+        }
+        saveShelf()
+    }
     func isOnShelf(_ book: NovelBook) -> Bool { shelfBook(book) != nil }
     /// Books the details page's shelf button took off in this session, by id: adding one back restores its place and
     /// bookmarks. One Select on On Bookshelf took a started book off, and the next put it back as unread (QA, 12-22).
@@ -384,7 +477,59 @@ import TVCore
         }
         saveShelf()
     }
+    /// Adds a book by its page or table-of-contents address (#7640), for a book search can't find:
+    /// the switched-on source for that site reads it the way a search result is read, and only a
+    /// book with a title and chapters joins the shelf. A book already there stays there.
+    func addToShelf(urlText: String) async throws -> NovelBook {
+        let address = try NovelURLImport.sanitized(urlText)
+        // A few same-site sources at most: each try is a page and a contents read on that site.
+        let candidates = Array(NovelURLImport.sources(for: address, in: enabledSources).prefix(5))
+        guard !candidates.isEmpty else {
+            let host = URLComponents(string: address)?.host ?? address
+            throw TVError.unsupported(L10n.text("No switched-on book source matches %@. Turn on a source for that site under Book Sources first.", host))
+        }
+        var failure: Error?
+        for source in candidates {
+            do { return try await addToShelf(address: address, source: source) }
+            catch { failure = error }
+        }
+        throw failure ?? TVError.unsupported(L10n.text("The source listed no chapters for this book."))
+    }
+
+    private func addToShelf(address: String, source: NovelSource) async throws -> NovelBook {
+        let seed = NovelBook(sourceKey: source.key, url: address, name: "", isAudio: source.isAudio)
+        var book = seed
+        var detailFailure: Error?
+        do { book = try await NovelBooks.shared.details(seed) }
+        catch { detailFailure = error }
+        book.name = book.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // What the shelf keeps is a plain address, the pasted one included: a source answering with
+        // a signed or credentialed address doesn't get it stored.
+        book.url = (try? NovelURLImport.sanitized(book.url)) ?? address
+        if !book.tocURL.isEmpty { book.tocURL = (try? NovelURLImport.sanitized(book.tocURL)) ?? "" }
+        var chapters: [NovelChapter] = []
+        var chapterFailure: Error?
+        do { chapters = try await NovelBooks.shared.chapters(book) }
+        catch {
+            chapterFailure = error
+            // The pasted address may be the contents page itself, which the details rules read
+            // nothing from: ask for the chapters at the address as pasted before giving up.
+            if book.url != address || !book.tocURL.isEmpty {
+                var contents = seed
+                contents.tocURL = address
+                chapters = (try? await NovelBooks.shared.chapters(contents)) ?? []
+            }
+        }
+        guard !book.name.isEmpty else {
+            throw TVError.unsupported(L10n.text("That page gave no book title, so nothing was added to the Bookshelf. Check the address, or try the book's contents page."))
+        }
+        guard !chapters.isEmpty else { throw chapterFailure ?? detailFailure ?? TVError.unsupported(L10n.text("The source listed no chapters for this book.")) }
+        if !isOnShelf(book) { toggleShelf(book, count: chapters.count) }
+        return book
+    }
+
     func remove(_ entry: NovelLibrary.ShelfBook) {
+        cancelCaching(entry)
         shelf.removeAll { $0.id == entry.id }
         saveShelf()
         Task { await NovelBooks.shared.clear(entry.book) }
@@ -393,6 +538,7 @@ import TVCore
     func removeAll(_ entries: [NovelLibrary.ShelfBook]) {
         guard !entries.isEmpty else { return }
         let ids = Set(entries.map(\.id))
+        entries.forEach(cancelCaching)
         shelf.removeAll { ids.contains($0.id) }
         saveShelf()
         for entry in entries { Task { await NovelBooks.shared.clear(entry.book) } }
@@ -402,7 +548,7 @@ import TVCore
     func record(_ book: NovelBook, chapter: NovelChapter, count: Int, position: Double, seconds: Double? = nil, chapters: [NovelChapter]? = nil,
                 deferDiskWrite: Bool = false) {
         // Incognito (#3021): the place isn't kept and the book doesn't join the shelf; an audiobook's neither.
-        guard Incognito.remembers else { return }
+        guard Incognito.remembers(.novels) else { return }
         var entry = shelfBook(book) ?? NovelLibrary.ShelfBook(book: book)
         // The entry's identity can change with its source's author spelling: drop it under the old one, and under
         // the new one, so a book read from two sources never sits on the shelf twice.
@@ -434,11 +580,15 @@ import TVCore
     }
 
     /// Apply the result to the current place, never to a removed book or another source's copy.
-    func syncChapters(_ chapters: [NovelChapter], for book: NovelBook) {
+    /// The entry when it now has more new chapters than before, for `ShelfNotifications` (#8139).
+    @discardableResult
+    func syncChapters(_ chapters: [NovelChapter], for book: NovelBook) -> NovelLibrary.ShelfBook? {
         guard !chapters.isEmpty, let index = shelf.firstIndex(where: { $0.book.id == book.id }),
-              shelf[index].chapterCount != chapters.count else { return }
+              shelf[index].chapterCount != chapters.count else { return nil }
+        let before = shelf[index].newChapters
         shelf[index].found(chapters: chapters)
         saveShelf(deferDiskWrite: true)
+        return shelf[index].newChapters > before ? shelf[index] : nil
     }
 
     /// Reads the shelf's book from another source from now on, keeping the place and the bookmarks by chapter title.
@@ -532,6 +682,13 @@ enum NovelChapterTitle {
     static func key(_ title: String) -> String { NovelChapterMatch.key(title) }
 }
 
+/// What a press and hold on a sentence does (#7562).
+enum NovelLongPressAction: String, CaseIterable, Identifiable {
+    case readAloud, lookUp
+    var id: String { rawValue }
+    var title: String { self == .readAloud ? L10n.text("Read Aloud") : L10n.text("Look Up") }
+}
+
 /// Turning pages, or one long column to scroll.
 enum NovelPageTurn: String, CaseIterable, Identifiable {
     case pages, scroll
@@ -587,7 +744,7 @@ enum NovelTheme: String, CaseIterable, Identifiable {
         }
     }
     /// Background and text, as hex.
-    private func hex(dark: Bool) -> (background: UInt32, text: UInt32) {
+    func hex(dark: Bool) -> (background: UInt32, text: UInt32) {
         switch (self, dark) {
         case (.standard, false): (0xFFFFFF, 0x171717)
         case (.standard, true): (0x222222, 0xE0E0E0)
@@ -778,7 +935,7 @@ struct NovelCard: View {
     }
 
     init(entry: NovelLibrary.ShelfBook) {
-        book = entry.book
+        book = entry.displayBook
         caption = NovelProgressText.short(entry)
         newChapters = entry.newChapters
     }
@@ -849,6 +1006,19 @@ struct NovelShelfBookLink: View {
                     if opening {
                         ProgressView().tint(.white).padding(10).background(.black.opacity(0.45), in: Circle())
                             .transition(.opacity)
+                    } else if let caching = store.caching[entry.id] {
+                        VStack(spacing: 4) {
+                            if caching.failed > 0 {
+                                Text(L10n.text("Couldn't cache %lld chapters", caching.failed))
+                                    .font(.caption2.weight(.medium)).foregroundStyle(.white).multilineTextAlignment(.center)
+                            } else {
+                                ProgressView(value: Double(caching.done), total: Double(max(1, caching.total))).tint(.white)
+                                Text(caching.text).font(.caption2.weight(.medium)).foregroundStyle(.white)
+                            }
+                        }
+                        .padding(8).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(6)
+                        .transition(.opacity)
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: opening)
@@ -856,6 +1026,14 @@ struct NovelShelfBookLink: View {
         .cardButton()
         .contextMenu {
             Button(L10n.text("Show Details"), menuIcon: "info.circle") { showDetails() }
+            // A local book is already on the device, and an audiobook's chapters are streams, not text.
+            if !entry.book.isAudio, !NovelLibrary.isLocal(entry.book) {
+                if let caching = store.caching[entry.id], caching.failed == 0 {
+                    Button(L10n.text("Cancel Caching"), menuIcon: "xmark") { store.cancelCaching(entry) }
+                } else {
+                    Button(L10n.text("Cache Whole Book"), menuIcon: "arrow.down.circle") { store.cacheWholeBook(entry) }
+                }
+            }
             Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.remove(entry) } }
         }
         .accessibilityIdentifier("novel.shelf.book." + entry.id)
@@ -977,10 +1155,12 @@ extension Error {
 private struct NovelReaderSettings {
     /// Every reader setting's key: Reset removes these.
     static let keys = ["novel.fontSize", "novel.lineHeight", "novel.autoAdvancePagesPerMinute", "novel.margin", "novel.font",
-                       "novel.theme", "novel.alwaysShowStatusBar", "novel.darkTheme", "novel.appearance", "novel.pageTurn",
+                       "novel.theme", "novel.alwaysShowStatusBar", "novel.showTimeAndBattery", "novel.darkTheme", "novel.appearance", "novel.pageTurn",
                        "novel.paragraphSpacing", "novel.verticalMargin", "novel.curl", "novel.turnStyle", "novel.tapToTurn", "novel.tapTurnMode",
                        "novel.script", "novel.backgroundOpacity", "novel.textColor", "novel.pageColor",
-                       "novel.swipeBack", "novel.swipeUpBack", "novel.longPressReadAloud"]
+                       "novel.darkTextColor", "novel.darkPageColor",
+                       "novel.swipeBack", "novel.swipeUpBack", "novel.longPressReadAloud", "novel.longPressAction",
+                       "novel.showsChapterTitle", "novel.showsPageCount"]
     var fontSize: Double
     var lineHeight: Double
     var autoAdvancePagesPerMinute: Double
@@ -988,6 +1168,7 @@ private struct NovelReaderSettings {
     var font: NovelFontChoice
     var theme: NovelTheme
     var alwaysShowStatusBar: Bool
+    var showTimeAndBattery: Bool
     var darkTheme: NovelTheme?
     var appearance: NovelAppearance
     var pageTurn: NovelPageTurn
@@ -1000,9 +1181,14 @@ private struct NovelReaderSettings {
     var backgroundOpacity: Double
     var textColor: NovelTextColor
     var pageColor: NovelPageColor
+    var darkTextColor: NovelTextColor
+    var darkPageColor: NovelPageColor
     var swipeBack: Bool
     var swipeUpBack: Bool
     var longPressReadAloud: Bool
+    var longPressAction: NovelLongPressAction
+    var showsChapterTitle: Bool
+    var showsPageCount: Bool
 
     @MainActor init(_ defaults: UserDefaults) {
         let size = defaults.double(forKey: "novel.fontSize")
@@ -1016,6 +1202,7 @@ private struct NovelReaderSettings {
         font = NovelFontChoice(rawValue: defaults.string(forKey: "novel.font") ?? "") ?? .songti
         theme = NovelTheme(rawValue: defaults.string(forKey: "novel.theme") ?? "") ?? .sepia
         alwaysShowStatusBar = defaults.bool(forKey: "novel.alwaysShowStatusBar")
+        showTimeAndBattery = defaults.object(forKey: "novel.showTimeAndBattery") as? Bool ?? false
         darkTheme = defaults.string(forKey: "novel.darkTheme").flatMap { NovelTheme(rawValue: $0) }
         appearance = NovelAppearance(rawValue: defaults.string(forKey: "novel.appearance") ?? "") ?? .automatic
         pageTurn = NovelPageTurn(rawValue: defaults.string(forKey: "novel.pageTurn") ?? "") ?? .pages
@@ -1035,11 +1222,20 @@ private struct NovelReaderSettings {
         backgroundOpacity = NovelStore.backgroundOpacityRange.contains(opacity) ? opacity : 0.35
         textColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.textColor") ?? "") ?? .theme
         pageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.pageColor") ?? "") ?? .theme
+        // One choice used to serve light and dark: the dark half starts as that choice, so nobody's page changes, and is
+        // saved at once, so a light colour picked later leaves it alone.
+        darkTextColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.darkTextColor") ?? "") ?? textColor
+        darkPageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.darkPageColor") ?? "") ?? pageColor
+        defaults.set(darkTextColor.rawValue, forKey: "novel.darkTextColor")
+        defaults.set(darkPageColor.rawValue, forKey: "novel.darkPageColor")
         // The side edges return unless the viewer turned that off (#9093): an unset value is the default, a
         // saved false is a choice and stays. The bottom edge is off unless turned on.
         swipeBack = defaults.object(forKey: "novel.swipeBack") as? Bool ?? true
         swipeUpBack = defaults.object(forKey: "novel.swipeUpBack") as? Bool ?? false
         // On unless turned off: the press has always started Read Aloud, so only a reader who asks loses it.
         longPressReadAloud = defaults.object(forKey: "novel.longPressReadAloud") as? Bool ?? true
+        longPressAction = NovelLongPressAction(rawValue: defaults.string(forKey: "novel.longPressAction") ?? "") ?? .readAloud
+        showsChapterTitle = defaults.object(forKey: "novel.showsChapterTitle") as? Bool ?? true
+        showsPageCount = defaults.object(forKey: "novel.showsPageCount") as? Bool ?? true
     }
 }

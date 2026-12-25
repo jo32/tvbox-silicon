@@ -2125,9 +2125,8 @@
 "Bangumi" = "Bangumi";
 "Douban Season %@" = "豆瓣第%@季";
 "System Language" = "系統語言";
-"Restart Now" = "立即重新啟動";
-"Restart Yingxia to use the new language." = "重新啟動映匣後即可使用新語言。";
 "Show Source Text in the App's Script" = "來源文字跟隨介面繁簡";
+"Already included while Show Source Text in the App's Script is on." = "已包含在「來源文字跟隨介面繁簡」中。";
 "Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "將來源提供的片名、簡介等文字轉換為與介面語言一致的繁體或簡體中文。";
 
 /* Live plugins */
@@ -2224,6 +2223,13 @@
 "%lld sources didn't answer" = "%lld 個書源未回應";
 "%lld sources have this book" = "%lld 個書源有這本書";
 "Add to Bookshelf" = "加入書架";
+"Add by URL" = "透過網址加入";
+"Book Page or Contents Address" = "書籍頁面或目錄網址";
+"Paste a book's page or table-of-contents address. The switched-on book source for that site reads it and the book joins the Bookshelf." = "貼上書籍頁面或目錄的網址。已開啟的該站書源會讀取它，書籍隨即加入書架。";
+"Added “%@” to the Bookshelf." = "已將《%@》加入書架。";
+"That address carries a sign-in token. Paste the book's plain page address instead; tokens aren't kept." = "該網址帶有登入權杖。請貼上書籍的一般頁面網址；權杖不會被保存。";
+"No switched-on book source matches %@. Turn on a source for that site under Book Sources first." = "沒有已開啟的書源與 %@ 相符。請先在書源中開啟該站的書源。";
+"That page gave no book title, so nothing was added to the Bookshelf. Check the address, or try the book's contents page." = "該頁面沒有讀出書名，未加入書架。請檢查網址，或試試書籍的目錄頁。";
 "Added a Legado book source list (%lld sources). Search and read in Novels." = "已加入閱讀書源列表（%lld 個書源）。在「小說」中搜尋並閱讀。";
 "Book Sources" = "書源";
 "Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "從螢幕邊緣內開始滑動。在本文區域滑動仍會翻頁，縱向滑動仍會捲動章節。";
@@ -2632,7 +2638,6 @@
 "Cover Turn" = "覆蓋翻頁";
 "Tap to Turn Pages" = "點按翻頁";
 "Tap Turn Direction" = "點按翻頁方向";
-"Press and Hold to Read Aloud" = "長按開始朗讀";
 "Left-Handed" = "左手";
 "Both Sides Next" = "兩側下一頁";
 "Background Image" = "背景圖片";
@@ -2758,6 +2763,7 @@
 "Battery Percentage" = "電量百分比";
 "Always Show" = "始終顯示";
 "Transparent Background" = "透明背景";
+"Show on Top Left" = "顯示在左上角";
 "Show Time and Battery in Full Screen" = "全螢幕時顯示時間和電量";
 "Cache More" = "快取更多";
 "Watched to %@" = "看到 %@";
@@ -3530,6 +3536,7 @@
 "Select Chapters" = "選擇章節";
 "Select to Here" = "選到此章";
 "Cache All" = "全部快取";
+"Cache Whole Book" = "快取整本";
 "Cache Unread" = "快取未讀章節";
 "Cache Next Unread" = "快取接下來未讀章節";
 "1 Chapter" = "1 章";
@@ -3640,7 +3647,6 @@
 "Not checked yet" = "尚未檢測";
 "No answer in %lld seconds" = "%lld 秒內無回應";
 "Respond Within" = "回應時限";
-"Close Yingxia and open it again to use the new language." = "關閉映匣後重新打開，即可使用新語言。";
 
 /* Plex sign-in with a link code (#3658) */
 "Sign In with Plex" = "以 Plex 登入";
@@ -3983,9 +3989,11 @@
 "Length" = "時長";
 "Lossless" = "無損";
 "Loudness" = "響度";
+"Music keeps playing when another app plays sound, and starting music doesn't stop the other app." = "其他應用播放聲音時音樂繼續播放，開始播放音樂也不會打斷其他應用。";
 "My Presets" = "我的預設";
 "No channel has this song in that quality." = "沒有頻道提供這個音質的這首歌。";
 "Now: %@." = "目前：%@。";
+"Play Alongside Other Apps" = "與其他應用同時播放";
 "Plays every song at about the same loudness. Songs are measured as they play, and downloaded songs before they start; a song heard for the first time settles within its first seconds." = "讓每首歌的響度大致相同。歌曲在播放時測量，已下載的歌曲在開始前測量；第一次聽的歌會在開頭幾秒內調整好。";
 "Preamp" = "前級增益";
 "Preset" = "預設";
@@ -4768,6 +4776,9 @@
 "Cloud Comic Libraries" = "網盤漫畫庫";
 "Add as Comic Library" = "設為漫畫庫";
 "Remove Comic Library" = "移除漫畫庫";
+"Show on Source Home" = "設為點播源首頁目錄";
+"Remove from Source Home" = "移出點播源首頁目錄";
+"The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again." = "為點播源首頁選定的目錄「%@」打不開了，可能已被移動或刪除。在網盤檔案中長按一個資料夾可改選其他目錄，或在那裡移出它以恢復瀏覽整個網盤。";
 "No Comics in This Folder" = "此資料夾沒有漫畫";
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "把漫畫壓縮檔或圖片資料夾放進此資料夾，就會顯示在這裡，封面取第一頁。";
 "Smooth Mosaic Blocks" = "平滑馬賽克塊";
@@ -4863,6 +4874,15 @@
 "Slide up to speed up, down to slow down." = "向上滑動加快，向下滑動減慢。";
 "No answer within %lld seconds." = "%lld 秒內沒有回應。";
 "Only the first %lld of %lld sources are searched here." = "這裡只搜尋前 %lld 個來源（共 %lld 個）。";
+"Remove Text" = "移除文字";
+"Text to remove from every chapter" = "要從每章移除的文字";
+"Use This Cover" = "使用這張封面";
+"Use Source Cover" = "使用來源封面";
+"Show Chapter Title" = "顯示章節標題";
+"Show Page Count" = "顯示頁碼";
+"Look Up" = "查詞";
+"Press and Hold" = "長按";
+"Recently Read" = "最近閱讀";
 "Search the Other %lld Sources" = "搜尋其餘 %lld 個來源";
 "Video Playlist" = "播放清單";
 "Add to Video Playlist" = "加入播放清單";
@@ -4949,3 +4969,79 @@
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "所有外掛的登入狀態和設定會在下次打開 App 時刪除，之後需要重新登入。音樂來源會保留。刪除後無法復原。";
 "Slide Seek Span" = "滑動快進跨度";
 "How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "緩慢橫向滑動畫面整個寬度所對應的時間。快速滑動仍會移動更遠。";
+
+"Pause While Settings Open" = "開啟設定時暫停播放";
+"Pauses the video when you open the player's settings panel, and resumes when you close it." = "開啟播放器設定面板時暫停影片，關閉後恢復播放。";
+"Hide Unchecked Sources" = "隱藏未檢測的源";
+
+"All sources in this subscription are hidden. Remove this subscription?" = "此訂閱中的所有源皆已隱藏，是否刪除此訂閱？";
+"Other Source Checks" = "其他來源檢測";
+"Unchecked Sources Are Hidden" = "未檢測的源已隱藏";
+"None of the sources here has been checked yet, and Hide Unchecked Sources is on." = "這裡的源都還沒有檢測過，而「隱藏未檢測的源」已開啟。";
+"Show Unchecked Sources" = "顯示未檢測的源";
+"Its live playlists are removed with it." = "它的直播清單也會一併移除。";
+
+"This subscription's sources are turned off." = "此訂閱的點播源已關閉。";
+"This subscription's live playlists are turned off." = "此訂閱的直播清單已關閉。";
+"Hide These Sources Everywhere" = "在所有位置隱藏這些源";
+"Show These Sources Everywhere" = "在所有位置顯示這些源";
+"Copy Hidden Sources to Other Profiles" = "將已隱藏的源拷貝到其他使用者";
+"Copied %lld hidden sources to the other profiles." = "已將 %lld 個隱藏的源拷貝到其他使用者。";
+"All Copies" = "所有版本";
+"Best Copy Only" = "僅最佳版本";
+"The badges show when the style in Video Tag Style is Badges." = "「影片標籤樣式」中的樣式設為「徽章」時才會顯示這些徽章。";
+"Live Sources" = "直播源";
+"That source didn't load. The list is unchanged." = "該直播源載入失敗，列表未改變。";
+"Live Rooms" = "直播間";
+"Cloud Files Is Locked" = "網盤檔案已鎖定";
+"Enter the app passcode to browse your cloud drives." = "輸入 App 密碼後即可瀏覽你的網盤。";
+"Unlock" = "解鎖";
+"Open Cloud Files" = "打開網盤檔案";
+"Require Passcode for Cloud Files" = "網盤檔案需要密碼";
+"Turn Off Cloud Files Passcode" = "關閉網盤檔案密碼";
+"Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive." = "打開網盤檔案和隨選來源中的網盤頁面前需要 App 密碼。立即觀看、搜尋、收藏、播放記錄、漫畫和音樂仍可能顯示網盤裡的檔案。";
+"Restart Now" = "立即重新啟動";
+"The menu bar and system buttons change after a restart." = "選單列和系統按鈕會在重新啟動後更改語言。";
+"Some system buttons change the next time Yingxia opens." = "部分系統按鈕會在下次打開映匣時更改語言。";
+"Record Rotation Speed" = "唱片旋轉速度";
+"Standard (33⅓ RPM)" = "標準（33⅓ 轉/分）";
+"Gentle (22 RPM)" = "舒緩（22 轉/分）";
+"Slow (16 RPM)" = "慢速（16 轉/分）";
+"Show Lyrics Translation" = "顯示歌詞譯文";
+"Shows translated lyrics under each line when the song's lyrics include a translation." = "歌曲歌詞包含譯文時，在每行歌詞下方顯示譯文。";
+"Download Episode" = "下載單集";
+"Remove Download" = "刪除下載";
+"Retry Download" = "重試下載";
+"Delete Downloads After Playing" = "播放後刪除下載";
+"No Audiobooks Yet" = "暫無有聲書";
+"Audiobooks you add to the Bookshelf from a book source appear here." = "從書源加入書架的有聲書會顯示在這裡。";
+"Search in This Extension" = "搜尋此擴充功能";
+"This extension didn't answer. Try again in a moment." = "此擴充功能沒有回應，請稍後再試。";
+"No songs found." = "找不到歌曲。";
+"Song or artist" = "歌曲或歌手";
+"Previous Always Goes to Previous Song" = "「上一首」一律切換到上一首歌";
+"Previous goes to the song before however far into this one you are, instead of restarting it once a few seconds have played." = "無論目前歌曲播放到哪裡，「上一首」都會切換到前一首歌，而不是在播放幾秒後從頭播放目前歌曲。";
+"While this is on, the Lock Screen, Control Center and headphone buttons may not control music." = "開啟後，鎖定畫面、控制中心和耳機按鈕可能無法控制音樂。";
+"Download 10 Latest Unplayed Episodes" = "下載最新 10 集未聽單集";
+"Lyrics Under the Cover" = "封面下方顯示歌詞";
+"In the Standard player held upright, shows the line being sung and the next ones under the song's title when its lyrics are timed. Tap them to open the lyrics." = "在直向的標準播放器中，如果歌詞帶有時間軸，會在歌名下方顯示正在唱的一行和接下來的幾行。點一下即可打開歌詞。";
+"Light Text Color" = "淺色文字顏色";
+"Light Page Color" = "淺色頁面顏色";
+"Dark Text Color" = "深色文字顏色";
+"Dark Page Color" = "深色頁面顏色";
+"Type the code in the picture to finish signing in to this source." = "輸入圖片中的驗證碼以完成登入該書源。";
+"Video" = "影片";
+"Check Comic Sources" = "檢查漫畫源";
+"Hide %lld Comic Sources?" = "隱藏 %lld 個漫畫源？";
+"Needs Sign-In" = "需要登入";
+"Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is hidden unless you choose to." = "每個源會被問一次搜尋，同時問 %lld 個。失敗或逾時未答的源會列在這裡；除非你選擇隱藏，否則不會隱藏任何源。";
+"They stay installed, where they can be shown again." = "它們仍會保留安裝，可在那裡重新顯示。";
+"Horizontal Scroll" = "左右滾動";
+"Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "所有漫畫源都已隱藏。可在「漫畫源 › 檢查漫畫源」中重新顯示。";
+"Couldn't cache %lld chapters" = "%lld 章未能快取";
+"Video, Music and Searches" = "影片、音樂和搜尋";
+"Not saved to history: %@" = "不記入歷史：%@";
+"New Chapters" = "新章節";
+"New Chapter Alerts" = "新章節提醒";
+"When a book on your Bookshelf or a favorite comic gets new chapters." = "書架上的書或收藏的漫畫更新章節時通知你。";
+"%@ more books and comics have new chapters" = "還有 %@ 部書和漫畫有新章節";

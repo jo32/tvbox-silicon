@@ -134,8 +134,8 @@ public enum LoopbackPlaylist {
         }
     }
 
-    static let needsPlugin = TVError.unsupported(L10n.text("This live playlist comes from its subscription's plugin, which this device can't run."))
-    static let deviceFileError = TVError.unsupported(L10n.text("This live playlist is a file on an Android device (127.0.0.1:9978/file), which Yingxia can't open. Add the playlist's web address instead."))
+    static var needsPlugin: TVError { TVError.unsupported(L10n.text("This live playlist comes from its subscription's plugin, which this device can't run.")) }
+    static var deviceFileError: TVError { TVError.unsupported(L10n.text("This live playlist is a file on an Android device (127.0.0.1:9978/file), which Yingxia can't open. Add the playlist's web address instead.")) }
 }
 
 /// The JAR spider that answers a subscription's loopback live playlists (`LoopbackPlaylist`): FongMi hands
