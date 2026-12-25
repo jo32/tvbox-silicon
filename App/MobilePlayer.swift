@@ -1795,7 +1795,7 @@ struct MobilePlayerView: View {
         actions.favorite = { store.toggleFavorite(channel) }
         actions.pip = { pip.toggle() }
         actions.playPause = { session.togglePlayback() }
-        actions.skip = { session.skip($0); skipHaptic += 1; sought() }
+        actions.skip = { session.skip($0); sought() }
         actions.next = { store.step(back: false, from: channel, session: session)?.go() }
         actions.episodes = { showsEpisodes = true }
         actions.channels = { withAnimation(.snappy(duration: 0.3)) { showsChannels = true } }
