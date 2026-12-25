@@ -243,10 +243,14 @@ public actor Emby {
         return (String(id[..<mark.lowerBound]), String(id[mark.upperBound...]))
     }
 
+    /// The fields one item is asked with wherever its versions or its file are read: Emby names an item's
+    /// container and media sources only when asked, so a page that didn't ask saw one version (#9643).
+    static let itemFields = "Path,Container,MediaSources"
+
     /// A film's versions, for its page, when the server keeps more than one; nil when it keeps one.
     func versions(_ server: AListServer, id: String) async throws -> [CloudFile]? {
         guard Self.split(id).source == nil else { return nil }
-        let item = try await call(server) { "/Users/\($0)/Items/\(id)" } as? [String: Any] ?? [:]
+        let item = try await call(server, query: ["Fields": Self.itemFields]) { "/Users/\($0)/Items/\(id)" } as? [String: Any] ?? [:]
         let files = Self.files(item, server: server)
         return files.count > 1 ? files : nil
     }
@@ -409,7 +413,7 @@ public actor Emby {
     func source(_ server: AListServer, id: String, name: String) async throws -> CloudStreams.Source {
         // One version of the item (#3930): its own media source, else the first.
         let (id, version) = Self.split(id)
-        let item = try await call(server) { "/Users/\($0)/Items/\(id)" } as? [String: Any] ?? [:]
+        let item = try await call(server, query: ["Fields": Self.itemFields]) { "/Users/\($0)/Items/\(id)" } as? [String: Any] ?? [:]
         let sources = item["MediaSources"] as? [[String: Any]] ?? []
         let media = version.flatMap { version in sources.first { $0["Id"] as? String == version } } ?? sources.first
         let audio = item["MediaType"] as? String == "Audio" || CloudFile.kind(of: name) == .audio

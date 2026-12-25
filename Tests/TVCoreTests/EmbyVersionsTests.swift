@@ -22,6 +22,13 @@ struct EmbyVersionsTests {
         #expect(CloudFilesSource.versionEpisode(files[1]).hasPrefix("1080P$f|m1%40s2|"))
     }
 
+    @Test func oneItemIsAskedWithItsMediaSources() {
+        // The film's page and its stream read the item on its own; without Fields a third-party
+        // server answers with no MediaSources and the page offers no version to pick (#9643).
+        #expect(Emby.itemFields.split(separator: ",").contains("MediaSources"))
+        #expect(Emby.itemFields.split(separator: ",").contains("Container"))
+    }
+
     @Test func oneVersionStaysOneFile() {
         let item: [String: Any] = ["Id": "m1", "Name": "Heat", "Type": "Movie", "IsFolder": false, "MediaSources": [source("m1", width: 3840, height: 2160)]]
         #expect(Emby.files(item, server: server).map(\.id) == ["m1"])
