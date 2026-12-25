@@ -169,11 +169,18 @@ public enum CloudStreams {
     }
 
     /// Whether the file is one AVFoundation can't open but `Remux` can (MKV, AVI, FLV, disc images, a Blu-ray's M2TS
-    /// with its 192-byte packets, ...), judged from its first bytes. False when they can't be read: the player reports
+    /// with its 192-byte packets, ...), judged from its first bytes. MPEG-TS too, whatever its name says: AVPlayer reads it
+    /// only inside HLS, and gave up on one named .mp4 after 13 s (#9958). False when they can't be read: the player reports
     /// network failures itself.
     public static func needsRemux(_ url: URL) async -> Bool {
         guard let stream = CloudStreamStore.shared.stream(url), let head = await stream.head() else { return false }
-        return MediaSniff.kind(head) == .repackage
+        return [.repackage, .transportStream].contains(MediaSniff.kind(head))
+    }
+
+    /// Whether the file is MPEG-TS, by its first bytes.
+    public static func isTransportStream(_ url: URL) async -> Bool {
+        guard let stream = CloudStreamStore.shared.stream(url), let head = await stream.head() else { return false }
+        return MediaSniff.kind(head) == .transportStream
     }
 
     /// The file's bytes for `Remux`, exactly as stored.
@@ -964,8 +971,11 @@ actor CloudByteStream {
                 if [401, 403, 404, 410].contains(status), attempt <= 2, await renew() { continue }
                 // 115 answers 403 to connections past a few at once on a link it is serving (issue #312). Failing the
                 // read made FFmpeg lose its place in the file: read on fewer connections and ask again.
-                if [403, 429, 503].contains(status), served, refusals < 6 {
-                    refusals += 1
+                // While the others still receive, the drive is only full: this one waits for its turn. Counted as failures,
+                // ten refusals in 13 s ended the piece the video needed while pieces further on arrived (#9958).
+                let full = onWire > 0 && Date().timeIntervalSince(lastArrival) < 2
+                if [403, 429, 503].contains(status), served, refusals < 6 || full {
+                    refusals = min(refusals + 1, 6)
                     refused(index, status: status, body: body, open: open)
                     try await Task.sleep(for: .milliseconds(250 * refusals))
                     continue
