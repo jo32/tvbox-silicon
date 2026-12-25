@@ -525,6 +525,9 @@ private struct FeedbackPage: View {
         .background { Backdrop() }
         #endif
         .screenTitle(L10n.text("Send Feedback"), width: Layout.settingsWidth)
+        #if os(macOS)
+        .settingsToolbarEdge()
+        #endif
         .task { await accounts.refresh() }
         .sheet(item: $previewing) { attachment in
             FeedbackAttachmentPreview(attachment: attachment)

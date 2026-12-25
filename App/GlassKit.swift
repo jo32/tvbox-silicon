@@ -334,6 +334,16 @@ extension View {
         if #available(macOS 26, *) { scrollEdgeEffectStyle(.hard, for: .top) } else { self }
     }
 
+    /// A page pushed from Settings on the Mac (Send Feedback, Local Cache): the section root's bandless toolbar
+    /// (`bandlessToolbar`) doesn't reach pushed pages, and a grouped form takes no scroll edge style, so scrolled
+    /// content ran sharp under the Back button until the pointer moved there (#9194, #9308). The toolbar keeps
+    /// its backing on these pages, and scroll views in them fade under it.
+    @ViewBuilder func settingsToolbarEdge() -> some View {
+        if #available(macOS 26, *) {
+            toolbarBackgroundVisibility(.automatic, for: .windowToolbar).scrollEdgeEffectStyle(.soft, for: .top)
+        } else { self }
+    }
+
     /// A page whose hero runs up to the window's top edge, as in the TV app: while the hero is under the toolbar the
     /// toolbar draws nothing over it, neither a backing nor the scroll edge's blur. Once the page scrolls past the hero
     /// the soft edge comes back, so rows don't run sharp under the toolbar's buttons.

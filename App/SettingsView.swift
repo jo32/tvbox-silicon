@@ -348,6 +348,9 @@ struct SettingsPage<Content: View>: View {
         #else
         ScrollViewReader { proxy in
             Form { Group { content }.settingsRows(glass: glassCards) }.settingsForm(title)
+                #if os(macOS)
+                .settingsToolbarEdge()
+                #endif
                 .environment(\.settingsHighlight, highlight)
                 .onChange(of: jumpRequest, initial: true) { _, request in
                     guard let request else { return }
