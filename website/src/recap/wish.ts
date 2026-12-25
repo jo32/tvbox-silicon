@@ -1,6 +1,7 @@
 // The closing wish, in soda: bubbles rise, run together into the greeting and go on fizzing inside it. A tap pops it and it
 // forms again. The letters are one distance field and every bubble a circle, so they melt into each other like drops.
 import { LETTERS } from "./letters";
+import { fit } from "../../worker/recap-text";
 import { clamp, seeded } from "./util";
 
 const SEEDS = 36, HOLES = 14, LOOSE = 8, FORMING = 2.9, POPPING = 1.2;
@@ -39,7 +40,7 @@ void main(){
 export function wish(section: HTMLElement) {
   const canvas = document.createElement("canvas"), gl = canvas.getContext("webgl2", { antialias: false, premultipliedAlpha: true });
   if (!gl) return;
-  const letters = LETTERS[section.dataset.lang!] ?? LETTERS.en, small = [...section.querySelectorAll("p")].map((line) => line.textContent ?? "");
+  const own = "words" in section.dataset ? section.querySelector("h2")!.textContent! : "", letters = LETTERS[section.dataset.lang!] ?? LETTERS.en, small = [...section.querySelectorAll("p")].map((line) => line.textContent ?? "");
   const compile = (type: number, source: string) => { const shader = gl.createShader(type)!; gl.shaderSource(shader, source); gl.compileShader(shader); if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? ""); return shader; };
   const program = gl.createProgram()!;
   gl.attachShader(program, compile(gl.VERTEX_SHADER, "#version 300 es\nvoid main(){ vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.); gl_Position = vec4(p, 0., 1.); }"));
@@ -54,23 +55,14 @@ export function wish(section: HTMLElement) {
   const random = seeded(31);
   let width = 0, height = 0, ratio = 1, unit = 1, block = [0, 0, 0, 0], inside: [number, number][] = [], spots: { x: number; y: number; from: number; sway: number; when: number; size: number; way: number }[] = [];
 
-  function build() {
-    width = section.clientWidth;
-    height = section.clientHeight;
-    ratio = Math.min(devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
-    // Drawn once as a plain picture, then turned into distances.
-    const scale = Math.min(2, 1500 / Math.max(width, height)), w = Math.round(width * scale), h = Math.round(height * scale), c = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-    c.canvas.width = w;
-    c.canvas.height = h;
-    c.scale(scale, scale);
+  // The New Year's greeting, from its drawn letters.
+  function greeting(c: CanvasRenderingContext2D) {
     const tall = width < height, rows = (tall ? letters.tall : letters.rows).map((row) => {
       const parts = row.map((i) => letters.pieces[i]), top = Math.min(...parts.map((part) => part[1])), bottom = Math.max(...parts.map((part) => part[2]));
       return { parts, top, high: bottom - top, wide: parts.reduce((sum, part) => sum + part[0], 0) + (parts.length - 1) * (letters.fat > 0 ? 40 : 34) + (row.length > 1 && letters.rows.length > 1 ? 180 : 0), gap: row.length > 1 && letters.rows.length > 1 ? 214 : 34 };
     });
     const leading = 90, wide = Math.max(...rows.map((row) => row.wide)), high = rows.reduce((sum, row) => sum + row.high, 0) + leading * (rows.length - 1);
-    const k = Math.min((width * (tall ? 0.84 : 0.7)) / wide, (height * (tall ? 0.56 : 0.46)) / high), line = clamp(width * 0.021, 15, 27), start = (height - high * k) / 2;
+    const k = Math.min((width * (tall ? 0.84 : 0.7)) / wide, (height * (tall ? 0.56 : 0.46)) / high), start = (height - high * k) / 2;
     unit = clamp((k * high) / rows.length / 260, 0.4, 1.4);
     let y = start;
     c.fillStyle = "#fff";
@@ -86,8 +78,39 @@ export function wish(section: HTMLElement) {
       }
       y += (row.high + leading) * k;
     }
+    return { start, bottom: start + high * k, fat: letters.fat * k * 1000 };
+  }
+
+  // A personal recap's own words, in heavy type, on the lines that let them be largest.
+  function ownWords(c: CanvasRenderingContext2D, text: string) {
+    const tall = width < height, across = width * (tall ? 0.86 : 0.76), room = height * (tall ? 0.54 : 0.46), han = /[\u2e80-\u9fff\uac00-\ud7af]/.test(text), leading = han ? 1.18 : 1;
+    const font = (size: number) => { c.font = `900 ${size}px Inter, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Noto Sans CJK SC", sans-serif`; c.letterSpacing = `${han ? 0 : -size * 0.045}px`; };
+    font(100);
+    const { lines, size } = fit(text, across, room, leading, 6, (part) => c.measureText(part).width / 100), big = Math.min(size, height * 0.3), start = (height - big * leading * lines.length) / 2;
+    unit = clamp(big / 210, 0.4, 1.4);
+    font(big);
+    c.fillStyle = "#fff";
+    c.textAlign = "center";
+    c.textBaseline = "alphabetic";
+    lines.forEach((one, i) => c.fillText(one, width / 2, start + big * leading * (i + 0.5) + big * 0.36));
+    c.letterSpacing = "0px";
+    return { start, bottom: start + big * leading * lines.length, fat: big * (han ? 0.028 : 0.004) };
+  }
+
+  function build() {
+    width = section.clientWidth;
+    height = section.clientHeight;
+    ratio = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    // Drawn once as a plain picture, then turned into distances.
+    const scale = Math.min(2, 1500 / Math.max(width, height)), w = Math.round(width * scale), h = Math.round(height * scale), c = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    c.canvas.width = w;
+    c.canvas.height = h;
+    c.scale(scale, scale);
+    const line = clamp(width * 0.021, 15, 27), { start, bottom, fat } = own ? ownWords(c, own) : greeting(c);
     const pad = line * 1.1;
-    block = [0, start - pad, width, start + high * k + pad];
+    block = [0, start - pad, width, bottom + pad];
     c.font = `italic 800 ${line}px Inter, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", sans-serif`;
     c.textAlign = "center";
     c.textBaseline = "middle";
@@ -100,7 +123,7 @@ export function wish(section: HTMLElement) {
     for (const word of words) { if (c.measureText(lines[lines.length - 1] + word).width > width * 0.8 && !/^[\uff0c\u3002\u3001]/.test(word)) lines.push(word); else lines[lines.length - 1] += word; }
     lines.forEach((text, i) => c.fillText(text.trim(), width / 2, block[3] + line * (0.95 + i * 1.35)));
 
-    const data = c.getImageData(0, 0, w, h).data, field = distances(data, w, h), fat = letters.fat * k * 1000 * scale;
+    const data = c.getImageData(0, 0, w, h).data, field = distances(data, w, h), heavier = fat * scale;
     // Softer corners for the big letters only.
     const first = Math.max(2, Math.floor(block[1] * scale)), last = Math.min(h - 3, Math.ceil(block[3] * scale));
     for (let pass = 0; pass < (unit * scale > 0.8 ? 3 : 1); pass++) {
@@ -108,7 +131,7 @@ export function wish(section: HTMLElement) {
       for (let j = first; j < last; j++) for (let i = 2; i < w - 2; i++) { const n = j * w + i; field[n] = (from[n - 2] + from[n + 2] + from[n - 2 * w] + from[n + 2 * w] + from[n] * 2) / 6; }
     }
     inside = [];
-    for (let j = first; j < last; j++) for (let i = 0; i < w; i++) { const n = j * w + i; field[n] -= fat; if (field[n] < -3 && (i + j * 3) % 5 === 0) inside.push([i / scale, j / scale]); }
+    for (let j = first; j < last; j++) for (let i = 0; i < w; i++) { const n = j * w + i; field[n] -= heavier; if (field[n] < -3 && (i + j * 3) % 5 === 0) inside.push([i / scale, j / scale]); }
     for (let n = 0; n < field.length; n++) field[n] /= scale;
     gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.R16F, w, h, 0, gl!.RED, gl!.FLOAT, field);
 

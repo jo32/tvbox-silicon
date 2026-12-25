@@ -5,14 +5,15 @@
 // "hours watched": the app doesn't keep that.
 import { SF } from "../src/sf-icons";
 import { PRINT_CSS, PRINT_HEAD, PRINT_SCRIPT, printPage } from "./recap-print";
-import { S, TURN, WISH, type RecapLang } from "./recap-text";
+import { fit, P, S, TURN, WISH, type RecapLang } from "./recap-text";
 
 interface Person { id: string | null; name: string; avatar: string | null; tier: string }
-interface RecapWork { work: string; episodes?: number; at?: number }
+interface RecapWork { work: string; episodes?: number; at?: number; note?: string }
 interface RecapSong { title: string; artists: string[]; artwork?: string; plays?: number }
 interface RecapBook { title: string; author?: string; kind: "novel" | "comic"; cover?: string; chapters?: number }
 export interface Recap {
-  id: string; year: number; until: number; style: "basic" | "premiere"; person: Person;
+  id: string; kind?: "year" | "profile"; year: number | null; until: number; updated?: number; style: "basic" | "premiere"; person: Person;
+  title?: string; message?: string; topKind?: "recommended"; monthsYear?: number; // a personal recap's own
   totals: { movies?: number; shows?: number; episodes?: number; songs?: number; novels?: number; comics?: number };
   months?: number[]; // titles watched in each month, January first
   top?: RecapWork[]; // most watched first, at most 5
@@ -29,6 +30,7 @@ export interface RecapKit {
   picture: (url: string | undefined, size: string) => string;
   local: (url: string | undefined, size: string) => string; // the same picture from this site, so the film may draw with it
   https: (url?: string) => string;
+  art: (kind: "s" | "b", index: number) => string; // a song's or book's cover, by its place in the recap, or ""
   avatar: (person: Person, size: number) => string;
   tier: (tier: string) => string;
   name: (name: string) => string;
@@ -38,6 +40,7 @@ export interface RecapKit {
 
 
 const CSS = `
+.in-app :is(.nav,.cta,footer){display:none}
 html{overflow-x:hidden;overflow-y:scroll}
 .y{--bg:#fff;--fg:#1d1d1f;--dim:#6e6e73;--panel:#f5f5f7;--mark:#0071e3;--rest:#b8d4f2;--rule:rgba(0,0,0,.1)}
 .y section{margin-top:88px}
@@ -107,6 +110,7 @@ html{overflow-x:hidden;overflow-y:scroll}
 .y-pair a>span{position:relative;z-index:1;padding:24px}
 .y-pair small{display:block;font-size:14px;opacity:.82}
 .y-pair strong{display:block;margin-top:2px;font-size:25px;line-height:1.18;font-weight:600;letter-spacing:-.02em}
+.in-app .y-share{padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
 .y-share{display:flex;justify-content:center;gap:12px;margin-top:80px}
 .y-share button{font:600 17px/1 Inter,-apple-system,"PingFang SC",sans-serif;border:0;border-radius:980px;padding:16px 30px;min-width:140px;cursor:pointer;background:var(--fg);color:var(--bg)}
 .y-share button.second{background:var(--panel);color:var(--fg)}
@@ -126,7 +130,7 @@ html{overflow-x:hidden;overflow-y:scroll}
 .f-3d{opacity:0}
 .f-2d{pointer-events:none}
 .f-stage p{margin:0}
-.f-intro{position:absolute;left:0;right:0;top:calc(45% + min(94vw,145vh,1250px)*.21 + 14px);text-align:center;opacity:0;pointer-events:none;padding:0 20px}
+.f-intro{position:absolute;left:0;right:0;top:calc(45% + min(94vw,145vh,1250px)*.21 + 14px - var(--rise,0px));text-align:center;opacity:0;pointer-events:none;padding:0 20px}
 .f-intro b{display:block;font-size:clamp(20px,2.3vw,32px);font-weight:600;letter-spacing:-.01em}
 .f-intro span{display:block;margin-top:4px;font-size:clamp(14px,1.2vw,17px);color:rgba(255,255,255,.66)}
 .f-reel{position:absolute;left:0;top:0;width:920px;height:400px;overflow:hidden;background:#000;transform-origin:0 0;opacity:0;pointer-events:none}
@@ -138,10 +142,12 @@ html{overflow-x:hidden;overflow-y:scroll}
 .y-wish.on{background:none}
 .y-wish.on h2,.y-wish.on p{opacity:0}
 .f-foot{position:absolute;left:0;right:0;bottom:0;height:20%;background:linear-gradient(rgba(11,11,13,0),#0b0b0d);opacity:0;pointer-events:none}
-.f-cut{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .5s}
-.f-cut.on{opacity:1;transition-duration:.2s}
+.f-still{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.f-still.gone{opacity:0;transition:opacity .75s ease-in-out}
+.turning :is(.f-head,.f-cap){opacity:0!important;transition-duration:.16s}
 .f-nav{display:none}
 .film-ready.film-on .f-nav{display:block}
+.in-app .f-nav .f-sound{top:calc(76px + env(safe-area-inset-top,0px))}
 .f-nav button{position:fixed;z-index:5;width:48px;height:48px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(70,70,74,.62);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);cursor:pointer;transition:background .2s,color .2s,opacity .25s,transform .2s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .f-nav svg{height:19px;width:auto;fill:currentColor;display:block}
 .f-nav .f-up svg,.f-nav .f-down svg{height:auto;width:19px}
@@ -155,16 +161,16 @@ html{overflow-x:hidden;overflow-y:scroll}
 .f-right{right:22px}
 .f-nav.items .f-left,.f-nav.items .f-right{visibility:visible;opacity:1}
 .f-nav.items .f-left:disabled,.f-nav.items .f-right:disabled{opacity:0}
-.f-nav .f-sound{top:24px;right:22px;width:auto;height:40px;padding:0 18px;border-radius:20px;font:600 14px/40px inherit;font-family:inherit;opacity:0;visibility:hidden}
+.f-nav .f-sound{top:calc(24px + env(safe-area-inset-top,0px));right:22px;width:auto;height:40px;padding:0 18px;border-radius:20px;font:600 14px/40px inherit;font-family:inherit;opacity:0;visibility:hidden}
 .f-nav.sound .f-sound{opacity:1;visibility:visible}
-.f-up{right:22px;bottom:80px}
-.f-down{right:22px;bottom:22px}
-@media (max-width:640px){.f-nav button{width:44px;height:44px}.f-nav .f-sound{top:76px;right:50%;transform:translateX(50%)!important;height:36px;line-height:36px}.f-left{left:10px}.f-right,.f-up,.f-down{right:10px}.f-up{bottom:72px}.f-down{bottom:20px}.f-cap[data-part=hall],.f-cap[data-part=discs]{right:66px!important}.f-stage[data-part=books] .f-head{top:82px}}
-.f-hint{opacity:0;position:absolute;left:50%;bottom:26px;width:1px;height:46px;overflow:hidden;background:rgba(255,255,255,.18)}
+.f-up{right:22px;bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+.f-down{right:22px;bottom:calc(22px + env(safe-area-inset-bottom,0px))}
+@media (max-width:640px){.f-nav button{width:44px;height:44px}.f-nav .f-sound{top:calc(76px + env(safe-area-inset-top,0px));right:50%;transform:translateX(50%)!important;height:36px;line-height:36px}.f-left{left:10px}.f-right,.f-up,.f-down{right:10px}.f-up{bottom:calc(72px + env(safe-area-inset-bottom,0px))}.f-down{bottom:calc(20px + env(safe-area-inset-bottom,0px))}.f-cap[data-part=hall],.f-cap[data-part=discs]{right:66px!important}.f-stage[data-part=books] .f-head{top:calc(82px + env(safe-area-inset-top,0px))}}
+.f-hint{opacity:0;position:absolute;left:50%;bottom:calc(26px + env(safe-area-inset-bottom,0px));width:1px;height:46px;overflow:hidden;background:rgba(255,255,255,.18)}
 .f-hint::after{content:"";position:absolute;inset:0;background:#fff;animation:f-hint 2.2s cubic-bezier(.6,0,.2,1) infinite}
 @keyframes f-hint{0%{transform:translateY(-100%)}60%,100%{transform:translateY(100%)}}
-.f-head{position:absolute;top:82px;left:0;right:0;text-align:center;font-family:var(--serif);font-style:italic;font-size:clamp(24px,2.5vw,36px);opacity:0;pointer-events:none;text-shadow:0 1px 16px rgba(0,0,0,.6)}
-.f-stage[data-part=hall] .f-head{top:30px}
+.f-head{position:absolute;top:calc(82px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;font-family:var(--serif);font-style:italic;font-size:clamp(24px,2.5vw,36px);opacity:0;transition:opacity .25s;pointer-events:none;text-shadow:0 1px 16px rgba(0,0,0,.6)}
+.f-stage[data-part=hall] .f-head{top:calc(30px + env(safe-area-inset-top,0px))}
 .f-head.cjk{font-weight:500;font-size:clamp(21px,2vw,29px)}
 .f-cap{position:absolute;pointer-events:none;opacity:0;transition:opacity .3s;text-shadow:0 1px 22px rgba(0,0,0,.55)}
 .f-cap.on{opacity:1}
@@ -172,18 +178,18 @@ html{overflow-x:hidden;overflow-y:scroll}
 .f-small{color:rgba(255,255,255,.74);animation:f-rise .7s .06s cubic-bezier(.16,1,.3,1) backwards}
 .f-rank{animation:f-rise .7s cubic-bezier(.16,1,.3,1)}
 @keyframes f-rise{from{opacity:0;transform:translateY(22px)}}
-.f-cap[data-part=hall]{left:max(22px,calc(50% - 560px));right:22px;bottom:6.5%;display:grid;grid-template-columns:auto 1fr;column-gap:24px;align-items:center}
+.f-cap[data-part=hall]{left:max(22px,calc(50% - 560px));right:22px;bottom:calc(6.5% + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:auto 1fr;column-gap:24px;align-items:center}
 [data-part=hall] .f-rank{grid-row:1/3;font-family:var(--serif);font-style:italic;font-size:clamp(88px,11vw,150px);line-height:.8;padding-right:8px}
 [data-part=hall] .f-big{font-size:clamp(27px,4vw,54px);align-self:end}
-[data-part=hall] .f-small{font-size:clamp(15px,1.4vw,19px);align-self:start;padding-top:5px}
+[data-part=hall] .f-small{max-width:44em;text-wrap:pretty;font-size:clamp(15px,1.4vw,19px);align-self:start;padding-top:5px}
 .f-cap[data-part=ring]{left:22px;right:22px;top:79%;text-align:center}
 [data-part=ring] .f-big{font-size:clamp(20px,2vw,28px);letter-spacing:-.02em;animation:none}
 [data-part=ring] .f-small{margin-top:5px!important;font-size:13px;font-variant-numeric:tabular-nums;animation:none}
-.f-cap[data-part=discs]{left:max(22px,3.4vw);right:22px;bottom:5%}
+.f-cap[data-part=discs]{left:max(22px,3.4vw);right:22px;bottom:calc(5% + env(safe-area-inset-bottom,0px))}
 [data-part=discs] .f-big{font-size:clamp(34px,5.4vw,80px);font-weight:600;letter-spacing:-.045em}
 [data-part=discs] .f-small{margin-top:8px!important;font-size:clamp(15px,1.4vw,19px)}
-.f-stage[data-part=books] .f-head{top:44px}
-.f-cap[data-part=books]{left:70px;right:70px;bottom:5%;text-align:center}
+.f-stage[data-part=books] .f-head{top:calc(44px + env(safe-area-inset-top,0px))}
+.f-cap[data-part=books]{left:70px;right:70px;bottom:calc(5% + env(safe-area-inset-bottom,0px));text-align:center}
 [data-part=books] .f-big{font-size:clamp(19px,1.7vw,25px);letter-spacing:-.02em}
 [data-part=books] .f-small{margin-top:5px!important;font-size:15px}
 @media (orientation:portrait){.f-cap[data-part=ring]{top:75%}}
@@ -255,7 +261,7 @@ const navButton = (name: string, icon: string, label: string) => {
 };
 
 // Before anything shows: whether this browser gets the film (src/recap/main.ts) or the plain page.
-const DETECT = `try{if(matchMedia("(prefers-reduced-motion:no-preference)").matches&&document.createElement("canvas").getContext("webgl2"))document.documentElement.classList.add("film-on")}catch{}`;
+const DETECT = `if(window.yingxia)document.documentElement.classList.add("in-app");try{if(matchMedia("(prefers-reduced-motion:no-preference)").matches&&document.createElement("canvas").getContext("webgl2"))document.documentElement.classList.add("film-on")}catch{}`;
 
 // Runs on the page: numbers count up and bars grow as they come into view (Pro's look), and the share buttons.
 const SCRIPT = `(()=>{const d=document,b=d.body,still=matchMedia("(prefers-reduced-motion:reduce)").matches;b.classList.add("js");
@@ -279,27 +285,32 @@ const TOTALS = ["movies", "shows", "episodes", "songs", "novels", "comics"] as c
 
 export async function recapPage(recap: Recap, lang: RecapLang, kit: RecapKit) {
   const { esc, fill } = kit;
-  const premiere = recap.style === "premiere";
   const top = (recap.top ?? []).slice(0, 5), wall = (recap.watched ?? []).slice(0, 24);
   const works = [...new Set([...top.map((item) => item.work), ...wall, ...[recap.first, recap.last].flatMap((item) => (item ? [item.work] : []))])];
   const found = new Map(await Promise.all(works.map(async (work) => [work, await kit.details(work)] as const)));
+  // The film needs something to show; a recap with only a song or two is better printed.
+  const premiere = recap.style === "premiere" && (top.some(({ work }) => found.get(work)) || wall.filter((work) => found.get(work)?.poster).length >= 6 || (recap.songs ?? []).length >= 3 || (recap.books ?? []).length >= 3);
   const name = kit.name(recap.person.name);
-  const title = fill(S.title[lang], { name, year: recap.year });
+  // A personal recap opens with its person's words or name where a year has its figures, and speaks of no year.
+  const personal = recap.kind === "profile", year = recap.year ?? 0, hero = personal ? recap.title || name : String(year);
+  const title = !personal ? fill(S.title[lang], { name, year }) : recap.title ? `${recap.title} \u00b7 ${name}` : name;
+  const say = (key: keyof typeof S): string => !personal ? S[key][lang] : key === "most" && recap.topKind ? P.recommended[lang]
+    : key === "months" ? (recap.monthsYear ? fill(P.months[lang], { year: recap.monthsYear }) : S.months[lang]) : (P as Partial<typeof S>)[key]?.[lang] ?? S[key][lang];
   const number = new Intl.NumberFormat(lang);
   const day = (seconds: number, year = false) => new Intl.DateTimeFormat(lang, { month: "long", day: "numeric", ...(year ? { year: "numeric" } : {}) }).format(new Date(seconds * 1000));
   const cjk = (text: string) => (kit.isCJK(text) ? ' class="cjk"' : "");
-  const heading = (key: keyof typeof S) => `<h2${cjk(S[key][lang])}>${esc(S[key][lang])}</h2>`;
+  const heading = (key: keyof typeof S) => `<h2${cjk(say(key))}>${esc(say(key))}</h2>`;
   const link = (d: Details) => (d.link ? ` href="${esc(d.link)}" target="_blank" rel="noopener"` : "");
   const shot = (d: Details | null | undefined, extra = "") => {
     const url = kit.picture(d?.backdrop, "w1280") || kit.picture(d?.poster, "w780");
     return url ? `<img class="shot" src="${esc(url)}" alt=""${extra}>` : "";
   };
-  const facts = (item: RecapWork, d: Details) => item.episodes ? fill(S.episodeCount[lang], { n: number.format(item.episodes) }) : [d.year, d.genres?.[0]].filter(Boolean).join(" · ");
+  const facts = (item: RecapWork, d: Details) => item.note || (item.episodes ? fill(S.episodeCount[lang], { n: number.format(item.episodes) }) : [d.year, d.genres?.[0]].filter(Boolean).join(" · "));
 
   const lead = [...top.map((item) => item.work), ...wall].map((work) => found.get(work)).filter((d): d is Details => !!d?.backdrop);
   const shots = [...new Set(lead)].slice(0, 4);
   const cover = `<div class="y-cover${shots.length > 1 ? " many" : ""}" style="--of:${shots.length}">${shots.map((d, i) => shot(d, ` style="--i:${i}"`)).join("")}
-<div class="in"><div class="y-year" aria-hidden="true">${recap.year}</div><div class="y-by">${kit.avatar(recap.person, 60)}<div><h1>${esc(name)}${kit.tier(recap.person.tier)}</h1><p>${esc(S.subtitle[lang])} · ${esc(fill(S.through[lang], { date: day(recap.until) }))}</p></div></div></div></div>`;
+<div class="in"><div class="y-year" aria-hidden="true"${personal ? ` style="font-size:clamp(44px,${Math.min(22, fit(hero, 84, 40).size).toFixed(1)}vw,230px);line-height:1"` : ""}>${esc(hero)}</div><div class="y-by">${kit.avatar(recap.person, 60)}<div><h1>${esc(name)}${kit.tier(recap.person.tier)}</h1><p>${esc(say("subtitle"))}${personal ? "" : ` · ${esc(fill(S.through[lang], { date: day(recap.until) }))}`}</p></div></div></div></div>`;
 
   const totals = TOTALS.filter((key) => recap.totals[key])
     .map((key) => `<div><dt>${esc(S[key][lang])}</dt><dd data-n="${Number(recap.totals[key])}">${number.format(recap.totals[key]!)}</dd></div>`).join("");
@@ -327,11 +338,11 @@ ${ranked.length > 1 ? `<ol class="y-rank" start="2">${ranked.slice(1).map(({ ite
 <ul class="y-bars">${months.map((n, i) => `<li tabindex="0"${i === best ? ' class="max"' : ""} aria-label="${esc(fill(S.titles[lang], { month: month(i, "long"), n }))}"><div class="track" aria-hidden="true"><span class="n">${n}</span><i style="height:${n ? Math.max(2, (n / peak) * 86).toFixed(1) : 0}%;--i:${i}"></i></div><span class="m" aria-hidden="true">${esc(monthName(i))}</span></li>`).join("")}</ul></section>` : "";
 
   const songs = (recap.songs ?? []).slice(0, 5);
-  const art = (url?: string) => (kit.https(url) ? `<img src="${esc(kit.https(url))}" alt="" loading="lazy">` : '<span class="none"></span>');
-  const music = songs.length ? `<section>${heading("music")}<div class="y-music">${art(songs[0].artwork)}<ol class="y-songs">${songs.map((song) => `<li>${art(song.artwork)}<div><strong>${esc(song.title)}</strong><span>${esc(song.artists.join(" / "))}</span></div>${song.plays ? `<em>${esc(fill(S.plays[lang], { n: number.format(song.plays) }))}</em>` : ""}</li>`).join("")}</ol></div></section>` : "";
+  const art = (i: number) => (kit.art("s", i) ? `<img src="${esc(kit.art("s", i))}" alt="" loading="lazy">` : '<span class="none"></span>');
+  const music = songs.length ? `<section>${heading("music")}<div class="y-music">${art(0)}<ol class="y-songs">${songs.map((song, i) => `<li>${art(i)}<div><strong>${esc(song.title)}</strong><span>${esc(song.artists.join(" / "))}</span></div>${song.plays ? `<em>${esc(fill(S.plays[lang], { n: number.format(song.plays) }))}</em>` : ""}</li>`).join("")}</ol></div></section>` : "";
 
   const books = (recap.books ?? []).slice(0, 5);
-  const shelf = books.length ? `<section>${heading("books")}<ul class="y-books">${books.map((book) => `<li>${kit.https(book.cover) ? `<img class="cover" src="${esc(kit.https(book.cover))}" alt="" loading="lazy">` : `<div class="cover" aria-hidden="true"><b${cjk(book.title)}>${esc(book.title)}</b><span>${esc(book.author ?? "")}</span></div>`}<strong${kit.https(book.cover) ? "" : ' class="sr"'}>${esc(book.title)}</strong>${book.chapters ? `<span>${esc(fill(S.chapters[lang], { n: number.format(book.chapters) }))}</span>` : ""}</li>`).join("")}</ul></section>` : "";
+  const shelf = books.length ? `<section>${heading("books")}<ul class="y-books">${books.map((book, i) => `<li>${kit.art("b", i) ? `<img class="cover" src="${esc(kit.art("b", i))}" alt="" loading="lazy">` : `<div class="cover" aria-hidden="true"><b${cjk(book.title)}>${esc(book.title)}</b><span>${esc(book.author ?? "")}</span></div>`}<strong${kit.art("b", i) ? "" : ' class="sr"'}>${esc(book.title)}</strong>${book.chapters ? `<span>${esc(fill(S.chapters[lang], { n: number.format(book.chapters) }))}</span>` : ""}</li>`).join("")}</ul></section>` : "";
 
   const ends = ([["first", recap.first], ["last", recap.last]] as const).flatMap(([key, item]) => {
     const d = item && found.get(item.work);
@@ -342,16 +353,16 @@ ${ranked.length > 1 ? `<ol class="y-rank" start="2">${ranked.slice(1).map(({ ite
   const summary = TOTALS.filter((key) => recap.totals[key])
     .map((key) => (lang.startsWith("zh") ? `${number.format(recap.totals[key]!)} ${S[key][lang]}` : `${S[key][lang]} ${number.format(recap.totals[key]!)}`)).join(" · ");
   const head = {
-    title: `${title} · ${S.subtitle[lang]}`,
+    title: `${title} · ${say("subtitle")}`,
     description: summary,
-    image: kit.picture(lead[0]?.backdrop, "w1280"),
+    image: kit.picture(lead[0]?.backdrop, "w1280") || kit.https(recap.songs?.[0]?.artwork) || kit.https(recap.books?.[0]?.cover),
   };
   if (!premiere) {
     const wide = (d: Details) => kit.picture(d.backdrop, "w1280") || kit.picture(d.poster, "w780");
     return {
       ...head, css: PRINT_CSS, script: PRINT_SCRIPT, bodyClass: "print", themeColor: "#ff4a1c", headScript: PRINT_HEAD, module: "",
       body: printPage({
-        lang, year: recap.year, name, person: kit.avatar(recap.person, 56), through: fill(S.through[lang], { date: day(recap.until) }),
+        lang, year, hero: personal ? hero : "", message: personal ? recap.message || P.closing[lang] : "", say, name, person: kit.avatar(recap.person, 56), through: personal ? "" : fill(S.through[lang], { date: day(recap.until) }),
         totals: TOTALS.filter((key) => recap.totals[key]).map((key) => ({ label: S[key][lang], n: number.format(recap.totals[key]!) })),
         top: ranked.map(({ item, d }) => ({ name: d.name, facts: facts(item, d), link: d.link ?? "", wide: wide(d) })),
         posters: posters.map((d) => ({ name: d.name, src: kit.picture(d.poster, "w342") })),
@@ -361,8 +372,8 @@ ${ranked.length > 1 ? `<ol class="y-rank" start="2">${ranked.slice(1).map(({ ite
           const d = item && found.get(item.work);
           return d ? [{ name: d.name, facts: "", link: d.link ?? "", wide: wide(d), label: [S[key][lang], item!.at && day(item!.at)].filter(Boolean).join(" · ") }] : [];
         }),
-        songs: songs.map((song) => ({ title: song.title, artists: song.artists.join(" / "), plays: song.plays ? fill(S.plays[lang], { n: number.format(song.plays) }) : "", art: kit.https(song.artwork) })),
-        books: books.map((book) => ({ title: book.title, author: book.author ?? "", facts: book.chapters ? fill(S.chapters[lang], { n: number.format(book.chapters) }) : "", cover: kit.https(book.cover) })),
+        songs: songs.map((song, i) => ({ title: song.title, artists: song.artists.join(" / "), plays: song.plays ? fill(S.plays[lang], { n: number.format(song.plays) }) : "", art: kit.art("s", i) })),
+        books: books.map((book, i) => ({ title: book.title, author: book.author ?? "", facts: book.chapters ? fill(S.chapters[lang], { n: number.format(book.chapters) }) : "", cover: kit.art("b", i) })),
         esc, fill, isCJK: kit.isCJK,
       }) + kit.cta(),
     };
@@ -370,25 +381,26 @@ ${ranked.length > 1 ? `<ol class="y-rank" start="2">${ranked.slice(1).map(({ ite
 
   // The Pro film's own copy of the year. "<" is escaped so no title can close the script.
   const data = {
-    year: recap.year,
-    headings: { most: S.most[lang], wall: S.wall[lang], music: S.music[lang], books: S.books[lang] },
+    title: hero,
+    headings: { most: say("most"), wall: say("wall"), music: say("music"), books: say("books") },
     top: ranked.map(({ item, d }) => ({ name: d.name, facts: facts(item, d), picture: kit.local(d.backdrop, "w1280") || kit.local(d.poster, "w780"), trailer: d.trailer ?? "" })),
     wall: posters.map((d) => ({ name: d.name, poster: kit.local(d.poster, "w500") })),
-    songs: (recap.songs ?? []).slice(0, 12).map((song) => ({ title: song.title, artists: song.artists.join(" / "), plays: song.plays ? fill(S.plays[lang], { n: number.format(song.plays) }) : "", art: kit.https(song.artwork) })),
-    books: (recap.books ?? []).slice(0, 10).map((book) => ({
-      title: book.title, author: book.author ?? "", kind: book.kind, chapters: Number(book.chapters) || 0, cover: kit.https(book.cover),
+    songs: (recap.songs ?? []).slice(0, 12).map((song, i) => ({ title: song.title, artists: song.artists.join(" / "), plays: song.plays ? fill(S.plays[lang], { n: number.format(song.plays) }) : "", art: kit.art("s", i) })),
+    books: (recap.books ?? []).slice(0, 10).map((book, i) => ({
+      title: book.title, author: book.author ?? "", kind: book.kind, chapters: Number(book.chapters) || 0, cover: kit.art("b", i),
       facts: [book.author, book.chapters ? fill(S.chapters[lang], { n: number.format(book.chapters) }) : ""].filter(Boolean).join(" \u00b7 "),
     })),
   };
   const film = `<div class="film" aria-hidden="true"><div class="f-stage"><canvas class="f-3d"></canvas><canvas class="f-2d"></canvas>
-<div class="f-intro"><b>${esc(name)}</b><span>${esc(S.subtitle[lang])}</span></div><div class="f-hint"></div>
-<p class="f-head${kit.isCJK(S.wall[lang]) ? " cjk" : ""}"></p><div class="f-cap"><p class="f-rank"></p><p class="f-big"></p><p class="f-small"></p></div><div class="f-foot"></div><div class="f-cut"></div></div></div>
+<div class="f-intro">${hero === name ? "" : `<b>${esc(name)}</b>`}<span>${esc(say("subtitle"))}</span></div><div class="f-hint"></div>
+<p class="f-head${kit.isCJK(say("wall")) ? " cjk" : ""}"></p><div class="f-cap"><p class="f-rank"></p><p class="f-big"></p><p class="f-small"></p></div><div class="f-foot"></div></div></div>
 <nav class="f-nav">${navButton("left", "chevron.left", TURN.before[lang])}${navButton("right", "chevron.right", TURN.after[lang])}${navButton("up", "chevron.down", TURN.up[lang])}${navButton("down", "chevron.down", TURN.down[lang])}<button type="button" class="f-sound" aria-pressed="false" data-on="${TURN.sound[lang]}" data-off="${TURN.mute[lang]}">${TURN.sound[lang]}</button></nav>
 <script type="application/json" id="film-data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
   const alt = (html: string) => html.replace(/^<(section|div) class="/, '<$1 class="f-alt ').replace(/^<section>/, '<section class="f-alt">');
 
-  // Pro years end with a wish to whoever is looking.
-  const wish = `<section class="y-wish" data-lang="${lang}"><p>${esc(fill(WISH.from[lang], { name }))}</p><h2>${WISH.greeting[lang]}</h2><p>${esc(fill(WISH.wish[lang], { year: String(recap.year + 1) }))}</p></section>`;
+  // It ends with a wish to whoever is looking; a personal recap with its person's own words.
+  const wish = personal ? `<section class="y-wish" data-lang="${lang}" data-words><p>${esc(name)}</p><h2>${esc(recap.message || P.closing[lang])}</h2><p>${esc(P.end[lang])}</p></section>`
+    : `<section class="y-wish" data-lang="${lang}"><p>${esc(fill(WISH.from[lang], { name }))}</p><h2>${WISH.greeting[lang]}</h2><p>${esc(fill(WISH.wish[lang], { year: String(year + 1) }))}</p></section>`;
   const share = `<div class="y-share"><button type="button" data-share>${esc(S.share[lang])}</button><button type="button" class="second" data-copy="${esc(S.copied[lang])}">${esc(S.copy[lang])}</button></div>`;
   return {
     ...head,

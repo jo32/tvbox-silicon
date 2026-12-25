@@ -2,7 +2,7 @@ import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, 
 
 // What worker/recap.ts puts on the page for the film.
 export interface Film {
-  year: number;
+  title: string; // the year, or a personal recap's name or words
   top: { name: string; facts: string; picture: string; trailer: string }[]; // most watched first
   wall: { name: string; poster: string }[];
   songs: { title: string; artists: string; plays: string; art: string }[];
@@ -68,6 +68,17 @@ export class Spring {
       this.speed += ((goal - this.at) * this.pull - this.speed * this.drag) * (passed / 4);
       this.at += this.speed * (passed / 4);
     }
+  }
+  // Let go by a finger, it would run on to `thrown`. The item nearest to that is its goal (`throwTo`); `glide` then slows
+  // down onto it in one movement, starting at the finger's own speed: no snap, no swing.
+  private ease = 4;
+  thrown(brake: number, most: number) { this.speed = clamp(this.speed, -most, most); return this.at + this.speed / brake; }
+  throwTo(goal: number) { this.ease = clamp(Math.abs(this.speed) / Math.max(1e-6, Math.abs(goal - this.at)), 2, 9); }
+  glide(goal: number, passed: number) {
+    // The exact course of a spring that just doesn't overshoot.
+    const away = this.at - goal, push = this.speed + this.ease * away, less = Math.exp(-this.ease * passed);
+    this.at = goal + (away + push * passed) * less;
+    this.speed = (this.speed - this.ease * push * passed) * less;
   }
   rest(at: number) { this.at = at; this.speed = 0; }
 }

@@ -38,6 +38,8 @@ export class Ring {
   private goal: number | null = null;
   private pulled = 0;
   private held = false;
+  private free = false;
+  private from = 0;
   private drift = 0;
   private clock = 0;
 
@@ -77,10 +79,13 @@ export class Ring {
     this.glass.uniforms.rim.value = Math.min(RIM, this.view.x * 0.2);
   }
 
-  // On to the next card (or back), from wherever the ring is already heading.
-  step(way: number) { this.goal = this.card((this.goal ?? this.spin.at) + way * STEP); }
+  // The finger turned out to be moving the page.
+  still() { this.spin.speed = 0; this.free = true; }
 
-  drag(pixels: number) { this.pulled -= pixels / this.frame; }
+  // On to the next card (or back), from wherever the ring is already heading.
+  step(way: number) { this.free = false; this.goal = this.card((this.goal ?? this.spin.at) + way * STEP); }
+
+  drag(pixels: number, finger: boolean) { this.pulled -= pixels / this.frame; this.free = finger; }
 
   // The turn that puts the card nearest to `spin` in the middle.
   private card(spin: number) { return Math.round((spin + this.drift) / STEP) * STEP - this.drift; }
@@ -90,11 +95,18 @@ export class Ring {
     this.clock = time;
     this.drift = time * 9 + t * STEP * 9;
     if (held) {
+      if (!this.held) this.from = spin.at;
+      this.goal = null;
       spin.follow(spin.at + this.pulled, passed);
       this.pulled = 0;
     } else {
-      if (this.held) this.goal = this.card(spin.at + clamp(spin.speed * 0.3, -6 * STEP, 6 * STEP));
-      if (this.goal !== null) spin.settle(this.goal, passed);
+      if (this.held && !this.free) this.goal = this.card(spin.at + clamp(spin.speed * 0.3, -6 * STEP, 6 * STEP));
+      if (this.held && this.free) {
+        // As far as the throw carries it, but at least one card for a flick.
+        const flick = Math.abs(spin.speed) > STEP ? Math.sign(spin.speed) : 0, goal = this.card(spin.thrown(2.1, 26 * STEP)), least = this.card(this.from) + flick * STEP;
+        spin.throwTo((this.goal = flick > 0 ? Math.max(goal, least) : flick < 0 ? Math.min(goal, least) : goal));
+      }
+      if (this.goal !== null) this.free ? spin.glide(this.goal, passed) : spin.settle(this.goal, passed);
     }
     this.held = held;
     const count = this.cards.length, long = count * STEP, R = long / (2 * Math.PI);
