@@ -171,3 +171,18 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
     let whole = a.filtered(sites: true, live: true)
     #expect(whole.sites.count == 1 && whole.lives.count == 1)
 }
+
+/// Sort By › Date Added (#6467): the newest first, then those from before the date was kept, the last in the list first.
+@Test func subscriptionsSortByWhenTheyWereAdded() throws {
+    let entries = [SubscriptionEntry(address: "https://a.example"), SubscriptionEntry(address: "https://b.example"),
+                   SubscriptionEntry(address: "https://c.example", added: Date(timeIntervalSince1970: 100)),
+                   SubscriptionEntry(address: "https://d.example", added: Date(timeIntervalSince1970: 300)),
+                   SubscriptionEntry(address: "https://e.example", added: Date(timeIntervalSince1970: 200))]
+    let sorted = SubscriptionEntry.newestFirst(entries).map(\.address)
+    #expect(sorted == ["https://d.example", "https://e.example", "https://c.example", "https://b.example", "https://a.example"])
+    // The date is saved, and a list saved without it still opens.
+    let reopened = try JSONDecoder().decode([SubscriptionEntry].self, from: JSONEncoder().encode(entries))
+    #expect(reopened == entries)
+    let old = try JSONDecoder().decode(SubscriptionEntry.self, from: Data(#"{"address":"https://a.example"}"#.utf8))
+    #expect(old.added == nil)
+}

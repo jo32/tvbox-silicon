@@ -1349,7 +1349,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 keepImported(selected, title: title, url: url, group: group)
             case .directory(let entries):
                 let added = entries.filter { entry in !subscriptions.contains { $0.address == entry.address } }
-                subscriptions += added
+                let now = Date.now
+                subscriptions += added.map { entry in
+                    var entry = entry
+                    entry.added = now
+                    return entry
+                }
                 notice = L10n.text("This address lists %lld subscriptions. They were added switched off; turn on the ones you want.", added.count)
             case .comicSources(let count):
                 // Comic source lists feed Manga (and show it); they are listed under Subscriptions too.
@@ -1435,7 +1440,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Keeps an imported subscription (#3216): adds or turns on its entry, files it into `group`, remembers its address
     /// and says how many sources and live playlists came in.
     private func keepImported(_ value: Subscription, title: String, url: URL, group: String?) {
-        let entry = SubscriptionEntry(address: url.absoluteString, name: title)
+        let entry = SubscriptionEntry(address: url.absoluteString, name: title, added: .now)
         if let index = subscriptions.firstIndex(where: { $0.address == entry.address }) {
             subscriptions[index].enabled = true
             if !title.isEmpty { subscriptions[index].name = title }
