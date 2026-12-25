@@ -1646,10 +1646,12 @@ struct DownloadPicker: View {
     /// The checklist's natural height, so the sheet fits a few episodes instead of a fixed, mostly empty box.
     @State private var listHeight: CGFloat = 0
     var body: some View { macBody.task { await library.measure() }.modifier(rangePrompt) }
-    #elseif os(iOS)
+    #else
+    #if os(iOS)
     var body: some View { regularBody.modifier(rangePrompt) }
     #else
     var body: some View { regularBody }
+    #endif
 
     private var regularBody: some View {
         VStack(alignment: .leading, spacing: 18) {
