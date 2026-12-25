@@ -374,7 +374,7 @@ import Observation
         asking = Set(sites.map(\.key))
         rank = Dictionary(arrange(eligible, config: config, failing: failing(config)).enumerated().map { ($1.id, $0) }) { first, _ in first }
         total = sites.count
-        // The same words within five minutes: the answers come from disk, through the same memory window.
+        // The same words within ten minutes (#4226): the answers come from disk, through the same memory window.
         if let store, let hit = store.reusable(owner: owner, keyword: value, identity: identity),
            hit.answers.count == total, Set(hit.answers.map(\.source)) == asking {
             let byID = Dictionary(sites.map { ($0.id, $0) }) { first, _ in first }
@@ -563,7 +563,7 @@ import Observation
         storeRun = store?.begin(owner: owner, keyword: keyword, identity: identity)
     }
 
-    /// A search every source answered, all of it on disk, answers the same words again for five minutes.
+    /// A search every source answered, all of it on disk, answers the same words again for ten minutes (#4226).
     private func cacheResults(_ keyword: String) {
         guard resultLimitMessage == nil, omittedSources.isEmpty, persisted, let storeRun else { return }
         store?.finish(run: storeRun)

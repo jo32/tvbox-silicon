@@ -32,7 +32,8 @@ private func site(_ key: String) -> Site { Site(key: key, name: key, type: 1, ap
     #expect(store.reusable(owner: "a", keyword: "other", identity: "s") == nil)
     #expect(store.reusable(owner: "a", keyword: "k", identity: "other") == nil)
     #expect(store.reusable(owner: "b", keyword: "k", identity: "s") == nil)
-    #expect(store.reusable(owner: "a", keyword: "k", identity: "s", now: Date().addingTimeInterval(301)) == nil)
+    #expect(store.reusable(owner: "a", keyword: "k", identity: "s", now: Date().addingTimeInterval(301)) != nil)
+    #expect(store.reusable(owner: "a", keyword: "k", identity: "s", now: Date().addingTimeInterval(601)) == nil)
 }
 
 @Test func aNewSearchDeletesTheOwnersRunsARepeatCannotUse() throws {
