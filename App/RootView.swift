@@ -219,7 +219,11 @@ struct RootView: View {
             #if os(macOS)
             NavigationSplitView(columnVisibility: $columns) {
                 // Choosing the section already shown goes back to its first page, as the iPad's tab bar and sidebar do (#3694).
-                MacSidebar(reselect: { detailPath = NavigationPath() })
+                MacSidebar(reselect: { detailPath = NavigationPath() },
+                           openSettingsCategory: { category in
+                               detailPath = NavigationPath()
+                               store.macSettingsCategory = category
+                           })
                     .background { MacSidebarWidthObserver() }
                     .navigationSplitViewColumnWidth(min: MacSidebarWidthPreference.minimum, ideal: sidebarIdealWidth,
                                                     max: MacSidebarWidthPreference.maximum)
@@ -1080,6 +1084,8 @@ private struct MacSidebar: View {
     @Environment(Updates.self) private var updates
     /// The section on screen was chosen again: setting the same section changes nothing, so the pushed pages stayed.
     let reselect: () -> Void
+    /// Selecting a Settings category returns to the root form before changing its visible group.
+    let openSettingsCategory: (MacSettingsCategory) -> Void
     private var groups: [(title: String, items: [AppSection])] {
         let groups: [(title: String, items: [AppSection])] = [(L10n.text("Browse"), [.home, .discover, .search, .live, .music, .manga, .novels, .sites, .files]),
                                                              (L10n.text("Library"), [.history, .favorites, .downloads, .incognito, .settings])]
@@ -1122,12 +1128,68 @@ private struct MacSidebar: View {
                         }
                     }
                 }
+                // Under Settings, show its categories in the same sidebar, as System Settings does.
+                if store.section == .settings {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.text("Categories"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(decor == nil ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Brand.accent.opacity(0.85)))
+                            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(MacSettingsCategory.allCases) { category in
+                            MacSettingsCategoryRow(category: category, selected: store.macSettingsCategory == category) {
+                                withAnimation(ContinuousMotion.settle) { openSettingsCategory(category) }
+                            }
+                        }
+                    }
+                    .transition(ContinuousMotion.panelTransition)
+                }
             }
+            .animation(ContinuousMotion.settle, value: store.section == .settings)
             .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 12)
         }
         .scrollIndicators(.never)
         .safeAreaInset(edge: .bottom, spacing: 0) { SidebarStatus() }
         .background { ThemedSidebarFill() }
+    }
+}
+
+private struct MacSettingsCategoryRow: View {
+    let category: MacSettingsCategory
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let themed = ColorThemes.shared.tintsChrome
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: category.symbol)
+                    .font(.system(size: 12))
+                    .frame(width: 20)
+                    .foregroundStyle(themed ? AnyShapeStyle(Brand.accent.opacity(selected ? 1 : 0.8))
+                                     : selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                Text(category.title)
+                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(themed && selected ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.leading, 10)
+            .frame(height: 30)
+            .background {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(themed ? Brand.accent.opacity(selected ? 0.2 : (hovering ? 0.08 : 0))
+                                 : Color.primary.opacity(selected ? 0.11 : (hovering ? 0.05 : 0)))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.smooth(duration: 0.15), value: hovering)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityIdentifier("settings.category." + category.rawValue)
     }
 }
 

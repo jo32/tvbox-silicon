@@ -373,7 +373,9 @@
 "Sign In" = "サインイン";
 "Sign Out" = "サインアウト";
 "Accounts" = "アカウント";
+"Account & Sync" = "アカウントと同期";
 "Playback" = "再生";
+"Player" = "プレーヤー";
 "Advanced" = "詳細";
 "About" = "情報";
 "Version %@" = "バージョン %@";
