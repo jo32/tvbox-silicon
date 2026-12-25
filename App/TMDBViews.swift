@@ -423,7 +423,7 @@ extension TMDBMatch.Step {
 }
 
 extension TMDBMatch.Details {
-    /// Year, genres and length (or seasons); the scores show as badges beside it (`ratingValues`).
+    /// Year, genres and length (or seasons and episodes); the scores show as badges beside it (`ratingValues`).
     var facts: String {
         var parts: [String] = []
         if let year { parts.append(String(year)) }
@@ -431,6 +431,9 @@ extension TMDBMatch.Details {
         if mediaType == .tv {
             let count = seasons.filter { $0.number > 0 }.count
             if count > 1 { parts.append(L10n.text("%lld Seasons", count)) }
+            // How long the series is, all seasons together (#9437).
+            let episodes = totalEpisodes
+            if episodes > 1 { parts.append(L10n.text("%lld episodes", episodes)) }
         } else if let runtime, runtime > 0 {
             let minutes = Int(runtime.rounded())
             parts.append(minutes >= 60 ? L10n.text("%lldh %lldm", minutes / 60, minutes % 60) : L10n.text("%lld min", minutes))
@@ -783,7 +786,7 @@ struct TMDBInfoGrid: View {
         if !makers.isEmpty { rows.append((L10n.text(details.mediaType == .tv ? "Created By" : "Directed By"), makers)) }
         if !studiosShown, !details.networks.isEmpty { rows.append((L10n.text(details.mediaType == .tv ? "Network" : "Studio"), details.networks.joined(separator: "、"))) }
         if let date = details.date { rows.append((L10n.text(details.mediaType == .tv ? "First Aired" : "Released"), date)) }
-        let countries = details.countries.compactMap { Locale.current.localizedString(forRegionCode: $0) }
+        let countries = details.countries.compactMap { L10n.locale.localizedString(forRegionCode: $0) }
         if !countries.isEmpty { rows.append((L10n.text("Country or Region"), countries.joined(separator: "、"))) }
         return rows
     }
@@ -1215,13 +1218,15 @@ struct TMDBEpisodeTile: View {
             Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .overlay {
                     if let still = info?.still {
-                        PosterImage(url: still, symbol: "play.rectangle")
+                        // Decoded for the tile, not for a poster: a page of stills at poster size held tens of
+                        // megabytes while the sheet scrolled, on a device already short of memory (#9664).
+                        PosterImage(url: still, symbol: "play.rectangle", pixels: 480)
                     } else if let backdrop {
                         // Written first, so on Apple TV it's painted under the other overlays, into the lifted cover.
                         // Fitted to the tile: a backdrop fills it as before, and a portrait cover standing in for one
                         // (the player's, for a video TMDB doesn't know) shows whole over a blur of itself, not cut
                         // to its middle band.
-                        PosterImage(url: backdrop, headers: backdropHeaders, symbol: "play.rectangle", shape: 16.0 / 9.0).coverOverlay { EpisodeNumberArt(name: shownName, onImage: true) }
+                        PosterImage(url: backdrop, headers: backdropHeaders, symbol: "play.rectangle", pixels: 480, shape: 16.0 / 9.0).coverOverlay { EpisodeNumberArt(name: shownName, onImage: true) }
                     } else {
                         EpisodeNumberArt(name: shownName).overlay { CoverOverlayStack() }
                     }
@@ -1261,7 +1266,9 @@ struct TMDBEpisodeTile: View {
                 .flatMap { $0.isEmpty || $0 == shownName || Self.isPlaceholder($0) ? nil : $0 }
             // TMDB's scraped title is the primary line when there is one; the resource's name moves to the caption,
             // so the episode is still found by its file name.
-            let primary = episodeTitle ?? shownName
+            // The number leads the line where nothing else on the tile says it (#5087).
+            let number = TMDBMatch.tileNumber(info?.number, name: shownName, titled: episodeTitle != nil)
+            let primary = [number.map { L10n.text("Episode %1$@", String($0)) }, episodeTitle ?? shownName].compactMap { $0 }.joined(separator: " · ")
             let resourceName: String? = episodeTitle == nil ? nil : shownName
             if oneLine {
                 HStack(spacing: 4) {
@@ -1297,7 +1304,7 @@ struct TMDBEpisodeTile: View {
 
     /// TMDB's stand-in for an episode it has no title for yet (第08集, Episode 8), which only repeats the number.
     static func isPlaceholder(_ name: String) -> Bool {
-        name.wholeMatch(of: /(?:第\s*\d+\s*[集话話]|[Ee]pisode\s*\d+|[Ee][Pp]\.?\s*\d+)/) != nil
+        TMDBMatch.isPlaceholderTitle(name)
     }
 }
 
@@ -1383,9 +1390,9 @@ struct EpisodePickerCard: View {
         return Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
             .overlay {
                 if let still {
-                    PosterImage(url: still, symbol: "play.rectangle")
+                    PosterImage(url: still, symbol: "play.rectangle", pixels: 480)
                 } else if let backdrop {
-                    PosterImage(url: backdrop, symbol: "play.rectangle")
+                    PosterImage(url: backdrop, symbol: "play.rectangle", pixels: 480)
                         .overlay { EpisodeCoverLabel(text: coverLabel(title: title, key: key), onImage: true) }
                 } else if let poster {
                     PosterImage(url: poster, headers: posterHeaders, symbol: "play.rectangle", shape: 16.0 / 9.0)
