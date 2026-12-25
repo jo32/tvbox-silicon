@@ -5,49 +5,75 @@ import UIKit
 #endif
 
 // MARK: The store
-// The T-shirt, Pro, and both together, hanging on a line. On iPhone and iPad it is a 3D stage (website/src/store, drawn
+// Pro, the T-shirt, and both together, hanging on a line. On iPhone and iPad it is a 3D stage (website/src/store, drawn
 // by ThreeRT): the cloth can be pulled, turned round and looked at up close. Elsewhere, and in a build without ThreeRT,
-// it is pictures of the same things (Scripts/store-stills.mjs). Nothing can be bought yet.
+// it is pictures of the same things (Scripts/store-stills.mjs). Pro is sold on ifdian; the
+// others can't be bought yet.
 
 enum StoreItem: Int, CaseIterable, Identifiable {
-    case shirt, pro, bundle
+    // The order they hang in (KINDS in website/src/store/shop.ts).
+    case pro, shirt, bundle
     var id: Int { rawValue }
 
     var name: String {
         switch self {
-        case .shirt: L10n.text("T-Shirt")
         case .pro: "Pro"
+        case .shirt: L10n.text("T-Shirt")
         case .bundle: L10n.text("T-Shirt + Pro")
         }
     }
+    /// Yuan for who reads Chinese, dollars for everyone else.
+    private static var inYuan: Bool { L10n.resolvedLanguage().hasPrefix("zh") }
     /// Shipping is in it, wherever it goes.
     var price: String {
         switch self {
-        case .shirt: "$10"
-        case .pro: "$13.80"
-        case .bundle: "$18"
+        case .pro: Self.inYuan ? "¥88" : "$13.80"
+        case .shirt: Self.inYuan ? "¥58" : "$10"
+        case .bundle: Self.inYuan ? "¥108" : "$18"
         }
     }
     var note: String {
         switch self {
+        case .pro: L10n.text("Every Pro feature, for life. After paying on ifdian, enter the order number in Settings › Account.")
         case .shirt: L10n.text("Worldwide shipping included")
-        case .pro: L10n.text("Every Pro feature, on your account")
-        case .bundle: L10n.text("Save %@, worldwide shipping included", "$5.80")
+        case .bundle: L10n.text("Save %@, worldwide shipping included", Self.inYuan ? "¥38" : "$5.80")
         }
     }
-    var picture: String { ["store-shirt", "store-pro", "store-bundle"][rawValue] }
+    /// Where it is sold; nil for what can't be bought yet. The website's own link to Pro (IFDIAN_PRO in
+    /// website/src/components/controls.tsx).
+    var shop: URL? { self == .pro ? URL(string: "https://ifdian.net/item/77839384ebd111f1b36552540025c377") : nil }
+    var picture: String { "store-\(self)" }
 
     // The room's own colours (ROOMS in website/src/store/shop.ts).
     var ink: Color { self == .shirt ? Color(red: 0.07, green: 0.09, blue: 0.13) : .white }
-    var wall: Color { [Color(red: 0.79, green: 0.85, blue: 0.91), Color(red: 0.03, green: 0.03, blue: 0.035), Color(red: 1, green: 0.29, blue: 0.11)][rawValue] }
-    var floor: Color { [Color(red: 0.91, green: 0.93, blue: 0.95), Color(red: 0.2, green: 0.15, blue: 0.06), Color(red: 1, green: 0.48, blue: 0.27)][rawValue] }
-    var line: Color { [Color(red: 1, green: 0.29, blue: 0.11), Color(red: 0.85, green: 0.66, blue: 0.31), Color(red: 0.1, green: 0.06, blue: 0.04)][rawValue] }
+    var wall: Color {
+        switch self {
+        case .pro: Color(red: 0.03, green: 0.03, blue: 0.035)
+        case .shirt: Color(red: 0.79, green: 0.85, blue: 0.91)
+        case .bundle: Color(red: 1, green: 0.29, blue: 0.11)
+        }
+    }
+    var floor: Color {
+        switch self {
+        case .pro: Color(red: 0.2, green: 0.15, blue: 0.06)
+        case .shirt: Color(red: 0.91, green: 0.93, blue: 0.95)
+        case .bundle: Color(red: 1, green: 0.48, blue: 0.27)
+        }
+    }
+    var line: Color {
+        switch self {
+        case .pro: Color(red: 0.85, green: 0.66, blue: 0.31)
+        case .shirt: Color(red: 1, green: 0.29, blue: 0.11)
+        case .bundle: Color(red: 0.1, green: 0.06, blue: 0.04)
+        }
+    }
 }
 
 struct StoreView: View {
     /// Closes it where it covers the screen; nil on a page with a way back of its own.
     var close: (() -> Void)?
-    @State private var item = StoreItem.shirt
+    @State private var item = StoreItem.pro
+    @State private var accounts = AccountStore.shared
     @State private var turned = false
     @State private var closer = false
     @State private var ready = false
@@ -137,13 +163,7 @@ struct StoreView: View {
             #endif
             VStack(spacing: 14) {
                 Text(item.note).font(.system(size: Self.small, weight: .medium)).multilineTextAlignment(.center).contentTransition(.opacity).opacity(closer ? 0 : 0.8)
-                // A word, not a button, until something can be bought.
-                Text(L10n.text("Coming Soon")).font(.system(size: Self.small + 3, weight: .bold))
-                    .foregroundStyle(item == .shirt ? .white : .black)
-                    .frame(maxWidth: .infinity).frame(height: Self.small * 3.6)
-                    .background(item.ink, in: Capsule())
-                    .frame(maxWidth: 420)
-                    .accessibilityIdentifier("store.soon")
+                offer
             }
         }
         .foregroundStyle(item.ink)
@@ -152,9 +172,33 @@ struct StoreView: View {
         .animation(.easeOut(duration: 0.4), value: hintSeen)
     }
 
+    /// Buys it, or says why it can't be bought.
+    @ViewBuilder private var offer: some View {
+        if item == .pro, accounts.isLifetime {
+            plate(L10n.text("You Have Pro")).opacity(0.6).accessibilityIdentifier("store.owned")
+        } else if let shop = item.shop, accounts.proAvailable {
+            #if os(tvOS)
+            // Nothing opens a page on Apple TV: a phone does.
+            LANQRCode(address: shop, side: 220).accessibilityHidden(false).accessibilityLabel(L10n.text("Buy Now"))
+            #else
+            Link(destination: shop) { plate(L10n.text("Buy Now")).contentShape(Capsule()) }.buttonStyle(.plain).accessibilityIdentifier("store.buy")
+            #endif
+        } else {
+            // A word, not a button.
+            plate(L10n.text("On Sale Soon")).opacity(0.6).accessibilityIdentifier("store.soon")
+        }
+    }
+    private func plate(_ text: String) -> some View {
+        Text(text).font(.system(size: Self.small + 3, weight: .bold))
+            .foregroundStyle(item == .shirt ? .white : .black)
+            .frame(maxWidth: .infinity).frame(height: Self.small * 3.6)
+            .background(item.ink, in: Capsule())
+            .frame(maxWidth: 420)
+    }
+
     private var controls: some View {
         HStack(spacing: 10) {
-            button("chevron.left", L10n.text("Previous")) { go(-1) }.disabled(item == .shirt).opacity(item == .shirt ? 0.35 : 1)
+            button("chevron.left", L10n.text("Previous")) { go(-1) }.disabled(item == StoreItem.allCases.first).opacity(item == StoreItem.allCases.first ? 0.35 : 1)
             Spacer(minLength: 0)
             if in3D {
                 button("arrow.triangle.2.circlepath", L10n.text(turned ? "Show Front" : "Show Back")) { turned.toggle() }.accessibilityIdentifier("store.turn")
@@ -163,7 +207,7 @@ struct StoreView: View {
                 dots
             }
             Spacer(minLength: 0)
-            button("chevron.right", L10n.text("Next")) { go(1) }.disabled(item == .bundle).opacity(item == .bundle ? 0.35 : 1).accessibilityIdentifier("store.next")
+            button("chevron.right", L10n.text("Next")) { go(1) }.disabled(item == StoreItem.allCases.last).opacity(item == StoreItem.allCases.last ? 0.35 : 1).accessibilityIdentifier("store.next")
         }
         .frame(maxWidth: 420)
     }

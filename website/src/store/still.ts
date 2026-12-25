@@ -1,8 +1,9 @@
 // Each thing in the store on its own, cut out, for where ThreeRT isn't: the Mac, Apple TV and the row in Settings.
 // Scripts/store-stills.mjs opens this in Chrome and keeps the pictures.
-import { WebGPURenderer } from "three/webgpu";
-import { standIn } from "./art";
-import { KINDS, Shop, cardFace, printed } from "./shop";
+import { CanvasTexture, WebGPURenderer } from "three/webgpu";
+import { art } from "./art";
+import { crisp } from "./shirt";
+import { KINDS, Shop, cardFace } from "./shop";
 
 async function stills() {
   const renderer = new WebGPURenderer({ antialias: true, alpha: true, forceWebGL: true });
@@ -10,7 +11,7 @@ async function stills() {
   renderer.setPixelRatio(1); renderer.setSize(1000, 1000); renderer.setClearColor(0, 0);
   const made: Record<string, string> = {};
   for (const [index, kind] of KINDS.entries()) {
-    const shop = new Shop({ front: printed(standIn(false)), back: printed(standIn(true)), colour: "#f7f5f0" }, printed(cardFace(), false), () => {}, true);
+    const shop = new Shop(await art(), crisp(new CanvasTexture(cardFace()), false), () => {}, true);
     // Only the middle, where the things are: StorePictures (App/StoreView.swift) knows where the hook ends up.
     shop.camera.setViewOffset(1850, 1850, 425, 260, 1000, 1000);
     shop.resize(1000, 1000);

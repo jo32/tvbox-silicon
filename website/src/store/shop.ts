@@ -1,4 +1,4 @@
-import { CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, SRGBColorSpace, Scene, Shape, type Texture, TorusGeometry, TubeGeometry, Vector2, Vector3, Vector4 } from "three/webgpu";
+import { CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, Shape, type Texture, TorusGeometry, TubeGeometry, Vector2, Vector3, Vector4 } from "three/webgpu";
 import { Fn, abs, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, exp, float, floor, fract, int, max, mix, normalView, normalWorld, normalize, positionGeometry, positionWorld, pow, reflect, screenUV, sin, smoothstep, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from "three/tsl";
 import { Cloth, HOOK } from "./cloth";
 import { FIRST, GAP, POINTS, Rope } from "./rope";
@@ -9,7 +9,7 @@ import { type Art, Shirt, light, OVER, shoulder, stands } from "./shirt";
 // all, or pulls the line.
 
 export type Kind = "shirt" | "pro" | "bundle";
-export const KINDS: Kind[] = ["shirt", "pro", "bundle"];
+export const KINDS: Kind[] = ["pro", "shirt", "bundle"];
 // Behind each: the wall, the floor, the line and the light on it.
 const ROOMS: Record<Kind, { wall: string; floor: string; line: string; sky: string; ground: string }> = {
   shirt: { wall: "#c9d8e8", floor: "#e9eef3", line: "#ff4a1c", sky: "#f3f8ff", ground: "#dbe1ea" },
@@ -89,7 +89,7 @@ export class Shop {
       const u = float(1).sub(uv().y).mul(count - 1.001), i = floor(u), at = (n: number) => (points.element(int(i).add(n)) as unknown as ReturnType<typeof vec3>).xyz, across = this.side;
       return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(mix(at(0), at(1), u.sub(i)).add(across.mul(uv().x.sub(0.5).mul(0.046))), 1));
     })();
-    m.colorNode = Fn(() => { const p = uv(), edge = smoothstep(0.1, 0.06, p.x.min(float(1).sub(p.x))); return mix(vec3(0.02, 0.018, 0.02), vec3(0.62, 0.42, 0.17), edge).mul(sin(p.y.mul(370)).mul(0.1).add(0.95)); })();
+    m.colorNode = Fn(() => { const p = uv(), edge = smoothstep(0.1, 0.06, p.x.min(float(1).sub(p.x))); return mix(vec3(1, 0.07, 0.012), vec3(0.95, 0.88, 0.76), edge).mul(sin(p.y.mul(370)).mul(0.1).add(0.95)); })();
     const mesh = new Mesh(new PlaneGeometry(1, 1, 1, 56), m);
     mesh.frustumCulled = false;
     return mesh;
@@ -365,7 +365,7 @@ function card(face: Texture, whole: boolean) {
     const clip = new Mesh(new CylinderGeometry(0.03, 0.02, 0.055, 20), metal); clip.scale.z = 0.5; clip.position.y = -0.015;
     const ring = new Mesh(new TorusGeometry(0.026, 0.005, 10, 30), metal); ring.position.y = -0.063;
     const cast = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
-    cast.colorNode = vec3(0.1, 0.04, 0.02);
+    cast.colorNode = vec3(0);
     cast.opacityNode = Fn(() => { const q = uv().sub(0.5).abs().mul(vec2(0.62, 0.86)), d = q.sub(vec2(0.13, 0.25)).max(0).length(); return smoothstep(0.17, 0, d).pow(1.6).mul(0.42); })();
     const shadow = new Mesh(new PlaneGeometry(0.62, 0.86), cast); shadow.position.set(0.035, -0.45, -0.035);
     group.add(clip, ring, shadow);
@@ -389,10 +389,4 @@ export function cardFace() {
   for (let i = 0; i < 17; i++) { const t = i / 16; c.globalAlpha = 0.3 + 0.6 * t; c.lineWidth = 5; c.beginPath(); c.moveTo(86, 660); c.lineTo(w - 82, 420 + t * 420); c.stroke(); }
   c.globalAlpha = 1; c.beginPath(); c.arc(86, 660, 13, 0, 7); c.fill();
   return canvas;
-}
-export function printed(canvas: HTMLCanvasElement, colour = true) {
-  const t = new CanvasTexture(canvas);
-  if (colour) t.colorSpace = SRGBColorSpace;
-  t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.anisotropy = 8;
-  return t;
 }

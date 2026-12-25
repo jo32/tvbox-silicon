@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, ".."), site = process.env.WEBSITE_MODULES ?? resolve(root, "website/node_modules"), work = mkdtempSync(join(tmpdir(), "store-stills-"));
 const { build } = createRequire(import.meta.url)(join(site, "esbuild"));
-await build({ entryPoints: [resolve(root, "website/src/store/still.ts")], outfile: join(work, "still.js"), bundle: true, format: "iife", target: "es2022", nodePaths: [site], logLevel: "warning" });
+await build({ entryPoints: [resolve(root, "website/src/store/still.ts")], outfile: join(work, "still.js"), bundle: true, format: "iife", target: "es2022", nodePaths: [site], loader: { ".webp": "dataurl" }, logLevel: "warning" });
 writeFileSync(join(work, "still.html"), '<!doctype html><meta charset="utf-8"><body><script src="still.js"></script>');
 const port = 9300 + Math.floor(Math.random() * 600), sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${join(work, "profile")}`, "--no-first-run", `file://${join(work, "still.html")}`], { stdio: "ignore" });

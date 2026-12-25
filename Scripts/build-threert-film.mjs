@@ -7,7 +7,7 @@ const [threert, outfile] = process.argv.slice(2, 4).map((path) => resolve(path))
 const { build } = await import(pathToFileURL(resolve(threert, "node_modules/esbuild/lib/main.js")));
 const { threeGlobals } = await import(pathToFileURL(resolve(threert, "cli/src/bundle.ts")));
 await build({
-  entryPoints: [resolve(film, "native.ts")], outfile, bundle: true, minify: true, keepNames: true, format: "iife", target: "es2022", logLevel: "warning", legalComments: "none",
+  entryPoints: [resolve(film, "native.ts")], outfile, bundle: true, minify: true, keepNames: true, format: "iife", target: "es2022", logLevel: "warning", legalComments: "none", loader: { ".webp": "dataurl" },
   plugins: [{
     name: "recap",
     setup(b) {

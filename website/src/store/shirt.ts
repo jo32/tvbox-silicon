@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Group, Mesh, MeshBasicNodeMaterial, type Texture, TubeGeometry, Vector3 } from "three/webgpu";
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicNodeMaterial, SRGBColorSpace, type Texture, TubeGeometry, Vector3 } from "three/webgpu";
 import { Fn, abs, attribute, cameraPosition, cross, dot, exp, float, floor, fract, frontFacing, int, max, mix, normalWorld, normalize, positionWorld, pow, select, sin, smoothstep, step, texture, uniform, uniformArray, varying, vec2, vec3 } from "three/tsl";
 import { CELL, COLS, Cloth, HOOK, LEFT, TOP } from "./cloth";
 import mesh from "./shirt-mesh.json";
@@ -48,13 +48,18 @@ export function stands(x: number, y: number) {
   const u = Math.min(WIDE - 1.01, Math.max(0, x / SQUARE + WIDE / 2)), v = Math.min(TALL - 1.01, Math.max(0, (1 - y) / SQUARE)), c = Math.floor(u), r = Math.floor(v), s = u - c, t = v - r, h = relief!, i = r * WIDE + c;
   return (h[i] * (1 - s) + h[i + 1] * s) * (1 - t) + (h[i + WIDE] * (1 - s) + h[i + WIDE + 1] * s) * t;
 }
-export const OVER = 0.255; // where on the shoulder a lanyard lies
+export const OVER = -0.255; // where on the shoulder a lanyard lies
 export const shoulder = () => ridge;
 let sheets: [BufferGeometry, BufferGeometry] | null = null;
 
-/// The art goes on the chest and the back, inside this box of the pattern: 3 wide by 4 tall, as print shops have it.
-export const PRINT = { x: 0, y: 0.12, width: 0.78, height: 1.04 };
-export interface Art { front: Texture; back: Texture; colour: string }
+/// A picture and its middle and size on the pattern.
+export interface Print { print: Texture; x: number; y: number; width: number; height: number }
+export interface Art { front: Print; back: Print; colour: string }
+export function crisp(t: Texture, colour = true) {
+  if (colour) t.colorSpace = SRGBColorSpace;
+  t.generateMipmaps = true; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.anisotropy = 8;
+  return t;
+}
 export const light = { key: uniform(new Vector3(-0.66, 0.42, 0.62).normalize()), sky: uniform(new Color(1, 1, 1)), ground: uniform(new Color(0.8, 0.8, 0.85)) };
 
 export class Shirt {
@@ -76,13 +81,13 @@ export class Shirt {
     const wire = (points: number[][], r: number) => new Mesh(new TubeGeometry(new CatmullRomCurve3(points.map(([x, y]) => new Vector3(x, y - HOOK, 0))), 48, r, 10), metal);
     // Only as far as the neck shows it: inside the shirt it would come through when the shoulders bend.
     this.hanger.add(wire([[-0.215, 0.772], [-0.1, 0.815], [0, 0.872], [0.1, 0.815], [0.215, 0.772]], 0.0125));
-    this.hanger.add(wire([[0, 0.87], [0, 0.95], [0.012, 0.99], [0.055, 1.035], [0.07, 1.09], [0.045, 1.145], [0, 1.165], [-0.045, 1.145], [-0.062, 1.105]], 0.0105));
+    this.hanger.add(wire([[0, 0.87], [0, 0.95], [0.012, 0.99], [0.055, 1.045], [0.07, 1.108], [0.047, 1.168], [0, 1.191], [-0.047, 1.17], [-0.064, 1.125]], 0.0105)); // its inside lies on the line
     this.group.add(this.hanger);
   }
 
   pull(x: number, y: number, much: number) { (this.tug.value as Vector3).set(x, y, much); }
 
-  private material(back: boolean, art: Texture, colour: string) {
+  private material(back: boolean, art: Print, colour: string) {
     const name = back ? "Back" : "Front", dye = uniform(new Color(colour)), hung = attribute<"vec3">("position", "vec3"), rest = hung.xy, turn = attribute<"vec4">("turn", "vec4"), cut = attribute<"vec4">("cut", "vec4"), net = this.net, tug = this.tug;
     const facing = varying(vec3(0, 0, 1), "vFacing" + name);
     const place = Fn(() => {
@@ -121,7 +126,7 @@ export class Shirt {
       const groove = max(sleeve, max(seam(trim.x as never, 0.052, 0.006), seam(trim.y as never, 0.056, 0.005).mul(0.5)));
       const near = smoothstep(5.5, 3, cameraPosition.sub(positionWorld).length()), knit = sin(uv.x.mul(620)).mul(sin(uv.y.mul(620).add(sin(uv.x.mul(310)).mul(1.4)))).mul(0.5).add(0.5);
       const c = vec3(dye as never).toVar();
-      const across = back ? uv.x.negate() : uv.x, spot = vec2(across.sub(PRINT.x).div(PRINT.width).add(0.5), uv.y.sub(PRINT.y).div(PRINT.height).add(0.5)), print = texture(art, spot);
+      const across = back ? uv.x.negate() : uv.x, spot = vec2(across.sub(art.x).div(art.width).add(0.5), uv.y.sub(art.y).div(art.height).add(0.5)), print = texture(art.print, spot);
       const inside = smoothstep(0, 0.002, spot.x).mul(smoothstep(1, 0.998, spot.x)).mul(smoothstep(0, 0.002, spot.y)).mul(smoothstep(1, 0.998, spot.y));
       c.assign(mix(c, print.rgb, print.a.mul(inside).mul(float(1).sub(within))));
       c.mulAssign(float(1).sub(neck.mul(rib).mul(0.13)).sub(hem.mul(0.16)).sub(groove.mul(0.14)).sub(knit.mul(near).mul(0.09)));
@@ -129,7 +134,9 @@ export class Shirt {
       const key = dot(n, light.key), wrap = max(key.add(0.12).div(1.12), 0), up = n.y.mul(0.5).add(0.5);
       const valley = smoothstep(-0.4, 0.2, depth).mul(0.58).add(0.42), rim = pow(float(1).sub(max(dot(n, eye), 0)), 3).mul(0.1);
       const shine = mix(light.ground, light.sky, up).mul(0.56).mul(valley).add(vec3(1.0, 0.98, 0.95).mul(wrap.mul(0.72)).mul(valley.mul(0.35).add(0.65))).add(rim);
-      return c.mul(shine).mul(mix(1, 0.42, within));
+      // Dark cloth shows its folds by the light that skims its nap.
+      const nap = pow(float(1).sub(max(dot(n, eye), 0)), 2).mul(0.07).add(wrap.pow(2).mul(0.042)).mul(valley.sub(0.3).max(0).mul(1.4)).mul(knit.mul(near).mul(-0.3).add(1)).add(groove.mul(0.03)).add(hem.mul(0.035)).add(neck.mul(rib.mul(0.014).add(0.006))).mul(float(1).sub(print.a.mul(inside).mul(0.8)));
+      return c.mul(shine).add(light.sky.mul(nap)).mul(mix(1, 0.42, within));
     })();
     return m;
   }

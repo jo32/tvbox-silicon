@@ -1,10 +1,11 @@
 // The store's stage in the iPhone and iPad app (App/StoreView.swift), drawn by ThreeRT. The app has the words, the
 // buttons and the fingers; it sends them here, and hears back which thing is in front. Built into the app by
-// Scripts/build-apple-threert.sh. The shirt's real art goes into art.ts.
+// Scripts/build-apple-threert.sh. The shirt's art is art.ts.
 import { pass } from "three/tsl";
-import { RenderPipeline, WebGPURenderer } from "three/webgpu";
-import { standIn } from "./art";
-import { Shop, cardFace, printed } from "./shop";
+import { CanvasTexture, RenderPipeline, WebGPURenderer } from "three/webgpu";
+import { art } from "./art";
+import { crisp } from "./shirt";
+import { Shop, cardFace } from "./shop";
 
 type Event = { type: "film"; open?: { index: number; still: boolean }; down?: [number, number]; move?: [number, number]; up?: boolean; go?: number; turn?: boolean; close?: boolean };
 const host = globalThis as unknown as { __shellEvent: (event: Event) => void; __androidPost: (message: string) => void };
@@ -14,7 +15,7 @@ let shop: Shop | null = null, awake = true, last = 0;
 async function open({ index, still }: { index: number; still: boolean }) {
   const renderer = new WebGPURenderer({ antialias: false });
   await renderer.init();
-  const made = new Shop({ front: printed(standIn(false)), back: printed(standIn(true)), colour: "#f7f5f0" }, printed(cardFace(), false), tell);
+  const made = new Shop(await art(), crisp(new CanvasTexture(cardFace()), false), tell);
   const pipeline = new RenderPipeline(renderer), picture = pass(made.scene, made.camera, { samples: 4 });
   pipeline.outputNode = picture;
   const resize = () => { renderer.setPixelRatio(devicePixelRatio); renderer.setSize(innerWidth, innerHeight); made.resize(innerWidth, innerHeight); awake = true; };

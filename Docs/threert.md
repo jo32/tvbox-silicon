@@ -19,10 +19,10 @@ The page and the scenes in the app come from the same source but ship separately
 
 ## The store
 
-Settings > Store (`App/StoreView.swift`) is a second scene, `store.js`, from `website/src/store`. It has no page over it: SwiftUI draws the words and buttons and sends fingers to the scene as they are. Nothing can be bought yet; the button says Coming Soon. The Mac, Apple TV and builds without ThreeRT show pictures instead.
+Settings > Store (`App/StoreView.swift`) is a second scene, `store.js`, from `website/src/store`. It has no page over it: SwiftUI draws the words and buttons and sends fingers to the scene as they are. Pro opens its page on ifdian; the others say Coming Soon. The order is `StoreItem`'s and `KINDS`'s, which have to agree. The Mac, Apple TV and builds without ThreeRT show pictures instead.
 
 - `shop.ts` is the stage and what a finger does, `rope.ts` the line (a string under tension), `cloth.ts` the shirt's cloth (110 points, worked out by the script), `shirt.ts` how the GPU bends the shirt along it.
 - The shirt is sewn in advance and settles on a hanger over a chest and two arms that are not drawn, which keep its sleeves open: `node Scripts/sew-shirt.mjs` (about 10 seconds) writes `shirt-mesh.json`. Run it after changing the cut.
-- The shirt's front and back are drawn by `art.ts`, a stand-in until the real designs are here: 3 wide by 4 tall, clear where the shirt shows.
+- The shirt's prints are `shirt-front.webp` and `shirt-back.webp`, cut to their edges and made small (640 and 1280 wide); `art.ts` says where they go and what colour the cloth is.
 - After any change: `Scripts/build-apple-threert.sh --film` for the app, and `node Scripts/store-stills.mjs` (needs Google Chrome) for the pictures.
 - Names and prices are in `StoreItem`. In Debug builds `-qaSection settings -qaStore 1` opens the store.
