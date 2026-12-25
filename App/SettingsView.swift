@@ -1495,6 +1495,9 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.watchAutoPlay")
                 .settingsAnchor(.playbackRow("autoPlay"))
+                // The series switch needs Play Automatically (#9601): turning that off turns the
+                // series switch off too, instead of leaving it on but dimmed and unchangeable.
+                .onChange(of: autoPlays) { _, on in if !on { autoPlaysSeries = false } }
                 Toggle(isOn: $autoPlaysSeries) {
                     FormLabel(symbol: "play.rectangle.on.rectangle.fill", tint: .pink, title: L10n.text("Play Series Automatically"),
                               subtitle: L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode."))
@@ -3181,6 +3184,9 @@ struct PlaybackSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.watchAutoPlay")
                     .settingsAnchor(.playbackRow("autoPlay"))
+                    // The series switch needs Play Automatically (#9601): turning that off turns the
+                    // series switch off too, instead of leaving it on but dimmed and unchangeable.
+                    .onChange(of: autoPlays) { _, on in if !on { autoPlaysSeries = false } }
                     Toggle(isOn: $autoPlaysSeries) {
                         FormLabel(symbol: "play.rectangle.on.rectangle.fill", tint: .pink, title: L10n.text("Play Series Automatically"))
                     }
@@ -4865,6 +4871,9 @@ struct TVSettingsView: View {
                               + " " + L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode.")) {
                 TVSettingsToggle(title: L10n.text("Play Automatically"), isOn: $autoPlays)
                     .accessibilityIdentifier("settings.watchAutoPlay")
+                    // The series switch needs Play Automatically (#9601): turning that off turns the
+                    // series switch off too, instead of leaving it on but hidden.
+                    .onChange(of: autoPlays) { _, on in if !on { autoPlaysSeries = false } }
                 if autoPlays {
                     TVSettingsToggle(title: L10n.text("Play Series Automatically"), isOn: $autoPlaysSeries)
                         .accessibilityIdentifier("settings.watchAutoPlaySeries")
