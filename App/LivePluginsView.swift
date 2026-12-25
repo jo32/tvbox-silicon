@@ -503,7 +503,7 @@ struct LivePluginPage: View {
             }
             if let platform = browsePlatform {
                 Section {
-                    FormLink(symbol: "dot.radiowaves.up.forward", tint: .red, title: L10n.text("Browse")) {
+                    FormLink(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Browse")) {
                         LivePlatformView(platform: platform)
                     }
                     .accessibilityIdentifier("livePlugin.browse")
