@@ -107,7 +107,7 @@ import TVCore
                     context.titles[catalog.key] = catalog
                     titleID = catalog.key
                     let episode = item.episode.map { L10n.text("Episode %@", String($0)) }
-                    let time = item.airDate?.formatted(date: .omitted, time: .shortened)
+                    let time = item.airDate?.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale))
                     let subtitle = [episode, time].compactMap { $0 }.joined(separator: " · ")
                     if cards.count < 30 { cards.append(card(catalog, subtitle: subtitle.isEmpty ? item.network : subtitle)) }
                 }

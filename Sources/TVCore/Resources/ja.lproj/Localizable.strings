@@ -3211,6 +3211,8 @@
 "Paste addresses, one per line; a name before an address, as in name,address, names it." = "アドレスを 1 行に 1 つずつ貼り付けます。「名前,アドレス」のように前に名前を書くと名前が付きます。";
 "Choose a Text File…" = "テキストファイルを選ぶ…";
 "Add Subscriptions" = "登録を追加";
+"Couldn't Add the File" = "ファイルを追加できませんでした";
+"This script can't be added on its own. Add the subscription it belongs to, or pick the subscription's JSON file together with its scripts." = "このスクリプトは単独では追加できません。スクリプトを使う登録を追加するか、登録の JSON ファイルとスクリプトを一緒に選んでください。";
 "Couldn't add: %@" = "追加できませんでした：%@";
 "This file isn't a Yingxia backup." = "このファイルは映匣のバックアップではありません。";
 "Enter the server's WebDAV address, starting with https:// or http://." = "https:// または http:// で始まるサーバの WebDAV アドレスを入力してください。";
