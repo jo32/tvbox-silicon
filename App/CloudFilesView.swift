@@ -5,6 +5,11 @@ import TVCore
 /// servers, WebDAV shares, Emby or Jellyfin servers, and the 极影视 media server on ZSpace NAS devices. Open folders
 /// and play their videos; the rest of the folder plays after the one chosen.
 struct CloudFilesView: View {
+    /// Whether Cloud Files asks for the app passcode before showing the drives (#2442), and
+    /// whether it has been given this launch. The drives stay reachable from search and history;
+    /// this guards the Cloud Files page itself, as asked.
+    @StoredSetting("cloudFiles.requiresPasscode") private var requiresPasscode = false
+    @State private var unlocked = false
     @State private var drives: [CloudFilesDrive] = []
     /// The server being added (a blank one) or edited.
     @State private var editing: AListServer?
@@ -18,6 +23,23 @@ struct CloudFilesView: View {
     private var fileServers: [AListServer] { servers.filter { !$0.isMediaLibrary } }
 
     var body: some View {
+        if requiresPasscode, !unlocked {
+            FilesMessage(symbol: "lock.fill", title: L10n.text("Cloud Files Is Locked"),
+                         message: L10n.text("Enter the app passcode to browse your cloud drives.")) {
+                Button(L10n.text("Unlock")) {
+                    Task { unlocked = await AppLock.shared.confirmOwner(L10n.text("Open Cloud Files")) }
+                }
+                .controlButton(prominent: true)
+                .accessibilityIdentifier("files.unlock")
+            }
+            .screenBackdrop()
+            .tabTitle(L10n.text("Cloud Files"))
+        } else {
+            filesPage
+        }
+    }
+
+    private var filesPage: some View {
         FilesList {
             FilesSection(title: L10n.text("Cloud Drives"),
                          footer: signedIn.count < 4 ? L10n.text("Sign in to Quark, UC, 115 or Baidu Netdisk under Cloud Drive Accounts to browse their files here.") : nil) {
@@ -49,6 +71,12 @@ struct CloudFilesView: View {
                 .glassRow()
                 .accessibilityIdentifier("files.addServer")
             }
+            FilesSection(title: nil, footer: L10n.text("Ask for the app passcode before showing Cloud Files. Search results and playback history are not covered.")) {
+                Toggle(isOn: Binding(get: { requiresPasscode }, set: { setRequiresPasscode($0) })) {
+                    FileRowLabel(symbol: "lock.fill", tint: .indigo, title: L10n.text("Require Passcode for Cloud Files"))
+                }
+                .accessibilityIdentifier("files.requirePasscode")
+            }
             if let error { StatusNotice(text: error) }
         }
         .screenBackdrop()
@@ -58,6 +86,22 @@ struct CloudFilesView: View {
     }
 
     private func reload() { drives = CloudFiles.drives() }
+
+    /// Turning the lock on sets a passcode first when there is none; turning it off asks for it.
+    private func setRequiresPasscode(_ on: Bool) {
+        Task { @MainActor in
+            if on {
+                if !AppLock.shared.settings.hasPasscode {
+                    guard await AppLock.shared.createPasscode() else { return }
+                }
+                requiresPasscode = true
+                unlocked = true
+            } else {
+                guard await AppLock.shared.confirmOwner(L10n.text("Turn Off Cloud Files Passcode")) else { return }
+                requiresPasscode = false
+            }
+        }
+    }
 
     private func serverRow(_ server: AListServer) -> some View {
         FolderLink(drive: .alist(server), folder: server.root, name: server.name) {
