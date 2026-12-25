@@ -1193,7 +1193,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                                 liveProbe: SubscriptionImportCheck.liveProbe(),
                                 onProgress: { [weak self] progress in
                                     Task { @MainActor [weak self] in
-                                        guard let self, self.importCheck != nil, self.importOrigin == origin else { return }
+                                        // Each count hops here on its own, so an older one can arrive late.
+                                        guard let self, self.importCheck != nil, self.importOrigin == origin,
+                                              let shown = self.importCheckProgress, progress.checked > shown.checked else { return }
                                         self.importCheckProgress = progress
                                     }
                                 })

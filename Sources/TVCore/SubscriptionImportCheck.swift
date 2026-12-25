@@ -161,10 +161,6 @@ public enum SubscriptionImportCheck {
     /// saying only that it was importing (#9589).
     public static let limit: Duration = .seconds(120)
 
-    /// Checks every source and every live playlist of `subscription`. Site probes run `width` at a time through the
-    /// Check Sources runner and the answers come back in the subscription's order; the live playlists are read after
-    /// them the same way, each given `liveTimeout`. `.skipped` answers (offline, stopped) are not failures. After
-    /// `limit` nothing more is asked: what has no answer by then is not checked, and the viewer chooses.
     /// How many sources and live playlists have finished checking so far (#9594).
     public struct Progress: Equatable, Sendable {
         public var checked: Int
@@ -172,6 +168,10 @@ public enum SubscriptionImportCheck {
         public init(checked: Int, total: Int) { self.checked = checked; self.total = total }
     }
 
+    /// Checks every source and every live playlist of `subscription`. Site probes run `width` at a time through the
+    /// Check Sources runner and the answers come back in the subscription's order; the live playlists are read after
+    /// them the same way, each given `liveTimeout`. `.skipped` answers (offline, stopped) are not failures. After
+    /// `limit` nothing more is asked: what has no answer by then is not checked, and the viewer chooses.
     public static func inspect(_ subscription: Subscription, width: Int = SubscriptionImportCheck.defaultWidth,
                                liveTimeout: Duration = .seconds(20), limit: Duration = SubscriptionImportCheck.limit,
                                siteProbe: @escaping SiteProbe, liveProbe: @escaping LiveProbe,
