@@ -2221,8 +2221,9 @@ struct HideSourcesCard: View {
 struct HiddenSourcesEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    /// Groups folded away, by group id (#2282): a long subscription list no longer has to be scrolled through.
-    @State private var collapsed = Set<String>()
+    /// Groups opened by the user, by group id (#2282, #7717): when more than one group exists, groups start folded
+    /// so long subscription lists don't require endless scrolling.
+    @State private var expanded = Set<String>()
     /// Hide All Sources asks first (#6015): hiding a hundred sources in one tap is easy to reach for when the ones to
     /// keep were the next taps.
     @State private var confirmsHideAll = false
@@ -2370,7 +2371,7 @@ struct HiddenSourcesEditor: View {
                 }
                 ForEach(groups) { group in
                     let hidden = group.sites.filter(isHidden)
-                    let folded = collapsed.contains(group.id)
+                    let folded = groups.count > 1 && !expanded.contains(group.id)
                     Section {
                         if !folded {
                             ForEach(group.sites) { site in
@@ -2386,18 +2387,28 @@ struct HiddenSourcesEditor: View {
                         }
                     } header: {
                         HStack(spacing: 12) {
-                            Button {
-                                withAnimation(.smooth) {
-                                    if folded { collapsed.remove(group.id) } else { collapsed.insert(group.id) }
+                            if groups.count > 1 {
+                                Button {
+                                    withAnimation(.smooth) {
+                                        if folded { expanded.insert(group.id) } else { expanded.remove(group.id) }
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: folded ? "chevron.right" : "chevron.down")
+                                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                        Text(L10n.text(group.title)).lineLimit(1)
+                                        Text("\(group.sites.count - hidden.count)/\(group.sites.count)")
+                                            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                    }
                                 }
-                            } label: {
+                                .accessibilityLabel(L10n.text(group.title))
+                            } else {
                                 HStack(spacing: 4) {
-                                    Image(systemName: folded ? "chevron.right" : "chevron.down")
-                                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                                     Text(L10n.text(group.title)).lineLimit(1)
+                                    Text("\(group.sites.count - hidden.count)/\(group.sites.count)")
+                                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                                 }
                             }
-                            .accessibilityLabel(L10n.text(group.title))
                             Spacer(minLength: 8)
                             Button(L10n.text("Show All")) { setHidden(group.sites, false) }.disabled(hidden.isEmpty)
                             Button(L10n.text("Hide All")) { setHidden(group.sites, true) }.disabled(hidden.count == group.sites.count)
@@ -2417,6 +2428,17 @@ struct HiddenSourcesEditor: View {
                 Button(L10n.text("Hide All Sources"), role: .destructive) { setHidden(groups.flatMap(\.sites), true) }
             }
             .toolbar {
+                if groups.count > 1 {
+                    let allExpanded = groups.allSatisfy { expanded.contains($0.id) }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.text(allExpanded ? "Collapse All" : "Expand All")) {
+                            withAnimation(.smooth) {
+                                if allExpanded { expanded.removeAll() } else { expanded = Set(groups.map(\.id)) }
+                            }
+                        }
+                        .accessibilityIdentifier("sources.hidden.toggleAll")
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L10n.text("Done")) { dismiss() }.fontWeight(.semibold)
                         .accessibilityIdentifier("sources.hidden.done")
