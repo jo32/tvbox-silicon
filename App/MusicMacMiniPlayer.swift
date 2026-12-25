@@ -37,8 +37,12 @@ struct MusicMacMiniPlayer: View {
             if music.offersSpeed {
                 Menu {
                     Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
-                        ForEach([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4], id: \.self) { speed in
+                        ForEach(MusicListeningSpeed.presets, id: \.self) { speed in
                             Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
+                        }
+                        // A speed dialled in on another device's slider is ticked too.
+                        if !MusicListeningSpeed.presets.contains(music.audiobookSpeed) {
+                            Text(music.audiobookSpeed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(music.audiobookSpeed)
                         }
                     }
                     .pickerStyle(.inline)
