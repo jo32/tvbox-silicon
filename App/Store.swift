@@ -354,13 +354,16 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var openingSection: AppSection {
         #if os(tvOS)
         // Nor one switched off in Settings › Sidebar: then Watch Now, or the sidebar's first section without it.
-        let shown = sidebarLayout.shown(hiding: hiddenSections)
+        // Holidays joins the sidebar only while one lasts, so it is in `shown` only then (#9639).
+        let shown = Festivals.shared.placing(sidebarLayout.shown(hiding: hiddenSections))
         return launchSection.flatMap { shown.contains($0) ? $0 : nil } ?? (shown.contains(.home) ? .home : shown.first ?? .settings)
         #else
         // Nor one switched off in Hide or Show Sections (#8740): then the first browsable section still shown —
         // Watch Now, as before, unless it is hidden too — and Settings when every one of them is, as on Apple TV.
-        if let launch = launchSection, !hiddenSections.contains(launch) { return launch }
-        return AppSection.launchChoices.first { !hiddenSections.contains($0) } ?? .settings
+        // Holidays chosen as the launch page opens only while a holiday's page is in the tabs; outside one, or with
+        // Holiday Page putting it on Watch Now or off, Watch Now opens instead (#9639).
+        if let launch = launchSection, !hiddenSections.contains(launch), launch != .festival || Festivals.shared.tab != nil { return launch }
+        return AppSection.launchChoices.first { !hiddenSections.contains($0) && ($0 != .festival || Festivals.shared.tab != nil) } ?? .settings
         #endif
     }
     #if os(tvOS)
@@ -2870,6 +2873,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                               resumePosition: resolved.resumePosition, subtitles: resolved.subtitles,
                               skips: resolved.skips, bilibiliPart: resolved.bilibiliPart)
         started.qualities = qualities; started.quality = quality
+        // The source's own comments were registered for the resolved address; the relay address the copy
+        // plays from needs them too, or the next episode falls back to auto-matching and loses them (#9650).
+        DanmakuSource.reregister(from: resolved.url, to: local)
         Diagnostics.shared.record(.info, "catalog", "next episode starts from its precached prefix")
         return started
     }

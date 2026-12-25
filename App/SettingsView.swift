@@ -5209,7 +5209,8 @@ struct LaunchPageSettingsView: View {
     var body: some View {
         TVSettingsLayout { TVSettingsHero() } list: {
             TVSettingsSection {
-                let shown = store.sidebarLayout.shown(hiding: store.hiddenSections)
+                // Holidays is in the sidebar, so a choice here, only while one lasts (#9639).
+                let shown = Festivals.shared.placing(store.sidebarLayout.shown(hiding: store.hiddenSections))
                 let choices = AppSection.launchChoices.filter(shown.contains)
                 ForEach(choices.isEmpty ? [store.openingSection] : choices) { section in
                     TVSettingsAction(title: section.title, value: store.openingSection == section ? "✓" : nil) { store.launchSection = section }

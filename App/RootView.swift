@@ -22,8 +22,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     /// says; never in a saved order either.
     case activity1 = "Activity 1", activity2 = "Activity 2", activity3 = "Activity 3"
     var id: String { rawValue }
-    /// Pages the app can open on: places one browses from, not Search, Settings or a folded tab (#1673).
-    static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .sites, .files, .favorites, .downloads]
+    /// Pages the app can open on: places one browses from, not Search, Settings or a folded tab (#1673). Holidays
+    /// is there too (#9639): chosen, it opens only while a holiday's page is in the tabs (`Store.openingSection`).
+    static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .sites, .files, .favorites, .downloads, .festival]
     /// The raw values are also saved settings and QA arguments, so the offline cache keeps its old one.
     var title: String {
         if let activity { return activity.title.text() }
