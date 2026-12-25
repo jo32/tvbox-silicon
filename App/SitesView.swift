@@ -2761,6 +2761,22 @@ private struct SiteContentView: View {
                     }.pageContainer()
                 }
                 .scrolledDown(past: 120, into: $scrolled)
+                #if os(tvOS)
+                // Back from down the poster wall comes back to the top category row first (#9177), so switching
+                // category does not mean leaving the source and waiting for it to load all over again. Only Back
+                // with focus already on that row leaves. A source with no categories has no stop, so it exits as
+                // before; the loading and error states have their own `onExitCommand` closer to the focus.
+                .onExitCommand {
+                    guard !browser.categories.isEmpty else { dismiss(); return }
+                    if contentFocused { dismiss(); return }
+                    proxy.scrollTo(Self.pageTop, anchor: .top)
+                    // Let the scroll land first, so a category row far off-screen is within the focus engine's reach.
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(80))
+                        contentFocused = true
+                    }
+                }
+                #endif
                 #if !os(tvOS)
                 // Pull the Bilibili source's page down for new recommendations (#7491), as the button by their heading
                 // does: the rows and the recommendations on its home, or the list a category or search shows.
