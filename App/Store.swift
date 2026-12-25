@@ -363,7 +363,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Holidays chosen as the launch page opens only while a holiday's page is in the tabs; outside one, or with
         // Holiday Page putting it on Watch Now or off, Watch Now opens instead (#9639).
         if let launch = launchSection, !hiddenSections.contains(launch), launch != .festival || Festivals.shared.tab != nil { return launch }
-        return AppSection.launchChoices.first { !hiddenSections.contains($0) } ?? .settings
+        return AppSection.launchChoices.first { !hiddenSections.contains($0) && ($0 != .festival || Festivals.shared.tab != nil) } ?? .settings
         #endif
     }
     #if os(tvOS)
