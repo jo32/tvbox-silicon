@@ -164,6 +164,8 @@ struct SourcesLibraryView: View {
     @State private var adding = false
     @State private var hidingSources = false
     @State private var arrangingOrder = false
+    /// Edit, by the overview's Library heading: which of its tiles show, and in what order (#9428).
+    @State private var editingTiles = false
     /// How the Subscriptions section orders its cards (#7955); a display choice, never the merge order in the store.
     @StoredSetting(Self.subscriptionSortKey) private var subscriptionSort = SubscriptionDisplaySort.custom.rawValue
     static let subscriptionSortKey = "sources.subscriptionSort"
@@ -185,6 +187,8 @@ struct SourcesLibraryView: View {
     @State private var addingToFolder: SourceFolder?
     /// A page opened from a menu outside a stack that takes `openRoute`.
     @State private var pushed: Route?
+    /// The subscription the Add a Source page just added, opened as that page closes (#9483).
+    @State private var openAfterAdding: String?
     /// When each subscription was last used (watched from, or its sources' page or one of its sources opened), by its
     /// list's origin: the shelf shows the latest first. Read with the page, not on every change to the history.
     @State private var subscriptionUses: [String: Date] = [:]
@@ -353,7 +357,7 @@ struct SourcesLibraryView: View {
             }
             }
         }
-        .sheet(isPresented: $adding, onDismiss: reload) { AddSourceSheet() }
+        .sheet(isPresented: $adding, onDismiss: { reload(); openAdded() }) { AddSourceSheet { openAfterAdding = $0 } }
         #endif
         .sheet(isPresented: $hidingSources) { HiddenSourcesEditor() }
         .sheet(isPresented: $arrangingOrder) {
@@ -708,27 +712,40 @@ struct SourcesLibraryView: View {
         .accessibilityIdentifier("sources.subscription." + entry.title)
     }
 
-    /// Every other part of the library as a tile, two to four across, with Manage as a quiet row under them.
+    /// Every other part of the library as a tile, two to four across, with Manage as a quiet row under them. In the
+    /// viewer's order, without the tiles they hid (#9428); until they edit it, all of them as they come. A hidden tile's
+    /// page still opens from everywhere else that leads to it.
     private func overviewLibrary(sourceCount: Int) -> some View {
-        let pages = shownPages.filter { $0 != .subscriptions && $0 != .off && $0 != .manage }
+        let there = shownPages.filter { $0 != .subscriptions && $0 != .off && $0 != .manage }.map(LibraryTileKind.page)
+        let kinds = LibraryTileKind.arranged(store.tabLayout).filter { $0 == .all ? sourceCount > 0 : there.contains($0) }
         let columns = [GridItem(.adaptive(minimum: OverviewMetrics.tileMin(roomy: overviewRoomy)), spacing: OverviewMetrics.tileSpacing)]
         return VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.text("Library")).font(OverviewMetrics.heading).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text(L10n.text("Library")).font(OverviewMetrics.heading).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button(L10n.text("Edit")) { editingTiles = true }
+                    .buttonStyle(.plain)
+                    .font(LibraryFont.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("sources.library.edit")
+            }
             LazyVGrid(columns: columns, spacing: OverviewMetrics.tileSpacing) {
-                if sourceCount > 0 {
-                    RouteLink { SitesView() } label: {
-                        LibraryTile(symbol: "k-grid-indigo", tint: SourcesPage.allSourcesTint, title: L10n.text("All Sources"),
-                                    value: L10n.text("%lld sources", sourceCount))
+                ForEach(kinds.filter { !$0.isHidden(store.tabLayout) }) { kind in
+                    switch kind {
+                    case .all:
+                        RouteLink { SitesView() } label: {
+                            LibraryTile(symbol: "k-grid-indigo", tint: SourcesPage.allSourcesTint, title: kind.title,
+                                        value: L10n.text("%lld sources", sourceCount))
+                        }
+                        .buttonStyle(OverviewPressStyle())
+                        .accessibilityIdentifier("sources.row.all")
+                    case .page(let page):
+                        RouteLink { SourcesLibraryView(page: page) } label: {
+                            LibraryTile(symbol: page.icon, tint: page.tint, title: kind.title, value: summary(page))
+                        }
+                        .buttonStyle(OverviewPressStyle())
+                        .accessibilityIdentifier("sources.row." + page.rawValue)
                     }
-                    .buttonStyle(OverviewPressStyle())
-                    .accessibilityIdentifier("sources.row.all")
-                }
-                ForEach(pages) { page in
-                    RouteLink { SourcesLibraryView(page: page) } label: {
-                        LibraryTile(symbol: page.icon, tint: page.tint, title: page.title, value: summary(page))
-                    }
-                    .buttonStyle(OverviewPressStyle())
-                    .accessibilityIdentifier("sources.row." + page.rawValue)
                 }
             }
             if shownPages.contains(.manage) {
@@ -741,6 +758,7 @@ struct SourcesLibraryView: View {
                 .padding(.top, 4)
             }
         }
+        .sheet(isPresented: $editingTiles) { LibraryTilesEditor(there: kinds.map(\.id)) }
     }
 
     /// A row's count: what the section's header counted.
@@ -1405,6 +1423,23 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("sources.livePlugins")
                 }
                 ForEach(store.livePlugins.map(SubscriptionExtra.livePlugin)) { extraRow($0) }
+                // The way to the channels themselves (#9516): Live TV, then the playlists that aren't hidden. Only the first
+                // few are rows here, so a long subscription doesn't push the later sections down the page; Live TV has them all.
+                if !store.liveSources.isEmpty {
+                    Button { store.section = .live } label: {
+                        LibraryRow(symbol: "k-radio-tower-red", tint: .red, title: L10n.text("Watch Live"),
+                                   value: L10n.text("%lld live playlists", store.liveSources.count))
+                    }
+                    .tileButton()
+                    .accessibilityIdentifier("sources.watchLive")
+                    ForEach(store.liveSources.prefix(6)) { source in
+                        RouteLink { ChannelListView(source: source) } label: {
+                            LibraryRow(symbol: "k-monitor-rose", tint: Brand.rose, title: source.name)
+                        }
+                        .tileButton()
+                        .accessibilityIdentifier("sources.live." + SourceLists.accessibilityID(source.id))
+                    }
+                }
                 if !store.allLiveSources.isEmpty {
                     RouteLink { LiveSourcesEditor(presented: false) } label: {
                         LibraryRow(symbol: "k-monitor-rose", tint: Brand.rose, title: L10n.text("Hide or Show Live TV"),
@@ -1680,6 +1715,18 @@ struct SourcesLibraryView: View {
         let route = Route(page: V.self) { AnyView(page()) }
         if let openRoute { openRoute(route) } else { pushed = route }
     }
+
+    #if !os(tvOS)
+    /// Opens the sources of the subscription just added, instead of leaving it to be found in the list (#9483).
+    private func openAdded() {
+        guard let address = openAfterAdding else { return }
+        openAfterAdding = nil
+        guard let entry = store.subscriptions.first(where: { $0.address == address }), entry.enabled else { return }
+        // As its card does: a Telegram channel's source is in the Telegram group, not in one of its own.
+        let card = SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: store.sourceGroups(includeHidden: false))
+        open { Self.destination(entry, card: card) }
+    }
+    #endif
 
     private func reload() {
         subscriptionUses = SubscriptionUse.latest(history: store.playbackHistory.entries)
@@ -2237,6 +2284,85 @@ enum SourcesPage: String, CaseIterable, Identifiable, Hashable {
     /// All Sources' tile, which opens the sources list rather than a page here.
     static let allSourcesTint = Color(red: 0.40, green: 0.40, blue: 0.95)
 }
+
+#if !os(tvOS)
+/// A tile under the overview's Library heading: All Sources, or a page of the library. The viewer's order and the tiles
+/// they hid are kept as a category row's are (`TabLayout`): per profile, in backups and in iCloud (#9428).
+private enum LibraryTileKind: Hashable, Identifiable {
+    case all, page(SourcesPage)
+
+    @MainActor static let scope = PinnedTabs.scope(kind: "library", owner: "tiles")
+    /// Every tile there can be, as the overview orders them.
+    static let every: [Self] = [.all] + ([.drives, .local, .accounts, .live, .music, .manga, .novels, .rss] as [SourcesPage]).map { .page($0) }
+
+    var id: String {
+        switch self {
+        case .all: "all"
+        case .page(let page): page.rawValue
+        }
+    }
+    var title: String {
+        switch self {
+        case .all: L10n.text("All Sources")
+        case .page(let page): page.title
+        }
+    }
+
+    @MainActor static func arranged(_ layout: TabLayout) -> [Self] { layout.arrange(every, scope: scope, id: \.id) }
+    @MainActor func isHidden(_ layout: TabLayout) -> Bool { layout.isHidden(scope: Self.scope, id: id) }
+}
+
+/// Edit by the Library heading: each tile's switch, in order. A tile moves by dragging, or from its menu, as a shelf does
+/// in Discover's Edit Layout.
+private struct LibraryTilesEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    /// The tiles with something to show now; the others keep their places unseen.
+    let there: [String]
+
+    var body: some View {
+        let layout = store.tabLayout
+        let all = LibraryTileKind.arranged(layout), row = all.map(\.id)
+        let kinds = all.filter { there.contains($0.id) }, ids = kinds.map(\.id)
+        let save: ([String]) -> Void = { layout.saveOrder(scope: LibraryTileKind.scope, ids: $0, among: row) }
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(kinds) { kind in
+                        Toggle(kind.title, isOn: Binding(get: { !kind.isHidden(layout) }, set: {
+                            layout.setHidden(scope: LibraryTileKind.scope, id: kind.id, !$0, current: row)
+                        }))
+                        .settingsSwitch()
+                        .accessibilityIdentifier("sources.library.edit." + kind.id)
+                        .contextMenu {
+                            Button { save(RowOrder.step(ids, kind.id, by: -1)) } label: { Label(L10n.text("Move Up"), menuIcon: "arrow.up") }
+                                .disabled(ids.first == kind.id)
+                            Button { save(RowOrder.step(ids, kind.id, by: 1)) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
+                                .disabled(ids.last == kind.id)
+                        }
+                    }
+                    .onMove { save(RowOrder.move(ids, fromOffsets: $0, toOffset: $1)) }
+                }
+                Section {
+                    Button(L10n.text("Restore Defaults")) { withAnimation(.smooth) { layout.reset(scope: LibraryTileKind.scope) } }
+                        .disabled(!layout.hasOrder(scope: LibraryTileKind.scope))
+                        .accessibilityIdentifier("sources.library.edit.reset")
+                }
+            }
+            #if os(iOS)
+            // The drag handles from the start: this page is only for arranging.
+            .environment(\.editMode, .constant(.active))
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .navigationTitle(L10n.text("Library"))
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } } }
+        }
+        #if os(macOS)
+        .frame(minWidth: 340, idealWidth: 420, minHeight: 420, idealHeight: 520)
+        #endif
+    }
+}
+#endif
 
 extension EnvironmentValues {
     /// A library section shown on a page of its own, whose navigation title names it (`LibrarySection`).
@@ -3082,7 +3208,7 @@ private struct SubscriptionCard: View {
 
     /// "8 sec. ago": the short form, so the end of the card stays narrow.
     nonisolated static func relative(_ date: Date) -> String {
-        date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+        date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(L10n.locale))
     }
 }
 
@@ -3345,7 +3471,7 @@ enum IconStyle: String, CaseIterable, Identifiable {
         "languages": "character.bubble", "layers": "square.3.layers.3d", "library": "books.vertical.fill", "lightbulb": "lightbulb.fill",
         "link": "link", "list": "list.bullet", "lock": "lock.fill", "lock-open": "lock.open.fill",
         "log-out": "rectangle.portrait.and.arrow.right", "mail": "envelope.fill", "maximize": "arrow.up.left.and.arrow.down.right",
-        "megaphone": "megaphone.fill", "merge": "arrow.triangle.merge", "message-circle": "ellipsis.bubble.fill",
+        "megaphone": "megaphone.fill", "party-popper": "party.popper.fill", "merge": "arrow.triangle.merge", "message-circle": "ellipsis.bubble.fill",
         "message-square": "text.bubble.fill", "messages-square": "bubble.left.and.text.bubble.right.fill",
         "minimize": "arrow.down.right.and.arrow.up.left", "monitor": "display", "moon": "circle.lefthalf.filled",
         "move": "arrow.up.and.down", "music": "music.note", "package": "shippingbox.fill", "paintbrush": "paintbrush.fill",
@@ -3707,6 +3833,8 @@ private struct LibraryEmptyCard: View {
 /// links it holds picked out as you paste, and one button that adds them all. Each link's kind (TVBox, M3U, Venera,
 /// Legado, LX Music, AList) is worked out when it's added. A file, a media server and live plugins sit under it.
 struct AddSourceSheet: View {
+    /// Told the address of the one subscription a link added, before the page closes (#9483).
+    var added: ((String) -> Void)? = nil
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
@@ -3960,10 +4088,17 @@ struct AddSourceSheet: View {
         // Busy covers a background import too (launch refresh, auto-update): it holds `store.importing`
         // and greys this button out, which read as a broken paste with nothing saying why (#5067).
         let busy = adding || store.importing
+        let label: String = {
+            if let progress = store.importCheckProgress, progress.total > 0 {
+                return L10n.text("Checking %lld of %lld", progress.checked, progress.total)
+            }
+            if busy { return L10n.text("Importing…") }
+            return links.count > 1 ? L10n.text("Add %lld Links", links.count) : L10n.text("Add")
+        }()
         return Button(action: add) {
             HStack(spacing: 8) {
                 if busy { ProgressView().appControlSize(.small) }
-                Text(busy ? L10n.text("Importing…") : links.count > 1 ? L10n.text("Add %lld Links", links.count) : L10n.text("Add"))
+                Text(label).monospacedDigit()
             }
             .frame(maxWidth: .infinity)
         }
@@ -4029,6 +4164,7 @@ struct AddSourceSheet: View {
         adding = true; failure = nil
         // The profile open at the tap (#3216): every link of the batch is imported for it, or not at all.
         let askingPage = presenter, startedIn = store.importOrigin
+        let before = Set(store.subscriptions.map(\.address))
         addRun = Task {
             var failed: [String] = []
             var reason: String?
@@ -4051,7 +4187,12 @@ struct AddSourceSheet: View {
                 text = failed.joined(separator: "\n")
                 failure = reason
             }
-            if failed.isEmpty { dismiss() }
+            if failed.isEmpty {
+                // Several at once, or one that was already here, leave the page as it was.
+                let new = store.subscriptions.filter { !before.contains($0.address) }
+                if new.count == 1 { added?(new[0].address) }
+                dismiss()
+            }
         }
     }
 }

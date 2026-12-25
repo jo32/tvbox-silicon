@@ -185,7 +185,12 @@ import UniformTypeIdentifiers
         let asked = query.context(context)
         // A drive's folder may name no work ("Season 1"): then only the file's name is matched.
         let lookup = DanmakuResolver.Lookup(fileName: query.fileName, searchesTitle: context.sourceKey != CloudFiles.sourceKey || query.hasTitle)
-        if asked != context, chain.hasPick(for: context), !chain.hasPick(for: asked) { return (context, lookup) }
+        if asked != context, chain.hasPick(for: context), !chain.hasPick(for: asked) {
+            // Picked before TMDB's title was known: the names read without it hold the pick too, with the episode's
+            // number, which the file's own name may not give as it is (#9654).
+            let unhinted = DanmakuQuery(context).context(context)
+            return (chain.hasPick(for: unhinted) ? unhinted : context, lookup)
+        }
         return (asked, lookup)
     }
 
@@ -299,13 +304,22 @@ import UniformTypeIdentifiers
         source = platform.isEmpty ? L10n.text("Danmaku Service") : episode.source.isEmpty ? anime.sourceTitle : episode.sourceTitle
         fromCache = false; manuallySelected = true; selectedOverridesSource = true; currentResolver = resolver
         cacheCurrent(resolver: resolver, ticket: ticket)
-        if let context = automaticContext, !siblings.isEmpty, !resolver.isCustomServer {
+        // A drive file's names as the services are asked for them (`DanmakuQuery`) can differ
+        // from the folder's own — a folder called "Season 1" names no work, so the file's name
+        // is read instead. The pick is remembered under both, or the next episode, matched
+        // under the read names, never found it and had to be picked by hand again (#9654).
+        let contexts = automaticContext.map { context -> [PlaybackHistoryContext] in
+            let asked = DanmakuQuery(context).context(context)
+            return asked.videoName == context.videoName && asked.year == context.year ? [context] : [context, asked]
+        } ?? []
+        for context in contexts where !siblings.isEmpty && !resolver.isCustomServer {
             // The official server: saved as Dandanplay's, which is where automatic matching looks for (and first asks)
             // a title already matched there. Saved under the platform instead, the next episode searched again.
             resolver.remember(DanmakuMapping(provider: "dandan", title: context.videoName, year: context.year,
                 tracks: siblings.map { DanmakuTrack(number: CatalogDanmakuMatcher.episodeNumber($0.title), title: $0.title, id: $0.id) }),
                 for: context, ticket: ticket, picked: true)
-        } else if let context = automaticContext, !siblings.isEmpty {
+        }
+        for context in contexts where !siblings.isEmpty && resolver.isCustomServer {
             let provider = DanmakuProvider(source: platform)
             let selectedTracks = siblings.filter { sibling in
                 let siblingSource = sibling.source.isEmpty ? anime.source : sibling.source
@@ -317,7 +331,7 @@ import UniformTypeIdentifiers
                     title: $0.title, page: $0.url, id: $0.id, source: $0.source) }, animeID: anime.id, source: platform),
                 for: context, ticket: ticket, picked: true)
         }
-        if let context = automaticContext, !siblings.isEmpty {
+        for context in contexts where !siblings.isEmpty {
             // Picked on this server: one picked on another before no longer goes first (`DanmakuChain`).
             for other in settings.chain().resolvers where other.dandanServer != resolver.dandanServer { other.forgetPick(context) }
         }

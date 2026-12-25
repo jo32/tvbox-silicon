@@ -168,6 +168,9 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
 
     let found = try await catalog.search("晴天", page: 1)
     #expect(found.map(\.title) == ["晴天 hit"])
+    // One extension's own search (#9161) asks that one alone.
+    #expect(try await MusicExtensionCatalog(library: library, runtime: runtime, only: item.id).search("晴天", page: 1).map(\.title) == ["晴天 hit"])
+    #expect(try await MusicExtensionCatalog(library: library, runtime: runtime, only: "another").search("晴天", page: 1).isEmpty)
     #expect(try await catalog.searchCollections("晴天", kind: .playlist, page: 1).map(\.title) == ["晴天 list"])
 
     // A song's address comes from getSongInfo, with its headers; an LX request is answered and the call repeated.
