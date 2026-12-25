@@ -432,3 +432,26 @@ final class MusicLyricsRenderingTests: XCTestCase {
         try data.write(to: url)
     }
 }
+
+/// An audiobook chapter that couldn't play and whose source gave no new address (#9669) stays in the
+/// player with the failure shown, instead of the player closing with no word.
+final class AudiobookFailureTests: XCTestCase {
+    @MainActor func testAudiobookFailureKeepsTheChapterAndShowsWhy() {
+        let session = MusicPlaybackSession(library: MusicLibrary(file: nil))
+        defer { session.stop() }
+        let context = PlaybackHistoryContext(origin: URL(string: "legado-audio://books")!,
+                                             sourceKey: "https://audio.example", sourceName: "",
+                                             videoID: "book", videoName: "Book", poster: nil,
+                                             episodeID: "chapter", episodeName: "Chapter 1", episodeFlag: "")
+        session.play(MusicQueue(tracks: [MusicTrack(source: context, address: "{}")]))
+        session.presentsPlayer = true
+        session.audiobookFailed()
+        XCTAssertNotNil(session.track, "the chapter stays in the player")
+        XCTAssertTrue(session.presentsPlayer, "the player stays open")
+        guard case .failed(let message) = session.phase else {
+            XCTFail("expected a failure phase, got \(session.phase)")
+            return
+        }
+        XCTAssertFalse(message.isEmpty)
+    }
+}
