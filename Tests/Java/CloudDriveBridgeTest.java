@@ -96,6 +96,15 @@ public class CloudDriveBridgeTest {
             // FongMi's proxy:// shorthand (aowu Bili spiders): Bili ids stay loopback /proxy? addresses for the app's
             // Bilibili source, other actions go through the plugin's media route.
             check(bridge.rewriteAddress("proxy://do=bili&aid=1&cid=2&type=mpd").equals("http://127.0.0.1:9978/proxy?do=bili&aid=1&cid=2&type=mpd"), "proxy:// Bili id not kept for the app");
+            check(bridge.rewriteAddress("http://127.0.0.1:9978/proxy?do=quark&id=1").contains("/media?do=quark&id=1"), "TVBox proxy with do not routed");
+            // Aowu's drive lines wrap the CDN link in the plugin's own Go proxy on the danmaku port, with no `do`:
+            // thread 16 emits that wrapper, thread 1 the CDN link itself. Either way the player gets the link.
+            String aowuCdn = "https://dl-pc-zb.drive.quark.cn/file/abc?sign=x%2By&t=1";
+            String wrapped = "http://127.0.0.1:2525/proxy?url=" + URLEncoder.encode(aowuCdn, StandardCharsets.UTF_8) + "&thread=16&remove=true";
+            check(bridge.rewriteAddress(wrapped).equals(aowuCdn), "Aowu Go proxy wrapper not unwrapped");
+            check(bridge.rewriteAddress(aowuCdn).equals(aowuCdn), "Direct link rewritten");
+            String aowu = bridge.playback("{\"url\":\"" + wrapped + "\",\"header\":{\"Referer\":\"https://example.com\"}}");
+            check(new JSONObject(aowu).getString("url").equals(aowuCdn), "Aowu wrapped link not unwrapped in playback");
             check(bridge.rewriteAddress("proxy://do=Hxq&data=x").matches("http://127\\.0\\.0\\.1:\\d+/.+/media\\?do=Hxq&data=x"), "proxy:// not routed to the plugin proxy");
             check(bridge.extension("{\"Cloud-drive\":\"original\"}", new JSONObject()).contains("original"), "Empty credentials replaced existing config");
         }

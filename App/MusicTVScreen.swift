@@ -16,13 +16,14 @@ struct MusicPlayerScreen: View {
     @State private var video: MusicVideo?
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     @StoredSetting(TurntableDeck.key) private var deck = TurntableDeck.standard
+    @StoredSetting(TurntableRotation.key) private var rotation = TurntableRotation.standard
 
     var body: some View {
         let music = store.music
         // Read here so the transport bar is rebuilt whenever what it lists changes.
         let revision = [String(music.queue?.index ?? -1), String(music.queue?.tracks.count ?? 0), String(music.attempts.count),
                         music.selection?.candidate.id ?? "", String(music.lyrics != nil), String(music.lyricsOffset), String(showsLyrics),
-                        video?.url.absoluteString ?? "", skin.rawValue, deck.rawValue, music.lyricsScript.rawValue,
+                        video?.url.absoluteString ?? "", skin.rawValue, deck.rawValue, rotation.rawValue, music.lyricsScript.rawValue,
                         String(music.track.map { store.favorites.contains(.music($0)) } ?? false),
                         music.selection?.probe.format.label ?? "", String(music.changingQuality), music.preferences.quality.rawValue,
                         MusicSoundController.shared.summary, MusicAudioSources(music).revision, music.failure ?? "", String(music.busy)]
@@ -154,11 +155,11 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             // How songs are picked, then whether the list starts over (#7890): Repeat One left the repeat choices for
             // the play order, beside In Order and Shuffle.
             let orders = MusicPlayOrder.allCases.filter { $0 != .shuffle || queue.tracks.count > 1 }.map { order in
-                UIAction(title: order.label, image: MenuIcon.uiImage(order.symbol), state: music.playOrder == order ? .on : .off) { _ in
+                UIAction(title: order.label, image: MenuIcon.uiImage(order.menuSymbol), state: music.playOrder == order ? .on : .off) { _ in
                     music.setPlayOrder(order)
                 } as UIMenuElement
             }
-            items.append(UIMenu(title: music.playOrder.label, image: MenuIcon.uiImage(music.playOrder.symbol), children: orders))
+            items.append(UIMenu(title: music.playOrder.label, image: MenuIcon.uiImage(music.playOrder.menuSymbol), children: orders))
             items.append(UIAction(title: L10n.text("Repeat All"), image: MenuIcon.uiImage("repeat"), state: music.activeListRepeat ? .on : .off) { _ in
                 music.toggleListRepeat()
             })
@@ -182,7 +183,14 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
                     UserDefaults.standard.set(deck.rawValue, forKey: TurntableDeck.key)
                 } as UIMenuElement
             }
-            items.append(UIMenu(title: L10n.text("Record Player"), image: UIImage(systemName: "record.circle"), children: decks))
+            let speed = TurntableRotation.load()
+            let speeds = TurntableRotation.allCases.map { choice in
+                UIAction(title: choice.label, state: choice == speed ? .on : .off) { _ in
+                    UserDefaults.standard.set(choice.rawValue, forKey: TurntableRotation.key)
+                } as UIMenuElement
+            }
+            let rotationMenu = UIMenu(title: L10n.text("Record Rotation Speed"), options: .singleSelection, children: speeds)
+            items.append(UIMenu(title: L10n.text("Record Player"), image: UIImage(systemName: "record.circle"), children: decks + [rotationMenu]))
         }
         // The transport bar is the only place to reach a setting on Apple TV. Every skin shares it,
         // so the listener can convert Chinese lyrics whichever style is showing (#3987).
