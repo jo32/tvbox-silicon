@@ -94,6 +94,26 @@ private actor MatchServer {
     #expect(await server.requests() == ["GET /api/v2/comment/903"])
 }
 
+@Test func danmakuPickFollowsAReleaseGroupsNextFile() async throws {
+    // #9654: the next file's number stood alone in brackets, wasn't read, and the show picked by hand wasn't followed.
+    let root = FileManager.default.temporaryDirectory.appending(path: "danmaku-follow-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let server = MatchServer()
+    let cache = MediaCache(root: root)
+    let resolver = DanmakuResolver(cache: cache, http: .init { try await server.send($0) }, dandanServer: "https://example.com")
+    func asked(_ number: Int) -> PlaybackHistoryContext {
+        let file = PlaybackHistoryContext(origin: URL(string: "https://example.com/drive")!, sourceKey: "s", sourceName: "S", videoID: "v", videoName: "谷雨",
+            episodeID: "e\(number)", episodeName: "[Group][Rain Name S1][\(number)][1080P][BDRip][FLAC]", episodeFlag: "f")
+        return DanmakuQuery(file).context(file)
+    }
+    resolver.remember(DanmakuMapping(provider: "tencent", title: "谷雨", year: nil,
+        tracks: (17...18).map { (number: Int) in DanmakuTrack(number: number, title: "第\(number)集", id: "9\(number)", source: "tencent") }, animeID: "9", source: "tencent"),
+        for: asked(17), ticket: cache.ticket(), picked: true)
+    let next = try await DanmakuChain([resolver]).resolve(asked(18), savedOnly: true)
+    #expect(next.state == "loaded")
+    #expect(await server.requests() == ["GET /api/v2/comment/918"])
+}
+
 @Test func danmakuFileMatchesAgreeOnTheEpisodeNumber() {
     #expect(DanmakuResolver.agrees("第17集 长安", with: "第17集"))
     #expect(!DanmakuResolver.agrees("第18集", with: "第17集"))

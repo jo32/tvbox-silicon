@@ -2,7 +2,9 @@ import Foundation
 import Testing
 @testable import TVCore
 
-struct CloudMP4SourceTests {
+/// The app keeps the three drive streams used last, so tests that open streams there run one at a time: side by side they
+/// pushed each other's out.
+@Suite(.serialized) struct CloudMP4SourceTests {
     /// An MP4's first box, then a plausible `hev1` sample entry (retagged `hvc1` for AVPlayer only).
     private static func file() -> Data {
         var data = Data([0, 0, 0, 16]) + Data("ftypisom".utf8) + Data(repeating: 0, count: 4)
@@ -43,5 +45,19 @@ struct CloudMP4SourceTests {
         defer { CloudStreams.stop(url) }
         let source = await CloudStreams.mp4Source(for: url)
         #expect(source == nil)
+    }
+
+    /// Three files opened after the one playing used to push it out, and opening it again failed (-1002).
+    @Test func theStreamInUseOutlivesFilesOpenedAfterIt() throws {
+        func open(_ name: String) -> URL {
+            CloudStreams.register(.init(url: URL(string: "https://drive.example/\(name)")!, headers: [:], length: 1000, name: name)) { nil }
+        }
+        let playing = open("playing"), unused = open("unused")
+        for index in 0..<4 {
+            #expect(CloudStreams.length(for: playing) == 1000)
+            _ = open("next\(index)")
+        }
+        #expect(CloudStreams.asset(for: playing) != nil)
+        #expect(CloudStreams.asset(for: unused) == nil)
     }
 }

@@ -422,7 +422,10 @@ extension CrashReports: MXMetricManagerSubscriber {
             guard let exits = payload.applicationExitMetrics else { return nil }
             let screen = exits.foregroundExitData, back = exits.backgroundExitData
             return ExitCounts(
-                origin: "app=\(payload.latestApplicationVersion) (\(payload.metaData?.applicationBuildVersion ?? "-"))",
+                // The day's latest build: after an update that day, the exits may be the older build's (the crash of 101
+                // on iOS 18 was counted under 102 to 104).
+                origin: "app=\(payload.latestApplicationVersion) (\(payload.metaData?.applicationBuildVersion ?? "-"))"
+                    + (payload.includesMultipleApplicationVersions ? " updated that day" : ""),
                 onScreen: [
                     ("memory limit", screen.cumulativeMemoryResourceLimitExitCount), ("abnormal exit", screen.cumulativeAbnormalExitCount),
                     ("watchdog", screen.cumulativeAppWatchdogExitCount), ("bad access", screen.cumulativeBadAccessExitCount),

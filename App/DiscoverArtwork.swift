@@ -318,6 +318,8 @@ struct DiscoverBackdrop: View {
     var fitsWidth = false
     /// The hero's words stand at the lower leading corner (`DiscoverLayout.heroLeads`): the page's colour gathers there.
     var shadesLeading = false
+    var trailerMuted = true
+    var trailerReadyChanged: (Bool) -> Void = { _ in }
     @State private var videoReady = false
     var body: some View {
         #if os(tvOS)
@@ -348,8 +350,8 @@ struct DiscoverBackdrop: View {
         }
         .discoverFullBleed()
         .accessibilityHidden(true)
-        .onChange(of: trailer?.key) { _, _ in videoReady = false }
-        .onChange(of: playsTrailer) { _, plays in if !plays { videoReady = false } }
+        .onChange(of: trailer?.key) { _, _ in videoReady = false; trailerReadyChanged(false) }
+        .onChange(of: playsTrailer) { _, plays in if !plays { videoReady = false; trailerReadyChanged(false) } }
         #endif
     }
 
@@ -473,8 +475,9 @@ struct DiscoverBackdrop: View {
             // (the inset is 0 elsewhere); elsewhere it spans the bleed as the art does. An overlay, so the wider
             // video doesn't widen the page.
             Color.clear.frame(width: width, height: heroHeight).overlay(alignment: leadingInset > 0 ? .trailing : .center) {
-                DiscoverTrailer(trailer: trailer, mirrorWidth: leadingInset) { ready in
+                DiscoverTrailer(trailer: trailer, mirrorWidth: leadingInset, muted: trailerMuted) { ready in
                     withAnimation(.easeOut(duration: 0.4)) { videoReady = ready }
+                    trailerReadyChanged(ready)
                 }
                     .frame(width: artWidth + leadingInset, height: heroHeight)
                     .clipped()

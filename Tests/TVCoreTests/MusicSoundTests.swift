@@ -453,11 +453,12 @@ struct MusicSoundSettingsTests {
     func defaultsAndPersistence() throws {
         let defaults = try #require(UserDefaults(suiteName: "sound-\(UUID().uuidString)"))
         let loaded = MusicSoundSettings.load(defaults)
-        #expect(!loaded.processes && !loaded.equalizer && !loaded.levelling && !loaded.crossfade)
+        #expect(!loaded.processes && !loaded.equalizer && !loaded.levelling && !loaded.crossfade && !loaded.mixWithOthers)
         var changed = loaded
         changed.equalizer = true
         changed.curve = MusicEqualizerCurve(bands: [20, -20, 1], preamp: 3)
         changed.crossfadeSeconds = 30
+        changed.mixWithOthers = true
         changed.save(defaults)
         let again = MusicSoundSettings.load(defaults)
         #expect(again.curve.bands == [12, -12, 1, 0, 0, 0, 0, 0, 0, 0])
@@ -465,7 +466,11 @@ struct MusicSoundSettingsTests {
         // An old or partial entry keeps the defaults for what it lacks.
         defaults.set(Data(#"{"levelling":true}"#.utf8), forKey: MusicSoundSettings.key)
         let partial = MusicSoundSettings.load(defaults)
-        #expect(partial.levelling && partial.width == 1 && !partial.equalizer)
+        #expect(partial.levelling && partial.width == 1 && !partial.equalizer && !partial.mixWithOthers)
+        // Playing alongside other apps is kept, and is not a sound process on its own (#8266).
+        #expect(again.mixWithOthers)
+        var onlyMix = MusicSoundSettings(); onlyMix.mixWithOthers = true
+        #expect(!onlyMix.processes)
     }
 
     @Test("The listener's presets are kept, at most 30")
