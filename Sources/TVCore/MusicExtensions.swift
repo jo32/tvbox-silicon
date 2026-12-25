@@ -637,12 +637,15 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
     public let platform = MusicPlatform.ext
     let library: MusicExtensionLibrary
     let runtime: MusicExtensionRuntime
+    /// One extension alone (#9161): searching just it, from its own page, instead of every enabled
+    /// extension at once. Nil asks them all, as Music search does.
+    let only: String?
     /// Pages of a list read when it opens: extensions answer about 20 songs a page.
     static let pages = 5
     static let seconds: Double = 20
 
-    public init(library: MusicExtensionLibrary = .shared, runtime: MusicExtensionRuntime = .shared) {
-        self.library = library; self.runtime = runtime
+    public init(library: MusicExtensionLibrary = .shared, runtime: MusicExtensionRuntime = .shared, only: String? = nil) {
+        self.library = library; self.runtime = runtime; self.only = only
     }
 
     /// With none imported there is nothing to show, and that is no failure.
@@ -789,7 +792,7 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
     /// `body` for every enabled extension that has `function`, side by side, results in the library's order.
     /// Throws only when every one failed.
     private func each<T: Sendable>(_ function: String, _ body: @escaping @Sendable (MusicExtension) async throws -> [T]) async throws -> [T] {
-        let items = library.enabled.filter { $0.has(function) }
+        let items = library.enabled.filter { $0.has(function) && (only == nil || $0.id == only) }
         guard !items.isEmpty else { return [] }
         var answers: [Int: [T]] = [:], failure: Error?
         await withTaskGroup(of: (Int, Result<[T], Error>).self) { group in

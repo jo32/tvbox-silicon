@@ -79,3 +79,21 @@ import Testing
     #expect(found.matches["36675942"]! == nil)
     #expect(found.pending == ["37100984"])
 }
+
+@Test func doubanRatingOrderUsesOnlyLoadedItemsAndKeepsFeedTies() {
+    func title(_ id: String, _ score: Double?) -> DoubanCatalog.Item {
+        .init(id: id, title: id, year: nil, rating: score, cover: nil, mediaType: .movie)
+    }
+    let firstPage = [title("nil", nil), title("tie-a", 7), title("best", 8),
+                     title("tie-b", 7), title("zero", 0), title("nan", .nan)]
+    #expect(DoubanCatalog.ratingOrdered(firstPage).map(\.id) == ["best", "tie-a", "tie-b", "nil", "zero", "nan"])
+    let more = [title("new-high", 9), title("tie-c", 7), title("infinity", .infinity),
+                title("negative", -1), title("invalid-high", 11)]
+    let loaded = firstPage + more
+    #expect(DoubanCatalog.ratingOrdered(loaded).map(\.id) ==
+            ["new-high", "best", "tie-a", "tie-b", "tie-c", "nil", "zero", "nan", "infinity", "negative", "invalid-high"])
+    // Switching back exposes the untouched server order and paging count, even after another page arrived.
+    #expect(loaded.map(\.id) == ["nil", "tie-a", "best", "tie-b", "zero", "nan", "new-high", "tie-c", "infinity", "negative", "invalid-high"])
+    #expect(DoubanCatalog.ratingOrdered(loaded).count == loaded.count)
+    #expect(DoubanCatalog.ratingOrdered([]).isEmpty)
+}

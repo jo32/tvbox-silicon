@@ -46,6 +46,14 @@ struct PlayerChannelsSheet: View {
     @State private var position: String?
     @State private var openingAnchor: UnitPoint = .center
     @State private var settled = false
+    /// Another live source being browsed in this list (#9182), loaded without leaving the player;
+    /// nil shows the playing channel's own list. Picking a channel from it switches the lineup too.
+    @State private var browsed: LiveLineup?
+    @State private var browsedSource: LiveSource?
+    @State private var browsedGuide: LiveGuide?
+    @State private var loadingSource: String?
+    @State private var browseFailed = false
+    @State private var browseTask: Task<Void, Never>?
 
     static let symbol = "list.bullet.rectangle"
 
@@ -57,10 +65,11 @@ struct PlayerChannelsSheet: View {
     /// The channel playing now.
     private var playing: Channel { store.playing ?? channel }
 
-    private var title: String { store.lineup(for: playing)?.title ?? playing.name }
+    private var title: String { browsed?.title ?? store.lineup(for: playing)?.title ?? playing.name }
 
-    @ViewBuilder var body: some View {
-        if let undock { docked(undock) } else { sheet }
+    var body: some View {
+        Group { if let undock { docked(undock) } else { sheet } }
+            .onDisappear { browseTask?.cancel() }
     }
 
     /// A channel picked here plays with the list still open, to try the next one; a tap on the picture closes it.
@@ -119,14 +128,39 @@ struct PlayerChannelsSheet: View {
 
     private var content: some View {
         let playing = playing
-        let channels = store.lineup(for: playing)?.channels ?? []
+        let channels = browsed?.channels ?? store.lineup(for: playing)?.channels ?? []
         var seen = Set<String>()
         let groups = channels.map(\.group).filter { seen.insert($0).inserted }
         let shown = group.flatMap { groups.contains($0) ? $0 : nil } ?? playing.group
         let items = groups.count > 1 ? channels.filter { $0.group == shown } : channels
         // The lines and groups stay put above the channels: in the same scroll view, choosing a group scrolled them away.
         return VStack(spacing: 0) {
-            if let live = store.liveChannel(for: playing), store.guide(for: playing) != nil, ProgramCatchup.supports(live) || playing.replay != nil {
+            // The other live sources (#9182): with several playlists, switching meant leaving the
+            // player, opening the other source and picking a channel there. Browsing one here loads
+            // its channels into this list; the playing channel keeps playing until one is picked,
+            // and a source that fails to load leaves the list as it was.
+            if store.liveSources.count > 1 {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L10n.text("Live Sources")).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    SourceStrip(items: store.liveSources.map { .init(id: $0.id, name: $0.name) },
+                                selection: loadingSource ?? browsedSource?.id ?? store.liveLineupSource ?? "") { id in
+                        if let source = store.liveSources.first(where: { $0.id == id }) { browse(source) }
+                    }
+                    .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
+                    .padding(.horizontal, -16)
+                    if loadingSource != nil {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(L10n.text("Loading channels…")).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } else if browseFailed {
+                        Text(L10n.text("That source didn't load. The list is unchanged."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 10)
+            }
+            if browsed == nil, let live = store.liveChannel(for: playing), store.guide(for: playing) != nil, ProgramCatchup.supports(live) || playing.replay != nil {
                 HStack {
                     ProgrammeCatchupButton(channel: live, line: playing.replay == nil ? session.line : 0) {
                         picked = true; store.playing = $0
@@ -245,11 +279,41 @@ struct PlayerChannelsSheet: View {
         }
     }
 
+    /// Loads another source's channels into this list, keeping the current list if it fails. Another choice made
+    /// while one loads replaces it; the source playing goes back to its own list.
+    private func browse(_ source: LiveSource) {
+        guard loadingSource != source.id else { return }
+        browseTask?.cancel()
+        loadingSource = nil; browseFailed = false
+        if source.id == store.liveLineupSource, store.lineup(for: playing) != nil {
+            browsed = nil; browsedSource = nil; browsedGuide = nil; group = nil
+            return
+        }
+        guard browsedSource?.id != source.id else { return }
+        loadingSource = source.id
+        browseTask = Task {
+            let playlist = try? await HTTPClient().playlist(source)
+            guard !Task.isCancelled else { return }
+            loadingSource = nil
+            guard let playlist, !playlist.channels.isEmpty else { browseFailed = true; return }
+            browsed = LiveLineup(title: source.name, channels: playlist.channels)
+            browsedSource = source
+            browsedGuide = LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: store)
+            group = nil
+        }
+    }
+
     private func row(_ item: Channel, current: Bool) -> some View {
         Button {
             guard !current else { return }
             picked = true
-            store.playing = item
+            if let browsed {
+                store.watch(item, in: browsed, guide: browsedGuide, source: browsedSource)
+                // It is the playing list now.
+                self.browsed = nil; browsedSource = nil; browsedGuide = nil
+            } else {
+                store.playing = item
+            }
         } label: {
             HStack(spacing: 12) {
                 ChannelLogo(channel: item, size: 36)

@@ -23,9 +23,9 @@ struct MusicArtwork: View {
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if fades {
-                    PosterImage(url: shown, symbol: symbol, pixels: side).id(shown).transition(.opacity)
+                    PosterImage(url: shown, symbol: symbol, pixels: side, trimsBorders: true).id(shown).transition(.opacity)
                 } else {
-                    PosterImage(url: shown, symbol: symbol, pixels: side)
+                    PosterImage(url: shown, symbol: symbol, pixels: side, trimsBorders: true)
                 }
             }
             .animation(fades ? .easeInOut(duration: 0.35) : nil, value: shown)
