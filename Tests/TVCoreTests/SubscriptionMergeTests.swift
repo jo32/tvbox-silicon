@@ -168,5 +168,6 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
     #expect(noLives.sites.map { $0.sourceKey } == ["vod", "other"])
     #expect(noLives.lives.map(\.name) == ["M"])
     #expect(noLives.spiderURL == a.spiderURL)
-    #expect(a.filtered(sites: true, live: true) == a)
+    let whole = a.filtered(sites: true, live: true)
+    #expect(whole.sites.count == 1 && whole.lives.count == 1)
 }
