@@ -235,6 +235,9 @@ struct MobilePlayerView: View {
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     /// Locking the device pauses the video even with either of those on (#8520). Off unless turned on.
     @StoredSetting(LockPause.key) private var pausesOnLock = false
+    /// Pauses non-live playback while the player's settings panel is open (#9089). Off unless turned on.
+    @StoredSetting("player.pauseOnSettings") private var pausesOnSettings = false
+    @State private var pausedForPanel = false
     /// Paused by leaving the app with Picture in Picture and Play Sound in Background both off (#6454), or by
     /// locking the device with Pause When Locked on (#8520): coming back plays on, as the viewer left it.
     @State private var pausedWhenLeft = false
@@ -1892,6 +1895,10 @@ struct MobilePlayerView: View {
 
     private func openPanel(_ page: PlayerPanelPage? = nil) {
         cancelPendingTap()
+        if pausesOnSettings, !session.isLive, !session.paused {
+            session.togglePlayback()
+            pausedForPanel = true
+        }
         panelStart = page
         withAnimation(.snappy(duration: 0.3)) { showsPanel = true }
     }
@@ -1900,6 +1907,10 @@ struct MobilePlayerView: View {
         danmakuHeld = false
         guard showsPanel else { return }
         withAnimation(.snappy(duration: 0.3)) { showsPanel = false }
+        if pausedForPanel {
+            pausedForPanel = false
+            if session.paused { session.togglePlayback() }
+        }
         // The sheet runs it once it has gone (`onDismiss`); docked, nothing is in the way.
         if !panelInSheet { runPanelAction() }
     }
