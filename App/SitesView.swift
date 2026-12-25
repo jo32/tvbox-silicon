@@ -2791,7 +2791,7 @@ private struct SiteContentView: View {
                         }
                         #else
                         if query.isEmpty, browser.query.isEmpty {
-                            SiteRecentSearches(site: site, origin: origin, focused: searchFocused) { item in query = item; submitSearch() }
+                            SiteRecentSearches(site: site, origin: site.origin(or: origin), focused: searchFocused) { item in query = item; submitSearch() }
                         }
                         #endif
                         if site.isBilibili && !isBilibiliSpace && !BilibiliAccount.load().signedIn { BilibiliSignInBanner() }
@@ -3262,7 +3262,11 @@ private struct SiteContentView: View {
     private func loadMore() async { await browser.loadMore(client: client) }
     /// A search the viewer asked for: it joins this source's own Recent Searches (#9380).
     private func submitSearch() {
-        store.rememberVideoSearch(query, site: (origin: origin, key: site.sourceKey))
+        // Apple TV shows no Recent Searches on a source's page, so nothing is kept there. By the source's own subscription:
+        // the page's origin is the first subscription's, which another source with the same key may share.
+        #if !os(tvOS)
+        store.rememberVideoSearch(query, site: (origin: site.origin(or: origin), key: site.sourceKey))
+        #endif
         startRequest { await search() }
     }
 }
