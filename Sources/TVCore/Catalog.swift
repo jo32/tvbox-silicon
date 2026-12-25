@@ -210,6 +210,11 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     /// fields stay as the source wrote them.
     public var displayName: String { ContentText.display(name) }
     public var displayRemarks: String { ContentText.display(remarks) }
+    /// Whether the remarks say how many episodes there are or how far they have got ("更新至26集", "全40集", "已完结"),
+    /// rather than a picture's quality or a score (#4665).
+    public var saysProgress: Bool {
+        remarks.contains(/更新|更至|連載|连载|完結|完结|全集/) || remarks.contains(/[全共至第]\s*\d+\s*[集期話话回]/)
+    }
     public var displaySynopsis: String { ContentText.display(synopsis) }
     public var displayCategory: String? { category.map { ContentText.display($0) } }
     /// The tag → category-id pairs of `vod_tag_ids` ("羞耻:12,OL:35"), half-width or full-width separators; nil

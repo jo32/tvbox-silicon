@@ -6329,10 +6329,11 @@ struct VideoDetailView: View {
     }
     #endif
 
-    /// TMDB's facts (2026 · Drama · ★ 7.0) once they are in, else the source's remarks and year.
+    /// TMDB's facts (2026 · Drama · ★ 7.0) once they are in, else the source's remarks and year. How far a series has got
+    /// ("更新至26集") only the source says, so that stays beside TMDB's (#4665).
     private var watchFactsLead: String {
         let video = currentVideo()
-        let lead = tmdb.details == nil ? [video.displayRemarks, video.year ?? "", ratingFacts] : [ratingFacts]
+        let lead = tmdb.details == nil ? [video.displayRemarks, video.year ?? "", ratingFacts] : [video.saysProgress ? video.displayRemarks : "", ratingFacts]
         return lead.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
