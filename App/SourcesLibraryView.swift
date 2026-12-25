@@ -637,12 +637,13 @@ struct SourcesLibraryView: View {
     private static let shelfCount = 8
 
     /// Leaves out the subscriptions filed in the viewer's groups, when asked to. One that failed to update stays, to be seen.
-    /// Not on Apple TV, which has no menu to ask for it.
+    /// They stay left out while selecting, so Select All takes only what is on screen. Not on Apple TV, which has no menu
+    /// to ask for it.
     private func ungrouped(_ subscriptions: [SubscriptionEntry]) -> [SubscriptionEntry] {
         #if os(tvOS)
         return subscriptions
         #else
-        guard hidesGrouped, !selecting else { return subscriptions }
+        guard hidesGrouped else { return subscriptions }
         let filed = SubscriptionFiling.filedAddresses(entries: subscriptions, documents: store.documents, folders: store.sourceFolders.folders)
         return subscriptions.filter { !filed.contains($0.address) || store.subscriptionErrors[$0.address] != nil }
         #endif
@@ -900,6 +901,11 @@ struct SourcesLibraryView: View {
                        headerButtons: selectButtons(subscriptions), headerMenu: selecting ? nil : AnyView(subscriptionSortControl)) {
             subscriptionContent(off: off, subscriptions: shown, groups: groups, collections: collections)
         }
+        #if !os(tvOS)
+        // One that leaves the list while chosen (turned on, it counts as filed again) is no longer chosen: Remove acts on
+        // what is on screen.
+        .onChange(of: Set(subscriptions.map(\.address))) { _, shown in chosenSubscriptions?.formIntersection(shown) }
+        #endif
     }
 
     @ViewBuilder
