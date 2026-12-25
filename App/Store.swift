@@ -315,6 +315,33 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             else { defaults.removeObject(forKey: "launchSection") }
         }
     }
+    /// The open profile's optional launch recommendation. This is separate from the last source the viewer picked.
+    var launchRecommendationSourceID: String? {
+        didSet {
+            if let id = launchRecommendationSourceID, !id.isEmpty { defaults.set(id, forKey: RecommendationSource.launchKey) }
+            else { defaults.removeObject(forKey: RecommendationSource.launchKey) }
+        }
+    }
+    var launchRecommendationChoices: [Site] {
+        guard let config = subscription else { return [] }
+        return RecommendationSource.launchChoices(sites: recommendationSites(config), origin: config.origin)
+    }
+    var launchRecommendationSite: Site? {
+        guard let id = launchRecommendationSourceID, let config = subscription else { return nil }
+        return RecommendationSource.launchSite(id, sites: recommendationSites(config), origin: config.origin)
+    }
+    /// The existing source picker hands the chosen source back. Recheck its identity and profile because its view can
+    /// outlast a subscription update or profile switch while it is on screen.
+    func chooseLaunchRecommendation(_ site: Site, origin: URL, owner: SubscriptionImportCheck.Origin) {
+        guard importOrigin == owner, let config = subscription else { return }
+        let id = RecommendationSource.launchID(site, origin: origin)
+        guard RecommendationSource.launchSite(id, sites: recommendationSites(config), origin: config.origin) != nil else { return }
+        launchRecommendationSourceID = id
+    }
+    private func prepareLaunchRecommendation() {
+        guard openingSection == .home, launchRecommendationSourceID != nil, let config = subscription else { return }
+        RecommendationSource.applyLaunchPreference(to: defaults, sites: recommendationSites(config), origin: config.origin)
+    }
     /// A saved launch page: RSS, a section until it moved into Sources, opens on Sources.
     static func savedLaunchSection(_ raw: String?) -> AppSection? {
         let section = AppSection(rawValue: raw ?? "")
@@ -607,6 +634,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
         launchSection = Self.savedLaunchSection(library.defaults.string(forKey: "launchSection"))
+        launchRecommendationSourceID = library.defaults.string(forKey: RecommendationSource.launchKey)
         sourceCheck = SourceCheck(defaults: library.defaults)
         pinnedSources = PinnedSources(defaults: library.playback)
         watchNowHomes = WatchNowHomes(answers: watchNowAnswers, profile: profile.id)
@@ -692,6 +720,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if profile.isMain { setUpCloudSync() } else { cloudSync?.isSuspended = true }
         // The launch page (#1673), now that every list that hides a section is read.
         section = openingSection
+        prepareLaunchRecommendation()
         // Update on Launch (#3710): opening a profile runs this, but the app's own launch never did,
         // so the setting only took effect after a profile switch. A switch right after launch is a
         // no-op here: both calls guard on `importing`, and `openProfile` refuses the current profile.
@@ -814,7 +843,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         visibleHistoryCache = nil; visibleFavoritesCache = nil; presentSources = nil
         loadSubscriptions(resetting: true)
         launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
+        launchRecommendationSourceID = defaults.string(forKey: RecommendationSource.launchKey)
         section = openingSection
+        prepareLaunchRecommendation()
         watchSourceAliases()
         if profile.isMain { setUpCloudSync() }
         cloudSync?.isSuspended = !profile.isMain
@@ -2242,6 +2273,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 precacheProgress = defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, defaults.integer(forKey: "precacheNextProgress")))
                 guideAddresses = defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
                 launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
+                launchRecommendationSourceID = defaults.string(forKey: RecommendationSource.launchKey)
             } else {
                 let library = storedLibrary(target)
                 let next = library.restore(backup, subscriptions: BackupLibrary.savedSubscriptions(library.defaults), mode: mode, parts: parts)
