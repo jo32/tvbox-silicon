@@ -440,7 +440,7 @@ struct RootView: View {
                 if now.horizontal == .regular && now.vertical == .regular && previous != now { PlayerOrientation.refresh() }
             }
             .environment(\.sectionsInMore, phoneTabs ? inMore : [])
-            .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && phoneTabs)
+            .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && !store.music.stripGivesWay && phoneTabs)
             // Opened from the mini player; swiping down closes it, as in Music.
             .environment(\.coverZoomSpace, covers)
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom, store: store)

@@ -753,6 +753,7 @@ struct TabBarEditorPage: View {
 /// one into More leaves the bar shorter, down to one section besides More.
 /// For the iPad's sidebar there is no More section: every section is listed in one SwiftUI list.
 private struct TabBarEditor: View {
+    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var tabs: PhoneTabs
     @State private var done = false
@@ -825,7 +826,11 @@ private struct TabBarEditor: View {
         .navigationBarBackButtonHidden(true)
         // Done saves once the page is gone: on iOS 17 a new tab set rebuilds the tab view (`RootView`), and doing
         // that while this page was still on More's path brought it back, or crashed when it was mid-pop (#1231).
-        .onDisappear { if done { save(tabs) } }
+        .onDisappear {
+            if done { save(tabs) }
+            store.music.stripGivesWay = false
+        }
+        .onAppear { if !sidebar { store.music.stripGivesWay = true } }
         // The real tab bar covered Reset in the bottom toolbar, and a tap on it left the page mid-edit. The preview
         // above stands in for it; the iPad's sidebar has no tab bar to hide (#355).
         .toolbar(sidebar ? .automatic : .hidden, for: .tabBar)
