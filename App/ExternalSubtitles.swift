@@ -845,8 +845,9 @@ struct AssistantSubtitleToggle: View {
     }
 }
 
-private extension View {
-    /// A step in a delay menu leaves the menu open, so several taps make one adjustment (#6243). The Mac has no such
+extension View {
+    /// A step in a delay menu leaves the menu open, so several taps make one adjustment (#6243), and a source's switch
+    /// in a group's menu does (#7627). The Mac has no such
     /// behavior: its menus close on a click.
     @ViewBuilder func keepsMenuOpen() -> some View {
         #if os(macOS)
