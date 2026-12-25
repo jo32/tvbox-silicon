@@ -231,6 +231,23 @@ public enum VideoQualityHint {
         return keyed.sorted { $0.key < $1.key }.map(\.item)
     }
 
+    /// The file size a copy's title or note names ("[4.20GB]", "850MB"), in bytes; nil when it names none.
+    /// Drive sources write it in the name, which is how a viewer tells a full copy from a squeezed one (#5707).
+    public static func sizeBytes(_ text: String) -> Int64? {
+        let pattern = try! NSRegularExpression(pattern: #"(?i)([0-9]+(?:\.[0-9]+)?)\s*(tb|gb|mb|kb)(?![a-z])"#)
+        let range = NSRange(text.startIndex..., in: text)
+        guard let match = pattern.firstMatch(in: text, range: range),
+              let amount = Double((text as NSString).substring(with: match.range(at: 1))) else { return nil }
+        let scale: Double = switch (text as NSString).substring(with: match.range(at: 2)).lowercased() {
+        case "tb": 1_099_511_627_776
+        case "gb": 1_073_741_824
+        case "mb": 1_048_576
+        default: 1_024
+        }
+        let bytes = amount * scale
+        return bytes > 0 ? Int64(bytes) : nil
+    }
+
     /// "4K", "4K HDR", "1080P", "HDR"; nil when the text says nothing of the picture (or only SD).
     public static func label(_ text: String) -> String? {
         let range = NSRange(text.startIndex..., in: text)

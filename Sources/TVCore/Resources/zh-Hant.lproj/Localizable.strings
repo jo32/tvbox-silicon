@@ -5093,3 +5093,6 @@
 "Episodes Watched" = "集";
 "Baidu Playback Quality" = "百度播放畫質";
 "The sharpest copy Baidu streams. Automatic takes the best your account allows; a lower quality starts sooner on a slow connection. An SVIP account still plays the original file." = "百度轉碼副本的最高畫質。自動取帳號允許的最高畫質；調低後慢速網路起播更快。SVIP 帳號仍播放原檔案。";
+"Best Match" = "最佳匹配";
+"Largest File" = "檔案最大";
+"Sharpest Picture" = "畫質最高";

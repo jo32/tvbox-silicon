@@ -5095,3 +5095,6 @@
 "Episodes Watched" = "화";
 "Baidu Playback Quality" = "바이두 재생 화질";
 "The sharpest copy Baidu streams. Automatic takes the best your account allows; a lower quality starts sooner on a slow connection. An SVIP account still plays the original file." = "바이두가 스트리밍하는 사본의 최대 화질입니다. 자동은 계정이 허용하는 최고 화질을 사용하고, 낮추면 느린 연결에서 더 빨리 시작됩니다. SVIP 계정은 계속 원본 파일을 재생합니다.";
+"Best Match" = "추천 순";
+"Largest File" = "파일 큰 순";
+"Sharpest Picture" = "화질 높은 순";
