@@ -360,3 +360,15 @@ func comicShelfSaveCost() throws {
     #expect(a.identity == b.identity)
     #expect(Set([a, b, a].map(\.listID)).count == 2)
 }
+
+/// Searching Favorites, Continue Reading and Bookmarks (#4720) keeps a comic when every word typed
+/// is in its title, subtitle or a tag, whatever the case or width; an empty search keeps all.
+@Test func mangaComicSearchMatchesTitleSubtitleAndTags() {
+    let comic = MangaComic(id: "1", sourceKey: "s", title: "One Piece", subtitle: "Eiichiro Oda", tags: ["Shonen", "Pirates"])
+    #expect(comic.matches(""))
+    #expect(comic.matches("one"))
+    #expect(comic.matches("PIECE oda"))
+    #expect(comic.matches("shonen"))
+    #expect(!comic.matches("one naruto"))
+    #expect(!comic.matches("bleach"))
+}
