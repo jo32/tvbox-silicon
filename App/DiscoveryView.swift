@@ -2182,6 +2182,8 @@ struct RecommendationsView: View {
                     Button(L10n.text("Retry")) { forceRefresh = true; revision += 1 }.controlButton()
                 }
                 .padding(.horizontal, DiscoverLayout.gutter)
+                // Retry stands at the end of the message, right of everything above it: the remote passed it by (#9642).
+                .tvFocusSection()
             }
             if let loadedSite = model.site, !model.busy || !model.items.isEmpty {
                 let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
