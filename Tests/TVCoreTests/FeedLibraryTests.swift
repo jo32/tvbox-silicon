@@ -390,3 +390,18 @@ private func item(_ id: String, _ title: String, day: Int) -> FeedDocument.Item 
     library.add(waiting, document: FeedDocument(title: "Waiting", items: [item("3", "Three", day: 3)]))
     #expect(library.subscription(waiting)?.needsAttention == false)
 }
+
+/// Unread Only (#6881) keeps the unread articles in order, asking read state per article so a
+/// change since the list was read counts; off, the list is untouched.
+@Test func feedUnreadOnlyKeepsUnreadInOrder() {
+    let feed = URL(string: "https://feeds.example.com/thepaper")!
+    let articles = [FeedArticle(feed: feed, item: item("1", "One", day: 1), read: true),
+                    FeedArticle(feed: feed, item: item("2", "Two", day: 2)),
+                    FeedArticle(feed: feed, item: item("3", "Three", day: 3), read: true),
+                    FeedArticle(feed: feed, item: item("4", "Four", day: 4))]
+    #expect(FeedArticleFilter.shown(articles, unreadOnly: false, isRead: \.read).map(\.item.id) == ["1", "2", "3", "4"])
+    #expect(FeedArticleFilter.shown(articles, unreadOnly: true, isRead: \.read).map(\.item.id) == ["2", "4"])
+    // Marked read since the list was read: the page's own state wins over the article's.
+    #expect(FeedArticleFilter.shown(articles, unreadOnly: true) { $0.read || $0.item.id == "2" }.map(\.item.id) == ["4"])
+    #expect(FeedArticleFilter.shown([], unreadOnly: true, isRead: \.read).isEmpty)
+}

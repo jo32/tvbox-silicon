@@ -68,6 +68,16 @@ public struct FeedArticle: Hashable, Sendable, Identifiable {
     }
 }
 
+/// Which of a list's articles the RSS page shows (#6881): all of them, or only the unread ones, as
+/// NetNewsWire's Unread feed does. Read state is asked per article, because the page's own changes
+/// since the list was read count too.
+public enum FeedArticleFilter {
+    public static func shown(_ articles: [FeedArticle], unreadOnly: Bool,
+                             isRead: (FeedArticle) -> Bool) -> [FeedArticle] {
+        unreadOnly ? articles.filter { !isRead($0) } : articles
+    }
+}
+
 /// One feed an OPML list names: the outline's name for it, the address to fetch (`xmlUrl`), and
 /// the folder outlines it sits under, as a path ("News / Tech"), when it sits under any.
 public struct FeedOutline: Hashable, Sendable {
