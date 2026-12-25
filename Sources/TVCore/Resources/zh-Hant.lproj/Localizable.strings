@@ -4981,6 +4981,8 @@
 "How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal." = "影片出現的方式。「跟隨圖案」使用每個圖案下標示的方式；「關」則不做出現效果，直接顯示畫面。";
 "Preferred Cloud Line" = "首選網盤線路";
 "On a new video, prefer a visible line labeled with this drive. Keep the last watched line and season choices. A line that may need signing in waits for Play." = "開啟新影片時，優先選擇標記為此網盤的可見線路。保留上次觀看的線路及季選擇。可能需要登入的線路會等待手動播放。";
+"Slide Seek Span" = "滑動快進跨度";
+"How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "緩慢橫向滑動畫面整個寬度所對應的時間。快速滑動仍會移動更遠。";
 
 "Pause While Settings Open" = "開啟設定時暫停播放";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "開啟播放器設定面板時暫停影片，關閉後恢復播放。";

@@ -4983,6 +4983,8 @@
 "How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal." = "How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal.";
 "Preferred Cloud Line" = "Preferred Cloud Line";
 "On a new video, prefer a visible line labeled with this drive. Keep the last watched line and season choices. A line that may need signing in waits for Play." = "On a new video, prefer a visible line labeled with this drive. Keep the last watched line and season choices. A line that may need signing in waits for Play.";
+"Slide Seek Span" = "Slide Seek Span";
+"How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "How much time a slow swipe across the width of the video moves. Faster swipes still move farther.";
 
 "Pause While Settings Open" = "Pause While Settings Open";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "Pauses the video when you open the player's settings panel, and resumes when you close it.";

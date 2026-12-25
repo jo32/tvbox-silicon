@@ -2639,6 +2639,9 @@ private extension FormSettingsView {
             keywords: ["hold", "speed", "长按", "倍速"])
         add(.playbackRow("skipInterval"), title: L10n.text("Skip Interval"), section: secPlayback,
             keywords: ["skip", "interval", "sec", "跳过", "秒"])
+        add(.playbackRow("slideSeekSpan"), title: L10n.text("Slide Seek Span"), section: secPlayback,
+            subtitle: L10n.text("How much time a slow swipe across the width of the video moves. Faster swipes still move farther."),
+            keywords: ["slide", "swipe", "seek", "span", "快进", "快退", "滑动", "步长", "跨度"])
         add(.playbackRow("doubleTap"), title: L10n.text("Double-Tap"), section: secPlayback,
             keywords: ["double", "tap", "skip", "seek", "full screen", "双击", "跳过", "快进", "全屏"])
         add(.playbackRow("brightness"), title: L10n.text("Slide Up or Down"), section: secPlayback,
@@ -3020,6 +3023,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
+    @StoredSetting(PictureSeek.spanKey) private var slideSeekSpan = PictureSeek.span
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
@@ -3127,6 +3131,15 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.skipInterval")
                 .settingsAnchor(.playbackRow("skipInterval"))
+                // The span of a swipe across the picture, separate from skip buttons and the seek bar (#8286).
+                Picker(selection: Binding(get: { PictureSeek.normalizedSpan(slideSeekSpan) }, set: { slideSeekSpan = $0 })) {
+                    ForEach(PictureSeek.spanChoices, id: \.self) { Text(L10n.text("%lld min", Int($0 / 60))).tag($0) }
+                } label: {
+                    FormLabel(symbol: "arrow.left.arrow.right", tint: .gray, title: L10n.text("Slide Seek Span"),
+                              subtitle: L10n.text("How much time a slow swipe across the width of the video moves. Faster swipes still move farther."))
+                }
+                .accessibilityIdentifier("settings.slideSeekSpan")
+                .settingsAnchor(.playbackRow("slideSeekSpan"))
                 // What two taps do (#3360): Full Screen only on iPhone, whose video page has a player to enlarge.
                 Picker(selection: $doubleTap) {
                     Text(L10n.text("Play/Pause")).tag(PictureDoubleTap.playPause)
