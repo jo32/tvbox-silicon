@@ -416,9 +416,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// Whether Novels is kept out of the tab bar and More. A subscription that only offers book source
     /// lists unlocks no extras (it has no sites or live playlists), and the lists it offers aren't added
-    /// yet — so with offers alone the section stayed hidden and there was nowhere to add them from, however
-    /// the tab bar was arranged (#6089, #6090). Offers keep it findable, as a list or a shelf book does.
-    static func novelsHidden(extrasUnlocked: Bool, lists: Int, shelf: Int, offers: Int) -> Bool {
+    /// yet, so with offers alone the section stayed hidden, however the tab bar was arranged (#6089, #6090).
+    /// Offers keep it findable, as a list or a shelf book does.
+    nonisolated static func novelsHidden(extrasUnlocked: Bool, lists: Int, shelf: Int, offers: Int) -> Bool {
         !extrasUnlocked && lists == 0 && shelf == 0 && offers == 0
     }
     /// The sections hidden everywhere: the app's own (`automaticHiddenSections`) and the ones the viewer switched
