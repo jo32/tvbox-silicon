@@ -54,6 +54,11 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
         guard introStart == 0 || introStart < introEnd else { return L10n.text("The intro must start before it ends.") }
         guard outroTail == 0 || outroTail < outroLength else { return L10n.text("The outro must start before it ends.") }
         guard introEnd + outroLength < duration else { return L10n.text("The intro must end before the outro starts.") }
+        // One segment over half the video is the episode's own start and end typed into one group (#8932):
+        // skipping it would jump most of the episode in one go. Short episodes keep their long openings (#1003).
+        guard introEnd - introStart <= duration / 2, outroLength - outroTail <= duration / 2 else {
+            return L10n.text("That would skip more than half the video. The times mark the part to skip, not the part to watch.")
+        }
         return nil
     }
 

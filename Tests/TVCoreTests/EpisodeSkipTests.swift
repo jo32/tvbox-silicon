@@ -28,6 +28,13 @@ import Testing
     #expect(EpisodeSkipSettings(enabled: true, outroLength: 601).validationError(duration: 2700) == nil)
     #expect(EpisodeSkipSettings(enabled: true, introEnd: 120, outroLength: 120).validationError(duration: 480) == nil)
     #expect(EpisodeSkipSettings(enabled: true, introEnd: .nan).validationError(duration: 2700) != nil)
+    // The episode's own start and end in one group (#8932) would skip most of it: refused, either way round.
+    #expect(EpisodeSkipSettings(enabled: true, introEnd: 2596, introStart: 106).validationError(duration: 2790) != nil)
+    #expect(EpisodeSkipSettings(enabled: true, introEnd: 2596).validationError(duration: 2790) != nil)
+    #expect(EpisodeSkipSettings(enabled: true, outroLength: 2596, outroTail: 106).validationError(duration: 2790) != nil)
+    // Half the video exactly, and a cold open before a long opening, still pass.
+    #expect(EpisodeSkipSettings(enabled: true, introEnd: 240, introStart: 120).validationError(duration: 480) == nil)
+    #expect(EpisodeSkipSettings(enabled: true, outroLength: 240).validationError(duration: 480) == nil)
 }
 
 @Test func episodeSkipRunsOnceAndAllowsManualRewind() {
