@@ -173,6 +173,10 @@ struct GlobalSearchView: View {
     /// The tab Search was opened from, taken from the Store on appear (#3242). It stays in the Store so
     /// returning from a result and opening this page again still has a way back (#3382).
     @State private var swipeBackTo: AppSection?
+    #if os(iOS)
+    /// Results in Search's own tab, with nothing to go back to; inside More the stack's own swipe returns.
+    private var clearsBySwipe: Bool { !model.keyword.isEmpty && store.section == .search && !sectionsInMore.contains(.search) }
+    #endif
     /// The sources being searched right now, under the summary; folded away unless asked for.
     @AppStorage("searchShowsActivity") private var showsActivity = false
     /// With this on, the chosen source chip is the whole search: the other sources are never asked (#3307).
@@ -560,10 +564,11 @@ struct GlobalSearchView: View {
             }
             #endif
             #if os(iOS)
-            // Search opened in place from Watch Now has no pushed page to swipe back to (#3242).
+            // Search opened in place from Watch Now has no pushed page to swipe back to (#3242). In its own tab the swipe
+            // leaves the results for a new search (#4784): it used to land on a result and open it.
             .background {
-                SearchTabEdgeSwipe(canBegin: { swipeBackTo != nil }) {
-                    if let back = swipeBackTo { store.section = back }
+                SearchTabEdgeSwipe(canBegin: { swipeBackTo != nil || clearsBySwipe }) {
+                    if let back = swipeBackTo { store.section = back } else { model.draft = ""; model.reset() }
                 }
             }
             #endif
