@@ -274,7 +274,13 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
                                        recordsPerPoint: 1 / max(40, size.height * (wide ? 0.11 : 0.08)),
                                        scroll: { director.scroll(by: $0) },
                                        endScroll: { director.endScroll(velocity: $0) },
-                                       tap: { director.tap($0, music: music, wide: wide) })
+                                       // A tap on the empty room beside the deck and shelf shrinks the player,
+                                       // as tapping beside the standard style does (#5170); sleeves and the
+                                       // deck keep their own taps. On the Mac there is no close to call.
+                                       tap: { target in
+                                           if target == nil, let close { close() }
+                                           else { director.tap(target, music: music, wide: wide) }
+                                       })
                         #if os(iOS)
                         .ignoresSafeArea()
                         #endif
