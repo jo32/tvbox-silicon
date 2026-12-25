@@ -618,6 +618,10 @@ private struct MusicHome: View {
         } else if browse.loading {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
         }
+        #if !os(tvOS)
+        // More sources' lists, once picked (#7816).
+        MusicHomeExtraShelves(chosen: source)
+        #endif
         if browse.incomplete && !browse.loading {
             Button { Task { await browse.load() } } label: {
                 Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")

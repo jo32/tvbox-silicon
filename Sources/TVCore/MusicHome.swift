@@ -71,6 +71,29 @@ public enum MusicHomeSource: Hashable, Sendable, Identifiable {
         MusicHomeSource(id: id).flatMap { $0.isAvailable ? $0 : nil } ?? standard
     }
 
+    /// The sources whose lists follow the chosen one's on the Music page (#7816), one ID a line. None until picked.
+    public static let extraKey = "musicHomeExtraSources"
+    /// Each one asks its source and adds a page of shelves, so a few at most.
+    public static let extraLimit = 3
+
+    /// The saved ones there are, in the order they were picked, without the chosen source.
+    public static func extras(_ saved: String, besides chosen: MusicHomeSource) -> [MusicHomeSource] {
+        var seen: Set<MusicHomeSource> = [chosen]
+        return Array(saved.split(separator: "\n").compactMap { MusicHomeSource(id: String($0)) }
+            .filter { $0.isAvailable && seen.insert($0).inserted }.prefix(extraLimit))
+    }
+
+    /// `saved` with `source` added at the end, or taken out. At the limit nothing more is added.
+    public static func togglingExtra(_ source: MusicHomeSource, in saved: String, besides chosen: MusicHomeSource) -> String {
+        var extras = extras(saved, besides: chosen)
+        if let index = extras.firstIndex(of: source) {
+            extras.remove(at: index)
+        } else if source != chosen, extras.count < extraLimit {
+            extras.append(source)
+        }
+        return extras.map(\.id).joined(separator: "\n")
+    }
+
     /// Every source with a home to show: the catalogs, the sources marked music in the subscription's order, then the
     /// enabled extensions with charts or playlists.
     public static var available: [MusicHomeSource] {

@@ -5078,3 +5078,5 @@
 "Its link stops working for everyone within a few minutes." = "幾分鐘內，所有人都無法再打開它的連結。";
 "Couldn't open the page." = "無法打開頁面。";
 "Episodes Watched" = "集";
+"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "點其他音樂源旁邊的加號，可以把它的榜單也顯示在所選音樂源下方，最多 %lld 個。";
+"Also Show on the Music Page" = "同時顯示在音樂頁";

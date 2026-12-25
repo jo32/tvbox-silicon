@@ -5080,3 +5080,5 @@
 "Its link stops working for everyone within a few minutes." = "数分以内にリンクは誰も開けなくなります。";
 "Couldn't open the page." = "ページを開けませんでした。";
 "Episodes Watched" = "話";
+"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "ほかのソースの横にある＋をタップすると、選んだソースの下にそのリストも表示します（最大 %lld 件）。";
+"Also Show on the Music Page" = "ミュージックページにも表示";

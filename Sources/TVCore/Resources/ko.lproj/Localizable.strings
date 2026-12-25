@@ -5080,3 +5080,5 @@
 "Its link stops working for everyone within a few minutes." = "몇 분 안에 누구도 링크를 열 수 없게 됩니다.";
 "Couldn't open the page." = "페이지를 열 수 없습니다.";
 "Episodes Watched" = "화";
+"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "다른 소스 옆의 더하기를 탭하면 선택한 소스 아래에 해당 목록도 표시됩니다(최대 %lld개).";
+"Also Show on the Music Page" = "음악 페이지에도 표시";
