@@ -665,6 +665,7 @@ enum KubaiSymbols {
         "doc.text.magnifyingglass": "k-file-search-gray",
         "doc.zipper": "k-file-archive-orange",
         "dock.rectangle": "k-panel-bottom-gray",
+        "antenna.radiowaves.left.and.right": "k-radio-tower-coral",
         "dot.radiowaves.left.and.right": "k-radio-tower-red",
         "ellipsis.bubble.fill": "k-message-circle-teal",
         "envelope.badge": "k-mail-blue",
