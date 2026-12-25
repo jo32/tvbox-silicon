@@ -9,8 +9,6 @@ struct RecapWebView: UIViewRepresentable {
     var film = false
     @Binding var loading: Bool
     @Binding var failure: String?
-    /// The page shows the film rather than its printed sheets.
-    @Binding var hasFilm: Bool
     let open: (URL) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -100,12 +98,6 @@ struct RecapWebView: UIViewRepresentable {
             decisionHandler(.cancel)
         }
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { parent.loading = false }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            Task { [parent] in
-                let answer = try? await webView.evaluateJavaScript("document.documentElement.classList.contains('film-on')")
-                parent.hasFilm = answer as? Bool == true
-            }
-        }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             guard (error as NSError).code != NSURLErrorCancelled else { return }
             parent.loading = false

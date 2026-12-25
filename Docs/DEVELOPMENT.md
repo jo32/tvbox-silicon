@@ -475,16 +475,25 @@ QA (Debug builds): `-qaFestivalFeed <url>` reads another feed (a `file://` path 
 
 ### Website tabs
 
-`festivals.json` can also add tabs that show a page of the website, such as a yearly review or an activity: `tabs`, next to `festivals` (model `FestivalFeed.WebTab`, page `App/ActivityPage.swift`). iPhone, iPad and Mac show at most three at a time; Apple TV has no web view and shows none. Builds from before this skip the key.
+`festivals.json` can also add tabs: the viewer's Year in Review, or a page of the website, such as an activity. They are `tabs`, next to `festivals` (model `FestivalFeed.WebTab`, page `App/ActivityPage.swift`). iPhone, iPad and Mac show at most three at a time; Apple TV has no web view and shows none. Builds from before this skip the key.
 
 ```json
 {
   "festivals": [],
   "tabs": [
     {
-      "id": "2026-review",
-      "title": { "en": "Yearly Review", "zh-Hans": "年度回顾", "zh-Hant": "年度回顧", "ja": "今年のまとめ", "ko": "연말 결산" },
-      "url": "https://yingxia.getmegaportal.com/review",
+      "id": "2026-year",
+      "title": { "en": "Year in Review", "zh-Hans": "年度回顾", "zh-Hant": "年度回顧", "ja": "今年のまとめ", "ko": "연말 결산" },
+      "page": "yearInReview",
+      "icon": "calendar",
+      "place": "more",
+      "start": "2026-12-26T00:00:00+08:00",
+      "end": "2027-01-15T00:00:00+08:00"
+    },
+    {
+      "id": "2026-activity",
+      "title": { "en": "Activity", "zh-Hans": "活动", "zh-Hant": "活動", "ja": "イベント", "ko": "이벤트" },
+      "url": "https://yingxia.getmegaportal.com/activity",
       "icon": "sparkles",
       "place": "more",
       "identity": true,
@@ -496,6 +505,7 @@ QA (Debug builds): `-qaFestivalFeed <url>` reads another feed (a `file://` path 
 ```
 
 - `id`: never reuse one. Where the viewer dragged the tab (Edit Tab Bar), that they hid it (Hide or Show Sections) and that they opened it are remembered by it.
+- `page`: `yearInReview` is the app's own page, where people choose what their year shows and make it (`RecapEditor`, `App/RecapViews.swift`). It needs no `url`. The year is this one, or in January the last one. A page a build doesn't know shows `url`, or no tab without one.
 - `url`: https only. The tab stays on that host; links elsewhere open in the browser.
 - `icon`: `sparkles` (the default), `calendar`, `star`, `party`, `gift` or `megaphone`.
 - `place`: `more` (the default; the end of a sidebar), `first` or `last`. A phone's bar takes one visiting tab at a time, a holiday's first.

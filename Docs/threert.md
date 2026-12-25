@@ -1,6 +1,6 @@
 # ThreeRT: the yearly recap's 3D scenes, drawn by the app
 
-A Pro recap (`/y/<id>`) is a film: 3D scenes in three.js, played by scrolling. The website draws it with WebGL. The iPhone and iPad app can draw the same scenes itself with [ThreeRT](https://github.com/meshy-dev/ThreeRT) (MIT), which runs three.js on Metal without a browser. This is on trial: the cube button at the top of a recap turns it on, and it is off until then. Both ways stay.
+A Pro recap (`/y/<id>`) is a film: 3D scenes in three.js, played by scrolling. The website draws it with WebGL. The iPhone and iPad app draws the same scenes itself with [ThreeRT](https://github.com/meshy-dev/ThreeRT) (MIT), which runs three.js on Metal without a browser. There is no switch. Where the app can't draw them, the page draws them itself, as in a browser. The Mac opens a recap in the browser.
 
 ## How it works
 
@@ -13,6 +13,6 @@ Different from the website: trailers are laid over the cinema's screen instead o
 
 ## Building
 
-`Scripts/build-apple-threert.sh` makes `build/ThreeRTFilm` (about 15 MB in the app). It needs Node 24 and installs Rust inside `build/threert-kit` only. After a change in `website/src/recap`, `Scripts/build-apple-threert.sh --film` rebuilds the scenes in seconds. `Scripts/embed-threert.sh`, a build phase, adds the framework to the app; without it the app builds as before and has no cube button.
+`Scripts/build-apple-threert.sh` makes `build/ThreeRTFilm` (about 15 MB in the app). It needs Node 24 and installs Rust inside `build/threert-kit` only. After a change in `website/src/recap`, `Scripts/build-apple-threert.sh --film` rebuilds the scenes in seconds. `Scripts/embed-threert.sh`, a build phase, adds the framework to the app; without it the app builds as before and recaps are drawn by the page. **Run it in a release's worktree before building the release.** In Debug builds `-qaRecapWeb 1` leaves the drawing to the page, to compare.
 
 The page and the scenes in the app come from the same source but ship separately. When `Shot` changes in a way older apps can't read, raise the number in `window.yingxia.film` (`App/RecapWebView.swift`) and in `main.ts`, so that older apps get the website's film.

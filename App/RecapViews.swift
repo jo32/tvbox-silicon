@@ -5,9 +5,10 @@ import WebKit
 
 // MARK: Recaps
 // A web page of what the viewer watched, played and read (Recap.swift): their year, in December and January, and a
-// personal recap at any time. Both start on their own profile. They choose what it shows, and nothing leaves the device
-// until they make the page. Every year plays as a film; a personal recap does for Pro members, and is a set of printed
-// sheets for everyone else. Not on Apple TV, which can neither open nor share a web page.
+// personal recap at any time. Both start on their own profile, and the year in a tab too while festivals.json has one.
+// They choose what it shows, and nothing leaves the device until they make the page. Every year plays as a film; a
+// personal recap does for Pro members, and is a set of printed sheets for everyone else. Not on Apple TV, which can
+// neither open nor share a web page.
 
 @MainActor @Observable final class RecapStore {
     static let shared = RecapStore()
@@ -22,6 +23,9 @@ import WebKit
         let year = calendar.component(.year, from: date)
         return switch calendar.component(.month, from: date) { case 12: year; case 1: year - 1; default: nil }
     }
+
+    /// The year of the website's tab, which the feed alone turns on and off.
+    static var tabYear: Int { season() ?? Calendar.current.component(.year, from: Date()) }
 
     func page(_ kind: Recap.Kind, year: Int?) -> Recap.Page? { pages.first { $0.kind == kind && (kind == .profile || $0.year == year) } }
     func loadPages() async { if let found = try? await AccountStore.shared.recaps() { pages = found } }
@@ -138,16 +142,20 @@ struct RecapCards: View {
 
 struct RecapEditor: View {
     let request: RecapRequest
+    /// The title of the tab it is the page of (ActivityPage.swift); nil in a sheet.
+    private let tab: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.openRoute) private var openRoute
     @State private var draft: Recap.Draft
     @State private var working = false
     @State private var error: String?
     @State private var confirmsStop = false
     @State private var shown: Recap.Page?
 
-    init(request: RecapRequest) {
+    init(request: RecapRequest, tab: String? = nil) {
         self.request = request
+        self.tab = tab
         _draft = State(initialValue: RecapStore.draft(request.kind))
     }
 
@@ -161,32 +169,27 @@ struct RecapEditor: View {
     private var heading: String { L10n.text(kind == .year ? "Year in Review" : "My Recap") }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let material {
-                    if material.isEmpty {
-                        ContentUnavailableView(L10n.text("Nothing to Show Yet"), systemImage: "sparkles.tv",
-                                               description: Text(L10n.text("Watch, listen or read something, and it appears here.")))
-                    } else {
-                        form(material)
-                    }
-                } else {
-                    VStack(spacing: 14) {
-                        ProgressView()
-                        Text(L10n.text("Looking back…")).foregroundStyle(.secondary)
-                    }
+        Group {
+            if let tab {
+                content.scrollContentBackground(.hidden)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .screenBackdrop()
+                    .musicPlayerInset()
+                    .screenTitle(tab)
+            } else {
+                NavigationStack {
+                    content
+                        .navigationTitle(heading)
+                        #if os(iOS)
+                        .navigationBarTitleDisplayMode(.inline)
+                        #endif
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Close")) { dismiss() }.disabled(working) } }
                 }
+                .tint(RecapInk.red)  // The profile under it tints everything white.
+                .discoverSheetSize(width: 560, height: 780)
+                .interactiveDismissDisabled(working)
             }
-            .navigationTitle(heading)
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Close")) { dismiss() }.disabled(working) } }
         }
-        .tint(RecapInk.red)  // The profile under it tints everything white.
-        .discoverSheetSize(width: 560, height: 780)
-        .interactiveDismissDisabled(working)
         .task {
             await store.load(kind, year: request.year)
             #if DEBUG
@@ -199,6 +202,25 @@ struct RecapEditor: View {
         #if os(iOS)
         .fullScreenCover(item: $shown) { RecapPageView(page: $0) }
         #endif
+    }
+
+    private var content: some View {
+        Group {
+            if let material {
+                if material.isEmpty {
+                    ContentUnavailableView(L10n.text("Nothing to Show Yet"), systemImage: "sparkles.tv",
+                                           description: Text(L10n.text("Watch, listen or read something, and it appears here.")))
+                } else {
+                    form(material)
+                }
+            } else {
+                VStack(spacing: 14) {
+                    ProgressView()
+                    Text(L10n.text("Looking back…")).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
     }
 
     private func form(_ material: Recap.Material) -> some View {
@@ -282,9 +304,10 @@ struct RecapEditor: View {
             .pickerStyle(.segmented).labelsHidden()
         }
         if on, section.limit != nil {
-            NavigationLink { RecapPicker(section: section, title: look.title, tiles: tiles(section, material), draft: $draft) } label: {
-                RecapStrip(tiles: chosen(section, material), square: section == .songs)
-            }
+            let picker = RecapPicker(section: section, title: look.title, tiles: tiles(section, material), draft: $draft)
+            let strip = RecapStrip(tiles: chosen(section, material), square: section == .songs)
+            // A tab's stack only takes routes; the sheet has a stack of its own.
+            Group { if tab != nil { RouteLink { picker } label: { strip } } else { NavigationLink { picker } label: { strip } } }
             .accessibilityLabel(L10n.text("Choose") + " " + look.title)
             .accessibilityIdentifier("recap.choose.\(section.rawValue)")
         }
@@ -328,10 +351,12 @@ struct RecapEditor: View {
         return VStack(spacing: 10) {
             if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
             HStack(spacing: 10) {
-                Button { make(material) } label: {
+                // Only the tab shows to someone signed out: a page belongs to an account.
+                let signedOut = AccountStore.shared.account == nil
+                Button { if signedOut { openRoute?(Route { AnyView(AccountView()) }) } else { make(material) } } label: {
                     HStack(spacing: 8) {
                         if working { ProgressView().controlSize(.small) }
-                        Text(L10n.text(page == nil ? "Create Page" : "Update and View")).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(L10n.text(signedOut ? "Sign In" : page == nil ? "Create Page" : "Update and View")).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -541,15 +566,20 @@ struct RecapPageView: View {
     @State private var loading = true
     @State private var failure: String?
     @State private var attempt = 0
-    /// The film's scenes drawn by the app (App/RecapFilm.swift) instead of the page. On trial, so off until chosen.
-    @AppStorage("recapFilmInApp") private var inApp = false
-    @State private var hasFilm = false
+    /// The app draws a film's scenes (App/RecapFilm.swift); where it can't, the page draws them itself.
+    private var drawsFilm: Bool {
+        #if DEBUG
+        // QA: `-qaRecapWeb 1` leaves them to the page.
+        if UserDefaults.standard.bool(forKey: "qaRecapWeb") { return false }
+        #endif
+        return RecapFilmView.isAvailable
+    }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            RecapWebView(address: page.freshURL, film: inApp && RecapFilmView.isAvailable, loading: $loading, failure: $failure, hasFilm: $hasFilm) { openURL($0) }
-                .id("\(attempt) \(inApp)").opacity(loading || failure != nil ? 0 : 1).ignoresSafeArea()
+            RecapWebView(address: page.freshURL, film: drawsFilm, loading: $loading, failure: $failure) { openURL($0) }
+                .id(attempt).opacity(loading || failure != nil ? 0 : 1).ignoresSafeArea()
             if let failure {
                 ContentUnavailableView { Label(L10n.text("Couldn't open the page."), systemImage: "wifi.exclamationmark") } description: { Text(failure) } actions: {
                     Button(L10n.text("Try Again")) { self.failure = nil; loading = true; attempt += 1 }.buttonStyle(.bordered)
@@ -561,10 +591,6 @@ struct RecapPageView: View {
         .environment(\.colorScheme, .dark)
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 10) {
-                if hasFilm, RecapFilmView.isAvailable {
-                    Button { loading = true; inApp.toggle() } label: { icon(inApp ? "cube.fill" : "cube") }
-                        .accessibilityLabel(L10n.text("3D Drawn by the App")).accessibilityAddTraits(inApp ? .isSelected : []).accessibilityIdentifier("recap.film")
-                }
                 ShareLink(item: page.url) { icon("square.and.arrow.up") }.accessibilityLabel(L10n.text("Share Link"))
                 Button { dismiss() } label: { icon("xmark") }.accessibilityLabel(L10n.text("Close")).accessibilityIdentifier("recap.close")
             }
