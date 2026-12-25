@@ -244,7 +244,7 @@ struct PlaybackHistoryView: View {
 
     /// Large, Medium or Small posters (#6227).
     private var posterSizeMenu: some View {
-        Picker(L10n.text("Poster Size"), selection: $posterSize) {
+        Picker(L10n.text("Poster Size"), menuIcon: "square.grid.3x3", selection: $posterSize) {
             ForEach(HistoryPosterSize.allCases) { size in
                 switch size {
                 case .large: Text(L10n.text("Large")).tag(size)
