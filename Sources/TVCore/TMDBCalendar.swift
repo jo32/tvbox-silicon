@@ -9,6 +9,14 @@ public enum TMDBCalendar {
     /// Series by where they're made (the Worker's REGIONS).
     public enum Region: String, Codable, CaseIterable, Hashable, Sendable {
         case all, cn, hktw, us, jp, kr, gb
+        /// Discover's chosen series region is a local profile preference; older installs keep All.
+        public static let preferenceKey = "discover.airingSeriesRegion"
+        public static func saved(in defaults: UserDefaults) -> Region {
+            defaults.string(forKey: preferenceKey).flatMap(Region.init(rawValue:)) ?? .all
+        }
+        /// Keep the old All cache name; never seed a filtered shelf with another region's answer.
+        public var discoverCacheList: String { "calendar.tv.\(rawValue)" }
+
         /// The viewer's own, by the app's language.
         public static var preferred: Region {
             switch L10n.resolvedLanguage() {
