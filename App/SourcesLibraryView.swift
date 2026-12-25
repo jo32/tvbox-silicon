@@ -784,6 +784,15 @@ struct SourcesLibraryView: View {
                 .accessibilityIdentifier("sources.row.manage")
                 .padding(.top, 4)
             }
+            // Where source trouble is diagnosed, beside the sources themselves (#7572), not only in
+            // Settings › Advanced.
+            RouteLink { DiagnosticsView() } label: {
+                OverviewRow(symbol: "k-sliders-indigo", title: L10n.text("Diagnostic Logs"))
+                    .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+            }
+            .buttonStyle(OverviewPressStyle())
+            .accessibilityIdentifier("sources.row.diagnostics")
+            .padding(.top, 4)
         }
         .sheet(isPresented: $editingTiles) { LibraryTilesEditor(there: kinds.map(\.id)) }
     }

@@ -61,6 +61,7 @@
 "JAR Runtime and Compatibility" = "JAR 런타임 및 호환성";
 "About Yingxia" = "Yingxia에 관하여";
 "macOS · iOS · tvOS / Native SwiftUI + AVPlayer" = "macOS · iOS · tvOS / 네이티브 SwiftUI + AVPlayer";
+"Official Website" = "공식 웹사이트";
 "Open Source Licenses" = "오픈 소스 라이선스";
 "Supports TVBox JSON subscriptions, M3U / TXT live playlists, and standard type 1 / type 4 JSON APIs. Media formats depend on the device. Local JavaScript and Python plugins are experimental on Mac, and JAR plugins are experimental on every platform; compatibility varies by source." = "TVBox JSON 구독, M3U / TXT 라이브 재생목록, 표준 type 1 / type 4 JSON API를 지원합니다. 미디어 형식은 기기에 따라 다릅니다. Mac의 로컬 JavaScript 및 Python 플러그인과 모든 플랫폼의 JAR 플러그인은 실험적 기능이며, 호환성은 소스마다 다릅니다.";
 "No Favorites Yet" = "아직 즐겨찾기 없음";
@@ -4113,6 +4114,7 @@
 "Why should people watch it?" = "왜 볼 만한가요?";
 "Update Note" = "추천글 업데이트";
 "Share Link" = "링크 공유";
+"Share Yingxia" = "Yingxia 공유";
 "Share Image" = "이미지 공유";
 "Remove Recommendation" = "추천 삭제";
 "Recommended on your profile. Share it with a link or as a picture." = "프로필에 추천했습니다. 링크나 이미지로 공유해 보세요.";

@@ -61,6 +61,7 @@
 "JAR Runtime and Compatibility" = "JAR Runtime and Compatibility";
 "About Yingxia" = "About Yingxia";
 "macOS · iOS · tvOS / Native SwiftUI + AVPlayer" = "macOS · iOS · tvOS / Native SwiftUI + AVPlayer";
+"Official Website" = "Official Website";
 "Open Source Licenses" = "Open Source Licenses";
 "Supports TVBox JSON subscriptions, M3U / TXT live playlists, and standard type 1 / type 4 JSON APIs. Media formats depend on the device. Local JavaScript and Python plugins are experimental on Mac, and JAR plugins are experimental on every platform; compatibility varies by source." = "Supports TVBox JSON subscriptions, M3U / TXT live playlists, and standard type 1 / type 4 JSON APIs. Media formats depend on the device. Local JavaScript and Python plugins are experimental on Mac, and JAR plugins are experimental on every platform; compatibility varies by source.";
 "No Favorites Yet" = "No Favorites Yet";
@@ -4113,6 +4114,7 @@
 "Why should people watch it?" = "Why should people watch it?";
 "Update Note" = "Update Note";
 "Share Link" = "Share Link";
+"Share Yingxia" = "Share Yingxia";
 "Share Image" = "Share Image";
 "Remove Recommendation" = "Remove Recommendation";
 "Recommended on your profile. Share it with a link or as a picture." = "Recommended on your profile. Share it with a link or as a picture.";
