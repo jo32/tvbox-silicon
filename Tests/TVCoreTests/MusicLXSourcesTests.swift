@@ -504,3 +504,35 @@ private struct ScriptTransport: MusicTransport {
     let file = try await library.add(script: fakeSource + "\n// file\n", origin: nil, runtime: runtime)
     await #expect(throws: TVError.self) { try await library.update(file.id, runtime: runtime, transport: ScriptTransport(script: newer)) }
 }
+
+/// Settings whose write waits for another thread to read the library, as a write off the main thread waits for SwiftUI.
+private final class WaitingDefaults: UserDefaults, @unchecked Sendable {
+    var read: (@Sendable () -> Void)?
+    private(set) var waitedInVain = false
+    override func set(_ value: Any?, forKey defaultName: String) {
+        if let read {
+            let done = DispatchSemaphore(value: 0)
+            Thread.detachNewThread { read(); done.signal() }
+            if done.wait(timeout: .now() + 2) == .timedOut { waitedInVain = true }
+        }
+        super.set(value, forKey: defaultName)
+    }
+}
+
+/// The list is saved without its lock held: the main thread read it for iCloud while a background change was being
+/// written, each waited for the other, and iOS ended the app (6ef31df9719e).
+@Test func savingMusicListsNeverHoldsTheirLock() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lx-test-" + UUID().uuidString)
+    let suite = "lx-test-" + UUID().uuidString
+    let defaults = try #require(WaitingDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let library = LXSourceLibrary(folder: folder, defaults: defaults)
+    defaults.read = { _ = library.sources }
+    library.update { $0.append(LXSource(id: "a", info: LXSourceInfo(script: fakeSource), sources: [:], origin: nil)) }
+    #expect(!defaults.waitedInVain)
+    let extensions = MusicExtensionLibrary(folder: folder, defaults: defaults)
+    defaults.read = { _ = extensions.extensions }
+    extensions.update { _ in }
+    #expect(!defaults.waitedInVain)
+    #expect(LXSourceLibrary(folder: folder, defaults: defaults).sources.map(\.id) == ["a"])
+}

@@ -88,3 +88,14 @@ import UniformTypeIdentifiers
     #expect(image.width == 2048 && image.height == 1536)
     #expect(NovelBackgroundImage.prepare(Data("not an image".utf8)) == nil)
 }
+
+
+/// Black on black and its kin read in the opposite ink; a readable pair is left as chosen (#5016).
+@Test func novelContrastKeepsTextReadable() {
+    #expect(NovelContrast.readableText(page: 0x1C1C1E, text: 0x1A1A1A) == 0xF2F2F2)
+    #expect(NovelContrast.readableText(page: 0xFFFFFF, text: 0xF2F2F2) == 0x1A1A1A)
+    #expect(NovelContrast.readableText(page: 0xD6D6D6, text: 0x767676) == 0x767676)
+    #expect(NovelContrast.readableText(page: 0xF1E8D0, text: 0x6B4A2A) == 0x6B4A2A)
+    #expect(NovelContrast.readableText(page: 0x1C1C1E, text: 0xF2F2F2) == 0xF2F2F2)
+    #expect(NovelContrast.ratio(0x000000, 0xFFFFFF) > 20)
+}
