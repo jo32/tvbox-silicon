@@ -3080,14 +3080,17 @@ struct NovelReaderView: View {
                     .padding(.trailing, 8)
             }
             #endif
-            HStack(spacing: 12) {
-                Text(L10n.text("Show Time and Battery")).font(.caption).opacity(0.75)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Toggle(L10n.text("Show Time and Battery"), isOn: $store.showTimeAndBattery)
-                    .labelsHidden()
-                    .fixedSize()
-                    .padding(.trailing, 8)
+            // Off by default (#7956, #8153), at the top of each page; the scrolling column has no such line.
+            if store.pageTurn == .pages {
+                HStack(spacing: 12) {
+                    Text(L10n.text("Show Time and Battery")).font(.caption).opacity(0.75)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Toggle(L10n.text("Show Time and Battery"), isOn: $store.showTimeAndBattery)
+                        .labelsHidden()
+                        .fixedSize()
+                        .padding(.trailing, 8)
+                }
             }
             #if !os(tvOS)
             backgroundSettings
@@ -3837,59 +3840,42 @@ extension View {
 
 /// Subtle time and (on iOS) battery indicator drawn inside the full-screen reader's running head (#7956, #8153).
 private struct NovelReaderStatusStrip: View {
-    #if os(iOS)
-    @State private var priorBatteryMonitoring = false
+    #if !os(tvOS)
+    /// Shared monitoring with the player's readout: a page turned away must not switch it off for the one on screen.
+    @State private var battery = PlayerBattery()
     #endif
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
-            HStack(spacing: 6) {
+        HStack(spacing: 6) {
+            TimelineView(.everyMinute) { context in
                 Text(context.date.formatted(date: .omitted, time: .shortened))
-                #if os(iOS)
-                if let battery = Self.batteryInfo() {
-                    HStack(spacing: 3) {
-                        Image(systemName: battery.symbol)
-                        Text("\(battery.percent)%")
-                    }
+            }
+            #if !os(tvOS)
+            if let level = battery.level {
+                HStack(spacing: 3) {
+                    Image(systemName: symbol(level))
+                    Text(level.formatted(.percent.precision(.fractionLength(0))))
                 }
-                #endif
             }
-            .lineLimit(1)
+            #endif
         }
-        #if os(iOS)
-        .onAppear {
-            priorBatteryMonitoring = UIDevice.current.isBatteryMonitoringEnabled
-            UIDevice.current.isBatteryMonitoringEnabled = true
-        }
-        .onDisappear {
-            if !priorBatteryMonitoring {
-                UIDevice.current.isBatteryMonitoringEnabled = false
-            }
-        }
+        .lineLimit(1)
+        #if !os(tvOS)
+        .onAppear { battery.start() }
+        .onDisappear { battery.stop() }
         #endif
     }
 
-    #if os(iOS)
-    @MainActor private static func batteryInfo() -> (symbol: String, percent: Int)? {
-        let level = UIDevice.current.batteryLevel
-        guard level >= 0 else { return nil }
-        let percent = min(100, max(0, Int(round(level * 100))))
-        let state = UIDevice.current.batteryState
-        let symbol: String
-        if state == .charging || state == .full {
-            symbol = "battery.100percent.bolt"
-        } else if percent >= 88 {
-            symbol = "battery.100percent"
-        } else if percent >= 63 {
-            symbol = "battery.75percent"
-        } else if percent >= 38 {
-            symbol = "battery.50percent"
-        } else if percent >= 13 {
-            symbol = "battery.25percent"
-        } else {
-            symbol = "battery.0percent"
+    #if !os(tvOS)
+    private func symbol(_ level: Double) -> String {
+        if battery.charging { return "battery.100percent.bolt" }
+        switch level {
+        case 0.88...: return "battery.100percent"
+        case 0.63...: return "battery.75percent"
+        case 0.38...: return "battery.50percent"
+        case 0.13...: return "battery.25percent"
+        default: return "battery.0percent"
         }
-        return (symbol, percent)
     }
     #endif
 }

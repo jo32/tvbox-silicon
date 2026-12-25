@@ -1199,7 +1199,7 @@ private struct NovelReaderSettings {
         font = NovelFontChoice(rawValue: defaults.string(forKey: "novel.font") ?? "") ?? .songti
         theme = NovelTheme(rawValue: defaults.string(forKey: "novel.theme") ?? "") ?? .sepia
         alwaysShowStatusBar = defaults.bool(forKey: "novel.alwaysShowStatusBar")
-        showTimeAndBattery = defaults.object(forKey: "novel.showTimeAndBattery") as? Bool ?? true
+        showTimeAndBattery = defaults.object(forKey: "novel.showTimeAndBattery") as? Bool ?? false
         darkTheme = defaults.string(forKey: "novel.darkTheme").flatMap { NovelTheme(rawValue: $0) }
         appearance = NovelAppearance(rawValue: defaults.string(forKey: "novel.appearance") ?? "") ?? .automatic
         pageTurn = NovelPageTurn(rawValue: defaults.string(forKey: "novel.pageTurn") ?? "") ?? .pages
