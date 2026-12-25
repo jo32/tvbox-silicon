@@ -301,7 +301,12 @@ struct RatingBadgeRow: View {
 /// scores still read on a light picture. A view of its own, so only these rows watch the setting.
 private struct RatingPlate: ViewModifier {
     let size: CGFloat
+    #if os(tvOS)
+    /// Always there on Apple TV: it has no switch for it, and a backup from an iPhone can bring the setting along.
+    private let shows = true
+    #else
     @StoredSetting(RatingSites.plateKey) private var shows = true
+    #endif
     func body(content: Content) -> some View {
         if shows {
             content.padding(.horizontal, size * 0.6).padding(.vertical, size * 0.32)
