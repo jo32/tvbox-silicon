@@ -1357,6 +1357,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             // A picked file's copy: its kind, which the error alone doesn't tell.
             let file = ImportedFiles.shape(of: typed).map { " " + $0 } ?? ""
             Diagnostics.shared.failure("subscription", "import host=\((try? WebAddress.resolve(typed: typed))?.host() ?? "-")\(file)", error)
+            if error is DecodingError, ImportedFiles.isScriptCopy(typed) {
+                return L10n.text("Import failed: %@", L10n.text("This script can't be added on its own. Add the subscription it belongs to, or pick the subscription's JSON file together with its scripts."))
+            }
             return L10n.text("Import failed: %@", error.localizedDescription)
         }
     }
