@@ -237,8 +237,11 @@ public enum CloudFiles {
         // Use the server-supplied title when available (Emby/Jellyfin: series name for episodes, movie
         // title for films), so Continue Watching shows "Breaking Bad" instead of the library or season
         // folder name. Fall back to folderName for drives that don't supply title metadata.
+        // An empty folder id (a saved file whose folder was never named) made the history
+        // entry invalid, and `PlaybackHistory.record` dropped it without a word: the file
+        // played, but no history was kept (#9657). The drive's root stands in for it.
         var context = PlaybackHistoryContext(origin: URL(string: "\(scheme)://\(drive.key)")!, sourceKey: sourceKey, sourceName: drive.name,
-                                             videoID: folder, videoName: file.title ?? folderName, poster: file.artwork,
+                                             videoID: folder.isEmpty ? drive.root : folder, videoName: file.title ?? folderName, poster: file.artwork,
                                              episodeID: file.id, episodeName: file.name, episodeFlag: drive.key)
         context.posterHeaders = [:]
         var channel = channel(context, resumePosition: resumePosition)

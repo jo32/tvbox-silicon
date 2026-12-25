@@ -93,6 +93,15 @@ import Testing
         #expect(CloudFiles.channel(context, resumePosition: 42).url == channel.url)
     }
 
+    @Test func aFileWithNoFolderIDStillKeepsHistory() {
+        // #9657: an empty folder id made the history entry invalid and it was dropped
+        // silently; the drive's root stands in, so the entry is kept.
+        let channel = CloudFiles.channel(CloudFile(id: "f1", name: "Show.S01E01.mkv", isFolder: false),
+                                         in: .quark, folder: "", folderName: "Show")
+        #expect(channel.historyContext?.videoID == CloudFilesDrive.quark.root)
+        #expect(channel.historyContext?.videoID.isEmpty == false)
+    }
+
     @Test func tvboxAListConfigurationsListServers() throws {
         let fongMi = Data("""
         [{"name":"小雅","server":"http://alist.xiaoya.pro","password":"secret","login":{"username":"guest","password":"pw"}},
@@ -231,9 +240,9 @@ import Testing
         }
         let drive = CloudFilesDrive.alist(AListServer(name: "NAS", address: "http://nas:5005", kind: .webdav)), now = Date()
         _ = try await listings.list(drive, folder: "/", now: now)
-        _ = try await listings.list(drive, folder: "/", now: now + 200)
+        _ = try await listings.list(drive, folder: "/", now: now + ShareListings.keeps - 1)
         #expect(await asked.all == ["/"])
-        _ = try await listings.list(drive, folder: "/", now: now + 301)
+        _ = try await listings.list(drive, folder: "/", now: now + ShareListings.keeps + 1)
         _ = try? await listings.list(drive, folder: "/bad", now: now)
         _ = try? await listings.list(drive, folder: "/bad", now: now)
         #expect(await asked.all == ["/", "/", "/bad", "/bad"])
@@ -356,6 +365,31 @@ import Testing
             return [CloudFile(id: "\(depth + 1)", name: depth == CloudFilesSource.searchDepth + 1 ? "target" : "f\(depth + 1)", isFolder: true)]
         }
         #expect(deep.files.isEmpty)
+    }
+
+    /// A library larger than one search's bounds: the next search goes on where the last one stopped (#9544).
+    @Test func aShareSearchGoesFurtherEachTime() async throws {
+        let many = CloudFilesSource.searchListings, drive = CloudFilesDrive.alist(AListServer(name: "NAS", address: "http://nas:5005", kind: .webdav))
+        let asked = Listings()
+        let share = ShareListings { _, folder in
+            await asked.add(folder)
+            if folder == "/" { return (0..<many + 50).map { CloudFile(id: "/\($0)", name: "day \($0)", isFolder: true) } }
+            if folder == "/\(many + 40)" { return [CloudFile(id: folder + "/film", name: "铁拳教育", isFolder: true)] }
+            return []
+        }
+        @Sendable func search(_ page: Int) async throws -> [String] {
+            try await CloudFilesSource.walkSearch("铁拳教育", root: "/", page: page, plays: { _ in true },
+                                                  kept: { await share.kept(drive, folder: $0) }) { try await share.list(drive, folder: $0) }.files.map(\.id)
+        }
+        #expect(try await search(1).isEmpty)
+        #expect(await asked.all.count == many)
+        // A later page of the same answer asks for nothing more.
+        #expect(try await search(2).isEmpty)
+        #expect(await asked.all.count == many)
+        #expect(try await search(1) == ["/\(many + 40)/film"])
+        // No folder was asked for twice.
+        let all = await asked.all
+        #expect(Set(all).count == all.count && all.count == many + 52)
     }
 
     @Test func aDriveSourceNamesFilesAndFoldersByTheirIDs() throws {
