@@ -196,6 +196,18 @@ public enum SubscriptionFiling {
         }
     }
 
+    /// The subscriptions whose every source is in one of the viewer's groups, for the page to leave their cards out when
+    /// the viewer asks it to (#9935). One that is off, brings live channels, or has the app's own sources keeps its card:
+    /// it is managed there.
+    public static func filedAddresses(entries: [SubscriptionEntry], documents: [String: Subscription], folders: [SourceFolder]) -> Set<String> {
+        let filed = Set(folders.flatMap(\.keys))
+        guard !filed.isEmpty else { return [] }
+        return Set(entries.filter { entry in
+            guard entry.enabled, let document = documents[entry.address], !document.sites.isEmpty, document.lives.isEmpty else { return false }
+            return document.sites.allSatisfy { !$0.isBuiltIn && filed.contains(SourceFolders.key($0, origin: document.origin)) }
+        }.map(\.address))
+    }
+
     /// The addresses of the subscriptions `away` stands down, for all of them at once: asking `away` of each went through
     /// every group again for every subscription, which took seconds on the Sources page with hundreds of them (#7868).
     public static func awayAddresses(entries: [SubscriptionEntry], groups: [SourceGroup], documents: [String: Subscription],

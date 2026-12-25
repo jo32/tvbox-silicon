@@ -200,6 +200,24 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [group, own], documents: documents, folders: [folder], folderKey: folderKey).isEmpty)
 }
 
+/// Hide Grouped Subscriptions (#9935): only a subscription whose every source is in one of the viewer's groups.
+@Test func onlyFullyFiledSubscriptionsAreLeftOut() throws {
+    let one = try document("https://one.example/a.json", keys: ["show"])
+    let two = try document("https://two.example/b.json", keys: ["first", "second"])
+    let first = entry(one.origin.absoluteString, name: "One", enabled: true), second = entry(two.origin.absoluteString, name: "Two", enabled: true)
+    let documents = [first.address: one, second.address: two]
+    func filed(_ keys: [String], _ entries: [SubscriptionEntry]) -> Set<String> {
+        SubscriptionFiling.filedAddresses(entries: entries, documents: documents, folders: [SourceFolder(id: "mine", name: "Mine", keys: keys)])
+    }
+    let show = try SourceFolders.key(#require(one.sites.first), origin: one.origin)
+    let both = two.sites.map { SourceFolders.key($0, origin: two.origin) }
+    #expect(filed([], [first, second]).isEmpty)
+    #expect(filed([show, both[0]], [first, second]) == [first.address])
+    #expect(filed([show] + both, [first, second]) == [first.address, second.address])
+    // Turned off, or not loaded yet, it stays.
+    #expect(filed([show], [entry(first.address, name: "One", enabled: false), entry("https://three.example/c.json", name: "", enabled: true)]).isEmpty)
+}
+
 @Test func driveSourcesGetTheirOwnGroupAfterRecommendedAndKeepTheirOtherGroups() throws {
     let emby = AListServer(id: "e", name: "Home", address: "http://emby.test/emby", username: "me", password: "pw", kind: .emby)
     let server = CloudFilesSource.site(.alist(emby))

@@ -3766,6 +3766,7 @@
 "List" = "List";
 "Jump to" = "Jump to";
 "Hide Duplicate Sources (%lld)" = "Hide Duplicate Sources (%lld)";
+"Hide Grouped Subscriptions" = "Hide Grouped Subscriptions";
 "Turn Subscriptions On or Off" = "Turn Subscriptions On or Off";
 "Select Turned-On Subscriptions" = "Select Turned-On Subscriptions";
 "Turn Off %lld Subscriptions" = "Turn Off %lld Subscriptions";
