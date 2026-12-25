@@ -1653,8 +1653,11 @@ struct PosterFile {
             }
             // TMDB and Douban covers through Yingxia's Worker (MetadataProxy), from their own host when it fails.
             let routed = MetadataProxy.route(resource.url)
-            if routed != resource.url, let proxied = try? await HTTPClient().get(routed, headers: headers).0 { data = proxied }
-            else { data = try await HTTPClient().get(resource.url, headers: headers).0 }
+            let sent = headers
+            if routed != resource.url {
+                data = try await MetadataProxy.first(relay: { try await HTTPClient().get(routed, headers: sent).0 },
+                                                     host: { try await HTTPClient().get(resource.url, headers: sent).0 })
+            } else { data = try await HTTPClient().get(resource.url, headers: sent).0 }
         }
         return PosterFile(data: data) {
             guard cached == nil, !inline else { return }
@@ -1779,7 +1782,10 @@ struct PosterImage: View {
     /// Called when the cover still couldn't be loaded after its retry, so the view can show another picture instead
     /// (#5042: the History card falls back to the library's cover for the title).
     var onFailure: (@MainActor () -> Void)? = nil
-    @State private var bitmap: PosterBitmap?
+    /// The loaded cover and the request it belongs to: drawn only for that request, so a
+    /// reused view (the mini player, a rail card) never keeps the previous song's or title's
+    /// cover up while the next one loads (#9164).
+    @State private var bitmap: (request: Request, image: PosterBitmap)?
     #if os(macOS)
     @Environment(\.displayScale) private var displayScale
     #endif
@@ -1792,7 +1798,7 @@ struct PosterImage: View {
     /// The loaded image or, until it arrives, the one the loader already holds for this address (#857). While a Mac
     /// window is resized, the cover decoded for the frame's last size, until the one for its new size is in.
     private func shown(_ request: Request) -> PosterBitmap? {
-        bitmap ?? kept.bitmap(for: request)
+        (bitmap?.request == request ? bitmap?.image : nil) ?? kept.bitmap(for: request)
             ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape, frame: request.fill?.size) }
             ?? kept.resized(for: request)
     }
@@ -1848,7 +1854,7 @@ struct PosterImage: View {
                 // Drawn as the placeholder, and the cover came in since: a card scrolled off while its cover loaded
                 // (this task was cancelled, the loader's wasn't) comes back without being drawn again, so without
                 // this it kept the placeholder until it was scrolled far enough away to be made anew.
-                if blank { bitmap = cached }
+                if blank { bitmap = (request, cached) }
                 if let aspect, aspect.wrappedValue != cached.aspect { aspect.wrappedValue = cached.aspect }
                 return
             }
@@ -1870,7 +1876,7 @@ struct PosterImage: View {
                 }
                 guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels, shape: shape, frame: request.fill?.size),
                       !Task.isCancelled else { continue }
-                bitmap = image
+                bitmap = (request, image)
                 kept.keep(image, for: request)
                 aspect?.wrappedValue = image.aspect
                 return
