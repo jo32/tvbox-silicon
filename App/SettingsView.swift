@@ -470,10 +470,11 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
             .picture
         case .playbackRow(let key):
             switch key {
-            case "liveLastChannel", "liveOnAirBadges", "liveSortLines", "liveChannelNamesOnly", "liveMergePlaylists", "liveLogoAddress": .liveTV
+            case "liveLastChannel", "liveOnAirBadges", "liveSortLines", "liveMergePlaylists", "liveLogoAddress": .liveTV
             case "videoInfo", "infoHideAfter", "networkSpeed", "networkSpeedAlways", "tagStyle",
                  "controlsStyle", "keepControls", "controlsHideDelay": .player
             case "dolbyVisionFEL", "objectAudio": .picture
+            case "liveChannelNamesOnly": .liveTV
             case "subtitleStyle", "subtitleSources", "subtitleLanguages", "subtitlePriority", "translationEngine": .subtitles
             default: .playback
             }
