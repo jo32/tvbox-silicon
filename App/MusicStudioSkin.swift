@@ -90,7 +90,9 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                 .popover(isPresented: $showsQueue, arrowEdge: .bottom) { StudioQueue().environment(store) }
                 menu.frame(width: 36, height: 36).background { StudioKnob(diameter: 36) }
             }
-            StudioInfoTime(size: 100)
+            // Over the status line's end, so a timer starting or ending never moves the page.
+            StudioInfoTime(size: 100).frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottomTrailing) { StudioSleepBadge(item: music.sleepItem) }
             // The waveform takes what height the row has left, so its foot is level with the turntable's.
             StudioWaveform().frame(maxHeight: .infinity).padding(.top, 14)
         }
@@ -344,6 +346,45 @@ private struct StudioInfoTime: View {
         }
     }
 }
+/// The Sleep Timer's time left, ticking, as the standard player's `SleepTimerBadge` in Studio's own greys (#9523); nothing
+/// while no timer runs. A tap opens the same choices, but on Apple TV it only shows: the timer is set in the transport bar.
+private struct StudioSleepBadge: View {
+    var item: SleepTimerItem
+    private var timer: SleepTimer { .shared }
+
+    var body: some View {
+        if timer.isOn {
+            #if os(tvOS)
+            label.accessibilityElement(children: .ignore)
+                .accessibilityLabel(L10n.text("Sleep Timer"))
+                .accessibilityValue(timer.status(item: item))
+            #else
+            Menu {
+                SleepTimerMenu(item: item)
+                Button(L10n.text("Turn Off Sleep Timer"), menuIcon: "xmark") { timer.cancel() }
+            } label: {
+                label
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("Sleep Timer"))
+            .accessibilityValue(timer.status(item: item))
+            .accessibilityIdentifier("sleepTimer.studioBadge")
+            #endif
+        }
+    }
+
+    private var label: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            Label(timer.countdown(item: item, at: context.date), systemImage: "moon.zzz.fill")
+                .font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1)
+        }
+        .foregroundStyle(Studio.ink)
+        .padding(.horizontal, 9).frame(height: 24)
+        .background { Capsule().fill(Studio.pill).overlay { Capsule().strokeBorder(Studio.pillStroke, lineWidth: 0.5) } }
+        .contentShape(Capsule())
+    }
+}
+
 #if os(iOS)
 private struct StudioPhoneTime: View {
     @Environment(Store.self) private var store
@@ -857,7 +898,10 @@ struct MusicStudioPhone<Menu: View>: View {
             VStack(spacing: 0) {
                 header(music)
                 StudioTurntable(side: Self.deck, volume: volume).padding(.top, 14)
-                StudioPhoneTime().padding(.top, 12)
+                // Above "Next song in", in the space beside the clock, so the page never moves.
+                StudioPhoneTime()
+                    .overlay(alignment: .topTrailing) { StudioSleepBadge(item: music.sleepItem) }
+                    .padding(.top, 12)
                 // The line before and the one being sung, which can take two lines.
                 StudioWaveform(lyricLines: 2, lyricsHeight: 70, currentSize: 16, minWave: 40, inset: 14, showsTimes: false)
                     .frame(height: 178)
@@ -1008,7 +1052,8 @@ struct MusicStudioTV: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(music.track?.title ?? "").font(.system(size: 22, weight: .semibold)).lineLimit(1)
             Text(MusicSkinParts.byline(music.track)).font(.system(size: 14)).foregroundStyle(Studio.grey).lineLimit(1).padding(.top, 3)
-            StudioInfoTime(size: 96, topPadding: 6)
+            StudioInfoTime(size: 96, topPadding: 6).frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottomTrailing) { StudioSleepBadge(item: music.sleepItem) }
             StudioWaveform(lyricLines: showsLyrics ? 3 : 0, lyricsHeight: showsLyrics ? 92 : 0, currentSize: 19, minWave: 70, inset: 18, showsTimes: false)
                 .frame(height: 210)
                 .padding(.top, 14)
