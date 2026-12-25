@@ -10,23 +10,6 @@
       },
       "features": [
         {
-          "symbol": "bag",
-          "title": {
-            "en": "The Yingxia Store",
-            "zh-Hans": "映匣商店",
-            "zh-Hant": "映匣商店",
-            "ja": "Yingxia ストア",
-            "ko": "Yingxia 스토어"
-          },
-          "detail": {
-            "en": "Settings now has a store. Pro is on sale there; the Yingxia T-shirt, and the T-shirt with Pro, are coming soon. On iPhone and iPad they hang on a line in 3D: pull the shirt, or swipe to see the next one.",
-            "zh-Hans": "“设置”里新增了商店。现在可以购买 Pro；映匣 T 恤以及 T 恤加 Pro 的套装即将开售。在 iPhone 和 iPad 上，它们以 3D 的形式挂在绳子上：可以拉一拉衣服，也可以左右滑动看下一件。",
-            "zh-Hant": "「設定」裡新增了商店。現在可以購買 Pro；映匣 T 恤以及 T 恤加 Pro 的套裝即將開售。在 iPhone 和 iPad 上，它們以 3D 的形式掛在繩子上：可以拉一拉衣服，也可以左右滑動看下一件。",
-            "ja": "「設定」にストアができました。Pro を購入できます。Yingxia の T シャツと、T シャツと Pro のセットは近日発売です。iPhone と iPad では 3D でロープに吊るされていて、シャツを引っ張ったり、スワイプして次の商品を見たりできます。",
-            "ko": "'설정'에 스토어가 생겼습니다. Pro를 구매할 수 있으며, Yingxia 티셔츠와 티셔츠 + Pro 세트는 곧 출시됩니다. iPhone과 iPad에서는 상품이 3D로 줄에 걸려 있어 셔츠를 당겨 보거나 쓸어 넘겨 다음 상품을 볼 수 있습니다."
-          }
-        },
-        {
           "symbol": "sidebar.left",
           "title": {
             "en": "Mac Settings by Category",
