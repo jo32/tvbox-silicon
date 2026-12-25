@@ -126,7 +126,7 @@ struct RootView: View {
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
     /// The icon the viewer picked for each section in Edit Tab Bar › Icons (#5525); empty when none.
     @AppStorage(TabIconChoices.key) private var storedTabIcons = ""
-    /// The destination picked for a long press on each tab in Edit Tab Bar › Long Press (#9361); empty when defaults.
+    /// The destination picked for a long press on each tab in Edit Tab Bar › Long Press (#9361); empty when none.
     @AppStorage(TabLongPressActions.key) private var storedTabActions = ""
     /// iPad: the viewer last left the tabs as the top bar, not the sidebar, so launch that way (#4117).
     @AppStorage(PhoneTabs.ipadTopBarKey) private var startsInTopBar = false
@@ -422,7 +422,7 @@ struct RootView: View {
             }
             .background {
                 if UIDevice.current.userInterfaceIdiom == .phone, phoneTabs {
-                    TabShortcuts(actions: TabLongPressActions(stored: storedTabActions),
+                    TabShortcuts(actions: shownTabActions,
                                  sections: inMore.filter { $0 != .incognito && $0 != .nowPlaying }) { section in
                         openShortcut(section)
                     }
@@ -705,9 +705,15 @@ struct RootView: View {
     }
 
     #if os(iOS)
+    /// The shortcuts whose destination shows: one hidden since it was picked offers nothing.
+    private var shownTabActions: TabLongPressActions {
+        let hidden = Set(store.hiddenSections.map(\.rawValue))
+        return TabLongPressActions(TabLongPressActions(stored: storedTabActions).targets.filter { !hidden.contains($0.value) })
+    }
+
     /// Opens the destination of a long-press tab shortcut (#9361), from More's menu or a tab's own action.
     private func openShortcut(_ section: AppSection) {
-        guard phoneTabs else { return }
+        guard phoneTabs, !store.hiddenSections.contains(section) else { return }
         switch section {
         case .incognito: Incognito.shared.toggle()
         case .nowPlaying: store.music.presentsPlayer = true

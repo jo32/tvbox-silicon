@@ -601,8 +601,6 @@ struct TabBarEditorPage: View {
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    /// Edit Tab Bar › Long Press (#9361), over the editor so leaving it doesn't end the editor's own Done or Cancel.
-    @State private var showsLongPress = false
     private var slots: Int { PhoneTabs.slots(horizontal: horizontalSizeClass, vertical: verticalSizeClass) }
 
     /// The Holidays tab is in the editor like any other while a holiday lasts, wherever Holiday Page puts it
@@ -618,10 +616,6 @@ struct TabBarEditorPage: View {
     }
     private var sidebarArrangement: [AppSection] {
         Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
-    }
-    private var editorSections: [AppSection] {
-        PhoneTabs.inUse(horizontal: horizontalSizeClass)
-            ? phoneArrangement.bar + phoneArrangement.more : sidebarArrangement
     }
 
     var body: some View {
@@ -668,6 +662,8 @@ private struct TabBarEditor: View {
     @State private var done = false
     /// Edit Tab Bar › Icons (#5525), over the editor so leaving it doesn't end the editor's own Done or Cancel.
     @State private var showsIcons = false
+    /// Edit Tab Bar › Long Press (#9361), over the editor for the same reason.
+    @State private var showsLongPress = false
     private let slots: Int
     private let sidebar: Bool
     private let standard: PhoneTabs
@@ -748,9 +744,12 @@ private struct TabBarEditor: View {
                 Button(L10n.text("Icons")) { showsIcons = true }
                     .accessibilityIdentifier("editTabBar.icons")
             }
-            ToolbarItem(placement: .bottomBar) {
-                Button(L10n.text("Long Press")) { showsLongPress = true }
-                    .accessibilityIdentifier("editTabBar.longPress")
+            // Only the iPhone's tab bar takes the long press.
+            if !sidebar, UIDevice.current.userInterfaceIdiom == .phone {
+                ToolbarItem(placement: .bottomBar) {
+                    Button(L10n.text("Long Press")) { showsLongPress = true }
+                        .accessibilityIdentifier("editTabBar.longPress")
+                }
             }
             ToolbarItem(placement: .bottomBar) {
                 Button(L10n.text("Reset")) { withAnimation(.smooth) { tabs = standard } }
@@ -758,7 +757,7 @@ private struct TabBarEditor: View {
             }
         }
         .sheet(isPresented: $showsIcons) { TabIconsSheet(sections: tabs.bar + tabs.more) }
-        .sheet(isPresented: $showsLongPress) { TabLongPressSheet(sections: editorSections) }
+        .sheet(isPresented: $showsLongPress) { TabLongPressSheet(sections: tabs.bar + tabs.more) }
     }
 
     private func heading(_ title: String, symbol: String) -> some View {
@@ -953,6 +952,7 @@ private struct TabLongPressSheet: View {
 /// One tab's long-press destination: None, or any browsable section other than the tab itself.
 private struct TabLongPressPicker: View {
     let section: AppSection
+    @Environment(Store.self) private var store
     @AppStorage(TabLongPressActions.key) private var storedActions = ""
 
     var body: some View {
@@ -963,7 +963,7 @@ private struct TabLongPressPicker: View {
                     Image(systemName: "xmark.circle").font(.system(size: 21, weight: .semibold))
                         .foregroundStyle(.secondary).frame(width: 30, height: 30)
                 }
-                ForEach(AppSection.longPressTargets.filter { $0 != section }) { target in
+                ForEach(AppSection.longPressTargets.filter { $0 != section && !store.hiddenSections.contains($0) }) { target in
                     option(target.rawValue, title: target.title, picked: picked) {
                         SectionGlyph(section: target, size: 26).frame(width: 30, height: 30)
                     }

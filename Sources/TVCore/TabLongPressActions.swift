@@ -17,13 +17,8 @@ public struct TabLongPressActions: Equatable, Sendable {
     /// A value much longer than a full set could be is not read at all.
     public static let maxStoredLength = 8_192
 
-    /// The shortcuts offered out of the box: long-pressing Watch Now or Discover opens Global Search, and
-    /// long-pressing Novels opens Manga. Every other tab has no long-press action until the viewer picks one.
-    public static let defaults: [String: String] = [
-        "Watch Now": "Global Search",
-        "Discover": "Global Search",
-        "Novels": "Manga",
-    ]
+    /// The shortcuts every tab starts with: none, so a long press does what it always did until the viewer picks one.
+    public static let defaults: [String: String] = [:]
 
     public private(set) var targets: [String: String]
 
@@ -75,7 +70,7 @@ public struct TabLongPressActions: Equatable, Sendable {
         guard Self.isSectionName(section),
               targets[section] != nil || Self.defaults[section] != nil || targets.count < Self.maxEntries else { return }
         guard let target else {
-            targets[section] = ""
+            targets[section] = Self.defaults[section] == nil ? nil : ""
             return
         }
         guard Self.isSectionName(target), target != section else { return }
