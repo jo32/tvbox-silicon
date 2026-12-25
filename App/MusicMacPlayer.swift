@@ -15,6 +15,11 @@ struct MusicMacBar: View {
     @State private var showsSkip = false
     /// The song the bar still shows while it leaves.
     @State private var lastTrack: MusicTrack?
+    /// The width the page gives the bar. Every button needs 530 pt: beside the assistant in a smaller window the page has
+    /// less, and the bar's own width pushed the assistant past the window's edge (#9624). There it keeps the buttons
+    /// used most; the others are in Now Playing, a click on the song away.
+    @State private var width: CGFloat = 720
+    private var narrow: Bool { width < 530 }
     #if DEBUG
     private static var qaOpened = false
     #endif
@@ -23,7 +28,9 @@ struct MusicMacBar: View {
         let music = store.music
         HStack(spacing: 8) {
             HStack(spacing: 0) {
+                if !narrow {
                 MusicMacButton(symbol: music.playOrder.symbol, label: music.playOrder.label, size: 11, on: music.playOrder != .inOrder) { music.cyclePlayOrder() }
+                }
                 // A podcast skips within the episode (#7406).
                 if music.isPodcast {
                     MusicMacButton(symbol: "gobackward.15", label: "Back 15 Seconds", size: 14, prominent: true) { music.skip(by: -15) }
@@ -36,24 +43,31 @@ struct MusicMacBar: View {
                 } else {
                     MusicMacButton(symbol: "forward.fill", label: "Next", size: 14, prominent: true) { music.next() }.disabled(!music.canAdvance)
                 }
+                if !narrow {
                 MusicMacButton(symbol: "repeat", label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), size: 11, on: music.activeListRepeat) { music.toggleListRepeat() }
                     .disabled(!music.offersRepeat)
+                }
             }
             song(music)
             HStack(spacing: 0) {
                 MusicMacMenu(showsChannels: $showsChannels, showsSongInfo: $showsSongInfo, showsSkip: $showsSkip, showsLyricsPicker: $showsLyricsPicker)
+                if !narrow {
                 MusicMacButton(symbol: "quote.bubble", label: "Lyrics", size: 13) { open(.lyrics) }
                 MusicMacButton(symbol: "list.bullet", label: "Up Next", size: 13) { open(.queue) }
                 MusicMacRoutePicker(player: music.player).frame(width: 30, height: 30).help(L10n.text("AirPlay"))
+                }
                 MusicMacVolumeButton()
+                if !narrow {
                 MusicMacButton(symbol: "pip.enter", label: "Mini Player", size: 13) { openWindow(id: MusicMacMiniPlayer.windowID) }
+                }
             }
         }
         .padding(.horizontal, 10)
         .frame(height: 54)
         .glassSurface(.regular, in: Capsule())
         .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
-        .frame(maxWidth: 720)
+        .frame(minWidth: 0, maxWidth: 720)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.horizontal, Layout.gutter).padding(.bottom, 12)
         .sheet(isPresented: $showsChannels) { MusicAudioSourceView() }
         #if DEBUG
@@ -108,6 +122,12 @@ struct MusicMacBar: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                // Elapsed and total beside the song (#6317): the hairline alone said how far, not how long.
+                if !narrow, let duration = music.duration, duration > 0 {
+                    Text(MusicTime.text(min(music.seekingTo ?? music.position, duration)) + " / " + MusicTime.text(duration))
+                        .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -115,7 +135,7 @@ struct MusicMacBar: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .frame(minWidth: 160, maxWidth: 360)
+        .frame(minWidth: narrow ? 60 : 160, maxWidth: 360)
         .help(L10n.text("Now Playing"))
         .accessibilityLabel(L10n.text("Now Playing"))
         .onChange(of: music.track, initial: true) { _, track in if let track { lastTrack = track } }
@@ -410,6 +430,24 @@ struct MusicMacMenu: View {
             }
             // The quality playing, and another for this song or as the default (#4882); the equalizer and the rest (#1861).
             if music.offersQuality { MusicQualityMenu() }
+            // Listening chapters play faster or slower (#2540, #9382): the phone's Now Playing has
+            // the speed beside its transport, the Mac's menu had none, so a book on the Mac was 1×.
+            if music.offersSpeed {
+                Menu {
+                    Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
+                        ForEach(MusicListeningSpeed.presets, id: \.self) { speed in
+                            Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
+                        }
+                        // A speed dialled in on another device's slider is ticked too.
+                        if !MusicListeningSpeed.presets.contains(music.audiobookSpeed) {
+                            Text(music.audiobookSpeed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(music.audiobookSpeed)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label(L10n.text("Playback Speed"), menuIcon: "speedometer")
+                }
+            }
             MusicSoundMenuButton { showsSound = true }
             // A book's intro and outro, for all its chapters (#1486); never a song's.
             if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
