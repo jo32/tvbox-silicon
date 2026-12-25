@@ -6,7 +6,7 @@ import TVCore
 /// A page of the player panel (`PlayerPanel`): what one of its root rows or tiles opens. One level under the root, never
 /// deeper; a choice on a page is a list on that page, not another menu.
 enum PlayerPanelPage: Hashable {
-    case source, audio, subtitles, danmaku, picture, skip, episodes, engine, info, speed, sleep
+    case source, audio, subtitles, danmaku, picture, size, skip, episodes, engine, info, speed, sleep
 
     var title: String {
         switch self {
@@ -15,8 +15,9 @@ enum PlayerPanelPage: Hashable {
         case .subtitles: L10n.text("Subtitles")
         case .danmaku: L10n.text("Danmaku")
         case .picture: L10n.text("Picture")
+        case .size: L10n.text("Picture Size")
         case .skip: L10n.text("Skip intro / outro")
-        case .episodes: L10n.text("Episodes")
+        case .episodes: L10n.text("Episodes & Precache")
         case .engine: L10n.text("Player Engine")
         case .info: L10n.text("On-Screen Info")
         case .speed: L10n.text("Playback Speed")
@@ -63,6 +64,7 @@ struct PlayerPanel: View {
     /// This title's size, owned by the player (#8257).
     @Binding var videoFill: VideoFill
     @Binding var pictureAspect: PictureAspect
+    @StoredSetting(PictureShift.key) private var pictureShift = 0.0
     // The same two settings as Playback Settings and MobilePlayer, not a separate player preference.
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
@@ -70,11 +72,14 @@ struct PlayerPanel: View {
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
+    @StoredSetting(PlaybackTags.bottomLeftKey) private var tagsOnBottomLeft = false
     @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
+    @StoredSetting(PlayerStatusBadge.compactKey) private var compactStatus = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
 
@@ -175,15 +180,15 @@ struct PlayerPanel: View {
             }
             .disabled(previous.busy)
         }
+        // Both open the choices, as Sleep Timer does: going through them a tap at a time ran past the one wanted (#9155).
         PlayerPanelTile(symbol: "arrow.up.left.and.arrow.down.right", tint: .indigo, title: videoFill.title,
                         name: L10n.text("Picture Size"), value: videoFill.title, on: videoFill != .fit) {
-            videoFill = videoFill.nextSize
+            page = .size
         }
         .accessibilityIdentifier("player.panel.pictureSize")
         PlayerPanelTile(symbol: "aspectratio", tint: .indigo, title: pictureAspect.title,
                         name: L10n.text("Picture Aspect Ratio"), value: pictureAspect.title, on: pictureAspect != .original) {
-            let all = PictureAspect.allCases
-            pictureAspect = all[((all.firstIndex(of: pictureAspect) ?? 0) + 1) % all.count]
+            page = .size
         }
         .accessibilityIdentifier("player.panel.aspect")
         sleepTimerTile
@@ -302,6 +307,7 @@ struct PlayerPanel: View {
         case .subtitles: subtitlesPage
         case .danmaku: danmakuPage
         case .picture: picturePage
+        case .size: form { sizePickers }
         case .skip: skipPage
         case .episodes: form { CatalogPlaybackItems(channel: channel, session: session, list: true) { EmptyView() } }
         case .engine: form { PlayerEngineMenu(session: session, inline: true) }
@@ -342,9 +348,10 @@ struct PlayerPanel: View {
             }
             // A live channel's lines (#6593).
             if session.lines.count > 1 {
+                let names = store.lineNames(session.lines, of: channel)
                 Picker(L10n.text("Lines"), selection: Binding(get: { session.line }, set: { session.choose(line: $0) })) {
-                    ForEach(session.lines.indices, id: \.self) { index in
-                        Text(L10n.text("Line %@", "\(index + 1)")).tag(index)
+                    ForEach(names.indices, id: \.self) { index in
+                        Text(names[index]).tag(index)
                     }
                 }
                 .pickerStyle(.inline)
@@ -443,17 +450,32 @@ struct PlayerPanel: View {
                     }
                 }
             }
-            Picker(L10n.text("Picture Size"), selection: $videoFill) {
-                ForEach(VideoFill.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.inline)
-            .accessibilityIdentifier("player.videoFill")
-            Picker(L10n.text("Picture Aspect Ratio"), selection: $pictureAspect) {
-                ForEach(PictureAspect.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.inline)
-            .accessibilityIdentifier("player.pictureAspect")
+            sizePickers
         }
+    }
+
+    /// Picture Size and Picture Aspect Ratio, on the Picture page and on the page their tiles open.
+    @ViewBuilder private var sizePickers: some View {
+        Picker(L10n.text("Picture Size"), selection: $videoFill) {
+            ForEach(VideoFill.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.inline)
+        .accessibilityIdentifier("player.videoFill")
+        // Only Fill has more picture above and below than it shows (#5120).
+        if videoFill == .fill && !inline {
+            Picker(L10n.text("Picture Position"), selection: $pictureShift) {
+                ForEach(PictureShift.choices, id: \.self) { choice in
+                    Text(choice == 0 ? L10n.text("Centred") : L10n.text(choice < 0 ? "Up %lld%%" : "Down %lld%%", Int((abs(choice) * 100).rounded()))).tag(choice)
+                }
+            }
+            .pickerStyle(.inline)
+            .accessibilityIdentifier("player.pictureShift")
+        }
+        Picker(L10n.text("Picture Aspect Ratio"), selection: $pictureAspect) {
+            ForEach(PictureAspect.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.inline)
+        .accessibilityIdentifier("player.pictureAspect")
     }
 
     private var skipPage: some View {
@@ -487,6 +509,8 @@ struct PlayerPanel: View {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }.settingsSwitch()
                     Toggle(isOn: $alwaysShowsTags) { Label(L10n.text("Always Show Video Tags"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsTags)
+                    Toggle(isOn: $tagsOnBottomLeft) { Label(L10n.text("Video Tags on Bottom Left"), menuIcon: "arrow.left.to.line.compact") }
+                        .settingsSwitch().disabled(!showsTags || !alwaysShowsTags)
                 }
                 Section {
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }.settingsSwitch()
@@ -499,6 +523,9 @@ struct PlayerPanel: View {
                         .settingsSwitch().disabled(!showsStatus)
                     Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
+                    // One dimmed line with the network speed, when both stay on the picture (#7551).
+                    Toggle(isOn: $compactStatus) { Label(L10n.text("Compact Corner Readout"), menuIcon: "rectangle.fill") }
+                        .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus || !showsNetworkSpeed || !alwaysShowsNetworkSpeed)
                     Toggle(isOn: $statusOnTopLeft) { Label(L10n.text("Show on Top Left"), menuIcon: "rectangle.tophalf.inset.filled") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
                 }

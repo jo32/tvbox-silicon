@@ -80,12 +80,18 @@ public enum RowOrder {
         return off
     }
 
+    /// The sections that stay off until switched on (#7014). `hidden` names one that is on, after a plus: an older build
+    /// that reads the list back from a backup finds no section of that name and leaves its own as they are.
+    public nonisolated static let offAtFirst: Set<String> = ["mangaFavorites", "novelFavorites"]
+
     /// Whether the section `id` is switched on.
-    public func shows(_ id: String) -> Bool { !hidden.contains(id) }
+    public func shows(_ id: String) -> Bool { Self.offAtFirst.contains(id) ? hidden.contains("+" + id) : !hidden.contains(id) }
     public func setShows(_ id: String, _ on: Bool) {
-        adoptHidden(hidden.filter { $0 != id } + (on ? [] : [id]))
+        let mark = Self.offAtFirst.contains(id) ? "+" + id : id
+        let marked = Self.offAtFirst.contains(id) ? on : !on
+        adoptHidden(hidden.filter { $0 != mark } + (marked ? [mark] : []))
     }
-    /// The sections switched off, as backups carry them.
+    /// The sections switched off (and, after a plus, the ones off at first that are on), as backups carry them.
     public var hiddenSections: [String] { hidden }
     public func adoptHidden(_ ids: [String]) {
         let next = Array(Set(ids)).sorted()

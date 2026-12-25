@@ -10,8 +10,13 @@ import Testing
     #expect(boost.rate == 2.5)
     boost.moved(x: 100, y: 0)
     #expect(boost.rate == 3)
-    boost.moved(x: 500, y: 0)
+    boost.moved(x: 150, y: 0)
     #expect(boost.rate == 4)
+    // Sliding further keeps stepping up, for crossing a long film (#7291).
+    boost.moved(x: 200, y: 0)
+    #expect(boost.rate == 6)
+    boost.moved(x: 500, y: 0)
+    #expect(boost.rate == 8)
     boost.moved(x: -60, y: 0)
     #expect(boost.rate == 1.5)
     boost.moved(x: -100, y: 0)
@@ -20,6 +25,13 @@ import Testing
     #expect(boost.rate == 0.5)
     boost.moved(x: .nan, y: .infinity)
     #expect(boost.rate == 0.5 && !boost.locked)
+}
+
+@Test func theSlideHintFadesAfterAFewSeconds() {
+    #expect(SpeedBoost.hintVisible(elapsed: 0))
+    #expect(SpeedBoost.hintVisible(elapsed: SpeedBoost.hintSeconds - 0.1))
+    #expect(!SpeedBoost.hintVisible(elapsed: SpeedBoost.hintSeconds))
+    #expect(!SpeedBoost.hintVisible(elapsed: .nan))
 }
 
 @Test func slidingDownKeepsTheSpeedAfterLettingGo() {
@@ -36,7 +48,7 @@ import Testing
 @Test func holdSpeedStartsAtTheNearestRate() {
     #expect(SpeedBoost(rate: 3).rate == 3)
     #expect(SpeedBoost(rate: 4).rate == 4)
-    #expect(SpeedBoost(rate: 7).rate == 4)
+    #expect(SpeedBoost(rate: 7).rate == 6)
     #expect(SpeedBoost(rate: 0.5).rate == 0.5)
     #expect(SpeedBoost(rate: 0.1).rate == 0.5)
     #expect(SpeedBoost(rate: .nan).rate == SpeedBoost.standard)

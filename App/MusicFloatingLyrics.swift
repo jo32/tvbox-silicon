@@ -285,7 +285,9 @@ private struct MusicFloatingScrollingText: View {
 @MainActor final class MusicPictureLyrics: NSObject {
     static let shared = MusicPictureLyrics()
     /// Pixels: small, wide enough for a long line at a readable size in the smallest Picture in Picture window.
-    private nonisolated static let pixels = CGSize(width: 720, height: 270)
+    /// Two to one rather than the first card's near three to one, which spread across the screen (#9692); a line
+    /// too wide for it scrolls, as before.
+    private nonisolated static let pixels = CGSize(width: 640, height: 320)
     private var store: Store?
     private let layer = AVSampleBufferDisplayLayer()
     private var host: UIView?

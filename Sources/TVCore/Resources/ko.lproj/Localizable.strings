@@ -61,6 +61,7 @@
 "JAR Runtime and Compatibility" = "JAR 런타임 및 호환성";
 "About Yingxia" = "Yingxia에 관하여";
 "macOS · iOS · tvOS / Native SwiftUI + AVPlayer" = "macOS · iOS · tvOS / 네이티브 SwiftUI + AVPlayer";
+"Official Website" = "공식 웹사이트";
 "Open Source Licenses" = "오픈 소스 라이선스";
 "Supports TVBox JSON subscriptions, M3U / TXT live playlists, and standard type 1 / type 4 JSON APIs. Media formats depend on the device. Local JavaScript and Python plugins are experimental on Mac, and JAR plugins are experimental on every platform; compatibility varies by source." = "TVBox JSON 구독, M3U / TXT 라이브 재생목록, 표준 type 1 / type 4 JSON API를 지원합니다. 미디어 형식은 기기에 따라 다릅니다. Mac의 로컬 JavaScript 및 Python 플러그인과 모든 플랫폼의 JAR 플러그인은 실험적 기능이며, 호환성은 소스마다 다릅니다.";
 "No Favorites Yet" = "아직 즐겨찾기 없음";
@@ -359,6 +360,7 @@
 "Browse" = "탐색";
 "Library" = "보관함";
 "Episodes" = "회차";
+"Episodes & Precache" = "회차 및 미리 캐시";
 "Reverse Order" = "역순";
 "Episode Covers" = "회차 커버";
 "Download Offline" = "오프라인 다운로드";
@@ -374,7 +376,9 @@
 "Sign In" = "로그인";
 "Sign Out" = "로그아웃";
 "Accounts" = "계정";
+"Account & Sync" = "계정 및 동기화";
 "Playback" = "재생";
+"Player" = "플레이어";
 "Advanced" = "고급";
 "About" = "정보";
 "Version %@" = "버전 %@";
@@ -596,6 +600,10 @@
 "1 episode" = "회차 1개";
 "%lld episodes" = "회차 %lld개";
 "Play %@" = "%@ 재생";
+"Select Range…" = "범위 선택…";
+"First episode, such as 1" = "시작할 회차(예: 1)";
+"How many episodes, such as 20" = "회차 수(예: 20)";
+"The names here don't give sure episode numbers, so this counts down the list: 1 is the first one shown." = "이름으로 회차를 확정할 수 없어 목록 순서로 셉니다. 1은 맨 처음 표시된 항목입니다.";
 "Cache Episodes" = "회차 캐시";
 "Select All" = "모두 선택";
 "Expand All" = "모두 펼치기";
@@ -643,6 +651,10 @@
 "Automatically skip intro and outro" = "오프닝 및 엔딩 자동 건너뛰기";
 "Use current position (%@)" = "현재 위치 사용(%@)";
 "Reset intro and outro" = "오프닝 및 엔딩 재설정";
+"Other Parts" = "기타 구간";
+"Other Parts to Skip" = "건너뛸 기타 구간";
+"Add This Part" = "이 구간 추가";
+"For an ad in the middle, for example. These apply to this episode on this line only. Each is skipped once; go back to watch it." = "예: 중간 광고. 이 회선의 이 에피소드에만 적용됩니다. 구간마다 한 번만 건너뛰며, 되돌리면 볼 수 있습니다.";
 "Skip intro / outro" = "오프닝/엔딩 건너뛰기";
 "Save" = "저장";
 "Import Danmaku File" = "탄막 파일 가져오기";
@@ -698,6 +710,10 @@
 "Delete selected (%lld)" = "선택 항목 삭제(%lld)";
 "Remove selected history and its cached content?" = "선택한 기록과 캐시된 콘텐츠를 제거하겠습니까?";
 "Local Cache" = "로컬 캐시";
+"Restore Default Settings" = "기본 설정으로 복원";
+"Restore Default Settings?" = "기본 설정으로 복원할까요?";
+"Appearance, Discover's layout, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept." = "화면 모양, 발견 페이지 레이아웃, 재생, 컨트롤, 탄막 설정이 기본값으로 돌아갑니다. 구독, 계정, 즐겨찾기, 기록, 다운로드, 차단한 단어는 유지됩니다.";
+"%lld settings restored." = "설정 %lld개를 복원했습니다.";
 "Cached Content" = "캐시된 콘텐츠";
 "Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained." = "아트워크는 30일, 탄막은 7일, 회차 목록은 6시간 동안 최대 256MB까지 보관됩니다. 기록에 있는 작품이 우선 보관됩니다. 성공한 작품 주소 매핑은 최근 20개만 보관됩니다.";
 "Artwork: %lld" = "아트워크: %lld";
@@ -1667,6 +1683,8 @@
 "Installed." = "설치했습니다.";
 "Left to Right" = "왼쪽에서 오른쪽으로";
 "Manga" = "만화";
+"Manga Page" = "만화 페이지";
+"Hiding a row here only takes it off the Manga page. Reading history and favorites are kept, and favorites stay on the Favorites page." = "여기서 숨기면 만화 페이지에만 보이지 않습니다. 읽은 기록과 즐겨찾기는 그대로 유지되며, 즐겨찾기는 즐겨찾기 페이지에서 볼 수 있습니다.";
 "Manga reads comics through Venera comic sources. Add a source list, such as Venera's, then install the sources you want." = "만화는 Venera 만화 소스를 통해 읽습니다. Venera의 소스 목록 같은 소스 목록을 추가한 다음 원하는 소스를 설치하세요.";
 "Mark as Read" = "읽음으로 표시";
 "Mark as Unread" = "읽지 않음으로 표시";
@@ -2757,6 +2775,8 @@
 "Right" = "오른쪽";
 "Lock Button" = "잠금 버튼";
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "PIP를 켜면 앱을 떠날 때 비디오가 작은 윈도우에서 계속 재생됩니다.";
+"Return to Full Screen" = "전체 화면으로 돌아가기";
+"A full-screen video you put in Picture in Picture opens full screen again when you return to it." = "전체 화면에서 PIP로 전환한 비디오는 돌아오면 다시 전체 화면으로 열립니다.";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "비디오 태그는 전체 화면에서 진행 막대 위에 표시되는 4K, H265 같은 짧은 레이블입니다.";
 "Show Video Tags" = "비디오 태그 표시";
 "Always Show Video Tags" = "비디오 태그 항상 표시";
@@ -3273,6 +3293,7 @@
 "Show All Results" = "모든 결과 보기";
 "View Options" = "보기 옵션";
 "Leave Out Unticked" = "체크하지 않은 소스 제외";
+"Only My Drives" = "내 드라이브만 검색";
 "Only Ticked" = "체크한 소스만";
 "Ticked sources are searched. Hidden sources are never searched." = "체크한 소스를 검색합니다. 숨긴 소스는 검색하지 않습니다.";
 "Not Searched" = "검색 안 함";
@@ -3761,7 +3782,6 @@
 "Reveal" = "나타나는 방식";
 "Matching Pattern" = "패턴에 맞춤";
 "Shown in the player while a video gets ready. The video then comes in through the dots." = "동영상을 준비하는 동안 플레이어에 표시되고, 이후 동영상이 점들 사이로 나타납니다.";
-"How the video comes in. Matching Pattern uses the one named under each pattern." = "동영상이 나타나는 방식입니다. ‘패턴에 맞춤’은 각 패턴 아래에 적힌 방식을 사용합니다.";
 "Ripple" = "물결";
 "Breath" = "숨결";
 "Double Helix" = "이중 나선";
@@ -4105,6 +4125,7 @@
 "Why should people watch it?" = "왜 볼 만한가요?";
 "Update Note" = "추천글 업데이트";
 "Share Link" = "링크 공유";
+"Share Yingxia" = "Yingxia 공유";
 "Share Image" = "이미지 공유";
 "Remove Recommendation" = "추천 삭제";
 "Recommended on your profile. Share it with a link or as a picture." = "프로필에 추천했습니다. 링크나 이미지로 공유해 보세요.";
@@ -4256,6 +4277,8 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "피드 %lld개를 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”을(를) 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
 "Music Sources" = "음악 소스";
+"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "다른 소스 옆의 더하기를 탭하면 선택한 소스 아래에 해당 목록도 표시됩니다(최대 %lld개).";
+"Also Show on the Music Page" = "음악 페이지에도 표시";
 "%lld servers" = "서버 %lld개";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music 소스, 음악 확장 프로그램, 음악 서버는 다른 소스와 함께 ‘소스’ 페이지에 있습니다.";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music 소스, 음악 확장 프로그램, 음악 서버, 로컬 음악은 다른 소스와 함께 ‘소스’ 페이지에 있습니다.";
@@ -4534,9 +4557,14 @@
 "Shows the download speed and the video's bitrate on one small line in a corner of the player." = "플레이어 모서리에 다운로드 속도와 비디오의 비트레이트를 작은 한 줄로 표시합니다.";
 "Hide Video Info After" = "비디오 정보 자동 숨김";
 
+"Channel Logo Address" = "채널 로고 주소";
+"The address needs http(s) and {name} in it." = "주소에는 http(s)와 {name}이 있어야 합니다.";
+"For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up." = "재생목록에 로고가 없는 채널용입니다. 채널 이름이 들어갈 자리에 {name}을 넣은 주소를 입력하세요. 비워 두면 아무것도 찾지 않습니다.";
 "Merge Channels Across Playlists" = "재생목록 간 채널 합치기";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "‘재생목록 간 채널 합치기’를 켜면 다른 재생목록에 있는 같은 이름 채널의 라인도 함께 쓰고, 한 라인이 안 되면 다음 라인으로 넘어갑니다.";
 "Check Lines" = "라인 확인";
+"Sort Lines by Response Time" = "응답 시간순으로 라인 정렬";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "‘응답 시간순으로 라인 정렬’을 켜면 최근 5분 동안 ‘라인 확인’이나 ‘응답 시간’으로 측정한 결과에 따라 채널의 라인이 빠른 순서로 나열됩니다.";
 "Show Hidden Lines" = "숨긴 라인 보기";
 "Checking lines…" = "라인 확인 중…";
 "All %lld lines answered." = "라인 %lld개가 모두 응답했습니다.";
@@ -4931,16 +4959,27 @@
 "Leave the name empty to show the server's address again." = "이름을 비워 두면 서버 주소가 다시 표시됩니다.";
 "Pause When Locked" = "잠그면 일시 정지";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "‘잠그면 일시 정지’를 켜면 기기를 잠글 때 비디오가 일시 정지됩니다. ‘백그라운드에서 소리 재생’이나 ‘PIP’가 켜져 있어도 마찬가지입니다. 기기에 암호가 설정되어 있어야 하며, 화면이 꺼진 뒤 몇 초 걸릴 수 있습니다.";
+
+"Jump to Bottom" = "맨 아래로 이동";
+"Jump to the End" = "소스 목록 끝으로 이동";
 "Check Book Sources" = "책 소스 확인";
+"Check Music Sources" = "음악 소스 확인";
+"Turn Off These Music Sources (%lld)" = "이 음악 소스 끄기(%lld)";
+"Turn Off %lld Music Sources?" = "음악 소스 %lld개를 끌까요?";
+"Each LX Music source is asked for the address of up to three well-known songs, %lld sources at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "각 LX Music 소스에 잘 알려진 노래 최대 세 곡의 주소를 한 번에 소스 %lld개씩 요청합니다. 실패하거나 제시간에 응답하지 않는 소스가 여기에 표시되며, 직접 선택하지 않는 한 꺼지지 않습니다.";
 "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "각 소스에 한 번씩, 동시에 %lld개까지 검색을 요청합니다. 실패하거나 제때 응답하지 않는 소스가 여기에 표시되며, 직접 선택하지 않으면 아무것도 꺼지지 않습니다.";
 "Turn Off These (%lld)" = "이 소스 끄기(%lld)";
 "Turn Off %lld Book Sources?" = "책 소스 %lld개를 끄시겠습니까?";
 "They stay in their lists, where they can be turned on again." = "목록에 그대로 남아 있으며 다시 켤 수 있습니다.";
 "Mini Progress Bar" = "미니 진행 막대";
+"Time Beside the Progress Bar" = "진행 막대 양 끝에 시간 표시";
+"In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "전체 화면에서 재생한 시간과 남은 시간을 진행 막대의 양 끝에 표시합니다. ‘새 플레이어 컨트롤’이 필요합니다.";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "컨트롤이 숨겨져 있는 동안 화면 아래의 가는 선으로 재생 위치를 표시합니다.";
 "Turn Holidays off to hide all of it." = "‘명절’을 끄면 모두 숨겨집니다.";
 "Return to Video Page at End" = "재생이 끝나면 비디오 페이지로 돌아가기";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "'재생이 끝나면 비디오 페이지로 돌아가기'를 켜면 마지막 회차나 영화가 끝났을 때 플레이어가 닫히고 플레이어를 연 페이지로 돌아갑니다(Apple TV와 같음). 플레이어에서 '다음 회차 자동 재생'을 켜 두어야 하며, 꺼져 있으면 플레이어는 그대로 멈춥니다.";
+"Source Visibility" = "소스 표시 설정";
+"Only browsable sources from the saved subscription are listed. Visibility choices apply when this subscription is on. Hidden sources stay out of Watch Now and search but remain in Hidden Sources." = "저장된 구독에서 탐색할 수 있는 소스만 표시됩니다. 이 구독이 켜져 있을 때 표시 설정이 적용됩니다. 숨긴 소스는 지금 보기 및 검색에 표시되지 않지만 숨긴 소스 목록에는 남아 있습니다.";
 "Source Type" = "소스 유형";
 "CatPaw" = "CatPaw";
 "Downloaded Videos" = "다운로드한 동영상";
@@ -4974,7 +5013,24 @@
 "Clear plugin sign-ins & data" = "플러그인 로그인 및 데이터 지우기";
 "Clear plugin sign-ins & data?" = "플러그인 로그인 및 데이터를 지울까요?";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "모든 플러그인의 로그인과 설정은 다음에 앱을 열 때 삭제되며, 다시 로그인해야 합니다. 음악 소스는 유지됩니다. 삭제 후에는 되돌릴 수 없습니다.";
+"Check Hidden Sources" = "숨긴 소스 확인";
+"Show Full Poster Titles" = "포스터 제목 전체 표시";
+"Show the whole title under posters in source and search grids. Rows can grow taller." = "소스와 검색 결과의 포스터 격자에서 전체 제목을 표시합니다. 행의 높이가 늘어날 수 있습니다.";
+"Sort by Response Time" = "응답 속도순 정렬";
+"Watch Now Hero Title" = "지금 보기 대형 포스터 제목";
+"Title Logo" = "제목 로고";
+"Plain Title" = "텍스트 제목";
+"Use the title logo when available, or always show the title as text on Watch Now's featured cover." = "지금 보기의 대형 포스터에서 로고가 있으면 사용하거나 항상 제목을 텍스트로 표시합니다.";
+"How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal." = "동영상이 나타나는 방식입니다. ‘패턴에 맞춤’은 각 패턴 아래에 적힌 방식을 사용합니다. ‘끔’은 효과 없이 바로 화면을 보여 줍니다.";
+"Preferred Cloud Line" = "선호 클라우드 회선";
+"On a new video, prefer a visible line labeled with this drive. Keep the last watched line and season choices. A line that may need signing in waits for Play." = "새 동영상을 열 때 이 드라이브 이름이 표시된 회선을 우선합니다. 마지막 시청 회선과 시즌 선택은 유지합니다. 로그인이 필요할 수 있는 회선은 재생을 누를 때까지 기다립니다.";
+"Slide Seek Span" = "스와이프 탐색 범위";
+"How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "동영상 화면의 너비만큼 천천히 가로로 밀었을 때 이동하는 시간입니다. 빠르게 밀면 더 멀리 이동합니다.";
+"Compact Corner Readout" = "모서리 표시를 한 줄로";
+"File Names" = "파일 이름";
 
+"Sources on Top" = "소스를 상단에 표시";
+"Sources on the Left" = "소스를 왼쪽에 표시";
 "Pause While Settings Open" = "설정 열 때 일시 정지";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "플레이어 설정 패널을 열면 동영상을 일시 정지하고, 닫으면 다시 재생합니다.";
 "Hide Unchecked Sources" = "확인되지 않은 소스 숨기기";
@@ -5095,3 +5151,59 @@
 "Show Front" = "앞면 보기";
 "Look Closer" = "가까이 보기";
 "Step Back" = "멀리서 보기";
+"Recent" = "최근";
+"Unread Only" = "읽지 않음만";
+"No Unread Articles" = "읽지 않은 기사가 없습니다";
+"Everything here has been read. Turn off Unread Only in the More menu to see it all." = "여기 있는 것은 모두 읽었습니다. 모두 보려면 더보기 메뉴에서 '읽지 않음만'을 끄세요.";
+"Starred Only" = "별표만";
+"No Starred Articles" = "별표한 기사가 없습니다";
+"Star an article from its long-press menu, and it shows here. Turn off Starred Only in the More menu to see everything." = "기사를 길게 눌러 별표를 하면 여기에 표시됩니다. 모두 보려면 더보기 메뉴에서 '별표만'을 끄세요.";
+"Star" = "별표";
+"Unstar" = "별표 해제";
+"New Chapters First" = "새 챕터 먼저";
+"Radio" = "라디오";
+"Add a station by its stream address" = "스트림 주소로 방송국 추가";
+"No Radio Stations Yet" = "아직 라디오 방송국이 없습니다";
+"Add a station by its stream address, and it plays live here." = "스트림 주소로 방송국을 추가하면 여기서 라이브로 재생됩니다.";
+"Add Station" = "방송국 추가";
+"Station Name" = "방송국 이름";
+"Stream Address" = "스트림 주소";
+"That isn't a web stream address." = "웹 스트림 주소가 아닙니다.";
+"Remove Station" = "방송국 삭제";
+"Refresh Subscriptions" = "구독 새로고침";
+"Fetches every subscription again, so a music source that stopped working picks up its new address." = "모든 구독을 다시 가져와 작동하지 않는 음악 소스가 새 주소를 받습니다.";
+"Sync from Link Again" = "링크에서 다시 동기화";
+
+/* Watch Now manga and novel favorites (#7014) */
+"Favorite Comics" = "즐겨찾기 만화";
+"Favorite Novels" = "즐겨찾기 소설";
+"Problems" = "문제 있음";
+"Refresh Badge Pack" = "배지 팩 새로 고침";
+"Backup Address (Optional)" = "백업 주소 (선택)";
+
+/* Subscription drive authorization mode (#9204) */
+"Drive Authorization" = "인증 방식";
+"Unified Cloud Drive Auth" = "통합 클라우드 드라이브 인증";
+"Source Config Center" = "소스 자체 설정 센터";
+"Unified Auth & Config Center" = "통합 인증 및 설정 센터";
+"Uses Source Config Center" = "소스 자체 설정 센터 사용";
+"JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead." = "JAR 및 CatPawOpen 구독은 소스 변수와 통합 클라우드 드라이브 인증을 읽지 않습니다. 소스 자체 설정 센터에서 로그인하세요.";
+"Open sources to use Config Center" = "소스 목록을 열어 설정 센터로 이동";
+"Duplicate Profile" = "프로필 복제";
+"%@ Copy" = "%@ 복사본";
+"Long Press" = "길게 누르기";
+"Long Press Actions" = "길게 누르기 동작";
+"Choose what a long press on each tab opens. More keeps its own menu." = "각 탭을 길게 눌렀을 때 열 기능을 선택합니다. 「더 보기」는 자체 메뉴를 유지합니다.";
+"Reset Long Press Actions" = "길게 누르기 동작 초기화";
+"Press Again to Restore Defaults" = "다시 눌러 기본값으로 복원";
+"Baidu Playback Quality" = "바이두 재생 화질";
+"The sharpest copy Baidu streams. Automatic takes the best your account allows; a lower quality starts sooner on a slow connection. An SVIP account still plays the original file." = "바이두가 스트리밍하는 사본의 최대 화질입니다. 자동은 계정이 허용하는 최고 화질을 사용하고, 낮추면 느린 연결에서 더 빨리 시작됩니다. SVIP 계정은 계속 원본 파일을 재생합니다.";
+"Best Match" = "추천 순";
+"Largest File" = "파일 큰 순";
+"Sharpest Picture" = "화질 높은 순";
+"Always Show Clock" = "시계 항상 표시";
+"Picture Position" = "화면 위치";
+"Centred" = "가운데";
+"Up %lld%%" = "위 %lld%%";
+"Down %lld%%" = "아래 %lld%%";
+"Video Tags on Bottom Left" = "비디오 태그 왼쪽 아래";

@@ -453,6 +453,7 @@ struct AppLockSettingsSection: View {
                 FormLabel(symbol: "lock.fill", tint: .blue, title: L10n.text("App Lock"))
             }
             .settingsSwitch()
+            .settingsAnchor(.appLock)
             .accessibilityIdentifier("settings.appLock")
             if settings.guardsAnything {
                 Picker(selection: Binding(get: { settings.delay }, set: { settings.delay = $0 })) {

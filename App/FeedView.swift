@@ -21,6 +21,12 @@ struct FeedView: View {
     @State private var category: String?
     @State private var search = FeedSearch()
     @State private var query = ""
+    /// Only the starred articles (#6881), until the page closes.
+    @State private var starredOnly = false
+    /// Starred Only's list has no older pages to ask a script for.
+    @State private var noPages = FeedBrowser()
+    /// The page lists the kept starred articles themselves, not the stars among a search's or a category's results.
+    private var showsStarred: Bool { starredOnly && !isSearching && category == nil }
 
     enum FeedFilter: String, CaseIterable, Identifiable {
         case all, failed, off
@@ -94,14 +100,19 @@ struct FeedView: View {
 
     /// The articles on screen: a search's, a category's, or the saved ones with the older pages after them.
     private var listed: [FeedArticle] {
-        if isSearching { return search.articles }
-        if category != nil { return browser.articles }
-        guard !browser.articles.isEmpty else { return shown }
-        let saved = Set(shown.map(\.id))
-        return shown + browser.articles.filter { !saved.contains($0.id) }
+        let all: [FeedArticle]
+        if showsStarred { all = store.starred.filter { selected == nil || $0.feed == selected } }
+        else if isSearching { all = search.articles }
+        else if category != nil { all = browser.articles }
+        else if browser.articles.isEmpty { all = shown }
+        else {
+            let saved = Set(shown.map(\.id))
+            all = shown + browser.articles.filter { !saved.contains($0.id) }
+        }
+        return all.filter { store.lists($0) && (!starredOnly || store.isStarred($0)) }
     }
-    private var pager: FeedBrowser { isSearching ? search.browser : browser }
-    private var isLoading: Bool { isSearching ? search.busy : category != nil ? browser.busy : store.loading }
+    private var pager: FeedBrowser { showsStarred ? noPages : isSearching ? search.browser : browser }
+    private var isLoading: Bool { showsStarred ? false : isSearching ? search.busy : category != nil ? browser.busy : store.loading }
 
     private func open(_ id: String?, filters: [String: String]? = nil) {
         guard let feed = scriptFeed else { return }
@@ -113,6 +124,7 @@ struct FeedView: View {
 
     /// The end of the list came on screen: the script's next page, or more of the saved articles.
     private func more() async {
+        if showsStarred { return }
         if isSearching { await search.more() }
         else if browser.hasMore { await browser.loadMore(excluding: category == nil ? Set(shown.map(\.id)) : []) }
         else if category == nil { await store.showMore() }
@@ -142,6 +154,12 @@ struct FeedView: View {
                         } else if list.isEmpty, let error = pager.error {
                             EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to load this source"), message: error,
                                          action: L10n.text("Try Again"), actionSymbol: "arrow.clockwise") { Task { await reload() } }
+                        } else if list.isEmpty, starredOnly, !isLoading {
+                            EmptyResults(symbol: "star", title: L10n.text("No Starred Articles"),
+                                         message: L10n.text("Star an article from its long-press menu, and it shows here. Turn off Starred Only in the More menu to see everything."))
+                        } else if list.isEmpty, store.unreadOnly, !isLoading {
+                            EmptyResults(symbol: "checkmark.circle", title: L10n.text("No Unread Articles"),
+                                         message: L10n.text("Everything here has been read. Turn off Unread Only in the More menu to see it all."))
                         } else if list.isEmpty, isSearching || category != nil {
                             EmptyResults(symbol: isSearching ? "magnifyingglass" : "doc.text", title: L10n.text("No Results"))
                         } else if list.isEmpty {
@@ -460,6 +478,26 @@ struct FeedView: View {
     /// feed first and then finding Remove here, which read as "can't delete" from All Feeds (#7608).
     private var moreMenu: some View {
         Menu {
+            Button { store.unreadOnly.toggle() } label: {
+                if store.unreadOnly {
+                    Label(L10n.text("Unread Only"), menuIcon: "checkmark")
+                } else {
+                    Label(L10n.text("Unread Only"), menuIcon: "circle")
+                }
+            }
+            .accessibilityIdentifier("feed.unreadOnly")
+            Button {
+                starredOnly.toggle()
+                if starredOnly { Task { await store.loadStarred() } }
+            } label: {
+                if starredOnly {
+                    Label(L10n.text("Starred Only"), menuIcon: "checkmark")
+                } else {
+                    Label(L10n.text("Starred Only"), menuIcon: "star")
+                }
+            }
+            .accessibilityIdentifier("feed.starredOnly")
+            Divider()
             if let feed = selectedFeed {
                 Button { store.markAllRead(in: feed.address, listed: browser.articles) } label: {
                     Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")
@@ -671,7 +709,7 @@ private struct FeedArticleRows: View {
         ForEach(articles) { article in
             let read = store.isRead(article)
             RouteLink { FeedReaderView(article: article, feedTitle: store.title(of: article.feed)) } label: {
-                ArticleRow(article: article, read: read, feedTitle: store.title(of: article.feed))
+                ArticleRow(article: article, read: read, starred: store.isStarred(article), feedTitle: store.title(of: article.feed))
             }
             .glassRow()
             .contextMenu {
@@ -680,6 +718,12 @@ private struct FeedArticleRows: View {
                 } label: {
                     Label(read ? L10n.text("Mark as Unread") : L10n.text("Mark as Read"),
                           menuIcon: read ? "circle" : "checkmark.circle")
+                }
+                Button {
+                    store.setStarred(!store.isStarred(article), article: article)
+                } label: {
+                    Label(store.isStarred(article) ? L10n.text("Unstar") : L10n.text("Star"),
+                          menuIcon: store.isStarred(article) ? "star.slash" : "star")
                 }
             }
             .accessibilityIdentifier("feed.article." + article.id)
@@ -750,6 +794,7 @@ private struct TVFeedSearchPage: View {
 private struct ArticleRow: View {
     let article: FeedArticle
     let read: Bool
+    var starred = false
     let feedTitle: String
     #if os(tvOS)
     private let titleSize: CGFloat = 30, metaSize: CGFloat = 24
@@ -779,6 +824,10 @@ private struct ArticleRow: View {
                 }
             }
             Spacer(minLength: 0)
+            if starred {
+                Image(systemName: "star.fill").foregroundStyle(.yellow)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)

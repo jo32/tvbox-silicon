@@ -122,6 +122,7 @@ struct MusicMacBar: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                if !narrow { MusicMacTimes() }
             }
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -313,6 +314,20 @@ struct MusicMacProgressLine: View {
             }
             .frame(height: 2)
             .accessibilityHidden(true)
+    }
+}
+
+/// Elapsed and total beside the song (#6317): the hairline alone said how far, not how long. A view of its own, like the
+/// hairline, so the bar around it isn't drawn again as the song plays.
+private struct MusicMacTimes: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        let music = store.music
+        if let duration = music.duration, duration > 0 {
+            Text(MusicTime.text(min(music.seekingTo ?? music.position, duration)) + " / " + MusicTime.text(duration))
+                .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                .accessibilityHidden(true)
+        }
     }
 }
 

@@ -17,11 +17,22 @@ public struct AgentMessage: Codable, Equatable, Sendable, Identifiable {
     /// For a tool turn: what it found, drawn as cards for the viewer. Never sent to the model.
     public var cards: [AgentCard]?
     public var date: Date
+    /// For an assistant turn: what the model thought before it, when its server sent that. Never shown; only sent back
+    /// to the same model on the same server, as some servers ask (#9876).
+    public var reasoning: Reasoning?
+
+    public struct Reasoning: Codable, Equatable, Sendable {
+        /// The server and model it came from (`AgentModelClient.reasoningOrigin`): two relays can both call a model
+        /// "deepseek-reasoner", and a conversation goes on when the viewer switches between them.
+        public var origin: String
+        public var text: String
+        public init(origin: String, text: String) { self.origin = origin; self.text = text }
+    }
 
     public init(id: UUID = UUID(), role: Role, text: String, toolCalls: [AgentToolCall] = [], toolCallID: String? = nil,
-                cards: [AgentCard]? = nil, date: Date = Date()) {
+                cards: [AgentCard]? = nil, date: Date = Date(), reasoning: Reasoning? = nil) {
         self.id = id; self.role = role; self.text = text; self.toolCalls = toolCalls; self.toolCallID = toolCallID
-        self.cards = cards; self.date = date
+        self.cards = cards; self.date = date; self.reasoning = reasoning
     }
 }
 
@@ -145,6 +156,8 @@ public struct AgentToolError: Error, Equatable, Sendable, LocalizedError {
 public enum AgentEvent: Equatable, Sendable {
     /// More of the answer's words.
     case text(String)
+    /// More of what the model thinks before it answers (`reasoning_content`).
+    case reasoning(String)
     /// A finished tool call (its arguments complete).
     case toolCall(AgentToolCall)
     /// The request finished; `inputTokens`/`outputTokens` when the server said.
@@ -178,9 +191,13 @@ public protocol AgentModelClient: Sendable {
     /// `stream` with a key the provider routes requests that share a long prefix by, so they hit its prompt cache
     /// (`prompt_cache_key`). Clients whose server doesn't take one ignore it.
     func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String?) -> AsyncThrowingStream<AgentEvent, Error>
+    /// Names where `model`'s reasoning comes from, to send it back there alone. Never holds a key or a sign-in.
+    func reasoningOrigin(model: String) -> String
 }
 
 extension AgentModelClient {
+    public func reasoningOrigin(model: String) -> String { model }
+
     public func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String?) -> AsyncThrowingStream<AgentEvent, Error> {
         stream(model: model, instructions: instructions, messages: messages, tools: tools)
     }

@@ -38,8 +38,9 @@ public struct ChatCompletionsClient: AgentModelClient {
         // Some servers refuse function tools unless reasoning is off. Rather than special-casing model names, try
         // the plain request first and only repeat it with `reasoning_effort: none` when the server says that's why.
         // The refusal is remembered, so later turns go straight to the working request.
-        let plain = Self.body(model: model, instructions: instructions, messages: messages, tools: tools, cacheKey: cacheKey)
-        let withoutReasoning = Self.body(model: model, instructions: instructions, messages: messages, tools: tools, cacheKey: cacheKey, reasoningEffort: "none")
+        let origin = reasoningOrigin(model: model)
+        let plain = Self.body(model: model, instructions: instructions, messages: messages, tools: tools, cacheKey: cacheKey, origin: origin)
+        let withoutReasoning = Self.body(model: model, instructions: instructions, messages: messages, tools: tools, cacheKey: cacheKey, reasoningEffort: "none", origin: origin)
         let attempts = fallback.isNeeded(for: model) ? [withoutReasoning] : [plain, withoutReasoning]
         Diagnostics.shared.record(.info, "assistant", "chat request model=\(model) messages=\(messages.count) tools=\(tools.count)")
         return AsyncThrowingStream { continuation in
@@ -74,13 +75,26 @@ public struct ChatCompletionsClient: AgentModelClient {
         }
     }
 
+    /// The server's address without a user, password or query, any of which can hold a key, and the model.
+    public func reasoningOrigin(model: String) -> String {
+        var address = URLComponents()
+        address.scheme = baseURL.scheme?.lowercased(); address.host = baseURL.host()?.lowercased(); address.port = baseURL.port
+        address.path = baseURL.path.hasSuffix("/") ? String(baseURL.path.dropLast()) : baseURL.path
+        return (address.string ?? "") + "|" + model
+    }
+
     public func models() async throws -> [AgentModelInfo] {
         try await AgentHTTP.models(base: baseURL, session: session, authorization: authorization)
     }
 
-    static func body(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String? = nil, reasoningEffort: String? = nil) -> JSONValue {
+    static func body(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String? = nil, reasoningEffort: String? = nil, origin: String? = nil) -> JSONValue {
         var list: [JSONValue] = []
         if !instructions.isEmpty { list.append(["role": "system", "content": .string(instructions)]) }
+        // DeepSeek's thinking models (and others served the same way) refuse a request with tools once an earlier answer
+        // comes back without its `reasoning_content`: the first question worked and every later one failed (#9876). Only
+        // a model that sent some gets it back, on the server it came from, for some refuse a field they don't know; an
+        // answer that has none (from another model or server, or saved before it was kept) says so with an empty one.
+        let thinks = origin != nil && messages.contains { $0.reasoning?.origin == origin }
         for message in AgentConversation.wireMessages(messages) {
             switch message.role {
             case .user:
@@ -93,6 +107,7 @@ public struct ChatCompletionsClient: AgentModelClient {
                          "function": ["name": .string($0.name), "arguments": .string($0.arguments.isEmpty ? "{}" : $0.arguments)]]
                     })
                 }
+                if thinks { item["reasoning_content"] = .string(message.reasoning.flatMap { $0.origin == origin ? $0.text : nil } ?? "") }
                 list.append(.object(item))
             case .tool:
                 list.append(["role": "tool", "tool_call_id": .string(message.toolCallID ?? ""), "content": .string(message.text)])
@@ -142,6 +157,7 @@ struct ChatCompletionsDecoder: AgentStreamDecoder, Sendable {
         var events: [AgentEvent] = []
         for choice in json["choices"]?.array ?? [] {
             let delta = choice["delta"] ?? choice["message"]
+            if case .string(let text)? = delta?["reasoning_content"], !text.isEmpty { events.append(.reasoning(text)) }
             if case .string(let text)? = delta?["content"], !text.isEmpty { events.append(.text(text)) }
             for (position, piece) in (delta?["tool_calls"]?.array ?? []).enumerated() {
                 let index = piece["index"]?.int ?? position

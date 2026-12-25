@@ -15,20 +15,25 @@ public enum Playlist {
         var named: [String: Int] = [:]
         var name: String?, logo: URL?, guideID: String?, group = "", entryHeaders = headers
         var defaults: [String: String] = [:], catchup: ChannelCatchup?
+        // The header's own agent and referrer, for every entry that names none (#6614).
+        var headerHeaders: [String: String] = [:]
         let lines = text.replacingOccurrences(of: "\u{FEFF}", with: "").components(separatedBy: .newlines)
         let m3u = lines.contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#EXTINF:") }
         for raw in lines {
             let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty else { continue }
             if line.hasPrefix("#EXTM3U") {
-                defaults = M3UAttributes.parse(line[...]).catchup
+                let attributes = M3UAttributes.parse(line[...])
+                defaults = attributes.catchup
+                if let agent = attributes.httpUserAgent, !agent.isEmpty { headerHeaders["User-Agent"] = agent }
+                if let referrer = attributes.referrer, !referrer.isEmpty { headerHeaders["Referer"] = referrer }
             } else if line.hasPrefix("#EXTINF:") {
                 let parsed = M3UAttributes.parse(extinf: line)
                 name = parsed.title ?? L10n.text("Unnamed channel")
                 group = parsed.attributes.groupTitle ?? ""
                 logo = parsed.attributes.tvgLogo.flatMap { try? WebAddress.resolve($0, relativeTo: origin) }
                 guideID = parsed.attributes.guideID
-                entryHeaders = headers
+                entryHeaders = headers.merging(headerHeaders) { _, header in header }
                 let attributes = defaults.merging(parsed.attributes.catchup) { _, entry in entry }
                 catchup = catchupDeclaration(attributes)
                 // APTV-style playlists put the headers on the entry itself; some servers answer only that user agent (#995).
@@ -74,7 +79,7 @@ public enum Playlist {
                         result.append(channel)
                     }
                 }
-                name = nil; logo = nil; guideID = nil; catchup = nil; entryHeaders = headers
+                name = nil; logo = nil; guideID = nil; catchup = nil; entryHeaders = headers.merging(headerHeaders) { _, header in header }
             }
         }
         guard result.isEmpty else { return result }

@@ -430,6 +430,8 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
     }
 
     /// The lyrics where the shelf stands: a column on the left of a wide view, beside the deck; over the whole of a tall one.
+    /// The wide column stands on a dimmed ground of its own, as the tall one does: the deck behind it no longer
+    /// runs through the lines (#5167).
     @ViewBuilder private func lyricsPanel(size: CGSize, wide: Bool) -> some View {
         if wide {
             MusicNowPlayingLyrics(showsTranslation: showsTranslation)
@@ -438,6 +440,15 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
                 .padding(.top, topInset)
                 .padding(.bottom, bottomInset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .background {
+                    LinearGradient(stops: [.init(color: .black.opacity(0.62), location: 0),
+                                           .init(color: .black.opacity(0.62), location: 0.42),
+                                           .init(color: .clear, location: 0.62)],
+                                   startPoint: .leading, endPoint: .trailing)
+                        .ignoresSafeArea()
+                        // It covers the deck too, which is still tapped and dragged.
+                        .allowsHitTesting(false)
+                }
                 .transition(.move(edge: .leading).combined(with: .opacity))
         } else {
             MusicNowPlayingLyrics(showsTranslation: showsTranslation)

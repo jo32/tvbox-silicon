@@ -7,38 +7,42 @@ import Foundation
 /// Only QQ Music's search lists a song's release date, genre and language. Another catalog's song carries
 /// them when it is the same recording as a QQ song; a song nobody labelled is hidden while a filter that
 /// needs the label is on. Albums carry only a year, and playlists none, so the other filters leave them be.
+/// The platform (#4067) narrows every kind: a song is kept when that platform lists it, on its own or among others.
 public struct MusicSearchFilter: Hashable, Codable, Sendable {
     public var decade: MusicDecade?
     public var genre: MusicGenre?
     public var language: MusicLanguage?
-    public init(decade: MusicDecade? = nil, genre: MusicGenre? = nil, language: MusicLanguage? = nil) {
-        self.decade = decade; self.genre = genre; self.language = language
+    public var platform: MusicPlatform?
+    public init(decade: MusicDecade? = nil, genre: MusicGenre? = nil, language: MusicLanguage? = nil, platform: MusicPlatform? = nil) {
+        self.decade = decade; self.genre = genre; self.language = language; self.platform = platform
     }
 
-    public var isEmpty: Bool { decade == nil && genre == nil && language == nil }
+    public var isEmpty: Bool { decade == nil && genre == nil && language == nil && platform == nil }
 
     public func admits(_ track: MusicTrack) -> Bool {
         if let decade, !(track.year.map(decade.contains) ?? false) { return false }
         if let genre, track.genre != genre { return false }
         if let language, track.language != language { return false }
+        if let platform, track.ids[platform] == nil { return false }
         return true
     }
 
     public func admits(_ collection: MusicCollection) -> Bool {
+        if let platform, collection.platform != platform { return false }
         guard collection.kind == .album, let decade else { return true }
         return collection.year.flatMap { Int($0.prefix(4)) }.map(decade.contains) ?? false
     }
 
-    /// The filters a kind's results can be narrowed by: none for playlists, the year for albums.
+    /// The filters a kind's results can be narrowed by: the platform for playlists, the year too for albums.
     public static func facets(for kind: MusicSearchKind) -> [Facet] {
         switch kind {
-        case .playlists: []
-        case .albums: [.decade]
+        case .playlists: [.platform]
+        case .albums: [.decade, .platform]
         case .songs, .artists, .top: Facet.allCases
         }
     }
 
-    public enum Facet: String, CaseIterable, Sendable { case decade, genre, language }
+    public enum Facet: String, CaseIterable, Sendable { case decade, genre, language, platform }
 }
 
 /// When a song or album came out, by decade; the last one is everything before 1980.

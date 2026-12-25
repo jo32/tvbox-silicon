@@ -39,7 +39,11 @@ struct SearchCard: Identifiable, Sendable {
 
     /// A row already gives the year on a line of its own, so its caption never repeats it.
     func caption(withYear: Bool) -> String {
-        guard posters.count > 1 else { return SourceLabel(best.site.name).text }
+        // One copy: its source, and how long it runs when it says (#7409).
+        guard posters.count > 1 else {
+            return [SourceLabel(best.site.name).text, best.video.durationMinutes.map { L10n.text("%lld min", $0) }]
+                .compactMap { $0 }.joined(separator: " · ")
+        }
         // Three short parts don't fit under a phone's poster: the year, when it's needed, wins over the picture.
         return (withYear ? [year, L10n.text("%lld sources", posters.count)] : [L10n.text("%lld sources", posters.count), quality]).compactMap { $0 }.joined(separator: " · ")
     }
@@ -120,7 +124,7 @@ struct SearchWorkSourcesView: View {
                 LazyVStack(spacing: rowSpacing) {
                     ForEach(visiblePosters) { item in
                         RouteLink {
-                            CatalogDestination(video: item.video, client: CatalogClient(site: item.site, origin: config.origin, jarURL: config.spiderURL), offersSearchFollow: true)
+                            CatalogDestination(video: item.video, client: CatalogClient(site: item.site, origin: config.origin, jarURL: config.spiderURL))
                         } label: { row(item) }
                         .glassRow()
                         .contextMenu {
@@ -193,7 +197,7 @@ struct SearchWorkSourcesView: View {
     private func row(_ item: SearchPoster) -> some View {
         let video = item.video
         let quality = VideoQualityHint.label(video.name + " " + video.remarks)
-        let detail = [video.remarks, video.year ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        let detail = [video.remarks, video.year ?? "", video.durationMinutes.map { L10n.text("%lld min", $0) } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         let badges = showsMediaBadges ? MediaTags(video.displayName + " " + video.remarks).badges : []
         return HStack(alignment: .center, spacing: 14) {
             Color.clear.frame(width: posterWidth / 2, height: posterWidth * 0.75)
