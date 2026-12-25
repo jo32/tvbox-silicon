@@ -163,6 +163,10 @@ struct SourceCheckView: View {
             #endif
     }
 
+    /// The other checks show only when there is something for them to ask.
+    private var checksBooks: Bool { !NovelStore.shared.sources.isEmpty }
+    private var checksLive: Bool { !store.checkablePlaylists.isEmpty }
+
     /// The row that was hidden moves to the bottom immediately. Keep the next actionable decision on screen
     /// instead of following that row down the hidden tail (#8430).
     @ViewBuilder
@@ -199,10 +203,16 @@ struct SourceCheckView: View {
                     .accessibilityIdentifier("sourceCheck.run")
             }
             // The other kinds' checks, one tap away instead of buried in their own pages (#9235).
-            TVSettingsSection(title: L10n.text("Other Source Checks")) {
-                TVSettingsLink(title: L10n.text("Check Book Sources"),
-                               value: NovelSourceCheck.shared.summary(NovelStore.shared.sources)) { NovelSourceCheckView() }
-                TVSettingsLink(title: L10n.text("Check Live Sources"), value: store.liveSourceCheckSummary) { LiveSourceCheckView() }
+            if checksBooks || checksLive {
+                TVSettingsSection(title: L10n.text("Other Source Checks")) {
+                    if checksBooks {
+                        TVSettingsLink(title: L10n.text("Check Book Sources"),
+                                       value: NovelSourceCheck.shared.summary(NovelStore.shared.sources)) { NovelSourceCheckView() }
+                    }
+                    if checksLive {
+                        TVSettingsLink(title: L10n.text("Check Live Sources"), value: store.liveSourceCheckSummary) { LiveSourceCheckView() }
+                    }
+                }
             }
             if !failing.isEmpty {
                 TVSettingsSection(title: L10n.text("Not Responding")) {
@@ -256,18 +266,24 @@ struct SourceCheckView: View {
                 .accessibilityIdentifier("sourceCheck.deadline")
             } footer: { Text(Self.note) }
             // The other kinds' checks, one tap away instead of buried in their own pages (#9235).
-            Section {
-                RouteLink { NovelSourceCheckView() } label: {
-                    FormLabel(symbol: "text.book.closed.fill", tint: .green, title: L10n.text("Check Book Sources"),
-                              subtitle: NovelSourceCheck.shared.summary(NovelStore.shared.sources))
-                }
-                .accessibilityIdentifier("sourceCheck.books")
-                RouteLink { LiveSourceCheckView() } label: {
-                    FormLabel(symbol: "antenna.radiowaves.left.and.right", tint: .orange, title: L10n.text("Check Live Sources"),
-                              subtitle: store.liveSourceCheckSummary)
-                }
-                .accessibilityIdentifier("sourceCheck.live")
-            } header: { Text(L10n.text("Other Source Checks")) }
+            if checksBooks || checksLive {
+                Section {
+                    if checksBooks {
+                        RouteLink { NovelSourceCheckView() } label: {
+                            FormLabel(symbol: "text.book.closed.fill", tint: .green, title: L10n.text("Check Book Sources"),
+                                      subtitle: NovelSourceCheck.shared.summary(NovelStore.shared.sources))
+                        }
+                        .accessibilityIdentifier("sourceCheck.books")
+                    }
+                    if checksLive {
+                        RouteLink { LiveSourceCheckView() } label: {
+                            FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Check Live Sources"),
+                                      subtitle: store.liveSourceCheckSummary)
+                        }
+                        .accessibilityIdentifier("sourceCheck.live")
+                    }
+                } header: { Text(L10n.text("Other Source Checks")) }
+            }
             if !failing.isEmpty {
                 Section {
                     SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text(againRunning ? "Checking…" : "Check These Again"),
