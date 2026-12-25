@@ -5089,3 +5089,11 @@
 "Couldn't open the page." = "Couldn't open the page.";
 "Episodes Watched" = "Episodes";
 "Recent" = "Recent";
+"Unread Only" = "Unread Only";
+"No Unread Articles" = "No Unread Articles";
+"Everything here has been read. Turn off Unread Only in the More menu to see it all." = "Everything here has been read. Turn off Unread Only in the More menu to see it all.";
+"Starred Only" = "Starred Only";
+"No Starred Articles" = "No Starred Articles";
+"Star an article from its long-press menu, and it shows here. Turn off Starred Only in the More menu to see everything." = "Star an article from its long-press menu, and it shows here. Turn off Starred Only in the More menu to see everything.";
+"Star" = "Star";
+"Unstar" = "Unstar";
