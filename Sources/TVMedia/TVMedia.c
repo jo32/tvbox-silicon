@@ -1347,7 +1347,7 @@ static void strip_adts(AVPacket *packet) {
 }
 
 TVMCursor *tvm_cursor_create(TVMInput *input, const TVMTrack *tracks, int count, int64_t offset) {
-    if (count <= 0 || count > 64) return NULL;
+    if (count <= 0 || count > 128) return NULL; // more than `RemuxPlan.make` ever asks for
     TVMCursor *cursor = av_mallocz(sizeof(TVMCursor));
     if (!cursor) return NULL;
     int streams = (int)input->format->nb_streams;

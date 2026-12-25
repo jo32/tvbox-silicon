@@ -17,8 +17,13 @@ import TVCore
             if settings.levelling, !oldValue.levelling, let current, let item = current.item, let tap = tap(for: item) {
                 Task { await self.prepareLevel(tap, item: item, url: current.url) }
             }
+            // Play Alongside Other Apps turned on or off mid-song (#8266): the session follows at once,
+            // rather than at the next song.
+            if settings.mixWithOthers != oldValue.mixWithOthers { mixingChanged?() }
         }
     }
+    /// The player's, whose audio session it is.
+    @ObservationIgnored var mixingChanged: (() -> Void)?
     private(set) var customPresets = MusicSoundSettings.loadPresets()
     /// Settings given by `-qaSound`, which are never saved.
     @ObservationIgnored private var qaGiven = false
@@ -276,6 +281,7 @@ import TVCore
         if settings.effectsOn { parts.append(L10n.text("Effects")) }
         if settings.levelling { parts.append(L10n.text("Volume Leveling")) }
         if settings.crossfade { parts.append(L10n.text("Crossfade")) }
+        if settings.mixWithOthers { parts.append(L10n.text("Play Alongside Other Apps")) }
         return parts.isEmpty ? L10n.text("Off") : parts.joined(separator: " · ")
     }
 }
