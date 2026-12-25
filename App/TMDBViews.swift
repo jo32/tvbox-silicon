@@ -1264,7 +1264,9 @@ struct TMDBEpisodeTile: View {
                 .flatMap { $0.isEmpty || $0 == shownName || Self.isPlaceholder($0) ? nil : $0 }
             // TMDB's scraped title is the primary line when there is one; the resource's name moves to the caption,
             // so the episode is still found by its file name.
-            let primary = episodeTitle ?? shownName
+            // The number leads the line where nothing else on the tile says it (#5087).
+            let number = TMDBMatch.tileNumber(info?.number, name: shownName, titled: episodeTitle != nil)
+            let primary = [number.map { L10n.text("Episode %@", String($0)) }, episodeTitle ?? shownName].compactMap { $0 }.joined(separator: " · ")
             let resourceName: String? = episodeTitle == nil ? nil : shownName
             if oneLine {
                 HStack(spacing: 4) {
