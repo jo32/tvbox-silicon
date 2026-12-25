@@ -327,13 +327,18 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         scheduleSave()
     }
 
+    /// The year's log on this device (`YearLogStore`): what leaves the history leaves it too.
+    @ObservationIgnored public var year: YearLogStore?
+
     public func remove(_ entry: MusicHistoryEntry) {
+        if let track = entry.track { year?.forget(track) }
         history.removeAll { $0.id == entry.id }
         scheduleSave()
     }
 
     /// Clears what the Music page lists as recent: the played entries and the Continue Playing card above them (#718).
     public func clearHistory() {
+        year?.forgetAll(.song)
         history = []
         resumePoint = nil
         scheduleSave()

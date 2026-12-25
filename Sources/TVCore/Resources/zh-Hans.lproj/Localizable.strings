@@ -4089,10 +4089,13 @@
 "Couldn't load this profile." = "无法载入这个主页。";
 "Days Active" = "活跃天数";
 "Recently Watched" = "最近看过";
+"Recently Read by Them" = "最近读过";
+"Recently Read" = "最近阅读";
 "See All (%lld)" = "全部（%lld）";
 "Titles watched: %lld" = "看过的作品：%lld";
 "Show History on My Profile" = "在个人资料中显示观看记录";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "别人打开你的个人资料时能看到你看过的作品。关闭后就看不到了，但你仍会出现在各作品的观众里。";
+"Show Songs and Books on My Profile" = "在个人资料显示歌曲和书";
 "%@ keeps their watch history private." = "%@ 未公开观看记录。";
 "Badge Pack" = "徽章包";
 "Badge Pack URL" = "徽章包地址";
@@ -4117,7 +4120,7 @@
 "Recommendations: %lld" = "推荐：%lld";
 "Share Profile" = "分享主页";
 "View My Profile" = "查看我的主页";
-"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "任何拿到链接的人都能看到你的名字、头像和推荐；开启“在个人资料中显示观看记录”时，还能看到你看过的作品。";
+"Anyone with the link sees your name, picture and recommendations, and what you watched, played and read while Show History on My Profile is on." = "任何拿到链接的人都能看到你的名字、头像和推荐；开启“在个人资料中显示观看记录”时，还能看到你看过、听过和读过的内容。";
 "Report Note" = "举报推荐语";
 "Report this note?" = "举报这条推荐语？";
 "Report it if it's spam, abusive, or not about the title." = "如果它是垃圾信息、恶意内容或与作品无关，请举报。";
@@ -4632,6 +4635,7 @@
 "Sign in under Settings › Account to share a playlist as a link." = "在“设置 › 账号”中登录后，即可把歌单分享为链接。";
 "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "拿到链接的人都能看到这个歌单里的歌曲，并导入到映匣。再次分享会更新歌曲，链接不变。";
 "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "你从音乐曲库播放的歌曲会计入“音乐”页的“映匣热播单曲”，封面上会显示你的名字和头像。";
+"Songs, novels and comics are listed on your profile only after you turn that on. Imported files and your own servers are never shared." = "歌曲、小说和漫画只有在你开启后才会列在个人资料里。导入的文件和你自己的服务器上的内容绝不会分享。";
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · 播客";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "这个节目在 Apple 播客中没有公开的订阅源，无法添加。只能在 Apple 播客中收听的节目（例如订阅者专享节目）无法在其他 App 中订阅。";
 "This podcast's host didn't send its episode list." = "播客的托管方没有返回节目列表。";
@@ -4882,7 +4886,6 @@
 "Show Page Count" = "显示页码";
 "Look Up" = "查词";
 "Press and Hold" = "长按";
-"Recently Read" = "最近阅读";
 "Search the Other %lld Sources" = "搜索其余 %lld 个源";
 "Video Playlist" = "播放列表";
 "Add to Video Playlist" = "添加到播放列表";
@@ -5043,3 +5046,34 @@
 "New Chapter Alerts" = "新章节提醒";
 "When a book on your Bookshelf or a favorite comic gets new chapters." = "书架上的书或收藏的漫画更新章节时通知你。";
 "%@ more books and comics have new chapters" = "还有 %@ 部书和漫画有新章节";
+
+/* Recaps */
+"Year in Review" = "年度回顾";
+"My Recap" = "我的回顾";
+"Nothing to Show Yet" = "暂时没有内容";
+"Watch, listen or read something, and it appears here." = "看过、听过或读过的内容会出现在这里。";
+"Looking back…" = "正在回顾…";
+"In Your Words" = "你想说的话";
+"Opening Words" = "开场文字";
+"Closing Words" = "结尾文字";
+"Watch with me" = "一起看吧";
+"The big words your recap opens and ends with." = "回顾开头和结尾显示的大字。";
+"What It Shows" = "显示内容";
+"Numbers" = "数字统计";
+"Most Watched" = "看得最多";
+"Recommended by Me" = "我的推荐";
+"Poster Wall" = "海报墙";
+"Month by Month" = "每月统计";
+"Novels and Comics" = "小说和漫画";
+"Opens With" = "开场内容";
+"Choose" = "挑选";
+"None Chosen" = "未选择";
+"%lld of %lld chosen. They appear in the order you tap them." = "已选 %lld/%lld，按点按顺序显示。";
+"Create Page" = "生成页面";
+"Update and View" = "更新并查看";
+"Makes a web page with only what you chose here. Anyone with its link can open it." = "生成的网页只包含你在这里选择的内容，拿到链接的人都能打开。";
+"Delete Page" = "删除页面";
+"Delete this page?" = "删除这个页面？";
+"Its link stops working for everyone within a few minutes." = "几分钟内，所有人都无法再打开它的链接。";
+"Couldn't open the page." = "无法打开页面。";
+"Episodes Watched" = "集";

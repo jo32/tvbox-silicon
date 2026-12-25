@@ -215,6 +215,17 @@ import TVCore
                 // Songs played wait on the device and go to the music charts together (MusicListenReporter).
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background { MusicListenReporter.shared.flush() } else if phase == .active { MusicListenReporter.shared.flushIfDue() }
+                    // Books read likewise, for the profile.
+                    if phase != .inactive { ReadingReporter.shared.flush() }
+                    if phase == .background { YearLogStore.shared.save() }
+                }
+                // The year on this device, for the recap: what the histories know, once the launch is over.
+                .task {
+                    YearLogStore.shared.records = { Profiles.shared.current.isMain }
+                    PlaybackHistory.shared.year = .shared
+                    MusicLibrary.shared.year = .shared
+                    try? await Task.sleep(for: .seconds(20))
+                    YearLogStore.shared.seedFromHistories()
                 }
                 // A day of use earns a point while signed in (Settings › Account).
                 .onChange(of: scenePhase, initial: true) { _, phase in

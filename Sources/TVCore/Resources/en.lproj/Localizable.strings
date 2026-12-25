@@ -4083,10 +4083,13 @@
 "Couldn't load this profile." = "Couldn't load this profile.";
 "Days Active" = "Days Active";
 "Recently Watched" = "Recently Watched";
+"Recently Read by Them" = "Recently Read";
+"Recently Read" = "Recently Read";
 "See All (%lld)" = "See All (%lld)";
 "Titles watched: %lld" = "Titles watched: %lld";
 "Show History on My Profile" = "Show History on My Profile";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience.";
+"Show Songs and Books on My Profile" = "Show Songs and Books on My Profile";
 "%@ keeps their watch history private." = "%@ keeps their watch history private.";
 "Badge Pack" = "Badge Pack";
 "Badge Pack URL" = "Badge Pack URL";
@@ -4111,7 +4114,7 @@
 "Recommendations: %lld" = "Recommendations: %lld";
 "Share Profile" = "Share Profile";
 "View My Profile" = "View My Profile";
-"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on.";
+"Anyone with the link sees your name, picture and recommendations, and what you watched, played and read while Show History on My Profile is on." = "Anyone with the link sees your name, picture and recommendations, and what you watched, played and read while Show History on My Profile is on.";
 "Report Note" = "Report Note";
 "Report this note?" = "Report this note?";
 "Report it if it's spam, abusive, or not about the title." = "Report it if it's spam, abusive, or not about the title.";
@@ -4626,6 +4629,7 @@
 "Sign in under Settings › Account to share a playlist as a link." = "Sign in under Settings › Account to share a playlist as a link.";
 "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link.";
 "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers.";
+"Songs, novels and comics are listed on your profile only after you turn that on. Imported files and your own servers are never shared." = "Songs, novels and comics are listed on your profile only after you turn that on. Imported files and your own servers are never shared.";
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps.";
 "This podcast's host didn't send its episode list." = "This podcast's host didn't send its episode list.";
@@ -4884,7 +4888,6 @@
 "Show Page Count" = "Show Page Count";
 "Look Up" = "Look Up";
 "Press and Hold" = "Press and Hold";
-"Recently Read" = "Recently Read";
 "Search the Other %lld Sources" = "Search the Other %lld Sources";
 "Video Playlist" = "Video Playlist";
 "Add to Video Playlist" = "Add to Video Playlist";
@@ -5045,3 +5048,34 @@
 "New Chapter Alerts" = "New Chapter Alerts";
 "When a book on your Bookshelf or a favorite comic gets new chapters." = "When a book on your Bookshelf or a favorite comic gets new chapters.";
 "%@ more books and comics have new chapters" = "%@ more books and comics have new chapters";
+
+/* Recaps */
+"Year in Review" = "Year in Review";
+"My Recap" = "My Recap";
+"Nothing to Show Yet" = "Nothing to Show Yet";
+"Watch, listen or read something, and it appears here." = "Watch, listen or read something, and it appears here.";
+"Looking back…" = "Looking back…";
+"In Your Words" = "In Your Words";
+"Opening Words" = "Opening Words";
+"Closing Words" = "Closing Words";
+"Watch with me" = "Watch with me";
+"The big words your recap opens and ends with." = "The big words your recap opens and ends with.";
+"What It Shows" = "What It Shows";
+"Numbers" = "Numbers";
+"Most Watched" = "Most Watched";
+"Recommended by Me" = "Recommended by Me";
+"Poster Wall" = "Poster Wall";
+"Month by Month" = "Month by Month";
+"Novels and Comics" = "Novels and Comics";
+"Opens With" = "Opens With";
+"Choose" = "Choose";
+"None Chosen" = "None Chosen";
+"%lld of %lld chosen. They appear in the order you tap them." = "%lld of %lld chosen. They appear in the order you tap them.";
+"Create Page" = "Create Page";
+"Update and View" = "Update and View";
+"Makes a web page with only what you chose here. Anyone with its link can open it." = "Makes a web page with only what you chose here. Anyone with its link can open it.";
+"Delete Page" = "Delete Page";
+"Delete this page?" = "Delete this page?";
+"Its link stops working for everyone within a few minutes." = "Its link stops working for everyone within a few minutes.";
+"Couldn't open the page." = "Couldn't open the page.";
+"Episodes Watched" = "Episodes";

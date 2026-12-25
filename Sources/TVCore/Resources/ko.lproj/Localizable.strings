@@ -4083,10 +4083,13 @@
 "Couldn't load this profile." = "프로필을 불러오지 못했습니다.";
 "Days Active" = "활동한 날";
 "Recently Watched" = "최근 본 작품";
+"Recently Read by Them" = "최근 읽은 작품";
+"Recently Read" = "최근 읽은 순";
 "See All (%lld)" = "모두 보기(%lld)";
 "Titles watched: %lld" = "본 작품: %lld";
 "Show History on My Profile" = "프로필에 시청 기록 표시";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "다른 사람이 내 프로필을 열면 내가 본 작품을 볼 수 있습니다. 끄면 보이지 않지만, 각 작품의 시청자에는 계속 표시됩니다.";
+"Show Songs and Books on My Profile" = "내 프로필에 노래와 책 표시";
 "%@ keeps their watch history private." = "%@ 님은 시청 기록을 비공개로 설정했습니다.";
 "Badge Pack" = "배지 팩";
 "Badge Pack URL" = "배지 팩 URL";
@@ -4111,7 +4114,7 @@
 "Recommendations: %lld" = "추천: %lld";
 "Share Profile" = "프로필 공유";
 "View My Profile" = "내 프로필 보기";
-"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "링크가 있는 사람은 누구나 이름, 사진, 추천을 볼 수 있습니다. ‘프로필에 시청 기록 표시’가 켜져 있으면 본 작품도 볼 수 있습니다.";
+"Anyone with the link sees your name, picture and recommendations, and what you watched, played and read while Show History on My Profile is on." = "링크가 있는 사람은 누구나 이름, 사진, 추천을 볼 수 있습니다. ‘프로필에 시청 기록 표시’가 켜져 있으면 본 작품, 재생한 곡, 읽은 책도 볼 수 있습니다.";
 "Report Note" = "추천글 신고";
 "Report this note?" = "이 추천글을 신고할까요?";
 "Report it if it's spam, abusive, or not about the title." = "스팸, 악의적인 내용이거나 작품과 관련 없는 내용이면 신고해 주세요.";
@@ -4626,6 +4629,7 @@
 "Sign in under Settings › Account to share a playlist as a link." = "설정 › 계정에서 로그인하면 플레이리스트를 링크로 공유할 수 있습니다.";
 "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "링크가 있는 사람은 누구나 이 플레이리스트의 곡을 보고 Yingxia로 가져올 수 있습니다. 다시 공유하면 곡이 업데이트되고 링크는 그대로 유지됩니다.";
 "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "음악 카탈로그에서 재생한 곡은 음악 페이지의 'Yingxia 인기 곡'에 집계되며, 커버에 이름과 사진이 표시됩니다.";
+"Songs, novels and comics are listed on your profile only after you turn that on. Imported files and your own servers are never shared." = "노래, 소설, 만화는 켰을 때만 프로필에 표시됩니다. 가져온 파일과 개인 서버의 콘텐츠는 공유되지 않습니다.";
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · 팟캐스트";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "이 프로그램은 Apple Podcasts에 공개 피드가 없어 추가할 수 없습니다. Apple Podcasts에서만 들을 수 있는 프로그램(구독자 전용 프로그램 등)은 다른 앱에서 구독할 수 없습니다.";
 "This podcast's host didn't send its episode list." = "팟캐스트 호스트가 에피소드 목록을 보내지 않았습니다.";
@@ -4884,7 +4888,6 @@
 "Show Page Count" = "페이지 수 표시";
 "Look Up" = "사전 찾기";
 "Press and Hold" = "길게 누르기";
-"Recently Read" = "최근 읽은 순";
 "Search the Other %lld Sources" = "나머지 소스 %lld개 검색";
 "Video Playlist" = "재생목록";
 "Add to Video Playlist" = "재생목록에 추가";
@@ -5045,3 +5048,34 @@
 "New Chapter Alerts" = "새 회차 알림";
 "When a book on your Bookshelf or a favorite comic gets new chapters." = "책장의 책이나 즐겨찾는 만화에 새 회차가 올라오면 알려 줍니다.";
 "%@ more books and comics have new chapters" = "그 밖에 책과 만화 %@편에 새 회차가 있습니다";
+
+/* Recaps */
+"Year in Review" = "올해 돌아보기";
+"My Recap" = "나의 리캡";
+"Nothing to Show Yet" = "아직 보여줄 내용이 없음";
+"Watch, listen or read something, and it appears here." = "보거나 듣거나 읽은 작품이 여기에 표시됩니다.";
+"Looking back…" = "돌아보는 중…";
+"In Your Words" = "나의 한마디";
+"Opening Words" = "여는 말";
+"Closing Words" = "닫는 말";
+"Watch with me" = "같이 봐요";
+"The big words your recap opens and ends with." = "리캡의 처음과 끝에 크게 표시됩니다.";
+"What It Shows" = "표시할 내용";
+"Numbers" = "숫자";
+"Most Watched" = "가장 많이 본 작품";
+"Recommended by Me" = "내가 추천한 작품";
+"Poster Wall" = "포스터 모음";
+"Month by Month" = "월별 기록";
+"Novels and Comics" = "소설과 만화";
+"Opens With" = "먼저 표시";
+"Choose" = "선택";
+"None Chosen" = "선택 안 함";
+"%lld of %lld chosen. They appear in the order you tap them." = "%2$lld개 중 %1$lld개 선택됨. 탭한 순서대로 표시됩니다.";
+"Create Page" = "페이지 만들기";
+"Update and View" = "업데이트 후 보기";
+"Makes a web page with only what you chose here. Anyone with its link can open it." = "여기서 선택한 내용만 담은 웹 페이지를 만듭니다. 링크를 아는 사람은 누구나 열 수 있습니다.";
+"Delete Page" = "페이지 삭제";
+"Delete this page?" = "이 페이지를 삭제하겠습니까?";
+"Its link stops working for everyone within a few minutes." = "몇 분 안에 누구도 링크를 열 수 없게 됩니다.";
+"Couldn't open the page." = "페이지를 열 수 없습니다.";
+"Episodes Watched" = "화";

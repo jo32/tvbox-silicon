@@ -4089,10 +4089,13 @@
 "Couldn't load this profile." = "無法載入這個個人頁面。";
 "Days Active" = "活躍天數";
 "Recently Watched" = "最近看過";
+"Recently Read by Them" = "最近讀過";
+"Recently Read" = "最近閱讀";
 "See All (%lld)" = "全部（%lld）";
 "Titles watched: %lld" = "看過的作品：%lld";
 "Show History on My Profile" = "在個人檔案中顯示觀看紀錄";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "別人打開你的個人檔案時能看到你看過的作品。關閉後就看不到了，但你仍會出現在各作品的觀眾裡。";
+"Show Songs and Books on My Profile" = "在個人檔案顯示歌曲和書";
 "%@ keeps their watch history private." = "%@ 未公開觀看紀錄。";
 "Badge Pack" = "徽章包";
 "Badge Pack URL" = "徽章包網址";
@@ -4117,7 +4120,7 @@
 "Recommendations: %lld" = "推薦：%lld";
 "Share Profile" = "分享個人頁面";
 "View My Profile" = "查看我的個人頁面";
-"Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on." = "任何拿到連結的人都能看到你的名字、頭像和推薦；開啟「在個人資料中顯示觀看紀錄」時，還能看到你看過的作品。";
+"Anyone with the link sees your name, picture and recommendations, and what you watched, played and read while Show History on My Profile is on." = "任何拿到連結的人都能看到你的名字、頭像和推薦；開啟「在個人檔案中顯示觀看紀錄」時，還能看到你看過、聽過和讀過的內容。";
 "Report Note" = "檢舉推薦語";
 "Report this note?" = "檢舉這則推薦語？";
 "Report it if it's spam, abusive, or not about the title." = "如果它是垃圾訊息、惡意內容或與作品無關，請檢舉。";
@@ -4632,6 +4635,7 @@
 "Sign in under Settings › Account to share a playlist as a link." = "在「設定 › 帳號」中登入後，即可將歌單分享為連結。";
 "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "拿到連結的人都能看到這個歌單裡的歌曲，並匯入到映匣。再次分享會更新歌曲，連結不變。";
 "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "你從音樂曲庫播放的歌曲會計入「音樂」頁的「映匣熱播單曲」，封面上會顯示你的名字和頭像。";
+"Songs, novels and comics are listed on your profile only after you turn that on. Imported files and your own servers are never shared." = "歌曲、小說和漫畫只有在你開啟後才會列在個人檔案裡。匯入的檔案和你自己伺服器上的內容絕不會分享。";
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · 播客";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "這個節目在 Apple Podcast 中沒有公開的訂閱源，無法加入。只能在 Apple Podcast 中收聽的節目（例如訂閱者專屬節目）無法在其他 App 中訂閱。";
 "This podcast's host didn't send its episode list." = "播客的託管方沒有傳回節目列表。";
@@ -4882,7 +4886,6 @@
 "Show Page Count" = "顯示頁碼";
 "Look Up" = "查詞";
 "Press and Hold" = "長按";
-"Recently Read" = "最近閱讀";
 "Search the Other %lld Sources" = "搜尋其餘 %lld 個來源";
 "Video Playlist" = "播放清單";
 "Add to Video Playlist" = "加入播放清單";
@@ -5043,3 +5046,34 @@
 "New Chapter Alerts" = "新章節提醒";
 "When a book on your Bookshelf or a favorite comic gets new chapters." = "書架上的書或收藏的漫畫更新章節時通知你。";
 "%@ more books and comics have new chapters" = "還有 %@ 部書和漫畫有新章節";
+
+/* Recaps */
+"Year in Review" = "年度回顧";
+"My Recap" = "我的回顧";
+"Nothing to Show Yet" = "暫時沒有內容";
+"Watch, listen or read something, and it appears here." = "看過、聽過或讀過的內容會出現在這裡。";
+"Looking back…" = "正在回顧…";
+"In Your Words" = "你想說的話";
+"Opening Words" = "開場文字";
+"Closing Words" = "結尾文字";
+"Watch with me" = "一起看吧";
+"The big words your recap opens and ends with." = "回顧開頭和結尾顯示的大字。";
+"What It Shows" = "顯示內容";
+"Numbers" = "數字統計";
+"Most Watched" = "看得最多";
+"Recommended by Me" = "我的推薦";
+"Poster Wall" = "海報牆";
+"Month by Month" = "每月統計";
+"Novels and Comics" = "小說和漫畫";
+"Opens With" = "開場內容";
+"Choose" = "挑選";
+"None Chosen" = "未選擇";
+"%lld of %lld chosen. They appear in the order you tap them." = "已選 %lld/%lld，按點按順序顯示。";
+"Create Page" = "產生頁面";
+"Update and View" = "更新並查看";
+"Makes a web page with only what you chose here. Anyone with its link can open it." = "產生的網頁只包含你在這裡選擇的內容，拿到連結的人都能打開。";
+"Delete Page" = "刪除頁面";
+"Delete this page?" = "刪除這個頁面？";
+"Its link stops working for everyone within a few minutes." = "幾分鐘內，所有人都無法再打開它的連結。";
+"Couldn't open the page." = "無法打開頁面。";
+"Episodes Watched" = "集";
