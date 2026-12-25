@@ -10,6 +10,8 @@ struct PlaybackTagStyleView: View {
     @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
     @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
+    /// The packs kept to switch between (#6386).
+    @StoredSetting(BadgePack.savedKey) private var savedPacks = ""
     /// Glass behind each badge (#6480); read through `PlaybackTagStyle.badgeBackground`, as the player reads it.
     @StoredSetting(PlaybackTagStyle.badgeBackgroundKey) private var badgeBackground = true
     /// Whether the pack at the address loads: how many badges it has, or that it can't be read.
@@ -205,6 +207,7 @@ struct PlaybackTagStyleView: View {
                     #endif
                     .disabled(style.look != .badges)
                     .accessibilityIdentifier("settings.tagStyle.badgePack")
+                packChoices
                 Toggle(isOn: badgeBackgroundBinding) {
                     FormLabel(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("Badge Background"))
                 }
@@ -221,6 +224,42 @@ struct PlaybackTagStyleView: View {
         .task(id: packTaskID) { await checkPack() }
         #endif
     }
+
+    #if !os(tvOS)
+    /// The packs kept, the default one first: a tap uses one, the trash forgets it. The pack in use stays in use when forgotten.
+    @ViewBuilder private var packChoices: some View {
+        let kept = BadgePack.saved(savedPacks)
+        if !kept.isEmpty {
+            ForEach([BadgePack.defaultAddress] + kept, id: \.self) { address in
+                HStack(spacing: 10) {
+                    Button { addressBinding.wrappedValue = address } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: address == badgePack ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(address == badgePack ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.tertiary))
+                            Text(address == BadgePack.defaultAddress ? L10n.text("Default") : address)
+                                .font(.callout).lineLimit(1).truncationMode(.middle)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(address == badgePack ? .isSelected : [])
+                    if address != BadgePack.defaultAddress {
+                        Button { withAnimation(ContinuousMotion.rows) { savedPacks = BadgePack.removing(address, from: savedPacks) } } label: { Image(systemName: "trash") }
+                            .buttonStyle(.borderless).foregroundStyle(.secondary)
+                            .help(L10n.text("Remove")).accessibilityLabel(L10n.text("Remove"))
+                    }
+                }
+                .disabled(style.look != .badges)
+            }
+        }
+        Button { withAnimation(ContinuousMotion.rows) { savedPacks = BadgePack.saving(badgePack, in: savedPacks) } } label: {
+            FormLabel(symbol: "square.stack.3d.up.fill", tint: .orange, title: L10n.text("Save This Badge Pack"))
+        }
+        .disabled(style.look != .badges || BadgePack.saving(badgePack, in: savedPacks) == savedPacks)
+        .accessibilityIdentifier("settings.tagStyle.badgePackSave")
+    }
+    #endif
 
     static func symbol(_ kind: PlaybackTagStyle.Kind) -> String {
         switch kind {
