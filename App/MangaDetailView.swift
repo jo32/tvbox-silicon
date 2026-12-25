@@ -997,6 +997,8 @@ struct MangaDetailView: View {
                 Image(systemName: saved ? "heart.fill" : "heart").font(.system(size: 20))
                     .foregroundStyle(saved ? AnyShapeStyle(Brand.rose) : AnyShapeStyle(.white))
                     .contentTransition(.symbolEffect(.replace))
+                    // The heart springs when the comic is saved or unsaved (#4629), as liking a song does.
+                    .symbolEffect(.bounce, value: saved)
                     .frame(width: 52, height: 52).glassSurface(.regular, in: Circle()).contentShape(Circle())
             }
             .buttonStyle(.plain)

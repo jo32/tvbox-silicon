@@ -374,6 +374,8 @@ struct NovelDetailView: View {
                     Image(systemName: shelved ? "books.vertical.fill" : "plus").font(.system(size: 20))
                         .foregroundStyle(shelved ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.white))
                         .contentTransition(.symbolEffect(.replace))
+                        // The shelf mark springs when the book is shelved or unshelved (#4629).
+                        .symbolEffect(.bounce, value: shelved)
                         .frame(width: 54, height: 54).glassSurface(.regular, in: Circle()).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
