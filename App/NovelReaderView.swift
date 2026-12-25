@@ -220,6 +220,12 @@ struct NovelPageKey: Equatable {
 
     // MARK: Fetching
 
+    /// A fetched chapter as shown: the picked script, then the reader's purification rules
+    /// (#3221, #8868). The fetched copy stays whole, so removing a rule restores the text.
+    private static func display(_ source: NovelContent) -> NovelContent {
+        NovelPurify(rules: NovelStore.shared.purifyRules).apply(NovelStore.shared.script.convert(source))
+    }
+
     func load(_ index: Int, refresh: Bool = false) async throws -> NovelContent {
         if !refresh, let content = contents[index] { return content }
         let source = try await NovelBooks.shared.content(book, chapters: chapters, index: index, refresh: refresh)
@@ -236,7 +242,7 @@ struct NovelPageKey: Equatable {
         if refresh { paged[index] = nil }
         lineStarts[index] = nil
         fetched[index] = source
-        let content = NovelStore.shared.script.convert(source)
+        let content = Self.display(source)
         contents[index] = content
         missing[index] = nil
         // Keep the chapters around the reader and around the one just loaded; drop the far ones. (Measuring from the
@@ -253,8 +259,7 @@ struct NovelPageKey: Equatable {
     /// Shows the chapters already fetched in the newly picked script (#1007): pages are set again and the scroll
     /// layout's lines made again, keeping the line at the top. Called as the choice changes, before the next frame.
     func reconvert() {
-        let script = NovelStore.shared.script
-        for (index, source) in fetched { contents[index] = script.convert(source) }
+        for (index, source) in fetched { contents[index] = Self.display(source) }
         paged = [:]; pagedKey = nil; lineStarts = [:]
         guard !loaded.isEmpty else { return }
         var existing: [Int: [NovelLine]] = [:]
@@ -562,6 +567,14 @@ struct NovelPageKey: Equatable {
         return (line.chapter, line.heading ? 0 : starts[line.offset])
     }
 
+    /// The word at a typeset location, for the dictionary (#7562); empty on the chapter's opening.
+    func lookUpTerm(chapter: Int, location: Int) -> String {
+        guard let content = contents[chapter] else { return "" }
+        let body = NovelTypeStyle.paragraphs(content).joined(separator: "\n")
+        let start = NovelTypeStyle.length(content) - (body as NSString).length
+        return location < start ? "" : NovelLookUp.term(in: body, at: location - start)
+    }
+
     /// How far below the top line on screen line `id` starts, in points (negative above it); nil when not known.
     func offset(ofLine id: String) -> CGFloat? {
         guard let anchor, let from = lineIndex[anchor], let to = lineIndex[id] else { return nil }
@@ -812,6 +825,12 @@ struct NovelReaderView: View {
     @State private var customFontActions = false
     #endif
     @State private var backgroundFailed = false
+    /// The purification rule being typed in the text panel (#8868).
+    @State private var purifyDraft = ""
+    /// The word a press asked to look up (#7562), in its sheet.
+    #if os(iOS)
+    @State private var lookUpTerm: NovelLookUpTerm?
+    #endif
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
@@ -836,24 +855,28 @@ struct NovelReaderView: View {
     private var dark: Bool { store.appearance.isDark(scheme == .dark) }
     /// The theme the page follows now: in Automatic, the dark theme once the system turns dark (#3230).
     private var activeTheme: NovelTheme { dark && store.appearance == .automatic ? (store.darkTheme ?? store.theme) : store.theme }
+    private var activeTextColor: NovelTextColor { dark && store.appearance == .automatic ? store.darkTextColor : store.textColor }
+    private var activePageColor: NovelPageColor { dark && store.appearance == .automatic ? store.darkPageColor : store.pageColor }
     private var colors: (background: Color, text: Color) {
         // The theme's pair, with either half set apart from it (#3204, #3231); in Automatic the dark half may
-        // follow a second theme (#3230).
+        // follow a second theme (#3230) and its own text and page colours (#5110).
         let theme = activeTheme.colors(dark: dark)
-        // A single colour set apart from the theme is chosen against one appearance: black text picked
-        // in the light, say. In Automatic the theme's other half flips with the system, so keeping the
-        // lone override then pairs it with a background it was never chosen for (dark page, black text).
-        // A lone override that belongs to the other appearance stands down until the system flips back;
-        // a pair set together is kept in both.
+        let textChoice = activeTextColor
+        let pageChoice = activePageColor
+        // A lone override that clashes with the active appearance's theme half stands down to keep text readable.
         if store.appearance == .automatic {
-            let darkText = [.black, .sepia, .blue].contains(store.textColor)
-            let lightPage = [.white, .gray, .sepia, .green].contains(store.pageColor)
-            if dark, store.pageColor == .theme, darkText { return (theme.background, theme.text) }
-            if dark, store.textColor == .theme, lightPage { return (theme.background, theme.text) }
-            if !dark, store.pageColor == .theme, store.textColor == .white { return (theme.background, theme.text) }
-            if !dark, store.textColor == .theme, store.pageColor == .black { return (theme.background, theme.text) }
+            let darkText = [.black, .sepia, .blue].contains(textChoice)
+            let lightPage = [.white, .gray, .sepia, .green].contains(pageChoice)
+            if dark, pageChoice == .theme, darkText { return (theme.background, theme.text) }
+            if dark, textChoice == .theme, lightPage { return (theme.background, theme.text) }
+            if !dark, pageChoice == .theme, textChoice == .white { return (theme.background, theme.text) }
+            if !dark, textChoice == .theme, pageChoice == .black { return (theme.background, theme.text) }
         }
-        return (store.pageColor.color ?? theme.background, store.textColor.color ?? theme.text)
+        guard pageChoice != .theme || textChoice != .theme else { return theme }
+        // A picked colour can still be lost on the page it meets, the theme's or a picked one (#5016).
+        let pair = activeTheme.hex(dark: dark)
+        let page = pageChoice.hex ?? pair.background, text = textChoice.hex ?? pair.text
+        return (Color(novelHex: page), Color(novelHex: NovelContrast.readableText(page: page, text: text)))
     }
     private var style: NovelTypeStyle {
         NovelTypeStyle(fontSize: store.fontSize, lineHeight: store.lineHeight, font: store.font, text: colors.text, fontsReady: fonts.generation,
@@ -1078,6 +1101,11 @@ struct NovelReaderView: View {
                 withTransaction(transaction) { drag = 0 }
             }
         }
+        #if os(iOS)
+        .sheet(item: $lookUpTerm) { term in
+            NovelDictionaryView(term: term.id).ignoresSafeArea().presentationDetents([.medium, .large])
+        }
+        #endif
         .onDisappear {
             model.save(force: true)
             // Closing the book stops its reading.
@@ -1275,26 +1303,40 @@ struct NovelReaderView: View {
                             .offset(x: frame.leading + CGFloat(column) * (frame.columnWidth + frame.gap), y: frame.top)
                     }
                 }
-                // The running head stays off a chapter's first page, where its title is printed large.
-                if spread > 0 {
+                // Running head: the title stays off a chapter's first page (where it is printed large) and off when
+                // hidden (#9002); time and battery sit at the trailing edge and never move the title (#7956, #8153).
+                if spread > 0, store.showsChapterTitle {
                     Text(model.title(of: place.chapter))
                         .font(.system(size: chromeFont, weight: chromeWeight))
                         .lineLimit(1)
+                        .padding(.horizontal, store.showTimeAndBattery ? chromeFont * 7 : 0)
                         .opacity(chrome ? 0 : chromeOpacity)
                         .frame(width: frame.textWidth)
                         .position(x: frame.midX, y: frame.headY)
                 }
-                HStack(spacing: 12) {
-                    Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: model.remainingChapters(after: place.chapter), hasPrevious: model.previous(place.chapter) != nil))
-                    Spacer(minLength: 8)
-                    if model.fetching != nil { ProgressView().appControlSize(.mini) }
-                    Text("\(spread + 1) / \(pages.spreadCount)")
+                if store.showTimeAndBattery {
+                    NovelReaderStatusStrip()
+                        .font(.system(size: chromeFont, weight: chromeWeight).monospacedDigit())
+                        .opacity(chrome ? 0 : chromeOpacity)
+                        .frame(width: frame.textWidth, alignment: .trailing)
+                        .position(x: frame.midX, y: frame.headY)
                 }
-                .font(.system(size: chromeFont, weight: chromeWeight).monospacedDigit())
-                .lineLimit(1)
-                .opacity(chrome ? 0 : chromeOpacity)
-                .frame(width: frame.textWidth)
-                .position(x: frame.midX, y: frame.footY)
+                // The next chapter's spinner stays with the page count hidden: it is what a turn is waiting for.
+                if store.showsPageCount || model.fetching != nil {
+                    HStack(spacing: 12) {
+                        if store.showsPageCount {
+                            Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: model.remainingChapters(after: place.chapter), hasPrevious: model.previous(place.chapter) != nil))
+                        }
+                        Spacer(minLength: 8)
+                        if model.fetching != nil { ProgressView().appControlSize(.mini) }
+                        if store.showsPageCount { Text("\(spread + 1) / \(pages.spreadCount)") }
+                    }
+                    .font(.system(size: chromeFont, weight: chromeWeight).monospacedDigit())
+                    .lineLimit(1)
+                    .opacity(chrome ? 0 : chromeOpacity)
+                    .frame(width: frame.textWidth)
+                    .position(x: frame.midX, y: frame.footY)
+                }
             } else if let failure = model.missing[place.chapter] {
                 VStack(spacing: 14) {
                     Text(failure).font(.footnote).multilineTextAlignment(.center).opacity(0.7)
@@ -1603,8 +1645,12 @@ struct NovelReaderView: View {
                 highlight: readAloud.isReading(model) ? readAloud.current : nil,
                 highlightColor: UIColor(highlightColor),
                 longPress: { line, offset in
-                    guard store.longPressReadAloud, let start = model.typesetStart(ofLine: line.id) else { return }
-                    beginReading(chapter: start.chapter, location: start.location + offset, containing: true)
+                    guard store.longPressReadAloud else { return }
+                    if store.longPressAction == .lookUp {
+                        lookUp(NovelLookUp.term(in: line.text, at: offset))
+                    } else if let start = model.typesetStart(ofLine: line.id) {
+                        beginReading(chapter: start.chapter, location: start.location + offset, containing: true)
+                    }
                 }
             )
             .onAppear { viewport = geometry.size.height }
@@ -1774,7 +1820,7 @@ struct NovelReaderView: View {
                     .accessibilityLabel(L10n.text("Close"))
                     .accessibilityIdentifier("novel.reader.close")
                 #if !os(tvOS)
-                if Incognito.shared.isOn {
+                if Incognito.shared.covers(.novels) {
                     IncognitoMenu(iconOnly: true)
                         .frame(width: 40, height: 40)
                 }
@@ -1996,6 +2042,19 @@ struct NovelReaderView: View {
         if readAloud.waitsForModel { withAnimation(.smooth(duration: 0.25)) { chrome = true; panel = .listen } }
     }
 
+    /// The system dictionary on `term` (#7562): a sheet on iPhone and iPad, the Dictionary app on the Mac.
+    private func lookUp(_ term: String) {
+        guard !term.isEmpty else { return }
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        lookUpTerm = NovelLookUpTerm(id: term)
+        #elseif os(macOS)
+        var address = URLComponents()
+        address.scheme = "dict"; address.host = ""; address.path = "/" + term
+        if let url = address.url { NSWorkspace.shared.open(url) }
+        #endif
+    }
+
     /// The press at `point` on the page: the sentence under it.
     private func readFromPoint(_ point: CGPoint, frame: NovelPageFrame, key: NovelPageKey) {
         guard let place = model.place, let pages = model.pages(place.chapter, key) else { return }
@@ -2004,7 +2063,11 @@ struct NovelReaderView: View {
         let column = min(frame.columns - 1, max(0, Int(x / (frame.columnWidth + frame.gap))))
         let inColumn = CGPoint(x: x - CGFloat(column) * (frame.columnWidth + frame.gap), y: y)
         guard let location = pages.characterIndex(column: pages.spread(containing: place.location) * frame.columns + column, at: inColumn) else { return }
-        beginReading(chapter: place.chapter, location: location, containing: true)
+        if store.longPressAction == .lookUp {
+            lookUp(model.lookUpTerm(chapter: place.chapter, location: location))
+        } else {
+            beginReading(chapter: place.chapter, location: location, containing: true)
+        }
     }
 
     /// Brings the sentence being read on screen, as long as the reader was following along: the sentence before it was
@@ -2257,16 +2320,49 @@ struct NovelReaderView: View {
             if store.appearance == .automatic {
                 themeRows(L10n.text("Dark Theme"), dark: true, selection: store.darkTheme ?? store.theme) { store.darkTheme = $0 }
             }
-            TVSettingsSection(title: L10n.text("Text Color")) {
-                ForEach(NovelTextColor.allCases) { choice in
-                    colorChoiceRow(choice.title, text: choice.color ?? pair.text, page: colors.background,
-                                   selected: store.textColor == choice) { store.textColor = choice }
+            if store.appearance == .automatic {
+                let lightPair = store.theme.colors(dark: false)
+                let lightPage = store.pageColor.color ?? lightPair.background
+                let lightText = store.textColor.color ?? lightPair.text
+                TVSettingsSection(title: L10n.text("Light Text Color")) {
+                    ForEach(NovelTextColor.allCases) { choice in
+                        colorChoiceRow(choice.title, text: choice.color ?? lightPair.text, page: lightPage,
+                                       selected: store.textColor == choice) { store.textColor = choice }
+                    }
                 }
-            }
-            TVSettingsSection(title: L10n.text("Page Color")) {
-                ForEach(NovelPageColor.allCases) { choice in
-                    colorChoiceRow(choice.title, text: colors.text, page: choice.color ?? pair.background,
-                                   selected: store.pageColor == choice) { store.pageColor = choice }
+                TVSettingsSection(title: L10n.text("Light Page Color")) {
+                    ForEach(NovelPageColor.allCases) { choice in
+                        colorChoiceRow(choice.title, text: lightText, page: choice.color ?? lightPair.background,
+                                       selected: store.pageColor == choice) { store.pageColor = choice }
+                    }
+                }
+                let darkPair = (store.darkTheme ?? store.theme).colors(dark: true)
+                let darkPage = store.darkPageColor.color ?? darkPair.background
+                let darkText = store.darkTextColor.color ?? darkPair.text
+                TVSettingsSection(title: L10n.text("Dark Text Color")) {
+                    ForEach(NovelTextColor.allCases) { choice in
+                        colorChoiceRow(choice.title, text: choice.color ?? darkPair.text, page: darkPage,
+                                       selected: store.darkTextColor == choice) { store.darkTextColor = choice }
+                    }
+                }
+                TVSettingsSection(title: L10n.text("Dark Page Color")) {
+                    ForEach(NovelPageColor.allCases) { choice in
+                        colorChoiceRow(choice.title, text: darkText, page: choice.color ?? darkPair.background,
+                                       selected: store.darkPageColor == choice) { store.darkPageColor = choice }
+                    }
+                }
+            } else {
+                TVSettingsSection(title: L10n.text("Text Color")) {
+                    ForEach(NovelTextColor.allCases) { choice in
+                        colorChoiceRow(choice.title, text: choice.color ?? pair.text, page: colors.background,
+                                       selected: store.textColor == choice) { store.textColor = choice }
+                    }
+                }
+                TVSettingsSection(title: L10n.text("Page Color")) {
+                    ForEach(NovelPageColor.allCases) { choice in
+                        colorChoiceRow(choice.title, text: colors.text, page: choice.color ?? pair.background,
+                                       selected: store.pageColor == choice) { store.pageColor = choice }
+                    }
                 }
             }
         }
@@ -2557,12 +2653,51 @@ struct NovelReaderView: View {
             // #7426: pressing and holding a sentence starts Read Aloud, which a resting finger sets off by
             // accident. Off, only that trigger goes: the Listen panel still starts it. Apple TV has no press.
             #if !os(tvOS)
-            HStack(spacing: 12) {
-                settingLabel(L10n.text("Press and Hold to Read Aloud"))
-                Toggle(L10n.text("Press and Hold to Read Aloud"), isOn: $store.longPressReadAloud).labelsHidden()
-                Spacer(minLength: 0)
+            // Or it looks the word up (#7562).
+            pickerRow(L10n.text("Press and Hold"), selection: $store.longPress) {
+                Text(L10n.text("Off")).tag(NovelLongPressAction?.none)
+                ForEach(NovelLongPressAction.allCases) { action in
+                    Text(action.title).tag(Optional(action))
+                }
+            }
+            // #3221, #8868: text a site wraps around its chapters, removed from every chapter.
+            VStack(alignment: .leading, spacing: 8) {
+                settingLabel(L10n.text("Remove Text"))
+                ForEach(store.purifyRules, id: \.self) { rule in
+                    HStack(spacing: 8) {
+                        Text(rule).font(.caption).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        Button {
+                            store.purifyRules.removeAll { $0 == rule }
+                            model.reconvert()
+                        } label: {
+                            Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("Remove"))
+                    }
+                }
+                HStack(spacing: 8) {
+                    TextField(L10n.text("Text to remove from every chapter"), text: $purifyDraft)
+                        .font(.caption)
+                        .onSubmit(addPurifyRule)
+                    Button(L10n.text("Add"), action: addPurifyRule)
+                        .disabled(purifyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
             }
             #endif
+            // #9002: the running head and the foot, each hidable for a bare page; the scrolling column has neither.
+            if store.pageTurn == .pages {
+                HStack(spacing: 12) {
+                    settingLabel(L10n.text("Show Chapter Title"))
+                    Toggle(L10n.text("Show Chapter Title"), isOn: $store.showsChapterTitle).labelsHidden()
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 12) {
+                    settingLabel(L10n.text("Show Page Count"))
+                    Toggle(L10n.text("Show Page Count"), isOn: $store.showsPageCount).labelsHidden()
+                    Spacer(minLength: 0)
+                }
+            }
             // Chosen with no custom font on this device, the text is in the system font.
             let chosen = store.font == .custom && !fonts.hasCustomFont ? NovelFontChoice.system : store.font
             #if os(tvOS)
@@ -2770,6 +2905,15 @@ struct NovelReaderView: View {
         return String(format: "#%02X%02X%02X", Int(r * 255), Int(g * 255), Int(b * 255))
     }
 
+    /// Adds the typed purification rule and shows the open chapters without its text (#8868).
+    private func addPurifyRule() {
+        let rule = purifyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rule.isEmpty, !store.purifyRules.contains(rule) else { return }
+        store.purifyRules.append(rule)
+        purifyDraft = ""
+        model.reconvert()
+    }
+
     private func settingLabel(_ title: String) -> some View {
         Text(title).font(.caption).opacity(0.75).lineLimit(1).frame(width: labelWidth, alignment: .leading)
     }
@@ -2909,13 +3053,34 @@ struct NovelReaderView: View {
             }
             // Either half of the theme's pair can be set apart from it (#3204, #3231): the chips show the
             // colour against the page as it now reads.
-            let pair = activeTheme.colors(dark: dark)
-            colorRow(L10n.text("Text Color"), NovelTextColor.allCases.map { choice in
-                (choice.title, choice.color ?? pair.text, colors.background, store.textColor == choice, { store.textColor = choice })
-            })
-            colorRow(L10n.text("Page Color"), NovelPageColor.allCases.map { choice in
-                (choice.title, colors.text, choice.color ?? pair.background, store.pageColor == choice, { store.pageColor = choice })
-            })
+            if store.appearance == .automatic {
+                let lightPair = store.theme.colors(dark: false)
+                let lightPage = store.pageColor.color ?? lightPair.background
+                let lightText = store.textColor.color ?? lightPair.text
+                colorRow(L10n.text("Light Text Color"), NovelTextColor.allCases.map { choice in
+                    (choice.title, choice.color ?? lightPair.text, lightPage, store.textColor == choice, { store.textColor = choice })
+                })
+                colorRow(L10n.text("Light Page Color"), NovelPageColor.allCases.map { choice in
+                    (choice.title, lightText, choice.color ?? lightPair.background, store.pageColor == choice, { store.pageColor = choice })
+                })
+                let darkPair = (store.darkTheme ?? store.theme).colors(dark: true)
+                let darkPage = store.darkPageColor.color ?? darkPair.background
+                let darkText = store.darkTextColor.color ?? darkPair.text
+                colorRow(L10n.text("Dark Text Color"), NovelTextColor.allCases.map { choice in
+                    (choice.title, choice.color ?? darkPair.text, darkPage, store.darkTextColor == choice, { store.darkTextColor = choice })
+                })
+                colorRow(L10n.text("Dark Page Color"), NovelPageColor.allCases.map { choice in
+                    (choice.title, darkText, choice.color ?? darkPair.background, store.darkPageColor == choice, { store.darkPageColor = choice })
+                })
+            } else {
+                let pair = activeTheme.colors(dark: dark)
+                colorRow(L10n.text("Text Color"), NovelTextColor.allCases.map { choice in
+                    (choice.title, choice.color ?? pair.text, colors.background, store.textColor == choice, { store.textColor = choice })
+                })
+                colorRow(L10n.text("Page Color"), NovelPageColor.allCases.map { choice in
+                    (choice.title, colors.text, choice.color ?? pair.background, store.pageColor == choice, { store.pageColor = choice })
+                })
+            }
             #if os(iOS)
             // Off by default: the status bar shows with the controls only, as before.
             HStack(spacing: 12) {
@@ -2928,6 +3093,18 @@ struct NovelReaderView: View {
                     .padding(.trailing, 8)
             }
             #endif
+            // Off by default (#7956, #8153), at the top of each page; the scrolling column has no such line.
+            if store.pageTurn == .pages {
+                HStack(spacing: 12) {
+                    Text(L10n.text("Show Time and Battery")).font(.caption).opacity(0.75)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Toggle(L10n.text("Show Time and Battery"), isOn: $store.showTimeAndBattery)
+                        .labelsHidden()
+                        .fixedSize()
+                        .padding(.trailing, 8)
+                }
+            }
             #if !os(tvOS)
             backgroundSettings
             #endif
@@ -3558,8 +3735,8 @@ private struct NovelReaderContents: View {
                 let book = model.book, displayChapters = model.displayChapters
                 NovelChapterList(book: book, chapters: displayChapters, current: model.currentChapter,
                                  colors: NovelListColors(background: colors.background, text: colors.text, accent: Brand.accent)) { open($0, 0) }
-                    download: { indexes in
-                        _ = await NovelBooks.shared.downloadChapters(book, chapters: displayChapters, indexes)
+                    download: { indexes, progress in
+                        _ = await NovelBooks.shared.downloadChapters(book, chapters: displayChapters, indexes, progress: progress)
                     }
             }
         }
@@ -3673,3 +3850,58 @@ extension View {
         #endif
     }
 }
+
+/// Subtle time and (on iOS) battery indicator drawn inside the full-screen reader's running head (#7956, #8153).
+private struct NovelReaderStatusStrip: View {
+    #if !os(tvOS)
+    /// Shared monitoring with the player's readout: a page turned away must not switch it off for the one on screen.
+    @State private var battery = PlayerBattery()
+    #endif
+
+    var body: some View {
+        HStack(spacing: 6) {
+            TimelineView(.everyMinute) { context in
+                Text(context.date.formatted(date: .omitted, time: .shortened))
+            }
+            #if !os(tvOS)
+            if let level = battery.level {
+                HStack(spacing: 3) {
+                    Image(systemName: symbol(level))
+                    Text(level.formatted(.percent.precision(.fractionLength(0))))
+                }
+            }
+            #endif
+        }
+        .lineLimit(1)
+        #if !os(tvOS)
+        .onAppear { battery.start() }
+        .onDisappear { battery.stop() }
+        #endif
+    }
+
+    #if !os(tvOS)
+    private func symbol(_ level: Double) -> String {
+        if battery.charging { return "battery.100percent.bolt" }
+        switch level {
+        case 0.88...: return "battery.100percent"
+        case 0.63...: return "battery.75percent"
+        case 0.38...: return "battery.50percent"
+        case 0.13...: return "battery.25percent"
+        default: return "battery.0percent"
+        }
+    }
+    #endif
+}
+
+#if os(iOS)
+private struct NovelLookUpTerm: Identifiable { let id: String }
+
+/// The system dictionary for one term, as other readers show it.
+private struct NovelDictionaryView: UIViewControllerRepresentable {
+    let term: String
+    func makeUIViewController(context: Context) -> UIReferenceLibraryViewController {
+        UIReferenceLibraryViewController(term: term)
+    }
+    func updateUIViewController(_ controller: UIReferenceLibraryViewController, context: Context) {}
+}
+#endif

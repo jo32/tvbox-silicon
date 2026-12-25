@@ -32,6 +32,19 @@ public enum DoubanCatalog {
         }
     }
 
+    /// The loaded titles only, highest valid Douban score first. Ties and unrated titles keep their feed order.
+    /// Leave the incoming array unchanged: its order and count are still the origin's paging cursor.
+    public static func ratingOrdered(_ items: [Item]) -> [Item] {
+        func score(_ item: Item) -> Double {
+            guard let rating = item.rating, rating.isFinite, rating > 0, rating <= 10 else { return 0 }
+            return rating
+        }
+        return items.enumerated().sorted { lhs, rhs in
+            let left = score(lhs.element), right = score(rhs.element)
+            return left == right ? lhs.offset < rhs.offset : left > right
+        }.map(\.element)
+    }
+
     /// `start` pages through the list: the first title to return, counting from 0. `reload`: past the device's HTTP cache.
     public static func items(_ feed: Feed, start: Int = 0, count: Int = 30, reload: Bool = false, session: URLSession = .shared) async throws -> [Item] {
         var parts = URLComponents(string: "https://m.douban.com/rexxar/api/v2/subject_collection/\(feed.rawValue)/items")!
