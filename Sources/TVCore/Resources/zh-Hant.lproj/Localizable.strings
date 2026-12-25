@@ -4870,6 +4870,8 @@
 "Slide up to speed up, down to slow down." = "向上滑動加快，向下滑動減慢。";
 "No answer within %lld seconds." = "%lld 秒內沒有回應。";
 "Only the first %lld of %lld sources are searched here." = "這裡只搜尋前 %lld 個來源（共 %lld 個）。";
+"Remove Text" = "移除文字";
+"Text to remove from every chapter" = "要從每章移除的文字";
 "Search the Other %lld Sources" = "搜尋其餘 %lld 個來源";
 "Video Playlist" = "播放清單";
 "Add to Video Playlist" = "加入播放清單";
