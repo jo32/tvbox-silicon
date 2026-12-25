@@ -49,3 +49,18 @@ test('doctor names the host assets a bundle is missing, not just its three entry
     put(path.join(L.pythonHost, 'base', '__init__.py'), '');
     assert.ok(!missingHostAssets(L, 'linux').includes('python/base/__init__.py'));
 });
+
+test('doctor names a missing Venera entry file, not just an empty folder (#9026)', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-doctor-'));
+    const quickjs = path.join(root, 'quickjs');
+    fs.mkdirSync(path.join(quickjs, 'venera'), { recursive: true });
+    fs.mkdirSync(path.join(quickjs, 'tvbox'), { recursive: true });
+    fs.mkdirSync(path.join(quickjs, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(quickjs, 'tvbox', 'prelude.js'), 'x');
+    fs.writeFileSync(path.join(quickjs, 'js', 'a.js'), 'x');
+    fs.writeFileSync(path.join(quickjs, 'venera', 'other.js'), 'x');
+    const missing = missingHostAssets({ scriptHost: root, pythonHost: root, javaHost: root, nodeHost: null, quickjs }, 'linux');
+    assert.ok(missing.includes('quickjs/venera/init.js'));
+    assert.ok(missing.includes('quickjs/venera/prelude.js'));
+    assert.ok(!missing.includes('quickjs/venera/'));
+});
