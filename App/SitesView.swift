@@ -7599,9 +7599,24 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         /// is never handed back from here, so the next page's own hide stands.
         private weak var bar: UITabBar?
 
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            // Not while a finger drags the page back into view: it may let go, and the page on top keep its bar.
+            if #available(iOS 26, *), transitionCoordinator?.isInteractive != true { hideBarShownEarly() }
+        }
+
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             hold()
+            if #available(iOS 26, *) { hideBarShownEarly() }
+        }
+
+        /// `showBarAsPageShrinks` shows the bar before SwiftUI does. When another page opens before SwiftUI has caught up,
+        /// its hide goes from hidden to hidden for SwiftUI, which does nothing, and the bar stayed over the player (#9970).
+        @available(iOS 26, *) private func hideBarShownEarly() {
+            guard let tabs = tabBarController, !tabs.isTabBarHidden, let stack = navigationController, let page = stack.viewControllers.last,
+                  Self.holdsBar(page) else { return }
+            tabs.setTabBarHidden(true, animated: true)
         }
 
         override func viewDidLayoutSubviews() {

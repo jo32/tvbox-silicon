@@ -19,6 +19,10 @@ struct TMDBMatchTests {
         #expect(TMDBMatch.episodeNumber("[1.18GB] S01E41.mkv") == 41)
         #expect(TMDBMatch.episodeNumber("07") == 7)
         #expect(TMDBMatch.episodeNumber("1080P") == nil)
+        // #9968: a codec is no episode, an episode beside it still is.
+        #expect(TMDBMatch.episodeNumber("Encore.(2019).2160p.WEB-DL.DV.HDR.H.265.mkv") == nil)
+        #expect(TMDBMatch.episodeNumber("Show.2160p.H.265.AAC.07.mkv") == 7)
+        #expect(TMDBMatch.episodeNumber("265.mkv") == 265)
         #expect(TMDBMatch.episodeNumber("HD中字") == nil)
         #expect(TMDBMatch.episodeNumber("20251220主题纯享") == nil)
         #expect(TMDBMatch.episodeNumber("第20251220期") == nil)

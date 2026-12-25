@@ -482,6 +482,8 @@ extension TMDBMatch {
             // "4KHQHDR60FPS" as 60 (#4096).
             if let before = text[..<match.range.lowerBound].last, before.isASCII, before.isLetter { continue }
             if text[match.range.upperBound...].prefix(3).lowercased() == "fps" { continue }
+            // Nor is a codec written apart: a film's "H.265" was episode 265 (#9968).
+            if (263...266).contains(value), text[..<match.range.lowerBound].contains(codecPrefix) { continue }
             if digits.count == 4, (1900...2100).contains(value) { continue }
             return value
         }
@@ -530,6 +532,8 @@ extension TMDBMatch {
     // [0-9], not \d: Swift's \d takes 一 and 十 too, so 第一季 read as an episode mark without a number.
     nonisolated(unsafe) private static let seasonEpisode = /[Ss][0-9]{1,2}\s*[Ee][Pp]?\s*([0-9]+)/
     nonisolated(unsafe) private static let episodeMark = /(?:第|[Ee][Pp]?\s*)([0-9]+)/
+    /// The H of "H.265", right before its number.
+    nonisolated(unsafe) private static let codecPrefix = /(?:^|[^A-Za-z0-9])[HhXx][ ._]$/
     nonisolated(unsafe) private static let digitRun = /[0-9]+(?:\.[0-9]+)?/
     nonisolated(unsafe) private static let seasonMark = /[Ss]([0-9]{1,2})\s*[Ee]/
     /// 第6期上, 第5期（上）, 第3集下集; not 第3集中字, whose 中 starts a word.

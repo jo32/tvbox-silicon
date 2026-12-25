@@ -204,3 +204,16 @@ private func labels(_ names: [String], language: String = "zh-Hans") -> [String]
     // Seasons on some names only are not one sequence.
     #expect(line(["S01E02.mkv", "E01.mkv", "S01E01.mkv"]) == ["S01E02.mkv", "E01.mkv", "S01E01.mkv"])
 }
+
+@Test func episodeLabelsNeverReadACodecAsAnEpisode() {
+    // #9968: the film's name ends with its codec, and the player's title said 第265集.
+    let film = "复.联.4.(2019).Encore.2160p.Disney+.WEB-DL.DD5.1.Atmos.DV.HDR.H.265.mkv【F 复C----者联M5 (2026)/妇-连-1-4部/妇-连 4】"
+    #expect(EpisodeLabels.historyLabel(film, language: "zh-Hans") == film)
+    #expect(labels([film]) == nil)
+    // Two copies that differ only in it.
+    #expect(labels(["Encore.2160p.WEB-DL.H.264.mkv", "Encore.2160p.WEB-DL.H.265.mkv"]) == nil)
+    #expect(labels(["Encore.2160p.WEB-DL.x264.mkv", "Encore.2160p.WEB-DL.x265.mkv"]) == nil)
+    // Episodes beside a codec, and a real episode 265, are still read.
+    #expect(labels(["Show.H.265.01.mkv", "Show.H.265.02.mkv"]) == ["第1集", "第2集"])
+    #expect(EpisodeLabels.historyLabel("Show.265.mkv", language: "zh-Hans") == "第265集")
+}

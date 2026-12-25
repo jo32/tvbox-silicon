@@ -29,6 +29,8 @@ cat > "$OUT/RuntimeUnavailable.c" <<'C'
 char *TVAppleRuntimeRequest(const char *resources, const char *request) {
     return strdup("{\"error\":\"JAR runtime excluded from isolated UI acceptance\"}");
 }
+void TVAppleRuntimeTrimIfStarted(const char *resources) {}
+void TVAppleRuntimeRecoverListenersIfStarted(const char *resources) {}
 C
 cat > "$OUT/project.yml" <<'YAML'
 name: LibraryUI
@@ -47,8 +49,13 @@ targets:
       - path: ../../Config/iOS/Assets.xcassets
       - path: ../../Runtime/AppleRuntime/Native/ApplePython.c
       - path: RuntimeUnavailable.c
+      # The app runs the widgets' music intents and draws them for QA.
+      - path: ../../Widgets/Shared
+      - path: ../../Widgets/Resources
     dependencies:
       - package: TVCore
+      - package: TVCore
+        product: WidgetData
     settings:
       SWIFT_VERSION: '6.0'
       # Match the production app's SwiftUI actor-check setting (project.yml).
