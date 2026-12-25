@@ -873,11 +873,11 @@ struct NovelReaderView: View {
             if !dark, pageChoice == .theme, textChoice == .white { return (theme.background, theme.text) }
             if !dark, textChoice == .theme, pageChoice == .black { return (theme.background, theme.text) }
         }
-        // Both halves set apart from the theme can still be set to the same colour (#5016).
-        if let page = pageChoice.hex, let text = textChoice.hex {
-            return (Color(novelHex: page), Color(novelHex: NovelContrast.readableText(page: page, text: text)))
-        }
-        return (pageChoice.color ?? theme.background, textChoice.color ?? theme.text)
+        guard pageChoice != .theme || textChoice != .theme else { return theme }
+        // A picked colour can still be lost on the page it meets, the theme's or a picked one (#5016).
+        let pair = activeTheme.hex(dark: dark)
+        let page = pageChoice.hex ?? pair.background, text = textChoice.hex ?? pair.text
+        return (Color(novelHex: page), Color(novelHex: NovelContrast.readableText(page: page, text: text)))
     }
     private var style: NovelTypeStyle {
         NovelTypeStyle(fontSize: store.fontSize, lineHeight: store.lineHeight, font: store.font, text: colors.text, fontsReady: fonts.generation,

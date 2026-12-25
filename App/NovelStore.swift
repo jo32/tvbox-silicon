@@ -742,7 +742,7 @@ enum NovelTheme: String, CaseIterable, Identifiable {
         }
     }
     /// Background and text, as hex.
-    private func hex(dark: Bool) -> (background: UInt32, text: UInt32) {
+    func hex(dark: Bool) -> (background: UInt32, text: UInt32) {
         switch (self, dark) {
         case (.standard, false): (0xFFFFFF, 0x171717)
         case (.standard, true): (0x222222, 0xE0E0E0)
