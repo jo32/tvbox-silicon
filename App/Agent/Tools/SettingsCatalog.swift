@@ -483,6 +483,11 @@ import TVCore
                          anchor: AppTools.platform == "macOS" ? "playback.dolbyVisionFEL" : "playback",
                          keywords: ["dolby vision", "dv", "fel", "profile 7", "blu-ray", "杜比视界", "双层", "蓝光"],
                          available: { _ in DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) }))
+        // TrueHD Atmos and DTS:X rendered with their heights (Docs/object-audio.md); only where the switch is offered.
+        list.append(flag("lossless_atmos_dtsx", ObjectAudio.key, "Lossless Atmos & DTS:X", page: playback, standard: false,
+                         anchor: AppTools.platform == "macOS" ? "playback.objectAudio" : "playback",
+                         keywords: ["truehd", "atmos", "dts:x", "spatial audio", "passthrough", "全景声", "空间音频", "直通"],
+                         available: { _ in ObjectAudio.offered(aetherRuns: AetherEngineLoader.isAvailable) }))
         list.append(flag("airplay_button", PlayerButtons.airPlayKey, "AirPlay", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "投屏", "按钮"]))
         list.append(flag("picture_size_button", PlayerButtons.pictureSizeKey, "Picture Size", page: playerButtons, standard: false,

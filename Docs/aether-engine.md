@@ -72,14 +72,15 @@ differs in that it never encodes the picture again and does Dolby Vision Profile
   (`ALLOW_BACKDEPLOYED_DATE=1` for YXAether only; its other checks still apply).
 - Licences: `Vendor/Aether/UPSTREAM.md` (exact tags and commits) and `Vendor/Aether/LICENSE`, `LICENSES/`, as mpv's
   are kept in `Vendor/MPV`. AetherEngine is unmodified and dynamically linked.
-- **Optional traits.** Two of its optional, possibly patent-encumbered traits are on (`Packages/AetherBridge/
+- **Optional traits.** Four of its optional, possibly patent-encumbered traits are on (`Packages/AetherBridge/
   Package.swift`), for Dolby Vision profile 7 FEL (`Docs/dolby-vision-fel.md`): `DualLayerDolbyVision` (both layers
   decoded and composed on the GPU) and `DolbyVisionFelCurves` (the enhancement layer folded into the 8.1 RPU's
-  curves). The rest (TrueHD / DTS:X objects, Dolby Vision stills) stay off. AetherEngine's words: "These components
+  curves); and for object sound (`Docs/object-audio.md`): `TrueHDObjectAudio` and `DTSXObjectAudio`. The rest (Dolby
+  Vision stills) stays off. AetherEngine's words: "These components
   may be subject to third-party patent licensing; an integrator that enables one is responsible for its own
   licensing"; it recommends the curve fold rather than the composer for an app without a Dolby Vision licence (the
   composer evaluates the RPU's MMR prediction and the enhancement layer itself, "covered by live Dolby patents (the
-  MMR family runs to 2032)"). Which ship is the owner's call before a release. They add about 0.6 MB to YXAether
+  MMR family runs to 2032)"). Which ship is the owner's call before a release. The two Dolby Vision traits add about 0.6 MB to YXAether
   per iOS / tvOS slice (1.3 MB on the universal Mac one). Xcode doesn't rebuild a dependency when only its traits
   change, so `build-apple-aether.sh` keeps a DerivedData per `Package.swift`.
 

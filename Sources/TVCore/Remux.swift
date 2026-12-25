@@ -193,6 +193,11 @@ public enum Remux {
         return DolbyVisionSource(profile: track.stream.dolbyVisionProfile, enhancement: track.stream.doviEnhancement)
     }
 
+    /// Whether the file behind `url` has a TrueHD Atmos or DTS:X track (`ObjectAudio`). Read before `handOff`, as above.
+    public static func hasLosslessObjects(_ url: URL) -> Bool {
+        session(url)?.plan.tracks.contains(where: \.stream.hasLosslessObjects) == true
+    }
+
     /// The source's Dolby Vision profile when the picture behind `url` is served without it or as another profile
     /// (profile 7 as 8.1).
     public static func droppedDolbyVision(_ url: URL) -> Int? {

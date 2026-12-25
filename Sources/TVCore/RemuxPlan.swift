@@ -42,6 +42,9 @@ struct RemuxPlan: Sendable, Equatable {
         /// Dolby Atmos in E-AC-3 (JOC): FFmpeg's decoder names it with profile 30 (AV_PROFILE_EAC3_DDP_ATMOS) while
         /// it probes. The track is copied as is; FFmpeg's muxer writes the JOC flag into its dec3 box itself.
         var isAtmos: Bool { kind == .audio && codec == "eac3" && profile == 30 }
+        /// Lossless sound with objects or heights: TrueHD Atmos (AV_PROFILE_TRUEHD_ATMOS, 30 as well) and DTS:X (61, and
+        /// 62 for IMAX Enhanced). FFmpeg decodes its 5.1 or 7.1 alone (`ObjectAudio`).
+        var hasLosslessObjects: Bool { kind == .audio && (codec == "truehd" && profile == 30 || codec == "dts" && [61, 62].contains(profile)) }
     }
     enum Mode: Int32, Sendable { case copy = 0, aac = 1, h264 = 2, hevc = 3, flac = 4 }
     /// How copied HEVC keeps its Dolby Vision configuration. `profile81`: profile 7 rewritten as 8.1, on an hvc1 entry
