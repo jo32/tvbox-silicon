@@ -6094,7 +6094,19 @@ extension VideoDetailView {
                     }
                     watchLines
                     if items.count > 1 || embed != nil {
-                        episodeRow(items, tile: tile, stills: stills)
+                        // A long series in the same pages All uses (#9469): the row held every one of 365
+                        // episodes to swipe through, with the ranges only inside All. The tabs sit over the
+                        // row and the row shows one page; opening at the page holding the episode being
+                        // watched, as All does. The selection is All's own, so the two agree.
+                        let pages = EpisodePages.pages(count: items.count)
+                        let current = currentEpisodeID.flatMap { id in items.firstIndex { $0.id == id } }
+                        let page = pages.isEmpty ? nil : min(episodePage ?? EpisodePages.openingPage(holding: current, reversed: reversesEpisodes, in: pages), pages.count - 1)
+                        if let page {
+                            EpisodePageTabs(pages: pages, selection: page, reversed: reversesEpisodes) { episodePage = $0 }
+                                .contentMargins(.horizontal, rowInset, for: .scrollContent).scrollClipDisabled()
+                                .padding(.horizontal, -rowInset)
+                        }
+                        episodeRow(page.map { Array(items[pages[$0]]) } ?? items, tile: tile, stills: stills)
                     } else {
                         singleVideoName(items)
                     }
