@@ -1342,7 +1342,7 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
         if state.duration > 0 { parts.append(Self.clock(state.duration)) }
         if state.views > 0 { parts.append(L10n.text("%@ views", BilibiliAPI.count(state.views))) }
         if state.danmaku > 0 { parts.append(L10n.text("%@ danmaku", BilibiliAPI.count(state.danmaku))) }
-        if let date = state.published { parts.append(date.formatted(.dateTime.year().month().day())) }
+        if let date = state.published { parts.append(date.formatted(.dateTime.year().month().day().locale(L10n.locale))) }
         return parts.joined(separator: " · ")
     }
 
@@ -1632,7 +1632,7 @@ struct BilibiliMacVideoPage<Play: View, Parts: View, Status: View>: View {
         }
         if state.views > 0 { parts.append(L10n.text("%@ views", BilibiliAPI.count(state.views))) }
         if state.danmaku > 0 { parts.append(L10n.text("%@ danmaku", BilibiliAPI.count(state.danmaku))) }
-        if let date = state.published { parts.append(date.formatted(.dateTime.year().month().day())) }
+        if let date = state.published { parts.append(date.formatted(.dateTime.year().month().day().locale(L10n.locale))) }
         return parts.joined(separator: " · ")
     }
 
@@ -1922,7 +1922,7 @@ struct BilibiliTVVideoPage<Play: View, Parts: View, Status: View>: View {
         if state.duration > 0 { parts.append(BilibiliTVMetrics.clock(state.duration)) }
         if state.views > 0 { parts.append(L10n.text("%@ views", BilibiliAPI.count(state.views))) }
         if state.danmaku > 0 { parts.append(L10n.text("%@ danmaku", BilibiliAPI.count(state.danmaku))) }
-        if let date = state.published { parts.append(date.formatted(.dateTime.year().month().day())) }
+        if let date = state.published { parts.append(date.formatted(.dateTime.year().month().day().locale(L10n.locale))) }
         return parts.joined(separator: " · ")
     }
 

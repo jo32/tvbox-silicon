@@ -337,11 +337,20 @@ import TVCore
         keep(try await withSession { try await AccountService.setHistoryShown(shown, token: $0) })
     }
 
+    func setShelfShown(_ shown: Bool) async throws {
+        keep(try await withSession { try await AccountService.setShelfShown(shown, token: $0) })
+    }
+
     /// Recommends a title with a note (on the profile, and at its own web page); again for the same title changes the
     /// note and keeps the link.
     func recommend(work: String, note: String) async throws -> Audience.Recommendation {
         try await withSession(busy: false) { try await AccountService.recommend(work: work, note: note, token: $0) }
     }
+
+    // Recaps shared as web pages (Recap.swift).
+    func recaps() async throws -> [Recap.Page] { try await withSession(busy: false) { try await Recap.mine(token: $0) } }
+    func shareRecap(_ body: Recap.Body) async throws -> Recap.Page { try await withSession(busy: false) { try await Recap.share(body, token: $0) } }
+    func removeRecap(_ id: String) async throws { try await withSession(busy: false) { try await Recap.remove(id, token: $0) } }
 
     func deleteRecommendation(_ id: String) async throws {
         try await withSession(busy: false) { try await AccountService.deleteRecommendation(id, token: $0) }
