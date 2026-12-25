@@ -9,16 +9,17 @@ public enum LiveLineRanking {
     /// `sorted` instead of the playlists' order.
     public static let sortsKey = "live.sortLinesBySpeed"
 
-    /// `lines` by the response times already measured, quickest first, then the ones not measured, then the ones that
-    /// failed; lines that tie keep their order.
-    public static func sorted(_ lines: [Channel], result: (URL) -> ChannelProbe.Result?) -> [Channel] {
-        lines.map { line -> (line: Channel, time: Int) in
-            switch result(line.url) {
-            case .answered(let milliseconds): (line, milliseconds)
-            case nil: (line, .max - 1)
-            case .failed: (line, .max)
+    /// The places of `lines` by the response times already measured, quickest first, then the ones not measured, then the
+    /// ones that failed; lines that tie keep their order. Places rather than lines: what is remembered for a channel
+    /// (`LiveLineMemory`) goes by the playlists' order, whichever order the list shows.
+    public static func sortedIndices(_ lines: [Channel], result: (URL) -> ChannelProbe.Result?) -> [Int] {
+        lines.indices.map { index -> (index: Int, time: Int) in
+            switch result(lines[index].url) {
+            case .answered(let milliseconds): (index, milliseconds)
+            case nil: (index, .max - 1)
+            case .failed: (index, .max)
             }
-        }.sorted { $0.time < $1.time }.map(\.line)
+        }.sorted { $0.time < $1.time }.map(\.index)
     }
 
     /// fast → fair → slow → not measured → failed.
