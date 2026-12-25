@@ -520,6 +520,8 @@ import TVCore
                           keywords: ["portrait", "landscape", "rotate", "vertical", "全屏", "方向", "竖屏", "横屏"], available: { _ in phone }))
         list.append(flag("watch_page_full_screen", WatchPage.fullScreenKey, "Start in Full Screen", page: videoPage, standard: false,
                          anchor: "playback", available: { _ in phone || WatchPage.playsOnPad }))
+        list.append(flag("watch_page_episodes_below", WatchPage.episodesBelowKey, "Episodes Below the Player", page: videoPage, standard: false,
+                         anchor: "playback", keywords: ["ipad", "landscape", "episodes", "横屏", "选集", "下方"], available: { _ in WatchPage.playsOnPad }))
         list.append(flag("downloads_portrait_playback", DownloadPortraitPlayback.key, "Portrait Playback for Offline Downloads",
                          page: playback, standard: false, anchor: "playback",
                          keywords: ["download", "offline", "portrait", "vertical", "离线", "缓存", "竖屏"], available: { _ in phone }))

@@ -1887,6 +1887,7 @@
 "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "‘시리즈도 자동 재생’을 켜면 회차가 여러 개인 비디오도 페이지를 열자마자, 멈췄던 회차나 첫 회차부터 재생됩니다.";
 "Play Automatically" = "자동 재생";
 "Start in Full Screen" = "전체 화면으로 시작";
+"Episodes Below the Player" = "플레이어 아래에 회차 표시";
 "With Play Automatically on, a video of one episode starts as soon as its page opens." = "‘자동 재생’을 켜면 회차가 하나인 비디오는 페이지를 열자마자 재생됩니다.";
 "With Play Automatically on, a video of one episode starts as soon as its page opens. With Start in Full Screen on, a video fills the screen as soon as it starts on its page." = "‘자동 재생’을 켜면 회차가 하나인 비디오는 페이지를 열자마자 재생됩니다. ‘전체 화면으로 시작’을 켜면 페이지에서 비디오 재생이 시작되자마자 전체 화면으로 표시됩니다.";
 "Area" = "영역";

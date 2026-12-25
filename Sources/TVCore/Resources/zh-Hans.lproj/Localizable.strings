@@ -1890,6 +1890,7 @@
 "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "开启“剧集自动播放”后，多集视频也在打开详情页时立即开始播放，从上次停下的那一集或第一集开始。";
 "Play Automatically" = "自动播放";
 "Start in Full Screen" = "开始播放时全屏";
+"Episodes Below the Player" = "选集放在播放器下方";
 "With Play Automatically on, a video of one episode starts as soon as its page opens." = "开启“自动播放”后，单集视频在打开详情页时立即开始播放。";
 "With Play Automatically on, a video of one episode starts as soon as its page opens. With Start in Full Screen on, a video fills the screen as soon as it starts on its page." = "开启“自动播放”后，单集视频在打开详情页时立即开始播放。开启“开始播放时全屏”后，在详情页开始播放的视频会立即全屏。";
 "Area" = "区域";
