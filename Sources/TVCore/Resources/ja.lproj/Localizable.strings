@@ -4960,3 +4960,5 @@
 
 "This subscription's sources are turned off." = "このサブスクリプションのソースはオフになっています。";
 "This subscription's live playlists are turned off." = "このサブスクリプションのライブ再生リストはオフになっています。";
+"Hide These Sources Everywhere" = "これらのソースをすべての場所で非表示";
+"Show These Sources Everywhere" = "これらのソースをすべての場所で表示";

@@ -105,14 +105,15 @@ struct SourceFolderActions: View {
         }
         #endif
         // The whole group on or off at once (#7627): partly hidden counts as shown, so the tap
-        // hides the rest; all hidden, it shows them all again.
+        // hides the rest; all hidden, it shows them all again. "Everywhere": a source in a group is the same one its
+        // subscription lists, so it leaves search and Watch Now too.
         let groupSites = store.sourceGroups(includeHidden: true).first { $0.folderID == folder.id }?.sites ?? []
         if !groupSites.isEmpty, let origin = store.subscription?.origin {
             let allHidden = groupSites.allSatisfy { store.hiddenSources.contains($0, origin: origin) }
             Button {
                 withAnimation(.smooth) { store.hiddenSources.setHidden(groupSites, origin: origin, hidden: !allHidden) }
             } label: {
-                Label(L10n.text(allHidden ? "Show All Sources in Group" : "Hide All Sources in Group"),
+                Label(L10n.text(allHidden ? "Show These Sources Everywhere" : "Hide These Sources Everywhere"),
                       menuIcon: allHidden ? "eye" : "eye.slash")
             }
             .accessibilityIdentifier("sources.group.hideAll")
