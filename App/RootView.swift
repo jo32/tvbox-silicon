@@ -1136,8 +1136,10 @@ private struct MacSidebar: View {
                             }
                         }
                     }
+                    .transition(ContinuousMotion.panelTransition)
                 }
             }
+            .animation(ContinuousMotion.settle, value: store.section == .settings)
             .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 12)
         }
         .scrollIndicators(.never)

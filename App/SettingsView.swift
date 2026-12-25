@@ -329,7 +329,7 @@ struct SettingsView: View {
 /// The groups of the Mac Settings sidebar: short, focused pages instead of one long form. Each group owns whole
 /// sections of `FormSettingsView`, so no row moves and every anchor keeps its place.
 enum MacSettingsCategory: String, CaseIterable, Identifiable {
-    case account, appearance, playback, picture, advanced, about
+    case account, appearance, playback, player, subtitles, liveTV, picture, advanced, about
 
     var id: String { rawValue }
 
@@ -338,6 +338,9 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
         case .account: L10n.text("Account & Sync")
         case .appearance: L10n.text("Appearance")
         case .playback: L10n.text("Playback")
+        case .player: L10n.text("Player")
+        case .subtitles: L10n.text("Subtitles")
+        case .liveTV: L10n.text("Live TV")
         case .picture: L10n.text("Picture")
         case .advanced: L10n.text("Advanced")
         case .about: L10n.text("About")
@@ -349,6 +352,9 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
         case .account: "person.2.fill"
         case .appearance: "paintpalette.fill"
         case .playback: "play.tv.fill"
+        case .player: "play.rectangle.on.rectangle"
+        case .subtitles: "captions.bubble.fill"
+        case .liveTV: "dot.radiowaves.left.and.right"
         case .picture: "sparkles.tv"
         case .advanced: "slider.horizontal.3"
         case .about: "info.circle.fill"
@@ -366,12 +372,23 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
              .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .holdToQuit:
             .appearance
         case .playback, .playURL, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
-             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro,
-             .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority,
-             .translationEngine, .playbackRow:
+             .startSpeed, .skipIntroOutro:
             .playback
-        case .sharperPicture, .smoothMotion, .sdrToHDR:
+        case .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine:
+            .subtitles
+        case .showVideoInfo, .playerWindowSize:
+            .player
+        case .videoQuality, .sharperPicture, .smoothMotion, .sdrToHDR:
             .picture
+        case .playbackRow(let key):
+            switch key {
+            case "liveLastChannel", "liveOnAirBadges", "liveMergePlaylists": .liveTV
+            case "videoInfo", "infoHideAfter", "networkSpeed", "networkSpeedAlways", "tagStyle",
+                 "controlsStyle", "keepControls", "controlsHideDelay": .player
+            case "dolbyVisionFEL": .picture
+            case "subtitleStyle", "subtitleSources", "subtitleLanguages", "subtitlePriority", "translationEngine": .subtitles
+            default: .playback
+            }
         case .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
              .metadataProxy, .keepSourceIntro:
             .advanced
@@ -1717,35 +1734,6 @@ struct FormSettingsView: View {
                     if on { PlayOnController.shared.start(store) } else { PlayOnController.shared.stop() }
                 }
                 .settingsAnchor(.playOn)
-                Toggle(isOn: $showsPlaybackInfo) {
-                    FormLabel(symbol: "info.circle.fill", tint: .blue, title: L10n.text("Show Video Info"), subtitle: SettingsNote.playbackInfo)
-                }
-                .settingsSwitch()
-                .settingsAnchor(.showVideoInfo)
-                // Each time it shows, it goes again after this long (#3035).
-                if showsPlaybackInfo {
-                    Picker(selection: $infoHideAfter) {
-                        Text(L10n.text("Never")).tag(0.0)
-                        ForEach(PlaybackInfoHide.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
-                    } label: {
-                        FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Hide Video Info After"))
-                    }
-                    .settingsAnchor(.playbackRow("infoHideAfter"))
-                }
-                // Just the speed, apart from the full info (#2261, #6831).
-                Toggle(isOn: $showsNetworkSpeed) {
-                    FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Show Network Speed"), subtitle: L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player."))
-                }
-                .settingsSwitch()
-                .settingsAnchor(.playbackRow("networkSpeed"))
-                // Off, the line comes and goes with the controls (#7642).
-                if showsNetworkSpeed {
-                    Toggle(isOn: $alwaysShowsNetworkSpeed) {
-                        FormLabel(symbol: "pin.fill", tint: .orange, title: L10n.text("Always Show"))
-                    }
-                    .settingsSwitch()
-                    .settingsAnchor(.playbackRow("networkSpeedAlways"))
-                }
                 // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
                 Picker(selection: $bufferAhead) {
                     ForEach(BufferAhead.choices, id: \.self) { Text(BufferAhead.label($0)).tag($0) }
@@ -1753,9 +1741,6 @@ struct FormSettingsView: View {
                     FormLabel(symbol: "internaldrive.fill", tint: .indigo, title: L10n.text("Buffer Ahead"), subtitle: BufferAhead.note())
                 }
                 .settingsAnchor(.playbackRow("bufferAhead"))
-                // How the tags over the seek bar look, and which show (#3935); the player's menu turns them off.
-                FormLink(symbol: "tag.fill", tint: .blue, title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
-                    .settingsAnchor(.playbackRow("tagStyle"))
                 // A video's page plays by itself (#6671), as on iPhone and iPad; off unless turned on here.
                 Toggle(isOn: $autoPlays) {
                     FormLabel(symbol: "play.fill", tint: .pink, title: L10n.text("Play Automatically"),
@@ -1780,25 +1765,6 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.returnsToPageAtEnd")
                 .settingsAnchor(.playbackRow("returnsAtEnd"))
-                // Live TV opens on the channel watched last (#3985).
-                Toggle(isOn: $playsLastChannel) {
-                    FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"), subtitle: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist."))
-                }
-                .settingsSwitch()
-                .settingsAnchor(.playbackRow("liveLastChannel"))
-                // Whether favorited live rooms are on the air, on the Favorites page.
-                Toggle(isOn: $showsOnAirBadges) {
-                    FormLabel(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("On-Air Badges"), subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."))
-                }
-                .settingsSwitch()
-                .settingsAnchor(.playbackRow("liveOnAirBadges"))
-                // Same-named channels of different playlists as one channel with all their lines (#5947, #5516).
-                Toggle(isOn: $mergesPlaylists) {
-                    FormLabel(symbol: "arrow.triangle.merge", tint: .indigo, title: L10n.text("Merge Channels Across Playlists"), subtitle: L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails."))
-                }
-                .settingsSwitch()
-                .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
-                .settingsAnchor(.playbackRow("liveMergePlaylists"))
                 // Optional 0.1× steps for people who find the standard speeds too far apart (#4032).
                 Toggle(isOn: $fineSpeedControl) {
                     FormLabel(symbol: "slider.horizontal.3", tint: .orange, title: L10n.text("Fine Playback Speed"),
@@ -1818,51 +1784,6 @@ struct FormSettingsView: View {
                 .onAppear { startSpeed = PlaybackSpeed.load() }
                 .accessibilityIdentifier("settings.playbackSpeed")
                 .settingsAnchor(.startSpeed)
-                // What plays when a source offers several qualities, instead of asking on every new source (#2609, #1708).
-                Picker(selection: Binding(get: { QualityDefault(rawValue: qualityDefault) ?? .standard }, set: { qualityDefault = $0.rawValue })) {
-                    ForEach(QualityDefault.allCases, id: \.self) { Text($0.title).tag($0) }
-                } label: {
-                    FormLabel(symbol: "sparkles.tv", tint: .purple, title: L10n.text("Default Quality"), subtitle: QualityDefault.note)
-                }
-                .accessibilityIdentifier("settings.qualityDefault")
-                .settingsAnchor(.videoQuality)
-                Picker(selection: Binding(get: { MacPlayerWindowSize(rawValue: playerWindowSize) ?? .keep },
-                                          set: { playerWindowSize = $0.rawValue })) {
-                    ForEach(MacPlayerWindowSize.allCases, id: \.self) { Text($0.title).tag($0) }
-                } label: {
-                    FormLabel(symbol: "rectangle.expand.vertical", tint: .indigo,
-                              title: L10n.text("Default Window Size"),
-                              subtitle: L10n.text("The size a new player window opens at: the size it had last time, a multiple of the video's own pixel size, or the largest size that fits the screen."))
-                }
-                .accessibilityIdentifier("settings.playerWindowSize")
-                .settingsAnchor(.playerWindowSize)
-                // The player's buttons on Liquid Glass, or Classic with none (#3453). Liquid Glass unless chosen.
-                Picker(selection: $controlsStyle) {
-                    ForEach(PlayerControlsStyle.allCases) { Text($0.title).tag($0.rawValue) }
-                } label: {
-                    FormLabel(symbol: "circle.circle", tint: .indigo, title: L10n.text("Controls Style"),
-                              subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."))
-                }
-                .accessibilityIdentifier("settings.controlsStyle")
-                .settingsAnchor(.playbackRow("controlsStyle"))
-                // The controls stay up instead of fading while a video plays, as on iPhone and iPad.
-                Toggle(isOn: $keepsControlsVisible) {
-                    FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
-                }
-                .settingsSwitch()
-                .accessibilityIdentifier("settings.keepControlsVisible")
-                .settingsAnchor(.playbackRow("keepControls"))
-                // How long the controls stay up after the last interaction. 0 is the desktop's own delay.
-                // A 3.5 s value saved before that choice was removed reads as 3 s (#6873).
-                Picker(selection: Binding(get: { PlayerControlsHideDelay.normalized(controlsHideDelay) }, set: { controlsHideDelay = $0 })) {
-                    Text(L10n.text("Default")).tag(0.0)
-                    ForEach(PlayerControlsHideDelay.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
-                } label: {
-                    FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Controls Hide After"))
-                }
-                .accessibilityIdentifier("settings.controlsHideDelay")
-                .settingsAnchor(.playbackRow("controlsHideDelay"))
-                .onAppear { PlayerControlsHideDelay.migrate() }
                 // Hides recognized fast lines when another line remains (#4447).
                 Toggle(isOn: $hideFastLines) {
                     FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Hide Fast Lines"),
@@ -1925,28 +1846,6 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("lookUpSkipTimes"))
-                FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
-                    .settingsAnchor(.subtitleStyle)
-                FormLink(symbol: "text.magnifyingglass", tint: .orange, title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
-                    .settingsAnchor(.subtitleSources)
-                // Which languages online subtitle search shows, in what order (#6262).
-                FormLink(symbol: "character.bubble", tint: .orange, title: L10n.text("Subtitle Languages")) { SubtitleLanguagesView() }
-                    .settingsAnchor(.subtitleLanguages)
-                // The subtitle kinds automatic picking tries, in the viewer's order (#8289).
-                FormLink(symbol: "list.bullet", tint: .orange, title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
-                    .settingsAnchor(.subtitlePriority)
-                SubtitleTranslationEnginePicker()
-                    .settingsAnchor(.translationEngine)
-                // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
-                if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
-                    Toggle(isOn: $composesDolbyVisionFEL) {
-                        FormLabel(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("Full Dolby Vision (FEL)"),
-                                  subtitle: DolbyVisionFEL.note)
-                    }
-                    .settingsSwitch()
-                    .accessibilityIdentifier("settings.dolbyVisionFEL")
-                    .settingsAnchor(.playbackRow("dolbyVisionFEL"))
-                }
                 FormLink(symbol: "circle.dotted", tint: .indigo, title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                 .settingsAnchor(.playbackRow("loadingAnimation"))
                 FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
@@ -1955,7 +1854,148 @@ struct FormSettingsView: View {
                 Text(L10n.text("Playback"))
             }
         }
+
+        if showing(.player) {
+            Section {
+                    Toggle(isOn: $showsPlaybackInfo) {
+                        FormLabel(symbol: "info.circle.fill", tint: .blue, title: L10n.text("Show Video Info"), subtitle: SettingsNote.playbackInfo)
+                    }
+                    .settingsSwitch()
+                    .settingsAnchor(.showVideoInfo)
+                    // Each time it shows, it goes again after this long (#3035).
+            if showsPlaybackInfo {
+                Picker(selection: $infoHideAfter) {
+                    Text(L10n.text("Never")).tag(0.0)
+                    ForEach(PlaybackInfoHide.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Hide Video Info After"))
+                }
+                .settingsAnchor(.playbackRow("infoHideAfter"))
+            }
+            // Just the speed, apart from the full info (#2261, #6831).
+            Toggle(isOn: $showsNetworkSpeed) {
+                FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Show Network Speed"), subtitle: L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player."))
+            }
+            .settingsSwitch()
+            .settingsAnchor(.playbackRow("networkSpeed"))
+            // Off, the line comes and goes with the controls (#7642).
+            if showsNetworkSpeed {
+                Toggle(isOn: $alwaysShowsNetworkSpeed) {
+                    FormLabel(symbol: "pin.fill", tint: .orange, title: L10n.text("Always Show"))
+                }
+                .settingsSwitch()
+                .settingsAnchor(.playbackRow("networkSpeedAlways"))
+            }
+            // How the tags over the seek bar look, and which show (#3935); the player's menu turns them off.
+            FormLink(symbol: "tag.fill", tint: .blue, title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
+                .settingsAnchor(.playbackRow("tagStyle"))
+            Picker(selection: Binding(get: { MacPlayerWindowSize(rawValue: playerWindowSize) ?? .keep },
+                                      set: { playerWindowSize = $0.rawValue })) {
+                ForEach(MacPlayerWindowSize.allCases, id: \.self) { Text($0.title).tag($0) }
+            } label: {
+                FormLabel(symbol: "rectangle.expand.vertical", tint: .indigo,
+                          title: L10n.text("Default Window Size"),
+                          subtitle: L10n.text("The size a new player window opens at: the size it had last time, a multiple of the video's own pixel size, or the largest size that fits the screen."))
+            }
+            .accessibilityIdentifier("settings.playerWindowSize")
+            .settingsAnchor(.playerWindowSize)
+            // The player's buttons on Liquid Glass, or Classic with none (#3453). Liquid Glass unless chosen.
+            Picker(selection: $controlsStyle) {
+                ForEach(PlayerControlsStyle.allCases) { Text($0.title).tag($0.rawValue) }
+            } label: {
+                FormLabel(symbol: "circle.circle", tint: .indigo, title: L10n.text("Controls Style"),
+                          subtitle: L10n.text("Classic draws the player's buttons without Liquid Glass."))
+            }
+            .accessibilityIdentifier("settings.controlsStyle")
+            .settingsAnchor(.playbackRow("controlsStyle"))
+            // The controls stay up instead of fading while a video plays, as on iPhone and iPad.
+            Toggle(isOn: $keepsControlsVisible) {
+                FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
+            }
+            .settingsSwitch()
+            .accessibilityIdentifier("settings.keepControlsVisible")
+            .settingsAnchor(.playbackRow("keepControls"))
+            // How long the controls stay up after the last interaction. 0 is the desktop's own delay.
+            // A 3.5 s value saved before that choice was removed reads as 3 s (#6873).
+            Picker(selection: Binding(get: { PlayerControlsHideDelay.normalized(controlsHideDelay) }, set: { controlsHideDelay = $0 })) {
+                Text(L10n.text("Default")).tag(0.0)
+                ForEach(PlayerControlsHideDelay.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
+            } label: {
+                FormLabel(symbol: "timer", tint: .blue, title: L10n.text("Controls Hide After"))
+            }
+            .accessibilityIdentifier("settings.controlsHideDelay")
+            .settingsAnchor(.playbackRow("controlsHideDelay"))
+            .onAppear { PlayerControlsHideDelay.migrate() }
+            } header: {
+                Text(L10n.text("Player"))
+            }
+        }
+        if showing(.subtitles) {
+            Section {
+            FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
+                .settingsAnchor(.subtitleStyle)
+            FormLink(symbol: "text.magnifyingglass", tint: .orange, title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
+                .settingsAnchor(.subtitleSources)
+            // Which languages online subtitle search shows, in what order (#6262).
+            FormLink(symbol: "character.bubble", tint: .orange, title: L10n.text("Subtitle Languages")) { SubtitleLanguagesView() }
+                .settingsAnchor(.subtitleLanguages)
+            // The subtitle kinds automatic picking tries, in the viewer's order (#8289).
+            FormLink(symbol: "list.bullet", tint: .orange, title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
+                .settingsAnchor(.subtitlePriority)
+            SubtitleTranslationEnginePicker()
+                .settingsAnchor(.translationEngine)
+            } header: {
+                Text(L10n.text("Subtitles"))
+            }
+        }
+        if showing(.liveTV) {
+            Section {
+            // Live TV opens on the channel watched last (#3985).
+            Toggle(isOn: $playsLastChannel) {
+                FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"), subtitle: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist."))
+            }
+            .settingsSwitch()
+            .settingsAnchor(.playbackRow("liveLastChannel"))
+            // Whether favorited live rooms are on the air, on the Favorites page.
+            Toggle(isOn: $showsOnAirBadges) {
+                FormLabel(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("On-Air Badges"), subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."))
+            }
+            .settingsSwitch()
+            .settingsAnchor(.playbackRow("liveOnAirBadges"))
+            // Same-named channels of different playlists as one channel with all their lines (#5947, #5516).
+            Toggle(isOn: $mergesPlaylists) {
+                FormLabel(symbol: "arrow.triangle.merge", tint: .indigo, title: L10n.text("Merge Channels Across Playlists"), subtitle: L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails."))
+            }
+            .settingsSwitch()
+            .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
+            .settingsAnchor(.playbackRow("liveMergePlaylists"))
+            } header: {
+                Text(L10n.text("Live TV"))
+            }
+        }
         if showing(.picture) {
+            Section {
+            // What plays when a source offers several qualities, instead of asking on every new source (#2609, #1708).
+            Picker(selection: Binding(get: { QualityDefault(rawValue: qualityDefault) ?? .standard }, set: { qualityDefault = $0.rawValue })) {
+                ForEach(QualityDefault.allCases, id: \.self) { Text($0.title).tag($0) }
+            } label: {
+                FormLabel(symbol: "sparkles.tv", tint: .purple, title: L10n.text("Default Quality"), subtitle: QualityDefault.note)
+            }
+            .accessibilityIdentifier("settings.qualityDefault")
+            .settingsAnchor(.videoQuality)
+            // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
+            if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
+                Toggle(isOn: $composesDolbyVisionFEL) {
+                    FormLabel(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("Full Dolby Vision (FEL)"),
+                              subtitle: DolbyVisionFEL.note)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.dolbyVisionFEL")
+                .settingsAnchor(.playbackRow("dolbyVisionFEL"))
+            }
+            } header: {
+                Text(L10n.text("Picture"))
+            }
             if VideoEnhancement.offered {
                 Section {
                     if VideoEnhancement.canUpscale {
