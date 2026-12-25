@@ -514,8 +514,8 @@ import TVCore
         // Privacy
         list.append(flag("send_error_reports", ErrorReports.key, "Send Error Reports", page: privacy, standard: true, anchor: "errorReports",
                          keywords: ["crash", "report", "崩溃"], changed: { _, on in if !on { ErrorReports.shared.discard() } }))
-        list.append(flag("look_up_titles_on_tmdb", TMDBMatch.key, "Look Up Titles on TMDB", page: privacy, standard: true,
-                         anchor: "tmdbLookup", keywords: ["tmdb", "poster", "metadata"]))
+        list.append(flag("look_up_titles_on_tmdb", TMDBMatch.key, "Look Up Titles on TMDB", page: playback, standard: true,
+                         anchor: "playback.tmdbLookup", keywords: ["tmdb", "poster", "metadata"]))
         list.append(flag("load_through_yingxia", MetadataProxy.key, "Load Pictures and Info Through Yingxia", page: privacy, standard: true,
                          anchor: "metadataProxy", keywords: ["proxy", "cloudflare", "douban", "poster", "代理"]))
         list.append(flag("keep_source_intro", TMDBMatch.introKey, "Keep the Source's Own Intro", page: privacy, standard: false,
@@ -631,13 +631,13 @@ import TVCore
                                     page: danmaku, standard: true))
         #if os(iOS)
         // On iPhone and iPad these rows are on Settings' Playback and Privacy pages, not its main list.
-        let playbackPage: Set<String> = ["return_to_page_at_end", "show_danmaku", "online_skip_markers", "show_video_info", "show_video_tags", "skip_ads",
+        let playbackPage: Set<String> = ["return_to_page_at_end", "show_danmaku", "online_skip_markers", "look_up_titles_on_tmdb", "show_video_info", "show_video_tags", "skip_ads",
                                          "picture_in_picture", "keep_controls_visible", "lock_button_side", "touch_and_hold_speed",
                                          "skip_interval", "double_tap", "brightness_and_volume", "slide_switches_episodes", "watch_page_auto_play",
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
                                          "play_sound_in_background", "airplay_button", "picture_size_button", "picture_aspect_button", "danmaku_button",
                                          "subtitles_button", "rotate_button", "save_frame_button", "skip_settings_button", "audio_button"]
-        let privacyPage: Set<String> = ["send_error_reports", "look_up_titles_on_tmdb", "keep_source_intro"]
+        let privacyPage: Set<String> = ["send_error_reports", "keep_source_intro"]
         for index in list.indices {
             if playbackPage.contains(list[index].id) { list[index].subpage = { AnyView(PlaybackSettingsView()) } }
             if privacyPage.contains(list[index].id) { list[index].subpage = { AnyView(PrivacySettingsView()) } }

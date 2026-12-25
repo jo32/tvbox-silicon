@@ -7,12 +7,19 @@ import Foundation
 /// key and name from the subscription, the video's ID there), so a TMDB title can list the sources others found it on
 /// (`sources`). Never an account, a subscription address or a playback link.
 public enum TMDBMatch {
-    /// Settings › Look Up on TMDB.
+    /// Settings › Playback › Look Up Titles on TMDB. Also on Privacy (iPhone and iPad) and Advanced (Mac and Apple TV).
     public static let key = "tmdbLookups"
     /// Settings › Keep the Source's Own Intro (#3381): the matched source's synopsis leads, TMDB's overview follows.
     public static let introKey = "tmdbKeepSourceIntro"
     public static var keepsSourceIntro: Bool { UserDefaults.standard.bool(forKey: introKey) }
+    /// On unless the viewer turns lookups off, so existing installs keep matching titles.
     public static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+
+    /// Stops a Worker request when Look Up Titles on TMDB is off. Callers that already check `enabled` stay quiet;
+    /// a lookup that still reaches here fails instead of sending the title.
+    static func requireLookups() throws {
+        guard enabled else { throw Failure(code: "disabled", message: "TMDB lookups are turned off.") }
+    }
 
     /// Whether a line's episodes show as picture tiles (#6537): any episode TMDB lined up, with a picture to
     /// show. No share of the line has to line up: drive lines name episodes by file, so often only some parse,
@@ -310,6 +317,7 @@ public enum TMDBMatch {
 
     /// Asks the Worker, reporting each step; returns the final answer.
     public static func lookup(_ request: Request, session: URLSession = .shared, progress: @Sendable (Step) -> Void) async throws -> Answer {
+        try requireLookups()
         var urlRequest = URLRequest(url: base.appending(path: "match"), timeoutInterval: 120)
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
@@ -355,6 +363,7 @@ public enum TMDBMatch {
 
     /// The viewer chose this work for a source video ("Not this title?"), so others see that source for it too.
     public static func link(_ request: Request, to type: MediaType, id: Int, season: Int?, session: URLSession = .shared) async {
+        guard enabled else { return }
         struct Body: Encodable { let request: Request; let mediaType: MediaType; let id: Int; let season: Int? }
         var urlRequest = URLRequest(url: base.appending(path: "link"), timeoutInterval: 20)
         urlRequest.httpMethod = "POST"
@@ -365,6 +374,7 @@ public enum TMDBMatch {
     }
 
     private static func get<T: Decodable>(_ type: T.Type, _ url: URL, session: URLSession) async throws -> T {
+        try requireLookups()
         let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: url)))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw Failure.http(status, body: data) }

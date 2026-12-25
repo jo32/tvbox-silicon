@@ -1656,6 +1656,13 @@ struct FormSettingsView: View {
                     FormLabel(symbol: "globe", tint: .mint, title: L10n.text("Look Up Intro and Outro Times Online"), subtitle: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves."))
                 }
                 .settingsSwitch()
+                // Same switch as Advanced: video pages look titles up unless this is off (#9754).
+                Toggle(isOn: $looksUpTMDB) {
+                    FormLabel(symbol: "film.stack.fill", tint: .teal, title: L10n.text("Look Up Titles on TMDB"), subtitle: tmdbNote)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.tmdbLookups")
+                .settingsAnchor(.playbackRow("tmdbLookup"))
                 FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
                     .settingsAnchor(.subtitleStyle)
                 FormLink(symbol: "text.magnifyingglass", tint: .orange, title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
@@ -2616,6 +2623,8 @@ private extension FormSettingsView {
             keywords: ["skip", "intro", "outro", "跳过", "片头", "片尾"])
         add(.playbackRow("lookUpTimes"), title: L10n.text("Look Up Intro and Outro Times Online"), section: secPlayback,
             keywords: ["intro", "outro", "online", "lookup", "片头", "片尾", "在线"])
+        add(.playbackRow("tmdbLookup"), title: L10n.text("Look Up Titles on TMDB"), section: secPlayback, subtitle: tmdbNote,
+            keywords: ["tmdb", "metadata", "poster", "cast", "刮削", "海报", "演员"])
         if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
             add(.playbackRow("dolbyVisionFEL"), title: L10n.text("Full Dolby Vision (FEL)"), section: secPlayback,
                 keywords: ["dolby vision", "dv", "fel", "profile 7", "hdr", "aetherengine", "杜比视界", "杜比", "双层"])
@@ -2818,6 +2827,8 @@ private extension FormSettingsView {
             keywords: ["window", "size", "default", "resize", "窗口", "大小", "默认尺寸"])
         add(.skipIntroOutro, title: L10n.text("Automatically skip intro and outro"), section: secPlayback, subtitle: SettingsNote.introOutro,
             keywords: ["skip", "intro", "outro", "跳过", "片头", "片尾"])
+        add(.playbackRow("tmdbLookup"), title: L10n.text("Look Up Titles on TMDB"), section: secPlayback, subtitle: tmdbNote,
+            keywords: ["tmdb", "metadata", "poster", "cast", "刮削", "海报", "演员"])
         add(.subtitleStyle, title: L10n.text("Subtitle Style"), section: secPlayback,
             keywords: ["subtitle", "font", "size", "color", "ass", "srt", "字幕", "样式", "字体"])
         add(.subtitleSources, title: L10n.text("Subtitle Sources"), section: secPlayback,
@@ -3019,6 +3030,7 @@ struct PlaybackSettingsView: View {
     /// The profile's switch for intros and outros, kept with its times rather than in the app's own defaults.
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    @AppStorage(TMDBMatch.key) private var looksUpTMDB = true
     @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
     /// The speed every video starts at (Settings › Playback), saved on change.
     @State private var playbackSpeed = PlaybackSpeed.standard
@@ -3044,6 +3056,15 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.onlineSkipTimes")
                 .settingsAnchor(.playbackRow("lookUpTimes"))
+            }
+            // Same switch as Privacy: video pages look titles up unless this is off (#9754).
+            SettingsGroup(footer: SettingsNote.tmdb) {
+                Toggle(isOn: $looksUpTMDB) {
+                    FormLabel(symbol: "film.stack.fill", tint: .teal, title: L10n.text("Look Up Titles on TMDB"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.tmdbLookups")
+                .settingsAnchor(.playbackRow("tmdbLookup"))
             }
             // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
             if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
@@ -4950,6 +4971,11 @@ struct TVSettingsView: View {
             // Off unless chosen: each lookup tells three outside services what plays (#2653).
             TVSettingsSection(footer: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.")) {
                 TVSettingsToggle(title: L10n.text("Look Up Intro and Outro Times Online"), isOn: $looksUpSkipTimes)
+            }
+            // Same switch as Advanced: video pages look titles up unless this is off (#9754).
+            TVSettingsSection(footer: SettingsNote.tmdb) {
+                TVSettingsToggle(title: L10n.text("Look Up Titles on TMDB"), isOn: $looksUpTMDB)
+                    .accessibilityIdentifier("settings.tmdbLookups")
             }
             TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") + " " + L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 TVSettingsLink(title: L10n.text("Subtitle Style")) { SubtitleStyleView() }

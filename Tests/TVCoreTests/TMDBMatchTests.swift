@@ -224,6 +224,58 @@ struct TMDBMatchTests {
         #expect(try decode(#"{"type":"progress","step":"details","name":"庆余年","year":2019}"#) == .checking("庆余年", 2019))
         #expect(try decode(#"{"type":"progress","step":"novel"}"#) == nil)
     }
+
+    /// Look Up Titles on TMDB stays on until the viewer turns it off, and the choice is kept (#9754).
+    @Test func titleLookupsStayOnUntilTurnedOffAndTheChoicePersists() {
+        withTMDBLookupSetting {
+            UserDefaults.standard.removeObject(forKey: TMDBMatch.key)
+            #expect(TMDBMatch.key == "tmdbLookups")
+            #expect(TMDBMatch.enabled)
+            UserDefaults.standard.set(false, forKey: TMDBMatch.key)
+            #expect(!TMDBMatch.enabled)
+            UserDefaults.standard.set(true, forKey: TMDBMatch.key)
+            #expect(TMDBMatch.enabled)
+        }
+    }
+
+    /// With lookups off, matching, details and search never leave the device (#9754).
+    @Test func turningLookupsOffStopsWorkerQueries() async {
+        await withTMDBLookupSetting {
+            UserDefaults.standard.set(false, forKey: TMDBMatch.key)
+            let request = TMDBMatch.Request(video: Video(id: "1", name: "Film"))
+            await #expect(throws: TMDBMatch.Failure(code: "disabled", message: "TMDB lookups are turned off.")) {
+                try await TMDBMatch.lookup(request) { _ in }
+            }
+            await #expect(throws: TMDBMatch.Failure(code: "disabled", message: "TMDB lookups are turned off.")) {
+                try await TMDBMatch.details(.movie, id: 1, season: nil)
+            }
+            await #expect(throws: TMDBMatch.Failure(code: "disabled", message: "TMDB lookups are turned off.")) {
+                try await TMDBMatch.search("Film")
+            }
+            await TMDBMatch.link(request, to: .movie, id: 1, season: nil)
+        }
+    }
+}
+
+/// Saves and restores `tmdbLookups` so these tests don't change later ones' lookups.
+private func withTMDBLookupSetting(_ body: () -> Void) {
+    let defaults = UserDefaults.standard
+    let saved = defaults.object(forKey: TMDBMatch.key)
+    defer {
+        if let saved { defaults.set(saved, forKey: TMDBMatch.key) }
+        else { defaults.removeObject(forKey: TMDBMatch.key) }
+    }
+    body()
+}
+
+private func withTMDBLookupSetting(_ body: () async -> Void) async {
+    let defaults = UserDefaults.standard
+    let saved = defaults.object(forKey: TMDBMatch.key)
+    defer {
+        if let saved { defaults.set(saved, forKey: TMDBMatch.key) }
+        else { defaults.removeObject(forKey: TMDBMatch.key) }
+    }
+    await body()
 }
 
 /// A tile says the episode's number once: beside TMDB's title over a long file name, or where the name has none (#5087).
