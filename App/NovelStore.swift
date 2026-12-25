@@ -388,19 +388,6 @@ import TVCore
         return results
     }
 
-    /// Imports one book's bytes (a cloud drive file, #3428) as `importLocalBooks` does a
-    /// picked file: parsed off the main thread, an already-imported copy refreshed.
-    func importLocalBook(name: String, data: Data) async throws -> NovelBook {
-        let parsed = try await Task.detached(priority: .userInitiated) {
-            try NovelLocalBook.parse(name: name, data: data)
-        }.value
-        let book = try await NovelBooks.shared.importLocal(parsed, sourceFile: name)
-        if shelfBook(book) == nil { shelf.insert(NovelLibrary.ShelfBook(book: book), at: 0) }
-        else if let index = shelfIndex(book) { shelf[index].book = book; shelf[index].chapterCount = parsed.chapters.count }
-        saveShelf()
-        return book
-    }
-
     // MARK: Shelf
 
     /// The shelf's entry for a book, by its exact identity, else by title when the sources disagree on the author
