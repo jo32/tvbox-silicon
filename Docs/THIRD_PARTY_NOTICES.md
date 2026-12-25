@@ -109,6 +109,10 @@ The spider libraries are pinned in `Runtime/PythonHost/requirements.txt`. Each o
 
 [ColorfulX](https://github.com/Lakr233/ColorfulX) 6.2.1 (MIT) draws the aurora backdrop on the Mac detail page (`App/DetailAurora.swift`). It brings in three packages by the same author, all MIT: ColorVector 2.0.0, DisplayLink 3.0.1 and SpringInterpolation 3.0.1. The app includes its license text in `App/Resources/ThirdPartyNotices.txt`.
 
+## Yearly recap 3D scenes (ThreeRT)
+
+[ThreeRT](https://github.com/meshy-dev/ThreeRT) (MIT, Meshy LLC) draws the yearly recap's 3D scenes in the iPhone and iPad app where a build includes it ([threert.md](threert.md)). It contains three.js (MIT), wgpu (MIT or Apache-2.0) and the other libraries whose licenses ship in `ThreeRT.framework/licenses`.
+
 ## Rating logos
 
 The rating badges (`App/RatingBadges.swift`) show each site's own mark next to its score, to say where the score

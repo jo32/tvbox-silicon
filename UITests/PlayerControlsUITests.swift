@@ -181,6 +181,30 @@ final class PlayerControlsUITests: XCTestCase {
         wait("its buttons still work") { play.label == "Play" }
     }
 
+    /// Video Info opened from the video's tags keeps these controls (#9636): before iOS 26 the previous ones took their
+    /// place, which have no `player.next`, and the title's logo and the tags loaded again.
+    @MainActor func testVideoInfoKeepsTheControls() {
+        let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
+        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1",
+                          "-player.fullScreenOrientation", "portrait"], playing: false)
+        XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
+        if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        let full = app.buttons["player.fullScreen"], next = app.buttons["player.next"]
+        XCTAssertTrue(full.waitForExistence(timeout: 20))
+        full.tap()
+        wait("full screen") { app.buttons["player.lock"].exists && app.buttons["player.lock"].isHittable }
+        XCTAssertTrue(next.exists)
+        let info = app.descendants(matching: .any)["player.info"].firstMatch
+        app.descendants(matching: .any)["player.badges"].firstMatch.tap()
+        XCTAssertTrue(info.waitForExistence(timeout: 5), "the tags open Video Info")
+        XCTAssertTrue(next.exists, "the same controls stay")
+        XCTAssertTrue(next.isHittable && app.buttons["player.playPause"].isHittable, "and still take touches")
+        app.descendants(matching: .any)["player.badges"].firstMatch.tap()
+        wait("the tags close it") { !info.exists }
+        XCTAssertTrue(next.exists)
+    }
+
     /// The watch page's All sheet can switch away from preview cards to one row per episode (#2071).
     @MainActor func testAllEpisodesOffersListView() {
         let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
@@ -211,12 +235,13 @@ final class PlayerControlsUITests: XCTestCase {
         wait("the original episode layout returns") { layout.label == "List View" }
     }
 
-    /// With Switch Episodes chosen, a slide up plays the next episode and one down the episode before; a short one
-    /// goes nowhere. The new controls, then the standard ones.
+    /// Choose the slide mode from the player's Picture settings (#9101), without leaving playback. Off does not
+    /// change episodes; Switch Episodes plays the next or previous one, and a short slide goes nowhere.
+    /// The new controls, then the standard ones.
     @MainActor func testSlideSwitchesEpisodes() {
         let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
         for controls in ["1", "0"] {
-            let app = launch(["-qaPlayerControls", "1", "-player.newControls", controls, "-player.slidesEpisodes", "1",
+            let app = launch(["-qaPlayerControls", "1", "-player.newControls", controls,
                               "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1"], playing: false)
             XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
             if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
@@ -239,9 +264,31 @@ final class PlayerControlsUITests: XCTestCase {
             func showControls() {
                 if !app.buttons["player.lock"].isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
             }
+            func chooseSlideMode(_ title: String) {
+                showControls()
+                let gear = app.buttons["player.options"]
+                wait("settings are reachable") { gear.isHittable }
+                gear.tap()
+                let picture = app.buttons["player.panel.picture"]
+                XCTAssertTrue(picture.waitForExistence(timeout: 5))
+                picture.tap()
+                let picker = app.descendants(matching: .any)["player.panel.slide"].firstMatch
+                XCTAssertTrue(picker.waitForExistence(timeout: 5))
+                picker.tap()
+                let option = app.buttons[title].firstMatch
+                XCTAssertTrue(option.waitForExistence(timeout: 5))
+                option.tap()
+                app.buttons["player.panel.close"].tap()
+                wait("the panel closes") { !app.buttons["player.panel.close"].exists }
+            }
             // A later launch goes on at the episode watched last.
             var first = 1
             wait("an episode plays, controls \(controls)") { showControls(); first = (1...9).first(where: plays) ?? 0; return first > 0 }
+            chooseSlideMode("Off")
+            slide(from: 0.42, to: 0.18)
+            Thread.sleep(forTimeInterval: 1)
+            wait("Off does not change episode, controls \(controls)") { showControls(); return plays(first) }
+            chooseSlideMode("Switch Episodes")
             slide(from: 0.4, to: 0.36)
             Thread.sleep(forTimeInterval: 1)
             wait("a short slide stays, controls \(controls)") { showControls(); return plays(first) }
@@ -249,6 +296,7 @@ final class PlayerControlsUITests: XCTestCase {
             wait("up plays the next episode, controls \(controls)", 20) { showControls(); return plays(first + 1) }
             slide(from: 0.18, to: 0.42)
             wait("down plays the one before, controls \(controls)", 20) { showControls(); return plays(first) }
+            chooseSlideMode("Brightness and Volume")
             app.terminate()
         }
     }

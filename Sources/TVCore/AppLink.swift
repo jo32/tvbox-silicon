@@ -6,6 +6,7 @@ import Foundation
 /// - `yingxia://source/<key>`: a source's page, by its key in the subscription (or its name).
 /// - `yingxia://play?url=<http(s) address>`: plays the address, as Settings › Play a URL does.
 /// - `yingxia://continue`: carries on with the latest title in Playback History.
+/// - `yingxia://continue-reading`: carries on with the book or comic read most recently (#8377).
 ///
 /// Every part is checked here, so a link from anywhere can't reach more than these: text is trimmed and capped, a
 /// play link must be http or https with a host (never a file or another scheme). Anything else is nil and is left
@@ -15,6 +16,7 @@ public enum AppLink: Equatable, Sendable {
     case source(String)
     case play(URL)
     case continueWatching
+    case continueReading
 
     public static let scheme = "yingxia"
     /// Longer than any title or key a person types; past it the link is refused rather than cut.
@@ -44,6 +46,9 @@ public enum AppLink: Equatable, Sendable {
         case "continue", "continue-watching":
             guard path.isEmpty else { return nil }
             self = .continueWatching
+        case "continue-reading":
+            guard path.isEmpty else { return nil }
+            self = .continueReading
         default:
             return nil
         }
@@ -65,6 +70,8 @@ public enum AppLink: Equatable, Sendable {
             components.queryItems = [URLQueryItem(name: "url", value: address.absoluteString)]
         case .continueWatching:
             components.host = "continue"
+        case .continueReading:
+            components.host = "continue-reading"
         }
         return components.url!
     }
