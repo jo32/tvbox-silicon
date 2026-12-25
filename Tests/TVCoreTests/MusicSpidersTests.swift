@@ -136,3 +136,18 @@ private func scratchDefaults() -> UserDefaults {
     let book = MusicCollection(kind: .playlist, platform: .spider, collectionID: MusicSpiderReference.encode(["vod", "book", "book"]), title: "神秘复苏")
     #expect(try await MusicSpiderCatalog(registry: spiders).tracks(of: book).count == 1200)
 }
+
+/// A subscription's common type (#9092): one kind for all its sources, or nil when they differ.
+@Test func subscriptionCommonKind() throws {
+    let suite = "sourceKinds." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let origin = URL(string: "https://example.com/config.json")!
+    let sites = [site("a", "A"), site("b", "B")]
+    #expect(SourceMediaKinds.common(sites, origin: origin, defaults: defaults) == .automatic)
+    SourceMediaKinds.set(.music, for: sites.map { (site: $0, origin: origin) }, defaults: defaults)
+    #expect(SourceMediaKinds.common(sites, origin: origin, defaults: defaults) == .music)
+    SourceMediaKinds.set(.video, for: sites[0], origin: origin, defaults: defaults)
+    #expect(SourceMediaKinds.common(sites, origin: origin, defaults: defaults) == nil)
+    #expect(SourceMediaKinds.common([], origin: origin, defaults: defaults) == nil)
+}

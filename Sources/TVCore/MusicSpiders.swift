@@ -35,16 +35,33 @@ public enum SourceMediaKinds {
         values(defaults)[id].flatMap(SourceMediaKind.init(rawValue:)) ?? .automatic
     }
 
+    /// The kind every one of `sites` is marked, or nil when they differ (or there are none): a subscription's
+    /// page shows it as the whole subscription's type (#9092).
+    public static func common(_ sites: [Site], origin: URL, defaults: UserDefaults = .standard) -> SourceMediaKind? {
+        let kinds = Set(sites.map { kind($0, origin: origin, defaults: defaults) })
+        return kinds.count == 1 ? kinds.first : nil
+    }
+
     /// The sources marked music or video.
     public static func all(defaults: UserDefaults = .standard) -> [String: SourceMediaKind] {
         values(defaults).compactMapValues(SourceMediaKind.init(rawValue:))
     }
 
     public static func set(_ kind: SourceMediaKind, for site: Site, origin: URL, defaults: UserDefaults = .standard) {
+        set(kind, for: [(site: site, origin: origin)], defaults: defaults)
+    }
+
+    /// Marks several sources at once, writing defaults and posting `changed` once, so adding every suggested
+    /// source doesn't refresh the music catalog once per source (#9145).
+    public static func set(_ kind: SourceMediaKind, for sources: [(site: Site, origin: URL)], defaults: UserDefaults = .standard) {
         var saved = values(defaults)
-        let id = id(site, origin: origin)
-        guard saved[id] != (kind == .automatic ? nil : kind.rawValue) else { return }
-        saved[id] = kind == .automatic ? nil : kind.rawValue
+        let value = kind == .automatic ? nil : kind.rawValue
+        var anyChange = false
+        for source in sources {
+            let id = id(source.site, origin: source.origin)
+            if saved[id] != value { saved[id] = value; anyChange = true }
+        }
+        guard anyChange else { return }
         defaults.set(saved, forKey: key)
         if defaults == .standard { cache.value = saved }
         if Thread.isMainThread { NotificationCenter.default.post(name: changed, object: nil) }
