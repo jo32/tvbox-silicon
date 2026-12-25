@@ -1991,6 +1991,8 @@ struct RecommendationsView: View {
     @AppStorage(RecommendationSource.key, store: Profiles.shared.currentDefaults) private var sourceKey = ""
     @State private var revision = 0
     @State private var forceRefresh = false
+    /// Counts the taps on Refresh: the rows on Watch Now start over with it, at their first cover (#4563).
+    @State private var refreshes = 0
     @State private var choosingSource = false
     /// A source's page opened from its long-press menu, outside a stack that takes `openRoute`.
     @State private var openedSource: Route?
@@ -2114,7 +2116,7 @@ struct RecommendationsView: View {
     /// kept for ten minutes (`WatchNowRows`), so reloading the home alone left a source whose home is only
     /// categories (Bilibili's 推荐 and 热门, #6497) showing the same lists however often Refresh was tapped.
     private func refresh() {
-        forceRefresh = true; revision += 1
+        forceRefresh = true; revision += 1; refreshes += 1
         guard rails, let loadedSite = model.site else { return }
         let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
         for item in model.categories.prefix(4) { store.watchNowLayout.categoryRows.load(category: item, client: client, force: true) }
@@ -2422,6 +2424,7 @@ struct RecommendationsView: View {
                             }
                         }
                     }
+                    .id(refreshes)
                     .padding(.top, -16)
                 } else if !model.busy, model.error == nil, model.categories.isEmpty {
                     Text(L10n.text("This source has no recommendations. Choose another source or use Global Search."))
@@ -2429,6 +2432,7 @@ struct RecommendationsView: View {
                 }
                 ForEach(model.categories.prefix(4)) { item in
                     WatchNowPhoneCategoryRail(title: item.name, category: item, client: client, seeAll: sitePage(loadedSite, category: item))
+                        .id("\(item.id)|\(refreshes)")
                 }
             } else if model.busy {
                 WatchNowPhoneSkeletonRow().padding(.top, -16)
