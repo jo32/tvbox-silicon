@@ -2753,8 +2753,8 @@ struct SlideScrubBar: View {
 }
 
 /// The mini progress bar along the bottom edge while the controls are hidden (#8240, #7799): the seek bar's
-/// colours without its time — what has played in white, what is buffered much paler behind it, and a dot at
-/// the playing position, so played and buffered tell apart on so thin a line (#9547). It
+/// colours without its handle or time — what has played in white, what is buffered much paler behind it, so the two
+/// tell apart on so thin a line (#9547). A dark backing keeps the three shades apart over a bright picture too. It
 /// follows the clock as the seek bar does, drawn each time the fill moves about half a point and not at
 /// all while paused, so a hidden-controls film costs no per-frame work.
 struct MiniProgressBar: View {
@@ -2774,16 +2774,12 @@ struct MiniProgressBar: View {
         GeometryReader { proxy in
             let duration = clock.duration
             let value = min(max(0, position), max(0, duration))
-            let played = duration > 0 ? proxy.size.width * value / duration : 0
             ZStack(alignment: .leading) {
+                Rectangle().fill(.black.opacity(0.45))
                 Rectangle().fill(.white.opacity(0.25))
-                BufferedTrack(ranges: clock.bufferedRanges, duration: duration).fill(.white.opacity(0.38))
-                Rectangle().fill(.white).frame(width: played)
-            }
-            .overlay(alignment: .leading) {
-                Circle().fill(.white).frame(width: 7, height: 7)
-                    .shadow(color: .black.opacity(0.35), radius: 2)
-                    .offset(x: played - 3.5)
+                BufferedTrack(ranges: clock.bufferedRanges, duration: duration).fill(.white.opacity(0.45))
+                Rectangle().fill(.white)
+                    .frame(width: duration > 0 ? proxy.size.width * value / duration : 0)
             }
         }
         .frame(height: 3)
