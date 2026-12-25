@@ -1277,7 +1277,7 @@ private struct FeedbackElsewhere: View {
     }
 }
 
-/// Add Details (#7234, #6980): more words and pictures for an issue already sent, posted under it as a comment. Folded
+/// Add Details (#7234, #6980, #8800): more words, pictures and videos for an issue already sent, posted under it as a comment. Folded
 /// into one button until asked for; the editor and its pictures stay in the row, with no sheet over the page.
 private struct FeedbackDetailsComposer: View {
     let item: Feedback.Sent
@@ -1378,12 +1378,12 @@ private struct FeedbackDetailsComposer: View {
         }
     }
 
-    /// Pictures only: from Photos on iPhone and iPad, from files on the Mac. Each is made at most 2000 px a side
-    /// (`Feedback.attachment`).
+    /// Pictures and videos (#8800), as a first message takes: from Photos on iPhone and iPad, from files on the Mac.
+    /// Each picture is made at most 2000 px a side (`Feedback.attachment`).
     @ViewBuilder private var pictureButton: some View {
-        let label = Label(L10n.text("Add Pictures"), menuIcon: "photo")
+        let label = Label(L10n.text("Add Photos or Videos"), menuIcon: "photo")
         #if os(iOS)
-        PhotosPicker(selection: $picked, maxSelectionCount: max(room, 1), selectionBehavior: .ordered, matching: .images,
+        PhotosPicker(selection: $picked, maxSelectionCount: max(room, 1), selectionBehavior: .ordered, matching: .any(of: [.images, .videos]),
                      preferredItemEncoding: .current) { label }
             .buttonStyle(.borderless)
             .disabled(room <= 0 || sending)
@@ -1396,7 +1396,7 @@ private struct FeedbackDetailsComposer: View {
         Button { importing = true } label: { label }
             .buttonStyle(.borderless)
             .disabled(room <= 0 || sending)
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.image, .movie], allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result else { return }
                 add(urls.map { url -> @Sendable () async throws -> URL? in { url } })
             }
@@ -1418,9 +1418,7 @@ private struct FeedbackDetailsComposer: View {
                         PickedFile.remove(url)
                         #endif
                     }
-                    let picture = try await Feedback.attachment(from: url)
-                    guard picture.kind == .image else { Feedback.discard([picture]); throw Feedback.Failure.unsupportedAttachment }
-                    pictures.append(picture)
+                    pictures.append(try await Feedback.attachment(from: url))
                 } catch {
                     self.error = error.localizedDescription
                 }
