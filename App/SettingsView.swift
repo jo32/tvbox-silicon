@@ -2525,7 +2525,7 @@ private extension FormSettingsView {
                     keywords: ["manga", "comic", "漫画"])
             }
             add(.comicSources, title: L10n.text("Comic Sources"), section: L10n.text("Manga"),
-                keywords: ["manga", "comic", "venera", "漫画", "书源"])
+                keywords: ["manga", "comic", "venera", "漫画", "书源", "Manga Page", "漫画页", "继续阅读", "收藏"])
         }
         if !NovelStore.shared.lists.isEmpty || !NovelStore.shared.offers.isEmpty {
             for list in NovelStore.shared.lists {
