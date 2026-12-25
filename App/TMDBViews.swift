@@ -1302,7 +1302,7 @@ struct TMDBEpisodeTile: View {
 
     /// TMDB's stand-in for an episode it has no title for yet (第08集, Episode 8), which only repeats the number.
     static func isPlaceholder(_ name: String) -> Bool {
-        name.wholeMatch(of: /(?:第\s*\d+\s*[集话話]|[Ee]pisode\s*\d+|[Ee][Pp]\.?\s*\d+)/) != nil
+        TMDBMatch.isPlaceholderTitle(name)
     }
 }
 

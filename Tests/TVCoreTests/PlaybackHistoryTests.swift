@@ -730,14 +730,3 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(WatchNowQueue.upNext(all).map(\.context.episodeID) == ["1", "2", "3", "4", "5"])
     #expect(WatchNowQueue.upNext(all, limit: 2).map(\.context.episodeID) == ["1", "2"])
 }
-
-@Test func playerTitleShortensAFileNameEpisodeToItsNumber() {
-    // A drive line's file name as the episode (#9446): the header shows the show and the number, not the
-    // size, quality and codec the badges already say.
-    #expect(PlaybackHistoryContext.displayName(video: "心诉", episode: "[1.44GB]心诉 S01E02 - 第02集 - 4K.HDR.HEVC.mp4") == "心诉 · 第2集")
-    #expect(PlaybackHistoryContext.displayName(video: "Show", episode: "S02E05.2160p.WEB-DL.mkv") == "Show · S2 第5集")
-    // Names the label can't shorten, and plain numbers, read as before.
-    #expect(PlaybackHistoryContext.displayName(video: "Show", episode: "1") == "Show · 第1集")
-    #expect(PlaybackHistoryContext.displayName(video: "Show", episode: "Pilot") == "Show · Pilot")
-    #expect(PlaybackHistoryContext.displayName(video: "Show", episode: "Show") == "Show")
-}

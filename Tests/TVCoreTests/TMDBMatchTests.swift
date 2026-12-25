@@ -81,6 +81,19 @@ struct TMDBMatchTests {
         #expect(try details(season: 1, episodes: 2, seasons: []).totalEpisodes == 0)
     }
 
+    /// #9446: the player's title takes the episode's title only from the season being watched.
+    @Test func episodeTitleComesFromTheSameSeason() throws {
+        let value = try details(season: 2, episodes: 10, seasons: [(1, 12), (2, 10)])
+        let files = ["Show.S02E01.mkv", "Show.S02E02.mkv"]
+        #expect(value.episodeTitle(at: 1, of: files, line: "4K", numbering: .season) == "E2")
+        #expect(value.episodeTitle(at: 1, of: ["Show.S01E01.mkv", "Show.S01E02.mkv"], line: "4K", numbering: .season) == nil)
+        #expect(value.episodeTitle(at: 0, of: ["第1集", "第2集"], line: "第3季", numbering: .season) == nil)
+        #expect(value.episodeTitle(at: 0, of: ["第1集", "第2集"], line: "第2季", numbering: .season) == "E1")
+        #expect(value.episodeTitle(at: 5, of: files, line: "4K", numbering: .season) == nil)
+        #expect(TMDBMatch.isPlaceholderTitle("第 5 集"))
+        #expect(!TMDBMatch.isPlaceholderTitle("Ozymandias"))
+    }
+
     @Test func episodesLineUpByNumberOrPosition() throws {
         let value = try details(season: 2, episodes: 10, seasons: [(1, 12), (2, 10)])
         // Numbered names, with a trailer that has none.

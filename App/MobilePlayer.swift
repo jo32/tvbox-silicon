@@ -239,6 +239,9 @@ struct MobilePlayerView: View {
     /// Pauses non-live playback while the player's settings panel is open (#9089). Off unless turned on.
     @StoredSetting("player.pauseOnSettings") private var pausesOnSettings = false
     @State private var pausedForPanel = false
+    /// The playing episode's title, and the episode it is of (`readEpisodeTitle`).
+    @State private var episodeTitle: String?
+    @State private var titledEpisode: String?
     /// Paused by leaving the app with Picture in Picture and Play Sound in Background both off (#6454), or by
     /// locking the device with Pause When Locked on (#8520): coming back plays on, as the viewer left it.
     @State private var pausedWhenLeft = false
@@ -674,6 +677,7 @@ struct MobilePlayerView: View {
         }
         .driveTVSignIn($tvSignIn) {}
         // A sheet or prompt over the player holds the controls, as the seek bar does while held (#2341).
+        .task(id: EpisodeTitleRead(episode: channel.historyContext?.episodeID, shown: chromeVisible)) { await readEpisodeTitle() }
         .onChange(of: presentationOpen) { _, open in
             hold(open)
             if !open { resumeAfterPanel() }
@@ -1505,12 +1509,32 @@ struct MobilePlayerView: View {
 
     /// Both old and new controls use the same current channel. A collection named for its first video shouldn't
     /// keep that name at the start of the title marquee after the next, independently named video begins (#9012).
-    private var playerTitle: String {
-        guard let context = channel.historyContext else { return channel.name }
+    private var playerTitle: PlayerTitleText {
+        guard let context = channel.historyContext else { return PlayerTitleText(name: channel.name) }
         guard channel.url.scheme != DownloadLibrary.scheme, !CloudFiles.isFile(channel.url),
-              let catalog = store.catalog(for: channel), catalog.video.name == context.videoName else { return context.displayName }
-        return context.playerTitle(linesNamedAfterFirstEpisode: catalog.linesNamedAfterFirstEpisode)
+              let catalog = store.catalog(for: channel), catalog.video.name == context.videoName else {
+            return context.playerTitleText(keepsFileName: CloudFiles.isFile(channel.url))
+        }
+        return context.playerTitleText(linesNamedAfterFirstEpisode: catalog.linesNamedAfterFirstEpisode,
+                                       label: catalog.labels[context.episodeID],
+                                       episodeTitle: titledEpisode == context.episodeID ? episodeTitle : nil)
     }
+
+    /// The episode's title from what this device keeps of the video's TMDB match (#9446), without asking for it.
+    private func readEpisodeTitle() async {
+        guard TMDBMatch.enabled, let context = channel.historyContext, titledEpisode != context.episodeID,
+              let catalog = store.catalog(for: channel), TMDBLookup.applies(to: catalog.client.site),
+              let episode = context.episode(in: catalog.video.episodes) else { return }
+        let line = catalog.playlist.episodes(for: episode.flag)
+        guard let index = line.firstIndex(where: { $0.id == episode.id }) else { return }
+        let key = TMDBMatchStore.key(source: catalog.client.site.key, video: catalog.video.id)
+        let title = await TMDBMatchStore.shared.episodeTitle(for: key, at: index, of: line.map(\.name), line: episode.flag)
+        guard !Task.isCancelled, let title else { return }
+        episodeTitle = title
+        titledEpisode = context.episodeID
+    }
+    /// Read again when the controls show: the match may have come while the episode played.
+    private struct EpisodeTitleRead: Equatable { let episode: String?, shown: Bool }
 
     private var screenTopRow: some View {
         PlayerTopBar(fitsButtons: offersAudioButton) {
@@ -1524,7 +1548,7 @@ struct MobilePlayerView: View {
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
-                PlayerTitle(name: playerTitle,
+                PlayerTitle(title: playerTitle,
                             shown: chromeVisible && !locked && !panelDocked)
                 if titleStatus { Spacer(minLength: 0); PlayerStatusBadge(grouped: false) }
             }
@@ -2804,7 +2828,7 @@ struct MiniProgressBar: View {
 /// or a line of another width (the phone turned, the status moving into the row), starts from the beginning. With
 /// Reduce Motion the name stays still, cut at its end as before.
 private struct PlayerTitle: View {
-    let name: String
+    let title: PlayerTitleText
     /// The controls show: the name moves only while it can be seen.
     let shown: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2815,21 +2839,13 @@ private struct PlayerTitle: View {
     /// Seconds of rounds run while the controls showed before, and when the present showing started.
     @State private var played: Double = 0
     @State private var since: Date?
-    private static let font = Font.headline
-    /// The file name after the video's name ("新聊斋（臻彩） · [3.8GB]S01E01.mp3…", #9621): smaller and
-    /// dimmer than the video's name, so a long file name shows more of itself in the same line and the
-    /// video's name still leads.
+    /// The episode or file name after the video's name, smaller and gray, so the video's name leads (#9446, #9621).
     private var styled: AttributedString {
-        var text = AttributedString(name)
-        text.font = Self.font
-        if let split = name.range(of: " · ") {
-            let file = AttributedString.Index(split.upperBound, within: text)
-            if let file {
-                text[file...].font = .subheadline
-                text[file...].foregroundColor = .white.opacity(0.65)
-            }
-        }
-        return text
+        var name = AttributedString(title.name), tail = AttributedString(title.tail)
+        name.font = .headline
+        tail.font = .subheadline
+        tail.foregroundColor = .white.opacity(0.65)
+        return name + tail
     }
 
     private var scroll: TitleScroll? {
@@ -2839,6 +2855,7 @@ private struct PlayerTitle: View {
 
     var body: some View {
         Text(styled).lineLimit(1)
+            .accessibilityLabel(title.whole)
             .opacity(scroll == nil ? 1 : 0)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
             .background {
@@ -2870,7 +2887,7 @@ private struct PlayerTitle: View {
                 }
             }
             .onChange(of: scroll) { _, _ in restart() }
-            .onChange(of: name) { _, _ in restart() }
+            .onChange(of: title) { _, _ in restart() }
     }
 
     private func elapsed(at date: Date) -> Double {
