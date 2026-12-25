@@ -216,8 +216,17 @@ public enum CloudFiles {
         }
     }
 
-    /// A folder's files and folders, folders first. `password` opens a protected AList folder.
+    /// A folder's files and folders, folders first. `password` opens a protected AList folder. A server with a
+    /// backup address (#2552) is asked there when its first address doesn't answer.
     public static func list(_ drive: CloudFilesDrive, folder: String, password: String? = nil) async throws -> [CloudFile] {
+        do { return try await listOnce(drive, folder: folder, password: password) }
+        catch {
+            guard case .alist(let server) = drive, let backup = server.atBackupAddress else { throw error }
+            return try await listOnce(.alist(backup), folder: folder, password: password)
+        }
+    }
+
+    private static func listOnce(_ drive: CloudFilesDrive, folder: String, password: String?) async throws -> [CloudFile] {
         let files: [CloudFile]
         switch drive {
         case .quark: files = try await QuarkFiles.quark.list(folder)
@@ -422,8 +431,16 @@ public enum CloudFiles {
         return try await stream(drive, id: id, name: name)
     }
 
-    /// The address AVPlayer opens for a file of `drive`.
+    /// The address AVPlayer opens for a file of `drive`, at its backup address when the first doesn't answer (#2552).
     static func stream(_ drive: CloudFilesDrive, id: String, name: String) async throws -> URL {
+        do { return try await streamOnce(drive, id: id, name: name) }
+        catch {
+            guard case .alist(let server) = drive, let backup = server.atBackupAddress else { throw error }
+            return try await streamOnce(.alist(backup), id: id, name: name)
+        }
+    }
+
+    private static func streamOnce(_ drive: CloudFilesDrive, id: String, name: String) async throws -> URL {
         switch drive {
         case .quark: return try await QuarkFiles.quark.stream(id, name: name)
         case .uc: return try await QuarkFiles.uc.stream(id, name: name)

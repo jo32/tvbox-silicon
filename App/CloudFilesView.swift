@@ -1006,6 +1006,15 @@ struct AListServerForm: View {
             }
             #endif
         }
+        // The same server at another address (#2552): tried when the first doesn't answer.
+        TextField(L10n.text("Backup Address (Optional)"), text: Binding(
+            get: { server.backupAddress ?? "" },
+            set: { server.backupAddress = $0.isEmpty ? nil : $0 }), prompt: Text(verbatim: "http://192.168.1.10:8096"))
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .keyboardType(.URL).textInputAutocapitalization(.never)
+            #endif
+            .accessibilityIdentifier("alist.backupAddress")
         TextField(L10n.text("Path (Optional)"), text: $path, prompt: Text(verbatim: "/comics"))
             .autocorrectionDisabled()
             #if os(iOS)
@@ -1118,6 +1127,8 @@ struct AListServerForm: View {
                 found.username = username
                 found.password = server.password
                 found.folderPassword = server.folderPassword
+                let backup = server.backupAddress?.trimmingCharacters(in: .whitespaces) ?? ""
+                found.backupAddress = backup.isEmpty ? nil : backup
                 if found.isPlex, found.password.isEmpty {
                     error = L10n.text("A Plex server doesn't take a password. Enter its access token instead.")
                     return
