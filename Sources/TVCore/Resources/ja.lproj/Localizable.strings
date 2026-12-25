@@ -2761,6 +2761,8 @@
 "Right" = "右";
 "Lock Button" = "ロックボタン";
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "ピクチャ・イン・ピクチャがオンの場合、Appを離れても動画は小さなウインドウで再生を続けます。";
+"Return to Full Screen" = "全画面に戻す";
+"A full-screen video you put in Picture in Picture opens full screen again when you return to it." = "全画面からピクチャ・イン・ピクチャにした動画は、戻ると再び全画面で表示されます。";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "ビデオタグは、フルスクリーン時にシークバーの上に表示される4KやH265などの短いラベルです。";
 "Show Video Tags" = "ビデオタグを表示";
 "Always Show Video Tags" = "ビデオタグを常に表示";

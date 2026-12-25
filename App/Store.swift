@@ -2159,6 +2159,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Danmaku
         "danmakuArea": .int, "danmakuFontSize": .double, "danmakuOpacity": .double, "danmakuSpeed": .double,
         "danmakuLineSpacing": .double, "danmakuDensity": .int, "danmakuScroll": .bool, "danmakuTop": .bool,
+        PictureInPicturePreference.returnsFullScreenKey: .bool,
         "danmakuBottom": .bool, "danmakuShowsColors": .bool, "danmakuBlockedWords": .string, "danmakuAutoMatch": .bool,
         "danmakuOfficialLookup": .bool,
     ]

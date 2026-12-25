@@ -218,6 +218,9 @@ public enum LockButtonSide: String, CaseIterable, Sendable {
 /// video plays doesn't start it.
 public enum PictureInPicturePreference {
     public static let key = "player.pictureInPicture"
+    /// Return to Full Screen (#5028), off unless chosen: a video that was full screen when its window opened comes back
+    /// to full screen, not to its page.
+    public static let returnsFullScreenKey = "player.pictureInPictureReturnsFullScreen"
 
     public static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: key) == nil || defaults.bool(forKey: key)
