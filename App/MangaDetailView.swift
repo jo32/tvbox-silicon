@@ -14,6 +14,8 @@ struct MangaReading: Identifiable {
 
 /// A comic's page: cover, details, tags, chapters, and the Read / Continue button.
 struct MangaDetailView: View {
+    /// The heart is springing, just after a tap saved the comic.
+    @State private var celebrating = false
     let comic: MangaComic
     /// Opens the reader where the viewer stopped as soon as the chapters load: a Continue Reading widget's tap.
     var continuesReading = false
@@ -993,12 +995,15 @@ struct MangaDetailView: View {
             .buttonStyle(.plain)
             .disabled(details == nil).opacity(details == nil ? 0.6 : 1)
             .accessibilityIdentifier("manga.read")
-            Button { withAnimation(.smooth) { store.toggleFavorite(current) } } label: {
+            Button {
+                if !saved { celebrating = true }
+                withAnimation(.smooth) { store.toggleFavorite(current) }
+            } label: {
                 Image(systemName: saved ? "heart.fill" : "heart").font(.system(size: 20))
                     .foregroundStyle(saved ? AnyShapeStyle(Brand.rose) : AnyShapeStyle(.white))
                     .contentTransition(.symbolEffect(.replace))
-                    // The heart springs when the comic is saved or unsaved (#4629), as liking a song does.
-                    .symbolEffect(.bounce, value: saved)
+                    // The heart springs when the comic is saved (#4629), as a video's and a song's do.
+                    .modifier(HeartCelebration(running: $celebrating, subject: current.id, on: saved, heartSize: 20))
                     .frame(width: 52, height: 52).glassSurface(.regular, in: Circle()).contentShape(Circle())
             }
             .buttonStyle(.plain)

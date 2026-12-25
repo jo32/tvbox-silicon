@@ -14,6 +14,7 @@ struct NovelReading: Identifiable {
 /// A book's page: cover, author, intro, the latest chapter, Read / Continue, the table of contents and the source it is
 /// read from, which can be switched to another that has the same book.
 struct NovelDetailView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var book: NovelBook
     @State private var alternatives: [NovelBook]
     @State private var store = NovelStore.shared
@@ -375,7 +376,7 @@ struct NovelDetailView: View {
                         .foregroundStyle(shelved ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.white))
                         .contentTransition(.symbolEffect(.replace))
                         // The shelf mark springs when the book is shelved or unshelved (#4629).
-                        .symbolEffect(.bounce, value: shelved)
+                        .symbolEffect(.bounce, value: shelved && !reduceMotion)
                         .frame(width: 54, height: 54).glassSurface(.regular, in: Circle()).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
