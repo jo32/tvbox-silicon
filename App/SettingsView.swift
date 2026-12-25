@@ -363,7 +363,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
         case .watchNow, .assistant, .followAlerts, .subtitleTranslation, .appIcon, .colorTheme,
              .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape,
              .ratingSources, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
-             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript:
+             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .holdToQuit:
             .appearance
         case .playback, .playURL, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
              .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro,
@@ -3090,6 +3090,10 @@ private extension FormSettingsView {
         }
         add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
             keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
+        #endif
+        #if os(macOS)
+        add(.holdToQuit, title: L10n.text("Hold ⌘Q to Quit"), section: secGeneral,
+            keywords: ["quit", "cmd q", "cmdq", "cmd+q", "command q", "commandq", "⌘q", "hold", "退出", "长按"])
         #endif
 
         #if os(macOS)
