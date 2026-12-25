@@ -54,6 +54,11 @@ public struct Account: Codable, Sendable, Equatable {
         /// Pro days each adopted message gives; 0 when adopting gives none.
         public var rewardDays: Int
         public var issues: [Issue]
+        /// The account's messages that aren't among `numbers`, newest first: what its other devices sent (#9435).
+        public func issues(besides numbers: [Int]) -> [Issue] {
+            let known = Set(numbers)
+            return issues.filter { !known.contains($0.number) }.sorted { $0.sent > $1.sent }
+        }
     }
 
     /// Points (yingxia-accounts src/points.ts): what the person's help is worth, with the rules so the app can explain

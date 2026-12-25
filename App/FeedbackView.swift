@@ -358,6 +358,7 @@ private struct FeedbackPage: View {
     #endif
     @FocusState private var editing: Bool
     @Environment(\.openURL) private var openURL
+    @State private var accounts = AccountStore.shared
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -395,6 +396,10 @@ private struct FeedbackPage: View {
                     FeedbackHistory(history: history, statuses: statuses, checking: checking, failed: checkFailed, compact: compact, read: read,
                                     refresh: refresh)
                 }
+                // Signed in, what the account's other devices sent (#9435): this device keeps only its own above.
+                if let others = accounts.account?.feedback.issues(besides: history.map(\.number)), !others.isEmpty {
+                    FeedbackElsewhere(issues: others, compact: compact)
+                }
             }
             .padding(.horizontal, compact ? Layout.gutter : 32).padding(.top, compact ? 20 : 32).padding(.bottom, 40)
             .frame(maxWidth: Layout.settingsWidth)
@@ -406,6 +411,7 @@ private struct FeedbackPage: View {
         .background { Backdrop() }
         #endif
         .screenTitle(L10n.text("Send Feedback"), width: Layout.settingsWidth)
+        .task { await accounts.refresh() }
         .sheet(item: $previewing) { attachment in
             FeedbackAttachmentPreview(attachment: attachment)
         }
@@ -1091,6 +1097,69 @@ private struct FeedbackHistory: View {
                 .buttonStyle(.borderless).font(.callout)
         }
         .padding(.leading, compact ? 0 : 26)
+    }
+}
+
+/// Feedback the signed-in account sent from other devices (#9435), as Settings › Account › Your Feedback lists it: what it
+/// was, when, and how it's doing. The replies are kept with the device that sent it, so a row opens the issue itself.
+private struct FeedbackElsewhere: View {
+    let issues: [Account.Feedback.Issue]
+    let compact: Bool
+    @State private var showsAll = false
+    @Environment(\.openURL) private var openURL
+    private static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
+    private static let first = 10
+
+    var body: some View {
+        let shown = showsAll ? issues : Array(issues.prefix(Self.first))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Label(L10n.text("Your Feedback") + " · " + L10n.text("Account"), systemImage: "person.crop.circle")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                Text(verbatim: "\(issues.count)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            }
+            .padding(.horizontal, 4)
+            VStack(spacing: 0) {
+                ForEach(shown) { issue in
+                    if issue.id != shown.first?.id { Divider().padding(.leading, compact ? 12 : 14) }
+                    row(issue)
+                }
+            }
+            #if os(iOS)
+            .background { SettingsStyle.glassPlate(radius: 14) }
+            #else
+            .background { Self.card.fill(FeedbackPage.fill) }
+            .overlay { Self.card.strokeBorder(Color.primary.opacity(0.08)) }
+            #endif
+            if shown.count < issues.count {
+                Button(L10n.text("Show All")) { showsAll = true }
+                    .buttonStyle(.borderless).font(.callout).padding(.horizontal, 4)
+                    .accessibilityIdentifier("feedback.elsewhere.all")
+            }
+        }
+        .accessibilityIdentifier("feedback.elsewhere")
+    }
+
+    private func row(_ issue: Account.Feedback.Issue) -> some View {
+        let day = Date(timeIntervalSince1970: issue.sent).formatted(date: .abbreviated, time: .omitted)
+        let tint = AccountView.statusTint(issue.status)
+        return Button {
+            if let url = URL(string: "https://github.com/jo32/tvbox-silicon/issues/\(issue.number)") { openURL(url) }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: AccountView.statusSymbol(issue.status)).foregroundStyle(tint)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(issue.title.isEmpty ? L10n.text("Feedback #%lld", issue.number) : issue.title)
+                        .font(compact ? .subheadline.weight(.medium) : .body.weight(.medium)).lineLimit(1)
+                    Text(verbatim: issue.title.isEmpty ? day : "#\(issue.number) · \(day)").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                StatusPill(text: AccountView.statusText(issue.status), tint: tint)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(compact ? 12 : 14)
     }
 }
 

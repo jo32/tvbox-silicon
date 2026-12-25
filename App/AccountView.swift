@@ -826,10 +826,10 @@ struct AccountView: View {
     @ViewBuilder private func issueRow(_ issue: Account.Feedback.Issue) -> some View {
         let day = Date(timeIntervalSince1970: issue.sent).formatted(date: .abbreviated, time: .omitted)
         // No title yet (GitHub not asked): the number leads, so it isn't said twice.
-        let label = SettingsRow(symbol: statusSymbol(issue.status), tint: statusTint(issue.status),
+        let label = SettingsRow(symbol: Self.statusSymbol(issue.status), tint: Self.statusTint(issue.status),
                                 title: issue.title.isEmpty ? L10n.text("Feedback #%lld", issue.number) : issue.title,
                                 subtitle: issue.title.isEmpty ? day : "#\(issue.number) · \(day)", tag: MemberTag.Kind(tier: issue.tier)) {
-            StatusPill(text: statusText(issue.status), tint: statusTint(issue.status))
+            StatusPill(text: Self.statusText(issue.status), tint: Self.statusTint(issue.status))
         }
         #if os(tvOS)
         // A page with nothing focusable strands the remote and Back leaves the app: make the row
@@ -844,7 +844,8 @@ struct AccountView: View {
         #endif
     }
 
-    private func statusText(_ status: String) -> String {
+    /// How a message is doing; Send Feedback lists the account's other devices' with the same words (#9435).
+    static func statusText(_ status: String) -> String {
         switch status {
         case "fixed": L10n.text("Fixed")
         case "adopted": L10n.text("Adopted")
@@ -854,7 +855,7 @@ struct AccountView: View {
         default: L10n.text("Feedback status: open")
         }
     }
-    private func statusSymbol(_ status: String) -> String {
+    static func statusSymbol(_ status: String) -> String {
         switch status {
         case "fixed", "adopted": "checkmark.circle.fill"
         case "declined", "duplicate": "minus.circle.fill"
@@ -862,7 +863,7 @@ struct AccountView: View {
         default: "circle.dotted"
         }
     }
-    private func statusTint(_ status: String) -> Color {
+    static func statusTint(_ status: String) -> Color {
         switch status {
         case "fixed", "adopted": .green
         case "declined", "duplicate", "closed": .gray
