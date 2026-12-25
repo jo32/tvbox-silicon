@@ -4541,6 +4541,9 @@
 "Shows the download speed and the video's bitrate on one small line in a corner of the player." = "プレーヤーの隅に、ダウンロード速度とビデオのビットレートを小さな1行で表示します。";
 "Hide Video Info After" = "ビデオ情報を隠すまで";
 
+"Channel Logo Address" = "チャンネルロゴのアドレス";
+"The address needs http(s) and {name} in it." = "アドレスには http(s) と {name} が必要です。";
+"For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up." = "プレイリストにロゴがないチャンネル用です。チャンネル名が入る場所に {name} を書いたアドレスを入力します。空のままなら何も検索しません。";
 "Merge Channels Across Playlists" = "プレイリストをまたいでチャンネルを統合";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "「プレイリストをまたいでチャンネルを統合」をオンにすると、ほかのプレイリストにある同じ名前のチャンネルの回線も使われ、再生できない回線は自動で次に切り替わります。";
 "Check Lines" = "回線をチェック";

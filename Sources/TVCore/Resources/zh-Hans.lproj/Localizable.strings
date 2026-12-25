@@ -4547,6 +4547,9 @@
 "Shows the download speed and the video's bitrate on one small line in a corner of the player." = "在播放器一角用一小行显示下载速度和视频码率。";
 "Hide Video Info After" = "视频信息自动隐藏";
 
+"Channel Logo Address" = "台标地址";
+"The address needs http(s) and {name} in it." = "地址需要以 http(s) 开头，并包含 {name}。";
+"For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up." = "用于播放列表没有提供台标的频道：填写一个地址，用 {name} 代表频道名称。留空则不查找。";
 "Merge Channels Across Playlists" = "跨播放列表合并频道";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "开启“跨播放列表合并频道”后，频道会带上你其他播放列表里同名频道的线路，一条线路播不了时自动换下一条。";
 "Check Lines" = "检测线路";

@@ -4541,6 +4541,9 @@
 "Shows the download speed and the video's bitrate on one small line in a corner of the player." = "플레이어 모서리에 다운로드 속도와 비디오의 비트레이트를 작은 한 줄로 표시합니다.";
 "Hide Video Info After" = "비디오 정보 자동 숨김";
 
+"Channel Logo Address" = "채널 로고 주소";
+"The address needs http(s) and {name} in it." = "주소에는 http(s)와 {name}이 있어야 합니다.";
+"For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up." = "재생목록에 로고가 없는 채널용입니다. 채널 이름이 들어갈 자리에 {name}을 넣은 주소를 입력하세요. 비워 두면 아무것도 찾지 않습니다.";
 "Merge Channels Across Playlists" = "재생목록 간 채널 합치기";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "‘재생목록 간 채널 합치기’를 켜면 다른 재생목록에 있는 같은 이름 채널의 라인도 함께 쓰고, 한 라인이 안 되면 다음 라인으로 넘어갑니다.";
 "Check Lines" = "라인 확인";
