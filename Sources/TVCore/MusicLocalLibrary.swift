@@ -474,13 +474,10 @@ public final class MusicLocalLibrary: @unchecked Sendable {
         return lyrics
     }
 
-    /// A text file in UTF-8 or UTF-16 (with its mark), else GB 18030, as Chinese .lrc files often are.
+    /// A lyrics file's text (`MusicLyrics.text(of:)`).
     static func text(_ url: URL) -> String? {
         guard let data = try? Data(contentsOf: url), data.count < 1_000_000 else { return nil }
-        if let text = String(data: data, encoding: .utf8) { return text }
-        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]), let text = String(data: data, encoding: .utf16) { return text }
-        let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
-        return String(data: data, encoding: gb)
+        return MusicLyrics.text(of: data)
     }
 
     /// The cover inside the file, else a cover image in its folder.

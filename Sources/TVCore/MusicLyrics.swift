@@ -144,6 +144,22 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
         return MusicLyrics(lines: result, synced: true, platform: platform)
     }
 
+    /// A lyrics file the listener picked (#7157): TTML, or an LRC file with its times. Text without times is no lyrics here,
+    /// so a subtitle or some other text file isn't shown as a song's words.
+    public static func parseFile(_ text: String) -> MusicLyrics? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
+        if trimmed.hasPrefix("<") { return parseTTML(text, platform: .ext) }
+        return parse(text, platform: .ext).flatMap { $0.synced ? $0 : nil }
+    }
+
+    /// A lyrics file's text: UTF-8 or UTF-16 (with its mark), else GB 18030, as Chinese .lrc files often are.
+    public static func text(of data: Data) -> String? {
+        if let text = String(data: data, encoding: .utf8) { return text }
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]), let text = String(data: data, encoding: .utf16) { return text }
+        let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+        return String(data: data, encoding: gb)
+    }
+
     private static let creditLine = try! NSRegularExpression(pattern: "^[^：:]{1,16}\\s*[：:]")
 
     /// A title line ("Song - Artist"), a credit ("Role: Name"), or an empty stamp.

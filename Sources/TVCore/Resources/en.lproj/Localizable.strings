@@ -3733,10 +3733,10 @@
 "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only.";
 "Enter an HTTPS address containing %s, or leave it empty." = "Enter an HTTPS address containing %s, or leave it empty.";
 "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match.";
-"Import TTML…" = "Import TTML…";
-"Word timing from a local lyrics file" = "Word timing from a local lyrics file";
+"Import Lyrics File…" = "Import Lyrics File…";
+"A TTML or LRC file on this device" = "A TTML or LRC file on this device";
 "Unable to Import Lyrics" = "Unable to Import Lyrics";
-"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing.";
+"Choose a TTML or timed LRC file smaller than 1 MB while the same song is playing." = "Choose a TTML or timed LRC file smaller than 1 MB while the same song is playing.";
 "Choose Lyrics…" = "Choose Lyrics…";
 "Song title or artist" = "Song title or artist";
 "Lyrics Source" = "Lyrics Source";

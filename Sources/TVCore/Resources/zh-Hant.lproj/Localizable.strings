@@ -3739,10 +3739,10 @@
 "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "留空使用 AMLL 官方服務。鏡像須填寫 HTTPS 位址，以 %s 表示歌曲 ID，可用 %p 表示 ncm-lyrics 或 qq-lyrics。鏡像僅依歌曲 ID 查找。";
 "Enter an HTTPS address containing %s, or leave it empty." = "請輸入包含 %s 的 HTTPS 位址，或留空。";
 "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "啟用後，會向歌詞提供方傳送歌曲 ID。官方服務還可能接收歌曲標題，以尋找相符歌詞。";
-"Import TTML…" = "匯入 TTML…";
-"Word timing from a local lyrics file" = "使用本機歌詞檔案中的逐字時間";
+"Import Lyrics File…" = "匯入歌詞檔案…";
+"A TTML or LRC file on this device" = "這部裝置上的 TTML 或 LRC 檔案";
 "Unable to Import Lyrics" = "無法匯入歌詞";
-"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "請在同一首歌曲播放期間選擇小於 1 MB 的 UTF-8 TTML 檔案。";
+"Choose a TTML or timed LRC file smaller than 1 MB while the same song is playing." = "請在同一首歌播放時，選擇小於 1 MB 的 TTML 檔案或帶時間的 LRC 檔案。";
 "Choose Lyrics…" = "選擇歌詞…";
 "Song title or artist" = "歌名或歌手";
 "Lyrics Source" = "歌詞來源";
