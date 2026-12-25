@@ -189,11 +189,14 @@ private let history: [AgentMessage] = [
         #expect(try relay("https://ONE.example/v1/").reasoningOrigin(model: "thinker") == origin)
         #expect(try relay("https://user:secret@one.example/v1?key=secret").reasoningOrigin(model: "thinker") == origin)
         // Kept with the conversation; one saved before it was kept still opens.
-        let saved = try JSONDecoder().decode(AgentMessage.self, from: JSONEncoder().encode(messages[3]))
+        let data = try JSONEncoder().encode(messages[3])
+        let saved = try JSONDecoder().decode(AgentMessage.self, from: data)
         #expect(saved.reasoning == messages[3].reasoning)
-        var old = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(messages[3])) as? [String: Any])
+        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        var old = try #require(object)
         old["reasoning"] = nil
-        #expect(try JSONDecoder().decode(AgentMessage.self, from: JSONSerialization.data(withJSONObject: old)).reasoning == nil)
+        let before = try JSONDecoder().decode(AgentMessage.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(before.reasoning == nil)
     }
 
     @Test func chatCompletionsErrorsAndCutStreams() {
