@@ -127,17 +127,18 @@ import Testing
 /// it isn't done again, and a second question gets its own answer.
 @Test func novelSourceSignInWaitsForAVerificationCode() async throws {
     prepareNovelSignInTests()
-    let host = "code-\(UUID().uuidString.prefix(8).lowercased()).invalid"
+    let server = try await ImageBodyServer.start(count: 1)
+    defer { server.stop() }
     let login = """
     function login() {
         java.toast('before');
-        var first = java.getVerificationCode('https://\(host)/1.png');
+        var first = java.getVerificationCode('\(server.url)1.png');
         java.toast('first ' + first);
-        var second = java.getVerificationCode('https://\(host)/2.png');
+        var second = java.getVerificationCode('\(server.url)2.png');
         java.toast(first + '+' + second);
     }
     """
-    let source = try #require(NovelSource(object: ["bookSourceUrl": "https://\(host)", "bookSourceName": "Code",
+    let source = try #require(NovelSource(object: ["bookSourceUrl": server.url.absoluteString, "bookSourceName": "Code",
                                                    "loginUi": #"[{"name":"账号","type":"text"}]"#, "loginUrl": login]))
     let runtime = NovelRuntime.shared
     let asked = try await runtime.signIn(source, values: ["账号": "me"])
@@ -146,6 +147,8 @@ import Testing
     #expect(again.captcha != nil && again.said == ["first 12"])
     let done = try await runtime.verificationCode(source, code: "34")
     #expect(done.captcha == nil && done.said == ["12+34"])
+    // Each picture was fetched once: a second fetch would have changed the code.
+    #expect(server.chunks == 2)
     // Nothing waits any more.
     #expect(try await runtime.verificationCode(source, code: "56").said.isEmpty)
 }
