@@ -735,6 +735,10 @@ struct MusicTrackRow: View {
     /// just its album, as every row would otherwise start with the page's own name.
     var pageArtist: String?
     let action: () -> Void
+    #if os(iOS)
+    /// A finger is on `songTapArea`: the whole row dims, as when it is pressed elsewhere.
+    @State private var textPressed = false
+    #endif
 
     var body: some View {
         let picking = picker?.active == true
@@ -807,9 +811,8 @@ struct MusicTrackRow: View {
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 #else
                 // The artist and the album open their pages; the rest of the row plays the song. Plain text while picking.
-                // On iOS a cover row's line sits 3 pt lower (#8114, #8661): the links keep their text-sized hit
-                // areas, but the dead ground between the title and them doubles, from 3 pt to 6, so a tap meant
-                // for the song is less likely to land on the artist. The cover is 48 pt and the two lines with
+                // On iOS a cover row's line sits 3 pt lower (#8114, #8661), so a tap meant for the song is less
+                // likely to land on the artist; `songTapArea` keeps the links to their own text. The cover is 48 pt and the two lines with
                 // the wider gap are 48, so the row is no taller. A numbered row's line names only the artist
                 // and its height is the text's, so it keeps its place.
                 MusicBylineLinks(track: track, inList: true, separator: " · ", showsArtist: !soloOnPage, showsAlbum: number == nil, linked: !picking)
@@ -817,6 +820,9 @@ struct MusicTrackRow: View {
                     .padding(.top, bylineTopPadding)
                 #endif
             }
+            #if os(iOS)
+            .background { if !picking { songTapArea } }
+            #endif
             Spacer(minLength: 8)
             ForEach(track.tags.sorted(), id: \.self) { tag in Pill(text: tag.name) }
             if current { MusicActivityMark() }
@@ -844,7 +850,24 @@ struct MusicTrackRow: View {
         }
         .padding(.vertical, number == nil ? 6 : 10)
         .contentShape(Rectangle())
+        #if os(iOS)
+        .opacity(textPressed ? 0.7 : 1)
+        #endif
     }
+
+    #if os(iOS)
+    /// Plays the song from anywhere around the two lines that isn't a link's own text (#9522). iOS stretches a small
+    /// button's touch area some 17 pt past its edges and prefers it to the row around it, so the lower half of the
+    /// title, and the blank beside it, opened the artist or the album. A control the finger is really on wins over a
+    /// stretched one, so this lies behind the lines, over the row's own margins too.
+    private var songTapArea: some View {
+        Button(action: action) { Color.clear.contentShape(Rectangle()) }
+            .buttonStyle(PressReport(pressed: $textPressed))
+            .padding(.horizontal, -8)
+            .padding(.vertical, number == nil ? -8 : -10)
+            .accessibilityHidden(true)
+    }
+    #endif
 
     /// The dead ground above the byline in a cover row on iOS (see the line itself); none elsewhere.
     private var bylineTopPadding: CGFloat {
@@ -880,6 +903,16 @@ struct MusicTrackRow: View {
         }
     }
 }
+
+#if os(iOS)
+/// Draws nothing for a press itself, and tells the view around it.
+private struct PressReport: ButtonStyle {
+    @Binding var pressed: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.onChange(of: configuration.isPressed) { _, now in pressed = now }
+    }
+}
+#endif
 
 #if !os(tvOS)
 /// The heart at a song row's end (#3182, #5108): likes the song where it is listed, in charts, search results and every
@@ -1022,8 +1055,10 @@ struct MusicTrackLink<Face: View>: View {
         #else
         let opener = inList ? openRoute : .underNowPlaying(store)
         #endif
+        // The album whose page is already on screen is plain text wherever the link sits, Now Playing included:
+        // tapping the title there pushed a second copy of the page underneath (#8675).
         if let track, let opener, target == .album, MusicAlbumLookup.canLook(track),
-           !inList || albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
+           albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
             Button { opener(Route { AnyView(MusicTrackAlbumView(track: track)) }) } label: { label }
                 .buttonStyle(PressFade())
                 .linkLift()
