@@ -269,8 +269,11 @@ final class PlayerControlsUITests: XCTestCase {
                 let gear = app.buttons["player.options"]
                 wait("settings are reachable") { gear.isHittable }
                 gear.tap()
-                let picture = app.buttons["player.panel.picture"]
-                XCTAssertTrue(picture.waitForExistence(timeout: 5))
+                // Held sideways the panel is short: its lower rows come in as it scrolls, not before.
+                XCTAssertTrue(app.buttons["player.panel.close"].waitForExistence(timeout: 5))
+                let picture = app.buttons["player.panel.picture"], rows = app.otherElements["player.panel"].collectionViews.firstMatch
+                for _ in 0..<4 where !(picture.exists && picture.isHittable) { rows.swipeUp(velocity: .slow) }
+                XCTAssertTrue(picture.exists && picture.isHittable, "the panel has a Picture row")
                 picture.tap()
                 let picker = app.descendants(matching: .any)["player.panel.slide"].firstMatch
                 XCTAssertTrue(picker.waitForExistence(timeout: 5))
@@ -278,6 +281,8 @@ final class PlayerControlsUITests: XCTestCase {
                 let option = app.buttons[title].firstMatch
                 XCTAssertTrue(option.waitForExistence(timeout: 5))
                 option.tap()
+                // Not under the menu that still closes.
+                wait("the panel can close") { app.buttons["player.panel.close"].isHittable }
                 app.buttons["player.panel.close"].tap()
                 wait("the panel closes") { !app.buttons["player.panel.close"].exists }
             }
