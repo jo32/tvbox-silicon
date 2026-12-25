@@ -1106,27 +1106,32 @@ extension View {
     /// frame left the toolbar's scroll edge as a band over the middle column only.
     /// `glow`: the soft light behind the main Settings page on iPhone and iPad.
     func settingsForm(_ title: String, glow: Bool = false) -> some View {
-        GeometryReader { proxy in
-            let form = formStyle(.grouped).tint(systemAccent)
-                #if os(iOS)
-                // The app's navy canvas, as on every other page, instead of the system's black.
-                .scrollContentBackground(.hidden)
-                #elseif os(macOS)
-                .modifier(ThemedFormBackground())
-                #endif
-            #if os(iOS)
+        #if os(iOS)
+        // iPadOS 26 lays the page out at the window's full width and keeps the sidebar as a leading
+        // safe-area inset. GeometryReader takes that full width, so the form was centred on the
+        // screen and its left side sat under the open sidebar (#9431). The form fills the page
+        // without it, as Send Feedback already does. The canvas still draws under the sidebar.
+        formStyle(.grouped).tint(systemAccent)
+            // The app's navy canvas, as on every other page, instead of the system's black.
+            .scrollContentBackground(.hidden)
             // On iPad the grouped Form fills the whole detail column and contentMargins on
             // .scrollContent does not reliably narrow it, leaving the rows stuck to the left (#2900).
             // Cap the form at the reading width and centre it over a full-bleed canvas - the same
             // frame+backdrop pattern the More page uses. iPhone is already narrower, so unchanged.
-            form.environment(\.settingsGlow, glow)
-                .frame(maxWidth: Layout.settingsWidth)
-                .frame(maxWidth: .infinity)
-                .background {
-                    Backdrop()
-                    if glow { SettingsGlow() }
-                }
-            #else
+            .environment(\.settingsGlow, glow)
+            .frame(maxWidth: Layout.settingsWidth)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                Backdrop()
+                if glow { SettingsGlow() }
+            }
+            .screenTitle(title, width: Layout.settingsWidth)
+        #else
+        GeometryReader { proxy in
+            let form = formStyle(.grouped).tint(systemAccent)
+                #if os(macOS)
+                .modifier(ThemedFormBackground())
+                #endif
             let extra = (proxy.size.width - Layout.settingsWidth) / 2
             // Only when there is room to spare: a zero margin would replace the system's own insets.
             #if os(macOS)
@@ -1139,9 +1144,9 @@ extension View {
             #else
             if extra > 0 { form.contentMargins(.horizontal, extra, for: .scrollContent) } else { form }
             #endif
-            #endif
         }
         .screenTitle(title, width: Layout.settingsWidth)
+        #endif
     }
     #if os(macOS)
     @ViewBuilder fileprivate func toolbarTitleLeftOut(_ leftOut: Bool) -> some View {
