@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.66",
+          "buildVersion": "105",
+          "date": "2026-12-26",
+          "localizedDescription": "• 映匣商店\n• 看视频\n• 小说和漫画\n• 音乐、播客和电台\n• 源、服务器与直播\n• 用户与隐私\n• 修复\n\n• The Yingxia Store\n• Watching\n• Novels and Comics\n• Music, Podcasts and Radio\n• Sources, Servers and Live TV\n• Profiles and Privacy\n• Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.66/Yingxia-1.8.66-ios.ipa",
+          "size": 272398401,
+          "sha256": "2735276d1323676e405a8839c6a0024e2445970b6c2aefe95c590814f6b7ba0c",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.65",
           "buildVersion": "104",
           "date": "2026-12-24",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.61/Yingxia-1.8.61-ios.ipa",
           "size": 259463961,
           "sha256": "7d4b34cda87f5719f4d2feaf425fc52d5553e747ad4a30729ee6afac5bebed0d",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.59",
-          "buildVersion": "98",
-          "date": "2026-12-21",
-          "localizedDescription": "• 漫画支持 Tachiyomi 和 Mihon 扩展\n• 漫画详情页全新设计\n• 漫画翻译会提前进行\n• 漫画浏览、缓存和保存\n• 全新的点播源概览\n• 搜索范围、固定分组和媒体徽章\n• 播放：画中画接着播、AV1 和多季\n• 播客列表和你自己的音乐服务器\n• 用 AI 语音朗读小说\n• Apple TV 及其他修复\n\n• Tachiyomi and Mihon Extensions for Comics\n• A Redesigned Comic Page\n• Comic Translation Reads Ahead\n• Comic Browsing, Caching and Saving\n• A New Sources Overview\n• Search Range, Saved Groups and Media Badges\n• Playback: Next Episode in PiP, AV1 and Seasons\n• Podcast Lists and Your Own Music Servers\n• Read Novels Aloud with AI Voices\n• Apple TV and Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.59/Yingxia-1.8.59-ios.ipa",
-          "size": 255200387,
-          "sha256": "4bc6d511fb0826104dd0af51e74c0902e8afb0bed21f9af56daabe63a17271f0",
           "minOSVersion": "17.0"
         }
       ],
