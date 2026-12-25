@@ -5,9 +5,13 @@ import Foundation
 /// down keeps the speed after the finger lifts (X), until its label is tapped.
 public struct SpeedBoost: Equatable, Sendable {
     public static let key = "player.holdSpeed"
-    public static let rates: [Double] = [0.5, 1, 1.5, 2, 2.5, 3, 4]
-    /// The speeds a hold can start at: normal speed only on the way between slower and faster.
-    public static let startRates = rates.filter { $0 != 1 }
+    /// Up to 8× (#7291): sliding further right keeps stepping up, for crossing a long film. What an item can
+    /// actually play is still capped where it always was (`PlaybackSpeed.playable`, the throttle below), so the
+    /// faster steps only take effect on a file or a stream that can fast-forward.
+    public static let rates: [Double] = [0.5, 1, 1.5, 2, 2.5, 3, 4, 6, 8]
+    /// The speeds a hold can start at: normal speed only on the way between slower and faster, and never the
+    /// fastest steps — those are reached by sliding, so a hold does not begin at a speed that stalls.
+    public static let startRates = rates.filter { $0 != 1 && $0 <= 4 }
     public static let standard = 2.0
     /// The setting's Off (#1149): touching and holding the picture does nothing, for those who'd rather it didn't.
     public static let off = 0.0
