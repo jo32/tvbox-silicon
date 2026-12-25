@@ -65,14 +65,14 @@ struct SourceVariablesView: View {
                     ForEach(configCenterSubs, id: \.entry.address) { item in
                         if let center = SubscriptionAuthMode.configCenterSite(in: item.document.sites) {
                             RouteLink { SiteView(site: center, origin: item.document.origin, jarURL: item.document.spiderURL) } label: {
-                                SourceVariableRowLabel(symbol: "gearshape.fill", tint: .indigo, title: item.entry.title,
+                                SourceVariableRowLabel(symbol: "gearshape", tint: .indigo, title: item.entry.title,
                                                        subtitle: L10n.text("Source Config Center") + " · " + L10n.text("Open Config Center"))
                             }
                             .sourceVariableRow()
                             .accessibilityIdentifier("sourceVariables.configCenter")
                         } else {
                             RouteLink { SitesView(only: item.entry.address) } label: {
-                                SourceVariableRowLabel(symbol: "gearshape.fill", tint: .indigo, title: item.entry.title,
+                                SourceVariableRowLabel(symbol: "gearshape", tint: .indigo, title: item.entry.title,
                                                        subtitle: L10n.text("Source Config Center") + " · " + L10n.text("Open sources to use Config Center"))
                             }
                             .sourceVariableRow()

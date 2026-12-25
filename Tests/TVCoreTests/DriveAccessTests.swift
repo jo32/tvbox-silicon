@@ -275,7 +275,10 @@ struct DriveAccessTests {
         #expect(SubscriptionAuthMode.mode(for: [js, py, api]) == .unified)
         #expect(SubscriptionAuthMode.mode(for: [jar, jarConfig]) == .configCenter)
         #expect(SubscriptionAuthMode.mode(for: [catPaw, catPawConfig]) == .configCenter)
-        #expect(SubscriptionAuthMode.mode(for: [js, jar]) == .mixed)
+        #expect(SubscriptionAuthMode.mode(for: [js, jar, jarConfig]) == .mixed)
+        // JAR sources without a Config Center have none to send the viewer to.
+        #expect(SubscriptionAuthMode.mode(for: [jar]) == nil)
+        #expect(SubscriptionAuthMode.mode(for: [js, jar]) == .unified)
         #expect(SubscriptionAuthMode.mode(for: [py, catPaw]) == .mixed)
 
         #expect(SubscriptionAuthMode.configCenterSite(in: [catPaw, catPawConfig])?.key == "catpaw_config")

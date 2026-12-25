@@ -505,7 +505,7 @@ public actor DriveAccess {
 public enum SubscriptionAuthMode: Equatable, Sendable {
     /// Python and JavaScript sources read Yingxia's unified cloud drive sign-ins and Source Variables (`ENV`).
     case unified
-    /// JAR or CatPawOpen sources manage drive sign-ins through their own Config Center.
+    /// CatPawOpen sources, or JAR sources that come with one, manage drive sign-ins through their own Config Center.
     case configCenter
     /// The subscription contains both `ENV`-based sources and Config Center sources.
     case mixed
@@ -514,8 +514,10 @@ public enum SubscriptionAuthMode: Equatable, Sendable {
     public static func mode(for sites: [Site]) -> Self? {
         var hasUnified = false
         var hasConfigCenter = false
+        // Most JAR sources have no drives and no Config Center: only one that is listed says where to sign in.
+        let listsConfigCenter = configCenterSite(in: sites) != nil
         for site in sites where !site.isBuiltIn {
-            if site.isCatPawOpen || site.runtime == .jar {
+            if site.isCatPawOpen || (site.runtime == .jar && listsConfigCenter) {
                 hasConfigCenter = true
             } else if DriveAccess.applies(to: site) {
                 hasUnified = true
