@@ -469,7 +469,7 @@ struct RemuxPlan: Sendable, Equatable {
         let stream = track.stream
         let title = stream.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !title.isEmpty { return title }
-        if let tag = languageTag(stream.language), let name = Locale.current.localizedString(forLanguageCode: tag) { return name }
+        if let tag = languageTag(stream.language), let name = L10n.locale.localizedString(forLanguageCode: tag) { return name }
         return format(track) ?? stream.codec.uppercased()
     }
 

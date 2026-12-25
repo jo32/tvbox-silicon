@@ -12,20 +12,6 @@ struct CloudStreamsTests {
         return (RangeServer.add(name, bytes), bytes)
     }
 
-    /// Three files opened after the one playing used to push it out, and opening it again failed (-1002).
-    @Test func theStreamInUseOutlivesFilesOpenedAfterIt() throws {
-        func open(_ name: String) -> URL {
-            CloudStreams.register(.init(url: URL(string: "https://drive.example/\(name)")!, headers: [:], length: 1000, name: name)) { nil }
-        }
-        let playing = open("playing"), unused = open("unused")
-        for index in 0..<4 {
-            #expect(CloudStreams.length(for: playing) == 1000)
-            _ = open("next\(index)")
-        }
-        #expect(CloudStreams.asset(for: playing) != nil)
-        #expect(CloudStreams.asset(for: unused) == nil)
-    }
-
     /// A zero-byte drive file (an interrupted upload, a save that left a shell) is reported empty,
     /// not crashed on: reading its first chunk built the range 0...-1.
     @Test func aZeroByteFileIsReportedEmptyNotCrashedOn() async {

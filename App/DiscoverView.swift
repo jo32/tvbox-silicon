@@ -33,11 +33,11 @@ import TVCore
     private(set) var coverRefresh = 0
     /// Douban's hot lists, only fetched while their section is shown. A list that fails is just left out.
     private(set) var douban: [DoubanCatalog.Feed: [DoubanCatalog.Item]] = [:]
-    /// This week's airing calendars (the Airing Today shelves). One that fails is just left out.
+    /// This week's anime calendar; series are kept by region in DiscoverSeriesCalendars.
     private(set) var calendar: [TMDBCalendar.Kind: TMDBCalendar.Week] = [:]
     /// The followed series' schedules (the Following Calendar shelf), by TMDB id: the kept copies at once, then fresh ones.
     private(set) var following: [Int: AirSchedule] = [:]
-    static let feeds: [TMDBCatalog.Feed] = [.featured, .trending, .nowPlaying, .onTheAir, .variety, .chinese, .television, .animation, .topMovies, .topTelevision, .family, .kids, .netflix, .disney, .appleTV, .hbo, .primeVideo, .warner, .universal, .paramount, .sony, .waltDisney]
+    static let feeds: [TMDBCatalog.Feed] = [.featured, .trending, .nowPlaying, .onTheAir, .variety, .chinese, .television, .animation, .topMovies, .topTelevision, .family, .kids, .netflix, .disney, .appleTV, .hbo, .primeVideo, .paramountPlus, .warner, .universal, .paramount, .sony, .waltDisney]
     func page(_ feed: TMDBCatalog.Feed) -> TMDBCatalog.Page? { shelves[feed]?.page }
     func items(_ feed: TMDBCatalog.Feed) -> [TMDBCatalog.Item] { page(feed)?.items ?? [] }
     private func show(_ page: TMDBCatalog.Page?, _ feed: TMDBCatalog.Feed) {
@@ -87,7 +87,7 @@ import TVCore
     private enum List {
         static func feed(_ feed: TMDBCatalog.Feed) -> String { "catalog.\(feed.rawValue)" }
         static let collections = "collections"
-        static func calendar(_ kind: TMDBCalendar.Kind) -> String { kind == .tv ? "calendar.tv.all" : "calendar.anime" }
+        static let animeCalendar = "calendar.anime"
         static func douban(_ feed: DoubanCatalog.Feed) -> String { "douban.\(feed.rawValue)" }
         static let popular = "popular"
         static let commented = "commented"
@@ -134,7 +134,7 @@ import TVCore
             var kept = Kept()
             for feed in feeds { kept.pages[feed] = answers.kept(TMDBCatalog.Page.self, for: key(List.feed(feed)))?.value }
             kept.collections = answers.kept(TMDBCatalog.Collections.self, for: key(List.collections))?.value
-            for kind in TMDBCalendar.Kind.allCases { kept.calendar[kind] = answers.kept(TMDBCalendar.Week.self, for: key(List.calendar(kind)))?.value }
+            kept.calendar[.anime] = answers.kept(TMDBCalendar.Week.self, for: key(List.animeCalendar))?.value
             for feed in DoubanCatalog.Feed.allCases { kept.douban[feed] = answers.kept([DoubanCatalog.Item].self, for: key(List.douban(feed)))?.value }
             kept.popular = answers.kept([TMDBCatalog.Item].self, for: key(List.popular))?.value ?? []
             kept.commented = answers.kept([CommentedTitle].self, for: key(List.commented))?.value ?? []
@@ -194,7 +194,10 @@ import TVCore
     /// `first`: the lists to ask for before the others, those nearest the top of the page.
     func load(refresh: Bool = false, freshFor: TimeInterval = DiscoverModel.freshFor, first: [TMDBCatalog.Feed] = []) async {
         if refresh { coverRefresh += 1 }
+        let region = TMDBCalendar.Region.saved(in: Profiles.shared.currentDefaults)
+        async let series = DiscoverSeriesCalendars.shared.load(region, refresh: refresh, freshFor: freshFor)
         await share("lists", again: refresh) { await self.fetchLists(refresh: refresh, freshFor: freshFor, first: first) }
+        _ = await series
     }
 
     /// Lists asked for at once.
@@ -219,11 +222,8 @@ import TVCore
         async let metadata = answers.refresh(key(List.collections), freshFor: fresh(collections != nil), force: refresh) {
             try await TMDBCatalog.collections(language: language, reload: refresh)
         }
-        async let anime = answers.refresh(key(List.calendar(.anime)), freshFor: fresh(calendar[.anime] != nil), force: refresh) {
+        async let anime = answers.refresh(key(List.animeCalendar), freshFor: fresh(calendar[.anime] != nil), force: refresh) {
             try await TMDBCalendar.week(.anime, language: language, reload: refresh)
-        }
-        async let series = answers.refresh(key(List.calendar(.tv)), freshFor: fresh(calendar[.tv] != nil), force: refresh) {
-            try await TMDBCalendar.week(.tv, region: .all, language: language, reload: refresh)
         }
         await withTaskGroup(of: (TMDBCatalog.Feed, AnswerCache.Outcome<TMDBCatalog.Page>).self) { group in
             var remaining = pending.makeIterator()
@@ -252,9 +252,8 @@ import TVCore
                 }
             }
         }
-        let outcomes = (metadata: await metadata, anime: await anime, series: await series)
+        let outcomes = (metadata: await metadata, anime: await anime)
         if case .fetched(let week) = outcomes.anime { calendar[.anime] = week }
-        if case .fetched(let week) = outcomes.series { calendar[.tv] = week }
         switch outcomes.metadata {
         case .fetched(let fresh): collections = fresh; collectionsFailed = false
         case .fresh: collectionsFailed = false
@@ -270,33 +269,33 @@ import TVCore
         if !Task.isCancelled { following = kept.merging(fresh) { _, new in new } }
     }
 
-    func loadDouban(refresh: Bool = false, freshFor: TimeInterval = DiscoverModel.freshFor) async {
-        await share("douban", again: refresh) { await self.fetchDouban(refresh: refresh, freshFor: freshFor) }
-    }
-
-    private func fetchDouban(refresh: Bool, freshFor: TimeInterval) async {
-        await restore()
-        let answers = answers
-        let pending = DoubanCatalog.Feed.allCases.map { feed in (feed, key(List.douban(feed)), douban[feed] == nil ? 0 : freshFor) }
-        await withTaskGroup(of: (DoubanCatalog.Feed, AnswerCache.Outcome<[DoubanCatalog.Item]>).self) { group in
-            for (feed, key, freshFor) in pending {
+    func loadDouban(_ feeds: [DoubanCatalog.Feed], refresh: Bool = false, freshFor: TimeInterval = DiscoverModel.freshFor) async {
+        await withTaskGroup(of: Void.self) { group in
+            for feed in feeds {
+                // A feed already on its way is shared, but turning another category on needn't wait for it.
                 group.addTask {
-                    (feed, await answers.refresh(key, freshFor: freshFor, force: refresh) {
-                        do {
-                            let items = try await DoubanCatalog.items(feed, reload: refresh)
-                            // An empty list is no answer: the shelf keeps what it had.
-                            guard !items.isEmpty else { throw URLError(.zeroByteResource) }
-                            return items
-                        } catch {
-                            if !(error is CancellationError) { Diagnostics.shared.record(.warning, "douban", "list=\(feed.rawValue) failed=\(String(reflecting: error))") }
-                            throw error
-                        }
-                    })
+                    guard !Task.isCancelled else { return }
+                    await self.loadDoubanFeed(feed, refresh: refresh, freshFor: freshFor)
                 }
             }
-            for await (feed, outcome) in group {
-                if case .fetched(let items) = outcome { douban[feed] = items }
+        }
+    }
+
+    private func loadDoubanFeed(_ feed: DoubanCatalog.Feed, refresh: Bool, freshFor: TimeInterval) async {
+        await share(List.douban(feed), again: refresh) {
+            await self.restore()
+            let outcome = await self.answers.refresh(self.key(List.douban(feed)), freshFor: self.douban[feed] == nil ? 0 : freshFor, force: refresh) {
+                do {
+                    let items = try await DoubanCatalog.items(feed, reload: refresh)
+                    // An empty list is no answer: the shelf keeps what it had.
+                    guard !items.isEmpty else { throw URLError(.zeroByteResource) }
+                    return items
+                } catch {
+                    if !(error is CancellationError) { Diagnostics.shared.record(.warning, "douban", "list=\(feed.rawValue) failed=\(String(reflecting: error))") }
+                    throw error
+                }
             }
+            if case .fetched(let items) = outcome { self.douban[feed] = items }
         }
     }
 }
@@ -304,7 +303,14 @@ import TVCore
 /// Reads Discover's kept lists from disk as the app opens, so the page has them on its first frame however it is first
 /// opened (its tab, the sidebar, a heading's link). Nothing is asked of the network here: the page does that once shown.
 enum DiscoverPreload {
-    @MainActor static func start() { Task { await DiscoverModel.shared.restore() } }
+    @MainActor static func start() {
+        let region = TMDBCalendar.Region.saved(in: Profiles.shared.currentDefaults)
+        Task {
+            async let series: Void = DiscoverSeriesCalendars.shared.restore(region)
+            await DiscoverModel.shared.restore()
+            await series
+        }
+    }
 }
 
 /// Catalog layout: a 1.5:1 portrait hero, 17 pt gutters,
@@ -318,6 +324,8 @@ struct DiscoverView: View {
     private let usesPosterTint = true
     #endif
     @State private var model = DiscoverModel.shared
+    @State private var seriesCalendars = DiscoverSeriesCalendars.shared
+    @StoredSetting(TMDBCalendar.Region.preferenceKey, store: Profiles.shared.currentDefaults) private var seriesRegion = TMDBCalendar.Region.all
     @State private var heroState = DiscoverHeroState()
     @State private var onScreen = false
     @Environment(\.scenePhase) private var scenePhase
@@ -340,6 +348,23 @@ struct DiscoverView: View {
     @StoredSetting("discover.sectionOrder") private var sectionOrder = ""
     /// Douban's lists are in Chinese: shown by default only when the app is.
     @StoredSetting("discover.doubanShown") private var doubanShown = TMDBMatch.language.hasPrefix("zh")
+    @StoredSetting("discover.doubanMoviesShown") private var doubanMoviesShown = true
+    @StoredSetting("discover.doubanSeriesShown") private var doubanSeriesShown = true
+    @StoredSetting("discover.doubanVarietyShown") private var doubanVarietyShown = true
+
+    /// Keep the master switch (and its language-dependent default), independently of saved feed choices.
+    private var activeDoubanFeeds: [DoubanCatalog.Feed] {
+        DoubanCatalog.Feed.visible(master: doubanShown, movies: doubanMoviesShown,
+                                   series: doubanSeriesShown, variety: doubanVarietyShown)
+    }
+
+    private func doubanFeedShown(_ feed: DoubanCatalog.Feed) -> Binding<Bool> {
+        switch feed {
+        case .movies: $doubanMoviesShown
+        case .television: $doubanSeriesShown
+        case .variety: $doubanVarietyShown
+        }
+    }
     /// IMDb's and Douban's charts of the day (#631), or this week's TMDB trending titles when those didn't load.
     /// Not trending while they still may: the carousel would change under the viewer.
     private var featured: [TMDBCatalog.Item] {
@@ -389,7 +414,7 @@ struct DiscoverView: View {
                     DiscoverBackdrop(paint: nil, width: proxy.size.width, heroHeight: heroHeight, scrollY: 0, trailer: nil, playsTrailer: false, plainFollowsScheme: true)
                 }
                 ScrollView {
-                    let sections = DiscoverSection.ordered(sectionOrder).filter(visible)
+                    let sections = DiscoverSection.ordered(sectionOrder).filter { visible($0) && ($0 != .douban || !activeDoubanFeeds.isEmpty) }
                     let heroFirst = sections.first == .hero
                     VStack(alignment: .leading, spacing: 30) {
                         // Nothing before the kept lists were read (a moment, only when the app opens on this page): the
@@ -472,8 +497,9 @@ struct DiscoverView: View {
                 .modifier(DiscoverQAAnchor())
                 #endif
                 .refreshable {
-                    if doubanShown {
-                        async let douban: Void = model.loadDouban(refresh: true)
+                    let feeds = activeDoubanFeeds
+                    if !feeds.isEmpty {
+                        async let douban: Void = model.loadDouban(feeds, refresh: true)
                         await model.load(refresh: true)
                         await douban
                     } else { await model.load(refresh: true) }
@@ -487,6 +513,9 @@ struct DiscoverView: View {
         }
         .modifier(DiscoverHeroTheme(state: heroState, hero: heroShown && usesPosterTint, systemScheme: systemScheme))
         .navigationTitle("")
+        .onChange(of: seriesRegion) { _, region in
+            Task { await seriesCalendars.load(region) }
+        }
         #if !os(macOS)
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -581,12 +610,12 @@ struct DiscoverView: View {
             guard phase == .active, onScreen else { return }
             Task {
                 await model.load(freshFor: DiscoverModel.foregroundFreshFor)
-                if doubanShown { await model.loadDouban(freshFor: DiscoverModel.foregroundFreshFor) }
+                await model.loadDouban(activeDoubanFeeds, freshFor: DiscoverModel.foregroundFreshFor)
             }
         }
         .task(id: store.visibleHistory.isEmpty) { if !store.visibleHistory.isEmpty, visible(.popular) { await model.loadPopular() } }
         .task(id: store.visibleHistory.isEmpty) { if !store.visibleHistory.isEmpty, visible(.commented) { await model.loadCommented() } }
-        .task(id: doubanShown) { if doubanShown { await model.loadDouban() } }
+        .task(id: activeDoubanFeeds) { await model.loadDouban(activeDoubanFeeds) }
         #if DEBUG
         // `-qaPage douban-list:<movie_hot_gaia|tv_hot|show_hot>` opens that list's See All once it has loaded.
         .task(id: model.douban.count) {
@@ -604,7 +633,7 @@ struct DiscoverView: View {
         #endif
         .sheet(isPresented: $editing) {
             NavigationStack {
-                DiscoverLayoutEditor(order: $sectionOrder, shown: shown)
+                DiscoverLayoutEditor(order: $sectionOrder, shown: shown, doubanFeedShown: doubanFeedShown)
                     .navigationTitle(L10n.text("Edit Layout"))
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { editing = false } } }
             }.preferredColorScheme(.dark).discoverSheetSize(width: 420, height: 620)
@@ -621,7 +650,7 @@ struct DiscoverView: View {
             case .trending: [.trending]
             case .collections: [.variety, .chinese, .television]
             case .animation: [.animation]
-            case .networks: [.netflix, .disney, .appleTV, .hbo, .primeVideo]
+            case .networks: [.netflix, .disney, .appleTV, .hbo, .primeVideo, .paramountPlus]
             case .genres: [.family, .animation, .kids]
             case .rankings: [.topTelevision, .topMovies]
             case .companies: [.warner, .universal, .paramount, .sony, .waltDisney]
@@ -648,8 +677,9 @@ struct DiscoverView: View {
         guard !refreshingCovers else { return }
         refreshingCovers = true
         Task {
-            if doubanShown {
-                async let douban: Void = model.loadDouban(refresh: true)
+            let feeds = activeDoubanFeeds
+            if !feeds.isEmpty {
+                async let douban: Void = model.loadDouban(feeds, refresh: true)
                 await model.load(refresh: true)
                 await douban
             } else {
@@ -867,7 +897,8 @@ struct DiscoverView: View {
 
     /// Today's anime or series from the one before the next to air, as a shelf; its heading opens the week.
     @ViewBuilder private func airing(_ kind: TMDBCalendar.Kind) -> some View {
-        if let week = model.calendar[kind], let today = week.today(), !today.items.isEmpty {
+        let selectedWeek = kind == .tv ? seriesCalendars.week(seriesRegion) : model.calendar[kind]
+        if let week = selectedWeek, let today = week.today(), !today.items.isEmpty {
             let next = DiscoverAiring.next(today.items)
             let source = week.source
             VStack(alignment: .leading, spacing: 0) {
@@ -1084,7 +1115,7 @@ struct DiscoverView: View {
     /// Douban's hot lists, captioned with Douban's score. A title opens as the TMDB one it matches.
     private var doubanShelves: some View {
         VStack(alignment: .leading, spacing: 30) {
-            ForEach(DoubanCatalog.Feed.allCases, id: \.self) { feed in
+            ForEach(activeDoubanFeeds, id: \.self) { feed in
                 let items = model.douban[feed] ?? []
                 if !items.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
@@ -1202,6 +1233,9 @@ struct DiscoverView: View {
     }
     var scrollY: CGFloat = 0
     var details: [String: TMDBMatch.Details] = [:]
+    /// Hero trailer audio mute state (#6914): muted by default until the viewer unmutes.
+    var trailerMuted = true
+    var trailerPlaying = false
     /// The covers of the title on show and its neighbours (`near`); the others' files wait on disk.
     private(set) var paints: [String: DiscoverPaint] = [:]
     private var standIn: DiscoverPaint?
@@ -1319,7 +1353,8 @@ private struct DiscoverHeroBackground: View {
                                  usesPosterTint: usesPosterTint, heroCover: true, coverFailed: state.coverFailed,
                                  // The portrait hero (a phone held upright) shows the whole cover from its top, as Watch Now
                                  // and a title's page do, not zoomed in by a fifth, which cut off its top and sides.
-                                 fitsWidth: height > width, shadesLeading: leads)
+                                 fitsWidth: height > width, shadesLeading: leads,
+                                 trailerMuted: state.trailerMuted, trailerReadyChanged: { state.trailerPlaying = $0 })
                 #if os(tvOS)
                     .id(state.id ?? items.first?.key)
                     .transition(.opacity)
@@ -1505,7 +1540,29 @@ private struct DiscoverHeroCarousel: View {
                 }
             }.padding(.bottom, 0)
             #endif
+            #if !os(tvOS)
+            if state.trailerPlaying {
+                HStack {
+                    Spacer(minLength: 0)
+                    Button {
+                        state.trailerMuted.toggle()
+                    } label: {
+                        Image(systemName: state.trailerMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 32, height: 32)
+                    }
+                    .buttonStyle(.plain)
+                    .glassSurface(.regular.interactive(), in: Circle())
+                    .accessibilityLabel(L10n.text(state.trailerMuted ? "Unmute" : "Mute"))
+                    .accessibilityIdentifier("discover.hero.mute")
+                    .transition(.opacity)
+                }
+                .padding(.horizontal, DiscoverLayout.gutter)
+                .padding(.bottom, 10)
+            }
+            #endif
         }
+        .animation(.easeOut(duration: 0.3), value: state.trailerPlaying)
         .frame(height: height)
         // On tvOS who watched the title on show follows its scores (DiscoverTVHeroPager); elsewhere the faces are a
         // toolbar item (DiscoverView.heroAudience).
@@ -2435,6 +2492,7 @@ private extension TMDBCatalog.Feed {
         case .appleTV: "Apple TV+"
         case .hbo: "HBO"
         case .primeVideo: "Prime Video"
+        case .paramountPlus: "Paramount+"
         case .warner: "Warner Bros."
         case .universal: "Universal"
         case .paramount: "Paramount"
@@ -2521,7 +2579,7 @@ extension TMDBMatch.Candidate {
 
 private extension TMDBCatalog.Feed {
     var brandFilter: TMDBCatalog.Filter {
-        let mapping: [Self: (Int, TMDBMatch.MediaType)] = [.netflix: (213, .tv), .disney: (2739, .tv), .appleTV: (2552, .tv), .hbo: (49, .tv), .primeVideo: (1024, .tv), .warner: (174, .movie), .universal: (33, .movie), .paramount: (4, .movie), .sony: (34, .movie), .waltDisney: (2, .movie)]
+        let mapping: [Self: (Int, TMDBMatch.MediaType)] = [.netflix: (213, .tv), .disney: (2739, .tv), .appleTV: (2552, .tv), .hbo: (49, .tv), .primeVideo: (1024, .tv), .paramountPlus: (4330, .tv), .warner: (174, .movie), .universal: (33, .movie), .paramount: (4, .movie), .sony: (34, .movie), .waltDisney: (2, .movie)]
         let value = mapping[self]!
         return .studio(value.0, type: value.1)
     }
@@ -2603,6 +2661,17 @@ struct DiscoverGridSizeMenu: View {
 // MARK: Douban
 
 extension DoubanCatalog.Feed {
+    static func visible(master: Bool, movies: Bool, series: Bool, variety: Bool) -> [DoubanCatalog.Feed] {
+        guard master else { return [] }
+        return allCases.filter { feed in
+            switch feed {
+            case .movies: movies
+            case .television: series
+            case .variety: variety
+            }
+        }
+    }
+
     var title: String {
         switch self {
         case .movies: L10n.text("Douban Hot Movies")
@@ -2710,6 +2779,12 @@ private struct DoubanListView: View {
     @State private var loading = false
     @State private var failed = false
     @State private var ended = false
+    // Each list starts in Douban's original order. The sorted view never changes the server's paging cursor.
+    @State private var sortsByRating = false
+    @State private var changedSort = false
+    private var displayedItems: [DoubanCatalog.Item] {
+        sortsByRating ? DoubanCatalog.ratingOrdered(items) : items
+    }
     init(feed: DoubanCatalog.Feed, initial: [DoubanCatalog.Item]) {
         self.feed = feed
         _items = State(initialValue: initial)
@@ -2719,10 +2794,24 @@ private struct DoubanListView: View {
             #if os(tvOS)
             Text(feed.title).font(.system(size: 52, weight: .semibold)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
                 .frame(maxWidth: .infinity).padding(.top, 60)
+            HStack(spacing: 20) {
+                sortMenu
+                if sortsByRating { sortedCount }
+            }
+            .padding(.top, 30).focusSection()
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(DiscoverLayout.posterWidth), spacing: 55, alignment: .top), count: 6), spacing: 66) {
                 cells
             }.padding(.top, 54)
             #else
+            if sortsByRating {
+                HStack {
+                    Text(L10n.text("Rating ↓"))
+                    Spacer()
+                    sortedCount
+                }
+                .font(.subheadline)
+                .padding(.horizontal, DiscoverLayout.gutter).padding(.top, 6)
+            }
             LazyVGrid(columns: gridSize.columns, alignment: .leading, spacing: gridSize.rowSpacing) {
                 cells
             }.padding(DiscoverLayout.gutter)
@@ -2731,6 +2820,11 @@ private struct DoubanListView: View {
                 Button(L10n.text("Try Again")) { Task { await loadMore() } }.padding()
             } else if loading {
                 ProgressView().padding()
+            } else if !ended && (sortsByRating || changedSort) {
+                // A sorted page can move its last title when another page lands. Load more explicitly, rather
+                // than walking the entire feed while the same last card stays on screen.
+                Button(L10n.text("More")) { Task { await loadMore() } }.padding()
+                    .accessibilityIdentifier("discover.douban.loadMore")
             }
         }
         #if os(tvOS)
@@ -2739,7 +2833,12 @@ private struct DoubanListView: View {
         .toolbar(.hidden, for: .navigationBar)
         #else
         .navigationTitle(feed.title)
-        .toolbar { ToolbarItem(placement: .primaryAction) { DiscoverGridSizeMenu(size: $gridSize) } }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                sortMenu
+                DiscoverGridSizeMenu(size: $gridSize)
+            }
+        }
         #if os(iOS)
         // This page is painted dark whatever the system setting. Without a dark toolbar scheme the title and
         // back button use the system's light-mode ink, invisible against the dark scroll-edge background until
@@ -2751,8 +2850,45 @@ private struct DoubanListView: View {
         .foregroundStyle(.white).preferredColorScheme(.dark)
         .task { if items.isEmpty { await loadMore() } }
     }
+    private var sortMenu: some View {
+        Menu {
+            Button {
+                setRatingSort(false)
+            } label: {
+                Label(L10n.text("Default"), menuIcon: sortsByRating ? "list.bullet" : "checkmark")
+            }
+            Button {
+                setRatingSort(true)
+            } label: {
+                Label(L10n.text("Rating ↓"), menuIcon: sortsByRating ? "checkmark" : "arrow.down")
+            }
+        } label: {
+            Label(L10n.text(sortsByRating ? "Rating ↓" : "Sort By"), toolbarIcon: "arrow.up.arrow.down")
+                #if !os(tvOS)
+                .labelStyle(.iconOnly)
+                #endif
+        }
+        #if os(tvOS)
+        .menuStyle(.button).buttonStyle(DiscoverTVChipStyle(active: sortsByRating))
+        #endif
+        .accessibilityIdentifier("discover.douban.sort")
+        .accessibilityLabel(L10n.text(sortsByRating ? "Rating ↓" : "Sort By"))
+    }
+
+    private var sortedCount: some View {
+        // The feed isn't server-sorted: make the size of this (loaded) selection visible.
+        Text(L10n.text("%lld titles", items.count)).foregroundStyle(.secondary)
+    }
+
+    private func setRatingSort(_ on: Bool) {
+        if sortsByRating != on {
+            changedSort = true
+            sortsByRating = on
+        }
+    }
+
     private var cells: some View {
-        ForEach(items) { item in
+        ForEach(displayedItems) { item in
             RouteLink { DoubanTitleView(item: item) } label: {
                 #if os(tvOS)
                 DoubanTile(item: item)
@@ -2766,7 +2902,9 @@ private struct DoubanListView: View {
             .tmdbCardButton()
             #endif
             .accessibilityIdentifier("discover.douban.list.\(item.id)")
-            .task { if item.id == items.last?.id { await loadMore() } }
+            .task(id: sortsByRating) {
+                if !sortsByRating, item.id == items.last?.id { await loadMore() }
+            }
         }
     }
     private func loadMore() async {
@@ -2833,6 +2971,7 @@ private struct DoubanTitleView: View {
 private struct DiscoverLayoutEditor: View {
     @Binding var order: String
     let shown: (DiscoverSection) -> Binding<Bool>
+    let doubanFeedShown: (DoubanCatalog.Feed) -> Binding<Bool>
     /// Whether the hero and a title's page play their trailer by themselves (#6905).
     @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
     /// Whether a title's page searches the viewer's sources by itself when it opens (#6742).
@@ -2859,6 +2998,11 @@ private struct DiscoverLayoutEditor: View {
                     .accessibilityIdentifier("discover.layout.autoSearchSources")
             } footer: {
                 Text(L10n.text("When off, a title's page waits for Search Sources before searching your sources."))
+            }
+            Section {
+                DiscoverSeriesRegionPicker()
+            } header: {
+                Text(TMDBCalendar.Kind.tv.shelfTitle)
             }
             Section {
                 Toggle(L10n.text("Show Favorite Movies in Favorites"), isOn: $moviesInFavorites)
@@ -2888,6 +3032,18 @@ private struct DiscoverLayoutEditor: View {
                 #else
                 Text(L10n.text("Drag a shelf to move it."))
                 #endif
+            }
+            Section {
+                ForEach(DoubanCatalog.Feed.allCases, id: \.self) { feed in
+                    Toggle(feed.title, isOn: doubanFeedShown(feed))
+                        #if !os(tvOS)
+                        .settingsSwitch()
+                        #endif
+                        .accessibilityIdentifier("discover.layout.douban." + feed.rawValue)
+                }
+                .disabled(!shown(.douban).wrappedValue)
+            } header: {
+                Text(DiscoverSection.douban.title)
             }
         }
         #if os(iOS)

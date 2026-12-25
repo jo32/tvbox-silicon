@@ -424,6 +424,24 @@ struct MusicMacMenu: View {
             }
             // The quality playing, and another for this song or as the default (#4882); the equalizer and the rest (#1861).
             if music.offersQuality { MusicQualityMenu() }
+            // Listening chapters play faster or slower (#2540, #9382): the phone's Now Playing has
+            // the speed beside its transport, the Mac's menu had none, so a book on the Mac was 1×.
+            if music.offersSpeed {
+                Menu {
+                    Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
+                        ForEach(MusicListeningSpeed.presets, id: \.self) { speed in
+                            Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
+                        }
+                        // A speed dialled in on another device's slider is ticked too.
+                        if !MusicListeningSpeed.presets.contains(music.audiobookSpeed) {
+                            Text(music.audiobookSpeed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(music.audiobookSpeed)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label(L10n.text("Playback Speed"), menuIcon: "speedometer")
+                }
+            }
             MusicSoundMenuButton { showsSound = true }
             // A book's intro and outro, for all its chapters (#1486); never a song's.
             if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
