@@ -91,7 +91,7 @@ private struct RefreshFailureRow: View {
         Button {} label: { TVSettingsRowLabel(title: failure.name, value: failure.reason, warning: true) }
             .buttonStyle(TVReadingRowStyle())
             .contextMenu {
-                Button(L10n.text("Dismiss"), systemImage: "xmark") { failures.dismiss(failure) }
+                Button(L10n.text("Dismiss"), menuIcon: "xmark") { failures.dismiss(failure) }
             }
         #else
         RouteLink { destination } label: {
@@ -105,7 +105,7 @@ private struct RefreshFailureRow: View {
             Button(L10n.text("Dismiss"), systemImage: "xmark") { failures.dismiss(failure) }
         }
         .contextMenu {
-            Button(L10n.text("Dismiss"), systemImage: "xmark") { failures.dismiss(failure) }
+            Button(L10n.text("Dismiss"), menuIcon: "xmark") { failures.dismiss(failure) }
         }
         #endif
     }
