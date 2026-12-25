@@ -5454,8 +5454,17 @@ struct VideoDetailView: View {
 
     /// 文件名 only where the episodes are picture tiles, the only place it changes anything: TMDB's titles on them,
     /// or 选集封面's tiles, whose short labels (第1集) hide the file names too. Discover's title page always has tiles.
-    private func offersEpisodeFileNames(_ items: [Episode]) -> Bool {
-        items.count > 1 && (showsEpisodeCovers || !(embed != nil ? tmdb.episodes(items) : tmdb.episodeTiles(items)).isEmpty)
+    /// Asked of what the tiles themselves are made from, never matched again here: the button must show wherever they do.
+    /// `titled`: whether the page has TMDB's episodes for them, from a caller that already knows.
+    private func offersEpisodeFileNames(_ items: [Episode], titled: Bool? = nil) -> Bool {
+        guard items.count > 1 else { return false }
+        if showsEpisodeCovers { return true }
+        if let titled { return titled }
+        #if os(tvOS)
+        return !tmdbPending && !offersEpisodeCovers(items)
+        #else
+        return !watchStills(items).isEmpty
+        #endif
     }
 
     /// What the pickers show for an episode: its short label when its line has them, else its name without the size tag.
@@ -6953,7 +6962,7 @@ extension VideoDetailView {
             HStack(spacing: 16) {
                 if items.count > 1 {
                     episodeOrderButton(count: items.count)
-                    if offersEpisodeFileNames(items) { episodeFileNameButton }
+                    if offersEpisodeFileNames(items, titled: !metadata.isEmpty) { episodeFileNameButton }
                 } else {
                     Text(L10n.text("Episodes")).font(.title3.weight(.semibold))
                 }
