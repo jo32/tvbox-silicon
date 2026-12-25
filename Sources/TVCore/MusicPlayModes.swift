@@ -24,6 +24,9 @@ public enum MusicPlayOrder: String, CaseIterable, Sendable {
 
     /// In Order draws the shuffle arrows unlit, as Music does with Shuffle off.
     public var symbol: String { self == .repeatOne ? "repeat.1" : "shuffle" }
+    /// In a menu nothing is lit or unlit, so In Order and Shuffle would read as the same row (#9261):
+    /// there In Order is the numbered list, as Sort By's Default already draws it.
+    public var menuSymbol: String { self == .inOrder ? "list.number" : symbol }
     public var label: String {
         switch self {
         case .inOrder: L10n.text("In Order")

@@ -76,6 +76,28 @@ public enum DanmakuSource {
         return true
     }
 
+    /// Copies whatever comments `url` has — a raw feed or a Bilibili cid track, with its duration — onto
+    /// `copy`, the same stream under another address: the precached copy of the next episode plays from a
+    /// relay address, and comments matched by the resolved address alone were lost on the switch (#9650).
+    public static func reregister(from url: URL, to copy: URL) {
+        guard url != copy else { return }
+        lock.withLock {
+            let from = url.absoluteString, to = copy.absoluteString
+            if let track = tracks[from] {
+                tracks[to] = track
+                order.removeAll { $0 == to }
+                order.append(to)
+                while order.count > 8 { tracks[order.removeFirst()] = nil }
+            }
+            if let feed = feeds[from] {
+                feeds[to] = feed
+                feedOrder.removeAll { $0 == to }
+                feedOrder.append(to)
+                while feedOrder.count > 8 { feeds[feedOrder.removeFirst()] = nil }
+            }
+        }
+    }
+
     /// Whether the address has comments to load.
     public static func has(_ url: URL) -> Bool {
         lock.withLock { tracks[url.absoluteString] != nil || feeds[url.absoluteString] != nil }

@@ -182,7 +182,7 @@ public enum EpisodeLabels {
     static func clean(_ name: String) -> String {
         replacing(fileExtension, in: replacing(shareTag, in: replacing(sizeTag, in: name))).trimmingCharacters(in: .whitespaces)
     }
-    private static func isFileName(_ name: String) -> Bool {
+    static func isFileName(_ name: String) -> Bool {
         groups(fileExtension, in: replacing(shareTag, in: name)) != nil || clean(name).count > 12
     }
     private static func enough(_ count: Int, of total: Int) -> Bool { count * 10 >= total * 6 }
