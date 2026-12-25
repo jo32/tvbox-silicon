@@ -499,7 +499,7 @@ struct PlayerPanel: View {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }.settingsSwitch()
                     Toggle(isOn: $alwaysShowsTags) { Label(L10n.text("Always Show Video Tags"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsTags)
-                    Toggle(isOn: $tagsOnBottomLeft) { Label(L10n.text("Video Tags on Bottom Left"), menuIcon: "arrow.down.left") }
+                    Toggle(isOn: $tagsOnBottomLeft) { Label(L10n.text("Video Tags on Bottom Left"), menuIcon: "arrow.left.to.line.compact") }
                         .settingsSwitch().disabled(!showsTags || !alwaysShowsTags)
                 }
                 Section {
