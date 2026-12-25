@@ -167,6 +167,8 @@ public enum EpisodeLabels {
     private static let leadingNumber = regex(#"^(\d{1,3})(?=[ ._~-])"#)
     /// A version at the end, "AAC2.0" or "DDP5.1", not an episode.
     private static let versionNumber = regex(#"[0-9]\.[0-9]$"#)
+    /// A codec written with a separator, "H.265" or "x 264", at the end: not episode 265 (#9968).
+    private static let codecNumber = regex(#"(?<![a-z0-9])[hx][ ._-]?26[3-6]$"#)
     /// A date at the end, "2026.01.02", not an episode.
     private static let dateStamp = regex(#"(?:19|20)[0-9]{2}[._-][0-9]{1,2}[._-][0-9]{1,2}$"#)
     private static let qualityTag = regex(#"^(?:2160p|1080p|720p|480p|4k|8k|hdr\d*|dv|dovi|hevc|h26[45]|x26[45]|60fps|国语|粤语|英语|中字|双语)$"#)
@@ -201,11 +203,11 @@ public enum EpisodeLabels {
     }
 
     /// The number one name carries itself. With no other names to compare, only its own last word counts:
-    /// "Show.4K.01" gives 1, while a year, a date and a codec's version are not trusted. A name that opens with another
+    /// "Show.4K.01" gives 1, while a year, a date, a codec and a codec's version are not trusted. A name that opens with another
     /// number ("14_4K-1") has two to choose from, so neither is trusted (#4235): Continue
     /// Watching read 第1集 for episode 14.
     private static func trailingEpisode(_ name: String) -> Int? {
-        guard groups(versionNumber, in: name) == nil, groups(dateStamp, in: name) == nil,
+        guard groups(versionNumber, in: name) == nil, groups(dateStamp, in: name) == nil, groups(codecNumber, in: name) == nil,
               let parts = groups(trailingNumber, in: name), let episode = Int(parts[0]), episode > 0 else { return nil }
         if let first = groups(leadingNumber, in: name)?.first.flatMap({ Int($0) }), first != episode { return nil }
         return episode
@@ -262,6 +264,8 @@ public enum EpisodeLabels {
             }
             guard !values.values.contains(where: { $0.count > 4 || ($0.count == 4 && ($0.hasPrefix("19") || $0.hasPrefix("20"))) })
             else { continue }
+            // An H.264 and an H.265 copy of one film differ in the codec alone, which is no episode either.
+            guard !values.values.contains(where: { groups(codecNumber, in: (prefix.last ?? "") + $0) != nil }) else { continue }
             for (index, digits) in values { result[index] = Int(digits) }
         }
         return result
