@@ -82,6 +82,8 @@ struct SitesView: View {
     /// Picking: the sources hidden when the page opened. One shown again from the card at the end of the list (#704)
     /// is offered at once, not only after the page is opened again (#3051): `pickable` is the list from before.
     @State private var hiddenWhenOpened: Set<String>?
+    /// The current choice has been on screen, so opening on it can stop asking (#9625, #5051).
+    @State private var pickedShown = false
     /// `SearchSourcesEditor`, beside the hidden sources (#1552).
     @State private var choosingSearched = false
     @State private var addingSubscription = false
@@ -164,6 +166,8 @@ struct SitesView: View {
                 #endif
                 let sites = store.orderedSites(config)
                 let visibleGroups = shown(groups)
+                let pickerTarget = pick == nil || !query.isEmpty ? nil
+                    : SourcePickerScroll.target(picked: picked, visibleKeys: visibleGroups.flatMap(\.sites).map(\.key))
                 ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: Layout.cardSpacing) {
@@ -281,10 +285,18 @@ struct SitesView: View {
                 .defaultFocus($focusedSite, picked)
                 .onAppear {
                     if pick != nil, hiddenWhenOpened == nil { hiddenWhenOpened = Set(hiddenGroup?.sites.map(\.key) ?? []) }
-                    // A choice among the first few shows without scrolling: centered before the page was laid out, a short
-                    // list opened with its first rows under the search field (#6675).
-                    if pick != nil, let picked, !visibleGroups.flatMap(\.sites).prefix(5).contains(where: { $0.key == picked }) {
-                        proxy.scrollTo(picked, anchor: .center)
+                }
+                // Opening on the current choice (#9625, #5051): one `scrollTo` from `onAppear` came before the
+                // lazy list was laid out and was dropped, leaving the picker at the first source — the same
+                // failure the episode sheet (#1173) and the chapter list (#3997) already work around. Ask
+                // again, a tenth of a second apart, until the choice has been on screen (about a second at most).
+                .task(id: pickerTarget) {
+                    guard let pickerTarget else { return }
+                    for _ in 0..<12 {
+                        await Task.yield()
+                        proxy.scrollTo(pickerTarget, anchor: .center)
+                        try? await Task.sleep(for: .milliseconds(100))
+                        if pickedShown || Task.isCancelled { return }
                     }
                 }
                 #if os(iOS)
@@ -743,6 +755,7 @@ struct SitesView: View {
                 .accessibilityAddTraits(site.key == picked ? .isSelected : [])
                 .focused($focusedSite, equals: site.key)
                 .id(site.key)
+                .onAppear { if site.key == picked { pickedShown = true } }
         } else if let chosen = chosenSourcesOrNil {
             let selected = chosen.contains(site.key)
             Button {
