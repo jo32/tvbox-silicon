@@ -621,7 +621,8 @@ struct SettingImportView: View {
         switch link.kind {
         case .subtitle: SubtitleSourcesView.addNote
         case .danmaku: DanmakuService.serversNote
-        case .badges: nil
+        // Any other style draws its own tags, so the pack would seem not to have been added.
+        case .badges: L10n.text("The badges show when the style in Video Tag Style is Badges.")
         }
     }
 

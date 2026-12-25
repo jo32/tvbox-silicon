@@ -4966,3 +4966,4 @@
 "Copied %lld hidden sources to the other profiles." = "非表示のソース %lld 件をほかのプロフィールにコピーしました。";
 "All Copies" = "すべてのバージョン";
 "Best Copy Only" = "最高画質のみ";
+"The badges show when the style in Video Tag Style is Badges." = "「ビデオタグのスタイル」のスタイルが「バッジ」のときに表示されます。";

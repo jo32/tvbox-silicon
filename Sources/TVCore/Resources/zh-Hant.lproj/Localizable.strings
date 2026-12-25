@@ -4964,3 +4964,4 @@
 "Copied %lld hidden sources to the other profiles." = "已將 %lld 個隱藏的源拷貝到其他使用者。";
 "All Copies" = "所有版本";
 "Best Copy Only" = "僅最佳版本";
+"The badges show when the style in Video Tag Style is Badges." = "「影片標籤樣式」中的樣式設為「徽章」時才會顯示這些徽章。";
