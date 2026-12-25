@@ -423,6 +423,10 @@ import TVCore
         list.append(flag("show_video_tags", PlaybackTags.key, "Show Video Tags", page: playback, standard: true, anchor: "playback"))
         list.append(flag("picture_in_picture", PictureInPicturePreference.key, "Picture in Picture", page: controls, standard: true,
                          anchor: "playback", keywords: ["pip", "画中画"]))
+        #if os(iOS)
+        list.append(flag("pip_return_full_screen", PictureInPicturePreference.returnsFullScreenKey, "Return to Full Screen", page: controls, standard: false,
+                         anchor: "playback", keywords: ["pip", "full screen", "画中画", "全屏", "返回"]))
+        #endif
         list.append(texts("lock_button_side", LockButtonSide.key, "Lock Button", page: controls, standard: LockButtonSide.left.rawValue,
                           choices: { [("left", L10n.text("Left")), ("right", L10n.text("Right"))] }, anchor: "playback"))
         list.append(texts("double_tap", PictureDoubleTap.key, "Double-Tap", page: gestures, standard: PictureDoubleTap.standard().rawValue,

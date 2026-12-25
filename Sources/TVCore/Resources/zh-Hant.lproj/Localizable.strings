@@ -2757,6 +2757,8 @@
 "Right" = "右側";
 "Lock Button" = "鎖定按鈕";
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "打開子母畫面後，離開 App 時影片會在小視窗中繼續播放。";
+"Return to Full Screen" = "返回時恢復全螢幕";
+"A full-screen video you put in Picture in Picture opens full screen again when you return to it." = "全螢幕時開啟子母畫面，點返回後重新進入全螢幕。";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "影片標籤是全螢幕時進度列上方的簡短標籤，例如 4K 和 H265。";
 "Show Video Tags" = "顯示影片標籤";
 "Always Show Video Tags" = "始終顯示影片標籤";

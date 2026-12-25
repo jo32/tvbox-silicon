@@ -2665,6 +2665,8 @@ private extension FormSettingsView {
             keywords: ["pip", "picture", "画中画", "小窗"])
         add(.playbackRow("backgroundSound"), title: L10n.text("Play Sound in Background"), section: secPlayback,
             keywords: ["background", "audio", "sound", "后台", "音频", "声音"])
+        add(.playbackRow("pipReturnsFullScreen"), title: L10n.text("Return to Full Screen"), section: secPlayback,
+            keywords: ["pip", "picture in picture", "full screen", "return", "画中画", "全屏", "返回"])
         add(.playbackRow("pauseOnLock"), title: L10n.text("Pause When Locked"), section: secPlayback,
             keywords: ["lock", "locked", "screen", "pause", "sleep", "锁屏", "锁定", "暂停", "鎖定", "ロック", "잠금"])
         add(.playbackRow("pauseOnSettings"), title: L10n.text("Pause While Settings Open"), section: secPlayback,
@@ -2991,6 +2993,9 @@ struct PlaybackSettingsView: View {
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
+    #if os(iOS)
+    @StoredSetting(PictureInPicturePreference.returnsFullScreenKey) private var returnsFullScreen = false
+    #endif
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
     // Hides recognized fast lines when another line remains (#4447).
@@ -3251,6 +3256,16 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.pictureInPicture")
                 .settingsAnchor(.playbackRow("pip"))
+                #if os(iOS)
+                if allowsPictureInPicture {
+                    Toggle(isOn: $returnsFullScreen) {
+                        FormLabel(symbol: "pip.exit", tint: .purple, title: L10n.text("Return to Full Screen"), subtitle: L10n.text("A full-screen video you put in Picture in Picture opens full screen again when you return to it."))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.pipReturnsFullScreen")
+                    .settingsAnchor(.playbackRow("pipReturnsFullScreen"))
+                }
+                #endif
                 // The sound alone when leaving the app (#2968), as a podcast or a concert is listened to.
                 Toggle(isOn: $playsSoundInBackground) {
                     FormLabel(symbol: "speaker.wave.2.fill", tint: .pink, title: L10n.text("Play Sound in Background"))

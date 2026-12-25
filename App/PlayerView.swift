@@ -190,6 +190,9 @@ struct PlaybackView: View {
     /// With Start in Full Screen on, a player that opens as its own screen (a Discover search, say, rather than a
     /// watch page) turns for the video the moment its picture appears. Watch pages apply it on their own.
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
+    /// Settings › Return to Full Screen (#5028): a watch page that was full screen when its window opened goes back to it.
+    @StoredSetting(PictureInPicturePreference.returnsFullScreenKey) private var returnsFullScreen = false
+    @State private var floatedFromFullScreen = false
     /// Start in Full Screen already turned this player once: later episodes leave the phone as the
     /// viewer left it, instead of turning landscape again after they turned it back upright.
     @State private var turnedForStart = false
@@ -447,12 +450,19 @@ struct PlaybackView: View {
             // takes the session back here. Left with the window's links, the queue moved only the window on, and the page
             // and the next window went on with the episode shown before, queueing again an episode already playing.
             if !floating {
-                if session.error == nil, let parked = FloatingPlayback.shared.take(session) { reclaim(parked) }
+                let wasFullScreen = floatedFromFullScreen
+                floatedFromFullScreen = false
+                if session.error == nil, let parked = FloatingPlayback.shared.take(session) {
+                    reclaim(parked)
+                    // Only a window that came back: one that was closed ended its video, and nothing is left to take.
+                    if returnsFullScreen, wasFullScreen, watch?.fullScreen == false { toggleFullScreen() }
+                }
                 return
             }
             guard session.error == nil else { return }
             FloatingPlayback.shared.park(channel, session: session, pip: pip, store: store)
             if let watch {
+                floatedFromFullScreen = watch.fullScreen
                 if watch.fullScreen { watch.toggleFullScreen(false) }
             } else {
                 dismiss()

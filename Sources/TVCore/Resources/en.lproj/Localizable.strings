@@ -2760,6 +2760,8 @@
 "Right" = "Right";
 "Lock Button" = "Lock Button";
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "With Picture in Picture on, a video carries on in a small window when you leave the app.";
+"Return to Full Screen" = "Return to Full Screen";
+"A full-screen video you put in Picture in Picture opens full screen again when you return to it." = "A full-screen video you put in Picture in Picture opens full screen again when you return to it.";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.";
 "Show Video Tags" = "Show Video Tags";
 "Always Show Video Tags" = "Always Show Video Tags";
