@@ -44,7 +44,7 @@ struct MusicOnlineLyricsSection: View {
             } header: {
                 Text(L10n.text("TTML Lyrics"))
             } footer: {
-                Text(note)
+                Text(note).formNote()
             }
             #endif
         }
@@ -159,7 +159,7 @@ struct MusicLyricsServerSection: View {
         } header: {
             Text(L10n.text("My Lyrics Server"))
         } footer: {
-            Text(Self.note)
+            Text(Self.note).formNote()
         }
         #endif
     }
