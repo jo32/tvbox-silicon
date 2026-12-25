@@ -322,6 +322,10 @@ typealias MusicTrack = TVCore.MusicTrack
             MainActor.assumeIsolated { self?.discardStaleQuality() }
         }
         configurePlayer()
+        sound.mixingChanged = { [weak self] in
+            // Only the music's own session: a video, or nothing, playing keeps the one it has.
+            if let self, self.isPlaying { self.activateAudioSession() }
+        }
         #if DEBUG
         SleepTimer.shared.qaStart()
         #endif
@@ -841,9 +845,8 @@ typealias MusicTrack = TVCore.MusicTrack
     /// the chapter before (`MusicQueue.restartsOnPrevious`). With Previous Always Goes to Previous Song on
     /// (#4895), it goes to the song before however far in this one is; on the first song it still restarts.
     func previous() {
-        let alwaysTrack = UserDefaults.standard.bool(forKey: MusicQueue.previousAlwaysTrackKey)
-        if !alwaysTrack || queue?.previousIndex(repeat: queueRepeat) == nil,
-           queue?.restartsOnPrevious(at: currentSeconds, repeat: queueRepeat) != false { seek(to: 0); return }
+        let always = UserDefaults.standard.bool(forKey: MusicQueue.previousAlwaysTrackKey)
+        if queue?.restartsOnPrevious(at: currentSeconds, repeat: queueRepeat, alwaysPrevious: always) != false { seek(to: 0); return }
         guard var queue, let back = queue.previousIndex(repeat: queueRepeat), queue.jump(to: back) != nil else { return }
         self.queue = queue
         consecutiveFailures = 0
@@ -1228,6 +1231,16 @@ typealias MusicTrack = TVCore.MusicTrack
     /// the Channels list and, through `trackWidened`, the liked copy.
     private func widen(after selection: MusicPlaybackSelection) {
         guard let current = track, current.id == selection.track.id, current.source == nil, !current.isOwn else { return }
+        // Its own source had no stream, and a catalog's copy found by title and artist alone plays (#9543): the song in
+        // the queue and in Liked Songs stays its source's, whose stream another length would rule out next time.
+        if current.matchesOnlyByName, current.ids[selection.candidate.platform] == nil {
+            if var queue, current.artwork == nil, let artwork = selection.track.artwork {
+                var covered = current
+                covered.artwork = artwork
+                if queue.widen(covered) { self.queue = queue }
+            }
+            return
+        }
         if selection.track.ids.count > current.ids.count { adopt(selection.track) }
         findOnMusicSources()
         findCover()
@@ -1511,26 +1524,6 @@ typealias MusicTrack = TVCore.MusicTrack
                 // The source's own place to continue from (a podcast episode's, #7406), unless the listener asked for one.
                 self.startSource(stream, track: track, at: resumeAt ?? (given == nil ? stream.resumePosition : nil), run: run)
             } catch {
-                guard self.generation == run else { return }
-                // A playlist song whose own source has no stream for it (#9543): before skipping, look
-                // the same recording up in the music catalogs and play it from there, as a searched song
-                // plays. Podcasts and audiobook chapters are not songs to find elsewhere, and a song
-                // with no title or artist can't be matched safely; those fail as before.
-                guard source.podcastKey == nil, !track.title.isEmpty, !track.artists.isEmpty,
-                      !(error is CancellationError) else {
-                    self.songFailed(MusicProviderError(error), run: run, message: error.localizedDescription)
-                    return
-                }
-                let finder = MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs())
-                let bare = track.forCatalogMatch(playbackDuration: track.duration)
-                if let wider = await finder.find(bare), !wider.ids.isEmpty {
-                    guard self.generation == run else { return }
-                    var catalog = wider
-                    catalog.source = nil
-                    Diagnostics.shared.record(.info, "music", "source had no stream: playing the catalog copy (\(catalog.ids.keys.map(\.rawValue).sorted().joined(separator: "+")))")
-                    self.loadSong(catalog, at: resumeAt, takingPrepared: false, run: run)
-                    return
-                }
                 guard self.generation == run else { return }
                 self.songFailed(MusicProviderError(error), run: run, message: error.localizedDescription)
             }

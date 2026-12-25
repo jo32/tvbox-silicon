@@ -18,15 +18,12 @@ import TVCore
                 Task { await self.prepareLevel(tap, item: item, url: current.url) }
             }
             // Play Alongside Other Apps turned on or off mid-song (#8266): the session follows at once,
-            // rather than at the next song. Only while a song is the session's, so video keeps its own.
-            #if !os(macOS)
-            if settings.mixWithOthers != oldValue.mixWithOthers, current != nil {
-                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default,
-                                                                 options: settings.mixWithOthers ? [.mixWithOthers] : [])
-            }
-            #endif
+            // rather than at the next song.
+            if settings.mixWithOthers != oldValue.mixWithOthers { mixingChanged?() }
         }
     }
+    /// The player's, whose audio session it is.
+    @ObservationIgnored var mixingChanged: (() -> Void)?
     private(set) var customPresets = MusicSoundSettings.loadPresets()
     /// Settings given by `-qaSound`, which are never saved.
     @ObservationIgnored private var qaGiven = false

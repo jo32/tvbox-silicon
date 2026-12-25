@@ -34,6 +34,10 @@ enum MusicSoundText {
     static var mixNote: String {
         L10n.text("Music keeps playing when another app plays sound, and starting music doesn't stop the other app.")
     }
+    /// Apple: only an app whose audio session doesn't mix becomes the Now Playing app (WWDC22, session 110338).
+    static var mixControlsNote: String {
+        L10n.text("While this is on, the Lock Screen, Control Center and headphone buttons may not control music.")
+    }
     static var crossfadeNote: String {
         L10n.text("Fades each song into the next. Never between tracks of an album played in order, and not with Repeat One.")
     }
@@ -220,7 +224,10 @@ struct MusicSoundForm: View {
                 Toggle(L10n.text("Play Alongside Other Apps"), isOn: binding(\.mixWithOthers)).settingsSwitch()
                     .accessibilityIdentifier("music.sound.mixWithOthers")
             } footer: {
-                Text(MusicSoundText.mixNote)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(MusicSoundText.mixNote)
+                    Text(MusicSoundText.mixControlsNote)
+                }
             }
             #endif
             if sound.unreachable {
