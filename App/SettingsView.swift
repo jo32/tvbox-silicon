@@ -1495,10 +1495,8 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.watchAutoPlay")
                 .settingsAnchor(.playbackRow("autoPlay"))
-                // The series switch needs Play Automatically (#9601): turning that off turns the
-                // series switch off too, instead of leaving it on but dimmed and unchangeable.
-                .onChange(of: autoPlays) { _, on in if !on { autoPlaysSeries = false } }
-                Toggle(isOn: $autoPlaysSeries) {
+                // Needs Play Automatically: reads off while that is off, and keeps the choice for when it is on again (#9601).
+                Toggle(isOn: Binding(get: { autoPlays && autoPlaysSeries }, set: { autoPlaysSeries = $0 })) {
                     FormLabel(symbol: "play.rectangle.on.rectangle.fill", tint: .pink, title: L10n.text("Play Series Automatically"),
                               subtitle: L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode."))
                 }
@@ -2394,9 +2392,6 @@ private extension FormSettingsView {
         .settingsSwitch()
         .accessibilityIdentifier("settings.contentScript")
         .settingsAnchor(.contentScript)
-        // Source text conversion already covers the description (#9233): turning it on turns the
-        // description switch on too, instead of leaving it off, dimmed and unchangeable.
-        .onChange(of: showsContentInAppScript) { _, on in if on { detailDescriptionScript = true } }
     }
 
     /// Optional conversion for the synopsis alone (#8290, #8291). When `showsContentInAppScript` is already on,
@@ -3193,10 +3188,8 @@ struct PlaybackSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.watchAutoPlay")
                     .settingsAnchor(.playbackRow("autoPlay"))
-                    // The series switch needs Play Automatically (#9601): turning that off turns the
-                    // series switch off too, instead of leaving it on but dimmed and unchangeable.
-                    .onChange(of: autoPlays) { _, on in if !on { autoPlaysSeries = false } }
-                    Toggle(isOn: $autoPlaysSeries) {
+                    // Needs Play Automatically: reads off while that is off, and keeps the choice for when it is on again (#9601).
+                    Toggle(isOn: Binding(get: { autoPlays && autoPlaysSeries }, set: { autoPlaysSeries = $0 })) {
                         FormLabel(symbol: "play.rectangle.on.rectangle.fill", tint: .pink, title: L10n.text("Play Series Automatically"))
                     }
                     .settingsSwitch()
@@ -3627,9 +3620,6 @@ struct AppearanceSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.contentScript")
                     .settingsAnchor(.contentScript)
-                    // Source text conversion already covers the description (#9233): turning it on turns the
-                    // description switch on too, instead of leaving it off, dimmed and unchangeable.
-                    .onChange(of: showsContentInAppScript) { _, on in if on { detailDescriptionScript = true } }
                 }
                 if DetailScript.offered() {
                     Toggle(isOn: Binding(get: { showsContentInAppScript || detailDescriptionScript }, set: { detailDescriptionScript = $0 })) {
@@ -4855,9 +4845,6 @@ struct TVSettingsView: View {
                 TVSettingsSection(footer: L10n.text("Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language.")) {
                     TVSettingsToggle(title: L10n.text("Show Source Text in the App's Script"), isOn: $showsContentInAppScript)
                         .accessibilityIdentifier("settings.contentScript")
-                        // Source text conversion already covers the description (#9233): turning it on turns the
-                        // description switch on too, instead of leaving it off, dimmed and unchangeable.
-                        .onChange(of: showsContentInAppScript) { _, on in if on { detailDescriptionScript = true } }
                 }
             }
             if DetailScript.offered() {
@@ -4898,9 +4885,6 @@ struct TVSettingsView: View {
                               + " " + L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode.")) {
                 TVSettingsToggle(title: L10n.text("Play Automatically"), isOn: $autoPlays)
                     .accessibilityIdentifier("settings.watchAutoPlay")
-                    // The series switch needs Play Automatically (#9601): turning that off turns the
-                    // series switch off too, instead of leaving it on but hidden.
-                    .onChange(of: autoPlays) { _, on in if !on { autoPlaysSeries = false } }
                 if autoPlays {
                     TVSettingsToggle(title: L10n.text("Play Series Automatically"), isOn: $autoPlaysSeries)
                         .accessibilityIdentifier("settings.watchAutoPlaySeries")
