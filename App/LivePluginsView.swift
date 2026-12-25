@@ -18,11 +18,34 @@ struct LivePluginsView: View {
     @State private var updates: [String: LivePlugins.Entry] = [:]
     @State private var updating = false
     private let failures = RefreshFailures.shared
+    #if !os(tvOS)
+    // Only this visit's checks, one plugin at a time. The results are not stored or synced.
+    @State private var loginChecks: [String: LoginCheck] = [:]
+    @State private var loginTask: Task<Void, Never>?
+    @State private var loginRequest: UUID?
+    @State private var checkingPlugin: String?
+
+    private struct LoginScope: Equatable {
+        let profile: String
+        let account: String?
+    }
+
+    private struct LoginCheck {
+        let scope: LoginScope
+        let plugin: LivePlugins.Installed
+        let revision: UInt64
+        let evidence: LivePluginSignInEvidence
+    }
+
+    private var loginScope: LoginScope {
+        LoginScope(profile: Profiles.shared.currentID, account: AccountStore.shared.account?.id)
+    }
+    #endif
 
     struct Offer: Equatable { var address: URL; var name: String; var entries: [LivePlugins.Entry] }
 
-    static let note = L10n.text("Live plugins add platforms to Live TV, such as Huya, Douyu, Twitch and YouTube. They use the AngelLive plugin format: add a source by its address, its install link, or its short key.")
-    static let addNote = L10n.text("A plugin's scripts run inside Yingxia and reach only the internet. Add sources you trust.")
+    static var note: String { L10n.text("Live plugins add platforms to Live TV, such as Huya, Douyu, Twitch and YouTube. They use the AngelLive plugin format: add a source by its address, its install link, or its short key.") }
+    static var addNote: String { L10n.text("A plugin's scripts run inside Yingxia and reach only the internet. Add sources you trust.") }
 
     var body: some View {
         page
@@ -32,11 +55,21 @@ struct LivePluginsView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: LivePlugins.changed).receive(on: RunLoop.main)) { _ in
                 installed = LivePlugins.shared.installed; sources = LivePlugins.shared.sources
+                #if !os(tvOS)
+                clearLoginChecks()
+                #endif
                 updates = updates.filter { id, entry in
                     guard let plugin = installed.first(where: { $0.id == id }) else { return false }
                     return LivePlugins.hasUpdate(entry, for: plugin)
                 }
             }
+            #if !os(tvOS)
+            .onChange(of: loginScope) { _, _ in clearLoginChecks() }
+            .onReceive(NotificationCenter.default.publisher(for: LivePluginAccounts.changed).receive(on: RunLoop.main)) { _ in
+                clearLoginChecks()
+            }
+            .onDisappear { loginTask?.cancel(); loginTask = nil; loginRequest = nil; checkingPlugin = nil }
+            #endif
     }
 
     @ViewBuilder private var page: some View {
@@ -84,9 +117,23 @@ struct LivePluginsView: View {
                     }
                     ForEach(installed) { plugin in
                         let failure = failures.failure(.livePlugin, plugin.id)
-                        RouteLink { LivePluginPage(plugin: plugin) } label: { LivePluginRow(name: plugin.name, icon: LivePlugins.shared.iconFile(plugin),
-                                                                                            detail: failure?.reason ?? version(plugin), needsSignIn: plugin.requiresLogin,
-                                                                                            highlighted: failure != nil || updates[plugin.pluginId] != nil) }
+                        HStack {
+                            RouteLink { LivePluginPage(plugin: plugin) } label: {
+                                let status = loginLabel(for: plugin)
+                                LivePluginRow(name: plugin.name, icon: LivePlugins.shared.iconFile(plugin),
+                                              detail: failure?.reason ?? version(plugin), needsSignIn: plugin.requiresLogin,
+                                              highlighted: failure != nil || updates[plugin.pluginId] != nil,
+                                              checkedLabel: status?.label, checkedTint: status?.tint)
+                            }
+                            // Asks the platform whether the saved sign-in still counts.
+                            if plugin.requiresLogin, LivePluginAccounts.isSignedIn(plugin.id) {
+                                Button(L10n.text("Check")) { checkLogin(plugin) }
+                                    .buttonStyle(.borderless)
+                                    .disabled(checkingPlugin != nil)
+                                    .accessibilityLabel(L10n.text("Check") + ": " + plugin.name)
+                                    .accessibilityIdentifier("live.plugins.checkLogin.\(plugin.id)")
+                            }
+                        }
                     }
                 } header: {
                     Text(L10n.text("Installed"))
@@ -154,6 +201,45 @@ struct LivePluginsView: View {
             adding = false
         }
     }
+
+    #if !os(tvOS)
+    private func loginLabel(for plugin: LivePlugins.Installed) -> (label: String, tint: Color)? {
+        guard plugin.requiresLogin else { return nil }
+        if checkingPlugin == plugin.id { return (L10n.text("Checking…"), .secondary) }
+        guard let checked = loginChecks[plugin.id], checked.scope == loginScope, checked.plugin == plugin,
+              checked.revision == LivePluginAccounts.revision(plugin.id) else {
+            // Seen at a glance, without a check: whether a sign-in is saved here (#4586). Nil leaves "Sign-In Needed".
+            return LivePluginAccounts.isSignedIn(plugin.id) ? (L10n.text("Signed In"), .green) : nil
+        }
+        switch checked.evidence {
+        case .missing: return (L10n.text("Not Signed In"), .secondary)
+        case .valid: return (L10n.text("Signed In"), .green)
+        case .expired: return (L10n.text("Sign-In Expired"), .orange)
+        case .unknown: return (L10n.text("Unknown"), .secondary)
+        }
+    }
+
+    private func checkLogin(_ plugin: LivePlugins.Installed) {
+        guard checkingPlugin == nil, LivePlugins.shared.installed(plugin.id) == plugin else { return }
+        let request = UUID(), scope = loginScope, revision = LivePluginAccounts.revision(plugin.id)
+        loginRequest = request; checkingPlugin = plugin.id
+        loginChecks[plugin.id] = nil
+        loginTask = Task {
+            let evidence = await LivePlugins.shared.checkSignInEvidence(plugin.id)
+            guard !Task.isCancelled, loginRequest == request else { return }
+            defer { checkingPlugin = nil; loginRequest = nil; loginTask = nil }
+            guard scope == loginScope, LivePluginAccounts.revision(plugin.id) == revision,
+                  LivePlugins.shared.installed(plugin.id) == plugin else { return }
+            loginChecks[plugin.id] = LoginCheck(scope: scope, plugin: plugin, revision: revision, evidence: evidence)
+        }
+    }
+
+    private func clearLoginChecks() {
+        loginTask?.cancel(); loginTask = nil
+        loginRequest = nil; checkingPlugin = nil
+        loginChecks.removeAll()
+    }
+    #endif
 
     private func checkUpdates() async {
         guard !LivePlugins.shared.installed.isEmpty else { return }
@@ -349,6 +435,7 @@ struct LivePluginSourcePage: View {
 /// One installed plugin: what it is, updating it and removing it.
 struct LivePluginPage: View {
     let plugin: LivePlugins.Installed
+    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var update: LivePlugins.Entry?
     @State private var busy = false
@@ -370,9 +457,25 @@ struct LivePluginPage: View {
         [plugin.summary, L10n.text("Version %@", plugin.version), plugin.source?.host()].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    /// A shortcut to the exact installed platform already visible in Live TV (#7162).
+    /// The plugin row remains its settings page, and hidden or ambiguous room schemes cannot be opened here.
+    private var browsePlatform: LivePlatform? {
+        guard store.livePlugins.contains(where: { $0.pluginId == plugin.pluginId }),
+              let platform = store.livePluginPlatforms.first(where: { $0.plugin == plugin.pluginId }),
+              LivePlatform.all.filter({ $0.scheme == platform.scheme }).count == 1,
+              store.liveSources.contains(where: { $0.platform?.id == platform.id }) else { return nil }
+        return platform
+    }
+
     @ViewBuilder private var content: some View {
         #if os(tvOS)
         TVSettingsSubpage(symbol: "puzzlepiece.extension", title: plugin.name, subtitle: details) {
+            if let platform = browsePlatform {
+                TVSettingsSection {
+                    TVSettingsLink(title: L10n.text("Browse")) { LivePlatformView(platform: platform) }
+                        .accessibilityIdentifier("livePlugin.browse")
+                }
+            }
             if account { LivePluginAccountSection(plugin: plugin) }
             TVSettingsSection(footer: failure) {
                 if let update {
@@ -396,6 +499,14 @@ struct LivePluginPage: View {
                     } label: {
                         FormLabel(symbol: "link", tint: .blue, title: L10n.text("Source"))
                     }
+                }
+            }
+            if let platform = browsePlatform {
+                Section {
+                    FormLink(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Browse")) {
+                        LivePlatformView(platform: platform)
+                    }
+                    .accessibilityIdentifier("livePlugin.browse")
                 }
             }
             if account { LivePluginAccountSection(plugin: plugin) }
@@ -440,6 +551,8 @@ struct LivePluginRow: View {
     var highlighted = false
     var placeholder: String? = nil
     var large = false
+    var checkedLabel: String? = nil
+    var checkedTint: Color? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -449,11 +562,13 @@ struct LivePluginRow: View {
                     // A short name next to the tag shrank to nothing (快手) without the priority.
                     Text(name).lineLimit(1).layoutPriority(1)
                     if needsSignIn {
-                        Text(L10n.text("Sign-In Needed"))
-                            .font(.caption2.weight(.semibold)).foregroundStyle(.orange)
+                        let tint = checkedTint ?? .orange
+                        Text(checkedLabel ?? L10n.text("Sign-In Needed"))
+                            .font(.caption2.weight(.semibold)).foregroundStyle(tint)
                             .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(.orange.opacity(0.15), in: Capsule())
-                            .fixedSize()
+                            .background(tint.opacity(0.15), in: Capsule())
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .fixedSize(horizontal: checkedLabel == nil, vertical: true)
                     }
                 }
                 if !detail.isEmpty {
