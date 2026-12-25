@@ -1321,6 +1321,8 @@ struct SourcesLibraryView: View {
                     }
                     .tileButton()
                     .contextMenu {
+                        // Liked, it opens from Favorites as a folder inside a drive does (#4375).
+                        FavoriteMenuButton(item: Self.favorite(folder), name: folder.name)
                         if folder.bookmark != nil {
                             Button(L10n.text("Remove Folder"), menuIcon: "trash", role: .destructive) { removingFolder = folder }
                         }
@@ -1331,7 +1333,11 @@ struct SourcesLibraryView: View {
                                                              set: { if !$0 { removingFolder = nil } }),
                                         titleVisibility: .visible) {
                         Button(L10n.text("Remove Folder"), role: .destructive) {
-                            do { try LocalFolders.remove(folder.id); localError = nil } catch { localError = error.localizedDescription }
+                            do {
+                                try LocalFolders.remove(folder.id)
+                                store.favorites.remove([Self.favorite(folder)])
+                                localError = nil
+                            } catch { localError = error.localizedDescription }
                             reload()
                         }
                         Button(L10n.text("Cancel"), role: .cancel) {}
@@ -1356,6 +1362,13 @@ struct SourcesLibraryView: View {
                 PhotosVideoTile(failure: $localError)
             }
         }
+    }
+
+    /// The whole folder as a favorite, under Cloud Files with the other folders (#4375).
+    private static func favorite(_ folder: LocalFolder) -> FavoriteItem {
+        let drive = CloudFilesDrive.local(folder)
+        return .cloud(FavoriteCloudFile(driveKey: drive.key, folderID: drive.root, folderName: folder.name,
+                                        fileID: drive.root, fileName: folder.name, size: 0, isFolder: true))
     }
 
     private static var localFooter: String {
