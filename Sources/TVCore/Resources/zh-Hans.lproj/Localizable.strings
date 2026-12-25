@@ -4768,6 +4768,9 @@
 "Cloud Comic Libraries" = "网盘漫画库";
 "Add as Comic Library" = "设为漫画库";
 "Remove Comic Library" = "移除漫画库";
+"Show on Source Home" = "设为点播源首页目录";
+"Remove from Source Home" = "移出点播源首页目录";
+"The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again." = "为点播源首页选定的目录「%@」打不开了，可能已被移动或删除。在网盘文件中长按一个文件夹可改选其他目录，或在那里移出它以恢复浏览整个网盘。";
 "No Comics in This Folder" = "此文件夹没有漫画";
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "把漫画压缩包或图片文件夹放进此文件夹，就会显示在这里，封面取第一页。";
 "Smooth Mosaic Blocks" = "平滑马赛克块";

@@ -1,5 +1,50 @@
 import Foundation
 
+/// A folder of a drive in Cloud Files chosen for that drive source's home page (#8450, #5070), as a comic
+/// library folder is kept: named by drive key and folder id, so the same folder of another drive stays its
+/// own. Only the drive key, the folder id and its name are kept — never a sign-in or cookie; opening it
+/// still goes through the drive's own saved sign-in in Cloud Files.
+public struct CloudHomeFolder: Codable, Hashable, Identifiable, Sendable {
+    public var drive: String
+    public var folder: String
+    public var name: String
+    public var id: String { drive + "|" + folder }
+
+    public init(drive: String, folder: String, name: String) {
+        self.drive = drive; self.folder = folder; self.name = name
+    }
+}
+
+/// The folders chosen for drive sources' home pages, kept in the open profile's defaults like comic
+/// libraries, so one profile's chosen folders do not show on another's home pages.
+public enum CloudHomeFolders {
+    static let key = "cloudHomeFolders.v1"
+
+    public static func all(defaults: UserDefaults) -> [CloudHomeFolder] {
+        defaults.data(forKey: key)
+            .flatMap { try? JSONDecoder().decode([CloudHomeFolder].self, from: $0) } ?? []
+    }
+
+    public static func folders(drive: CloudFilesDrive, defaults: UserDefaults) -> [CloudHomeFolder] {
+        all(defaults: defaults).filter { $0.drive == drive.key }
+    }
+
+    public static func contains(drive: CloudFilesDrive, folder: String, defaults: UserDefaults) -> Bool {
+        all(defaults: defaults).contains { $0.drive == drive.key && $0.folder == folder }
+    }
+
+    /// Chooses the folder for its drive source's home page, or takes it off when it already is chosen.
+    public static func toggle(drive: CloudFilesDrive, folder: String, name: String, defaults: UserDefaults) {
+        var kept = all(defaults: defaults)
+        if let index = kept.firstIndex(where: { $0.drive == drive.key && $0.folder == folder }) {
+            kept.remove(at: index)
+        } else {
+            kept.append(CloudHomeFolder(drive: drive.key, folder: folder, name: name))
+        }
+        defaults.set(try? JSONEncoder().encode(kept), forKey: key)
+    }
+}
+
 /// Each drive in Cloud Files as a source of its own, so Global Search asks it beside the subscription's
 /// sources: Quark and UC search the account's files, an AList server its search index, an Emby or Jellyfin
 /// server its libraries. Its page browses the drive as TVBox's drive spiders do, a folder opening as a
@@ -89,25 +134,68 @@ public enum CloudFilesSource {
             let found = try await search(query, in: drive, page: page)
             return ["list": .array(found.files.map { .object(video($0, opensAsListing: false)) }), "pagecount": .number(Double(found.pages))]
         }
+        // Folders chosen for this source's home page (#8450, #5070): one opens as the home page, several
+        // list as its folders. Browsing only — search above still asks the whole drive, as before, so a
+        // chosen folder does not hide the rest of the drive from search.
+        let chosen = params["t"] == nil ? await chosenHomeFolders(drive) : []
+        if case .folders(let folders) = home(chosen) {
+            guard page == 1 else { return ["list": .array([]), "pagecount": .number(1)] }
+            let entries = folders.map { CloudFile(id: $0.folder, name: $0.name, isFolder: true) }
+            return ["class": .array([]), "list": .array(entries.map { .object(video($0, opensAsListing: true)) }), "pagecount": .number(1)]
+        }
+        var homeFolder: CloudHomeFolder?
+        if case .folder(let folder) = home(chosen) { homeFolder = folder }
         // An Emby or Jellyfin film or series library lists a page at a time (#1208).
         if case .alist(let server) = drive, server.isEmby {
-            let folder = params["t"].flatMap(Entry.init)?.id ?? drive.root
-            let found = try await Emby.shared.page(server, id: folder, page: page, size: pageSize)
+            let folder = params["t"].flatMap(Entry.init)?.id ?? homeFolder?.folder ?? drive.root
+            let found = try await homeListing(homeFolder) { try await Emby.shared.page(server, id: folder, page: page, size: pageSize) }
             let files = CloudFile.arranged(found.files).filter { $0.isFolder || drive.plays($0) }
             return ["class": .array([]), "list": .array(files.map { .object(video($0, opensAsListing: true)) }), "pagecount": .number(Double(found.pages))]
         }
         // A Plex film or series library lists a page at a time, like an Emby one.
         if case .alist(let server) = drive, server.isPlex {
-            let folder = params["t"].flatMap(Entry.init)?.id ?? drive.root
-            let found = try await Plex.shared.page(server, id: folder, page: page, size: pageSize)
+            let folder = params["t"].flatMap(Entry.init)?.id ?? homeFolder?.folder ?? drive.root
+            let found = try await homeListing(homeFolder) { try await Plex.shared.page(server, id: folder, page: page, size: pageSize) }
             let files = CloudFile.arranged(found.files).filter { $0.isFolder || drive.plays($0) }
             return ["class": .array([]), "list": .array(files.map { .object(video($0, opensAsListing: true)) }), "pagecount": .number(Double(found.pages))]
         }
-        // The home page is the drive's first folder; a folder lists in one page.
+        // The home page is the chosen folder, else the drive's first folder; a folder lists in one page.
         guard page == 1 else { return ["list": .array([]), "pagecount": .number(1)] }
-        let folder = params["t"].flatMap(Entry.init)?.id ?? drive.root
-        let files = try await CloudFiles.list(drive, folder: folder).filter { $0.isFolder || drive.plays($0) }
+        let folder = params["t"].flatMap(Entry.init)?.id ?? homeFolder?.folder ?? drive.root
+        let files = try await homeListing(homeFolder) { try await CloudFiles.list(drive, folder: folder) }
+            .filter { $0.isFolder || drive.plays($0) }
         return ["class": .array([]), "list": .array(files.map { .object(video($0, opensAsListing: true)) }), "pagecount": .number(1)]
+    }
+
+    /// How a source's home page opens from its chosen folders: none keeps the drive's root, one opens
+    /// that folder, several list as the home page's folders.
+    enum Home: Equatable {
+        case root, folder(CloudHomeFolder), folders([CloudHomeFolder])
+    }
+
+    static func home(_ chosen: [CloudHomeFolder]) -> Home {
+        switch chosen.count {
+        case 0: .root
+        case 1: .folder(chosen[0])
+        default: .folders(chosen)
+        }
+    }
+
+    /// The folders chosen for this drive's source, from the open profile's defaults.
+    private static func chosenHomeFolders(_ drive: CloudFilesDrive) async -> [CloudHomeFolder] {
+        await MainActor.run { CloudHomeFolders.folders(drive: drive, defaults: Profiles.shared.currentDefaults) }
+    }
+
+    /// Listing the one chosen home folder, saying so when it no longer opens instead of answering an
+    /// empty home page: it may have been moved or deleted since it was chosen. A refused sign-in or a
+    /// folder password keeps its own message, which already says what to do.
+    static func homeListing<T>(_ home: CloudHomeFolder?, _ list: () async throws -> T) async throws -> T {
+        do {
+            return try await list()
+        } catch {
+            guard let home, !(error is CancellationError), !(error is CloudFilesError) else { throw error }
+            throw TVError.unsupported(L10n.text("The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again.", home.name))
+        }
     }
 
     /// Folders and the files that play here, whose names hold `query`.

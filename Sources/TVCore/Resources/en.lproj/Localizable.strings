@@ -4770,6 +4770,9 @@
 "Cloud Comic Libraries" = "Cloud Comic Libraries";
 "Add as Comic Library" = "Add as Comic Library";
 "Remove Comic Library" = "Remove Comic Library";
+"Show on Source Home" = "Show on Source Home";
+"Remove from Source Home" = "Remove from Source Home";
+"The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again." = "The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again.";
 "No Comics in This Folder" = "No Comics in This Folder";
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "Put comic archives or folders of pictures in this folder and they show here, covered by their first page.";
 "Smooth Mosaic Blocks" = "Smooth Mosaic Blocks";

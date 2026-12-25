@@ -429,6 +429,35 @@ import Testing
         }
     }
 
+    /// A folder chosen for a drive source's home page stays chosen across launches, is told apart from
+    /// the same folder of another drive, and toggling it again takes it off (#8450, #5070). The kept
+    /// record holds only the drive key, folder id and name — no sign-in or cookie.
+    @Test func chosenHomeFoldersKeepAndToggle() throws {
+        let defaults = UserDefaults(suiteName: "cloud-home-folders-tests")!
+        defaults.removePersistentDomain(forName: "cloud-home-folders-tests")
+        defer { defaults.removePersistentDomain(forName: "cloud-home-folders-tests") }
+        #expect(CloudHomeFolders.folders(drive: .quark, defaults: defaults).isEmpty)
+        #expect(CloudFilesSource.home([]) == .root)
+
+        CloudHomeFolders.toggle(drive: .quark, folder: "folder-1", name: "Films", defaults: defaults)
+        CloudHomeFolders.toggle(drive: .uc, folder: "folder-1", name: "Films", defaults: defaults)
+        CloudHomeFolders.toggle(drive: .quark, folder: "folder-2", name: "Shows", defaults: defaults)
+        let films = CloudHomeFolder(drive: "quark", folder: "folder-1", name: "Films")
+        let shows = CloudHomeFolder(drive: "quark", folder: "folder-2", name: "Shows")
+        #expect(CloudHomeFolders.folders(drive: .quark, defaults: defaults) == [films, shows])
+        #expect(CloudHomeFolders.contains(drive: .uc, folder: "folder-1", defaults: defaults))
+        #expect(CloudFilesSource.home([films, shows]) == .folders([films, shows]))
+
+        let raw = try #require(defaults.data(forKey: CloudHomeFolders.key))
+        let records = try #require(JSONSerialization.jsonObject(with: raw) as? [[String: Any]])
+        #expect(records.allSatisfy { Set($0.keys) == ["drive", "folder", "name"] })
+
+        CloudHomeFolders.toggle(drive: .quark, folder: "folder-2", name: "Shows", defaults: defaults)
+        #expect(CloudFilesSource.home(CloudHomeFolders.folders(drive: .quark, defaults: defaults)) == .folder(films))
+        CloudHomeFolders.toggle(drive: .quark, folder: "folder-1", name: "Films", defaults: defaults)
+        #expect(CloudFilesSource.home(CloudHomeFolders.folders(drive: .quark, defaults: defaults)) == .root)
+    }
+
     /// A real AList or OpenList server, for example Scripts' local one: TVBOX_ALIST_URL plus
     /// TVBOX_ALIST_FOLDER (a folder holding an MP4) and optionally TVBOX_ALIST_USER/PASSWORD.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["TVBOX_ALIST_URL"] != nil))
