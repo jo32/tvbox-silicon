@@ -52,6 +52,11 @@ struct DiscoverDetailView: View {
     #endif
     /// Whether the page searches the viewer's sources by itself when it opens (#6742).
     @StoredSetting("discover.autoSearchSources") private var autoSearchesSources = true
+    /// The top button is always Global Search (#9717): it opens the search page, while the Search Sources
+    /// button in the episodes area searches this page's sources. Two buttons, two jobs, names that never change.
+    private var findSourcesTitle: String {
+        store.subscription == nil ? "Add Subscription" : "Global Search"
+    }
     #if !os(tvOS)
     /// The Copy Title button hides until the title is tapped, then fades away by itself.
     @State private var copyShown = false
@@ -702,13 +707,10 @@ struct DiscoverDetailView: View {
     private var searchButton: some View {
         Button {
             episode = nil
-            if store.subscription == nil { store.section = .settings }
-            // With automatic search off, the first tap starts the search on this page, where its results show (#6742).
-            else if !autoSearchesSources, sources == nil { startSources(manual: true) }
-            else { store.searchVideos(searchName) }
+            if store.subscription == nil { store.section = .settings } else { store.searchVideos(searchName) }
         } label: {
             // One line in every language: the round buttons beside it leave it room; shrinking a little is the last resort.
-            Label(L10n.text(store.subscription == nil ? "Add Subscription" : "Search Sources"), systemImage: "magnifyingglass")
+            Label(L10n.text(findSourcesTitle), systemImage: "magnifyingglass")
                 .font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
                 .modifier(DiscoverSourcePlate(dark: dark))
         }.buttonStyle(.plain).accessibilityIdentifier("discover.findSources")
@@ -1653,7 +1655,7 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
                                     Button {
                                         if sources.matches.isEmpty { store.searchVideos(searchName) } else { changing = true }
                                     } label: {
-                                        Label(L10n.text(sources.matches.isEmpty ? "Search Sources" : "Change Source"), systemImage: "magnifyingglass")
+                                        Label(L10n.text(sources.matches.isEmpty ? "Global Search" : "Change Source"), systemImage: "magnifyingglass")
                                     }
                                     #if os(tvOS)
                                     .glassPill()
@@ -2405,7 +2407,7 @@ extension DiscoverDetailView {
             HStack(alignment: .top, spacing: 56) {
                 VStack(alignment: .leading, spacing: 14) {
                     Button { tvFindSources() } label: {
-                        Label(L10n.text(store.subscription == nil ? "Add Subscription" : "Search Sources"), systemImage: "magnifyingglass")
+                        Label(L10n.text(findSourcesTitle), systemImage: "magnifyingglass")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(DiscoverTVActionStyle(height: 82, font: 30))
@@ -2482,10 +2484,7 @@ extension DiscoverDetailView {
 
     private func tvFindSources() {
         episode = nil
-        if store.subscription == nil { store.section = .settings }
-        // With automatic search off, the first press starts the search on this page, where its results show (#6742).
-        else if !autoSearchesSources, sources == nil { startSources(manual: true) }
-        else { store.searchVideos(searchName) }
+        if store.subscription == nil { store.section = .settings } else { store.searchVideos(searchName) }
     }
 
     func tvEpisodeScreen(_ value: TMDBMatch.EpisodeInfo) -> some View {
@@ -2500,7 +2499,7 @@ extension DiscoverDetailView {
                         .frame(maxWidth: 1300, alignment: .leading)
                 }
                 Button { tvFindSources() } label: {
-                    Label(L10n.text(store.subscription == nil ? "Add Subscription" : "Search Sources"), systemImage: "magnifyingglass")
+                    Label(L10n.text(findSourcesTitle), systemImage: "magnifyingglass")
                         .frame(width: 380)
                 }
                 .buttonStyle(DiscoverTVActionStyle(height: 86, font: 30))
