@@ -1509,6 +1509,26 @@ typealias MusicTrack = TVCore.MusicTrack
                 self.startSource(stream, track: track, at: resumeAt ?? (given == nil ? stream.resumePosition : nil), run: run)
             } catch {
                 guard self.generation == run else { return }
+                // A playlist song whose own source has no stream for it (#9543): before skipping, look
+                // the same recording up in the music catalogs and play it from there, as a searched song
+                // plays. Podcasts and audiobook chapters are not songs to find elsewhere, and a song
+                // with no title or artist can't be matched safely; those fail as before.
+                guard source.podcastKey == nil, !track.title.isEmpty, !track.artists.isEmpty,
+                      !(error is CancellationError) else {
+                    self.songFailed(MusicProviderError(error), run: run, message: error.localizedDescription)
+                    return
+                }
+                let finder = MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs())
+                let bare = track.forCatalogMatch(playbackDuration: track.duration)
+                if let wider = await finder.find(bare), !wider.ids.isEmpty {
+                    guard self.generation == run else { return }
+                    var catalog = wider
+                    catalog.source = nil
+                    Diagnostics.shared.record(.info, "music", "source had no stream: playing the catalog copy (\(catalog.ids.keys.map(\.rawValue).sorted().joined(separator: "+")))")
+                    self.loadSong(catalog, at: resumeAt, takingPrepared: false, run: run)
+                    return
+                }
+                guard self.generation == run else { return }
                 self.songFailed(MusicProviderError(error), run: run, message: error.localizedDescription)
             }
         }
