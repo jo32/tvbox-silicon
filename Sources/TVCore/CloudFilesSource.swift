@@ -245,7 +245,7 @@ public enum CloudFilesSource {
                            plays: @Sendable (CloudFile) -> Bool,
                            kept: @Sendable (String) async -> [CloudFile]? = { _ in nil },
                            list: @escaping @Sendable (String) async throws -> [CloudFile]) async throws -> (files: [CloudFile], pages: Int) {
-        let words = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        let words = Self.searchWords(query)
         guard !words.isEmpty else { return ([], 1) }
         let deadline = ContinuousClock.now + .seconds(searchSeconds)
         var matches: [CloudFile] = [], matched = Set<String>(), visited: Set<String> = [root]
@@ -276,7 +276,7 @@ public enum CloudFilesSource {
             for files in answers {
                 for file in files ?? [] {
                     if (file.isFolder || plays(file)), matched.insert(file.id).inserted,
-                       words.allSatisfy({ file.name.localizedCaseInsensitiveContains($0) }) {
+                       Self.searchMatches(file, words: words) {
                         matches.append(file)
                         if matches.count >= searchMatches { break }
                     }
@@ -295,6 +295,25 @@ public enum CloudFilesSource {
         let start = (max(1, page) - 1) * pageSize
         guard start < matches.count else { return ([], pages) }
         return (Array(matches[start..<min(matches.count, start + pageSize)]), pages)
+    }
+
+    /// Query words with punctuation folded to spaces, so "Iron Man" and "Spider-Man" ask for the
+    /// same words a share spells "Iron.Man.2008.mkv" or "Spider Man" (#2328).
+    static func searchWords(_ query: String) -> [String] {
+        normalizedSearchText(query).split(separator: " ").map(String.init)
+    }
+
+    /// Whether every query word is in the file's name or in the path that holds it: an episode
+    /// called only "S01E01.mkv" inside an "Iron Man" folder is still that show's episode.
+    static func searchMatches(_ file: CloudFile, words: [String]) -> Bool {
+        let haystack = normalizedSearchText(file.name + " " + file.id)
+        return words.allSatisfy { haystack.contains($0) }
+    }
+
+    private static func normalizedSearchText(_ text: String) -> String {
+        let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        let spaced = folded.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " }
+        return String(spaced).split(separator: " ").joined(separator: " ")
     }
 
     /// A list entry. A folder found by a search opens as details; one met while browsing, as a listing.

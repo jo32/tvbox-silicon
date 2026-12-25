@@ -358,6 +358,22 @@ import Testing
         #expect(deep.files.isEmpty)
     }
 
+    /// Punctuation in a share's names is not part of the title, and an episode file named only by
+    /// its number is found through the folder that holds it (#2328).
+    @Test func aShareSearchFoldsPunctuationAndReadsThePath() async throws {
+        let tree: [String: [CloudFile]] = [
+            "/dav": [CloudFile(id: "/dav/Iron.Man.2008", name: "Iron.Man.2008", isFolder: true),
+                     CloudFile(id: "/dav/Spider Man.mkv", name: "Spider Man.mkv", isFolder: false)],
+            "/dav/Iron.Man.2008": [CloudFile(id: "/dav/Iron.Man.2008/S01E01.mkv", name: "S01E01.mkv", isFolder: false)],
+        ]
+        let iron = try await CloudFilesSource.walkSearch("Iron Man", root: "/dav", page: 1,
+                                                        plays: { $0.name.hasSuffix(".mkv") }) { tree[$0] ?? [] }
+        #expect(iron.files.map(\.name) == ["Iron.Man.2008", "S01E01.mkv"])
+        let spider = try await CloudFilesSource.walkSearch("Spider-Man", root: "/dav", page: 1,
+                                                          plays: { $0.name.hasSuffix(".mkv") }) { tree[$0] ?? [] }
+        #expect(spider.files.map(\.name) == ["Spider Man.mkv"])
+    }
+
     /// A library larger than one search's bounds: the next search goes on where the last one stopped (#9544).
     @Test func aShareSearchGoesFurtherEachTime() async throws {
         let many = CloudFilesSource.searchListings, drive = CloudFilesDrive.alist(AListServer(name: "NAS", address: "http://nas:5005", kind: .webdav))
