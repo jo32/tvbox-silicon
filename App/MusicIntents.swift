@@ -46,10 +46,13 @@ struct PlayPodcastIntent: AudioPlaybackIntent {
         let store = Store.shared
         if store.music.track?.source?.podcastKey != nil {
             if !store.music.isPlaying { store.music.toggle() }
-        } else if let episode = store.podcasts.nextToPlay {
-            PodcastPlayer.play(episode, in: store.podcasts.recent, store: store)
+        } else if store.music.track == nil, store.music.library.resumePoint?.queue.current?.source?.podcastKey != nil {
+            store.music.resume()
         } else {
-            throw MusicIntentError.noPodcastEpisodes
+            // The list is read when Podcasts opens; Siri can ask before that.
+            if store.podcasts.recent.isEmpty { await store.podcasts.reloadRecent() }
+            guard let episode = store.podcasts.nextToPlay else { throw MusicIntentError.noPodcastEpisodes }
+            PodcastPlayer.play(episode, in: store.podcasts.recent, store: store)
         }
         return .result()
     }
