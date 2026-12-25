@@ -3357,6 +3357,7 @@ private struct DesktopPlaybackView: View {
     /// The time and battery in full screen, where the menu bar with its own is hidden (#3327).
     @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
     @State private var fullScreen = false
     /// Save Frame in the options (#1342).
     @State private var frames = FrameSaver()
@@ -3458,8 +3459,8 @@ private struct DesktopPlaybackView: View {
                 Group {
                     if fullScreen && showsStatus && alwaysShowsStatus && !showsChrome && !pip.active && playingOn == nil {
                         PlayerStatusCorner()
-                            .padding(.top, 14).padding(.trailing, 16)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                            .padding(.top, 14).padding(statusOnTopLeft ? .leading : .trailing, 16)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: statusOnTopLeft ? .topLeading : .topTrailing)
                             .allowsHitTesting(false)
                             .transition(.opacity)
                     }
@@ -3493,7 +3494,7 @@ private struct DesktopPlaybackView: View {
                                               controls: showsChrome) && session.error == nil && playingOn == nil {
                     PlaybackSpeedReadout(session: session)
                         .padding(.trailing, 16)
-                        .padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !pip.active) ? 60 : 16)
+                        .padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !statusOnTopLeft && !pip.active) ? 60 : 16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .animation(.easeOut(duration: 0.2), value: showsChrome)
                 }
@@ -3999,6 +4000,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
 
     /// The bindings and settings reach the menu by themselves; only these decide what it is built from.
     nonisolated static func == (a: Self, b: Self) -> Bool {
@@ -4053,6 +4055,9 @@ private struct DesktopOptionsMenu: View, Equatable {
             Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage)
             Toggle(L10n.text("Show Network Type"), isOn: $showsNetworkType)
             Toggle(L10n.text("Always Show"), isOn: $alwaysShowsStatus)
+            if alwaysShowsStatus {
+                Toggle(L10n.text("Show on Top Left"), isOn: $statusOnTopLeft)
+            }
         }
         if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
         if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
@@ -4563,23 +4568,37 @@ struct PlaybackInfoPanel: View {
 
     private struct Row: Identifiable { let id: String; let text: String }
 
+    #if os(tvOS)
+    /// The playing file's or episode's name, at the top of the Apple TV panel (#9596). None for a live channel.
+    private var fileName: String {
+        guard !session.isLive, let channel = session.castChannel else { return "" }
+        return EpisodeFileInfo.playingName(episode: channel.historyContext?.episodeName, url: channel.url) ?? ""
+    }
+    #endif
+
     var body: some View {
-        let rows = [Row(id: "film", text: info.video ?? ""), Row(id: "waveform", text: info.audio ?? ""),
+        #if os(tvOS)
+        let titleRow = [Row(id: "doc.text", text: fileName)]
+        #else
+        let titleRow: [Row] = []
+        #endif
+        let rows = (titleRow + [Row(id: "film", text: info.video ?? ""), Row(id: "waveform", text: info.audio ?? ""),
                     Row(id: "speedometer", text: info.network() ?? ""),
                     // The file's size, where it's known (#3636).
                     Row(id: "doc", text: info.file() ?? ""),
                     // A drive's transcoded copy plays, not the file: what the file had is gone (Dolby Vision, HDR).
                     Row(id: "icloud.slash", text: info.driveCopy ?? ""),
                     // A reminder that this play won't be in the history (#3021).
-                    Row(id: "eye.slash", text: Incognito.shared.isOn ? L10n.text("Incognito: not saved to history") : "")].filter { !$0.text.isEmpty }
+                    Row(id: "eye.slash", text: Incognito.shared.covers(.video) ? L10n.text("Incognito: not saved to history") : "")]).filter { !$0.text.isEmpty }
         VStack(alignment: .leading, spacing: Metrics.spacing) {
             ForEach(rows) { row in
                 HStack(spacing: Metrics.spacing * 2.5) {
                     Image(systemName: row.id).foregroundStyle(.white.opacity(0.75)).frame(width: Metrics.icon)
-                    Text(row.text).lineLimit(1)
+                    Text(row.text).lineLimit(1).truncationMode(row.id == "doc.text" ? .middle : .tail)
                 }
             }
         }
+        .frame(maxWidth: Metrics.maxWidth, alignment: .leading)
         .font(.system(size: Metrics.font, weight: .medium)).monospacedDigit()
         .foregroundStyle(.white.opacity(0.92))
         .padding(.horizontal, Metrics.padding * 1.3).padding(.vertical, Metrics.padding)
@@ -4617,8 +4636,10 @@ struct PlaybackInfoPanel: View {
     private enum Metrics {
         #if os(tvOS)
         static let font: CGFloat = 21, spacing: CGFloat = 6, padding: CGFloat = 14, icon: CGFloat = 28, edge: CGFloat = 1.4
+        static let maxWidth: CGFloat? = 960
         #else
         static let font: CGFloat = 11.5, spacing: CGFloat = 3, padding: CGFloat = 8, icon: CGFloat = 15, edge: CGFloat = 0.8
+        static let maxWidth: CGFloat? = nil
         #endif
     }
 }
@@ -4698,7 +4719,7 @@ struct PlaybackBadges: View {
         let shown = style.shown(tags)
         let pictures = style.look == .badges && !badgePack.isEmpty ? badges : []
         content(shown, pictures)
-            .opacity(shown.isEmpty && pictures.isEmpty && !Incognito.shared.isOn ? 0 : 1)
+            .opacity(shown.isEmpty && pictures.isEmpty && !Incognito.shared.covers(.video) ? 0 : 1)
             .animation(.smooth(duration: 0.25), value: shown)
             .animation(.smooth(duration: 0.25), value: pictures)
             .task(id: active) {
@@ -4733,9 +4754,9 @@ struct PlaybackBadges: View {
 
     @ViewBuilder private func row(_ shown: [PlaybackInfo.Tag], _ pictures: [BadgePack.Badge]) -> some View {
         if pictures.isEmpty {
-            PlaybackTagRow(tags: shown, style: style, incognito: Incognito.shared.isOn)
+            PlaybackTagRow(tags: shown, style: style, incognito: Incognito.shared.covers(.video))
         } else {
-            PlaybackBadgeRow(badges: pictures, tags: shown, style: style, incognito: Incognito.shared.isOn)
+            PlaybackBadgeRow(badges: pictures, tags: shown, style: style, incognito: Incognito.shared.covers(.video))
         }
     }
 

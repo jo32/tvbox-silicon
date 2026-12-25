@@ -1,6 +1,22 @@
 import Foundation
 import Observation
 
+/// How big Playback History draws its posters (#6227). Medium is the grid the page always had; on an iPhone Large is
+/// two to a row and Small four, so each choice looks different.
+public enum HistoryPosterSize: String, CaseIterable, Identifiable, Sendable {
+    case large, medium, small
+    public static let key = "history.posterSize"
+    public var id: String { rawValue }
+    /// The narrowest a poster may be, from the width the platform's poster grids use.
+    public func minimumWidth(standard: Double) -> Double {
+        switch self {
+        case .large: (standard * 1.3).rounded()
+        case .medium: standard
+        case .small: (standard * 0.73).rounded()
+        }
+    }
+}
+
 /// Settings → Watch Now: History and Continue Watching add the file's size and picture quality to an episode's
 /// number, read from its file name ("第1集 · 5.4GB · 2160p", #595). Off by default.
 public enum HistoryFileDetails {
@@ -363,7 +379,7 @@ public enum WatchNowQueue {
     }
 
     public func record(_ context: PlaybackHistoryContext, position: Double, duration: Double, now: Date = Date()) {
-        guard incognito.remembers else { return }
+        guard incognito.remembers(.of(context)) else { return }
         refreshPendingEntries()
         guard position.isFinite, position >= 1, duration.isFinite, duration >= 0 else { return }
         // A real local playback change follows the history already seen, even when this device's clock is behind.
@@ -420,7 +436,7 @@ public enum WatchNowQueue {
     /// title watched as well, which takes it out of Continue Watching until it is played again. A known length is kept;
     /// else one second stands for it, enough for `completed`.
     public func markWatched(_ context: PlaybackHistoryContext, title: Bool = false, now: Date = Date()) {
-        guard incognito.remembers else { return }
+        guard incognito.remembers(.of(context)) else { return }
         refreshPendingEntries()
         let previous = entries.first { $0.id == context.id }
         let known = previous.flatMap { $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag ? $0.duration : nil } ?? 0
