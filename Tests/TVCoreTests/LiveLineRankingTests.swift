@@ -101,3 +101,11 @@ private func rankingLine(_ name: String, _ address: String) -> Channel {
     display.displayChanged(true)
     #expect(display.hasFreshFrame && check.note(.picture, line: 1, attempt: attempt))
 }
+
+@Test func liveLineLabelShowsHostAndKnownSpeedOnly() {
+    let url = URL(string: "https://cdn.example.com/live/index.m3u8?token=secret")!
+    #expect(LiveLineLabel.text(index: 1, url: url, milliseconds: 320).contains("cdn.example.com"))
+    #expect(LiveLineLabel.text(index: 1, url: url, milliseconds: 320).contains("320 ms"))
+    #expect(!LiveLineLabel.text(index: 1, url: url, milliseconds: nil).contains("secret"))
+    #expect(!LiveLineLabel.text(index: 0, url: url, milliseconds: nil).contains("ms"))
+}
