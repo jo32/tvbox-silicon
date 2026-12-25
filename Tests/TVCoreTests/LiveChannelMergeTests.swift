@@ -38,11 +38,11 @@ import Testing
         b.id: [channel("CCTV5 4K", "https://b.example/5-4k.m3u8", source: b.id), channel("CCTV5", "https://b.example/5.m3u8", source: b.id)],
     ]
     let index = LiveLineIndex()
-    #expect(index.qualities(of: [own]) == ["HD"])
+    #expect(index.qualities(of: [own], for: own) == ["HD"])
     index.refresh([a, b]) { lists[$0.id] ?? [] }
     for _ in 0..<200 where index.count == 0 { try? await Task.sleep(for: .milliseconds(10)) }
     let lines = index.lines(for: own, merging: true, hidden: [])
-    #expect(lines.count == 3 && index.qualities(of: lines) == ["HD", "4K", nil])
+    #expect(lines.count == 3 && index.qualities(of: lines, for: own) == ["HD", "4K", nil])
     // One address both list, played from the second playlist: the name it has there counts, not the first one's.
     let shared = channel("CCTV-6 4K", "https://cdn.example/6.m3u8", source: b.id)
     let both = LiveLineIndex()
@@ -51,9 +51,13 @@ import Testing
             : [shared, channel("CCTV-6", "https://b.example/6.m3u8", source: b.id)]
     }
     for _ in 0..<200 where both.count == 0 { try? await Task.sleep(for: .milliseconds(10)) }
-    #expect(both.qualities(of: both.lines(for: shared, merging: true, hidden: [])) == ["4K", nil])
+    #expect(both.qualities(of: both.lines(for: shared, merging: true, hidden: []), for: shared) == ["4K", nil])
     // Without the index, another playlist's line doesn't take this one's picture.
-    #expect(LiveLineIndex().qualities(of: lines) == ["HD", nil, nil])
+    #expect(LiveLineIndex().qualities(of: lines, for: own) == ["HD", nil, nil])
+    // Another playlist's line standing first is still that playlist's: the channel opened says which lines are its own.
+    #expect(LiveLineIndex().qualities(of: lines.reversed(), for: own) == [nil, nil, "HD"])
+    #expect(index.qualities(of: lines.reversed(), for: own) == [nil, "4K", "HD"])
+    #expect(LiveLineIndex().qualities(of: Array(lines.dropFirst()), for: own) == [nil, nil])
 }
 
 private func channel(_ name: String, _ url: String, source: String = "a", alternates: [String] = [], headers: [String: String] = [:]) -> Channel {

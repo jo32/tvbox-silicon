@@ -97,9 +97,9 @@ extension Store {
 extension Store {
     /// What the player's line list calls each line (#7618): its number, the picture its name in the playlist gives, and,
     /// once lines come from several playlists, which one. "Line 2 · 1080P · My TV".
-    func lineNames(_ lines: [Channel]) -> [String] {
+    func lineNames(_ lines: [Channel], of channel: Channel) -> [String] {
         guard lines.count > 1 else { return lines.indices.map { L10n.text("Line %@", "\($0 + 1)") } }
-        let qualities = LiveLineIndex.shared.qualities(of: lines)
+        let qualities = LiveLineIndex.shared.qualities(of: lines, for: channel)
         let merged = Set(lines.map(\.sourceID)).count > 1
         return lines.indices.map { index in
             let playlist = merged ? lines[index].sourceID.flatMap { id in liveSources.first { $0.id == id }?.name } : nil

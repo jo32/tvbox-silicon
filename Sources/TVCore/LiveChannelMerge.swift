@@ -191,9 +191,9 @@ public final class LiveLineIndex: @unchecked Sendable {
     }
 
     /// The picture each of `lines` (`lines(for:merging:hidden:)`) has by its name in the playlist it came from, for the
-    /// player's line list (#7618); nil where that name says nothing.
-    public func qualities(of lines: [Channel]) -> [String?] {
-        guard let own = lines.first else { return [] }
+    /// player's line list (#7618); nil where that name says nothing. `own` is the channel that was opened: its lines
+    /// aren't always the first ones, when Check Lines hid them or the list is in another order.
+    public func qualities(of lines: [Channel], for own: Channel) -> [String?] {
         // By playlist and address: two playlists can list one address under names that say different pictures.
         let listed = lock.withLock {
             Dictionary((built.entries[LiveChannelName.key(own.name)] ?? []).map {

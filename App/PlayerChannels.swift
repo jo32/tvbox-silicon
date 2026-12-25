@@ -174,7 +174,7 @@ struct PlayerChannelsSheet: View {
             if session.lines.count > 1 {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.text("Lines")).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                    SourceStrip(items: store.lineNames(session.lines).enumerated().map { .init(id: "\($0.offset)", name: $0.element) },
+                    SourceStrip(items: store.lineNames(session.lines, of: playing).enumerated().map { .init(id: "\($0.offset)", name: $0.element) },
                                 selection: "\(session.line)") { id in
                         if let index = Int(id) { session.choose(line: index) }
                     }
