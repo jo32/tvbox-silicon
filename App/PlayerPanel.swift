@@ -2,6 +2,7 @@ import SwiftUI
 import TVCore
 
 #if os(iOS)
+import UIKit
 
 /// A page of the player panel (`PlayerPanel`): what one of its root rows or tiles opens. One level under the root, never
 /// deeper; a choice on a page is a list on that page, not another menu.
@@ -58,6 +59,7 @@ struct PlayerPanel: View {
     let perform: (PlayerPanelAction) -> Void
     let close: () -> Void
     @State private var page: PlayerPanelPage?
+    @State private var copiedLink = false
 
     @Environment(Store.self) private var store
     /// This title's size, owned by the player (#8257).
@@ -479,6 +481,31 @@ struct PlayerPanel: View {
             Section {
                 Toggle(isOn: $showsPlaybackInfo) { Label(L10n.text("Show Video Info"), menuIcon: "info.circle") }.settingsSwitch()
                 Toggle(isOn: $showsNetworkSpeed) { Label(L10n.text("Show Network Speed"), menuIcon: "speedometer") }.settingsSwitch()
+            }
+            if let shareURL = PlaybackShareLink.url(for: (session.castChannel ?? channel).url) {
+                Section(L10n.text("Playback Link")) {
+                    Text(shareURL.absoluteString)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("player.panel.playbackLink")
+                    Button {
+                        UIPasteboard.general.string = shareURL.absoluteString
+                        copiedLink = true
+                    } label: {
+                        Label(copiedLink ? L10n.text("Copied") : L10n.text("Copy Link"), menuIcon: copiedLink ? "checkmark" : "doc.on.doc")
+                    }
+                    .accessibilityIdentifier("player.panel.copyLink")
+                    ShareLink(item: shareURL) {
+                        Label(L10n.text("Share Link"), menuIcon: "square.and.arrow.up")
+                    }
+                    .accessibilityIdentifier("player.panel.shareLink")
+                }
+                .task(id: copiedLink) {
+                    guard copiedLink else { return }
+                    try? await Task.sleep(for: .seconds(2))
+                    if !Task.isCancelled { copiedLink = false }
+                }
             }
             if !inline {
                 Section {

@@ -7,9 +7,21 @@ import QuartzCore
 import Photos
 #endif
 #if os(macOS)
+import AppKit
 import MediaPlayer
 #endif
 import TVCore
+
+/// External HTTP(S) playback URL suitable for copying or sharing outside the app (#9648).
+/// Excludes local files, custom schemes, and loopback proxy addresses.
+enum PlaybackShareLink {
+    static func url(for candidate: URL) -> URL? {
+        guard let scheme = candidate.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = candidate.host()?.lowercased(),
+              !["127.0.0.1", "localhost", "::1", "[::1]"].contains(host) else { return nil }
+        return candidate
+    }
+}
 
 extension Store {
     /// A video parked in Picture in Picture still needs its source and Now Playing after its screen closes (#8375).
@@ -4093,6 +4105,15 @@ private struct DesktopOptionsMenu: View, Equatable {
         Button(L10n.text("Save Frame")) { frames.save(session.player, title: channel.name) }
             .disabled(!session.showsPicture || frames.busy || playsElsewhere)
             .accessibilityIdentifier("player.saveFrame")
+        if let shareURL = PlaybackShareLink.url(for: (session.castChannel ?? channel).url) {
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(shareURL.absoluteString, forType: .string)
+            } label: {
+                Label(L10n.text("Copy Playback Link"), menuIcon: "link")
+            }
+            .accessibilityIdentifier("player.copyLink")
+        }
         Divider()
         Button(L10n.text("Enter / Exit Full Screen")) { window.toggleFullScreen(nil) }
         Button(L10n.text("Retry")) { retryCatalogPlayback(session, channel: channel, store: store) }
