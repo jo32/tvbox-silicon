@@ -4957,3 +4957,8 @@
 "Slow (16 RPM)" = "Slow (16 RPM)";
 "Show Lyrics Translation" = "Show Lyrics Translation";
 "Shows translated lyrics under each line when the song's lyrics include a translation." = "Shows translated lyrics under each line when the song's lyrics include a translation.";
+"Download Episode" = "Download Episode";
+"Remove Download" = "Remove Download";
+"Retry Download" = "Retry Download";
+"Download Unplayed Episodes" = "Download Unplayed Episodes";
+"Delete Downloads After Playing" = "Delete Downloads After Playing";

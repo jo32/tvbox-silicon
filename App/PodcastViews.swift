@@ -763,6 +763,14 @@ struct PodcastShowView: View {
             Menu {
                 Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { await load(force: true) } }
                 if subscribed {
+                    Button(L10n.text("Download Unplayed Episodes"), menuIcon: "arrow.down.circle") {
+                        let unplayed = episodes.filter { library.state(of: $0) != .played }
+                        MusicDownloadLibrary.shared.download(unplayed.map { PodcastPlayer.track(for: $0, store: store, preview: show) })
+                    }
+                    .disabled(episodes.isEmpty)
+                    Toggle(L10n.text("Delete Downloads After Playing"), isOn: Binding(
+                        get: { PodcastLibrary.deleteAfterPlayed },
+                        set: { PodcastLibrary.deleteAfterPlayed = $0 }))
                     Button(L10n.text("Mark All as Played"), menuIcon: "text.badge.checkmark") { library.setPlayed(true, episodes) }
                         .disabled(episodes.isEmpty)
                     Divider()

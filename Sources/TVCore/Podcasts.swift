@@ -584,13 +584,30 @@ public final class PodcastStore: @unchecked Sendable {
 
     public func resumePosition(of episode: PodcastEpisode) -> Double? { progress[episode.id]?.resumePosition }
 
+    /// Whether a downloaded episode is deleted once it has been played (#8140).
+    public nonisolated static let deleteAfterPlayedKey = "podcast.deleteAfterPlayed"
+    public static var deleteAfterPlayed: Bool {
+        get { UserDefaults.standard.bool(forKey: deleteAfterPlayedKey) }
+        set { UserDefaults.standard.set(newValue, forKey: deleteAfterPlayedKey) }
+    }
+
+    /// Deletes the downloaded copies of episodes just played, when the listener asked for that.
+    private func deleteDownloads(of keys: [String]) {
+        guard Self.deleteAfterPlayed, !keys.isEmpty else { return }
+        let ids = MusicDownloadLibrary.shared.items
+            .filter { $0.track.source?.podcastKey.map(keys.contains) == true }.map(\.id)
+        if !ids.isEmpty { MusicDownloadLibrary.shared.remove(ids) }
+    }
+
     /// Where listening to an episode is, as the player reports it every few seconds.
     public func record(_ key: String, position: Double, duration: Double) {
         let value = PodcastProgress.listened(position: position, duration: duration)
+        let wasPlayed = progress[key]?.played ?? false
         if let old = progress[key], old.played == value.played, abs(old.position - value.position) < 1, old.duration == value.duration { return }
         progress[key] = value
         store?.save(progress: [key: value])
         onProgressChange?()
+        if value.played && !wasPlayed { deleteDownloads(of: [key]) }
     }
 
     public func setPlayed(_ played: Bool, _ episodes: [PodcastEpisode]) {
@@ -602,6 +619,7 @@ public final class PodcastStore: @unchecked Sendable {
         progress.merge(changed) { _, new in new }
         store?.save(progress: changed)
         onProgressChange?()
+        if played { deleteDownloads(of: Array(changed.keys)) }
     }
 
     // MARK: iCloud sync

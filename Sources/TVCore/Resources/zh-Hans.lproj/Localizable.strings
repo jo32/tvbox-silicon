@@ -4955,3 +4955,8 @@
 "Slow (16 RPM)" = "慢速（16 转/分）";
 "Show Lyrics Translation" = "显示歌词译文";
 "Shows translated lyrics under each line when the song's lyrics include a translation." = "歌曲歌词包含译文时，在每行歌词下方显示译文。";
+"Download Episode" = "下载单集";
+"Remove Download" = "删除下载";
+"Retry Download" = "重试下载";
+"Download Unplayed Episodes" = "下载未听单集";
+"Delete Downloads After Playing" = "播放后删除下载";

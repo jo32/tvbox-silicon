@@ -4957,3 +4957,8 @@
 "Slow (16 RPM)" = "느리게(16 RPM)";
 "Show Lyrics Translation" = "가사 번역 표시";
 "Shows translated lyrics under each line when the song's lyrics include a translation." = "노래 가사에 번역이 포함된 경우 각 줄 아래에 번역을 표시합니다.";
+"Download Episode" = "에피소드 다운로드";
+"Remove Download" = "다운로드 삭제";
+"Retry Download" = "다운로드 다시 시도";
+"Download Unplayed Episodes" = "재생하지 않은 에피소드 다운로드";
+"Delete Downloads After Playing" = "재생 후 다운로드 삭제";
