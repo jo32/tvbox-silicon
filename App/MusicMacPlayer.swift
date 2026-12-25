@@ -122,6 +122,12 @@ struct MusicMacBar: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                // Elapsed and total beside the song (#6317): the hairline alone said how far, not how long.
+                if !narrow, let duration = music.duration, duration > 0 {
+                    Text(MusicTime.text(min(music.seekingTo ?? music.position, duration)) + " / " + MusicTime.text(duration))
+                        .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
