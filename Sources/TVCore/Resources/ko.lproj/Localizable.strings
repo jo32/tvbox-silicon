@@ -5100,3 +5100,5 @@
 "Uses Source Config Center" = "소스 자체 설정 센터 사용";
 "JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead." = "JAR 및 CatPawOpen 구독은 소스 변수와 통합 클라우드 드라이브 인증을 읽지 않습니다. 소스 자체 설정 센터에서 로그인하세요.";
 "Open sources to use Config Center" = "소스 목록을 열어 설정 센터로 이동";
+"Duplicate Profile" = "프로필 복제";
+"%@ Copy" = "%@ 복사본";

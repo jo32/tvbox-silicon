@@ -227,3 +227,16 @@ import Testing
     profiles.remove(kid)
     #expect(!profiles.hasWorkingSubscription(besides: .main, mainDirectory: mainDir))
 }
+
+@MainActor @Test func duplicateCopiesTheLibraryButNotTheList() {
+    let sandbox = Sandbox(); defer { sandbox.clean(sandbox.profiles()) }
+    let profiles = sandbox.profiles()
+    let original = profiles.add(named: "Kids")
+    profiles.defaults(for: original).set(["a"], forKey: "subscriptions")
+    let copy = profiles.duplicate(original)
+    #expect(copy != nil && copy?.id != original.id)
+    #expect(profiles.all.count == 3)
+    #expect(profiles.defaults(for: copy!).array(forKey: "subscriptions") as? [String] == ["a"])
+    #expect(profiles.currentID == Profile.mainID)
+    #expect(profiles.duplicate(Profile(name: "Ghost")) == nil)
+}

@@ -5100,3 +5100,5 @@
 "Uses Source Config Center" = "Uses Source Config Center";
 "JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead." = "JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead.";
 "Open sources to use Config Center" = "Open sources to use Config Center";
+"Duplicate Profile" = "Duplicate Profile";
+"%@ Copy" = "%@ Copy";

@@ -6309,6 +6309,7 @@ struct ProfilesView: View {
                     row(profile)
                         .contextMenu {
                             Button { name = profile.name; renaming = profile } label: { Label(L10n.text("Rename Profile"), menuIcon: "pencil") }
+                            Button { profiles.duplicate(profile) } label: { Label(L10n.text("Duplicate Profile"), menuIcon: "plus.square.on.square") }
                             if lock.settings.isLocked(profile) {
                                 Button { Task { await setLocked(false, profile) } } label: { Label(L10n.text("Remove Profile Lock"), systemImage: "lock.open") }
                             } else {
