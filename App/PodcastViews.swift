@@ -101,6 +101,7 @@ struct PodcastsView: View {
     #if !os(tvOS)
     /// New-episode alerts for the subscriptions (#8219): off until the listener turns them on in this page's menu.
     @AppStorage(PodcastNotifications.alertsEnabledKey) private var alerts = false
+    @StoredSetting(PodcastLibrary.deleteAfterPlayedKey) private var deletesPlayed = false
     #else
     /// Apple TV: this is the search page a Search button on Podcasts opens. The search keyboard sat over the top of
     /// Podcasts itself and the page's title ran into its rows (owner, 12-22), so only this page has it.
@@ -176,10 +177,14 @@ struct PodcastsView: View {
                         })) {
                             Label(L10n.text("New Episode Alerts"), menuIcon: "bell")
                         }
+                        // For every show's downloaded episodes (#8140).
+                        Toggle(isOn: $deletesPlayed) {
+                            Label(L10n.text("Delete Downloads After Playing"), menuIcon: "trash")
+                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
-                    .accessibilityLabel(L10n.text("New Episode Alerts"))
+                    .accessibilityLabel(L10n.text("More"))
                     .accessibilityIdentifier("podcasts.alerts")
                 }
             }
@@ -763,6 +768,11 @@ struct PodcastShowView: View {
             Menu {
                 Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { await load(force: true) } }
                 if subscribed {
+                    // The newest ten: a show can have hundreds of long episodes.
+                    Button(L10n.text("Download 10 Latest Unplayed Episodes"), menuIcon: "arrow.down.circle") {
+                        MusicDownloadLibrary.shared.download(library.latestUnplayed(episodes).map { PodcastPlayer.track(for: $0, store: store, preview: show) })
+                    }
+                    .disabled(episodes.isEmpty)
                     Button(L10n.text("Mark All as Played"), menuIcon: "text.badge.checkmark") { library.setPlayed(true, episodes) }
                         .disabled(episodes.isEmpty)
                     Divider()
@@ -870,6 +880,14 @@ struct PodcastNewEpisodesView: View {
                 if fresh.isEmpty {
                     EmptyResults(symbol: "checkmark.circle", title: L10n.text("All Caught Up"),
                                  message: L10n.text("New episodes of the shows you subscribe to show up here."))
+                } else {
+                    // Catching up in one go (#2150): a show's page can mark all its episodes played,
+                    // but New Episodes — where the backlog actually piles up — could only do it one by one.
+                    Button { library.setPlayed(true, fresh) } label: {
+                        Label(L10n.text("Mark All as Played"), systemImage: "text.badge.checkmark")
+                    }
+                    .controlButton()
+                    .accessibilityIdentifier("podcast.new.markAllPlayed")
                 }
                 ForEach(fresh) { episode in
                     PodcastEpisodeRow(episode: episode, showsCover: true, queue: fresh)
