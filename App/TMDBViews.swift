@@ -423,7 +423,7 @@ extension TMDBMatch.Step {
 }
 
 extension TMDBMatch.Details {
-    /// Year, genres and length (or seasons); the scores show as badges beside it (`ratingValues`).
+    /// Year, genres and length (or seasons and episodes); the scores show as badges beside it (`ratingValues`).
     var facts: String {
         var parts: [String] = []
         if let year { parts.append(String(year)) }
@@ -431,6 +431,9 @@ extension TMDBMatch.Details {
         if mediaType == .tv {
             let count = seasons.filter { $0.number > 0 }.count
             if count > 1 { parts.append(L10n.text("%lld Seasons", count)) }
+            // How long the series is, all seasons together (#9437).
+            let episodes = totalEpisodes
+            if episodes > 1 { parts.append(L10n.text("%lld episodes", episodes)) }
         } else if let runtime, runtime > 0 {
             let minutes = Int(runtime.rounded())
             parts.append(minutes >= 60 ? L10n.text("%lldh %lldm", minutes / 60, minutes % 60) : L10n.text("%lld min", minutes))
@@ -751,6 +754,26 @@ struct TMDBRelatedRow: View {
     }
 }
 
+#if os(iOS)
+/// The same titles in the column beside an iPad's player: posters across it, row after row.
+struct TMDBRelatedGrid: View {
+    let titles: [TMDBMatch.Candidate]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.text("You May Like")).font(.headline)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: TMDBMetrics.spacing, alignment: .top)],
+                      alignment: .leading, spacing: 16) {
+                ForEach(titles, id: \.key) { title in
+                    RouteLink { DiscoverDetailView(item: title.catalogItem) } label: { DiscoverTile(item: title.catalogItem) }
+                        .tmdbCardButton()
+                        .accessibilityIdentifier("tmdb.related.\(title.key)")
+                }
+            }
+        }
+    }
+}
+#endif
+
 /// The facts that don't fit in a line: who made it, where, when, its original name.
 struct TMDBInfoGrid: View {
     let details: TMDBMatch.Details
@@ -763,7 +786,7 @@ struct TMDBInfoGrid: View {
         if !makers.isEmpty { rows.append((L10n.text(details.mediaType == .tv ? "Created By" : "Directed By"), makers)) }
         if !studiosShown, !details.networks.isEmpty { rows.append((L10n.text(details.mediaType == .tv ? "Network" : "Studio"), details.networks.joined(separator: "、"))) }
         if let date = details.date { rows.append((L10n.text(details.mediaType == .tv ? "First Aired" : "Released"), date)) }
-        let countries = details.countries.compactMap { Locale.current.localizedString(forRegionCode: $0) }
+        let countries = details.countries.compactMap { L10n.locale.localizedString(forRegionCode: $0) }
         if !countries.isEmpty { rows.append((L10n.text("Country or Region"), countries.joined(separator: "、"))) }
         return rows
     }
@@ -1131,28 +1154,32 @@ struct EpisodeNumberArt: View {
     let name: String
     /// Over the show's backdrop: white, on a shade that keeps it readable, at the leading edge clear of the runtime.
     var onImage = false
+    @Environment(\.tileCoverSize) private var tileSize
     var body: some View {
-        GeometryReader { proxy in
-            let number = TMDBMatch.episodeNumber(name)
-            let label = number.map { String(format: "%02d", $0) } ?? (name.count <= 6 ? name : nil)
-            let height = proxy.size.height
-            ZStack(alignment: onImage ? .bottomLeading : .bottomTrailing) {
-                if onImage {
-                    LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.6)], startPoint: .topTrailing, endPoint: .bottomLeading)
-                } else {
-                    LinearGradient(colors: [Color.primary.opacity(0.05), Color.primary.opacity(0.13)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                }
-                if let label {
-                    Text(label)
-                        .font(.system(size: height * (number == nil ? 0.3 : 0.62), weight: .heavy).italic())
-                        .foregroundStyle(onImage ? Color.white.opacity(0.92) : Color.primary.opacity(0.78))
-                        .shadow(color: .black.opacity(onImage ? 0.3 : 0), radius: 6)
-                        .lineLimit(1).minimumScaleFactor(0.3)
-                        .padding(.horizontal, height * 0.12).padding(.bottom, height * (number == nil ? 0.12 : 0.02))
-                }
-            }
+        Group {
+            if let tileSize { art(height: tileSize.height) } else { GeometryReader { proxy in art(height: proxy.size.height) } }
         }
         .accessibilityHidden(true)
+    }
+
+    private func art(height: CGFloat) -> some View {
+        let number = TMDBMatch.episodeNumber(name)
+        let label = number.map { String(format: "%02d", $0) } ?? (name.count <= 6 ? name : nil)
+        return ZStack(alignment: onImage ? .bottomLeading : .bottomTrailing) {
+            if onImage {
+                LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.6)], startPoint: .topTrailing, endPoint: .bottomLeading)
+            } else {
+                LinearGradient(colors: [Color.primary.opacity(0.05), Color.primary.opacity(0.13)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            if let label {
+                Text(label)
+                    .font(.system(size: height * (number == nil ? 0.3 : 0.62), weight: .heavy).italic())
+                    .foregroundStyle(onImage ? Color.white.opacity(0.92) : Color.primary.opacity(0.78))
+                    .shadow(color: .black.opacity(onImage ? 0.3 : 0), radius: 6)
+                    .lineLimit(1).minimumScaleFactor(0.3)
+                    .padding(.horizontal, height * 0.12).padding(.bottom, height * (number == nil ? 0.12 : 0.02))
+            }
+        }
     }
 }
 
@@ -1237,7 +1264,9 @@ struct TMDBEpisodeTile: View {
                 .flatMap { $0.isEmpty || $0 == shownName || Self.isPlaceholder($0) ? nil : $0 }
             // TMDB's scraped title is the primary line when there is one; the resource's name moves to the caption,
             // so the episode is still found by its file name.
-            let primary = episodeTitle ?? shownName
+            // The number leads the line where nothing else on the tile says it (#5087).
+            let number = TMDBMatch.tileNumber(info?.number, name: shownName, titled: episodeTitle != nil)
+            let primary = [number.map { L10n.text("Episode %1$@", String($0)) }, episodeTitle ?? shownName].compactMap { $0 }.joined(separator: " · ")
             let resourceName: String? = episodeTitle == nil ? nil : shownName
             if oneLine {
                 HStack(spacing: 4) {
@@ -1264,6 +1293,8 @@ struct TMDBEpisodeTile: View {
                 }
             }
         }
+        // What is on the picture knows its size from here, not from the layout (`tileCoverSize`).
+        .environment(\.tileCoverSize, width.map { CGSize(width: $0, height: $0 * 9 / 16) })
         .frame(width: width, alignment: .leading)
         .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
         .contentShape(Rectangle())
@@ -1271,7 +1302,7 @@ struct TMDBEpisodeTile: View {
 
     /// TMDB's stand-in for an episode it has no title for yet (第08集, Episode 8), which only repeats the number.
     static func isPlaceholder(_ name: String) -> Bool {
-        name.wholeMatch(of: /(?:第\s*\d+\s*[集话話]|[Ee]pisode\s*\d+|[Ee][Pp]\.?\s*\d+)/) != nil
+        TMDBMatch.isPlaceholderTitle(name)
     }
 }
 

@@ -35,7 +35,7 @@ import UniformTypeIdentifiers
         }
         var title: String {
             let language = language
-            guard !language.isEmpty, let named = Locale.current.localizedString(forIdentifier: language) else { return name }
+            guard !language.isEmpty, let named = L10n.locale.localizedString(forIdentifier: language) else { return name }
             return "\(named) · \(name)"
         }
         var priority: SubtitlePriority.Descriptor?
@@ -157,10 +157,14 @@ import UniformTypeIdentifiers
         let video = SubtitleMatch.episode(channel.name) != nil || file.isEmpty ? channel.name : file
         self.video = video
         // A Cloud Files video started without its folder's listing (Continue Watching, a favorite): its subtitle
-        // files are looked for now.
-        if channel.subtitles.isEmpty, channel.historyContext?.sourceKey == CloudFiles.sourceKey {
+        // files are looked for now. One opened from the listing already carries the folder's own, but not any
+        // kept in a `Subs` or `字幕` subfolder (#8779): those are looked for too, or a single subtitle beside
+        // the episodes would hide every one in the subfolder.
+        if channel.historyContext?.sourceKey == CloudFiles.sourceKey {
+            let listed = !channel.subtitles.isEmpty
             Task { [weak self] in
-                let found = await CloudFiles.subtitles(beside: channel)
+                let found = listed ? await CloudFiles.subtitlesInSubfolders(beside: channel)
+                                   : await CloudFiles.subtitles(beside: channel)
                 guard let self, self.generation == current, !found.isEmpty else { return }
                 self.offer(SubtitleMatch.candidates(found, video: video), automatic: true)
             }
@@ -219,6 +223,7 @@ import UniformTypeIdentifiers
     /// the secondary slot, including one already showing there.
     func playing(_ url: URL) {
         streamedSources = Remux.subtitleSources(url)
+        generated.moved(to: url)
         if let selected, let entry = entries.first(where: { $0.id == selected }), isStreamed(entry) {
             self.selected = nil
             show(in: .primary)
@@ -300,6 +305,13 @@ import UniformTypeIdentifiers
         guard selected != nil else { return }
         selected = nil
         show(in: .primary)
+    }
+
+    /// The viewer picked one of the video's own subtitles, or Off, in the player's menu: the file kept for the show
+    /// is no longer the pick (#6044, #8637).
+    func viewerChoseNative() {
+        nativeChosen()
+        SubtitleFileChoiceStore.remember(nil, for: scope, episode: episode)
     }
 
     func retry(_ id: String, in slot: Slot = .primary) {
@@ -443,31 +455,63 @@ import UniformTypeIdentifiers
     /// source said about the file is kept, not its address: those are often signed and short-lived, so the file is
     /// asked for through its source again, as a search would.
     private func restoreFileChoice() {
-        guard let candidate = SubtitleFileChoiceStore.choice(for: scope, episode: episode) else { return }
+        guard let candidate = SubtitleFileChoiceStore.choice(for: scope, episode: episode) else {
+            reuseSourceChoice()
+            return
+        }
         let active = generation
         Task { [weak self] in
             let sources = await SubtitleSourceLibrary.shared.searchSources()
             guard let self, self.generation == active, !Task.isCancelled,
                   let source = sources.first(where: { $0.provider.manifest.id == candidate.provider }) else { return }
-            // A file the source offers beside the video is already listed, and loading: choosing it is all that is left.
-            if self.entries.contains(where: { $0.id == candidate.id && $0.document != nil }) {
-                self.select(candidate.id)
-                return
-            }
-            if let index = self.entries.firstIndex(where: { $0.id == candidate.id }) {
-                self.entries[index].state = .loading
-            } else {
-                // The pick is one file more than a source's own offer, so it is added past the source's limit.
-                self.entries.append(Entry(id: candidate.id, name: candidate.title, imported: true, state: .loading, candidate: candidate))
-            }
             Diagnostics.shared.record(.info, "subtitles", "kept file provider=\(candidate.provider) language=\(candidate.language)")
-            let revision = self.intendSelection(in: .primary)
-            self.retries[candidate.id] = Task { [weak self] in
-                let result = await Self.fetch(candidate, from: source)
-                guard let self, self.generation == active, !Task.isCancelled else { return }
-                self.retries[candidate.id] = nil
-                self.finish(candidate.id, result, selection: (.primary, revision))
-            }
+            self.fetchKept(candidate, from: source)
+        }
+    }
+
+    /// Lists `candidate`, fetches it and shows it, unless another subtitle is chosen meanwhile.
+    private func fetchKept(_ candidate: SubtitleCandidate, from source: SubtitleSearchSource) {
+        // A file the source offers beside the video is already listed, and loading: choosing it is all that is left.
+        if entries.contains(where: { $0.id == candidate.id && $0.document != nil }) { select(candidate.id); return }
+        if let index = entries.firstIndex(where: { $0.id == candidate.id }) {
+            entries[index].state = .loading
+        } else {
+            // The pick is one file more than a source's own offer, so it is added past the source's limit.
+            entries.append(Entry(id: candidate.id, name: candidate.title, imported: true, state: .loading, candidate: candidate))
+        }
+        let active = generation, revision = intendSelection(in: .primary)
+        retries[candidate.id] = Task { [weak self] in
+            let result = await Self.fetch(candidate, from: source)
+            guard let self, self.generation == active, !Task.isCancelled else { return }
+            self.retries[candidate.id] = nil
+            self.finish(candidate.id, result, selection: (.primary, revision))
+        }
+    }
+
+    /// No pick kept for this episode, but one for an earlier episode of the show (#8637): ask that same
+    /// source for this episode (the hint already names its season and episode) and take its best file in
+    /// the language picked before, so the viewer does not search and try results again every episode.
+    /// Nothing is shown or said when the source has no match for this episode, and a subtitle chosen
+    /// meanwhile stays.
+    private func reuseSourceChoice() {
+        guard let previous = SubtitleFileChoiceStore.latestChoice(for: scope, excluding: episode),
+              let hint, hint.episode != nil else { return }
+        let active = generation, before = selectionRevisions[.primary]
+        Task { [weak self] in
+            let sources = await SubtitleSourceLibrary.shared.searchSources()
+            guard let self, self.generation == active, self.selectionRevisions[.primary] == before,
+                  let source = sources.first(where: { $0.provider.manifest.id == previous.provider }) else { return }
+            // The catalog's match may have named the season since this episode began; ask with that hint.
+            var asked = self.hint ?? hint
+            guard asked.episode != nil else { return }
+            if !previous.language.isEmpty { asked.languages = [previous.language] }
+            let progress = await SubtitleSearch.shared.results(asked, sources: [source],
+                                                                within: SubtitleSearchPolicy.timeLimit())
+            guard self.generation == active, self.selectionRevisions[.primary] == before,
+                  let match = SubtitleFileChoiceStore.match(in: progress.candidates, continuing: previous, hint: asked) else { return }
+            Diagnostics.shared.record(.info, "subtitles",
+                                      "reused source provider=\(previous.provider) language=\(previous.language)")
+            self.fetchKept(match, from: source)
         }
     }
 

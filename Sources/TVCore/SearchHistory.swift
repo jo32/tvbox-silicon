@@ -13,6 +13,13 @@ public enum SearchHistory {
         return Array(([keyword] + history.filter { $0 != keyword }).prefix(limit))
     }
 
+    /// The defaults key for one source's own Recent Searches (#9380): a source's searches
+    /// stay on that source's page instead of joining Global Search's list. Hashed, so the
+    /// key names no subscription address.
+    public static func siteKey(origin: URL, siteKey: String) -> String {
+        "videoSearchHistory.site." + String(PluginChecksum.sha256(Data((origin.absoluteString + "|" + siteKey).utf8)).prefix(16))
+    }
+
     public static func decode(_ data: Data) -> [String] { (try? JSONDecoder().decode([String].self, from: data)) ?? [] }
     public static func encode(_ history: [String]) -> Data { (try? JSONEncoder().encode(history)) ?? Data() }
 

@@ -205,6 +205,7 @@ private func media(_ segments: [String], target: Int? = 10, seconds: Double = 9.
     #expect(HLSProxy.recovers(failure(NSURLErrorDomain, -1008, under: failure("CoreMediaErrorDomain", -12884))))
     #expect(HLSProxy.recovers(failure(NSURLErrorDomain, -1002, under: failure("CoreMediaErrorDomain", -1002))))
     #expect(HLSProxy.recovers(failure("CoreMediaErrorDomain", -12642)))
+    #expect(HLSProxy.recovers(failure("CoreMediaErrorDomain", -12312)))
     #expect(HLSProxy.recovers(failure("AVFoundationErrorDomain", -11848, under: failure("CoreMediaErrorDomain", -15517))))
     let onDemandFailure = failure("CoreMediaErrorDomain", -12718)
     #expect(!HLSProxy.recovers(onDemandFailure))

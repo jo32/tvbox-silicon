@@ -24,7 +24,17 @@ struct LivePluginAccountSection: View {
     // Shown only for plugins with an account (`LivePluginPage` decides): this view's `.task` reads the sign-ins,
     // and a view that hid itself until they were read never ran it, so Douyu's sign-in never showed.
     var body: some View {
+        #if os(tvOS)
+        hosting(content)
+        #else
         content
+        #endif
+    }
+
+    /// What the section listens to and presents, on one view of it. On the Section itself, a form hands these to every row:
+    /// each opened a sign-in page of its own, and each checked and saved its own cookies (#9221).
+    private func hosting(_ view: some View) -> some View {
+        view
             .task { await refresh(check: true) }
             .onReceive(NotificationCenter.default.publisher(for: LivePluginAccounts.changed).receive(on: RunLoop.main)) { note in
                 if note.object as? String == plugin.pluginId { Task { await refresh(check: true) } }
@@ -63,12 +73,12 @@ struct LivePluginAccountSection: View {
         }
         #else
         Section {
-            LabeledContent {
+            hosting(LabeledContent {
                 Text(status).foregroundStyle(valid == false ? Brand.amber : .secondary)
             } label: {
                 FormLabel(symbol: signedIn ? "person.crop.circle.fill.badge.checkmark" : "person.crop.circle",
                           tint: valid == false ? Brand.amber : signedIn ? .green : .gray, title: L10n.text("Status"))
-            }
+            })
             if flow != nil {
                 SettingsActionRow(symbol: "person.crop.circle", title: signedIn ? L10n.text("Sign In Again") : L10n.text("Sign In")) { webSignIn = true }
             }
@@ -112,7 +122,7 @@ struct LivePluginCookiePage: View {
     @State private var cookie = ""
 
     private var trimmed: String { cookie.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private static let note = L10n.text("In a browser signed in to the platform, copy the Cookie header of one of its requests and paste it here.")
+    private static var note: String { L10n.text("In a browser signed in to the platform, copy the Cookie header of one of its requests and paste it here.") }
 
     var body: some View {
         #if os(tvOS)
@@ -183,14 +193,25 @@ struct LivePluginWebSignIn: View {
         .task { await watch() }
     }
 
-    /// Checks the page's cookies every second until they show a sign-in.
+    /// Checks the page's cookies every second until they show a sign-in. A page can give every visitor a cookie the plugin
+    /// takes for a sign-in, before anyone has signed in: when the plugin says the cookies don't sign in, the page stays
+    /// open until they change (#9221).
     private func watch() async {
+        var refused: String?
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: .seconds(refused == nil ? 1 : 2))
             let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
-            guard let header = flow.header(from: cookies) else { continue }
-            Diagnostics.shared.record(.info, "plugins", "\(plugin.pluginId) signed in on its page (\(cookies.count) cookies)")
-            LivePluginAccounts.setCookie(plugin.pluginId, header)
+            guard !Task.isCancelled, let header = flow.header(from: cookies) else { continue }
+            let shown = flow.signature(of: cookies)
+            guard shown != refused else { continue }
+            // On its own task: closing the page mid-check must not leave cookies nobody has vouched for.
+            let id = plugin.pluginId
+            guard await Task(operation: { await LivePlugins.shared.keepSignIn(id, cookie: header) }).value else {
+                refused = shown
+                Diagnostics.shared.record(.info, "plugins", "\(id) page's cookies are not a sign-in yet (\(cookies.count) cookies)")
+                continue
+            }
+            Diagnostics.shared.record(.info, "plugins", "\(id) signed in on its page (\(cookies.count) cookies)")
             dismiss()
             return
         }

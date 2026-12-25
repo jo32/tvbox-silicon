@@ -64,6 +64,9 @@ struct MangaView: View {
                         } else if !store.sources.isEmpty {
                             if let source = store.currentSource {
                                 MangaSourceBrowse(source: source.key, revision: source.revision)
+                            } else {
+                                EmptyResults(symbol: "eye.slash", title: L10n.text("No Comic Sources"),
+                                             message: L10n.text("Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources."))
                             }
                         }
                     }
@@ -131,7 +134,7 @@ private struct MangaSourcePickerTV: View {
         TVSettingsListPage(symbol: "books.vertical", title: L10n.text("Switch Source"),
                           subtitle: store.currentSource.map { ContentText.display($0.name) }) {
             TVSettingsSection(title: L10n.text("Comic Sources")) {
-                TVSettingsColumns { ForEach(store.sources) { source in
+                TVSettingsColumns { ForEach(store.visibleSources) { source in
                     let chosen = source.key == store.currentSource?.key
                     TVSettingsAction(title: ContentText.display(source.name), value: chosen ? "✓" : nil) {
                         store.selectedSource = source.key
@@ -185,10 +188,12 @@ struct MangaSourceBrowse: View {
     private var info: MangaSourceInfo? { loadedSource == sourceID ? loadedInfo : nil }
 
     private var explorePinScope: String { PinnedTabs.scope(kind: "mangaExplore", owner: source) }
-    /// The explore pages as (position, page) pairs — `page` selects and loads by the source's own index, which is
-    /// fixed by the source's config and so is the pin's identity too — with the pinned ones first.
+    /// The explore pages as (position, page) pairs, with the pinned ones first. `page` selects and loads
+    /// by the source's own index, but a pin is saved under the page's stable id (`explorePinIDs`): a
+    /// source update that reorders its pages used to move every pin to whichever page took its index.
     private func orderedExplore(_ info: MangaSourceInfo) -> [EnumeratedSequence<[MangaSourceInfo.ExplorePage]>.Element] {
-        store.pinnedTabs.arrange(Array(info.explore.enumerated()), scope: explorePinScope, id: { "\($0.offset)" })
+        let pinIDs = info.explorePinIDs
+        return store.pinnedTabs.arrange(Array(info.explore.enumerated()), scope: explorePinScope, id: { pinIDs[$0.offset] })
     }
 
     var body: some View {
@@ -248,8 +253,16 @@ struct MangaSourceBrowse: View {
             guard !Task.isCancelled, infoRequest == request, loadedSource == sourceID else { return }
             failure = error.mangaMessage
         }
-        if page == 0, let info, let pin = store.pinnedTabs.firstPinned(Array(info.explore.enumerated()), scope: explorePinScope, id: { "\($0.offset)" }) {
-            page = pin.offset
+        if let info {
+            // Pins saved by index before stable ids: renamed to the page now at that index, and an index
+            // past the last page dropped, so no pin is left pointing at a page it never named.
+            let pinIDs = info.explorePinIDs
+            store.pinnedTabs.rename(scope: explorePinScope,
+                                    ids: Dictionary(uniqueKeysWithValues: pinIDs.enumerated().map { ("\($0.offset)", $0.element) }),
+                                    droppingUnmappedWhere: { Int($0) != nil })
+            if page == 0, let pin = store.pinnedTabs.firstPinned(Array(info.explore.enumerated()), scope: explorePinScope, id: { pinIDs[$0.offset] }) {
+                page = pin.offset
+            }
         }
     }
 
@@ -284,7 +297,7 @@ struct MangaSourceBrowse: View {
                 // discoverable way in (#8151, lost in the header redesign).
                 if hasCategories {
                     Button { openRoute?(Route { AnyView(MangaCategoriesView(source: source)) }) } label: {
-                        Label(info.flatMap { $0.text($0.categoryTitle ?? "") }.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Categories"),
+                        Label(info?.ownCategoryTitle ?? L10n.text("Categories"),
                               systemImage: "square.grid.2x2")
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
@@ -313,12 +326,15 @@ struct MangaSourceBrowse: View {
                 .disabled(info == nil)
             }
             if let info, info.explore.count > 1 {
+                // The strip selects by index, as `page` does; the pin behind a chip is its stable id.
+                let pinIDs = info.explorePinIDs
                 SourceStrip(items: orderedExplore(info).map { .init(id: "\($0.offset)", name: info.text($0.element.title),
-                                                                   pinned: store.pinnedTabs.contains(scope: explorePinScope, id: "\($0.offset)")) },
+                                                                   pinned: store.pinnedTabs.contains(scope: explorePinScope, id: pinIDs[$0.offset])) },
                             selection: "\(page)", select: { page = Int($0) ?? 0 },
-                            actions: { id in AnyView(PinTabButton(pinned: store.pinnedTabs.contains(scope: explorePinScope, id: id)) {
-                                store.pinnedTabs.toggle(scope: explorePinScope, id: id)
-                                if store.pinnedTabs.contains(scope: explorePinScope, id: id) { page = Int(id) ?? 0 }
+                            actions: { id in AnyView(PinTabButton(pinned: store.pinnedTabs.contains(scope: explorePinScope, id: pinIDs[Int(id) ?? 0])) {
+                                let pinID = pinIDs[Int(id) ?? 0]
+                                store.pinnedTabs.toggle(scope: explorePinScope, id: pinID)
+                                if store.pinnedTabs.contains(scope: explorePinScope, id: pinID) { page = Int(id) ?? 0 }
                             }) })
             }
         }
@@ -375,13 +391,14 @@ struct MangaSourceBrowse: View {
                 .mangaPill()
             }
             if let info, info.explore.count > 1 {
+                let pinIDs = info.explorePinIDs
                 ChipRow {
                     HStack(spacing: 10) {
                         ForEach(orderedExplore(info), id: \.offset) { index, item in
-                            let pinned = store.pinnedTabs.contains(scope: explorePinScope, id: "\(index)")
+                            let pinned = store.pinnedTabs.contains(scope: explorePinScope, id: pinIDs[index])
                             Chip(title: info.text(item.title), selected: index == page, symbol: pinned ? "pin.fill" : nil) { page = index }
                                 .pinTabMenu(pinned: pinned) {
-                                    store.pinnedTabs.toggle(scope: explorePinScope, id: "\(index)")
+                                    store.pinnedTabs.toggle(scope: explorePinScope, id: pinIDs[index])
                                     if !pinned { page = index }
                                 }
                         }
@@ -832,6 +849,12 @@ struct MangaSearchView: View {
     private var searchID: String { "\(submitted)|\(attempt)" }
     private var allFailed: Bool { total > 0 && searched >= total && comics.isEmpty && failures.count == total }
 
+    /// `asked`: words to search for as it opens (a book on someone's profile).
+    init(asked: String = "") {
+        _query = State(initialValue: asked)
+        _submitted = State(initialValue: asked)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: searchSpacing) {
@@ -855,7 +878,7 @@ struct MangaSearchView: View {
                         submit(force: true)
                     }
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Comics"),
-                                 message: L10n.text("Searches all %d installed sources.", store.sources.count))
+                                 message: L10n.text("Searches all %d installed sources.", store.visibleSources.count))
                 } else if store.sources.isEmpty {
                     EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                  message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
@@ -929,7 +952,7 @@ struct MangaSearchView: View {
             #endif
             guard !submitted.isEmpty, !store.sources.isEmpty, loadedID != searchID else { return }
             loadedID = searchID
-            comics = []; failures = []; searched = 0; total = store.sources.count; loading = true
+            comics = []; failures = []; searched = 0; total = store.visibleSources.count; loading = true
             // The replaced search is cancelled now, but not drained: generations share one
             // `SearchWidths` lane (`MangaSearchLane`), so the two groups together never hold more
             // runtimes than the width allows (#8116), and each place an old source frees goes to the
@@ -995,7 +1018,7 @@ struct MangaSearchView: View {
     /// twenty deep, as on the video, music and live pages. Incognito searches are not noted (#3021);
     /// the tvOS settle timer submits without `force`, so half-typed words are not noted either.
     private func remember(_ text: String) {
-        guard Incognito.remembers else { return }
+        guard Incognito.remembers(.manga) else { return }
         historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 
@@ -1030,7 +1053,7 @@ struct MangaSearchView: View {
     /// source. The shared lane bounds both operations across replacement searches.
     private func search(keyword: String, mine: Int) async {
         guard !Task.isCancelled, generation == mine else { return }
-        let sources = store.sources
+        let sources = store.visibleSources
         defer { if generation == mine { loading = false } }
         let width = SearchWidths.width(.javascript)
         await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>)?.self) { group in
@@ -1121,7 +1144,7 @@ struct MangaSourceSearchView: View {
     /// The same past searches as the all-sources page (one history for comic searching), noted the
     /// same way: Return or a picked word, never in incognito (#3021).
     private func remember(_ text: String) {
-        guard Incognito.remembers else { return }
+        guard Incognito.remembers(.manga) else { return }
         historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 
@@ -1349,7 +1372,7 @@ private struct MangaSourceSwitch: View {
     var body: some View {
         Menu {
             Picker(L10n.text("Comic Sources"), selection: Binding(get: { store.currentSource?.key ?? "" }, set: { store.selectedSource = $0 })) {
-                ForEach(store.sources) { Text(ContentText.display($0.name)).tag($0.key) }
+                ForEach(store.visibleSources) { Text(ContentText.display($0.name)).tag($0.key) }
             }
             .pickerStyle(.inline)
         } label: {

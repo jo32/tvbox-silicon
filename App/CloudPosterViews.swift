@@ -27,7 +27,7 @@ struct CloudPosterLink<Folder: View>: View {
     }
 
     private var thumbnailRequest: LocalVideoThumbnails.Request? {
-        guard !Incognito.shared.isOn, work?.poster == nil else { return nil }
+        guard !Incognito.shared.covers(.video), work?.poster == nil else { return nil }
         return LocalVideoThumbnails.Request(profileID: store.profile.id, folderID: localFolderID, file: file)
     }
 
@@ -282,7 +282,7 @@ struct MediaLibraryView: View {
                             Text(L10n.text("Descending")).tag(false)
                         }
                     } label: {
-                        Label(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down")
+                        Label(L10n.text("Sort By"), toolbarIcon: "arrow.up.arrow.down")
                     }
                     .accessibilityIdentifier("files.library.sort")
                 }

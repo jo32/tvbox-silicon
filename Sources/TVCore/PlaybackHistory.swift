@@ -1,6 +1,22 @@
 import Foundation
 import Observation
 
+/// How big Playback History draws its posters (#6227). Medium is the grid the page always had; on an iPhone Large is
+/// two to a row and Small four, so each choice looks different.
+public enum HistoryPosterSize: String, CaseIterable, Identifiable, Sendable {
+    case large, medium, small
+    public static let key = "history.posterSize"
+    public var id: String { rawValue }
+    /// The narrowest a poster may be, from the width the platform's poster grids use.
+    public func minimumWidth(standard: Double) -> Double {
+        switch self {
+        case .large: (standard * 1.3).rounded()
+        case .medium: standard
+        case .small: (standard * 0.73).rounded()
+        }
+    }
+}
+
 /// Settings → Watch Now: History and Continue Watching add the file's size and picture quality to an episode's
 /// number, read from its file name ("第1集 · 5.4GB · 2160p", #595). Off by default.
 public enum HistoryFileDetails {
@@ -34,9 +50,24 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         return [place, sourceKey, videoID, videoName].joined(separator: "\u{1F}")
     }
 
+    /// The video's name as shown, following the season line being watched (#9058, `SeasonTitles.title(_:following:)`).
+    /// Identity (`id`, `titleKey`, sync) keeps the saved name.
+    public var displayVideoName: String { SeasonTitles.title(videoName, following: episodeFlag) }
+
     /// The title the player shows: the video and its episode, except when the two
     /// are the same and would read twice ("第1集 · 第1集", #2363).
-    public var displayName: String { Self.displayName(video: videoName, episode: episodeName) }
+    public var displayName: String { Self.displayName(video: displayVideoName, episode: episodeName) }
+
+    /// The player header's visible name, distinct from the stored catalog/history identity. If the catalog title
+    /// is exactly the line's first video's name and the current video is unnumbered, lead with the current video
+    /// alone: otherwise the unchanged first title fills the marquee before its new episode text can be seen (#9012).
+    public func playerTitle(linesNamedAfterFirstEpisode: Set<String>) -> String {
+        let episode = episodeName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard linesNamedAfterFirstEpisode.contains(episodeFlag), !episode.isEmpty,
+              episode != videoName.trimmingCharacters(in: .whitespacesAndNewlines),
+              TMDBMatch.episodeNumber(episode) == nil else { return displayName }
+        return episode
+    }
 
     /// "video · episode", or one of them when the other is empty or the two are the same name.
     public static func displayName(video: String, episode: String, language: String? = nil) -> String {
@@ -341,7 +372,7 @@ public enum WatchNowQueue {
     }
 
     public func record(_ context: PlaybackHistoryContext, position: Double, duration: Double, now: Date = Date()) {
-        guard incognito.remembers else { return }
+        guard incognito.remembers(.of(context)) else { return }
         refreshPendingEntries()
         guard position.isFinite, position >= 1, duration.isFinite, duration >= 0 else { return }
         // A real local playback change follows the history already seen, even when this device's clock is behind.
@@ -356,8 +387,12 @@ public enum WatchNowQueue {
         insert(entry)
     }
 
+    /// The year's log on this device (`YearLogStore`), which this history writes to: the main profile's.
+    @ObservationIgnored public var year: YearLogStore?
+
     /// `entry` as the newest line of its title, within the limit.
     private func insert(_ entry: PlaybackHistoryEntry) {
+        year?.watched(entry)
         entries.removeAll { $0.id == entry.id }
         entries.insert(entry, at: 0)
         let dropped = entries.dropFirst(Self.limit)
@@ -398,7 +433,7 @@ public enum WatchNowQueue {
     /// title watched as well, which takes it out of Continue Watching until it is played again. A known length is kept;
     /// else one second stands for it, enough for `completed`.
     public func markWatched(_ context: PlaybackHistoryContext, title: Bool = false, now: Date = Date()) {
-        guard incognito.remembers else { return }
+        guard incognito.remembers(.of(context)) else { return }
         refreshPendingEntries()
         let previous = entries.first { $0.id == context.id }
         let known = previous.flatMap { $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag ? $0.duration : nil } ?? 0
@@ -425,6 +460,7 @@ public enum WatchNowQueue {
     public func removeExact(_ ids: Set<String>) {
         refreshPendingEntries()
         guard !ids.isEmpty else { return }
+        year?.forgetVideos(entries.filter { ids.contains($0.id) }.map(\.context))
         for entry in entries where ids.contains(entry.id) { clean(entry) }
         entries.removeAll { ids.contains($0.id) }
         persist(); onChange?()
@@ -434,10 +470,11 @@ public enum WatchNowQueue {
         refreshPendingEntries()
         let titles = Set(entries.filter { ids.contains($0.id) }.map(\.context.titleKey))
         let removed = { (entry: PlaybackHistoryEntry) in ids.contains(entry.id) || titles.contains(entry.context.titleKey) }
+        year?.forgetVideos(entries.filter(removed).map(\.context))
         for entry in entries where removed(entry) { clean(entry) }
         entries.removeAll(where: removed); persist(); onChange?()
     }
-    public func clear() { refreshPendingEntries(); for entry in entries { clean(entry) }; entries.removeAll(); persist(); onChange?() }
+    public func clear() { refreshPendingEntries(); year?.forgetAll(.video); for entry in entries { clean(entry) }; entries.removeAll(); persist(); onChange?() }
 
     /// Watched titles whose source is not hidden, and whose source the viewer did not hide from the history only
     /// (`HiddenHistorySources`, #4497), one line per title (#2064). When a title sits under two subscription addresses,

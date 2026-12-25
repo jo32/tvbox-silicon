@@ -136,6 +136,25 @@ final class PlayerControlsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["player.episodes"].isHittable, "the episodes button isn't covered")
     }
 
+    /// Holding the More tab lists its pages (#6509); a tap on one opens it. Another tab's hold does nothing.
+    @MainActor func testHoldingMoreListsItsPages() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let app = launch(playing: false)
+        let more = app.tabBars.buttons["More"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 30))
+        if app.alerts.firstMatch.waitForExistence(timeout: 3) { app.alerts.firstMatch.buttons["OK"].tap() }
+        let items = app.collectionViews.buttons
+        app.tabBars.buttons.element(boundBy: 0).press(forDuration: 1.2)
+        XCTAssertFalse(items["Settings"].waitForExistence(timeout: 2), "only More has the menu")
+        more.press(forDuration: 1.2)
+        let settings = items["Settings"].firstMatch
+        let shown = settings.waitForExistence(timeout: 5)
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "more-menu"; shot.lifetime = .keepAlways; add(shot)
+        XCTAssertTrue(shown, "the menu lists More's pages")
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "the page opens")
+    }
+
     /// The small player at the top of a watch page, full screen and back (the project's local server's own source).
     @MainActor func testWatchPage() {
         let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
@@ -162,12 +181,43 @@ final class PlayerControlsUITests: XCTestCase {
         wait("its buttons still work") { play.label == "Play" }
     }
 
-    /// With Switch Episodes chosen, a slide up plays the next episode and one down the episode before; a short one
-    /// goes nowhere. The new controls, then the standard ones.
+    /// The watch page's All sheet can switch away from preview cards to one row per episode (#2071).
+    @MainActor func testAllEpisodesOffersListView() {
+        let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
+        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json",
+                          "-qaPage", "detail:qa-standard:1", "-qaAllEpisodes", "large"], playing: false)
+        if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
+        let layout = app.buttons["episodes.sheet.layout"]
+        XCTAssertTrue(layout.waitForExistence(timeout: 45))
+        // The preference belongs to the current profile and may have been used in an earlier test run.
+        if layout.label == "Grid View" {
+            layout.tap()
+            wait("the original episode layout returns") { layout.label == "List View" }
+        }
+        XCTAssertEqual(layout.label, "List View")
+        layout.tap()
+        wait("the compact list is selected") { layout.label == "Grid View" }
+        let items = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "episodes.sheet.item."))
+        func visibleItems() -> [XCUIElement] {
+            items.allElementsBoundByIndex.filter(\.isHittable).sorted { $0.frame.minY < $1.frame.minY }
+        }
+        wait("at least two episode rows appear") { visibleItems().count >= 2 }
+        let rows = visibleItems()
+        let first = rows[0].frame, second = rows[1].frame
+        XCTAssertEqual(first.minX, second.minX, accuracy: 2)
+        XCTAssertEqual(first.width, second.width, accuracy: 2)
+        XCTAssertGreaterThanOrEqual(second.minY, first.maxY - 2)
+        layout.tap()
+        wait("the original episode layout returns") { layout.label == "List View" }
+    }
+
+    /// Choose the slide mode from the player's Picture settings (#9101), without leaving playback. Off does not
+    /// change episodes; Switch Episodes plays the next or previous one, and a short slide goes nowhere.
+    /// The new controls, then the standard ones.
     @MainActor func testSlideSwitchesEpisodes() {
         let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
         for controls in ["1", "0"] {
-            let app = launch(["-qaPlayerControls", "1", "-player.newControls", controls, "-player.slidesEpisodes", "1",
+            let app = launch(["-qaPlayerControls", "1", "-player.newControls", controls,
                               "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1"], playing: false)
             XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
             if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
@@ -190,9 +240,31 @@ final class PlayerControlsUITests: XCTestCase {
             func showControls() {
                 if !app.buttons["player.lock"].isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
             }
+            func chooseSlideMode(_ title: String) {
+                showControls()
+                let gear = app.buttons["player.options"]
+                wait("settings are reachable") { gear.isHittable }
+                gear.tap()
+                let picture = app.buttons["player.panel.picture"]
+                XCTAssertTrue(picture.waitForExistence(timeout: 5))
+                picture.tap()
+                let picker = app.descendants(matching: .any)["player.panel.slide"].firstMatch
+                XCTAssertTrue(picker.waitForExistence(timeout: 5))
+                picker.tap()
+                let option = app.buttons[title].firstMatch
+                XCTAssertTrue(option.waitForExistence(timeout: 5))
+                option.tap()
+                app.buttons["player.panel.close"].tap()
+                wait("the panel closes") { !app.buttons["player.panel.close"].exists }
+            }
             // A later launch goes on at the episode watched last.
             var first = 1
             wait("an episode plays, controls \(controls)") { showControls(); first = (1...9).first(where: plays) ?? 0; return first > 0 }
+            chooseSlideMode("Off")
+            slide(from: 0.42, to: 0.18)
+            Thread.sleep(forTimeInterval: 1)
+            wait("Off does not change episode, controls \(controls)") { showControls(); return plays(first) }
+            chooseSlideMode("Switch Episodes")
             slide(from: 0.4, to: 0.36)
             Thread.sleep(forTimeInterval: 1)
             wait("a short slide stays, controls \(controls)") { showControls(); return plays(first) }
@@ -200,6 +272,7 @@ final class PlayerControlsUITests: XCTestCase {
             wait("up plays the next episode, controls \(controls)", 20) { showControls(); return plays(first + 1) }
             slide(from: 0.18, to: 0.42)
             wait("down plays the one before, controls \(controls)", 20) { showControls(); return plays(first) }
+            chooseSlideMode("Brightness and Volume")
             app.terminate()
         }
     }

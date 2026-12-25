@@ -255,6 +255,10 @@ public enum TMDBMatch {
         public var otherNames: [String]? = nil
         /// Other sites' scores (IMDb, Trakt, Rotten Tomatoes…), when the Worker has them. Absent in older caches.
         public var ratings: ExternalRatings? = nil
+
+        /// A series' episodes over all its numbered seasons (#9437), those still to air included when TMDB lists them.
+        /// Specials (season 0) don't count; 0 when TMDB has no count.
+        public var totalEpisodes: Int { seasons.reduce(0) { $0 + ($1.number > 0 ? max(0, $1.episodeCount) : 0) } }
     }
 
     public struct Match: Codable, Hashable, Sendable {
@@ -456,6 +460,15 @@ extension TMDBMatch {
         return nil
     }
 
+    /// The episode number a picture tile should say beside the episode's title (#5087): TMDB's, where the source's own
+    /// name says none, or where TMDB's title leads (`titled`) and the name under it is a long file name, whose number
+    /// is lost in it or cut off. Nil where a short name (第1集, 01) already reads as the number.
+    public static func tileNumber(_ number: Int?, name: String, titled: Bool) -> Int? {
+        guard let number, number > 0 else { return nil }
+        let says = episodeNumber(name) != nil || name.contains(writtenEpisode)
+        return says && (!titled || name.count <= 8) ? nil : number
+    }
+
     /// The episode number a name gives after S01E, EP, E or 第 (第6期上, E06), not one that only happens to be in it.
     static func statedEpisodeNumber(_ name: String) -> Int? {
         stated(in: withoutSizeTag(name))?.value
@@ -540,6 +553,20 @@ public actor TMDBMatchStore {
     }
 
     public static func key(source: String, video: String) -> String { "\(source)|\(video)" }
+
+    /// The hero's own answer keeps its original key, separate from the title page's match.
+    public static func watchNowKey(for key: String) -> String { "watchnow|" + key }
+
+    /// A display-only snapshot for the hero and history cards (#8995). The user's explicit choice always wins;
+    /// so does the title page's kept match, or its recent answer that found no single work. Only then may a
+    /// card reuse the hero's already kept match, with the same expiry policy as the hero. Never performs a lookup.
+    public func watchNowMatch(for key: String, allowsHeroFallback: Bool, now: Date = Date()) -> (choice: Choice?, details: TMDBMatch.Details?) {
+        if let choice = choice(for: key) { return (choice, nil) }
+        if let details = kept(for: key)?.details { return (nil, details) }
+        guard allowsHeroFallback, answer(for: key, now: now) == nil,
+              let hero = kept(for: Self.watchNowKey(for: key)), hero.status == .matched else { return (nil, nil) }
+        return (nil, hero.details)
+    }
 
     public func answer(for key: String, now: Date = Date()) -> TMDBMatch.Answer? {
         guard let entry = entry(key) else { return nil }

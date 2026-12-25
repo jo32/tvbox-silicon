@@ -21,7 +21,8 @@ struct MangaDetailView: View {
     @State private var details: MangaDetails?
     @State private var failure: String?
     @State private var reading: MangaReading?
-    @State private var newestFirst = false
+    /// Kept for every comic, as the video page keeps its episode order (#9397).
+    @AppStorage("mangaChaptersReversed") private var newestFirst = false
     /// Which chapters the list shows: "all", "unread", "cached" (not on Apple TV) or "bookmarked".
     @State private var chapterFilter = "all"
     @State private var group = 0
@@ -49,6 +50,11 @@ struct MangaDetailView: View {
     /// Read was pressed before the chapters loaded.
     @State private var waitsToRead = false
     #endif
+    #if !os(macOS)
+    /// The hero's cover, which the reader grows out of.
+    @State private var heroZoom = CoverZoom()
+    @Environment(\.coverZoomSpace) private var covers
+    #endif
     /// The cover, loaded once for the hero.
     @State private var heroCover: CGImage?
     #if !os(tvOS)
@@ -65,7 +71,9 @@ struct MangaDetailView: View {
                 if let reading { openRoute?(Route { AnyView(MangaReaderView(reading: reading)) }); self.reading = nil }
             }
             #else
-            .fullScreenCover(item: $reading) { MangaReaderView(reading: $0) }
+            .fullScreenCover(item: $reading) {
+                MangaReaderView(reading: $0).interactiveDismissDisabled().grows(from: heroZoom).environment(\.coverZoomSpace, covers)
+            }
             #endif
     }
 
@@ -182,7 +190,7 @@ struct MangaDetailView: View {
     /// first match, like the novel detail's source switch. Hidden when there is only this source. A source with no
     /// match, or one that fails, says so in the notice instead of opening an empty page.
     private var sourceSwitchMenu: some View {
-        let others = store.sources.filter { $0.key != comic.sourceKey }
+        let others = store.visibleSources.filter { $0.key != comic.sourceKey }
         return Group {
             if !others.isEmpty {
                 Menu {
@@ -957,6 +965,7 @@ struct MangaDetailView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+            .readerCover(heroZoom, cornerRadius: 12)
             .shadow(color: .black.opacity(0.45), radius: 22, y: 12)
             .accessibilityHidden(true)
     }
@@ -994,7 +1003,7 @@ struct MangaDetailView: View {
             .accessibilityLabel(saved ? L10n.text("Saved") : L10n.text("Favorite"))
             .accessibilityAddTraits(saved ? .isSelected : [])
             .accessibilityIdentifier("manga.favorite")
-            if store.sources.contains(where: { $0.key != comic.sourceKey }) {
+            if store.visibleSources.contains(where: { $0.key != comic.sourceKey }) {
                 sourceSwitchMenu
                     .labelStyle(.iconOnly)
                     .font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
@@ -1393,7 +1402,8 @@ enum MangaChapterLayout {
     }()
 
     static func text(_ date: Date, now: Date = Date()) -> String {
-        let age = now.timeIntervalSince(date)
+        let age = now.timeIntervalSince(date), locale = L10n.locale
+        if relative.locale != locale { relative.locale = locale; day.locale = locale }
         if age >= 0, age < 7 * 86_400 { return relative.localizedString(for: date, relativeTo: now) }
         return day.string(from: date)
     }

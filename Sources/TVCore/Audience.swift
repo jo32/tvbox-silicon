@@ -43,6 +43,15 @@ public enum Audience {
         public var count: Int
         public var people: [Person]
         public init(count: Int, people: [Person]) { self.count = count; self.people = people }
+
+        /// The three of `count` people a cover shows after `turn` turns, front to back, as places in the newest-first list.
+        /// Three or fewer never turn. The newest three show first, then the rest come in at the front one by one, round
+        /// and round.
+        public static func shown(of count: Int, turn: Int) -> [Int] {
+            guard count > 3 else { return Array(0..<max(0, count)) }
+            let order = [2, 1, 0] + Array(3..<count)
+            return (0..<3).map { order[(turn + 2 - $0) % count] }
+        }
     }
 
     /// One page of a title's whole audience, newest first.
@@ -74,6 +83,35 @@ public enum Audience {
             /// The TMDB title the work names; nil for one this app doesn't know.
             public var title: (type: TMDBMatch.MediaType, id: Int)? { Audience.title(of: work) }
         }
+        /// A song they played lately.
+        public struct Listened: Codable, Sendable, Hashable {
+            public var key: String
+            public var last: Double
+            public var plays: Int
+            public var info: MusicCommunity.Info
+        }
+        public struct ListenedList: Codable, Sendable {
+            public var count: Int
+            public var items: [Listened]
+        }
+        /// A novel or comic they read lately, and the chapter they reached.
+        public struct Read: Codable, Sendable, Hashable, Identifiable {
+            public var key: String
+            /// "novel" or "comic".
+            public var kind: String
+            public var title: String
+            public var author: String?
+            public var cover: URL?
+            public var last: Double
+            public var chapter: Int?
+            public var chapters: Int?
+            public var id: String { key }
+            public var isNovel: Bool { kind == "novel" }
+        }
+        public struct ReadList: Codable, Sendable {
+            public var count: Int
+            public var items: [Read]
+        }
         public struct WatchedList: Codable, Sendable {
             public var count: Int
             public var items: [Watched]
@@ -92,6 +130,9 @@ public enum Audience {
         /// False when they hide what they watched; `watched` is nil then.
         public var history: Bool?
         public var watched: WatchedList?
+        /// The newest 30 songs and books; nil when `history` is false, and from a server from before.
+        public var listened: ListenedList?
+        public var read: ReadList?
         /// The titles they recommend with a note, newest first (the newest 30); shown whatever `history` says. Nil from a
         /// server from before.
         public var recommendations: RecommendationList?
@@ -143,7 +184,13 @@ public enum Audience {
     // The website renders a person's profile (`/u/<id>`: what they watched and recommend) and one recommendation with
     // its note (`/r/<id>`) from the accounts server, so links open in any browser and unfurl in chat apps.
 
-    public static let website = URL(string: "https://yingxia.getmegaportal.com")!
+    public static var website: URL {
+        #if DEBUG
+        // QA: `-qaWebsite <url>`, a preview of the website.
+        if let url = UserDefaults.standard.string(forKey: "qaWebsite").flatMap(URL.init(string:)) { return url }
+        #endif
+        return URL(string: "https://yingxia.getmegaportal.com")!
+    }
 
     /// A person's public page; `person` is their profile ID (`Account.Social.id`, `Audience.Person.id`).
     public static func shareURL(person: String) -> URL { website.appending(path: "u/\(person)") }

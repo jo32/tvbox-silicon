@@ -394,10 +394,12 @@ enum SystemSpeech {
     private(set) var kokoroFailed = false
     /// A reading asked for before the voice was downloaded: it starts once the download finishes.
     private(set) var waitsForModel = false
-    var sleepTimer: NovelSleepTimer? {
-        didSet { sleepDeadline = sleepTimer.flatMap { if case .minutes(let m) = $0 { Date().addingTimeInterval(Double(m) * 60) } else { nil } } }
-    }
+    var sleepTimer: NovelSleepTimer?
+    /// When the timer stops reading, once it is counting. Nil while reading hasn't started (or is paused):
+    /// the minutes are spent reading, not waiting for the voice or for the listener to come back.
     private(set) var sleepDeadline: Date?
+    /// Minutes still to read when the timer isn't counting yet, or was paused part-way through.
+    @ObservationIgnored private var sleepRemaining: TimeInterval?
 
     var voice: NovelVoice {
         didSet {
@@ -579,6 +581,7 @@ enum SystemSpeech {
     func pause() {
         resumesAfterInterruption = false
         guard isActive, phase != .paused else { return }
+        freezeSleepTimer()
         output.pause()
         phase = .paused
         updateNowPlaying()
@@ -594,6 +597,7 @@ enum SystemSpeech {
         phase = scheduled.isEmpty ? .buffering : .playing
         // Time spent paused doesn't count towards the page turned in the middle of a sentence.
         currentStarted = Date()
+        startSleepTimer()
         updateNowPlaying()
     }
 
@@ -614,6 +618,7 @@ enum SystemSpeech {
         kokoroFailed = false
         current = nil
         sleepTimer = nil
+        sleepDeadline = nil; sleepRemaining = nil
         sleepTask?.cancel(); sleepTask = nil
         pending = nil; waitsForModel = false
         removeRemote()
@@ -940,21 +945,35 @@ enum SystemSpeech {
         failure = message
     }
 
+    /// Starts (or resumes) counting the timer's minutes against reading. Called when reading starts and
+    /// when it resumes; a restart mid-reading keeps the deadline it already had.
     private func startSleepTimer() {
-        sleepTask?.cancel()
-        guard let deadline = sleepDeadline else { return }
+        sleepTask?.cancel(); sleepTask = nil
+        guard case .minutes(let minutes) = sleepTimer, phase != .paused, phase != .idle else { return }
+        let deadline = sleepDeadline ?? Date().addingTimeInterval(sleepRemaining ?? Double(minutes) * 60)
+        sleepDeadline = deadline; sleepRemaining = nil
         sleepTask = Task {
             try? await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
             guard !Task.isCancelled else { return }
+            sleepTimer = nil; sleepDeadline = nil; sleepRemaining = nil
             pause()
-            sleepTimer = nil
         }
     }
 
-    /// Sets the timer and starts it counting.
+    /// Pausing holds the timer where it is: what's left is spent once reading goes on.
+    private func freezeSleepTimer() {
+        if let deadline = sleepDeadline { sleepRemaining = max(0, deadline.timeIntervalSinceNow) }
+        sleepDeadline = nil
+        sleepTask?.cancel(); sleepTask = nil
+    }
+
+    /// Sets the timer. Its minutes count from when reading starts (or goes on), so one set before
+    /// pressing play — or while the voice downloads — hasn't run out by the first sentence.
     func setSleepTimer(_ timer: NovelSleepTimer?) {
         sleepTimer = timer
-        if isActive { startSleepTimer() } else { sleepTask?.cancel() }
+        sleepDeadline = nil; sleepRemaining = nil
+        sleepTask?.cancel(); sleepTask = nil
+        if isActive, phase != .paused { startSleepTimer() }
     }
 
     // MARK: The system
@@ -1083,7 +1102,7 @@ enum SystemSpeech {
     private func loadCover(of book: NovelBook) {
         cover = (book.id, nil)
         coverTask?.cancel()
-        guard let request = book.coverRequest else { return }
+        guard let request = (NovelStore.shared.shelfBook(book)?.displayBook ?? book).coverRequest else { return }
         coverTask = Task { [weak self] in
             guard let image = await PosterPalette.image(request.url, headers: request.headers, pixels: 600), !Task.isCancelled,
                   let self, self.cover?.book == book.id else { return }

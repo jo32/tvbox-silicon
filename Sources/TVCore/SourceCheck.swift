@@ -28,6 +28,8 @@ import Observation
     /// By `Site.id`, as answers arrive.
     public private(set) var outcomes: [String: Outcome] = [:]
     public private(set) var stopped = false
+    /// Set aside while the system keeps the app from running (#4705): still `running`, but nothing is asked until `resume`.
+    public private(set) var paused = false
     public private(set) var finishedAt: Date?
     /// The sources the current (or latest) round asks: every source of a check, or only the ones asked again (#4418).
     public private(set) var round: [Site] = []
@@ -53,7 +55,24 @@ import Observation
     private var restored = false
     private static let storageKey = "sourceCheck.latest.v1"
 
-    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    /// The most the saved check may take. tvOS stops an app whose preferences pass about 1 MB in all, and a check of
+    /// many subscriptions' sources, each failure with its message, can come to several hundred KB.
+    nonisolated static let storageLimit = 192 * 1024
+    #if os(tvOS)
+    nonisolated static let defaultLimit: Int? = storageLimit
+    #else
+    nonisolated static let defaultLimit: Int? = nil
+    #endif
+    private let limit: Int?
+
+    public convenience init(defaults: UserDefaults = .standard) { self.init(defaults: defaults, limit: Self.defaultLimit) }
+
+    init(defaults: UserDefaults, limit: Int?) {
+        self.defaults = defaults
+        self.limit = limit
+        // One an earlier build saved too long.
+        if let limit, let saved = defaults.data(forKey: Self.storageKey), saved.count > limit { defaults.removeObject(forKey: Self.storageKey) }
+    }
 
     /// The latest finished check as saved (#8332): when it finished, the deadline it used, and each
     /// requested source's outcome in the order they were asked.
@@ -80,17 +99,23 @@ import Observation
     /// killed with the app otherwise loses its results, and opening the page starts over (#8332).
     private func save() {
         guard let finishedAt, let origin else { return }
-        let entries = sites.map { site in
+        func entries(messageLength: Int) -> [Snapshot.Entry] { sites.map { site in
             var outcome = outcomes[site.id] ?? .skipped
             if case .failed(let message) = outcome {
-                outcome = .failed(String(Diagnostics.redact(message).prefix(256)))
+                outcome = .failed(String(Diagnostics.redact(message).prefix(messageLength)))
             }
             return Snapshot.Entry(id: Self.identity(site, origin: origin), outcome: outcome, timeout: timeouts[site.id])
-        }
+        } }
         let pending = round.filter { waiting.contains($0.id) }.map { Self.identity($0, origin: origin) }
-        let snapshot = Snapshot(finishedAt: finishedAt, deadline: deadline, stopped: stopped,
-                                pending: rechecking ? Set(pending) : nil, entries: entries)
-        if let data = try? JSONEncoder().encode(snapshot) { defaults.set(data, forKey: Self.storageKey) }
+        func encoded(messageLength: Int) -> Data? {
+            let snapshot = Snapshot(finishedAt: finishedAt, deadline: deadline, stopped: stopped,
+                                    pending: rechecking ? Set(pending) : nil, entries: entries(messageLength: messageLength))
+            return try? JSONEncoder().encode(snapshot)
+        }
+        guard var data = encoded(messageLength: 256) else { return }
+        // Too long: with shorter messages, and if that is still too long not at all (the next launch checks again).
+        if let limit, data.count > limit { data = encoded(messageLength: 40) ?? data }
+        if let limit, data.count > limit { defaults.removeObject(forKey: Self.storageKey) } else { defaults.set(data, forKey: Self.storageKey) }
     }
 
     /// Brings back the saved check against the sources there are now: sources gone since are dropped, and
@@ -171,19 +196,26 @@ import Observation
     }
 
     private func begin(_ round: [Site], again: Bool, width: Int, probe: @escaping @Sendable (Site) async -> Outcome) {
-        task?.cancel()
-        generation += 1
-        let current = generation
         self.round = round
         waiting = Set(round.map(\.id))
         stopped = false
+        paused = false
         rechecking = again
         rechecked = nil
         finishedAt = nil
         restored = false
         running = true
+        ask(round, width: width, probe: probe)
+    }
+
+    /// Asks `sites` of the current round, which is finished once they have answered.
+    private func ask(_ sites: [Site], width: Int, probe: @escaping @Sendable (Site) async -> Outcome) {
+        task?.cancel()
+        generation += 1
+        let current = generation
+        let round = round, again = rechecking
         task = Task { [weak self] in
-            await Self.run(round, width: width, probe: probe) { site, outcome in
+            await Self.run(sites, width: width, probe: probe) { site, outcome in
                 guard let self, self.generation == current else { return }
                 guard outcome != .skipped else { return }
                 self.timeouts[site.id] = outcome == .timedOut ? self.deadline : nil
@@ -203,6 +235,26 @@ import Observation
         }
     }
 
+    /// Stops asking for now, keeping the answers so far: a request cut off by the system says nothing about its source.
+    /// Saved as a stopped check, in case the app never comes back to it.
+    public func pause() {
+        guard running, !paused else { return }
+        task?.cancel()
+        task = nil
+        generation += 1
+        paused = true
+        stopped = true; finishedAt = Date()
+        save()
+        stopped = false; finishedAt = nil
+    }
+
+    /// Asks the sources a paused check was still waiting for.
+    public func resume(width: Int = SourceCheck.width, probe: @escaping @Sendable (Site) async -> Outcome) {
+        guard running, paused else { return }
+        paused = false
+        ask(round.filter { waiting.contains($0.id) }, width: width, probe: probe)
+    }
+
     /// Stops asking; the answers so far stay, and the rest count as not checked.
     public func stop() {
         guard running else { return }
@@ -210,6 +262,7 @@ import Observation
         task = nil
         generation += 1
         running = false
+        paused = false
         stopped = true
         finishedAt = Date()
         save()

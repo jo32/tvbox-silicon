@@ -140,6 +140,9 @@ import AppKit
         }
     }
 
+    /// The episode plays from another address now (repackaged, or through a proxy): the one before it is closed.
+    func moved(to url: URL) { if channel != nil { address = url } }
+
     /// The episode ended or another began: listening stops, what it made is kept in the cache.
     func end() {
         stopListening()
@@ -185,7 +188,12 @@ import AppKit
                 var failure: Error = SpeechSubtitleError.unavailable
                 for source in sources {
                     do { return try SpeechAudio.open(source.url, headers: source.headers, cancelled: cancelled) }
-                    catch { failure = error }
+                    catch {
+                        if !cancelled() {
+                            Diagnostics.shared.record(.warning, "speechsubs", "sound not read from=\(source.url.scheme ?? "-") host=\(source.url.host() ?? "-"): \(Diagnostics.describe(error))")
+                        }
+                        failure = error
+                    }
                 }
                 throw failure
             },
@@ -273,14 +281,14 @@ import AppKit
 
     /// "Generated (Japanese)"; "Generated Subtitles" under Automatic until a language is heard.
     static func name(_ track: SpeechTrack) -> String {
-        guard let code = track.spoken, let language = Locale.current.localizedString(forIdentifier: code) else { return L10n.text("Generated Subtitles") }
+        guard let code = track.spoken, let language = L10n.locale.localizedString(forIdentifier: code) else { return L10n.text("Generated Subtitles") }
         return L10n.text("Generated (%@)", language)
     }
 
     /// A spoken language's name in the app's language.
     static func title(_ language: SpokenLanguage) -> String {
         guard let code = language.code else { return L10n.text("Automatic") }
-        return Locale.current.localizedString(forIdentifier: code) ?? code
+        return L10n.locale.localizedString(forIdentifier: code) ?? code
     }
 
     /// The video, for its kept track: the episode of the title it belongs to, or the file's address (without a signed

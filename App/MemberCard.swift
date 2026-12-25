@@ -161,11 +161,11 @@ struct MemberCard: View {
 
     private var status: (caption: String, value: String)? {
         switch tier {
-        case .pro(let until?): (L10n.text("Valid Until"), until.formatted(.dateTime.year().month().day()))
+        case .pro(let until?): (L10n.text("Valid Until"), until.formatted(.dateTime.year().month().day().locale(L10n.locale)))
         case .pro(.none): (L10n.text("Yingxia Pro"), L10n.text("Lifetime"))
-        case .core(let until?): (L10n.text("Valid Until"), until.formatted(.dateTime.year().month().day()))
+        case .core(let until?): (L10n.text("Valid Until"), until.formatted(.dateTime.year().month().day().locale(L10n.locale)))
         case .core(.none): (L10n.text("Yingxia Core"), L10n.text("Lifetime"))
-        case .member: memberSince.map { (L10n.text("Member Since"), $0.formatted(.dateTime.year().month())) }
+        case .member: memberSince.map { (L10n.text("Member Since"), $0.formatted(.dateTime.year().month().locale(L10n.locale))) }
         }
     }
 
@@ -254,16 +254,16 @@ struct MemberCard: View {
     // MARK: Colours and sizes
 
     /// Gold foil: light and dark bands, so it reads as metal rather than yellow.
-    static let gold = LinearGradient(colors: [Color(red: 0.99, green: 0.91, blue: 0.67), Color(red: 0.85, green: 0.67, blue: 0.31),
-                                              Color(red: 0.98, green: 0.86, blue: 0.57), Color(red: 0.73, green: 0.53, blue: 0.2)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let goldColors = [Color(red: 0.99, green: 0.91, blue: 0.67), Color(red: 0.85, green: 0.67, blue: 0.31),
+            Color(red: 0.98, green: 0.86, blue: 0.57), Color(red: 0.73, green: 0.53, blue: 0.2)]
+    static let gold = LinearGradient(colors: goldColors, startPoint: .topLeading, endPoint: .bottomTrailing)
     static let goldGlow = Color(red: 0.88, green: 0.69, blue: 0.33)
     /// Text on gold.
     static let ink = Color(red: 0.17, green: 0.12, blue: 0.04)
     /// Core's violet foil, banded like the gold.
-    static let violet = LinearGradient(colors: [Color(red: 0.9, green: 0.84, blue: 1), Color(red: 0.62, green: 0.46, blue: 0.96),
-                                                Color(red: 0.86, green: 0.78, blue: 1), Color(red: 0.5, green: 0.33, blue: 0.88)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let violetColors = [Color(red: 0.9, green: 0.84, blue: 1), Color(red: 0.62, green: 0.46, blue: 0.96),
+            Color(red: 0.86, green: 0.78, blue: 1), Color(red: 0.5, green: 0.33, blue: 0.88)]
+    static let violet = LinearGradient(colors: violetColors, startPoint: .topLeading, endPoint: .bottomTrailing)
     static let violetGlow = Color(red: 0.66, green: 0.5, blue: 1)
     /// Text on violet.
     static let violetInk = Color(red: 0.15, green: 0.07, blue: 0.3)

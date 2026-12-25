@@ -204,6 +204,9 @@ import TVCore
         list.append(texts("appearance", "app.appearance", "Appearance", page: general, standard: "system",
                           choices: { [("system", L10n.text("System")), ("light", L10n.text("Light")), ("dark", L10n.text("Dark"))] },
                           anchor: "appearance", keywords: ["dark mode", "light mode", "深色", "浅色", "外观"], available: notTV))
+        list.append(flag("hero_tint", HeroTintPreference.key, "Cover-Tinted Backgrounds", page: general,
+                         standard: HeroTintPreference.standard, anchor: "heroTint",
+                         keywords: ["cover", "background", "tint", "discover", "watch now", "沉浸色", "背景", "封面"], available: notTV))
         list.append(texts("icon_style", IconStyle.key, "Icon Style", page: general, standard: IconStyle.kubai.rawValue,
                           choices: { IconStyle.allCases.map { ($0.rawValue, $0.title) } },
                           anchor: "iconStyle", keywords: ["icons", "kubai", "sf symbols", "图标", "图标样式"]))
@@ -288,6 +291,9 @@ import TVCore
         list.append(flag("new_episode_alerts", FollowNotifications.alertsEnabledKey, "New Episode Alerts", page: following, standard: true,
                          anchor: "followAlerts", keywords: ["notification", "follow", "new episode", "通知", "追剧", "更新提醒"],
                          changed: { _, on in if on { FollowNotifications.requestAuthorizationIfNeeded() } }))
+        list.append(flag("new_chapter_alerts", ShelfNotifications.alertsEnabledKey, "New Chapter Alerts", page: following, standard: false,
+                         anchor: "followAlerts", keywords: ["notification", "new chapter", "novel", "comic", "通知", "追更", "章节"],
+                         changed: { _, on in ShelfNotifications.changed(on) }))
         #endif
 
         // Playback
@@ -330,6 +336,10 @@ import TVCore
         list.append(flag("show_network_speed", NetworkSpeedReadout.key, "Show Network Speed", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.networkSpeed" : "playback",
                          keywords: ["network", "speed", "bitrate", "download", "网速", "码率"]))
+        list.append(flag("network_speed_always", NetworkSpeedReadout.alwaysKey, "Always Show", page: playback,
+                         standard: NetworkSpeedReadout.alwaysStandard,
+                         anchor: AppTools.platform == "macOS" ? "playback.networkSpeedAlways" : "playback",
+                         keywords: ["network", "speed", "always", "hide", "网速", "始终显示", "自动隐藏"]))
         list.append(numbers("buffer_ahead_minutes", BufferAhead.key, "Buffer Ahead", page: playback, standard: 0,
                             choices: { BufferAhead.choices.map(Double.init) }, label: { BufferAhead.label(Int($0)) },
                             anchor: AppTools.platform == "macOS" ? "playback.bufferAhead" : "playback",
@@ -425,6 +435,8 @@ import TVCore
         #if os(iOS)
         list.append(flag("pause_when_locked", LockPause.key, "Pause When Locked", page: controls, standard: false,
                          anchor: "playback", keywords: ["lock", "lock screen", "pause", "锁屏", "锁定", "暂停"]))
+        list.append(flag("pause_while_settings_open", "player.pauseOnSettings", "Pause While Settings Open", page: controls, standard: false,
+                         anchor: "playback", keywords: ["settings panel", "pause", "设置面板", "暂停"]))
         #endif
         list.append(flag("start_muted", PlayerStartMuted.key, "Start Muted", page: playback, standard: false, anchor: "playback",
                          keywords: ["mute", "muted", "silent", "sound off", "静音", "无声", "声音"]))
@@ -459,7 +471,7 @@ import TVCore
                           choices: { FullScreenOrientation.allCases.map { ($0.rawValue, $0.title) } }, anchor: "playback",
                           keywords: ["portrait", "landscape", "rotate", "vertical", "全屏", "方向", "竖屏", "横屏"], available: { _ in phone }))
         list.append(flag("watch_page_full_screen", WatchPage.fullScreenKey, "Start in Full Screen", page: videoPage, standard: false,
-                         anchor: "playback", available: { _ in phone }))
+                         anchor: "playback", available: { _ in phone || WatchPage.playsOnPad }))
         list.append(flag("downloads_portrait_playback", DownloadPortraitPlayback.key, "Portrait Playback for Offline Downloads",
                          page: playback, standard: false, anchor: "playback",
                          keywords: ["download", "offline", "portrait", "vertical", "离线", "缓存", "竖屏"], available: { _ in phone }))
@@ -654,6 +666,9 @@ import TVCore
                               keywords: ["jar", "python", "runtime"], anchor: "jarRuntime", available: extras),
             AgentSettingsLink(id: "page_watch_now", title: { L10n.text("Watch Now") }, page: general,
                               keywords: ["home", "首页"], anchor: "watchNow"),
+            AgentSettingsLink(id: "page_launch_recommendation", title: { L10n.text("Recommendation Source") }, page: general,
+                              keywords: ["launch", "startup", "watch now", "source", "启动", "推荐源"], anchor: "launchPage",
+                              available: { $0.openingSection == .home && $0.subscription != nil }),
             AgentSettingsLink(id: "page_color_theme", title: { L10n.text("Color Theme") }, page: general,
                               keywords: ["theme", "主题"], anchor: "colorTheme"),
             AgentSettingsLink(id: "page_subtitle_sources", title: { L10n.text("Subtitles") }, page: playback,

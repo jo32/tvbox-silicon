@@ -47,6 +47,21 @@ private func scratchDefaults() -> UserDefaults {
     let songID = try #require(track.ids[.spider])
     #expect(MusicSpiderReference.decode(songID) == ["vod", "s", song.id])
 
+    // Remarks combining artist and length, either way round and with or without spaces:
+    // read whole, the artist was "周杰伦·3:45" and the length was lost.
+    for remarks in ["周杰伦·3:45", "周杰伦 · 3:45", "3:45 · 周杰伦", "周杰伦 · 3:45 · 网易云"] {
+        let combined = MusicSpiderItems.track(Video(id: "wy:3", name: "晴天", remarks: remarks), spider: spider)
+        #expect(combined.artists == ["周杰伦"], "\(remarks)")
+        #expect(combined.duration == 225, "\(remarks)")
+    }
+    #expect(MusicSpiderItems.artists("周杰伦 / 林俊杰 · 3:45") == ["周杰伦", "林俊杰"])
+    // The dot inside a transliterated name isn't a separator.
+    #expect(MusicSpiderItems.artists("泰勒·斯威夫特") == ["泰勒·斯威夫特"])
+    #expect(MusicSpiderItems.artists("泰勒·斯威夫特·3:45") == ["泰勒·斯威夫特"])
+    #expect(MusicSpiderItems.artists("无损 · 泰勒·斯威夫特 · 网易云") == ["泰勒·斯威夫特"])
+    #expect(MusicSpiderItems.length(inRemarks: "周杰伦 · 网易云") == nil)
+    #expect(MusicSpiderItems.length(inRemarks: "3:45") == 225)
+
     let list = Video(id: "playlist:9", name: "热歌")
     let episode = Episode(id: "wy:2", name: "稻香 - 周杰伦", address: "wy:2", flag: "专线")
     let fromList = MusicSpiderItems.track(episode, of: list, spider: spider)

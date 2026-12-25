@@ -4,6 +4,26 @@ import Foundation
 /// "[5.2GB]The.Silent.Storm.2026.S01E01.2160p.HQ.WEB-DL.mp4". The pickers show such episodes as 第1集 (`EpisodeLabels`),
 /// so this is what is left of the file name. Display only, read from the name; nil when it gives neither.
 public enum EpisodeFileInfo {
+    private static let videoExtensions: Set<String> = ["mkv", "mp4", "ts", "m2ts", "mov", "avi", "flv", "wmv", "iso", "rmvb", "webm"]
+
+    /// The name to show for the video playing (#9596): its episode's, else the address's when that is a video file's.
+    public static func playingName(episode: String?, url: URL) -> String? {
+        if let name = episode?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
+        let file = url.lastPathComponent
+        return videoExtensions.contains((file as NSString).pathExtension.lowercased()) ? file : nil
+    }
+
+    /// The source-supplied name of a line's only episode. Unlike the compact episode label, keep the full original
+    /// name, including any tags or size it gives. A source may supply only a display name: do not infer a filename
+    /// from the playback URL, and never use an episode from another line.
+    public static func singleEpisodeName(_ episodes: [Episode]) -> String? {
+        guard episodes.count == 1, let name = episodes.first?.name,
+              !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        // Only a file name says something: an ordinary film's "正片" or "HD" would be a stray line.
+        guard summary(name) != nil || videoExtensions.contains((name as NSString).pathExtension.lowercased()) else { return nil }
+        return name
+    }
+
     /// `title` is what the picker shows for the episode: a resolution it already says ("第1集 · 4K", "4K国语") isn't repeated.
     public static func summary(_ name: String, besides title: String? = nil) -> String? {
         // Most names (第1集, 正片) have no digit at all: no need to look further.
