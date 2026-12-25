@@ -1728,12 +1728,13 @@ struct MobilePlayerView: View {
     }
 
     /// Before iOS 26 SwiftUI's host of a UIKit view keeps the touches its view doesn't want, so the new controls take the
-    /// picture's gestures themselves. Whatever else under them takes a touch (a slow load's line hint, the casting panel,
-    /// the playback info) would never get it: the previous controls show then.
+    /// picture's gestures themselves. Whatever else under them takes a touch (a slow load's line hint, the casting panel)
+    /// would never get it: the previous controls show then. Not for Video Info, which takes no touches: opening or closing
+    /// it swapped the whole set of controls, and the title's logo and the video tags loaded and faded in again (#9636).
     private var usesNewControls: Bool {
         guard newControls else { return false }
         guard NewPlayerControls.ownsPicture else { return true }
-        return waiting == nil && playingOn == nil && !pip.active && !showsPlaybackInfo && session.error == nil
+        return waiting == nil && playingOn == nil && !pip.active && session.error == nil
     }
 
     private var statusShown: Bool { showsStatus && !inline }
