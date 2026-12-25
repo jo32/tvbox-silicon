@@ -4227,7 +4227,8 @@ import CoreAudio
         lastHistoryPosition = nil
         requestedResumePosition = channel.resumePosition
         pendingResume = channel.resumePosition.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-        restoringPosition = false; restoredPosition = nil; checkingPicture = false; soughtAhead = nil; exactResume = false
+        restoringPosition = false; restoredPosition = nil; checkingPicture = false; soughtAhead = nil
+        exactResume = SeekTolerance.exactResume(scheme: channel.url.scheme)
         subtitleScope = Self.subtitleScope(for: channel)
         trackSource = channel.historyContext?.trackChoiceSource
         skipScope = channel.skipScope
