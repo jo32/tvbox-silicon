@@ -1,8 +1,9 @@
-// Bundles the yearly recap's 3D scenes for ThreeRT (Scripts/build-apple-threert.sh): node build-threert-film.mjs <ThreeRT> <out.js>
+// Bundles 3D scenes for ThreeRT (Scripts/build-apple-threert.sh): node build-threert-film.mjs <ThreeRT> <out.js> [store]
+// The yearly recap's, or with `store` the store's.
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [threert, outfile] = process.argv.slice(2).map((path) => resolve(path)), film = resolve(import.meta.dirname, "../website/src/recap");
+const [threert, outfile] = process.argv.slice(2, 4).map((path) => resolve(path)), film = resolve(import.meta.dirname, "../website/src", process.argv[4] ?? "recap");
 const { build } = await import(pathToFileURL(resolve(threert, "node_modules/esbuild/lib/main.js")));
 const { threeGlobals } = await import(pathToFileURL(resolve(threert, "cli/src/bundle.ts")));
 await build({
