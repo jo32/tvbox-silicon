@@ -3210,6 +3210,7 @@
 "Paste addresses, one per line; a name before an address, as in name,address, names it." = "貼上位址，每行一個；在位址前寫名稱（如「名稱,位址」）即可命名。";
 "Choose a Text File…" = "選擇文字檔…";
 "Add Subscriptions" = "加入訂閱";
+"Couldn't Add the File" = "無法加入檔案";
 "Couldn't add: %@" = "未能加入：%@";
 "This file isn't a Yingxia backup." = "這不是映匣的備份檔案。";
 "Enter the server's WebDAV address, starting with https:// or http://." = "請輸入伺服器的 WebDAV 位址，以 https:// 或 http:// 開頭。";
