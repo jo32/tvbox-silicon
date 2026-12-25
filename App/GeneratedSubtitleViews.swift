@@ -6,17 +6,30 @@ import TVCore
 /// runs, stops it and says how far ahead the lines are ready.
 struct GeneratedSubtitleItems: View {
     let generated: GeneratedSubtitles
+    /// The status as it stood when the menu opened, not live (#8873): the listening status
+    /// changes every second, and each change rebuilt the Mac's right-click Subtitles submenu
+    /// under the pointer, closing it while generation ran — pausing was the only way in.
+    @State private var shownStatus: String?
 
     var body: some View {
         Section {
             if generated.isRunning {
                 Button(L10n.text("Stop Generating"), menuIcon: "xmark") { generated.stop() }
                     .accessibilityIdentifier("player.subtitles.stopGenerating")
-                if let status = generated.status { Text(status) }
+                if let shownStatus { Text(shownStatus) }
             } else {
                 Button(L10n.text("Generate Subtitles…"), menuIcon: "waveform") { generated.showsSheet = true }
                     .accessibilityIdentifier("player.subtitles.generate")
-                if case .failed(let message) = generated.phase { Text(message) }
+                if let shownStatus { Text(shownStatus) }
+            }
+        }
+        .onAppear {
+            if generated.isRunning {
+                shownStatus = generated.status
+            } else if case .failed(let message) = generated.phase {
+                shownStatus = message
+            } else {
+                shownStatus = nil
             }
         }
     }
