@@ -135,6 +135,9 @@ import VideoToolbox
         let ranges = text.split(separator: "\n").filter { $0.hasPrefix("#EXT-X-STREAM-INF") }.map { $0.firstMatch(of: /VIDEO-RANGE=(\w+)/).map { String($0.1) } }
         // Quality 126 keeps the range its result names; 125 reads PQ from its file; 80's file says BT.709.
         #expect(ranges == ["HLG", "PQ", "SDR"])
+        // AVPlayer drops an HDR quality that names no FRAME-RATE, as these don't.
+        let rates = text.split(separator: "\n").filter { $0.hasPrefix("#EXT-X-STREAM-INF") }.map { $0.contains("FRAME-RATE=30.000") }
+        #expect(rates == [true, true, false])
     }
 
     /// The highest-bandwidth audio's index failing used to leave the stream with no audio group at
@@ -163,6 +166,50 @@ import VideoToolbox
         #expect(text.contains("TYPE=AUDIO"))
         #expect(text.contains("mp4a.40.5") && !text.contains("mp4a.40.2"))
         #expect(PlaylistStore.shared.sources(master).first?.audio.map(\.path) == ["/audio-low.m4s"])
+    }
+
+    /// #4011: Bilibili's Dolby Vision and Atmos come in fields of their own, and the file says which Dolby Vision it is.
+    @Test func dolbyVisionAndAtmosAreDescribedFromTheFile() async throws {
+        guard VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) else { return }
+        let fixture = HDRFixture()
+        func dovi(_ type: String, _ record: [UInt8]) -> [UInt8] { fixture.box(type, record + [UInt8](repeating: 0, count: 24 - record.count)) }
+        // dvcC of profile 5 (level 7), dvvC of 8.1 and of 8.4 (level 7), one of no known kind, and none.
+        let entries = ["p5": fixture.hvcC + dovi("dvcC", [1, 0, 0x0A, 0x3D, 0x00]), "p81": fixture.hvcC + dovi("dvvC", [1, 0, 0x10, 0x3D, 0x10]),
+                       "p84": fixture.hvcC + dovi("dvvC", [1, 0, 0x10, 0x3D, 0x40]), "odd": fixture.hvcC + dovi("dvvC", [1, 0, 0x10, 0x3D, 0x90]), "none": fixture.hvcC]
+        let sdr = fixture.initialization(fixture.colr(1))
+        var files = ["/dolby/sdr.m4s": sdr + fixture.sidx]
+        for (name, entry) in entries { files["/dolby/\(name).m4s"] = fixture.initialization(entry) + fixture.sidx }
+        DashFileProtocol.files = files
+        func item(_ id: Int, _ name: String, _ codecs: String, _ channels: String? = nil) -> JSONValue {
+            let count = files["/dolby/\(name).m4s"]!.count, head = count - fixture.sidx.count
+            var fields: [String: JSONValue] = ["id": .number(Double(id)), "codecs": .string(codecs), "bandwidth": .number(1000), "width": .number(3840), "height": .number(2160),
+                                               "urls": .array([.string("https://dash.example/dolby/\(name).m4s")]),
+                                               "initialization": .string("0-\(head - 1)"), "indexRange": .string("\(head)-\(count - 1)")]
+            if let channels { fields["channels"] = .string(channels) }
+            return .object(fields)
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [DashFileProtocol.self]
+        let session = URLSession(configuration: configuration)
+        func master(_ name: String, _ codecs: String, shows: Bool = true) async throws -> (text: String, qualities: [Int]) {
+            let url = try #require(try await DashStreams.stream(
+                ["video": .array([item(120, "sdr", "hvc1.1.6.L153.90")]), "dolbyVision": .array([item(126, name, codecs)]),
+                 "audio": .array([item(30280, "sdr", "mp4a.40.2")]), "dolbyAudio": .array([item(30250, "sdr", "ec-3", "16/JOC")])],
+                headers: [:], danmaku: nil, session: session, showsDolbyVision: shows))
+            return (try #require(PlaylistStore.shared.playlist(url)), DashStreams.qualities(for: url).map(\.id))
+        }
+        let five = try await master("p5", "dvh1.05.07")
+        #expect(five.qualities == [126, 120])
+        #expect(five.text.contains("CODECS=\"dvh1.05.07,ec-3\"") && five.text.contains("VIDEO-RANGE=PQ") && !five.text.contains("SUPPLEMENTAL-CODECS"))
+        #expect(five.text.contains("CHANNELS=\"16/JOC\"") && !five.text.contains("mp4a"))
+        let eight = try await master("p81", "hvc1.2.4.L153.90")
+        #expect(eight.text.contains("SUPPLEMENTAL-CODECS=\"dvh1.08.07/db1p\"") && eight.text.contains("VIDEO-RANGE=PQ") && eight.text.contains("CODECS=\"hvc1.2.4."))
+        let phone = try await master("p84", "hvc1.2.4.H150.90")
+        #expect(phone.text.contains("SUPPLEMENTAL-CODECS=\"dvh1.08.07/db4h\"") && phone.text.contains("VIDEO-RANGE=HLG"))
+        // A file that doesn't say, one of a kind HLS can't name, and a screen without Dolby Vision: the others play.
+        for (name, shows) in [("none", true), ("odd", true), ("p5", false), ("p81", false)] {
+            #expect(try await master(name, name == "p5" ? "dvh1.05.07" : "hvc1.2.4.L153.90", shows: shows).qualities == [120], "\(name) \(shows)")
+        }
     }
 
     @Test func representationsReadThePlayResultAndKeepOneCodecPerQuality() throws {
