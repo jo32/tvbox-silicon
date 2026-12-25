@@ -4952,3 +4952,21 @@
 
 "Pause While Settings Open" = "打开设置时暂停播放";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "打开播放器设置面板时暂停视频，关闭后恢复播放。";
+"Hide Unchecked Sources" = "隐藏未检测的源";
+
+"All sources in this subscription are hidden. Remove this subscription?" = "此订阅中的所有源均已隐藏，是否删除此订阅？";
+"Other Source Checks" = "其他源检测";
+"Unchecked Sources Are Hidden" = "未检测的源已隐藏";
+"None of the sources here has been checked yet, and Hide Unchecked Sources is on." = "这里的源都还没有检测过，而“隐藏未检测的源”已开启。";
+"Show Unchecked Sources" = "显示未检测的源";
+"Its live playlists are removed with it." = "它的直播列表也会一并移除。";
+
+"This subscription's sources are turned off." = "此订阅的点播源已关闭。";
+"This subscription's live playlists are turned off." = "此订阅的直播列表已关闭。";
+"Hide These Sources Everywhere" = "在所有位置隐藏这些源";
+"Show These Sources Everywhere" = "在所有位置显示这些源";
+"Copy Hidden Sources to Other Profiles" = "将已隐藏的源复制到其他用户";
+"Copied %lld hidden sources to the other profiles." = "已将 %lld 个隐藏的源复制到其他用户。";
+"All Copies" = "所有版本";
+"Best Copy Only" = "仅最佳版本";
+"The badges show when the style in Video Tag Style is Badges." = "“视频标签样式”中的样式设为“徽章”时才会显示这些徽章。";

@@ -4954,3 +4954,21 @@
 
 "Pause While Settings Open" = "設定を開いている間は一時停止";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "プレーヤーの設定パネルを開くと動画を一時停止し、閉じると再生を再開します。";
+"Hide Unchecked Sources" = "未検証のソースを隠す";
+
+"All sources in this subscription are hidden. Remove this subscription?" = "このサブスクリプションのソースはすべて非表示です。このサブスクリプションを削除しますか？";
+"Other Source Checks" = "その他のソースチェック";
+"Unchecked Sources Are Hidden" = "未検証のソースは非表示です";
+"None of the sources here has been checked yet, and Hide Unchecked Sources is on." = "ここにあるソースはまだどれも検証されておらず、「未検証のソースを隠す」がオンになっています。";
+"Show Unchecked Sources" = "未検証のソースを表示";
+"Its live playlists are removed with it." = "ライブ再生リストも一緒に削除されます。";
+
+"This subscription's sources are turned off." = "このサブスクリプションのソースはオフになっています。";
+"This subscription's live playlists are turned off." = "このサブスクリプションのライブ再生リストはオフになっています。";
+"Hide These Sources Everywhere" = "これらのソースをすべての場所で非表示";
+"Show These Sources Everywhere" = "これらのソースをすべての場所で表示";
+"Copy Hidden Sources to Other Profiles" = "非表示のソースをほかのプロフィールにコピー";
+"Copied %lld hidden sources to the other profiles." = "非表示のソース %lld 件をほかのプロフィールにコピーしました。";
+"All Copies" = "すべてのバージョン";
+"Best Copy Only" = "最高画質のみ";
+"The badges show when the style in Video Tag Style is Badges." = "「ビデオタグのスタイル」のスタイルが「バッジ」のときに表示されます。";

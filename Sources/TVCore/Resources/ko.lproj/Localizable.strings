@@ -4954,3 +4954,21 @@
 
 "Pause While Settings Open" = "설정 열 때 일시 정지";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "플레이어 설정 패널을 열면 동영상을 일시 정지하고, 닫으면 다시 재생합니다.";
+"Hide Unchecked Sources" = "확인되지 않은 소스 숨기기";
+
+"All sources in this subscription are hidden. Remove this subscription?" = "이 구독의 모든 소스가 숨겨져 있습니다. 이 구독을 삭제하시겠습니까?";
+"Other Source Checks" = "기타 소스 검사";
+"Unchecked Sources Are Hidden" = "확인되지 않은 소스를 숨겼습니다";
+"None of the sources here has been checked yet, and Hide Unchecked Sources is on." = "여기 있는 소스는 아직 확인되지 않았고 ‘확인되지 않은 소스 숨기기’가 켜져 있습니다.";
+"Show Unchecked Sources" = "확인되지 않은 소스 표시";
+"Its live playlists are removed with it." = "라이브 재생목록도 함께 제거됩니다.";
+
+"This subscription's sources are turned off." = "이 구독의 소스가 꺼져 있습니다.";
+"This subscription's live playlists are turned off." = "이 구독의 라이브 재생목록이 꺼져 있습니다.";
+"Hide These Sources Everywhere" = "이 소스를 모든 곳에서 숨기기";
+"Show These Sources Everywhere" = "이 소스를 모든 곳에서 표시";
+"Copy Hidden Sources to Other Profiles" = "숨긴 소스를 다른 프로필에 복사";
+"Copied %lld hidden sources to the other profiles." = "숨긴 소스 %lld개를 다른 프로필에 복사했습니다.";
+"All Copies" = "모든 버전";
+"Best Copy Only" = "최고 화질만";
+"The badges show when the style in Video Tag Style is Badges." = "‘동영상 태그 스타일’의 스타일이 ‘배지’일 때 표시됩니다.";

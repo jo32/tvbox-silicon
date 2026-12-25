@@ -111,6 +111,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// The movies favorited from Discover (#2782).
     private(set) var followedTitles: FollowedTitles
     var importing = false
+    /// Progress of Check Before Importing while probing sources and live playlists (#9594).
+    var importCheckProgress: SubscriptionImportCheck.Progress? = nil
     /// Subscriptions the viewer asked to check whose check found failed or unchecked sources or live playlists
     /// (#3216), each waiting for the viewer to choose what to import, in the order their links were added, kept to the
     /// page and the profile that asked. None is dropped while its page is open and its profile stays open.
@@ -756,7 +758,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         importConflicts.dismissAll()
         // An import stops with the profile it was asked in, and what its check held waits for no other (#3216).
         profileGeneration += 1
-        importCheck?.cancel(); importCheck = nil
+        importCheck?.cancel(); importCheck = nil; importCheckProgress = nil
         if let pending = reviews.queue.current { reviews.dropHeldImports(for: pending.presenter) }
         sourceCheck.stop()
         sourceRefresh?.cancel()
@@ -1181,11 +1183,22 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     // No check starts for a page that closed or a profile that changed (also guarded just above).
                     guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
                     let timeout = Duration.seconds(SourceCheckDeadline.current)
+                    let total = value.sites.count + value.lives.count
+                    importCheckProgress = total > 0 ? SubscriptionImportCheck.Progress(checked: 0, total: total) : nil
+                    defer { importCheckProgress = nil }
                     let run = Task {
                         await staging.probe {
                             await SubscriptionImportCheck.inspect(
                                 value, siteProbe: SubscriptionImportCheck.siteProbe(value, timeout: timeout),
-                                liveProbe: SubscriptionImportCheck.liveProbe())
+                                liveProbe: SubscriptionImportCheck.liveProbe(),
+                                onProgress: { [weak self] progress in
+                                    Task { @MainActor [weak self] in
+                                        // Each count hops here on its own, so an older one can arrive late.
+                                        guard let self, self.importCheck != nil, self.importOrigin == origin,
+                                              let shown = self.importCheckProgress, progress.checked > shown.checked else { return }
+                                        self.importCheckProgress = progress
+                                    }
+                                })
                         }
                     }
                     importCheck = run
@@ -1193,6 +1206,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                         await withTaskCancellationHandler { await run.value } onCancel: { run.cancel() }
                     })
                     if importCheck == run { importCheck = nil }
+                    importCheckProgress = nil
                     // The page closed or the profile changed while the check ran: nothing of it is held or imported.
                     guard let report = checked, !run.isCancelled else { throw CancellationError() }
                     if report.needsReview {
@@ -1516,6 +1530,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         } else {
             rebuildSubscription()
         }
+    }
+    /// Switches one part of a subscription in or out of the merge (#5790).
+    func setSubscriptionPart(_ entry: SubscriptionEntry, sites: Bool? = nil, live: Bool? = nil) {
+        guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { return }
+        if let sites { subscriptions[index].sitesEnabled = sites }
+        if let live { subscriptions[index].liveEnabled = live }
+        saveSubscriptionList()
+        rebuildSubscription()
     }
     /// Sets the viewer's own note on a subscription (#6275); empty clears it.
     func noteSubscription(_ entry: SubscriptionEntry, to note: String) {
@@ -2345,7 +2367,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Shows every enabled subscription that has a copy, merged in list order.
     private func rebuildSubscription(resetting: Bool = true) {
         if resetting { searchModel.reset(); recommendationModel.reset() }
-        let enabled = subscriptions.filter(\.enabled).compactMap { documents[$0.address] }
+        let enabled = subscriptions.filter(\.enabled).compactMap { entry in
+            documents[entry.address]?.filtered(sites: entry.sitesEnabled, live: entry.liveEnabled)
+        }
         // Only an explicitly enabled subscription may supply service metadata. Ignore the old automatic cache.
         CloudSources.current = enabled.first(where: CloudSources.accepts)
         // Sources under the viewer's own names (#7202), so every place that names one says it.
@@ -2402,12 +2426,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         videoSearches += 1
         section = .search
     }
-    /// Adds a video search to Recent Searches: Global Search's, which a source's own search shares (#3854).
+    /// Adds a video search to Recent Searches. Global Search's list is its own; a source's
+    /// own search is kept on that source's page (#9380), not added to Global Search's.
     /// Incognito (#3021): searched, but not added.
-    func rememberVideoSearch(_ text: String) {
+    func rememberVideoSearch(_ text: String, site: (origin: URL, key: String)? = nil) {
         guard Incognito.remembers else { return }
-        let old = SearchHistory.decode(defaults.data(forKey: "videoSearchHistory") ?? Data())
-        defaults.set(SearchHistory.encode(SearchHistory.adding(text, to: old)), forKey: "videoSearchHistory")
+        let key = site.map { SearchHistory.siteKey(origin: $0.origin, siteKey: $0.key) } ?? "videoSearchHistory"
+        let old = SearchHistory.decode(defaults.data(forKey: key) ?? Data())
+        defaults.set(SearchHistory.encode(SearchHistory.adding(text, to: old)), forKey: key)
     }
     func toggleFavorite(_ channel: Channel) { favorites.toggle(.live(channel)) }
     func isFavorite(_ channel: Channel) -> Bool { favorites.contains(.live(channel)) }

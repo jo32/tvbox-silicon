@@ -4954,3 +4954,21 @@
 
 "Pause While Settings Open" = "Pause While Settings Open";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "Pauses the video when you open the player's settings panel, and resumes when you close it.";
+"Hide Unchecked Sources" = "Hide Unchecked Sources";
+
+"All sources in this subscription are hidden. Remove this subscription?" = "All sources in this subscription are hidden. Remove this subscription?";
+"Other Source Checks" = "Other Source Checks";
+"Unchecked Sources Are Hidden" = "Unchecked Sources Are Hidden";
+"None of the sources here has been checked yet, and Hide Unchecked Sources is on." = "None of the sources here has been checked yet, and Hide Unchecked Sources is on.";
+"Show Unchecked Sources" = "Show Unchecked Sources";
+"Its live playlists are removed with it." = "Its live playlists are removed with it.";
+
+"This subscription's sources are turned off." = "This subscription's sources are turned off.";
+"This subscription's live playlists are turned off." = "This subscription's live playlists are turned off.";
+"Hide These Sources Everywhere" = "Hide These Sources Everywhere";
+"Show These Sources Everywhere" = "Show These Sources Everywhere";
+"Copy Hidden Sources to Other Profiles" = "Copy Hidden Sources to Other Profiles";
+"Copied %lld hidden sources to the other profiles." = "Copied %lld hidden sources to the other profiles.";
+"All Copies" = "All Copies";
+"Best Copy Only" = "Best Copy Only";
+"The badges show when the style in Video Tag Style is Badges." = "The badges show when the style in Video Tag Style is Badges.";

@@ -1,5 +1,8 @@
 import SwiftUI
 import TVCore
+#if os(iOS)
+import UIKit
+#endif
 
 /// How long a source has to answer Check Sources (#5793). Twenty seconds is the deadline a check has always had; on a
 /// subscription of a hundred plugins a check runs for minutes, so a shorter one finds the dead sources sooner, and a
@@ -27,20 +30,54 @@ extension Store {
         guard let config = subscription else { return }
         let sites = (only ?? orderedSites(config)).filter { !$0.isCloudFiles }
         sourceCheck.start(sites, origin: config.origin, deadline: SourceCheckDeadline.current, probe: Self.sourceProbe(config))
+        keepCheckRunningInBackground()
     }
+
+    /// A check of a hundred sources runs for minutes; leaving the app suspended it where it stood, and the requests cut
+    /// off counted as failures (#4705). iOS gives about half a minute more: the check goes on for that long, then waits,
+    /// and asks the rest once the app is back.
+    private func keepCheckRunningInBackground() {
+        #if os(iOS)
+        guard sourceCheck.running else { return }
+        let lease = SourceCheckLease()
+        lease.begin { [weak self] in self?.pauseSourceCheck() }
+        Task { [weak self] in
+            while let check = self?.sourceCheck, check.running, !check.paused { try? await Task.sleep(for: .seconds(1)) }
+            lease.end()
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    private func pauseSourceCheck() {
+        guard sourceCheck.running, !sourceCheck.paused else { return }
+        sourceCheck.pause()
+        Task { [weak self] in
+            if UIApplication.shared.applicationState != .active {
+                for await _ in NotificationCenter.default.notifications(named: UIApplication.didBecomeActiveNotification).map({ _ in }) { break }
+            }
+            // Stopped, started again or in another profile meanwhile: there is nothing to go on with.
+            guard let self, self.sourceCheck.paused else { return }
+            guard let config = self.subscription else { self.sourceCheck.stop(); return }
+            self.sourceCheck.resume(probe: Self.sourceProbe(config, timeout: self.sourceCheck.deadline ?? SourceCheckDeadline.current))
+            self.keepCheckRunningInBackground()
+        }
+    }
+    #endif
 
     /// Check These Again (#4418): asks only the sources the check listed as not responding, hidden ones too, since
     /// many are only briefly down. The others keep their answers; a source that answers now moves to Response Times.
     func recheckFailingSources() {
         guard let config = subscription else { return }
         sourceCheck.recheck(sourceCheck.failing, deadline: SourceCheckDeadline.current, probe: Self.sourceProbe(config))
+        keepCheckRunningInBackground()
     }
 
     /// One source's home page against the check's deadline.
-    private static func sourceProbe(_ config: Subscription) -> @Sendable (Site) async -> SourceCheck.Outcome {
+    private static func sourceProbe(_ config: Subscription,
+                                    timeout: Int = SourceCheckDeadline.current) -> @Sendable (Site) async -> SourceCheck.Outcome {
         let origin = config.origin, jarURL = config.spiderURL
         // Read once, as the check starts: a check under way keeps its deadline when the choice changes.
-        let timeout = SourceCheckDeadline.current
         SourceCheckDeadline.inUse = timeout
         return { site in
             let client = CatalogClient(site: site, origin: origin, jarURL: jarURL)
@@ -63,6 +100,24 @@ extension Store {
         return failing == 0 ? L10n.text("All responding") : L10n.text("%lld not responding", failing)
     }
 }
+
+#if os(iOS)
+/// The background time a check has once the app is left; handed back when the check ends or the system asks.
+@MainActor private final class SourceCheckLease {
+    private var identifier = UIBackgroundTaskIdentifier.invalid
+    func begin(expired: @escaping @MainActor () -> Void) {
+        identifier = UIApplication.shared.beginBackgroundTask(withName: "Check Sources") { [weak self] in
+            Task { @MainActor [weak self] in expired(); self?.end() }
+        }
+    }
+    func end() {
+        guard identifier != .invalid else { return }
+        let finished = identifier
+        identifier = .invalid
+        UIApplication.shared.endBackgroundTask(finished)
+    }
+}
+#endif
 
 /// Sources › Manage › Check Sources (#3626): asks every source for its home page, a few at a time, then lists the ones
 /// that failed or didn't answer in time. Hiding them is the viewer's choice, one at a time or all at once; a hidden
@@ -108,6 +163,10 @@ struct SourceCheckView: View {
             #endif
     }
 
+    /// The other checks show only when there is something for them to ask.
+    private var checksBooks: Bool { !NovelStore.shared.sources.isEmpty }
+    private var checksLive: Bool { !store.checkablePlaylists.isEmpty }
+
     /// The row that was hidden moves to the bottom immediately. Keep the next actionable decision on screen
     /// instead of following that row down the hidden tail (#8430).
     @ViewBuilder
@@ -142,6 +201,18 @@ struct SourceCheckView: View {
                 }
                 TVSettingsAction(title: runTitle(check), action: toggle)
                     .accessibilityIdentifier("sourceCheck.run")
+            }
+            // The other kinds' checks, one tap away instead of buried in their own pages (#9235).
+            if checksBooks || checksLive {
+                TVSettingsSection(title: L10n.text("Other Source Checks")) {
+                    if checksBooks {
+                        TVSettingsLink(title: L10n.text("Check Book Sources"),
+                                       value: NovelSourceCheck.shared.summary(NovelStore.shared.sources)) { NovelSourceCheckView() }
+                    }
+                    if checksLive {
+                        TVSettingsLink(title: L10n.text("Check Live Sources"), value: store.liveSourceCheckSummary) { LiveSourceCheckView() }
+                    }
+                }
             }
             if !failing.isEmpty {
                 TVSettingsSection(title: L10n.text("Not Responding")) {
@@ -194,6 +265,25 @@ struct SourceCheckView: View {
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("sourceCheck.deadline")
             } footer: { Text(Self.note) }
+            // The other kinds' checks, one tap away instead of buried in their own pages (#9235).
+            if checksBooks || checksLive {
+                Section {
+                    if checksBooks {
+                        RouteLink { NovelSourceCheckView() } label: {
+                            FormLabel(symbol: "text.book.closed.fill", tint: .green, title: L10n.text("Check Book Sources"),
+                                      subtitle: NovelSourceCheck.shared.summary(NovelStore.shared.sources))
+                        }
+                        .accessibilityIdentifier("sourceCheck.books")
+                    }
+                    if checksLive {
+                        RouteLink { LiveSourceCheckView() } label: {
+                            FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Check Live Sources"),
+                                      subtitle: store.liveSourceCheckSummary)
+                        }
+                        .accessibilityIdentifier("sourceCheck.live")
+                    }
+                } header: { Text(L10n.text("Other Source Checks")) }
+            }
             if !failing.isEmpty {
                 Section {
                     SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text(againRunning ? "Checking…" : "Check These Again"),

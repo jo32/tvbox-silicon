@@ -4014,6 +4014,24 @@ struct SubscriptionDetailView: View {
                 }
                 .settingsSwitch()
                 .disabled(store.importing)
+                if let copy, !copy.sites.isEmpty {
+                    Toggle(isOn: Binding(get: { current.sitesEnabled },
+                                         set: { store.setSubscriptionPart(current, sites: $0) })) {
+                        FormLabel(symbol: "play.rectangle.fill", tint: .blue, title: L10n.text("Sources"))
+                    }
+                    .settingsSwitch()
+                    .disabled(store.importing || !current.enabled)
+                    .accessibilityIdentifier("settings.subscription.sites")
+                }
+                if let copy, !copy.lives.isEmpty {
+                    Toggle(isOn: Binding(get: { current.liveEnabled },
+                                         set: { store.setSubscriptionPart(current, live: $0) })) {
+                        FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Live Playlists"))
+                    }
+                    .settingsSwitch()
+                    .disabled(store.importing || !current.enabled)
+                    .accessibilityIdentifier("settings.subscription.live")
+                }
                 LabeledContent {
                     // Empty shows the name it would otherwise have.
                     TextField(L10n.text("Name"), text: Binding(get: { current.name }, set: { store.renameSubscription(current, to: $0) }),
@@ -5441,6 +5459,16 @@ struct TVSubscriptionPage: View {
                 TVSettingsToggle(title: L10n.text("Use This Subscription"),
                                  isOn: Binding(get: { current.enabled }, set: { on in Task { await store.setSubscription(current, enabled: on) } }))
                     .disabled(store.importing)
+                if let copy, !copy.sites.isEmpty {
+                    TVSettingsToggle(title: L10n.text("Sources"),
+                                     isOn: Binding(get: { current.sitesEnabled }, set: { store.setSubscriptionPart(current, sites: $0) }))
+                        .disabled(store.importing || !current.enabled)
+                }
+                if let copy, !copy.lives.isEmpty {
+                    TVSettingsToggle(title: L10n.text("Live Playlists"),
+                                     isOn: Binding(get: { current.liveEnabled }, set: { store.setSubscriptionPart(current, live: $0) }))
+                        .disabled(store.importing || !current.enabled)
+                }
                 TVSettingsField(title: L10n.text("Name"), text: Binding(get: { current.name }, set: { store.renameSubscription(current, to: $0) }))
                 TVSettingsField(title: L10n.text("Note"), text: Binding(get: { current.note }, set: { store.noteSubscription(current, to: $0) }), prose: true)
                 if !ImportedFiles.isImported(current.address) {
@@ -5958,6 +5986,7 @@ struct ProfilesView: View {
     @State private var renaming: Profile?
     @State private var removing: Profile?
     @State private var name = ""
+    @State private var copiedHidden: Int?
 
     var body: some View {
         SettingsPage(title: L10n.text("Profiles"), symbol: "person.2", glassCards: true) {
@@ -5990,6 +6019,21 @@ struct ProfilesView: View {
             }
             SettingsGroup {
                 SettingsActionRow(symbol: "person.crop.circle.badge.plus", tint: .teal, title: L10n.text("Add Profile")) { name = ""; adding = true }
+            }
+            // The main profile's hidden sources, copied to the others so they need not re-check
+            // every source (#5614). A merge: what another profile hid itself stays hidden.
+            if store.profile.isMain, profiles.all.count > 1, !store.hiddenSources.isEmpty {
+                SettingsGroup(footer: copiedHidden.map { L10n.text("Copied %lld hidden sources to the other profiles.", $0) }) {
+                    SettingsActionRow(symbol: "eye.slash", tint: .indigo,
+                                      title: L10n.text("Copy Hidden Sources to Other Profiles")) {
+                        let keys = store.hiddenSources.savedKeys
+                        for profile in profiles.all where !profile.isMain {
+                            HiddenSources.mergeSavedKeys(keys, into: profiles.defaults(for: profile))
+                        }
+                        copiedHidden = keys.count
+                    }
+                    .accessibilityIdentifier("profiles.copyHiddenSources")
+                }
             }
         }
         .alert(L10n.text("Add Profile"), isPresented: $adding) {
