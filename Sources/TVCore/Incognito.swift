@@ -21,7 +21,13 @@ import Observation
 
     /// One kind of content incognito can cover on its own (#4749).
     public enum Scope: String, CaseIterable, Sendable {
+        /// Video, and everything else that isn't a comic or a novel: music, podcasts, live channels, searches.
         case video, manga, novels
+
+        /// The kind a played title is: an audiobook is a novel, though it plays in the music player.
+        public static func of(_ context: PlaybackHistoryContext?) -> Scope {
+            context.map(NovelListening.isAudiobook) == true ? .novels : .video
+        }
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -29,10 +35,10 @@ import Observation
     @ObservationIgnored private var covered: Set<Scope>
     @ObservationIgnored private var session = UUID()
 
-    /// Private in-memory results must not survive leaving and re-entering Incognito.
+    /// Set while video and searches are covered. Private in-memory results must not survive leaving and re-entering Incognito.
     public var sessionID: UUID? {
         access(keyPath: \.isOn)
-        return lock.withLock { covered.isEmpty ? nil : session }
+        return lock.withLock { covered.contains(.video) ? session : nil }
     }
 
     public init(defaults: UserDefaults = .standard) {
@@ -53,7 +59,10 @@ import Observation
         set {
             guard newValue != lock.withLock({ covered }) else { return }
             withMutation(keyPath: \.isOn) {
-                lock.withLock { covered = newValue; session = UUID() }
+                lock.withLock {
+                    if covered.contains(.video) != newValue.contains(.video) { session = UUID() }
+                    covered = newValue
+                }
                 defaults.set(Scope.allCases.filter(newValue.contains).map(\.rawValue), forKey: Self.scopesKey)
                 // The plain switch older builds read: on while anything is covered.
                 defaults.set(!newValue.isEmpty, forKey: Self.defaultsKey)

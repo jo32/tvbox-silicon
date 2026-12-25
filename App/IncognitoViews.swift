@@ -7,16 +7,25 @@ import TVCore
 extension Incognito {
     /// What it does, in one line, for the reminder's menu.
     static var summary: String {
-        L10n.text("Nothing you watch, read or search is saved to history.")
+        let covered = Scope.allCases.filter(shared.covers)
+        guard covered.count < Scope.allCases.count else { return L10n.text("Nothing you watch, read or search is saved to history.") }
+        return L10n.text("Not saved to history: %@", covered.map(\.title).formatted(.list(type: .and)))
     }
 }
 
 extension Incognito.Scope {
     var title: String {
         switch self {
-        case .video: L10n.text("Video")
+        case .video: L10n.text("Video, Music and Searches")
         case .manga: L10n.text("Comics")
         case .novels: L10n.text("Novels")
+        }
+    }
+    var menuIcon: String {
+        switch self {
+        case .video: "play.rectangle"
+        case .manga: "books.vertical"
+        case .novels: "book"
         }
     }
 }
@@ -59,6 +68,18 @@ private struct IncognitoIndicator: ViewModifier {
     }
 }
 
+/// What incognito covers, one kind at a time (#4749), in the reminder's menu and under a long press on the switch
+/// itself. Turned on from off, a kind is covered alone; the plain switch covers everything.
+struct IncognitoScopeToggles: View {
+    var body: some View {
+        ForEach(Incognito.Scope.allCases, id: \.self) { scope in
+            Toggle(isOn: Binding(get: { Incognito.shared.covers(scope) }, set: { Incognito.shared.set(scope, covered: $0) })) {
+                Label(scope.title, menuIcon: scope.menuIcon)
+            }
+        }
+    }
+}
+
 #if !os(tvOS)
 /// The reminder's button: says what incognito means, and turns it off. Also shown inside the novel
 /// and manga readers, where progress silently not saving otherwise looks like a bug (#7645).
@@ -67,12 +88,7 @@ struct IncognitoMenu: View {
     var body: some View {
         Menu {
             Text(Incognito.summary)
-            // One kind at a time (#4749): narrowing the cover here leaves the other kinds remembered.
-            ForEach(Incognito.Scope.allCases, id: \.self) { scope in
-                Toggle(scope.title, isOn: Binding(
-                    get: { Incognito.shared.covers(scope) },
-                    set: { Incognito.shared.set(scope, covered: $0) }))
-            }
+            IncognitoScopeToggles()
             Button(L10n.text("Turn Off Incognito"), menuIcon: "eye") { withAnimation(.smooth) { Incognito.shared.isOn = false } }
         } label: {
             if iconOnly {
@@ -102,6 +118,7 @@ struct IncognitoTVRow: View {
             }
         }
         .accessibilityValue(L10n.text(on ? "On" : "Off"))
+        .contextMenu { IncognitoScopeToggles() }
     }
 }
 #endif

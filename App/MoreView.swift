@@ -351,6 +351,7 @@ struct MoreView: View {
                     .accessibilityAddTraits(.isToggle)
                     .accessibilityValue(L10n.text(on ? "On" : "Off"))
                     .accessibilityIdentifier("more.incognito")
+                    .contextMenu { IncognitoScopeToggles() }
             } else {
                 NavigationLink(value: section) { row(on: nil) }
                     .buttonStyle(LiftButtonStyle())
@@ -457,6 +458,7 @@ private struct MoreTile: View {
                 .accessibilityAddTraits(.isToggle)
                 .accessibilityValue(L10n.text(on ? "On" : "Off"))
                 .accessibilityIdentifier("more.incognito")
+                .contextMenu { IncognitoScopeToggles() }
         } else {
             NavigationLink(value: section) { tile(switchedOn: nil) }
                 .buttonStyle(LiftButtonStyle())

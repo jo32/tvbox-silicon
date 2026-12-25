@@ -664,7 +664,7 @@ struct WatchedMenuButtons: View {
     /// For an episode: it is the last on its line, so watching it finishes the title.
     var lastEpisode = false
     var body: some View {
-        if Incognito.shared.remembers {
+        if Incognito.remembers(.of(context)) {
             let entry = store.playbackHistory.entries.first { $0.id == context.id }
             let here = entry.map { $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag } ?? false
             let watched = wholeTitle ? entry?.isWatched == true : here && entry?.completed == true

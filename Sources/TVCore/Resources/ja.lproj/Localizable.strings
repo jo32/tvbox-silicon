@@ -4982,3 +4982,5 @@
 "Horizontal Scroll" = "横スクロール";
 "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "すべてのコミックソースが非表示です。「コミックソース › コミックソースをチェック」で再表示できます。";
 "Couldn't cache %lld chapters" = "%lld 章をキャッシュできませんでした";
+"Video, Music and Searches" = "ビデオ、音楽、検索";
+"Not saved to history: %@" = "履歴に保存しない項目：%@";

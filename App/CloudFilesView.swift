@@ -1210,7 +1210,7 @@ private struct FileBrowserRow: View {
     @Environment(Store.self) private var store
     @State private var localFrame: (LocalVideoThumbnails.Request, CGImage)?
     private var thumbnailRequest: LocalVideoThumbnails.Request? {
-        guard !Incognito.shared.isOn else { return nil }
+        guard !Incognito.shared.covers(.video) else { return nil }
         return LocalVideoThumbnails.Request(profileID: store.profile.id, folderID: localFolderID, file: file)
     }
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true

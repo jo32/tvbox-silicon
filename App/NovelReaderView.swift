@@ -1820,7 +1820,7 @@ struct NovelReaderView: View {
                     .accessibilityLabel(L10n.text("Close"))
                     .accessibilityIdentifier("novel.reader.close")
                 #if !os(tvOS)
-                if Incognito.shared.isOn {
+                if Incognito.shared.covers(.novels) {
                     IncognitoMenu(iconOnly: true)
                         .frame(width: 40, height: 40)
                 }

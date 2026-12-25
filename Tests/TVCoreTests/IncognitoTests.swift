@@ -177,3 +177,35 @@ private func context(_ episode: String = "1") -> PlaybackHistoryContext {
     let incognito = Incognito(defaults: defaults)
     #expect(incognito.scopes == Set(Incognito.Scope.allCases))
 }
+
+/// An audiobook is a novel, though it plays in the music player and has a line in Playback History (#4749).
+@Test @MainActor func incognitoTakesAudiobooksForNovels() throws {
+    let defaults = try #require(UserDefaults(suiteName: "incognito-\(UUID().uuidString)"))
+    let incognito = Incognito(defaults: defaults)
+    let book = NovelBook(sourceKey: "s", url: "https://example.com/b", name: "Book", isAudio: true)
+    let queue = NovelListening.queue(book: book, chapters: [NovelChapter(index: 0, title: "1", url: "https://example.com/1")], from: 0)
+    let track = try #require(queue.tracks.first), audiobook = try #require(track.source?.context)
+    let film = context()
+    #expect(Incognito.Scope.of(audiobook) == .novels && Incognito.Scope.of(film) == .video && Incognito.Scope.of(nil) == .video)
+
+    let file = FileManager.default.temporaryDirectory.appending(path: "history-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let history = PlaybackHistory(url: file)
+    history.incognito = incognito
+    let music = MusicLibrary(file: nil)
+    music.incognito = incognito
+    incognito.set(.novels, covered: true)
+    history.record(audiobook, position: 60, duration: 600)
+    history.record(film, position: 60, duration: 600)
+    music.recordPlay(track)
+    music.saveResumePoint(MusicResumePoint(queue: queue, position: 5))
+    #expect(history.entries.map(\.context) == [film] && music.history.isEmpty && music.resumePoint == nil)
+    #expect(incognito.sessionID == nil)
+
+    incognito.scopes = [.video]
+    let session = try #require(incognito.sessionID)
+    history.record(audiobook, position: 60, duration: 600)
+    #expect(history.entries.contains { $0.context == audiobook })
+    incognito.set(.manga, covered: true)
+    #expect(incognito.sessionID == session)
+}
