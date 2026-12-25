@@ -19,6 +19,7 @@ struct MusicNowPlayingScreen: View {
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     /// Music Settings › Auto-Hide Controls in Lyrics (#8165): off unless switched on.
     @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
+    @AppStorage(MusicLyricTranslation.key) private var showsTranslation = true
     /// Full-height lyrics: the title's and controls' measured heights, and the safe area the lines run into.
     @State private var lyricsHeader: CGFloat = 0
     @State private var lyricsControls: CGFloat = 0
@@ -274,7 +275,7 @@ struct MusicNowPlayingScreen: View {
                 // scroll puts it away.
                 // While the controls are faded out, a tap only brings them back (the page's own tap
                 // gesture wakes them): it must not play from the line tapped.
-                MusicNowPlayingLyrics(topRoom: fullLyrics ? lyricsTop : 0, tapSeeks: !lyricsAlone)
+                MusicNowPlayingLyrics(showsTranslation: showsTranslation, topRoom: fullLyrics ? lyricsTop : 0, tapSeeks: !lyricsAlone)
                     .simultaneousGesture(TapGesture().onEnded { hideTiming() })
                     .onUserScroll { hideTiming(); wakeLyrics() }
                     .overlay(alignment: .bottom) {
