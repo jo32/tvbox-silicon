@@ -44,6 +44,8 @@ struct NovelView: View {
                                 NovelShelfBookLink(entry: entry, reading: $reading)
                             }
                             #if !os(tvOS)
+                            // The frame reaches past the covers on both sides; they stay in line with the rows below.
+                            .padding(.horizontal, -DiscoverLayout.gutter / 2)
                             .padding(.vertical, 12)
                             .background {
                                 RoundedRectangle(cornerRadius: 18, style: .continuous)
