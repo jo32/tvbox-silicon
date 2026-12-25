@@ -4962,3 +4962,6 @@
 "Retry Download" = "다운로드 다시 시도";
 "Download Unplayed Episodes" = "재생하지 않은 에피소드 다운로드";
 "Delete Downloads After Playing" = "재생 후 다운로드 삭제";
+"Audiobooks from your book sources" = "책 소스의 오디오북";
+"No Audiobooks Yet" = "아직 오디오북이 없습니다";
+"Audiobooks you add to the Bookshelf from a book source appear here." = "책 소스에서 책장에 추가한 오디오북이 여기에 표시됩니다.";

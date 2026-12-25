@@ -4962,3 +4962,6 @@
 "Retry Download" = "ダウンロードを再試行";
 "Download Unplayed Episodes" = "未再生エピソードをダウンロード";
 "Delete Downloads After Playing" = "再生後にダウンロードを削除";
+"Audiobooks from your book sources" = "ブックソースのオーディオブック";
+"No Audiobooks Yet" = "オーディオブックはまだありません";
+"Audiobooks you add to the Bookshelf from a book source appear here." = "ブックソースから本棚に追加したオーディオブックがここに表示されます。";
