@@ -212,6 +212,32 @@ struct WatchNowPhonePage: View {
                 }
                 .contextMenu { jumpMenu(in: section, jump: jump) }
             }
+        case .mangaFavorites:
+            let comics = MangaStore.shared.favorites
+            if !comics.isEmpty {
+                WatchNowPhoneShelf(title: HomeSection.mangaFavorites.title, action: { openSection(.manga) }) {
+                    ForEach(Array(comics.prefix(20))) { favorite in
+                        RouteLink { MangaDetailView(comic: favorite.comic) } label: {
+                            WatchNowPhoneCover(title: favorite.comic.title, detail: favorite.comic.subtitle, poster: URL(string: favorite.comic.cover))
+                        }
+                        .tmdbCardButton()
+                    }
+                }
+                .contextMenu { jumpMenu(in: section, jump: jump) }
+            }
+        case .novelFavorites:
+            let novels = NovelLibrary.shown(NovelStore.shared.shelf)
+            if !novels.isEmpty {
+                WatchNowPhoneShelf(title: HomeSection.novelFavorites.title, action: { openSection(.novels) }) {
+                    ForEach(Array(novels.prefix(20))) { entry in
+                        RouteLink { NovelDetailView(book: entry.book) } label: {
+                            WatchNowPhoneCover(title: entry.book.name, detail: entry.book.author, poster: URL(string: entry.book.cover))
+                        }
+                        .tmdbCardButton()
+                    }
+                }
+                .contextMenu { jumpMenu(in: section, jump: jump) }
+            }
         case .liveTV:
             if !store.liveSources.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
