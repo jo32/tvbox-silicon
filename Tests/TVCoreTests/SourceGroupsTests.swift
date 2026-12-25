@@ -351,3 +351,22 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
         }
     }
 }
+
+/// #4892: Recommended can stand where its own subscription was put, not always first.
+@Test func recommendedCanFollowTheSubscriptionsOrder() throws {
+    let one = try document("https://one.example/a.json", sites: [(key: "a", api: "https://api.example/a")])
+    let builtInRaw: [String: JSONValue] = ["key": .string("built"), "searchable": .number(1), "yingxia": .object(["builtin": .bool(true)])]
+    let built = Site(key: "built", name: "built", type: 1, api: "https://api.example/built", raw: builtInRaw)
+    let own = Subscription(origin: URL(string: "https://own.example/b.json")!, importedAt: Date(), sites: [built], lives: [], raw: [:])
+    let merged = try #require(Subscription.merge([one, own]))
+    let entries = [entry("https://one.example/a.json", name: "One", enabled: true), entry("https://own.example/b.json", name: "Own", enabled: true)]
+    let documents = ["https://one.example/a.json": one, "https://own.example/b.json": own]
+    func order(_ arranges: Bool, _ entries: [SubscriptionEntry]) -> [String] {
+        SourceGroups.make(entries: entries, documents: documents, builtIns: merged.sites.filter(\.isBuiltIn), builtInOrigin: own.origin,
+                          mergedSites: merged.sites, pinOrder: [], userHidden: { _ in false }, includeHidden: false, jarURL: nil,
+                          arrangesRecommended: arranges).map(\.id)
+    }
+    #expect(order(false, entries) == ["builtIn", "https://one.example/a.json"])
+    #expect(order(true, entries) == ["https://one.example/a.json", "builtIn"])
+    #expect(order(true, entries.reversed()) == ["builtIn", "https://one.example/a.json"])
+}

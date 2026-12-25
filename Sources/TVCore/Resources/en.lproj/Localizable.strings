@@ -2496,6 +2496,8 @@
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "Arrange Subscriptions";
 "Drag subscriptions to reorder them. When two subscriptions have the same source, the one higher up is used." = "Drag subscriptions to reorder them. When two subscriptions have the same source, the one higher up is used.";
+"Arrange Recommended Too" = "Arrange Recommended Too";
+"The Recommended group takes the place of the subscription it comes from, instead of always coming first." = "The Recommended group takes the place of the subscription it comes from, instead of always coming first.";
 
 /* Sleep Timer (#1157, #1198) */
 "Sleep Timer" = "Sleep Timer";

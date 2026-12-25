@@ -4848,6 +4848,20 @@ struct ArrangeSubscriptionsView: View {
             } footer: {
                 Text(L10n.text("Drag subscriptions to reorder them. When two subscriptions have the same source, the one higher up is used."))
             }
+            if store.subscriptions.contains(where: { SubscriptionFiling.bringsBuiltIns($0, document: store.documents[$0.address]) }) {
+                Section {
+                    Toggle(isOn: Bindable(store).arrangesRecommended) {
+                        FormLabel(symbol: "arrow.up.arrow.down", tint: .indigo, title: L10n.text("Arrange Recommended Too"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.arrangesRecommended")
+                    #if os(iOS)
+                    .listRowBackground(Surface())
+                    #endif
+                } footer: {
+                    Text(L10n.text("The Recommended group takes the place of the subscription it comes from, instead of always coming first."))
+                }
+            }
         }
         #if os(iOS)
         .environment(\.editMode, .constant(.active))

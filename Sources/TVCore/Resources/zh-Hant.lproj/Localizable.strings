@@ -2493,6 +2493,8 @@
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "調整訂閱順序";
 "Drag subscriptions to reorder them. When two subscriptions have the same source, the one higher up is used." = "拖曳訂閱即可調整順序。兩個訂閱有相同的來源時，使用排在前面的那個。";
+"Arrange Recommended Too" = "「推薦」也按此順序";
+"The Recommended group takes the place of the subscription it comes from, instead of always coming first." = "「推薦」分組會排在帶來它的那個訂閱的位置，而不是固定在最前面。";
 
 /* Sleep Timer (#1157, #1198) */
 "Sleep Timer" = "定時關閉";
