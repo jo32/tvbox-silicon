@@ -1743,6 +1743,9 @@ struct LiveSourcesEditor: View {
     private let presented: Bool
     init(presented: Bool) { self.presented = presented }
     @State private var removing: SubscriptionEntry?
+    /// A playlist added as its own subscription being renamed here (#7947), and the name being typed.
+    @State private var renaming: SubscriptionEntry?
+    @State private var renameDraft = ""
     /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
     @State private var conflictPresenter = UUID()
     /// Groups folded away in the Hide or Show Live TV list, by section id, like Hide or Show Sources (#5568).
@@ -1788,6 +1791,7 @@ struct LiveSourcesEditor: View {
                         .accessibilityAddTraits(isShown ? [.isSelected] : [])
                         .contextMenu {
                             if let entry = store.playlistSubscription(source) {
+                                Button { renaming = entry; renameDraft = entry.name } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
                                 Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove Playlist"), menuIcon: "trash") }
                             }
                         }
@@ -1799,6 +1803,7 @@ struct LiveSourcesEditor: View {
             }
         }
         .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible) { removeActions } message: { removeMessage }
+        .background { renameAlert }
         #else
         if presented {
             NavigationStack { editor }
@@ -1872,6 +1877,7 @@ struct LiveSourcesEditor: View {
             }
         }
         .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible) { removeActions } message: { removeMessage }
+        .background { renameAlert }
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             store.importConflicts.start(conflictPresenter) { await store.importSubscriptionFiles(result, presenter: conflictPresenter) }
         }
@@ -1888,6 +1894,14 @@ struct LiveSourcesEditor: View {
         Button(L10n.text("Cancel"), role: .cancel) {}
     }
     private var removeMessage: some View { Text(L10n.text("It was added as a subscription of its own, so the subscription is removed too.")) }
+    /// Renaming writes the subscription's name, as its settings page does; empty brings back its own title.
+    private var renameAlert: some View {
+        Color.clear.alert(L10n.text("Rename"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField(L10n.text("Name"), text: $renameDraft)
+            Button(L10n.text("Cancel"), role: .cancel) {}
+            Button(L10n.text("Rename")) { if let renaming { store.renameSubscription(renaming, to: renameDraft) } }
+        }
+    }
 
     #if !os(tvOS)
     private func row(_ source: LiveSource) -> some View {
@@ -1919,6 +1933,7 @@ struct LiveSourcesEditor: View {
         }
         .contextMenu {
             if let entry {
+                Button { renaming = entry; renameDraft = entry.name } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
                 Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove Playlist"), menuIcon: "trash") }
             }
         }
