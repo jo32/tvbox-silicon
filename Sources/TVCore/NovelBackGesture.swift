@@ -17,9 +17,11 @@ public enum NovelBackGesture {
     public static let edgeWidth: CGFloat = 12
     /// The bottom edge is taller: its lowest strip is the iPhone's own Home gesture.
     public static let bottomEdgeHeight: CGFloat = 48
-    /// Travel before the gesture counts as a back, not a tap, a small accidental drag, or the short flick
-    /// that turns a page from the edge.
-    public static let minTravel: CGFloat = 120
+    /// Travel before the gesture counts as a back, not a tap or a small accidental drag. Not longer: a short swipe from
+    /// the edge itself that isn't a back turns the page instead, which is what #9093 reported.
+    public static let minTravel: CGFloat = 80
+    /// How far a drag goes before the back gesture is recognized beside the page's own gestures.
+    public static let recognitionDistance: CGFloat = 28
     /// A drag's main axis must be this much longer than its other axis, so a diagonal scroll near the edge still scrolls.
     public static let axisRatio: CGFloat = 1.3
 

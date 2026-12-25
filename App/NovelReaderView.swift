@@ -1445,7 +1445,7 @@ struct NovelReaderView: View {
     /// and travels far enough along that edge's axis, so no two gestures claim the same drag.
     #if !os(tvOS)
     private func backGesture(in size: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: NovelBackGesture.edgeWidth)
+        DragGesture(minimumDistance: NovelBackGesture.recognitionDistance)
             .onEnded { value in
                 guard store.swipeBack || store.swipeUpBack,
                       panel == nil, !showContents, !showsSources, !showDownload else { return }
