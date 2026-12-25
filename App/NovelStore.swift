@@ -1219,8 +1219,12 @@ private struct NovelReaderSettings {
         backgroundOpacity = NovelStore.backgroundOpacityRange.contains(opacity) ? opacity : 0.35
         textColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.textColor") ?? "") ?? .theme
         pageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.pageColor") ?? "") ?? .theme
-        darkTextColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.darkTextColor") ?? "") ?? .theme
-        darkPageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.darkPageColor") ?? "") ?? .theme
+        // One choice used to serve light and dark: the dark half starts as that choice, so nobody's page changes, and is
+        // saved at once, so a light colour picked later leaves it alone.
+        darkTextColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.darkTextColor") ?? "") ?? textColor
+        darkPageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.darkPageColor") ?? "") ?? pageColor
+        defaults.set(darkTextColor.rawValue, forKey: "novel.darkTextColor")
+        defaults.set(darkPageColor.rawValue, forKey: "novel.darkPageColor")
         // The side edges return unless the viewer turned that off (#9093): an unset value is the default, a
         // saved false is a choice and stays. The bottom edge is off unless turned on.
         swipeBack = defaults.object(forKey: "novel.swipeBack") as? Bool ?? true
