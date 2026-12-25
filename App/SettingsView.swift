@@ -5966,6 +5966,7 @@ struct ProfilesView: View {
     @State private var renaming: Profile?
     @State private var removing: Profile?
     @State private var name = ""
+    @State private var copiedHidden: Int?
 
     var body: some View {
         SettingsPage(title: L10n.text("Profiles"), symbol: "person.2", glassCards: true) {
@@ -5998,6 +5999,22 @@ struct ProfilesView: View {
             }
             SettingsGroup {
                 SettingsActionRow(symbol: "person.crop.circle.badge.plus", tint: .teal, title: L10n.text("Add Profile")) { name = ""; adding = true }
+            }
+            // The main profile's hidden sources, copied to the others so they need not re-check
+            // every source (#5614). A merge: what another profile hid itself stays hidden.
+            if store.profile.isMain, profiles.all.count > 1, !store.hiddenSources.isEmpty {
+                SettingsGroup(footer: copiedHidden.map { L10n.text("Copied %lld hidden sources to the other profiles.", $0) }) {
+                    SettingsActionRow(symbol: "eye.slash", tint: .indigo,
+                                      title: L10n.text("Copy Hidden Sources to Other Profiles")) {
+                        var added = 0
+                        for profile in profiles.all where !profile.isMain {
+                            added += HiddenSources.mergeSavedKeys(store.hiddenSources.savedKeys,
+                                                                  into: profiles.defaults(for: profile))
+                        }
+                        copiedHidden = added
+                    }
+                    .accessibilityIdentifier("profiles.copyHiddenSources")
+                }
             }
         }
         .alert(L10n.text("Add Profile"), isPresented: $adding) {
