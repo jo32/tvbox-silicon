@@ -5207,3 +5207,5 @@
 "Up %lld%%" = "上移 %lld%%";
 "Down %lld%%" = "下移 %lld%%";
 "Video Tags on Bottom Left" = "影片標籤在左下角";
+"Show Search First" = "優先顯示搜尋";
+"Puts Find Danmaku at the top of this page and the danmaku service's settings below it." = "把「尋找彈幕」放到這一頁的最上面，彈幕服務的設定放到下面。";

@@ -5209,3 +5209,5 @@
 "Up %lld%%" = "上へ %lld%%";
 "Down %lld%%" = "下へ %lld%%";
 "Video Tags on Bottom Left" = "ビデオタグを左下に";
+"Show Search First" = "検索を先に表示";
+"Puts Find Danmaku at the top of this page and the danmaku service's settings below it." = "「弾幕を検索」をこのページの一番上に、弾幕サービスの設定をその下に表示します。";
