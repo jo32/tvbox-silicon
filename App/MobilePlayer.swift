@@ -226,6 +226,8 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
     @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     @StoredSetting(PlayerButtons.audioKey) private var showsAudioButton = false
+    @StoredSetting(PlayerButtons.speedKey) private var showsSpeedButton = true
+    @StoredSetting(PlayerButtons.episodesKey) private var showsEpisodesButton = true
     @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
@@ -1789,7 +1791,7 @@ struct MobilePlayerView: View {
         // On a watch page the episodes are listed under the picture, so only Speed and Full Screen show.
         if !inline {
             if let next = store.step(back: false, from: channel, session: session) { state.next = .init(title: next.title(back: false), busy: next.busy) }
-            state.episodes = PlayerEpisodesSheet.offered(for: channel, in: store)
+            state.episodes = showsEpisodesButton && PlayerEpisodesSheet.offered(for: channel, in: store)
             state.channels = PlayerChannelsSheet.offered(for: channel, session: session, in: store)
             state.guide = PlayerGuideSheet.offered(for: channel, in: store)
             state.backToLive = PlayerBackToLiveButton<EmptyView>.offered(for: channel, in: store)
@@ -1802,7 +1804,7 @@ struct MobilePlayerView: View {
             }
         }
         // The speed keeps its place while the next episode loads, too (#5364). A replay never offers it.
-        if !session.isBroadcast && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil)) {
+        if showsSpeedButton && !session.isBroadcast && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil)) {
             // A kept boost is the speed playing, so the button says that (#4622).
             state.speed = .init(chosen: speed, playing: session.boost ?? PlaybackSpeed.playable(speed, limit: session.speedLimit), boosted: session.boost != nil, limit: session.speedLimit)
         }
@@ -2022,13 +2024,13 @@ struct MobilePlayerView: View {
     @ViewBuilder private var stepButtons: some View {
         let next = inline ? nil : store.step(back: false, from: channel, session: session)
         // On a watch page the episodes are on the page itself.
-        let episodes = !inline && PlayerEpisodesSheet.offered(for: channel, in: store)
+        let episodes = !inline && showsEpisodesButton && PlayerEpisodesSheet.offered(for: channel, in: store)
         let channels = !inline && PlayerChannelsSheet.offered(for: channel, session: session, in: store)
         let guide = !inline && PlayerGuideSheet.offered(for: channel, in: store)
         let backToLive = !inline && PlayerBackToLiveButton<EmptyView>.offered(for: channel, in: store)
         // The speed keeps its place while the next episode loads, too: without it the capsule shrank for
         // the load and grew back when the timeline arrived (#5364). A replay never offers it.
-        let speeds = !session.isBroadcast && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil))
+        let speeds = showsSpeedButton && !session.isBroadcast && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil))
         let danmaku = !inline && showsDanmakuButton
         let subtitles = !inline && showsSubtitlesButton
         let lists = next != nil || episodes || channels || guide || backToLive

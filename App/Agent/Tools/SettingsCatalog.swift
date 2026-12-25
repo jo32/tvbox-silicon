@@ -454,6 +454,10 @@ import TVCore
                          keywords: ["button", "弹幕", "按钮"], available: extras))
         list.append(flag("subtitles_button", PlayerButtons.subtitlesKey, "Subtitles", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "captions", "字幕", "按钮"]))
+        list.append(flag("speed_button", PlayerButtons.speedKey, "Speed", page: playerButtons, standard: true, anchor: "playback",
+                         keywords: ["button", "playback speed", "倍速", "按钮"]))
+        list.append(flag("episodes_button", PlayerButtons.episodesKey, "Episodes", page: playerButtons, standard: true, anchor: "playback",
+                         keywords: ["button", "episode list", "选集", "按钮"]))
         list.append(flag("rotate_button", PlayerButtons.rotateKey, "Rotate", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "旋转", "按钮"], available: { _ in phone }))
         list.append(flag("save_frame_button", PlayerButtons.saveFrameKey, "Save Frame", page: playerButtons, standard: false,
