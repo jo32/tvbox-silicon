@@ -82,29 +82,6 @@ public struct Profile: Codable, Hashable, Identifiable, Sendable {
         return profile
     }
 
-    /// A copy of a profile under a new name (#6600): its saved library (subscriptions, favorites, Continue
-    /// Watching, histories) and, for a profile with a folder of its own, that folder. The copy is not opened
-    /// and carries no lock; Keychain accounts (Komga) stay with the original, as they are keyed by profile.
-    /// The main profile's files live outside a profile folder, so its copy starts from the saved entries and
-    /// refills its subscription copies on the next refresh.
-    @discardableResult public func duplicate(_ profile: Profile) -> Profile? {
-        guard all.contains(where: { $0.id == profile.id }) else { return nil }
-        let copy = Profile(name: String(L10n.text("%@ Copy", profile.title).prefix(Self.maxNameLength)))
-        let source = defaults(for: profile), target = defaults(for: copy)
-        for (key, value) in source.dictionaryRepresentation()
-        where key != Self.listKey && key != Self.currentKey && !key.hasPrefix("profiles.lock") {
-            target.set(value, forKey: key)
-        }
-        if let from = folder(for: profile), let to = folder(for: copy),
-           FileManager.default.fileExists(atPath: from.path) {
-            try? FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? FileManager.default.copyItem(at: from, to: to)
-        }
-        all.append(copy)
-        save()
-        return copy
-    }
-
     public func rename(_ profile: Profile, to name: String) {
         guard let index = all.firstIndex(where: { $0.id == profile.id }) else { return }
         all[index].name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxNameLength))

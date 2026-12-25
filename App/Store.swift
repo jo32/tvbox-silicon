@@ -881,6 +881,40 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if let renamed = Profiles.shared.all.first(where: { $0.id == profile.id }), renamed != profile { profile = renamed }
     }
 
+    /// A new profile with a copy of this one's library (#6600): what a backup of the profile holds (subscriptions, favorites,
+    /// histories, source choices, comics), the saved subscription copies, so its sources are there at once, and its theme.
+    /// It isn't opened. Accounts named after the profile (Komga) stay with the original.
+    func duplicateProfile(_ original: Profile) async -> Profile? {
+        guard switchesProfiles, Profiles.shared.all.contains(where: { $0.id == original.id }) else { return nil }
+        let source = Self.library(for: original, base: baseDefaults)
+        let open = original.id == profile.id
+        let from = open ? openLibrary : storedLibrary(original)
+        let saved = from.snapshot(original, subscriptions: open ? subscriptions : BackupLibrary.savedSubscriptions(source.defaults))
+        let comics = MangaStore.shared.backup(of: Profiles.shared.mangaStorage(for: original))
+        // The end of a long name goes, not the word that tells the two apart.
+        let room = Profiles.maxNameLength - L10n.text("%@ Copy", "").count
+        let copy = Profiles.shared.add(named: L10n.text("%@ Copy", String(original.title.prefix(max(1, room)))))
+        let target = storedLibrary(copy)
+        BackupLibrary.saveSubscriptions(target.restore(saved, subscriptions: [], mode: .replace), to: target.defaults)
+        for key in [ColorThemes.key, ColorThemes.customKey] {
+            if let value = source.defaults.object(forKey: key) { target.defaults.set(value, forKey: key) }
+        }
+        if let folder = Profiles.shared.folder(for: copy) {
+            let copies = (source.folder ?? Self.subscriptionDirectory).appending(path: "subscriptions")
+            let names = saved.subscriptions.map(\.cacheName)
+            await Task.detached(priority: .userInitiated) {
+                let into = folder.appending(path: "subscriptions")
+                try? FileManager.default.createDirectory(at: into, withIntermediateDirectories: true)
+                for name in names { try? FileManager.default.copyItem(at: copies.appending(path: name), to: into.appending(path: name)) }
+            }.value
+        }
+        var report = BackupReport()
+        await MangaStore.shared.restore(comics, into: Profiles.shared.mangaStorage(for: copy), mode: .replace,
+                                        parts: [.comics, .comicSources], report: &report)
+        refreshOtherProfileExtras()
+        return copy
+    }
+
     /// Re-checks whether another profile still unlocks shared sections after one is deleted (#1853).
     func profileRemoved() {
         refreshOtherProfileExtras()

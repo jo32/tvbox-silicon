@@ -6390,7 +6390,8 @@ struct ProfilesView: View {
                     row(profile)
                         .contextMenu {
                             Button { name = profile.name; renaming = profile } label: { Label(L10n.text("Rename Profile"), menuIcon: "pencil") }
-                            Button { profiles.duplicate(profile) } label: { Label(L10n.text("Duplicate Profile"), menuIcon: "plus.square.on.square") }
+                            Button { Task { await duplicate(profile) } } label: { Label(L10n.text("Duplicate Profile"), menuIcon: "doc.on.doc") }
+                                .disabled(!store.switchesProfiles)
                             if lock.settings.isLocked(profile) {
                                 Button { Task { await setLocked(false, profile) } } label: { Label(L10n.text("Remove Profile Lock"), systemImage: "lock.open") }
                             } else {
@@ -6468,6 +6469,16 @@ struct ProfilesView: View {
             guard await lock.confirmOwner(L10n.text("Remove Profile Lock")) else { return }
         }
         lock.settings.setLocked(locked, profile: profile)
+    }
+
+    /// A locked profile is only copied by its owner, and its copy is locked too: it holds the same library.
+    private func duplicate(_ profile: Profile) async {
+        let locked = lock.settings.isLocked(profile)
+        if locked {
+            guard await lock.confirmOwner(L10n.text("Duplicate Profile")) else { return }
+        }
+        guard let copy = await store.duplicateProfile(profile) else { return }
+        if locked { lock.settings.setLocked(true, profile: copy) }
     }
 
     /// A locked profile is only deleted by its owner.
