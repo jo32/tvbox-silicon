@@ -170,27 +170,11 @@ struct MusicBrowseShelves: View {
             ForEach(sections) { section in
                 let items = shuffled[section.id] ?? section.collections
                 VStack(alignment: .leading, spacing: MusicBrowseMetrics.headerSpacing) {
-                    HStack(spacing: 8) {
-                        MusicSectionLink(title: section.title) { MusicCollectionsPage(title: section.title, collections: items) }
-                        if section.id == MusicBrowse.playlists && items.count > 1 {
-                            Button {
-                                withAnimation(.snappy(duration: 0.25)) {
-                                    shuffled[section.id] = items.shuffled()
-                                }
-                            } label: {
-                                Image(systemName: "shuffle")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 28, height: 28)
-                                    .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(L10n.text("Shuffle"))
-                            #if os(macOS)
-                            .help(L10n.text("Shuffle"))
-                            #endif
+                    MusicSectionLink(title: section.title) { MusicCollectionsPage(title: section.title, collections: items) }
+                        // Before the chevron, which stays in line with the other shelves' chevrons.
+                        .overlay(alignment: .trailing) {
+                            if section.id == MusicBrowse.playlists && items.count > 1 { shuffleButton(section.id, items) }
                         }
-                    }
                     ScrollStrip(overlayArrows: true, arrowCenter: MusicBrowseMetrics.cover / 2) { tiles(items) }
                 }
             }
@@ -198,6 +182,24 @@ struct MusicBrowseShelves: View {
         .onChange(of: sections) { shuffled.removeAll() }
         #endif
     }
+
+    #if !os(tvOS)
+    /// Puts the recommended playlists in another order (#5678).
+    private func shuffleButton(_ id: String, _ items: [MusicCollection]) -> some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) { shuffled[id] = items.shuffled() }
+        } label: {
+            Image(systemName: "shuffle").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                .frame(width: 32, height: 32).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.text("Shuffle"))
+        #if os(macOS)
+        .help(L10n.text("Shuffle"))
+        #endif
+        .padding(.trailing, 22)
+    }
+    #endif
 
     private func tiles(_ items: [MusicCollection]) -> some View {
         LazyHStack(alignment: .top, spacing: MusicBrowseMetrics.tileSpacing) {
