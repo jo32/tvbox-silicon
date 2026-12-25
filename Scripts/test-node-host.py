@@ -70,6 +70,25 @@ exports.start = async () => {
   server.listen();
 };
 ''')
+    # A bundle that prints its own log, longer each time, until its heap is full. Handing that text to the main thread as a
+    # message is what ran out in #9779's crash (Message::Serialize), and V8 then ended the whole host. 60 MB of text at most.
+    (job / 'journal').mkdir()
+    (job / 'journal' / 'index.js').write_text('''
+exports.start = async () => {
+  const server = globalThis.catServerFactory(async (req, res) => {
+    for await (const ignored of req) {}
+    if (req.url.endsWith('/init')) { res.end('{}'); return; }
+    let journal = '';
+    for (let turn = 0; turn < 30; turn++) {
+      for (let i = 0; i < 100000; i++) journal += 'line of output number';
+      console.log(journal);
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    res.end('{}');
+  });
+  server.listen();
+};
+''')
     (job / 'grow').mkdir()
     (job / 'grow' / 'index.js').write_text('''
 exports.start = async () => {
@@ -251,6 +270,9 @@ exports.start = async () => {
             assert process.poll() is None, (job / 'host.log').read_text()
             envelope = call(job / 'index.js', '/spider/http/3')
             assert 'error' not in envelope, envelope
+            envelope = call(job / 'journal' / 'index.js', '/spider/journal/3')
+            assert process.poll() is None, f'a bundle printing a long log ended the host ({process.returncode})'
+            assert 'ran out of memory' in envelope.get('error', ''), envelope
             envelope = call(job / 'grow' / 'index.js', '/spider/ok/3')
             assert json.loads(envelope.get('result', '{}')).get('list') == [{'vod_id': 'ok', 'vod_name': 'Alive'}], envelope
             envelope = call(job / 'starts' / 'index.js', '/spider/starts/3')
