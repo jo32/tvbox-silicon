@@ -349,3 +349,12 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(result.status == 1001)
     #expect(result.instructions == 0)
 }
+
+/// Posterless search results (#886): rows only when enough are in and three quarters have no cover.
+@Test func posterlessSearchReadsAsRows() {
+    #expect(!SearchPosterless.mostlyPosterless(covers: [false, false, false]))
+    #expect(SearchPosterless.mostlyPosterless(covers: [false, false, false, false]))
+    #expect(SearchPosterless.mostlyPosterless(covers: [true, false, false, false]))
+    #expect(!SearchPosterless.mostlyPosterless(covers: [true, true, false, false]))
+    #expect(!SearchPosterless.mostlyPosterless(covers: []))
+}

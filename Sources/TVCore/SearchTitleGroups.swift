@@ -240,3 +240,12 @@ public enum VideoQualityHint {
         return words.isEmpty ? nil : words.joined(separator: " ")
     }
 }
+
+/// Whether search results with hardly a poster among them — a drive search's folders and files (#886) — read
+/// better as rows than as a wall of blank posters. Only once enough results are in to judge, and only when
+/// three quarters of them have no cover; a mixed page keeps its posters.
+public enum SearchPosterless {
+    public static func mostlyPosterless(covers: [Bool]) -> Bool {
+        covers.count >= 4 && covers.count { !$0 } * 4 >= covers.count * 3
+    }
+}

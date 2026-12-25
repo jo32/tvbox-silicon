@@ -226,6 +226,9 @@ struct GlobalSearchView: View {
     /// (`VideoQualityHint.tier`), read from what the results already say — no site is asked anything more. Off, the
     /// page keeps the order the sources answered in.
     @AppStorage("searchSortsByQuality") private var sortsByQuality = false
+    /// Only the sharpest copy of each work (#9273): the merged card keeps its best copy alone, so
+    /// tapping it opens that copy instead of the list of sources.
+    @AppStorage("searchBestCopyOnly") private var bestCopyOnly = false
     #if !os(tvOS)
     /// Results as rows of a small cover beside the whole title, instead of the poster grid: long or similar titles
     /// are cut to one line under a poster (#426).
@@ -299,11 +302,12 @@ struct GlobalSearchView: View {
     /// titles that are new since the last one (#3993).
     private var displayed: (cards: [SearchCard], others: Int) {
         let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
-                   "\(showsOthers)", "\(sortsByQuality)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
+                   "\(showsOthers)", "\(sortsByQuality)", "\(bestCopyOnly)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
         let listing = listing
         var cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
         if sortsByQuality { cards = Self.byQuality(cards, tier: cardCache.tier) }
+        if bestCopyOnly, merged { cards = cards.map { SearchCard(id: $0.id, posters: [$0.best], showsYear: $0.showsYear) } }
         let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
         cardCache.key = key; cardCache.value = value
         return value
@@ -1049,6 +1053,11 @@ struct GlobalSearchView: View {
         Button { sortsByQuality.toggle() } label: { searchActionLabel(L10n.text("Sort by Quality"), symbol: "arrow.up.arrow.down") }
             .searchAction(selected: sortsByQuality)
             .accessibilityAddTraits(sortsByQuality ? .isSelected : [])
+        if merged {
+            Button { bestCopyOnly.toggle() } label: { searchActionLabel(L10n.text("Best Copy Only"), symbol: "sparkles") }
+                .searchAction(selected: bestCopyOnly)
+                .accessibilityAddTraits(bestCopyOnly ? .isSelected : [])
+        }
         Button { editingSearchSources = true } label: { searchActionLabel(L10n.text("Sources to Search"), symbol: "checklist") }
             .searchAction(selected: store.searchSources.isLimited)
         #endif
@@ -1100,7 +1109,10 @@ struct GlobalSearchView: View {
     private var viewOptions: some View {
         let viewTitle = L10n.text("View Options")
         return Menu {
-            Picker(selection: Binding(get: { showsList }, set: { list in withAnimation(.smooth(duration: 0.35)) { showsList = list } })) {
+            Picker(selection: Binding(get: { listed }, set: { list in withAnimation(.smooth(duration: 0.35)) {
+                showsList = list
+                gridChosenFor = list ? nil : model.keyword
+            } })) {
                 Label(L10n.text("Show as Grid"), menuIcon: "square.grid.2x2").tag(false)
                 Label(L10n.text("Show as List"), menuIcon: "list.bullet").tag(true)
             } label: { EmptyView() }
@@ -1124,13 +1136,22 @@ struct GlobalSearchView: View {
             }
             .pickerStyle(.menu)
             .accessibilityIdentifier("search.sort")
+            // One source's own results have no other copies to leave out.
+            if merged {
+                Picker(selection: $bestCopyOnly) {
+                    Label(L10n.text("All Copies"), menuIcon: "list.bullet.rectangle").tag(false)
+                    Label(L10n.text("Best Copy Only"), menuIcon: "sparkles").tag(true)
+                } label: { EmptyView() }
+                .pickerStyle(.inline)
+                .accessibilityIdentifier("search.copies")
+            }
             Divider()
             Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
                 .accessibilityIdentifier("search.sources.open")
             SearchWidthMenu()
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: showsList ? "list.bullet" : "square.grid.2x2")
+                Image(systemName: listed ? "list.bullet" : "square.grid.2x2")
                     .font(.footnote.weight(.semibold))
                     .contentTransition(.symbolEffect(.replace))
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
@@ -1167,9 +1188,15 @@ struct GlobalSearchView: View {
         #if os(tvOS)
         false
         #else
-        showsList
+        // Results with hardly a poster among them — a drive search's folders and files — read as rows, not as a
+        // wall of blank posters (#886), once the search has finished so the layout doesn't flip mid-stream.
+        // Choosing Show as Grid for this keyword wins (see `viewOptions`).
+        showsList || (gridChosenFor != model.keyword && !model.busy
+            && SearchPosterless.mostlyPosterless(covers: displayed.cards.map { $0.cover.poster != nil }))
         #endif
     }
+    /// The keyword the viewer chose Show as Grid for, against the posterless rows above (#886).
+    @State private var gridChosenFor: String?
 
     /// Rows side by side where they fit: one column on a phone, two or three on an iPad or a Mac window.
     private static let rowColumns = [GridItem(.adaptive(minimum: 320), spacing: Layout.gridSpacing, alignment: .top)]
@@ -1389,7 +1416,7 @@ struct GlobalSearchView: View {
         guard let until = store.subscription.flatMap({ SourceHealth.shared.pausedUntil(site, origin: $0.origin) }) else {
             return L10n.text("Skipped after repeated failures")
         }
-        return L10n.text("Skipped after repeated failures; back in search at %@", until.formatted(date: .omitted, time: .shortened))
+        return L10n.text("Skipped after repeated failures; back in search at %@", until.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)))
     }
 
     private var failureDetails: some View {
@@ -2164,6 +2191,8 @@ struct RecommendationsView: View {
                     Button(L10n.text("Retry")) { forceRefresh = true; revision += 1 }.controlButton()
                 }
                 .padding(.horizontal, DiscoverLayout.gutter)
+                // Retry stands at the end of the message, right of everything above it: the remote passed it by (#9642).
+                .tvFocusSection()
             }
             if let loadedSite = model.site, !model.busy || !model.items.isEmpty {
                 let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
