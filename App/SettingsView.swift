@@ -6006,12 +6006,11 @@ struct ProfilesView: View {
                 SettingsGroup(footer: copiedHidden.map { L10n.text("Copied %lld hidden sources to the other profiles.", $0) }) {
                     SettingsActionRow(symbol: "eye.slash", tint: .indigo,
                                       title: L10n.text("Copy Hidden Sources to Other Profiles")) {
-                        var added = 0
+                        let keys = store.hiddenSources.savedKeys
                         for profile in profiles.all where !profile.isMain {
-                            added += HiddenSources.mergeSavedKeys(store.hiddenSources.savedKeys,
-                                                                  into: profiles.defaults(for: profile))
+                            HiddenSources.mergeSavedKeys(keys, into: profiles.defaults(for: profile))
                         }
-                        copiedHidden = added
+                        copiedHidden = keys.count
                     }
                     .accessibilityIdentifier("profiles.copyHiddenSources")
                 }

@@ -125,6 +125,10 @@ import Observation
         let added = saved.filter { seen.insert($0).inserted }
         guard !added.isEmpty else { return 0 }
         defaults.set(existing + added, forKey: storageKey)
+        // A profile not opened since these one-time repairs would show the copied sources again on its first open: the
+        // viewer asked for them to be hidden.
+        defaults.set(true, forKey: autoRestoreKey)
+        defaults.set(true, forKey: builtInRestoreKey)
         return added.count
     }
 

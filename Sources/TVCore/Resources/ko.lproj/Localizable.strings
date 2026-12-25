@@ -4962,3 +4962,5 @@
 "This subscription's live playlists are turned off." = "이 구독의 라이브 재생목록이 꺼져 있습니다.";
 "Hide These Sources Everywhere" = "이 소스를 모든 곳에서 숨기기";
 "Show These Sources Everywhere" = "이 소스를 모든 곳에서 표시";
+"Copy Hidden Sources to Other Profiles" = "숨긴 소스를 다른 프로필에 복사";
+"Copied %lld hidden sources to the other profiles." = "숨긴 소스 %lld개를 다른 프로필에 복사했습니다.";

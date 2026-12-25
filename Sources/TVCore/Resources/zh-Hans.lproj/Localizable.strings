@@ -4960,3 +4960,5 @@
 "This subscription's live playlists are turned off." = "此订阅的直播列表已关闭。";
 "Hide These Sources Everywhere" = "在所有位置隐藏这些源";
 "Show These Sources Everywhere" = "在所有位置显示这些源";
+"Copy Hidden Sources to Other Profiles" = "将已隐藏的源复制到其他用户";
+"Copied %lld hidden sources to the other profiles." = "已将 %lld 个隐藏的源复制到其他用户。";
