@@ -919,6 +919,7 @@ private struct PressReport: ButtonStyle {
 /// list, without opening its menu. Quiet until liked, then rose.
 struct MusicRowHeart: View {
     @Environment(Store.self) private var store
+    @State private var celebrating = false
     let track: MusicTrack
     /// Whether a song not liked shows its outline; a Mac table shows it only under the pointer.
     var revealed = true
@@ -932,11 +933,16 @@ struct MusicRowHeart: View {
 
     var body: some View {
         let on = store.favorites.contains(.music(track))
-        Button { store.favorites.toggle(.music(track)) } label: {
+        Button {
+            guard !celebrating else { return }
+            store.favorites.toggle(.music(track))
+            if !on { celebrating = true }
+        } label: {
             Image(systemName: on ? "heart.fill" : "heart")
                 .font(.system(size: size, weight: .medium))
                 .foregroundStyle(on ? AnyShapeStyle(Brand.rose) : AnyShapeStyle(.tertiary))
                 .contentTransition(.symbolEffect(.replace))
+                .modifier(HeartCelebration(running: $celebrating, subject: track.id, on: on, heartSize: size))
                 .opacity(on || revealed ? 1 : 0)
                 .frame(width: side, height: MusicRowHeart.height)
                 .contentShape(.rect)
@@ -1199,6 +1205,7 @@ struct MusicTrackAlbumView: View {
 /// Likes an album or playlist, or unlikes it: Liked Albums & Playlists on the Music page keeps them (#720).
 struct MusicCollectionLikeButton: View {
     @Environment(Store.self) private var store
+    @State private var celebrating = false
     let collection: MusicCollection
     /// Only the heart, for a row of round buttons, in a square this wide when given.
     var iconOnly = false
@@ -1206,9 +1213,18 @@ struct MusicCollectionLikeButton: View {
 
     var body: some View {
         let on = store.favorites.contains(collection)
-        Button { store.favorites.toggle(collection) } label: {
+        Button {
+            guard !celebrating else { return }
+            store.favorites.toggle(collection)
+            // A menu's row has no heart to spring.
+            if !on, iconOnly { celebrating = true }
+        } label: {
             let label = Label(L10n.text(on ? "Unlike" : "Like"), systemImage: on ? (iconOnly ? "heart.fill" : "heart.slash") : "heart")
-            if iconOnly { label.labelStyle(.iconOnly).frame(width: side, height: side) } else { label }
+            if iconOnly {
+                label.labelStyle(.iconOnly)
+                    .modifier(HeartCelebration(running: $celebrating, subject: collection.id, on: on, heartSize: 17))
+                    .frame(width: side, height: side)
+            } else { label }
         }
         .accessibilityLabel(on ? L10n.text("Remove %@ from favorites", collection.title) : L10n.text("Add %@ to favorites", collection.title))
     }
