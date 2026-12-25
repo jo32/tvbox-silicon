@@ -4949,3 +4949,7 @@
 "Clear plugin sign-ins & data" = "Clear plugin sign-ins & data";
 "Clear plugin sign-ins & data?" = "Clear plugin sign-ins & data?";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone.";
+"Record Rotation Speed" = "Record Rotation Speed";
+"Standard (33⅓ RPM)" = "Standard (33⅓ RPM)";
+"Gentle (22 RPM)" = "Gentle (22 RPM)";
+"Slow (16 RPM)" = "Slow (16 RPM)";

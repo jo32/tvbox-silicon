@@ -4949,3 +4949,7 @@
 "Clear plugin sign-ins & data" = "プラグインのサインインとデータを消去";
 "Clear plugin sign-ins & data?" = "プラグインのサインインとデータを消去しますか？";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "すべてのプラグインのサインインと設定は、次回アプリを開いたときに削除され、もう一度サインインが必要になります。音楽ソースは残ります。削除後は元に戻せません。";
+"Record Rotation Speed" = "レコードの回転速度";
+"Standard (33⅓ RPM)" = "標準（33⅓ RPM）";
+"Gentle (22 RPM)" = "ゆるやか（22 RPM）";
+"Slow (16 RPM)" = "低速（16 RPM）";
