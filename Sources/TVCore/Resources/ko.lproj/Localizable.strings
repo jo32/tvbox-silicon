@@ -4944,6 +4944,8 @@
 "Turn Holidays off to hide all of it." = "‘명절’을 끄면 모두 숨겨집니다.";
 "Return to Video Page at End" = "재생이 끝나면 비디오 페이지로 돌아가기";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "'재생이 끝나면 비디오 페이지로 돌아가기'를 켜면 마지막 회차나 영화가 끝났을 때 플레이어가 닫히고 플레이어를 연 페이지로 돌아갑니다(Apple TV와 같음). 플레이어에서 '다음 회차 자동 재생'을 켜 두어야 하며, 꺼져 있으면 플레이어는 그대로 멈춥니다.";
+"Source Visibility" = "소스 표시 설정";
+"Only browsable sources from the saved subscription are listed. Visibility choices apply when this subscription is on. Hidden sources stay out of Watch Now and search but remain in Hidden Sources." = "저장된 구독에서 탐색할 수 있는 소스만 표시됩니다. 이 구독이 켜져 있을 때 표시 설정이 적용됩니다. 숨긴 소스는 지금 보기 및 검색에 표시되지 않지만 숨긴 소스 목록에는 남아 있습니다.";
 "Source Type" = "소스 유형";
 "CatPaw" = "CatPaw";
 "Downloaded Videos" = "다운로드한 동영상";
