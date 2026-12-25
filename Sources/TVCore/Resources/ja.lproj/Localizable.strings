@@ -4931,6 +4931,9 @@
 "Pause When Locked" = "ロック時に一時停止";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "「ロック時に一時停止」がオンの場合、デバイスをロックするとビデオが一時停止します。「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも同じです。デバイスにパスコードが必要で、画面が暗くなってから数秒かかることがあります。";
 "Check Book Sources" = "ブックソースを確認";
+"Check Music Sources" = "音楽ソースを確認";
+"Turn Off %lld Music Sources?" = "%lld件の音楽ソースをオフにしますか？";
+"Each LX Music source is asked for one song's address, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "各LX Musicソースに1曲のアドレスを、一度に%lld件ずつ問い合わせます。失敗したソースや時間内に応答しないソースがここに表示されます。選択しない限り、オフにはなりません。";
 "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "各ソースに1回ずつ、同時に%lld件まで検索を依頼します。失敗したソースや時間内に応答しないソースがここに表示されます。自動でオフになることはありません。";
 "Turn Off These (%lld)" = "これらをオフにする（%lld）";
 "Turn Off %lld Book Sources?" = "ブックソース%lld件をオフにしますか？";
