@@ -1457,8 +1457,16 @@ struct PosterTitleRows: PreferenceKey {
 private struct PosterTitleRowsEnvironmentKey: EnvironmentKey {
     static let defaultValue: [Int: CGFloat]? = nil
 }
+private struct FullPosterTitlesKey: EnvironmentKey {
+    static let defaultValue = false
+}
 
 extension EnvironmentValues {
+    /// Only a scrollable grid opts into the full-title layout; fixed-height shelves and Apple TV stay compact.
+    var fullPosterTitles: Bool {
+        get { self[FullPosterTitlesKey.self] }
+        set { self[FullPosterTitlesKey.self] = newValue }
+    }
     /// Nil outside a grid that levels its poster titles.
     var posterTitleRows: [Int: CGFloat]? {
         get { self[PosterTitleRowsEnvironmentKey.self] }
@@ -1467,12 +1475,26 @@ extension EnvironmentValues {
 }
 
 private struct LevelsPosterTitles: ViewModifier {
+    let allowsFullTitles: Bool
     @State private var rows: [Int: CGFloat] = [:]
+    #if !os(tvOS)
+    @StoredSetting(PosterTitlePreference.key) private var showsFullTitles = PosterTitlePreference.standard
+    #endif
+    private var fullTitles: Bool {
+        #if os(tvOS)
+        false
+        #else
+        allowsFullTitles && showsFullTitles
+        #endif
+    }
     func body(content: Content) -> some View {
         content
             .coordinateSpace(name: PosterTitleRows.space)
             .onPreferenceChange(PosterTitleRows.self) { new in if new != rows { rows = new } }
-            .environment(\.posterTitleRows, rows)
+            // In the full-title layout, let the row's tallest card set its height naturally. Feeding measurements
+            // of potentially very tall titles back into the row's position can otherwise move all the later rows.
+            .environment(\.posterTitleRows, fullTitles ? nil : rows)
+            .environment(\.fullPosterTitles, fullTitles)
     }
 }
 
@@ -1480,7 +1502,9 @@ extension View {
     /// On a grid of `PosterCard`s: the cards of one row give their titles the same height, the tallest title's, so a
     /// title that wraps to two lines doesn't leave its neighbours' captions a line higher. A row whose titles all fit
     /// one line stays one line tall.
-    func levelsPosterTitles() -> some View { modifier(LevelsPosterTitles()) }
+    func levelsPosterTitles(allowsFullTitles: Bool = false) -> some View {
+        modifier(LevelsPosterTitles(allowsFullTitles: allowsFullTitles))
+    }
 }
 
 /// Two-line card title that always takes two lines of height (so cards in a grid row match)
@@ -2054,6 +2078,7 @@ struct PosterCard: View {
     }
     /// The title heights of the grid's rows, when the grid levels them (`levelsPosterTitles`), and this card's row.
     @Environment(\.posterTitleRows) private var titleRows
+    @Environment(\.fullPosterTitles) private var fullTitles
     @State private var titleRow: Int?
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -2096,7 +2121,9 @@ struct PosterCard: View {
             // title too long for two lines is still cut in the middle, not at the tail: the season number usually sits
             // at the end of the title (#3244). Leading, because a button centres its label's wrapped lines.
             Text(name).font(Self.titleFont).foregroundStyle(.primary)
-                .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
+                .lineLimit(PosterTitlePreference.lineLimit(fullTitles: fullTitles))
+                .fixedSize(horizontal: false, vertical: fullTitles)
+                .truncationMode(.middle).multilineTextAlignment(.leading)
                 #if os(tvOS)
                 .modifier(FocusedTitleScroll(name: name, font: Self.titleFont, enabled: scrollsLongTitle))
                 #endif

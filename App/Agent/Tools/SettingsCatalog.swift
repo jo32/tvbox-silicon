@@ -237,6 +237,9 @@ import TVCore
                           choices: { CoverShapePreference.allCases.map { ($0.rawValue, $0.title()) } },
                           anchor: "coverShape", keywords: ["cover", "covers", "poster", "landscape", "wide", "封面", "封面形状", "横版", "海报"],
                           available: notTV))
+        list.append(flag("full_poster_titles", PosterTitlePreference.key, "Show Full Poster Titles", page: general,
+                         standard: PosterTitlePreference.standard, anchor: "fullPosterTitles",
+                         keywords: ["poster", "title", "name", "full", "long", "海报", "片名", "完整", "标题"], available: notTV))
         list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
                          keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
         // The kinds turned off under it (#8169), as the page's switches keep them: a comma-separated list of kind names.
