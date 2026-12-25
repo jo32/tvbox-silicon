@@ -1670,6 +1670,8 @@
 "Installed." = "Installed.";
 "Left to Right" = "Left to Right";
 "Manga" = "Manga";
+"Manga Page" = "Manga Page";
+"Hiding a row here only takes it off the Manga page. Reading history and favorites are kept, and favorites stay on the Favorites page." = "Hiding a row here only takes it off the Manga page. Reading history and favorites are kept, and favorites stay on the Favorites page.";
 "Manga reads comics through Venera comic sources. Add a source list, such as Venera's, then install the sources you want." = "Manga reads comics through Venera comic sources. Add a source list, such as Venera's, then install the sources you want.";
 "Mark as Read" = "Mark as Read";
 "Mark as Unread" = "Mark as Unread";

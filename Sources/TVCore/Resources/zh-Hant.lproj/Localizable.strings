@@ -1667,6 +1667,8 @@
 "Installed." = "已安裝。";
 "Left to Right" = "由左至右";
 "Manga" = "漫畫";
+"Manga Page" = "漫畫頁";
+"Hiding a row here only takes it off the Manga page. Reading history and favorites are kept, and favorites stay on the Favorites page." = "這裡只是不在漫畫頁顯示這一欄。閱讀記錄和收藏都會保留，收藏仍然可以在「收藏」頁看到。";
 "Manga reads comics through Venera comic sources. Add a source list, such as Venera's, then install the sources you want." = "漫畫透過 Venera 漫畫源閱讀。先加入一個源列表（例如 Venera 的），再安裝需要的漫畫源。";
 "Mark as Read" = "標為已讀";
 "Mark as Unread" = "標為未讀";
