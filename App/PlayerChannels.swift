@@ -56,6 +56,9 @@ struct PlayerChannelsSheet: View {
     @State private var browseTask: Task<Void, Never>?
 
     static let symbol = "list.bullet.rectangle"
+    /// Only the channels' names, without the program on now under each (#9160); off unless chosen.
+    nonisolated static let namesOnlyKey = "live.channelNamesOnly"
+    @StoredSetting(PlayerChannelsSheet.namesOnlyKey) private var namesOnly = false
 
     /// A channel picked from a list of several, or one of several lines.
     @MainActor static func offered(for channel: Channel, session: PlaybackSession, in store: Store) -> Bool {
@@ -319,7 +322,7 @@ struct PlayerChannelsSheet: View {
                 ChannelLogo(channel: item, size: 36)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.name).font(current ? .body.weight(.semibold) : .body).lineLimit(1)
-                    NowOnText(channel: item).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if !namesOnly { NowOnText(channel: item).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
                 if current { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Brand.accent) }

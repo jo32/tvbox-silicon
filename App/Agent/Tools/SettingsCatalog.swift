@@ -373,6 +373,12 @@ import TVCore
         list.append(flag("live_sort_lines", LiveLineRanking.sortsKey, "Sort Lines by Response Time", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.liveSortLines" : "playback",
                          keywords: ["live", "lines", "sort", "response", "speed", "直播", "线路", "排序", "响应"]))
+        #if !os(tvOS)
+        // The player's channel list without the program on now (#9160).
+        list.append(flag("live_channel_names_only", PlayerChannelsSheet.namesOnlyKey, "Channel Names Only", page: playback, standard: false,
+                         anchor: AppTools.platform == "macOS" ? "playback.liveChannelNamesOnly" : "playback",
+                         keywords: ["live", "channel", "names", "list", "guide", "直播", "频道", "名称", "列表", "节目单"]))
+        #endif
         // Same-named channels of different playlists as one channel with all their lines (#5947).
         list.append(flag("live_merge_playlists", LiveLineIndex.enabledKey, "Merge Channels Across Playlists", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.liveMergePlaylists" : "playback",
