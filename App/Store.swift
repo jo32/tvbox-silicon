@@ -985,8 +985,16 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Marks a source music or video, or leaves it to its name. Marked music, a stream of it that once had a picture no
     /// longer sends its episodes to the video player.
     func setMediaKind(_ kind: SourceMediaKind, for site: Site, origin: URL) {
-        if kind == .music { AudioSourceVerdicts(defaults: playbackDefaults).forget(SourceMediaKinds.id(site, origin: origin)) }
-        SourceMediaKinds.set(kind, for: site, origin: origin)
+        setMediaKind(kind, for: [(site: site, origin: origin)])
+    }
+
+    /// The same for several sources at once: one defaults write and one change notice (#9145).
+    func setMediaKind(_ kind: SourceMediaKind, for sources: [(site: Site, origin: URL)]) {
+        if kind == .music {
+            let verdicts = AudioSourceVerdicts(defaults: playbackDefaults)
+            for source in sources { verdicts.forget(SourceMediaKinds.id(source.site, origin: source.origin)) }
+        }
+        SourceMediaKinds.set(kind, for: sources)
     }
 
     /// An audiobook chapter that didn't play: its source lists the book's chapters again and listening goes on from them

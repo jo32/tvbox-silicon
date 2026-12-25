@@ -108,6 +108,14 @@ struct MusicSpiderSourcesSection: View {
         }
         if !rows.suggested.isEmpty {
             SettingsGroup(title: L10n.text("Suggested"), footer: L10n.text("Named like music sources. Add one to use its search and charts in Music.")) {
+                if rows.suggested.count > 1 {
+                    SettingsActionRow(symbol: "arrow.down.circle", title: L10n.text("Install All (%lld)", rows.suggested.count)) {
+                        withAnimation(.smooth) {
+                            store.setMediaKind(.music, for: rows.suggested.map { (site: $0.site, origin: $0.origin) })
+                        }
+                    }
+                    .accessibilityIdentifier("music.spiders.addAll")
+                }
                 ForEach(rows.suggested) { row in suggestedRow(row) }
             }
         }
