@@ -873,9 +873,12 @@ private struct TabBarEditor: View {
                     .disabled(tabs == standard)
             }
         }
-        .sheet(isPresented: $showsIcons) { TabIconsSheet(sections: tabs.bar + tabs.more + (sidebar ? [] : [.more])) }
+        .sheet(isPresented: $showsIcons) { TabIconsSheet(sections: tabs.bar + tabs.more + moreTab) }
         .sheet(isPresented: $showsLongPress) { TabLongPressSheet(sections: tabs.bar + tabs.more) }
     }
+
+    /// The More tab, whose icon can be picked as the others' (#9955); an iPad's sidebar has none.
+    private var moreTab: [AppSection] { sidebar ? [] : [.more] }
 
     private func heading(_ title: String, symbol: String) -> some View {
         Label(title, systemImage: symbol)
@@ -890,8 +893,8 @@ private struct TabBarEditor: View {
     }
 }
 
-/// Edit Tab Bar › Icons (#5525): every section the editor lists, and the More tab itself (#9955), each opening its own icon picker. A pick is saved as
-/// it is made, like a setting, and applies to the tab bar, the sidebar and More at once; Done only closes the sheet.
+/// Edit Tab Bar › Icons (#5525): every section the editor lists, and the More tab itself (#9955), each opening its own icon
+/// picker. A pick is saved as it is made, like a setting, and applies to the tab bar, the sidebar and More at once; Done only closes the sheet.
 private struct TabIconsSheet: View {
     let sections: [AppSection]
     @Environment(\.dismiss) private var dismiss
