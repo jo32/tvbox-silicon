@@ -2755,7 +2755,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// The channel that plays `episode`, without making its video the one playing.
     private func episodeChannel(_ resolved: Channel, video: Video, episode: Episode, client: CatalogClient,
                                 resumePosition: Double? = nil) -> Channel {
-        let context = PlaybackHistoryContext(origin: client.origin, site: client.site, video: video, episode: episode)
+        var context = PlaybackHistoryContext(origin: client.origin, site: client.site, video: video, episode: episode)
+        context.episodeTotal = PlaybackHistoryContext.episodeTotal(of: video.episodes, on: episode.flag)
         var channel = Channel(name: context.displayName, group: resolved.group, url: resolved.url,
                               logo: resolved.logo, headers: resolved.headers, skipScope: context.id,
                               historyContext: context, resumePosition: resumePosition, subtitles: resolved.subtitles, skips: resolved.skips,

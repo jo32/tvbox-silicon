@@ -805,3 +805,26 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(lines.contains { $0.message == "saved again entries=1" })
     #expect(!lines.contains { $0.message.contains(directory.lastPathComponent) || $0.message.contains("Series") || $0.message.contains(source) })
 }
+
+/// The total shown beside the source (#4391): only where the line plainly runs from 1 to its last episode.
+@Test func episodeTotalNeedsALineNumberedFromOne() throws {
+    func line(_ names: [String], flag: String = "a") -> [Episode] {
+        names.enumerated().map { Episode(id: "\(flag)\($0.offset)", name: $0.element, address: "x", flag: flag) }
+    }
+    let series = (1...36).map { "第\($0)集" }
+    #expect(PlaybackHistoryContext.episodeTotal(of: line(series), on: "a") == 36)
+    #expect(PlaybackHistoryContext.episodeTotal(of: line(series.reversed()) + line(["第1集"], flag: "b"), on: "a") == 36)
+    #expect(PlaybackHistoryContext.episodeTotal(of: line(series), on: "b") == nil)
+    #expect(PlaybackHistoryContext.episodeTotal(of: line(["1080P", "4K"]), on: "a") == nil)
+    #expect(PlaybackHistoryContext.episodeTotal(of: line((13...24).map { "第\($0)集" }), on: "a") == nil)
+    #expect(PlaybackHistoryContext.episodeTotal(of: line(["预告"] + series), on: "a") == nil)
+    // The ends and the count agree, but an extra stands in for an episode, or one is repeated and another missing.
+    #expect(PlaybackHistoryContext.episodeTotal(of: line(["第1集", "花絮", "第3集"]), on: "a") == nil)
+    #expect(PlaybackHistoryContext.episodeTotal(of: line(["第1集", "第2集", "第2集", "第4集"]), on: "a") == nil)
+
+    var context = historyContext()
+    context.episodeTotal = 36
+    #expect(try JSONDecoder().decode(PlaybackHistoryContext.self, from: JSONEncoder().encode(context)).episodeTotal == 36)
+    #expect(context.moved(to: URL(string: "https://example.com/new.json")!).episodeTotal == 36)
+    #expect(context.id == historyContext().id)
+}

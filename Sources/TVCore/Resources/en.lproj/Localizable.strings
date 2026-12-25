@@ -1338,6 +1338,7 @@
 "Xifan" = "Xifan";
 "Hema" = "Hema";
 "%@ Episodes" = "%@ Episodes";
+"%@ Episodes Listed" = "%@ Episodes Listed";
 "%@ of %@ episodes free" = "%@ of %@ episodes free";
 "%@ returned incomplete data. Please refresh and try again." = "%@ returned incomplete data. Please refresh and try again.";
 "This episode isn't free on %@." = "This episode isn't free on %@.";

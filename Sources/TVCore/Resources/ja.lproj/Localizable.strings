@@ -1335,6 +1335,7 @@
 "Xifan" = "Xifan";
 "Hema" = "Hema";
 "%@ Episodes" = "全 %@ 話";
+"%@ Episodes Listed" = "%@話まで掲載";
 "%@ of %@ episodes free" = "無料 %@/%@ 話";
 "%@ returned incomplete data. Please refresh and try again." = "%@ から届いたデータが不完全です。更新してお試しください。";
 "This episode isn't free on %@." = "このエピソードは %@ では有料です。";

@@ -1335,6 +1335,7 @@
 "Xifan" = "Xifan";
 "Hema" = "Hema";
 "%@ Episodes" = "총 %@화";
+"%@ Episodes Listed" = "%@화까지 등록됨";
 "%@ of %@ episodes free" = "%@/%@화 무료";
 "%@ returned incomplete data. Please refresh and try again." = "%@에서 반환한 데이터가 불완전합니다. 새로 고친 다음 다시 시도하세요.";
 "This episode isn't free on %@." = "이 회차는 %@에서 무료가 아닙니다.";
