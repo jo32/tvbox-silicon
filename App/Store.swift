@@ -822,6 +822,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if profile.isMain { cloudSync?.flushPending() }
         Profiles.shared.select(target)
         profile = Profiles.shared.current
+        // The theme belongs to the profile (#1594): the new profile's own shows at once.
+        ColorThemes.shared.reloadChoice()
         let library = Self.library(for: profile, base: baseDefaults)
         // The profile's comics (#7714, #7700), before iCloud listens again below: the main profile's sync must only
         // ever read the main profile's shelf and sources.
