@@ -34,6 +34,25 @@ import Testing
     #expect(local.playlist.hasSuffix("parts/00002.ts\n#EXT-X-ENDLIST\n"))
 }
 
+@Test func downloadsLeaveOutTheAdsStreamingSkips() throws {
+    // #2320: Skip Ad Segments worked while streaming only, so a downloaded episode kept its ads.
+    let base = URL(string: "https://film.example/v/index.m3u8")!
+    func film(_ range: Range<Int>) -> String { range.map { "#EXTINF:10,\nseg\($0).ts\n" }.joined() }
+    func playlist(key: String = "") -> String {
+        "#EXTM3U\n#EXT-X-TARGETDURATION:10\n" + key + film(0..<20) + "#EXT-X-DISCONTINUITY\n#EXTINF:8,\nhttps://ads.example/a/1.ts\n#EXTINF:8,\nhttps://ads.example/a/2.ts\n"
+            + "#EXT-X-DISCONTINUITY\n" + film(20..<40) + "#EXT-X-ENDLIST\n"
+    }
+    let cleaned = try #require(HLS.withoutAds(playlist(), base: base))
+    let local = try HLS.localize(cleaned.text, base: base)
+    #expect(local.parts.count == 40 && local.parts.allSatisfy { $0.url.host() == "film.example" })
+    #expect(try HLS.localize(playlist(), base: base).parts.count == 42)
+    // With an IV of its own the film decrypts wherever its segments are; without one they stay where they were.
+    #expect(HLS.withoutAds(playlist(key: "#EXT-X-KEY:METHOD=AES-128,URI=\"k.key\",IV=0x01\n"), base: base) != nil)
+    #expect(HLS.withoutAds(playlist(key: "#EXT-X-KEY:METHOD=AES-128,URI=\"k.key\"\n"), base: base) == nil)
+    // Nothing recognized: nothing changes.
+    #expect(HLS.withoutAds("#EXTM3U\n" + film(0..<40) + "#EXT-X-ENDLIST\n", base: base) == nil)
+}
+
 @Test func liveAndProtectedPlaylistsAreRefused() {
     let base = URL(string: "https://example.com/live.m3u8")!
     #expect(throws: TransferError.live) { try HLS.localize("#EXTM3U\n#EXTINF:6,\na.ts\n", base: base) }
