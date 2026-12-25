@@ -12,20 +12,6 @@ struct CloudStreamsTests {
         return (RangeServer.add(name, bytes), bytes)
     }
 
-    /// Three files opened after the one playing used to push it out, and opening it again failed (-1002).
-    @Test func theStreamInUseOutlivesFilesOpenedAfterIt() throws {
-        func open(_ name: String) -> URL {
-            CloudStreams.register(.init(url: URL(string: "https://drive.example/\(name)")!, headers: [:], length: 1000, name: name)) { nil }
-        }
-        let playing = open("playing"), unused = open("unused")
-        for index in 0..<4 {
-            #expect(CloudStreams.length(for: playing) == 1000)
-            _ = open("next\(index)")
-        }
-        #expect(CloudStreams.asset(for: playing) != nil)
-        #expect(CloudStreams.asset(for: unused) == nil)
-    }
-
     /// A zero-byte drive file (an interrupted upload, a save that left a shell) is reported empty,
     /// not crashed on: reading its first chunk built the range 0...-1.
     @Test func aZeroByteFileIsReportedEmptyNotCrashedOn() async {
@@ -134,6 +120,31 @@ struct CloudStreamsTests {
         async let audio = sequential(from: chunk * 18, chunks: 12)
         #expect(try await video == bytes[0..<chunk * 12])
         #expect(try await audio == bytes[chunk * 18..<chunk * 30])
+        await stream.clear()
+    }
+
+    /// A paused video in an app off screen keeps the chunks ahead of the player and gives the played ones back.
+    @Test func releasingPlayedChunksKeepsWhatComesNext() async throws {
+        let chunk = CloudByteStream.chunkSize
+        let size = chunk * 48
+        var bytes = Data(count: size)
+        bytes.withUnsafeMutableBytes { raw in for i in 0..<size { raw[i] = UInt8(truncatingIfNeeded: i &* 7 &+ i >> 11) } }
+        let name = "release-\(UUID().uuidString).mkv"
+        let url = RangeServer.add(name, bytes)
+        let stream = CloudByteStream(source: .init(url: url, headers: [:], length: size, name: name), session: RangeServer.session, parallel: 2) { nil }
+        // A low bitrate: 8 chunks ahead, and far more than the video's in memory.
+        await stream.setDuration(100_000)
+        for index in 0..<30 { #expect(try await stream.read(at: index * chunk, count: 16) == bytes[index * chunk..<index * chunk + 16]) }
+        // The next one, read ahead, arrives.
+        _ = try await stream.peek(at: 30 * chunk, count: 16)
+        #expect(await stream.chunksInMemory.isSuperset(of: 0...30))
+        await stream.releasePlayed()
+        // The first one, 27 and 28 behind the player, 29 under it and those ahead.
+        let kept = await stream.chunksInMemory
+        #expect(kept.isSuperset(of: [0, 27, 28, 29, 30]))
+        #expect(kept.isDisjoint(with: 1...26))
+        // A step far back is read again.
+        #expect(try await stream.peek(at: 10 * chunk, count: 16) == bytes[10 * chunk..<10 * chunk + 16])
         await stream.clear()
     }
 

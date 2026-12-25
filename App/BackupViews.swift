@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 enum BackupNote {
     /// When the last backup was made, short enough for a row: the time today, else the day.
     static func when(_ date: Date) -> String {
-        Calendar.current.isDateInToday(date) ? date.formatted(date: .omitted, time: .shortened) : date.formatted(.dateTime.month(.abbreviated).day())
+        Calendar.current.isDateInToday(date) ? date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)) : date.formatted(.dateTime.month(.abbreviated).day().locale(L10n.locale))
     }
     static var contents: String {
         L10n.text("A backup holds your subscriptions and source lists, favorites, Continue Watching, followed shows, bookshelf and comics with where you stopped reading, profiles and source choices. Never accounts, passwords or cookies: sign in again after restoring.")
@@ -313,7 +313,7 @@ struct RemoteBackupsView: View {
             if let backups, !backups.isEmpty {
                 SettingsGroup(footer: L10n.text("The newest 10 are kept.")) {
                     ForEach(backups) { backup in
-                        SettingsLinkRow(symbol: "doc.zipper", tint: .orange, title: backup.date.formatted(date: .abbreviated, time: .shortened),
+                        SettingsLinkRow(symbol: "doc.zipper", tint: .orange, title: backup.date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)),
                                         subtitle: Self.detail(backup)) {
                             RestoreBackupView(source: .remote(backup))
                         }
@@ -426,7 +426,7 @@ struct RestoreBackupView: View {
 
     private var subtitle: String? {
         guard let document else { return nil }
-        let date = document.created.formatted(date: .abbreviated, time: .shortened)
+        let date = document.created.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))
         return document.device.isEmpty ? date : L10n.text("%1$@ on %2$@", date, document.device)
     }
 

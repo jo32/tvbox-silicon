@@ -363,6 +363,23 @@ final class FlakyServer: URLProtocol, @unchecked Sendable {
         let matroska = await ContainerRescue.hiddenVideo(for: FlakyServer.link("E216.mp3", budget: 5), headers: [:], session: FlakyServer.session)
         #expect(matroska == .repackage)
     }
+
+    /// An audiobook chapter's `.m4s` served as application/octet-stream (#9669), which AVPlayer refuses by name and type,
+    /// gets the type its bytes say; a page, a container AVPlayer can't play and a refused link give none.
+    @Test func aRefusedSoundsTypeIsReadFromItsBytes() async throws {
+        var m4s = Data([0, 0, 0, 0x20] + Array("ftypiso5".utf8)); m4s.append(file(5000))
+        FlakyServer.add("chapter.m4s", m4s)
+        var mkv = Data([0x1A, 0x45, 0xDF, 0xA3]); mkv.append(file(5000))
+        FlakyServer.add("chapter.mka", mkv)
+        FlakyServer.add("chapter.html", Data("<!doctype html><html></html>".utf8))
+        func type(_ name: String, budget: Int = 5) async -> String? {
+            await ContainerRescue.containerType(of: FlakyServer.link(name, budget: budget), headers: [:], session: FlakyServer.session)
+        }
+        #expect(await type("chapter.m4s") == "video/mp4")
+        #expect(await type("chapter.mka") == nil)
+        #expect(await type("chapter.html") == nil)
+        #expect(await type("chapter.m4s", budget: 0) == nil)
+    }
 }
 
 private final class Counter: @unchecked Sendable {
