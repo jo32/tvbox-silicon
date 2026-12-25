@@ -5107,3 +5107,5 @@
 "Stream Address" = "ストリームアドレス";
 "That isn't a web stream address." = "ウェブストリームのアドレスではありません。";
 "Remove Station" = "局を削除";
+"Refresh Subscriptions" = "サブスクリプションを更新";
+"Fetches every subscription again, so a music source that stopped working picks up its new address." = "すべてのサブスクリプションを再取得し、使えなくなった音楽ソースが新しいアドレスを受け取ります。";

@@ -5105,3 +5105,5 @@
 "Stream Address" = "流地址";
 "That isn't a web stream address." = "这不是一个网络流地址。";
 "Remove Station" = "删除电台";
+"Refresh Subscriptions" = "刷新订阅";
+"Fetches every subscription again, so a music source that stopped working picks up its new address." = "重新拉取全部订阅，让失效的音乐源拿到新地址。";
