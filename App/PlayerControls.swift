@@ -32,7 +32,7 @@ struct PlayerControlsState: Equatable {
     var favorite: Favorite?
     var pip: Pip?
     var settingsFilled = false
-    var skipSettings = false, audio = false
+    var source = false, skipSettings = false, audio = false
     /// Play and skip show.
     var transport = false
     var paused = false
@@ -64,7 +64,7 @@ struct PlayerControlsState: Equatable {
 @MainActor struct PlayerControlsActions {
     var close = {}, keep = {}, settings = {}, pickFill = {}, favorite = {}, pip = {}, playPause = {}, next = {}, episodes = {}, channels = {}
     var guide = {}, backToLive = {}, danmaku = {}, danmakuPanel = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}, unmute = {}
-    var skipSettings = {}, audio = {}
+    var source = {}, skipSettings = {}, audio = {}
     var pickAspect: (PictureAspect) -> Void = { _ in }
     var skip: (Double) -> Void = { _ in }
     var hold: (Bool) -> Void = { _ in }
@@ -421,6 +421,7 @@ final class PlayerControlsController: UIViewController {
     private let favorite = PlayerButton(.bar(reach: 0), grouped: true, id: "player.favorite")
     private let pip = PlayerButton(.bar(reach: 0), grouped: true, id: "player.pip")
     private let settings = PlayerButton(.bar(reach: 0), grouped: true, id: "player.options")
+    private let source = PlayerButton(.bar(reach: 0), grouped: true, id: "player.sourceButton")
     private let skipSettings = PlayerButton(.bar(reach: 0), grouped: true, id: "player.skipButton")
     private let audio = PlayerButton(.bar(reach: 0), grouped: true, id: "player.audio")
     private var play = PlayerButton(.round(68), id: "player.playPause")
@@ -512,6 +513,7 @@ final class PlayerControlsController: UIViewController {
         on(fill) { $0.pickFill() }
         on(favorite) { $0.favorite() }
         on(pip) { $0.pip() }
+        on(source) { $0.source() }
         on(skipSettings) { $0.skipSettings() }
         on(audio) { $0.audio() }
         on(settings) { $0.settings() }
@@ -557,6 +559,7 @@ final class PlayerControlsController: UIViewController {
         aspect.set(symbol: "aspectratio"); aspect.accessibilityLabel = L10n.text("Picture Aspect Ratio")
         pip.accessibilityLabel = L10n.text("Picture in Picture")
         settings.accessibilityLabel = L10n.text("Settings")
+        source.set(symbol: "arrow.triangle.branch"); source.accessibilityLabel = L10n.text("Change Source")
         skipSettings.set(symbol: "arrow.right.to.line"); skipSettings.accessibilityLabel = L10n.text("Skip intro / outro")
         audio.set(symbol: "speaker.wave.2"); audio.accessibilityLabel = L10n.text("Audio")
         nextButton.set(symbol: "forward.end.fill")
@@ -662,6 +665,7 @@ final class PlayerControlsController: UIViewController {
         }
         if let value = s.pip { pip.set(symbol: value.active ? "pip.exit" : "pip.enter"); pip.isEnabled = value.canStart; bar.append(pip) }
         settings.set(symbol: s.settingsFilled ? "gearshape.fill" : "gearshape")
+        if s.source { bar.append(source) }
         if s.skipSettings { bar.append(skipSettings) }
         if s.audio { bar.append(audio) }
         bar.append(settings)

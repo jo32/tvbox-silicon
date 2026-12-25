@@ -224,6 +224,7 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
+    @StoredSetting(PlayerButtons.sourceKey) private var showsSourceButton = false
     @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     @StoredSetting(PlayerButtons.audioKey) private var showsAudioButton = false
     @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
@@ -1687,6 +1688,14 @@ struct MobilePlayerView: View {
                 .accessibilityLabel(L10n.text("Picture in Picture"))
                 .accessibilityIdentifier("player.pip")
             }
+            if offersSourceButton {
+                Button { showsSources = true } label: {
+                    Image(systemName: "arrow.triangle.branch").font(.playerGlyph).frame(width: 24, height: 24)
+                }
+                .chromeButton()
+                .accessibilityLabel(L10n.text("Change Source"))
+                .accessibilityIdentifier("player.sourceButton")
+            }
             if offersSkipButton {
                 Button { showsSkip = true } label: {
                     Image(systemName: "arrow.right.to.line").font(.playerGlyph).frame(width: 24, height: 24)
@@ -1737,6 +1746,9 @@ struct MobilePlayerView: View {
     }
 
     private var statusShown: Bool { showsStatus && !inline }
+    /// Change Source, pinned from Settings › Player Buttons (#5262): only where the panel has it too.
+    private var offersSourceButton: Bool { showsSourceButton && !inline && PlayerSourcesSheet.offered(for: channel, in: store) }
+
     /// A settings action belongs next to the gear, rather than widening the crowded seek row.
     private var offersSkipButton: Bool {
         !inline && PlayerButtons.offersSkipSettings(enabled: showsSkipButton, canSkip: session.canSkip, isLive: session.isLive)
@@ -1766,6 +1778,7 @@ struct MobilePlayerView: View {
         }
         if session.isLive && showsFavoriteButton { state.favorite = .init(on: store.isFavorite(channel), channel: channel.name) }
         if pip.supported && allowsPictureInPicture { state.pip = .init(active: pip.active, canStart: pip.canStart) }
+        state.source = offersSourceButton
         state.skipSettings = offersSkipButton
         state.audio = offersAudioButton
         // Filled while Sharper Picture, Smooth Motion or SDR to HDR is on.
@@ -1821,6 +1834,7 @@ struct MobilePlayerView: View {
         actions.close = close
         actions.keep = keepChrome
         actions.settings = { openPanel() }
+        actions.source = { showsSources = true }
         actions.skipSettings = { showsSkip = true }
         actions.audio = { openPanel(.audio) }
         actions.pickFill = { pickVideoFill(videoFill.nextSize) }

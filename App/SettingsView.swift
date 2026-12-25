@@ -2669,6 +2669,8 @@ private extension FormSettingsView {
             keywords: ["lock", "locked", "screen", "pause", "sleep", "锁屏", "锁定", "暂停", "鎖定", "ロック", "잠금"])
         add(.playbackRow("pauseOnSettings"), title: L10n.text("Pause While Settings Open"), section: secPlayback,
             keywords: ["settings", "panel", "pause", "设置", "暂停", "設定", "설정"])
+        add(.playbackRow("buttonSource"), title: L10n.text("Change Source"), section: secPlayback,
+            keywords: ["source", "line", "switch", "button", "换源", "线路", "按钮"])
         add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
             keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"])
         add(.playbackRow("buttonAudio"), title: L10n.text("Audio"), section: secPlayback,
@@ -2981,6 +2983,9 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
+    #if os(iOS)
+    @StoredSetting(PlayerButtons.sourceKey) private var showsSourceButton = false
+    #endif
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
     #if os(iOS)
@@ -3388,6 +3393,14 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.saveFrame")
                 .settingsAnchor(.playbackRow("buttonSaveFrame"))
+                #if os(iOS)
+                Toggle(isOn: $showsSourceButton) {
+                    FormLabel(symbol: "arrow.triangle.branch", tint: .blue, title: L10n.text("Change Source"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.source")
+                .settingsAnchor(.playbackRow("buttonSource"))
+                #endif
                 Toggle(isOn: $showsSkipButton) {
                     FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Skip intro / outro"))
                 }

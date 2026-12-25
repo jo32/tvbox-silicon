@@ -365,6 +365,8 @@ import TVCore
         list.append(flag("skip_settings_button", PlayerButtons.skipKey, "Skip intro / outro", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.buttonSkip" : "playback",
                          keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"]))
+        list.append(flag("change_source_button", PlayerButtons.sourceKey, "Change Source", page: playback, standard: false, anchor: "playback",
+                         keywords: ["source", "line", "switch", "button", "换源", "线路", "按钮"], available: { _ in AppTools.platform != "macOS" }))
         // The Fine Playback Speed row is on the Mac and iPhone/iPad pages only.
         list.append(flag("fine_playback_speed", PlaybackSpeed.fineControlKey, "Fine Playback Speed", page: playback, standard: false,
                          anchor: "playback",
