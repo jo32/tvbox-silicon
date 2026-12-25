@@ -157,11 +157,28 @@ public enum SubscriptionImportCheck {
         case cancel
     }
 
+    /// The longest a whole check may take. A long list of dead sources and playlists took many minutes, with the page
+    /// saying only that it was importing (#9589).
+    public static let limit: Duration = .seconds(120)
+
     /// Checks every source and every live playlist of `subscription`. Site probes run `width` at a time through the
-    /// Check Sources runner and the answers come back in the subscription's order; live playlists are read one after
-    /// another. `.skipped` answers (offline, stopped) are not failures.
+    /// Check Sources runner and the answers come back in the subscription's order; the live playlists are read after
+    /// them the same way, each given `liveTimeout`. `.skipped` answers (offline, stopped) are not failures. After
+    /// `limit` nothing more is asked: what has no answer by then is not checked, and the viewer chooses.
     public static func inspect(_ subscription: Subscription, width: Int = SubscriptionImportCheck.defaultWidth,
+                               liveTimeout: Duration = .seconds(20), limit: Duration = SubscriptionImportCheck.limit,
                                siteProbe: @escaping SiteProbe, liveProbe: @escaping LiveProbe) async -> Report {
+        let work = Task { await ask(subscription, width: width, liveTimeout: liveTimeout, siteProbe: siteProbe, liveProbe: liveProbe) }
+        let timer = Task {
+            try await Task.sleep(for: limit)
+            work.cancel()
+        }
+        defer { timer.cancel() }
+        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+    }
+
+    private static func ask(_ subscription: Subscription, width: Int, liveTimeout: Duration,
+                            siteProbe: @escaping SiteProbe, liveProbe: @escaping LiveProbe) async -> Report {
         let box = ResultsBox()
         await SourceCheck.run(subscription.sites, width: width, probe: siteProbe) { site, outcome in
             box.append(SiteResult(site: site, outcome: outcome))
@@ -172,28 +189,31 @@ public enum SubscriptionImportCheck {
         let order = Dictionary(subscription.sites.enumerated().map { ($0.element.id, $0.offset) },
                                uniquingKeysWith: { first, _ in first })
         let sites = box.results.sorted { (order[$0.site.id] ?? Int.max) < (order[$1.site.id] ?? Int.max) }
-        var lives: [LiveResult] = []
-        for source in subscription.lives {
-            guard !Task.isCancelled else {
-                lives.append(LiveResult(source: source, unchecked: true))
-                continue
-            }
-            do {
-                let channels = try await liveProbe(source)
-                lives.append(LiveResult(source: source, channels: channels.count,
-                                        failure: channels.isEmpty ? L10n.text("No channels found") : nil))
-            } catch {
-                // Cancelled or offline says nothing about the playlist, as for a source (`SourceCheck.outcome(for:)`).
-                let unasked: Bool = if case .skipped = SourceCheck.outcome(for: error) { true } else { false }
-                if Task.isCancelled || unasked {
-                    lives.append(LiveResult(source: source, unchecked: true))
-                } else {
-                    lives.append(LiveResult(source: source, channels: 0,
-                                            failure: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
-                }
-            }
+        // By position: two live entries can share a name and an address (`filtered`).
+        let answers = LivesBox(subscription.lives.map { LiveResult(source: $0, unchecked: true) })
+        if !Task.isCancelled {
+            await SourceCheck.run(Array(subscription.lives.enumerated()), width: width, probe: { item in
+                await live(item.element, timeout: liveTimeout, probe: liveProbe)
+            }, report: { item, result in answers.set(result, at: item.offset) })
         }
+        let lives = answers.results
         return Report(sites: sites, lives: lives)
+    }
+
+    /// One live playlist's answer within `timeout`. Cancelled or offline says nothing about the playlist, as for a
+    /// source (`SourceCheck.outcome(for:)`).
+    private static func live(_ source: LiveSource, timeout: Duration, probe: @escaping LiveProbe) async -> LiveResult {
+        let count = LivesBox([LiveResult(source: source)])
+        let outcome = await SourceCheck.probe(timeout: timeout) {
+            let channels = try await probe(source)
+            count.set(LiveResult(source: source, channels: channels.count, failure: channels.isEmpty ? L10n.text("No channels found") : nil), at: 0)
+        }
+        switch outcome {
+        case .working: return count.results[0]
+        case .failed(let message): return LiveResult(source: source, failure: message)
+        case .timedOut: return LiveResult(source: source, failure: URLError(.timedOut).localizedDescription)
+        case .skipped: return LiveResult(source: source, unchecked: true)
+        }
     }
 
     /// The subscription with only the items the check verified (sources that answered, live playlists with
@@ -296,6 +316,15 @@ public enum SubscriptionImportCheck {
     /// Reads one live playlist; its channels are the answer.
     public static func liveProbe() -> LiveProbe {
         return { source in try await HTTPClient().playlist(source).channels }
+    }
+
+    /// The live playlists' answers, each at its playlist's position.
+    private final class LivesBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var storage: [LiveResult]
+        init(_ start: [LiveResult]) { storage = start }
+        func set(_ result: LiveResult, at index: Int) { lock.withLock { storage[index] = result } }
+        var results: [LiveResult] { lock.withLock { storage } }
     }
 
     /// Collects site answers from the MainActor report closure; the lock keeps Swift 6's concurrency checker happy.
