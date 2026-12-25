@@ -58,7 +58,7 @@ struct PhoneTabs: Equatable {
     init(stored: String) {
         let halves = stored.split(separator: "|", omittingEmptySubsequences: false).map {
             // RSS was a section of its own until it moved into Sources: an order saved then still reads, without it.
-            $0.split(separator: ",").compactMap { AppSection(rawValue: String($0)) }.filter { $0 != .more && $0 != .rss }
+            $0.split(separator: ",").compactMap { AppSection(rawValue: String($0)) }.filter { $0 != .more && $0 != .rss && !AppSection.activities.contains($0) }
         }
         guard halves.count == 2, !halves[0].isEmpty else { self = .standard; return }
         let trimmed = stored.split(separator: "|").first?.split(separator: ",").last.map(String.init) == AppSection.more.rawValue
@@ -79,7 +79,9 @@ struct PhoneTabs: Equatable {
     }
 
     var stored: String {
-        (bar + (trimmed ? [.more] : [])).map(\.rawValue).joined(separator: ",") + "|" + more.map(\.rawValue).joined(separator: ",")
+        // The website's tabs come and go: `Festivals` keeps where they were dragged.
+        let lists = [bar + (trimmed ? [.more] : []), more].map { $0.filter { !AppSection.activities.contains($0) } }
+        return lists.map { $0.map(\.rawValue).joined(separator: ",") }.joined(separator: "|")
     }
 
     /// For a bar with `slots` places and without the sections `hidden`: the sections keep their order, the bar
@@ -115,6 +117,7 @@ extension AppSection {
         case .settings, .more: Color(white: 0.56)
         case .incognito: Color(red: 0.42, green: 0.40, blue: 0.62)
         case .festival: Color(red: 0.90, green: 0.22, blue: 0.27)
+        case .activity1, .activity2, .activity3: activityLook.tint
         }
     }
 }
@@ -140,6 +143,7 @@ extension AppSection {
         case .settings, .more: "k-settings-gray"
         case .incognito: "k-eye-off-violet"
         case .festival: "k-gift-red"
+        case .activity1, .activity2, .activity3: activityLook.kubai
         }
     }
 
@@ -268,7 +272,7 @@ struct MoreView: View {
             VStack(spacing: 12) {
                 if layout == .list {
                     // One list of rows: name, state, chevron — for those who find the tiles' two columns hard to scan (#2849).
-                    LazyVStack(spacing: 2) {
+                    LazyVStack(spacing: 12) {
                         ForEach(tabs.more) { section in
                             MoreRow(section: section, count: count(section), badge: badge(section))
                         }
@@ -347,6 +351,7 @@ struct MoreView: View {
                     .accessibilityAddTraits(.isToggle)
                     .accessibilityValue(L10n.text(on ? "On" : "Off"))
                     .accessibilityIdentifier("more.incognito")
+                    .contextMenu { IncognitoScopeToggles() }
             } else {
                 NavigationLink(value: section) { row(on: nil) }
                     .buttonStyle(LiftButtonStyle())
@@ -388,6 +393,7 @@ struct MoreView: View {
         case .settings: !updates.available.isEmpty
         case .messages: !announcements.unread.isEmpty
         case .festival: Festivals.shared.isNew
+        case .activity1, .activity2, .activity3: Festivals.shared.isNew(section)
         default: false
         }
     }
@@ -452,6 +458,7 @@ private struct MoreTile: View {
                 .accessibilityAddTraits(.isToggle)
                 .accessibilityValue(L10n.text(on ? "On" : "Off"))
                 .accessibilityIdentifier("more.incognito")
+                .contextMenu { IncognitoScopeToggles() }
         } else {
             NavigationLink(value: section) { tile(switchedOn: nil) }
                 .buttonStyle(LiftButtonStyle())
@@ -557,6 +564,7 @@ struct TabBarEditorPage: View {
                     if let index { Festivals.shared.placement = index == 0 ? .first : .last }
                     else if tabs.more.contains(.festival) { Festivals.shared.placement = .more }
                 }
+                Festivals.shared.keepActivityPlaces(from: initial.bar, to: tabs.bar)
                 // A bar left shorter than this screen's places stays that short (#3488).
                 var tabs = tabs
                 tabs.trimmed = tabs.bar.count < slots
@@ -570,6 +578,7 @@ struct TabBarEditorPage: View {
                 if let index = (tabs.bar + tabs.more).firstIndex(of: .festival), index != sidebar.firstIndex(of: .festival) {
                     Festivals.shared.placement = index == 0 ? .first : .last
                 }
+                Festivals.shared.keepActivityPlaces(from: sidebar, to: tabs.bar + tabs.more)
                 storedTabs = tabs.stored
             })
         }

@@ -3214,6 +3214,8 @@
 "Paste addresses, one per line; a name before an address, as in name,address, names it." = "Paste addresses, one per line; a name before an address, as in name,address, names it.";
 "Choose a Text File…" = "Choose a Text File…";
 "Add Subscriptions" = "Add Subscriptions";
+"Couldn't Add the File" = "Couldn't Add the File";
+"This script can't be added on its own. Add the subscription it belongs to, or pick the subscription's JSON file together with its scripts." = "This script can't be added on its own. Add the subscription it belongs to, or pick the subscription's JSON file together with its scripts.";
 "Couldn't add: %@" = "Couldn't add: %@";
 "This file isn't a Yingxia backup." = "This file isn't a Yingxia backup.";
 "Enter the server's WebDAV address, starting with https:// or http://." = "Enter the server's WebDAV address, starting with https:// or http://.";

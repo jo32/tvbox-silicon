@@ -1102,7 +1102,7 @@ enum SystemSpeech {
     private func loadCover(of book: NovelBook) {
         cover = (book.id, nil)
         coverTask?.cancel()
-        guard let request = book.coverRequest else { return }
+        guard let request = (NovelStore.shared.shelfBook(book)?.displayBook ?? book).coverRequest else { return }
         coverTask = Task { [weak self] in
             guard let image = await PosterPalette.image(request.url, headers: request.headers, pixels: 600), !Task.isCancelled,
                   let self, self.cover?.book == book.id else { return }

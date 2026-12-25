@@ -472,3 +472,46 @@ The app dresses up for holidays listed in `website/public/festivals.json` (`App/
 `style` is `christmas`, `newYear` or `springFestival`; a build skips a style it doesn't know, and it still picks the drawn scene, the app's holiday colour theme and older builds' look when the holiday has its own. `scene`, `titleImage` and `colors` are all optional, part by part; colours are `#RRGGBB` or `#RRGGBBAA`. Clips: `video` H.264/HEVC MP4 (background) or HEVC-with-alpha MOV (overlay), seamless loops, no sound, each under 25 MB (the website's file limit); `width`/`height` give the shape. Files go in `website/public/festival/<id>/`. `Docs/HOLIDAY_ASSETS.md` is the brief for making them (sizes, formats, art direction, ffmpeg commands, publishing): hand it to whoever makes a holiday's art. `start` and `end` are required, and the first holiday in the file that is on wins. `platforms`, `channels`, `minVersion`/`maxVersion` and `minBuild`/`maxBuild` aim a holiday as they aim a message; an offer's own `channels` can keep a subscription off App Store builds. Texts take `en`, `zh-Hans`, `zh-Hant`, `ja` and `ko`. `Scripts/festival-picks.py <list>` looks picks up through the TMDB Worker (names in every language, poster, backdrop); `FestivalFeedTests` checks the published file, so run `swift test --filter Festival` before deploying the website.
 
 QA (Debug builds): `-qaFestivalFeed <url>` reads another feed (a `file://` path works on simulators). `-qaSection festival` opens the Holidays tab. The switch is the defaults key `festivals.dressUp`, Holiday Page `festivals.placement` (`first`, `last`, `watchNow`, `off`), hidden rows `festivals.hiddenShelves`, and a holiday taken off by picking a theme `colorTheme.declinedFestival`.
+
+### Website tabs
+
+`festivals.json` can also add tabs that show a page of the website, such as a yearly review or an activity: `tabs`, next to `festivals` (model `FestivalFeed.WebTab`, page `App/ActivityPage.swift`). iPhone, iPad and Mac show at most three at a time; Apple TV has no web view and shows none. Builds from before this skip the key.
+
+```json
+{
+  "festivals": [],
+  "tabs": [
+    {
+      "id": "2026-review",
+      "title": { "en": "Yearly Review", "zh-Hans": "年度回顾", "zh-Hant": "年度回顧", "ja": "今年のまとめ", "ko": "연말 결산" },
+      "url": "https://yingxia.getmegaportal.com/review",
+      "icon": "sparkles",
+      "place": "more",
+      "identity": true,
+      "start": "2026-12-26T00:00:00+08:00",
+      "end": "2027-01-15T00:00:00+08:00"
+    }
+  ]
+}
+```
+
+- `id`: never reuse one. Where the viewer dragged the tab (Edit Tab Bar), that they hid it (Hide or Show Sections) and that they opened it are remembered by it.
+- `url`: https only. The tab stays on that host; links elsewhere open in the browser.
+- `icon`: `sparkles` (the default), `calendar`, `star`, `party`, `gift` or `megaphone`.
+- `place`: `more` (the default; the end of a sidebar), `first` or `last`. A phone's bar takes one visiting tab at a time, a holiday's first.
+- `platforms`, `channels`, `minVersion`, `maxVersion`, `minBuild`, `maxBuild`, `start` and `end` aim it as they do a holiday. Without `end` it stays until it is taken out.
+- `identity`: whether the page may ask who is signed in. Only pages on `yingxia.getmegaportal.com`, over https and in the main frame, are ever answered, whatever the feed says.
+
+The page talks to the app through `window.yingxia` (missing in an ordinary browser):
+
+```js
+yingxia.app               // { platform, version, build, language }
+await yingxia.user()      // null when signed out, else { id, name, avatar, tier, proof }; rejects when not allowed
+await yingxia.signIn()    // opens the app's Account page
+await yingxia.open(url)   // opens an https address in the browser
+addEventListener("yingxiauser", …)  // signed in or out meanwhile: ask again
+```
+
+`id` is the public profile's (`/u/<id>`), nil from an older account server; `tier` is `pro`, `core` or `member`. All of these are only good for showing: a page can be opened outside the app and say anything. To act for the person, send `proof` (`{ payload, signature }`) to the server, which checks the Ed25519 signature with the public key in `Sources/TVCore/Account.swift`, and that `issued` in the payload is recent. The app never gives a page the session token, an email address or a Telegram account.
+
+QA (Debug builds): a feed read with `-qaFestivalFeed <url>` may also use pages at `http://127.0.0.1:<port>`, or at a private address on the network, which is never told who is signed in; `-qaSection activity` opens the first tab.

@@ -146,3 +146,26 @@ private func syncChapters(_ count: Int) -> [NovelChapter] {
     let backward = reader.moved(to: 5, position: 0.2)
     #expect(backward)
 }
+
+/// A picked cover stands over the source's own (#2046); between devices the later choice wins, also when it was to go
+/// back to the source's cover, and shelves saved before still decode.
+@Test func shelfCoverOverride() throws {
+    let book = NovelBook(sourceKey: "a", url: "u", name: "n", cover: "own.jpg")
+    var entry = NovelLibrary.ShelfBook(book: book)
+    #expect(entry.displayBook.cover == "own.jpg")
+    let old = try JSONDecoder().decode(NovelLibrary.ShelfBook.self, from: JSONEncoder().encode(entry))
+    #expect(old.coverOverride == nil && old.coverChosen == nil)
+    entry.chooseCover("picked.jpg", at: Date(timeIntervalSince1970: 100))
+    #expect(entry.displayBook.cover == "picked.jpg" && entry.book.cover == "own.jpg")
+    let untouched = NovelLibrary.ShelfBook(book: book)
+    #expect(entry.takingPlace(of: untouched).coverOverride == "picked.jpg")
+    #expect(untouched.takingPlace(of: entry).coverOverride == "picked.jpg")
+    var restored = entry
+    restored.chooseCover(nil, at: Date(timeIntervalSince1970: 200))
+    #expect(entry.takingPlace(of: restored).coverOverride == nil)
+    #expect(restored.takingPlace(of: entry).coverOverride == nil)
+    let elsewhere = NovelLibrary.ShelfBook(book: NovelBook(sourceKey: "b", url: "v", name: "n", cover: "b.jpg"))
+    #expect(entry.takingPlace(of: elsewhere).coverOverride == "picked.jpg")
+    let decoded = try JSONDecoder().decode(NovelLibrary.ShelfBook.self, from: JSONEncoder().encode(entry))
+    #expect(decoded.coverOverride == "picked.jpg" && decoded.coverChosen == entry.coverChosen)
+}
