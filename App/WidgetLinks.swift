@@ -151,7 +151,7 @@ import WidgetData
 /// Global Search, a source's page, Play a URL and Continue Watching, reached from other apps and Shortcuts.
 @MainActor enum AppLinkBridge {
     /// What a link did, for a shortcut to say when it couldn't.
-    enum Outcome { case done, noSource, noHistory, searchOff }
+    enum Outcome { case done, noSource, noHistory, noReading, searchOff }
 
     /// The app's store, for the Shortcuts actions, which run outside any view. Set at launch (`WidgetBridge.connect`),
     /// before an action that opened the app runs.
@@ -196,6 +196,26 @@ import WidgetData
             }
             store.resume(entry)
             return .done
+        case .continueReading:
+            // Whichever was read most recently: a shelf book (audiobooks too) or a comic (#8377).
+            let book = NovelLibrary.shown(NovelStore.shared.shelf).max { $0.updated < $1.updated }
+            let comic = MangaStore.shared.history.max { $0.updated < $1.updated }
+            if let comic, book == nil || comic.updated > book!.updated {
+                await push(Route { AnyView(MangaDetailView(comic: comic.comic, continuesReading: true)) }, in: .manga, store)
+            } else if let book {
+                await push(Route { AnyView(NovelDetailView(book: book.book, continuesReading: true)) }, in: .novels, store)
+            } else {
+                show(.novels, store)
+                return .noReading
+            }
+            return .done
+        }
+    }
+
+    /// A section, or Watch Now when this build hides it.
+    private static func push(_ route: Route, in section: AppSection, _ store: Store) async {
+        do { try await AgentNavigator.push(route, in: section, store: store) } catch {
+            try? await AgentNavigator.push(route, in: .home, store: store)
         }
     }
 

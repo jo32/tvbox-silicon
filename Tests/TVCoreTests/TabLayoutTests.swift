@@ -76,3 +76,28 @@ private func layoutDefaults(_ suite: String) throws -> UserDefaults {
     #expect(layout.hasOrder(scope: moved))
     #expect(!layout.hasOrder(scope: scope))
 }
+
+/// #9428: the library's tiles are arranged and hidden as a row is; a tile with nothing in it yet keeps its place.
+@Test @MainActor func tabLayoutArrangesTheItemsThereAmongTheWholeRow() throws {
+    let suite = "tabLayout.among." + UUID().uuidString
+    let defaults = try layoutDefaults(suite)
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let layout = TabLayout(defaults: defaults)
+    let scope = PinnedTabs.scope(kind: "library", owner: "tiles"), other = PinnedTabs.scope(kind: "site", owner: "bilibili")
+    let all = ["all", "drives", "local", "live", "music", "rss"]
+    layout.saveOrder(scope: other, ids: ["b", "a"])
+    // No live channels yet: the five others are arranged around its place.
+    layout.saveOrder(scope: scope, ids: ["music", "all", "drives", "local", "rss"], among: all)
+    #expect(layout.arrange(all, scope: scope, id: \.self) == ["music", "all", "drives", "live", "local", "rss"])
+    #expect(TabLayout(defaults: defaults).arrange(all, scope: scope, id: \.self) == ["music", "all", "drives", "live", "local", "rss"])
+    // An id the row doesn't have is left out, and nothing else is lost.
+    layout.saveOrder(scope: scope, ids: ["gone", "rss", "music"], among: layout.arrange(all, scope: scope, id: \.self))
+    #expect(layout.arrange(all, scope: scope, id: \.self) == ["rss", "all", "drives", "live", "local", "music"])
+    // Restore Defaults: this row only.
+    layout.setHidden(scope: scope, id: "local", true, current: all)
+    layout.setHidden(scope: other, id: "a", true, current: ["b", "a"])
+    layout.reset(scope: scope)
+    #expect(!layout.hasOrder(scope: scope) && !layout.isHidden(scope: scope, id: "local"))
+    #expect(layout.arrange(all, scope: scope, id: \.self) == all)
+    #expect(layout.arrange(["a", "b"], scope: other, id: \.self) == ["b", "a"] && layout.isHidden(scope: other, id: "a"))
+}

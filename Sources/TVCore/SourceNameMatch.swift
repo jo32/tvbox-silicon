@@ -253,15 +253,26 @@ extension Site {
 
 extension Array where Element == SourceGroup {
     /// The sources a typed query finds (`Site.matches`), under their groups; groups left empty drop out. An empty query
-    /// keeps everything.
-    public func matching(_ typed: String) -> [SourceGroup] {
+    /// keeps everything. A query that finds a group's own title, or the text kept for it in `groupText` (a
+    /// subscription's note, the tag its viewer gave it, #6468), keeps the whole group when none of its sources
+    /// match by themselves: "4K" still finds the 4K sources of a subscription with 4K in its name.
+    public func matching(_ typed: String, groupText: [String: String] = [:]) -> [SourceGroup] {
         let query = SourceNameMatch.Query(typed)
         guard !query.isEmpty else { return self }
         SourceNameMatch.warm(lazy.flatMap(\.sites).flatMap { [$0.name, $0.ownName, $0.note].compactMap { $0 } })
+        SourceNameMatch.warm(flatMap { [$0.title, groupText[$0.id]].compactMap { $0 } })
         return compactMap { group in
             var kept = group
             kept.sites = group.sites.filter { $0.matches(query) }
-            return kept.sites.isEmpty ? nil : kept
+            if !kept.sites.isEmpty { return kept }
+            // Only names people gave: the built-in groups' titles are the app's own English keys.
+            switch group.kind {
+            case .subscription, .folder: break
+            default: return nil
+            }
+            let named = SourceNameMatch.matches(query, group.title)
+                || groupText[group.id].map({ SourceNameMatch.matches(query, $0) }) == true
+            return named ? group : nil
         }
     }
 }

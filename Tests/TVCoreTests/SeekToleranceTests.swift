@@ -54,6 +54,10 @@ import Testing
 @Test func resumeToleranceIsExactForRepackageHandoffAndKeyframeForHistory() {
     #expect(SeekTolerance.resumeBefore(exact: false) == 10)
     #expect(SeekTolerance.resumeBefore(exact: true) == 0)
+    // A downloaded episode resumes at the exact second; a streamed one may land on the keyframe before (#9122).
+    #expect(SeekTolerance.exactResume(scheme: DownloadLibrary.scheme))
+    #expect(!SeekTolerance.exactResume(scheme: "https"))
+    #expect(!SeekTolerance.exactResume(scheme: nil))
 }
 
 @Test func liveRepairUpstreamUnwrapsAdSkippedAndRepairedPlaylists() {
