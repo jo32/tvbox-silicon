@@ -372,5 +372,6 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(VideoQualityHint.sizeBytes("S01E01 [4.20GB]") == Int64(4.20 * 1_073_741_824))
     #expect(VideoQualityHint.sizeBytes("850MB") == 850 * 1_048_576)
     #expect(VideoQualityHint.sizeBytes("1080P") == nil)
+    #expect(VideoQualityHint.largestFirst(["a", "b 900MB", "c", "d 1.5GB"], text: { $0 }) == ["d 1.5GB", "b 900MB", "a", "c"])
     #expect(VideoQualityHint.sizeBytes("") == nil)
 }

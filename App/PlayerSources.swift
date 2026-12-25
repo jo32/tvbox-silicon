@@ -60,16 +60,13 @@ struct SourceMatchesSheet: View {
     /// How the copies line up (#5707): as ranked, largest file first, or sharpest picture first — read from
     /// what each copy's title and note already say, so no source is asked anything more.
     @AppStorage("sourceCopiesSort") private var sort = "ranked"
+    private func words(_ match: SourceTitleMatch.Candidate) -> String { match.video.name + " " + match.video.remarks }
     private var shown: [SourceTitleMatch.Candidate] {
         switch sort {
         case "largest":
-            return sources.matches.enumerated().sorted {
-                let left = VideoQualityHint.sizeBytes($0.element.video.name + " " + $0.element.video.remarks) ?? 0
-                let right = VideoQualityHint.sizeBytes($1.element.video.name + " " + $1.element.video.remarks) ?? 0
-                return left == right ? $0.offset < $1.offset : left > right
-            }.map(\.element)
+            return VideoQualityHint.largestFirst(sources.matches, text: words)
         case "sharpest":
-            return VideoQualityHint.sorted(sources.matches, titles: { [$0.video.name + " " + $0.video.remarks] },
+            return VideoQualityHint.sorted(sources.matches, titles: { [words($0)] },
                                            sources: { [$0.site.name] })
         default:
             return sources.matches
@@ -112,17 +109,20 @@ struct SourceMatchesSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Picker(L10n.text("Sort By"), selection: $sort) {
-                            Text(L10n.text("Best Match")).tag("ranked")
-                            Text(L10n.text("Largest File")).tag("largest")
-                            Text(L10n.text("Sharpest Picture")).tag("sharpest")
+                if sources.matches.count > 1 {
+                    ToolbarItem(placement: .automatic) {
+                        Menu {
+                            Picker(L10n.text("Sort By"), selection: Binding(get: { sort }, set: { value in withAnimation(ContinuousMotion.rows) { sort = value } })) {
+                                Label(L10n.text("Best Match"), menuIcon: "checkmark.seal").tag("ranked")
+                                Label(L10n.text("Largest File"), menuIcon: "internaldrive").tag("largest")
+                                Label(L10n.text("Sharpest Picture"), menuIcon: "sparkles").tag("sharpest")
+                            }
+                            .pickerStyle(.inline)
+                        } label: {
+                            Label(L10n.text("Sort By"), toolbarIcon: "arrow.up.arrow.down")
                         }
-                    } label: {
-                        Label(L10n.text("Sort By"), systemImage: "arrow.up.arrow.down")
+                        .accessibilityIdentifier("player.sources.sort")
                     }
-                    .accessibilityIdentifier("player.sources.sort")
                 }
             }
         }
