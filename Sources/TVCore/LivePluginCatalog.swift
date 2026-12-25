@@ -187,10 +187,8 @@ public enum LivePluginCatalog {
         return room
     }
 
-    /// The room's stream (the quality its address asks for, else the first, which plugins list best first).
-    static func resolve(_ channel: Channel, platform: LivePlatform, room: String) async throws -> (channel: Channel, qualities: [StreamQuality], current: Int?) {
-        guard let plugin = platform.plugin else { return (channel, [], nil) }
-        let (payload, user, asked) = playbackRequest(channel, room: room)
+    /// `getPlayback`'s options and the one to play, with its address: `asked`, else the first that has one.
+    private static func playback(_ plugin: String, payload: [String: JSONValue], asked: Int?) async throws -> (options: [Option], chosen: Option) {
         let reply = try await LivePluginRuntime.shared.call(plugin, "getPlayback", payload, timeout: 40)
         let options = options(reply)
         guard var chosen = options.first(where: { $0.id == asked && ($0.url != nil || $0.refreshes) }) ?? options.first(where: { $0.url != nil }) else {
@@ -200,6 +198,26 @@ public enum LivePluginCatalog {
         if chosen.refreshes, chosen.id != options.first(where: { $0.url != nil })?.id || chosen.url == nil {
             chosen = try await refreshed(chosen, plugin: plugin, payload: payload)
         }
+        return (options, chosen)
+    }
+
+    /// The room's address asked for again when its FLV connection ends (`FLVLive.Renew`).
+    private static func renewal(_ plugin: String, payload: [String: JSONValue], option id: Int) -> FLVLive.Renew {
+        { @Sendable in (try? await playback(plugin, payload: payload, asked: id).chosen).flatMap { renewed($0, option: id) } }
+    }
+
+    /// Where the FLV stream of quality `id` goes on; nil once the plugin has it no more, as when the broadcast is over.
+    static func renewed(_ fresh: Option, option id: Int) -> (url: URL, headers: [String: String])? {
+        guard fresh.id == id, fresh.flv, let url = fresh.url else { return nil }
+        return (url, fresh.headers)
+    }
+
+    /// The room's stream (the quality its address asks for, else the first, which plugins list best first).
+    static func resolve(_ channel: Channel, platform: LivePlatform, room: String) async throws -> (channel: Channel, qualities: [StreamQuality], current: Int?) {
+        guard let plugin = platform.plugin else { return (channel, [], nil) }
+        let (payload, user, asked) = playbackRequest(channel, room: room)
+        let playback = try await playback(plugin, payload: payload, asked: asked), options = playback.options
+        var chosen = playback.chosen
         if chosen.encrypted && chosen.key == nil { throw TVError.unsupported(L10n.text("This video is encrypted, and Yingxia can't play it yet.")) }
         guard let url = chosen.url else { throw TVError.unsupported(L10n.text("This live room has no stream this device can play.")) }
         Diagnostics.shared.record(.info, "plugins", "\(plugin) play room=\(room) option=\(chosen.label) flv=\(chosen.flv) cenc=\(chosen.key != nil) host=\(url.host() ?? "-")")
@@ -209,7 +227,8 @@ public enum LivePluginCatalog {
             address = try await CENCStreams.open(url: url, key: key, headers: chosen.headers, http: HTTPClient())
         } else if chosen.flv {
             do {
-                address = try await FLVLive.open(url, headers: chosen.headers)
+                // The platform's connection can end with the broadcast still on, as one that expires does (#9488).
+                address = try await FLVLive.open(url, headers: chosen.headers, renew: renewal(plugin, payload: payload, option: chosen.id), onlyBroadcast: true)
             } catch is FLVLive.NotFLV {
                 // Some plugins label every address "flv", plain video files too (AngelLive's Hongguo episodes): play it as it is.
                 Diagnostics.shared.record(.info, "plugins", "\(plugin) flv option isn't FLV; playing it directly host=\(url.host() ?? "-")")

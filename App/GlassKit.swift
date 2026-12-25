@@ -1653,8 +1653,11 @@ struct PosterFile {
             }
             // TMDB and Douban covers through Yingxia's Worker (MetadataProxy), from their own host when it fails.
             let routed = MetadataProxy.route(resource.url)
-            if routed != resource.url, let proxied = try? await HTTPClient().get(routed, headers: headers).0 { data = proxied }
-            else { data = try await HTTPClient().get(resource.url, headers: headers).0 }
+            let sent = headers
+            if routed != resource.url {
+                data = try await MetadataProxy.first(relay: { try await HTTPClient().get(routed, headers: sent).0 },
+                                                     host: { try await HTTPClient().get(resource.url, headers: sent).0 })
+            } else { data = try await HTTPClient().get(resource.url, headers: sent).0 }
         }
         return PosterFile(data: data) {
             guard cached == nil, !inline else { return }
