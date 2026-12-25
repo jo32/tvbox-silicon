@@ -374,10 +374,11 @@ struct MusicSourcesPage: View {
                 #endif
             }
             // A music source that stopped working is usually its subscription's copy gone stale (#5794): the
-            // refresh the Sources library has, here where the music sources are, instead of a trip to Sources.
-            if store.hasRefreshableSources {
+            // refresh the Sources library has, on the pages whose sources come from subscriptions. LX Music sources and
+            // extensions have an Update All of their own, and servers and folders have nothing to fetch.
+            if kind == .channels || kind == .spiders, !store.subscriptions.isEmpty {
                 SettingsGroup(footer: L10n.text("Fetches every subscription again, so a music source that stopped working picks up its new address.")) {
-                    SettingsActionRow(symbol: "arrow.clockwise", tint: .blue, title: L10n.text("Refresh Subscriptions")) {
+                    SettingsActionRow(symbol: "arrow.clockwise", tint: .blue, title: L10n.text("Refresh Subscriptions"), busy: store.importing) {
                         Task { await store.refreshSubscriptions() }
                     }
                     .disabled(store.importing)
