@@ -4566,6 +4566,9 @@
 "Hide Video Info After" = "视频信息自动隐藏";
 
 "Channel Logo Address" = "台标地址";
+"Live User-Agent" = "直播 User-Agent";
+"Use only English letters, digits and symbols." = "只能使用英文字母、数字和符号。";
+"Sent with live playlists and channels that name no User-Agent of their own. Refresh Live TV after changing it, and leave it empty unless a playlist asks for one." = "用于自己没有写明 User-Agent 的直播列表和频道。修改后请刷新直播；没有需要时请留空。";
 "The address needs http(s) and {name} in it." = "地址需要以 http(s) 开头，并包含 {name}。";
 "For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up." = "用于播放列表没有提供台标的频道：填写一个地址，用 {name} 代表频道名称。留空则不查找。";
 "Merge Channels Across Playlists" = "跨播放列表合并频道";

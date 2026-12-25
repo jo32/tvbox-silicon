@@ -2195,7 +2195,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         "discover.autoplayTrailers": .bool, "discover.autoSearchSources": .bool, "favorites.discoverMovies": .bool,
         // Playback
         "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
-        "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, LiveChannelZap.selectKey: .bool, "live.mergePlaylists": .bool, ChannelLogoAddress.key: .string,
+        "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, LiveChannelZap.selectKey: .bool, "live.mergePlaylists": .bool, ChannelLogoAddress.key: .string, LiveUserAgent.key: .string,
         "videoSDRToHDRStrength": .string, "player.networkSpeed": .bool, "player.infoHideAfter": .double,
         "player.bufferAhead": .int, PreferredCloudLine.key: .string,
         // Return to Video Page at End (#1827).
@@ -2249,6 +2249,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             // Typed in, so not among a row's choices: empty, or an address that can be used (#6846).
             if key == ChannelLogoAddress.key {
                 if case .string(let text) = value, text.isEmpty || ChannelLogoAddress.template(text) != nil { accepted[key] = value }
+                else { refused.insert(key) }
+                continue
+            }
+            if key == LiveUserAgent.key {
+                if case .string(let text) = value, text.isEmpty || LiveUserAgent.value(text) != nil { accepted[key] = value }
                 else { refused.insert(key) }
                 continue
             }

@@ -4560,6 +4560,9 @@
 "Hide Video Info After" = "ビデオ情報を隠すまで";
 
 "Channel Logo Address" = "チャンネルロゴのアドレス";
+"Live User-Agent" = "ライブの User-Agent";
+"Use only English letters, digits and symbols." = "半角の英数字と記号のみ使えます。";
+"Sent with live playlists and channels that name no User-Agent of their own. Refresh Live TV after changing it, and leave it empty unless a playlist asks for one." = "User-Agent を指定していないライブのプレイリストとチャンネルに送ります。変更後はライブを更新してください。必要がなければ空のままにします。";
 "The address needs http(s) and {name} in it." = "アドレスには http(s) と {name} が必要です。";
 "For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up." = "プレイリストにロゴがないチャンネル用です。チャンネル名が入る場所に {name} を書いたアドレスを入力します。空のままなら何も検索しません。";
 "Merge Channels Across Playlists" = "プレイリストをまたいでチャンネルを統合";

@@ -1684,6 +1684,34 @@ struct ChannelLogoAddressRow: View {
         }
     }
 }
+
+/// Settings › Live TV › Live User-Agent (#6614), typed in as the logo address is. The playlist open now is read again.
+struct LiveUserAgentRow: View {
+    @StoredSetting(LiveUserAgent.key) private var agent = ""
+    @State private var editing = false
+    @State private var text = ""
+
+    var body: some View {
+        Button { text = agent; editing = true } label: {
+            FormLabel(symbol: "network", tint: .blue, title: L10n.text("Live User-Agent"),
+                      subtitle: agent.isEmpty ? L10n.text("Off") : LiveUserAgent.value(agent) ?? L10n.text("Use only English letters, digits and symbols."))
+                .foregroundStyle(.primary)
+        }
+        .accessibilityIdentifier("settings.liveUserAgent")
+        .alert(L10n.text("Live User-Agent"), isPresented: $editing) {
+            TextField("okhttp/3.12.13", text: $text)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.asciiCapable)
+                #endif
+            Button(L10n.text("Save")) { agent = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("Sent with live playlists and channels that name no User-Agent of their own. Refresh Live TV after changing it, and leave it empty unless a playlist asks for one."))
+        }
+    }
+}
 #endif
 
 /// A channel's logo and the plate it sits on: light grey, or dark grey for a light logo with a transparent background,

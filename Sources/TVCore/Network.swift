@@ -168,12 +168,15 @@ public struct HTTPClient: Sendable {
             for index in channels.indices { channels[index].sourceID = source.id }
             return (channels, nil)
         }
-        let (data, finalURL) = try await playlistData(source)
+        // The viewer's User-Agent where the source names none (#6614).
+        let (data, finalURL) = try await playlistData(LiveSource(name: source.name, url: source.url, headers: LiveUserAgent.filled(source.headers),
+                                                                 guide: source.guide, spider: source.spider))
         let text = Playlist.text(data)
         // Every guide the header names, in order (#3810): the next one answers when one is down.
         let guides = Playlist.guideAddress(in: text).map { GuideAddress.pieces($0).compactMap { try? WebAddress.resolve($0, relativeTo: finalURL).absoluteString } }
         let guide = guides.flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") }
         var channels = try Playlist.parse(text, origin: finalURL, headers: source.headers)
+        LiveUserAgent.fill(&channels)
         for index in channels.indices { channels[index].sourceID = source.id }
         return (channels, guide)
     }

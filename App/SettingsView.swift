@@ -470,7 +470,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
             .picture
         case .playbackRow(let key):
             switch key {
-            case "liveLastChannel", "liveOnAirBadges", "liveSortLines", "liveMergePlaylists", "liveLogoAddress": .liveTV
+            case "liveLastChannel", "liveOnAirBadges", "liveSortLines", "liveMergePlaylists", "liveLogoAddress", "liveUserAgent": .liveTV
             case "videoInfo", "infoHideAfter", "networkSpeed", "networkSpeedAlways", "tagStyle",
                  "controlsStyle", "keepControls", "controlsHideDelay": .player
             case "dolbyVisionFEL", "objectAudio": .picture
@@ -2048,6 +2048,7 @@ struct FormSettingsView: View {
                 .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
                 .settingsAnchor(.playbackRow("liveMergePlaylists"))
                 ChannelLogoAddressRow().settingsAnchor(.playbackRow("liveLogoAddress"))
+                LiveUserAgentRow().settingsAnchor(.playbackRow("liveUserAgent"))
             } header: {
                 Text(L10n.text("Live TV"))
             }
@@ -3051,6 +3052,8 @@ private extension FormSettingsView {
             keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
         add(.playbackRow("liveLogoAddress"), title: L10n.text("Channel Logo Address"), section: secPlayback,
             keywords: ["live", "channel", "logo", "icon", "直播", "频道", "台标", "图标"])
+        add(.playbackRow("liveUserAgent"), title: L10n.text("Live User-Agent"), section: secPlayback,
+            keywords: ["live", "user agent", "user-agent", "ua", "header", "直播", "请求头"])
         add(.playbackRow("lockSide"), title: L10n.text("Lock Button"), section: secPlayback,
             keywords: ["lock", "button", "side", "锁定", "按钮"])
         add(.playbackRow("pip"), title: L10n.text("Picture in Picture"), section: secPlayback,
@@ -3227,6 +3230,8 @@ private extension FormSettingsView {
             subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."), keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
         add(.playbackRow("liveLogoAddress"), title: L10n.text("Channel Logo Address"), section: secPlayback,
             keywords: ["live", "channel", "logo", "icon", "直播", "频道", "台标", "图标"])
+        add(.playbackRow("liveUserAgent"), title: L10n.text("Live User-Agent"), section: secPlayback,
+            keywords: ["live", "user agent", "user-agent", "ua", "header", "直播", "请求头"])
         add(.startSpeed, title: L10n.text("Start Speed"), section: secPlayback,
             keywords: ["speed", "playback speed", "rate", "倍速", "速度", "播放速度"])
         add(.videoQuality, title: L10n.text("Default Quality"), section: secPlayback, subtitle: QualityDefault.note,
@@ -3718,6 +3723,7 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.liveMergePlaylists")
                 .settingsAnchor(.playbackRow("liveMergePlaylists"))
                 ChannelLogoAddressRow().settingsAnchor(.playbackRow("liveLogoAddress"))
+                LiveUserAgentRow().settingsAnchor(.playbackRow("liveUserAgent"))
             }
             // The full-screen controls: which edge the lock is on (#1922), and Picture in Picture for those who
             // never want it (#1731).
