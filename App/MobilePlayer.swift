@@ -1431,19 +1431,20 @@ struct MobilePlayerView: View {
     }
 
     /// With Always Show Video Tags on, the tags stay in the bottom corner while the controls are hidden (#6850). While
-    /// the controls show, their own row over the seek bar has them, so there are never two. They sit low, just over
-    /// the mini progress bar at the screen's foot rather than above the home indicator, so they cover less of the
-    /// picture and its subtitles (#9546).
+    /// the controls show, their own row over the seek bar has them, so there are never two. On a phone held sideways
+    /// they sit low, just over the mini progress bar at the screen's foot rather than above the home indicator, so they
+    /// cover less of the picture and its subtitles (#9546); upright, the screen's round corner would cut them.
     @ViewBuilder private var tagsCorner: some View {
         if showsTags && alwaysShowsTags && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
             PlaybackBadges(session: session, active: true)
-                .padding(.horizontal, 20).padding(.bottom, 8)
+                .padding(.horizontal, 20).padding(.bottom, phoneSideways ? 8 : 16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .playerBleed(true, edges: .bottom)
+                .playerBleed(phoneSideways, edges: .bottom)
                 .allowsHitTesting(false)
                 .transition(.opacity)
         }
     }
+    private var phoneSideways: Bool { UIDevice.current.userInterfaceIdiom == .phone && verticalSizeClass == .compact }
 
     /// Play, skip and the seek bar wait for the stream: while it connects or after it fails, only the top row shows —
     /// except while loading with no timeline yet, when the bottom row's step buttons (full screen included) show.
