@@ -1514,6 +1514,8 @@
 "Popularity ↑" = "인기 ↑";
 "Rating Sources" = "평점 소스";
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "켜 둔 사이트의 점수만 이 순서로 표시됩니다. 하나를 꺼도 나머지는 그대로입니다.";
+"Rating Background" = "평점 배경";
+"The dark plate behind the scores on Discover's large pictures." = "'둘러보기'의 큰 이미지에서 점수 뒤에 깔리는 어두운 배경입니다.";
 "Rating ↓" = "평점 ↓";
 "Rating ↑" = "평점 ↑";
 "Newest First" = "최신순";
