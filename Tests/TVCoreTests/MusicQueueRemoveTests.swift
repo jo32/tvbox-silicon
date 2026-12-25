@@ -34,3 +34,22 @@ private func song(_ id: String) -> MusicTrack {
     let reopened = try JSONDecoder().decode(MusicQueue.self, from: JSONEncoder().encode(reordered))
     #expect(reopened == reordered)
 }
+
+/// A search result added to a Cached Songs queue isn't one of its songs; a song the list holds already stays one.
+@Test func songsAddedToCachedSongsAreNotItsOwn() throws {
+    var queue = MusicQueue.cachedSongs([song("a"), song("b")], source: "Cached Songs")
+    #expect(queue.playsCachedSong)
+    queue.insertNext([song("found"), song("b")])
+    queue.append([song("later")])
+    #expect(queue.advance()?.title == "found")
+    #expect(!queue.playsCachedSong)
+    #expect(!queue.reordered(queue.tracks, start: queue.index).playsCachedSong)
+    #expect(try !JSONDecoder().decode(MusicQueue.self, from: JSONEncoder().encode(queue)).playsCachedSong)
+    #expect(queue.advance()?.title == "b")
+    #expect(queue.playsCachedSong)
+    #expect(queue.jump(to: queue.tracks.count - 1)?.title == "later")
+    #expect(!queue.playsCachedSong)
+    var album = MusicQueue(tracks: [song("a")], source: "Album")
+    album.append([song("b")])
+    #expect(!album.playsCachedSong && album.addedSongs == nil)
+}

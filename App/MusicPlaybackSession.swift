@@ -998,10 +998,10 @@ typealias MusicTrack = TVCore.MusicTrack
     }
 
     /// Deletes cached songs as the listener asked. The song playing out of Cached Songs stops when it is one of them
-    /// (#9913); played from anywhere else it goes on, only its saved copy is gone.
+    /// (#9913); played from anywhere else, or added to that queue from elsewhere, it goes on, only its saved copy is gone.
     func deleteCached(_ ids: [String]) {
         let downloads = MusicDownloadLibrary.shared
-        if let track, queue?.fromCachedSongs == true, let playing = downloads.item(for: track), ids.contains(playing.id) { stop() }
+        if let track, queue?.playsCachedSong == true, let playing = downloads.item(for: track), ids.contains(playing.id) { stop() }
         downloads.remove(ids)
     }
 
