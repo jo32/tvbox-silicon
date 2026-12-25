@@ -1707,6 +1707,8 @@ struct DownloadPicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selection: Set<String> = []
     #if !os(tvOS)
+    /// The quality for these episodes alone (#6438); 0 follows playback's.
+    @State private var maxHeight = 0
     /// Select Range (#9799): the first episode's number and how many from there.
     @State private var asksRange = false
     @State private var rangeStart = ""
@@ -1769,6 +1771,9 @@ struct DownloadPicker: View {
             #endif
             .tvFocusSection()
             HStack(spacing: 10) {
+                #if os(iOS)
+                qualityMenu
+                #endif
                 Spacer(minLength: 0)
                 Button(L10n.text("Cancel")) { dismiss() }.controlButton()
                 downloadButton
@@ -1797,6 +1802,21 @@ struct DownloadPicker: View {
             .accessibilityIdentifier("download.range")
     }
 
+    private var qualityMenu: some View {
+        Menu {
+            Picker(L10n.text("Quality"), selection: $maxHeight) {
+                Text(L10n.text("Automatic")).tag(0)
+                ForEach(DownloadHeight.choices, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Text(maxHeight == 0 ? L10n.text("Quality") : "\(maxHeight)p").lineLimit(1)
+        }
+        .menuStyle(.button).controlButton().fixedSize()
+        .accessibilityLabel(L10n.text("Quality"))
+        .accessibilityIdentifier("download.quality")
+    }
+
     private var rangePrompt: EpisodeRangePrompt {
         EpisodeRangePrompt(isPresented: $asksRange, start: $rangeStart, count: $rangeCount, byNumber: EpisodeRange.goesByNumber(episodes.map(\.name))) { first, count in
             // Added to what is ticked already; the ones cached or in the queue are passed over.
@@ -1810,7 +1830,14 @@ struct DownloadPicker: View {
     private var downloadButton: some View {
         Button {
             let chosen = episodes.filter { selection.contains($0.id) }
-            for episode in chosen { library.download(source(episode), title: video.name, poster: video.poster, posterHeaders: video.posterHeaders) }
+            #if os(tvOS)
+            let limit: Int? = nil
+            #else
+            let limit = maxHeight > 0 ? maxHeight : nil
+            #endif
+            for episode in chosen {
+                library.download(source(episode), title: video.name, poster: video.poster, posterHeaders: video.posterHeaders, maxHeight: limit)
+            }
             added(chosen.count)
             dismiss()
         } label: {
@@ -1854,6 +1881,7 @@ struct DownloadPicker: View {
                 .toggleStyle(.checkbox)
                 .disabled(available.isEmpty)
                 if offersRange { rangeButton.controlButton() }
+                qualityMenu
                 if let free = library.usage.available {
                     Text(L10n.text("%@ free", DownloadFormat.size(free))).font(.caption).monospacedDigit().foregroundStyle(.tertiary)
                         .lineLimit(1).fixedSize()

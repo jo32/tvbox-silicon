@@ -118,6 +118,8 @@ struct Transfer: Sendable {
     var growth = DownloadConnections.Growth()
     /// The clear copies encrypted episodes are read from.
     var copies = CENCFiles.shared
+    /// The most lines of picture wanted (`DownloadItem.maxHeight`), where the address itself offers several.
+    var maxHeight: Int?
 
     private var planFile: URL { folder.appending(path: "plan.json") }
 
@@ -187,7 +189,7 @@ struct Transfer: Sendable {
     /// Works out what the resolved address is: DASH, an HLS playlist, or a plain file.
     /// `skipsAds`: leaves out the ad segments of an HLS playlist, as Skip Ad Segments does while streaming.
     func prepare(_ channel: Channel, skipsAds: Bool = AdSkip.enabled) async throws -> TransferPlan {
-        if let dash = DashStreams.files(for: channel.url) {
+        if let dash = maxHeight.flatMap({ DashStreams.files(for: channel.url, upTo: $0) }) ?? DashStreams.files(for: channel.url) {
             var plan = try await prepare(dash)
             plan.danmakuFeed = DanmakuSource.feed(for: channel.url)
             return plan
@@ -232,9 +234,10 @@ struct Transfer: Sendable {
 
     private func prepareHLS(_ playlist: String, base: URL, headers: [String: String], skipsAds: Bool) async throws -> TransferPlan {
         var text = playlist, base = base, label: String?
-        // A master playlist: take the best variant (by bandwidth), which may itself be a master.
+        // A master playlist: take the best variant (by bandwidth, within the height wanted), which may itself be a master.
         for _ in 0..<3 {
-            guard let best = HLS.variants(text, base: base).max(by: { $0.bandwidth < $1.bandwidth }) else { break }
+            let variants = HLS.variants(text, base: base).sorted { $0.bandwidth > $1.bandwidth }
+            guard let best = maxHeight.flatMap({ DownloadHeight.pick(variants, upTo: $0) { $0.lines } }) ?? variants.first else { break }
             label = best.height.map { "\($0)P" } ?? label
             let (data, response) = try await get([best.url], headers: headers, counts: false)
             guard Self.isPlaylist(data) else { throw TransferError.notMedia }
@@ -580,7 +583,11 @@ struct Transfer: Sendable {
 
 /// HLS playlists: picking a variant, and rewriting a media playlist to local files.
 enum HLS {
-    struct Variant { let bandwidth: Int; let height: Int?; let url: URL }
+    struct Variant {
+        let bandwidth: Int, height: Int?, url: URL
+        /// What "1080p" counts: the shorter side, also of an upright video.
+        var lines: Int?
+    }
 
     static func variants(_ text: String, base: URL) -> [Variant] {
         var result: [Variant] = []
@@ -590,8 +597,8 @@ enum HLS {
             if line.hasPrefix("#EXT-X-STREAM-INF:") { pending = attributes(String(line.dropFirst("#EXT-X-STREAM-INF:".count))) }
             else if let fields = pending, !line.isEmpty, !line.hasPrefix("#") {
                 if let url = URL(string: line, relativeTo: base)?.absoluteURL {
-                    let height = fields["RESOLUTION"]?.split(separator: "x").last.flatMap { Int($0) }
-                    result.append(Variant(bandwidth: Int(fields["BANDWIDTH"] ?? "") ?? 0, height: height, url: url))
+                    let size = fields["RESOLUTION"]?.split(separator: "x").compactMap { Int($0) } ?? []
+                    result.append(Variant(bandwidth: Int(fields["BANDWIDTH"] ?? "") ?? 0, height: size.last, url: url, lines: size.min()))
                 }
                 pending = nil
             }

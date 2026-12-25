@@ -74,6 +74,28 @@ public struct DownloadWatchProgress: Codable, Hashable, Sendable {
     public var resumePosition: Double? { !completed && position >= 1 ? position : nil }
 }
 
+/// The quality picked for a download (#6438): the best one that isn't taller than asked for.
+public enum DownloadHeight {
+    public static let choices = [1080, 720, 480]
+
+    /// The height a quality's name says ("1080P 高清", "720p", "4K"); nil for a name that says none ("原画").
+    static func named(_ name: String) -> Int? {
+        if let match = name.firstMatch(of: /(\d{3,4})[pP]/) { return Int(match.1) }
+        guard let match = name.firstMatch(of: /(?:^|[^0-9A-Za-z])([248])[kK]/) else { return nil }
+        return ["2": 1440, "4": 2160, "8": 4320][String(match.1)]
+    }
+
+    /// The tallest of `items` within `limit`, the first listed of several as tall; the lowest when all are taller, and
+    /// nil when none says its height.
+    static func pick<Item>(_ items: [Item], upTo limit: Int, height: (Item) -> Int?) -> Item? {
+        let sized = items.enumerated().compactMap { index, item in height(item).map { (index: index, height: $0, item: item) } }
+        let within = sized.filter { $0.height <= limit }
+        let picked = within.isEmpty ? sized.min { ($0.height, $0.index) < ($1.height, $1.index) }
+            : within.min { ($1.height, $0.index) < ($0.height, $1.index) }
+        return picked?.item
+    }
+}
+
 public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// The title and episode as the player and the progress show them, the same name only once (#2363).
     public var displayName: String { PlaybackHistoryContext.displayName(video: title, episode: episode) }
@@ -118,6 +140,8 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// The source's own name for the quality it began with (#6438), asked for again when its link is renewed: another
     /// quality is another file, and the download would start over.
     public internal(set) var choice: String?
+    /// The most lines of picture wanted, as picked when it was cached (#6438); nil follows playback's quality.
+    public internal(set) var maxHeight: Int?
 
     /// Shared download files can be watched by different local profiles. Older indexes have no checkpoints.
     public internal(set) var watchProgress: [String: DownloadWatchProgress]?
@@ -316,13 +340,13 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// Adds an episode to the queue. Already downloaded or queued episodes are left as they are;
     /// a failed one is retried. Returns the episode's download.
     @discardableResult
-    public func download(_ source: DownloadSource, title: String, poster: URL?, posterHeaders: [String: String] = [:]) -> DownloadItem {
+    public func download(_ source: DownloadSource, title: String, poster: URL?, posterHeaders: [String: String] = [:], maxHeight: Int? = nil) -> DownloadItem {
         if let existing = item(for: source) {
             if existing.status == .failed || existing.status == .paused { resume(existing.id) }
             return existing
         }
         let item = DownloadItem(id: UUID().uuidString.lowercased(), title: title, episode: source.episodeName, poster: poster.flatMap(PosterResource.storable),
-                                posterHeaders: posterHeaders, source: source, created: Date())
+                                posterHeaders: posterHeaders, source: source, created: Date(), maxHeight: maxHeight)
         items.append(item)
         save()
         schedule()
@@ -490,13 +514,14 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         let run = UUID(), meter = DownloadMeter()
         update(id) { $0.status = .downloading; $0.failure = nil }
         let folder = folder(id)
-        let transfer = Transfer(folder: folder, meter: meter, session: session, resolve: { [weak self] in
+        var transfer = Transfer(folder: folder, meter: meter, session: session, resolve: { [weak self] in
             guard let self else { throw CancellationError() }
             return try await self.resolve(id)
         }, note: { [weak self] note in
             await self?.apply(note, to: id, run: run)
         })
-        let task = Task { [weak self] in
+        transfer.maxHeight = item(id: id)?.maxHeight
+        let task = Task { [weak self, transfer] in
             do {
                 let media = try await transfer.run()
                 let size = Self.allocatedSize(folder)
@@ -518,7 +543,8 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         if item.choice != nil || item.kind != nil {
             return plan.choices.first { $0.name == item.choice } ?? plan.choices.first
         }
-        let picked = RememberedQuality.automaticChoice(in: plan, for: item.source.siteKey, defaults: defaults) ?? plan.choices.first
+        let picked = item.maxHeight.flatMap { DownloadHeight.pick(plan.choices, upTo: $0) { DownloadHeight.named($0.name) } }
+            ?? RememberedQuality.automaticChoice(in: plan, for: item.source.siteKey, defaults: defaults) ?? plan.choices.first
         update(item.id) { $0.choice = picked?.name }; save()
         return picked
     }
