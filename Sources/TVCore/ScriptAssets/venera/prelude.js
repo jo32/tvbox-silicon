@@ -208,9 +208,10 @@ let source;
 const settingDefaults = new Map();
 // Defaults Yingxia picks over a source's own. 拷贝漫画 limits each made-up device it is sent (status 210, "Expected
 // available in N seconds"); a new device per request is the fix the open-source clients use (Venera's own switch for it,
-// venera-configs#341, is off by default; RESTful-copymanga-api always rotates). 包子漫画's default domain (bzmgcn.com) now answers a browser check (403 challenge_required);
+// venera-configs#341, is off by default; RESTful-copymanga-api always rotates). Its own API address
+// (api.copy2000.online) no longer answers (#8956); api.mangacopy.com does. 包子漫画's default domain (bzmgcn.com) now answers a browser check (403 challenge_required);
 // its listed mirrors don't, so a mirror is the default. The viewer's own choice still wins.
-const preferredDefaults = { copy_manga: { auto_clear_device_info: true }, baozi: { domains: "kukuc.co" } };
+const preferredDefaults = { copy_manga: { auto_clear_device_info: true, base_url: "api.mangacopy.com" }, baozi: { domains: "kukuc.co" } };
 const declaredDefault = (key, name, item) => preferredDefaults[key]?.[name] ?? item?.default ?? null;
 const configs = new Map();
 let nextConfig = 1;
