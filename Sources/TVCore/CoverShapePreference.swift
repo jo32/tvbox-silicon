@@ -8,6 +8,9 @@ import Foundation
 public enum CoverShapePreference: String, CaseIterable, Sendable {
     case automatic
     case landscape
+    /// Posters everywhere (#4649): a list of wide stills cropped to a poster shows the middle of each, and
+    /// the smaller, taller cards fit more titles with their names whole.
+    case portrait
 
     public static let key = "lists.coverShape"
     /// The shape Landscape uses when nothing says how wide the covers are: a video still's 16:9.
@@ -33,6 +36,9 @@ public enum CoverShapePreference: String, CaseIterable, Sendable {
         case .landscape:
             guard let found, found > 1 else { return Self.landscapeShape }
             return found
+        case .portrait:
+            guard let found, found < 1 else { return CoverShape.poster }
+            return found
         }
     }
 
@@ -40,6 +46,7 @@ public enum CoverShapePreference: String, CaseIterable, Sendable {
         switch self {
         case .automatic: L10n.text("Automatic", language: language)
         case .landscape: L10n.text("Landscape Covers", language: language)
+        case .portrait: L10n.text("Portrait Covers", language: language)
         }
     }
 }

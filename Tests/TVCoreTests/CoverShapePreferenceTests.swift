@@ -13,7 +13,7 @@ import Testing
     defaults.set("square", forKey: CoverShapePreference.key)
     #expect(CoverShapePreference.current(defaults) == .automatic)
     #expect(CoverShapePreference(stored: nil) == .automatic)
-    #expect(CoverShapePreference.allCases.map(\.rawValue) == ["automatic", "landscape"])
+    #expect(CoverShapePreference.allCases.map(\.rawValue) == ["automatic", "landscape", "portrait"])
 }
 
 /// #4948: Automatic lays lists out as before (#3622): the shape the source or its covers gave, else posters.
@@ -47,4 +47,15 @@ import Testing
             #expect(CoverShapePreference.landscape.title(language: language) != "Landscape Covers")
         }
     }
+}
+
+/// #4649: Portrait makes every list posters: the poster shape for wide stills, squares or nothing said yet; a
+/// narrower shape the source gave is kept.
+@Test func portraitCoverShapeMakesListsPosters() {
+    let portrait = CoverShapePreference.portrait
+    #expect(portrait.shape(nil) == CoverShape.poster)
+    #expect(portrait.shape(16.0 / 9) == CoverShape.poster)
+    #expect(portrait.shape(1) == CoverShape.poster)
+    #expect(portrait.shape(0.5) == 0.5)
+    for found in [nil, 0.5, CoverShape.poster, 1, 1.78] as [Double?] { #expect(portrait.shape(found) < 1) }
 }
