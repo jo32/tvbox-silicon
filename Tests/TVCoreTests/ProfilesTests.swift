@@ -83,6 +83,71 @@ import Testing
     #expect(other.string(forKey: RecommendationSource.key) == nil)
 }
 
+@Test @MainActor func launchRecommendationUsesExactSourceAcrossMergeOrder() throws {
+    let sandbox = Sandbox(), profiles = sandbox.profiles()
+    defer { sandbox.clean(profiles) }
+    let defaults = profiles.currentDefaults
+    let a = try #require(URL(string: "https://a.example/sub.json"))
+    let b = try #require(URL(string: "https://b.example/sub.json"))
+    let first = Subscription(origin: a, importedAt: Date(), sites: [
+        Site(key: "same", name: "Same", type: 1, api: "https://a.example/api", raw: ["key": .string("same")])
+    ], lives: [], raw: [:])
+    let second = Subscription(origin: b, importedAt: Date(), sites: [
+        Site(key: "same", name: "Same", type: 1, api: "https://b.example/api", raw: ["key": .string("same")])
+    ], lives: [], raw: [:])
+    let merged = try #require(Subscription.merge([first, second]))
+    let chosen = try #require(merged.sites.last)
+    let id = RecommendationSource.launchID(chosen, origin: merged.origin)
+    #expect(chosen.key != "same")
+    #expect(id != RecommendationSource.launchID(merged.sites[0], origin: merged.origin))
+    defaults.set("last-choice", forKey: RecommendationSource.key)
+    RecommendationSource.applyLaunchPreference(to: defaults, sites: merged.sites, origin: merged.origin)
+    #expect(defaults.string(forKey: RecommendationSource.key) == "last-choice") // Default is unchanged.
+    defaults.set(id, forKey: RecommendationSource.launchKey)
+    RecommendationSource.applyLaunchPreference(to: defaults, sites: merged.sites, origin: merged.origin)
+    #expect(defaults.string(forKey: RecommendationSource.key) == chosen.key)
+
+    let reordered = try #require(Subscription.merge([second, first]))
+    let resolved = try #require(RecommendationSource.launchSite(id, sites: reordered.sites, origin: reordered.origin))
+    #expect(resolved.key == "same" && resolved.origin(or: reordered.origin) == b)
+    RecommendationSource.applyLaunchPreference(to: defaults, sites: reordered.sites, origin: reordered.origin)
+    #expect(defaults.string(forKey: RecommendationSource.key) == resolved.key)
+
+    // The current preference stays, even when the chosen source disappears or is omitted by the visibility filter.
+    defaults.set("last-choice", forKey: RecommendationSource.key)
+    RecommendationSource.applyLaunchPreference(to: defaults, sites: [reordered.sites[1]], origin: reordered.origin)
+    #expect(defaults.string(forKey: RecommendationSource.key) == "last-choice")
+    #expect(RecommendationSource.launchSite(id, sites: [], origin: reordered.origin) == nil)
+    #expect(RecommendationSource.launchSite(id, sites: [resolved, resolved], origin: reordered.origin) == nil)
+    #expect(RecommendationSource.launchChoices(sites: [resolved, resolved], origin: reordered.origin).isEmpty)
+    #expect(defaults.string(forKey: RecommendationSource.launchKey) == id)
+
+    // The other profile inherits the ordinary legacy choice, not the opt-in launch source.
+    let kid = profiles.add(named: "Kid"), own = profiles.defaults(for: kid)
+    RecommendationSource.adopt(from: defaults, into: own)
+    #expect(own.string(forKey: RecommendationSource.launchKey) == nil)
+    RecommendationSource.applyLaunchPreference(to: own, sites: reordered.sites, origin: reordered.origin)
+    #expect(own.string(forKey: RecommendationSource.key) == "last-choice")
+}
+
+@Test @MainActor func launchRecommendationBackupCoveragePreservesOldBackupsAndClearsOnReplace() {
+    let sandbox = Sandbox(), profiles = sandbox.profiles()
+    defer { sandbox.clean(profiles) }
+    let defaults = profiles.currentDefaults
+    let key = RecommendationSource.launchKey
+    defaults.set("launch-id", forKey: key)
+    let settings = BackupSettings.read(defaults, keys: BackupSettings.profileKeys)
+    #expect(settings[key] == .string("launch-id"))
+    // Backups predating this setting cannot remove it on Replace.
+    BackupSettings.write([:], to: defaults, keys: BackupSettings.profileKeys, mode: .replace, covered: BackupSettings.legacyProfileKeys)
+    #expect(defaults.string(forKey: key) == "launch-id")
+    // A current backup created with Default selected does cover the absent setting.
+    BackupSettings.write([:], to: defaults, keys: BackupSettings.profileKeys, mode: .replace, covered: Set(BackupSettings.profileKeys.keys))
+    #expect(defaults.string(forKey: key) == nil)
+    BackupSettings.write(settings, to: defaults, keys: BackupSettings.profileKeys, mode: .merge)
+    #expect(defaults.string(forKey: key) == "launch-id")
+}
+
 @Test @MainActor func onlyAProfileThatIsNeitherMainNorOpenIsDeleted() throws {
     let sandbox = Sandbox(), profiles = sandbox.profiles()
     defer { sandbox.clean(profiles) }
@@ -161,4 +226,17 @@ import Testing
 
     profiles.remove(kid)
     #expect(!profiles.hasWorkingSubscription(besides: .main, mainDirectory: mainDir))
+}
+
+@MainActor @Test func duplicateCopiesTheLibraryButNotTheList() {
+    let sandbox = Sandbox(); defer { sandbox.clean(sandbox.profiles()) }
+    let profiles = sandbox.profiles()
+    let original = profiles.add(named: "Kids")
+    profiles.defaults(for: original).set(["a"], forKey: "subscriptions")
+    let copy = profiles.duplicate(original)
+    #expect(copy != nil && copy?.id != original.id)
+    #expect(profiles.all.count == 3)
+    #expect(profiles.defaults(for: copy!).array(forKey: "subscriptions") as? [String] == ["a"])
+    #expect(profiles.currentID == Profile.mainID)
+    #expect(profiles.duplicate(Profile(name: "Ghost")) == nil)
 }
