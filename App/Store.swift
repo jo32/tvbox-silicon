@@ -652,6 +652,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             // stays while any profile still has the source.
             MangaSources.profileRoots = { Profiles.shared.all.map { Profiles.shared.mangaStorage(for: $0).root } }
             MangaStore.shared.open(Profiles.shared.mangaStorage(for: profile), defaults: library.defaults)
+            ColorThemes.shared.open(profile)
         }
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
         launchSection = Self.savedLaunchSection(library.defaults.string(forKey: "launchSection"))
@@ -823,7 +824,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         Profiles.shared.select(target)
         profile = Profiles.shared.current
         // The theme belongs to the profile (#1594): the new profile's own shows at once.
-        ColorThemes.shared.reloadChoice()
+        ColorThemes.shared.open(profile)
         let library = Self.library(for: profile, base: baseDefaults)
         // The profile's comics (#7714, #7700), before iCloud listens again below: the main profile's sync must only
         // ever read the main profile's shelf and sources.

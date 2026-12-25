@@ -417,10 +417,19 @@ struct ThemeRGB: Equatable, Sendable {
 
     /// The open profile's defaults (#1594): each profile keeps its own theme and Custom colours.
     /// The main profile's are the standard defaults, so its saved choice reads as before.
-    private var defaults: UserDefaults { Profiles.shared.currentDefaults }
+    /// The colours are read off the main actor too, so the profile hands its defaults over (`open`).
+    @ObservationIgnored private var defaults = UserDefaults.standard
+    @ObservationIgnored private var isMainProfile = true
+
+    /// Shows `profile`'s own theme: at launch, before the first page, and when another profile opens.
+    @MainActor func open(_ profile: Profile) {
+        defaults = Profiles.shared.defaults(for: profile)
+        isMainProfile = profile.isMain
+        reloadChoice()
+    }
 
     private init() {
-        let (theme, custom) = Self.saved(in: Profiles.shared.currentDefaults)
+        let (theme, custom) = Self.saved(in: .standard)
         chosen = theme
         self.custom = custom
         customPalette = ThemePalette.custom(custom)
@@ -500,7 +509,7 @@ struct ThemeRGB: Equatable, Sendable {
 
     /// Classic is the main profile's unsaved state; another profile saves it, or it would show the main profile's theme.
     private func save(_ theme: ColorTheme) {
-        if theme == .standard, Profiles.shared.current.isMain { defaults.removeObject(forKey: Self.key) }
+        if theme == .standard, isMainProfile { defaults.removeObject(forKey: Self.key) }
         else { defaults.set(theme.rawValue, forKey: Self.key) }
     }
 
