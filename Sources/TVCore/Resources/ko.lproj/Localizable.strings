@@ -3309,6 +3309,7 @@
 "The sources ticked now are kept as this group. Tap the group later to search just them again." = "지금 선택한 소스가 이 그룹으로 저장됩니다. 나중에 그룹을 누르면 그 소스만 검색합니다.";
 "Save Current Ticks as a Group" = "현재 선택을 그룹으로 저장";
 "All but %lld sources" = "%lld개를 제외한 전체";
+"Search This Group Too" = "이 그룹도 함께 검색";
 "Update to Current Ticks" = "현재 선택으로 업데이트";
 "Search Every Source" = "모든 소스 검색";
 "New sources are searched automatically." = "새 소스는 자동으로 검색됩니다.";

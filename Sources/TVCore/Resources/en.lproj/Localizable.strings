@@ -3312,6 +3312,7 @@
 "The sources ticked now are kept as this group. Tap the group later to search just them again." = "The sources ticked now are kept as this group. Tap the group later to search just them again.";
 "Save Current Ticks as a Group" = "Save Current Ticks as a Group";
 "All but %lld sources" = "All but %lld sources";
+"Search This Group Too" = "Search This Group Too";
 "Update to Current Ticks" = "Update to Current Ticks";
 "Search Every Source" = "Search Every Source";
 "New sources are searched automatically." = "New sources are searched automatically.";

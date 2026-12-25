@@ -3309,6 +3309,7 @@
 "The sources ticked now are kept as this group. Tap the group later to search just them again." = "現在チェックしたソースがこのグループとして保存されます。後でグループをタップすると、それらだけを検索します。";
 "Save Current Ticks as a Group" = "現在のチェックをグループとして保存";
 "All but %lld sources" = "%lld 件を除くすべて";
+"Search This Group Too" = "このグループも検索";
 "Update to Current Ticks" = "現在のチェックに更新";
 "Search Every Source" = "すべてのソースを検索";
 "New sources are searched automatically." = "新しいソースは自動で検索されます。";

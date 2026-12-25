@@ -168,3 +168,22 @@ private func source(_ key: String) -> Site {
     scope.reset()
     #expect(scope.includes(other, origin: origin) && scope.includes(later, origin: origin))
 }
+
+/// #7005: a saved group's sources join the ones ticked, whichever rule each was made with.
+@Test @MainActor func aGroupCanBeSearchedBesideTheCurrentTicks() throws {
+    let (scope, defaults, suite) = try fresh()
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let a = source("a"), b = source("b"), c = source("c"), later = source("later")
+    func asked() -> [Bool] { [a, b, c, later].map { scope.includes($0, origin: origin) } }
+    scope.only([a], origin: origin); scope.saveGroup(named: "A")
+    scope.only([b], origin: origin); scope.saveGroup(named: "B")
+    scope.reset(); scope.set([a, c], origin: origin, included: false); scope.saveGroup(named: "Not A or C")
+    let groups = scope.groups
+    scope.apply(groups[0]); scope.add(groups[1])
+    #expect(asked() == [true, true, false, false])
+    scope.apply(groups[2]); scope.add(groups[0])
+    #expect(asked() == [true, true, false, true])
+    scope.apply(groups[0]); scope.add(groups[2])
+    #expect(asked() == [true, true, false, true])
+    #expect(scope.groups == groups)
+}

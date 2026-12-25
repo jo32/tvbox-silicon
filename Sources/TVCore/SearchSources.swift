@@ -148,6 +148,23 @@ import Observation
         save()
     }
 
+    /// Searches a saved group's sources too, beside those ticked now (#7005): several groups at once, without saving
+    /// every mix as one of its own. The groups themselves stay as they are.
+    public func add(_ group: SavedGroup) {
+        let ticked = Set(keys), theirs = Set(group.keys)
+        let next: (mode: Mode, keys: [String]) = switch (mode, group.mode) {
+        case (.only, .only): (.only, keys + group.keys.filter { !ticked.contains($0) })
+        // Left out by both, or left out by one and not asked for by the other.
+        case (.except, .except): (.except, keys.filter(theirs.contains))
+        case (.except, .only): (.except, keys.filter { !theirs.contains($0) })
+        case (.only, .except): (.except, group.keys.filter { !ticked.contains($0) })
+        }
+        guard next.mode != mode || next.keys != keys else { return }
+        mode = next.mode
+        keys = next.keys
+        save()
+    }
+
     /// Re-snapshots a group from the current ticks (the editor's Edit).
     public func updateGroup(_ id: String) {
         guard let index = groups.firstIndex(where: { $0.id == id }) else { return }

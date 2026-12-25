@@ -3309,6 +3309,7 @@
 "The sources ticked now are kept as this group. Tap the group later to search just them again." = "目前勾選的片源會存為這個分組。之後點這個分組，就只搜這些片源。";
 "Save Current Ticks as a Group" = "把目前勾選存為分組";
 "All but %lld sources" = "除 %lld 個片源外全部";
+"Search This Group Too" = "同時搜尋這個分組";
 "Update to Current Ticks" = "更新為目前勾選";
 "Search Every Source" = "搜尋全部來源";
 "New sources are searched automatically." = "新增的來源會自動參與搜尋。";
