@@ -306,3 +306,10 @@ import Testing
     #expect(oldEntries.map(\.aspect) == [.standard, .original, .original, .original])
     #expect(oldEntries.first?.fill == .fill)
 }
+
+@Test func pictureShiftSnapsToChoices() {
+    #expect(PictureShift.clamped(0) == 0)
+    #expect(PictureShift.clamped(-0.07) == -0.05)
+    #expect(PictureShift.clamped(0.4) == 0.1)
+    #expect(PictureShift.clamped(-0.4) == -0.1)
+}

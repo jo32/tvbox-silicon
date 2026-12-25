@@ -37,6 +37,8 @@ extension Store {
 struct PicturePresentation: Equatable {
     var fill = VideoFill.fit
     var aspect = PictureAspect.original
+    /// The picture's centre moved by this share of the player's height (#5120); 0 is centred.
+    var shift = 0.0
 
     var stretchesToScreen: Bool { fill == .stretch && aspect == .original }
 
@@ -45,13 +47,17 @@ struct PicturePresentation: Equatable {
     }
 
     func frame(in bounds: CGRect) -> CGRect {
-        guard let ratio = aspect.ratio, bounds.width > 0, bounds.height > 0 else { return bounds }
+        guard let ratio = aspect.ratio, bounds.width > 0, bounds.height > 0 else {
+            return bounds.offsetBy(dx: 0, dy: bounds.height * PictureShift.clamped(shift))
+        }
         let picture = CGSize(width: ratio, height: 1)
         let fitted = PictureZoom.fitted(picture, in: bounds.size)
         // Stretch can use the screen's shape only when there is no explicit ratio.
         let scale = fill == .fill ? PictureZoom.fillScale(picture: picture, in: bounds.size) : 1
         let size = CGSize(width: fitted.width * scale, height: fitted.height * scale)
-        return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
+        return CGRect(x: bounds.midX - size.width / 2,
+                      y: bounds.midY - size.height / 2 + bounds.height * PictureShift.clamped(shift),
+                      width: size.width, height: size.height)
     }
 }
 

@@ -5097,3 +5097,7 @@
 "Couldn't open the page." = "페이지를 열 수 없습니다.";
 "Episodes Watched" = "화";
 "Always Show Clock" = "시계 항상 표시";
+"Picture Position" = "화면 위치";
+"Centred" = "가운데";
+"Up %lld%%" = "위 %lld%%";
+"Down %lld%%" = "아래 %lld%%";

@@ -5095,3 +5095,7 @@
 "Couldn't open the page." = "无法打开页面。";
 "Episodes Watched" = "集";
 "Always Show Clock" = "始终显示时钟";
+"Picture Position" = "画面位置";
+"Centred" = "居中";
+"Up %lld%%" = "上移 %lld%%";
+"Down %lld%%" = "下移 %lld%%";

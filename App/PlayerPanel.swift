@@ -63,6 +63,7 @@ struct PlayerPanel: View {
     /// This title's size, owned by the player (#8257).
     @Binding var videoFill: VideoFill
     @Binding var pictureAspect: PictureAspect
+    @StoredSetting(PictureShift.key) private var pictureShift = 0.0
     // The same two settings as Playback Settings and MobilePlayer, not a separate player preference.
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
@@ -455,6 +456,13 @@ struct PlayerPanel: View {
             }
             .pickerStyle(.inline)
             .accessibilityIdentifier("player.pictureAspect")
+            Picker(L10n.text("Picture Position"), selection: $pictureShift) {
+                ForEach(PictureShift.choices, id: \.self) { choice in
+                    Text(choice == 0 ? L10n.text("Centred") : (choice < 0 ? L10n.text("Up %lld%%", Int(-choice * 100)) : L10n.text("Down %lld%%", Int(choice * 100)))).tag(choice)
+                }
+            }
+            .pickerStyle(.inline)
+            .accessibilityIdentifier("player.pictureShift")
         }
     }
 

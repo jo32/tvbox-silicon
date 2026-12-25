@@ -5097,3 +5097,7 @@
 "Couldn't open the page." = "Couldn't open the page.";
 "Episodes Watched" = "Episodes";
 "Always Show Clock" = "Always Show Clock";
+"Picture Position" = "Picture Position";
+"Centred" = "Centred";
+"Up %lld%%" = "Up %lld%%";
+"Down %lld%%" = "Down %lld%%";

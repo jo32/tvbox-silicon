@@ -5097,3 +5097,7 @@
 "Couldn't open the page." = "ページを開けませんでした。";
 "Episodes Watched" = "話";
 "Always Show Clock" = "時計を常に表示";
+"Picture Position" = "画面の位置";
+"Centred" = "中央";
+"Up %lld%%" = "上へ %lld%%";
+"Down %lld%%" = "下へ %lld%%";

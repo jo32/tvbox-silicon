@@ -280,10 +280,11 @@ struct MobilePlayerView: View {
     @State private var episodeFailureTask: Task<Void, Never>?
     @State private var askedEpisode = ""
 
-    private var presentation: PicturePresentation { PicturePresentation(fill: videoFill, aspect: pictureAspect) }
+    @StoredSetting(PictureShift.key) private var pictureShift = 0.0
+    private var presentation: PicturePresentation { PicturePresentation(fill: videoFill, aspect: pictureAspect, shift: pictureShift) }
 
     private var playbackView: some View {
-        let picture = zoom == nil ? presentation : PicturePresentation(fill: .fit, aspect: pictureAspect)
+        let picture = zoom == nil ? presentation : PicturePresentation(fill: .fit, aspect: pictureAspect, shift: pictureShift)
         // Boxed: unoptimized, each modifier below kept its own copy of the whole ZStack on the stack (512 KB), and with
         // the controls under it a Debug build ran past the iPhone main thread's 1 MB as playback started (12-02).
         return AnyView(ZStack {

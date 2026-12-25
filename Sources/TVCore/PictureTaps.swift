@@ -102,6 +102,17 @@ public enum VideoFill: String, CaseIterable, Codable, Sendable {
     public static let key = "player.videoFill"
 }
 
+/// The picture moved up or down a little (#5120): a source with subtitles burned into its foot can be lifted
+/// so the player's own controls and subtitles stop covering them, at the cost of a strip at the other edge.
+/// A share of the player's height, chosen in the player panel; centred unless chosen.
+public enum PictureShift {
+    public static let key = "player.pictureShift"
+    public static let choices: [Double] = [-0.1, -0.05, 0, 0.05, 0.1]
+    public static func clamped(_ value: Double) -> Double {
+        choices.min { abs($0 - value) < abs($1 - value) } ?? 0
+    }
+}
+
 /// The shape of the picture before it is sized to the screen.
 public enum PictureAspect: String, CaseIterable, Codable, Sendable {
     case original, widescreen, standard, fiveFour, sixteenTen, eighteenNine
