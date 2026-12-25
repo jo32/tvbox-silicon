@@ -5174,7 +5174,7 @@
 "Uses Source Config Center" = "使用源自带配置中心";
 "JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead." = "JAR 与 CatPawOpen 订阅不读取源变量与统一网盘授权，请前往源自带配置中心登录。";
 "Open sources to use Config Center" = "打开源列表前往配置中心";
-"Duplicate Profile" = "复制配置文件";
+"Duplicate Profile" = "复制用户";
 "%@ Copy" = "%@ 副本";
 "Long Press" = "长按";
 "Long Press Actions" = "长按快捷操作";
