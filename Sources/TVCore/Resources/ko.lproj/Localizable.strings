@@ -4255,6 +4255,8 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "피드 %lld개를 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”을(를) 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
 "Music Sources" = "음악 소스";
+"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "다른 소스 옆의 더하기를 탭하면 선택한 소스 아래에 해당 목록도 표시됩니다(최대 %lld개).";
+"Also Show on the Music Page" = "음악 페이지에도 표시";
 "%lld servers" = "서버 %lld개";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music 소스, 음악 확장 프로그램, 음악 서버는 다른 소스와 함께 ‘소스’ 페이지에 있습니다.";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music 소스, 음악 확장 프로그램, 음악 서버, 로컬 음악은 다른 소스와 함께 ‘소스’ 페이지에 있습니다.";
@@ -5080,5 +5082,3 @@
 "Its link stops working for everyone within a few minutes." = "몇 분 안에 누구도 링크를 열 수 없게 됩니다.";
 "Couldn't open the page." = "페이지를 열 수 없습니다.";
 "Episodes Watched" = "화";
-"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "다른 소스 옆의 더하기를 탭하면 선택한 소스 아래에 해당 목록도 표시됩니다(최대 %lld개).";
-"Also Show on the Music Page" = "음악 페이지에도 표시";

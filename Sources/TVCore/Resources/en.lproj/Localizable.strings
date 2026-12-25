@@ -4255,6 +4255,8 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld feeds could not be refreshed; their saved articles stay.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";
 "Music Sources" = "Music Sources";
+"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "Tap the plus beside another source to show its lists under the chosen one's, up to %lld.";
+"Also Show on the Music Page" = "Also Show on the Music Page";
 "%lld servers" = "%lld servers";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music sources, music extensions and music servers are on the Sources page, with your other sources.";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources.";
@@ -5080,5 +5082,3 @@
 "Its link stops working for everyone within a few minutes." = "Its link stops working for everyone within a few minutes.";
 "Couldn't open the page." = "Couldn't open the page.";
 "Episodes Watched" = "Episodes";
-"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "Tap the plus beside another source to show its lists under the chosen one's, up to %lld.";
-"Also Show on the Music Page" = "Also Show on the Music Page";
