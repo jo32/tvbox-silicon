@@ -34,6 +34,8 @@ public enum Recap {
         public var episodes = 0
         public var first: Date?
         public var last: Date?
+        /// Less than half of it was watched, as far as the account knows: there to pick, never picked by itself.
+        public var partly = false
         /// What the person wrote about it, when it is one they recommend.
         public var note: String?
         public var id: String { work }
@@ -118,6 +120,39 @@ public enum Recap {
         return material
     }
 
+    /// Adds what the person's account knows they watched in `years` (nil: ever) and the device's log doesn't: titles from
+    /// their other devices, from before the log, or that the log couldn't match on TMDB.
+    public static func add(_ watched: [Audience.Profile.Watched], years: ClosedRange<Int>?, to material: inout Material, calendar: Calendar = .current,
+                           limit: Int = 60, resolve: @escaping @Sendable (Audience.Profile.Watched) async -> Title?) async {
+        let known = Set(material.titles.map(\.work))
+        var seen = known
+        let new = watched.filter { item in
+            years?.contains(calendar.component(.year, from: Date(timeIntervalSince1970: item.last))) != false && seen.insert(item.work).inserted
+        }.prefix(limit)
+        guard !new.isEmpty else { return }
+        var found: [Int: Title] = [:]
+        await withTaskGroup(of: (Int, Title?).self) { group in
+            var waiting = new.enumerated().makeIterator()
+            func next() { if let (index, item) = waiting.next() { group.addTask { (index, await resolve(item)) } } }
+            for _ in 0..<6 { next() }
+            for await (index, title) in group { found[index] = title; next() }
+        }
+        for (index, item) in new.enumerated() {
+            guard var title = found[index] else { continue }
+            let last = Date(timeIntervalSince1970: item.last)
+            title.first = last; title.last = last
+            // Past a show's first episode, more than that was watched. How many episodes, the account doesn't know: none is said.
+            title.partly = (item.progress ?? 0) < 50 && (item.episode ?? 1) <= 1
+            material.titles.append(title)
+            if !title.partly, calendar.component(.year, from: last) == material.year { material.months[calendar.component(.month, from: last) - 1] += 1 }
+        }
+        material.titles.sort { ($0.partly ? 0 : 1, $0.episodes, $0.last ?? .distantPast) > ($1.partly ? 0 : 1, $1.episodes, $1.last ?? .distantPast) }
+        // The log also counts titles it couldn't match, which may be among these: never both.
+        let whole = material.titles.filter { !$0.partly }
+        material.shows = max(material.shows, whole.count { $0.work.hasPrefix("tv:") })
+        material.movies = max(material.movies, whole.count { !$0.work.hasPrefix("tv:") })
+    }
+
     // MARK: What the person chose
 
     public enum Section: String, Codable, CaseIterable, Hashable, Sendable, Identifiable {
@@ -179,12 +214,13 @@ public enum Recap {
     /// What a section shows: the person's picks, else the app's.
     public static func titles(_ section: Section, of material: Material, draft: Draft) -> [Title] {
         let all = section == .wall ? material.recent.filter { $0.poster != nil } : draft.opensWithRecommended && !material.recommended.isEmpty ? material.recommended : material.titles
-        return picked(all, section, draft)
+        return picked(all, section, draft) { !$0.partly }
     }
     public static func songs(of material: Material, draft: Draft) -> [Song] { picked(material.songs, .songs, draft) }
     public static func books(of material: Material, draft: Draft) -> [Book] { picked(material.books, .books, draft) }
-    private static func picked<Item: Identifiable>(_ all: [Item], _ section: Section, _ draft: Draft) -> [Item] where Item.ID == String {
-        guard let ids = draft[picked: section] else { return Array(all.prefix(section.limit ?? 0)) }
+    private static func picked<Item: Identifiable>(_ all: [Item], _ section: Section, _ draft: Draft,
+                                                   offers: (Item) -> Bool = { _ in true }) -> [Item] where Item.ID == String {
+        guard let ids = draft[picked: section] else { return Array(all.filter(offers).prefix(section.limit ?? 0)) }
         return ids.compactMap { id in all.first { $0.id == id } }
     }
 
@@ -209,7 +245,7 @@ public enum Recap {
             if shows(.books) { totals["novels"] = material.novels; totals["comics"] = material.comics }
         }
         let months = shows(.months) && material.months.count(where: { $0 > 0 }) > 1 ? material.months : nil
-        let bounds = kind == .year && shows(.months) ? material.titles.filter { $0.first != nil } : []
+        let bounds = kind == .year && shows(.months) ? material.titles.filter { $0.first != nil && !$0.partly } : []
         let first = bounds.min { $0.first! < $1.first! }, last = bounds.max { ($0.last ?? $0.first!) < ($1.last ?? $1.first!) }
         return Body(kind: kind, year: kind == .year ? material.year : nil, until: Int(now.timeIntervalSince1970), title: trimmed(draft.title), message: trimmed(draft.message),
                     totals: totals.filter { $0.value > 0 }, months: months, monthsYear: months == nil || kind == .year ? nil : material.year,
