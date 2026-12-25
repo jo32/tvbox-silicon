@@ -538,6 +538,43 @@ private struct SourcesProvider: MusicStreamAlternatives {
     await #expect(throws: MusicProviderError.noResource) { try await nothing.select(track, preference: .losslessPreferred) }
 }
 
+@Test func anExtensionSongItsSourceCannotPlayIsFoundByName() async throws {
+    // #9543: many extensions list only a title and an artist, so nothing matched and the song was skipped.
+    let track = MusicTrack(platform: .ext, songID: "four:1", title: "倒强", artists: ["五月天"])
+    #expect(track.matchesOnlyByName && !qqTrack("倒强", ["五月天"], duration: nil).matchesOnlyByName)
+    let searches = SearchCount()
+    let netease = FakeCatalog(platform: .netease) { _ in
+        searches.add()
+        return [neteaseTrack("倒强 (Live)", ["五月天"], duration: 300, id: "9"), neteaseTrack("倒强", ["别人"], duration: 271, id: "8"),
+                neteaseTrack("倒强", ["五月天"], duration: 271, id: "386175")]
+    }
+    let gd = FakeProvider(id: .gdstudio, platforms: [.netease]) { id in
+        #expect(id == "386175")
+        return stream("/flac/16/44100/271")
+    }
+    func resolver(_ own: FakeProvider, _ catalog: FakeCatalog) -> MusicResolver {
+        MusicResolver(routes: .test, providers: [own, gd], prober: MusicProber(transport: audioTransport(), inspector: nil),
+                      health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [catalog]), lookupDelay: 0)
+    }
+    // Its own source plays it: nothing is searched for, however early the lookup starts.
+    let working = FakeProvider(id: .extension, platforms: [.ext]) { _ in
+        try await Task.sleep(for: .milliseconds(300))
+        return stream("/flac/16/44100/200")
+    }
+    let own = try await resolver(working, netease).select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(own.candidate.platform == .ext && searches.count == 0)
+
+    let broken = FakeProvider(id: .extension, platforms: [.ext]) { _ in throw MusicProviderError.noResource }
+    let found = try await resolver(broken, netease).select(track, preference: .losslessPreferred)
+    #expect(found.candidate.provider == .gdstudio && found.track.id == track.id && found.track.duration == 271)
+    #expect(found.attempts.map(\.candidate.provider) == [.extension, .gdstudio] && searches.count == 1)
+    // Only another version, or another singer's: its own failure stands. A cover or lyrics are never guessed.
+    let others = FakeCatalog(platform: .netease) { _ in [neteaseTrack("倒强 (Live)", ["五月天"], duration: 300, id: "9")] }
+    await #expect(throws: MusicProviderError.noResource) { try await resolver(broken, others).select(track, preference: .losslessPreferred) }
+    #expect(await MusicCompanionFinder(catalogs: [netease]).find(track) == nil)
+    #expect(searches.count == 1)
+}
+
 @Test func anExtensionSongFindsItsLyricsThroughACatalog() async throws {
     // #1058: a music extension's song lists only its .ext id, so no lyrics catalog was ever asked.
     let track = MusicTrack(platform: .ext, songID: "listenify:42", title: "无悔当下", artists: ["梦涵"], duration: 233)
