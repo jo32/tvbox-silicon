@@ -300,10 +300,7 @@ struct MusicNowPlayingScreen: View {
             // Reserve the row while the format is unavailable so the scrubber and controls stay put.
             ZStack {
                 if let format = MusicSkinParts.format(music) {
-                    Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(.white.opacity(0.14), in: Capsule())
+                    audioFormat(format, music: music, belowScrubber: true)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -312,6 +309,42 @@ struct MusicNowPlayingScreen: View {
         playbackStatus(music)
         transport(music)
         bottomBar(music).padding(.top, 18)
+    }
+
+    /// The format readout opens the same Audio Source sheet as the song's menu (#7106). A listening
+    /// episode or a stream handed in by a video source keeps its readout, not an unrelated song's sources.
+    private func canChooseAudioSource(_ music: MusicPlaybackSession) -> Bool {
+        guard let track = music.track else { return false }
+        return track.source == nil && music.sourceStream == nil && music.selection?.track.id == track.id
+    }
+
+    @ViewBuilder private func audioFormat(_ format: String, music: MusicPlaybackSession, belowScrubber: Bool) -> some View {
+        let caption = Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+        let capsule = Group {
+            if belowScrubber {
+                caption.minimumScaleFactor(0.75).truncationMode(.middle)
+            } else {
+                caption
+            }
+        }
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .background(.white.opacity(0.14), in: Capsule())
+
+        if let trackID = music.track?.id, canChooseAudioSource(music) {
+            Button {
+                // The track may have changed since the controls were drawn.
+                guard music.track?.id == trackID, canChooseAudioSource(music) else { return }
+                showsChannels = true
+            } label: {
+                capsule.contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("Audio Source"))
+            .accessibilityValue(format)
+            .accessibilityIdentifier("music.quality.source")
+        } else {
+            capsule
+        }
     }
 
     /// Shows the controls again and, with the lyrics open and the song playing, fades them after three seconds
@@ -410,9 +443,7 @@ struct MusicNowPlayingScreen: View {
                     .font(compact ? .subheadline : .title3).foregroundStyle(.secondary)
                 // What the channel is sending (#6644); in the lyrics panel it moves below the scrubber.
                 if panel != .lyrics, let format = MusicSkinParts.format(music) {
-                    Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(.white.opacity(0.14), in: Capsule())
+                    audioFormat(format, music: music, belowScrubber: false)
                         .padding(.top, 2)
                 }
             }
