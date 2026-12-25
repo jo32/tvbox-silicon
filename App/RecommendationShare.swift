@@ -982,7 +982,7 @@ struct ProfileShareSheet: View {
                         }
                     }
                     CardPreview(card: card)
-                    Text(L10n.text("Anyone with the link sees your name, picture and recommendations, and the titles you watched while Show History on My Profile is on."))
+                    Text(L10n.text("Anyone with the link sees your name, picture and recommendations, and what you watched, played and read while Show History on My Profile is on."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .padding(20)
