@@ -165,6 +165,7 @@ struct SourceCheckView: View {
 
     /// The other checks show only when there is something for them to ask.
     private var checksBooks: Bool { !NovelStore.shared.sources.isEmpty }
+    private var checksComics: Bool { !MangaStore.shared.sources.isEmpty }
     private var checksLive: Bool { !store.checkablePlaylists.isEmpty }
 
     /// The row that was hidden moves to the bottom immediately. Keep the next actionable decision on screen
@@ -203,11 +204,15 @@ struct SourceCheckView: View {
                     .accessibilityIdentifier("sourceCheck.run")
             }
             // The other kinds' checks, one tap away instead of buried in their own pages (#9235).
-            if checksBooks || checksLive {
+            if checksBooks || checksComics || checksLive {
                 TVSettingsSection(title: L10n.text("Other Source Checks")) {
                     if checksBooks {
                         TVSettingsLink(title: L10n.text("Check Book Sources"),
                                        value: NovelSourceCheck.shared.summary(NovelStore.shared.sources)) { NovelSourceCheckView() }
+                    }
+                    if checksComics {
+                        TVSettingsLink(title: L10n.text("Check Comic Sources"),
+                                       value: MangaSourceCheck.shared.summary(MangaStore.shared.sources)) { MangaSourceCheckView() }
                     }
                     if checksLive {
                         TVSettingsLink(title: L10n.text("Check Live Sources"), value: store.liveSourceCheckSummary) { LiveSourceCheckView() }
@@ -266,7 +271,7 @@ struct SourceCheckView: View {
                 .accessibilityIdentifier("sourceCheck.deadline")
             } footer: { Text(Self.note) }
             // The other kinds' checks, one tap away instead of buried in their own pages (#9235).
-            if checksBooks || checksLive {
+            if checksBooks || checksComics || checksLive {
                 Section {
                     if checksBooks {
                         RouteLink { NovelSourceCheckView() } label: {
@@ -274,6 +279,13 @@ struct SourceCheckView: View {
                                       subtitle: NovelSourceCheck.shared.summary(NovelStore.shared.sources))
                         }
                         .accessibilityIdentifier("sourceCheck.books")
+                    }
+                    if checksComics {
+                        RouteLink { MangaSourceCheckView() } label: {
+                            FormLabel(symbol: "checklist", tint: .purple, title: L10n.text("Check Comic Sources"),
+                                      subtitle: MangaSourceCheck.shared.summary(MangaStore.shared.sources))
+                        }
+                        .accessibilityIdentifier("sourceCheck.comics")
                     }
                     if checksLive {
                         RouteLink { LiveSourceCheckView() } label: {

@@ -406,10 +406,20 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if !extrasUnlocked, MangaStore.shared.repositories.isEmpty, MangaStore.shared.sources.isEmpty,
            MangaStore.shared.favorites.isEmpty, MangaStore.shared.history.isEmpty,
            MangaStore.shared.cloudLibraries.libraries.isEmpty { hidden.append(.manga) }
-        if !extrasUnlocked, NovelStore.shared.lists.isEmpty, NovelStore.shared.shelf.isEmpty { hidden.append(.novels) }
+        if Self.novelsHidden(extrasUnlocked: extrasUnlocked, lists: NovelStore.shared.lists.count,
+                             shelf: NovelStore.shared.shelf.count, offers: NovelStore.shared.offers.count) {
+            hidden.append(.novels)
+        }
         // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
         hidden.append(.rss)
         return hidden
+    }
+    /// Whether Novels is kept out of the tab bar and More. A subscription that only offers book source
+    /// lists unlocks no extras (it has no sites or live playlists), and the lists it offers aren't added
+    /// yet, so with offers alone the section stayed hidden, however the tab bar was arranged (#6089, #6090).
+    /// Offers keep it findable, as a list or a shelf book does.
+    nonisolated static func novelsHidden(extrasUnlocked: Bool, lists: Int, shelf: Int, offers: Int) -> Bool {
+        !extrasUnlocked && lists == 0 && shelf == 0 && offers == 0
     }
     /// The sections hidden everywhere: the app's own (`automaticHiddenSections`) and the ones the viewer switched
     /// off in Settings › Appearance & Tab Bar › Hide or Show Sections on iOS (#8740). The tab order keeps them,

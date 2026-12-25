@@ -41,7 +41,9 @@ private struct MusicPlayerInset: ViewModifier {
                             .glassSurface(.regular.interactive(), in: Capsule())
                             .padding(.horizontal, Layout.gutter).padding(.bottom, 8)
                     }
-                } else {
+                } else if !(MusicAccessory.used(compact: true) && PhoneTabs.inUse(horizontal: sizeClass)) {
+                    // Not on iPhone Duo's inner display: wide as an iPad, but with the phone's tab bar, whose strip is there
+                    // on every page (#9757).
                     MusicNowPlaying().padding(.horizontal, Layout.gutter).padding(.bottom, 10)
                 }
                 #else

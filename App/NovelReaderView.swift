@@ -568,11 +568,16 @@ struct NovelPageKey: Equatable {
     }
 
     /// The word at a typeset location, for the dictionary (#7562); empty on the chapter's opening.
-    func lookUpTerm(chapter: Int, location: Int) -> String {
+    func lookUpTerm(chapter: Int, location: Int) -> String { pressed(chapter, location, NovelLookUp.term) }
+
+    /// The sentence at a typeset location, for Remove Text (#8868); empty on the chapter's opening.
+    func sentence(chapter: Int, location: Int) -> String { pressed(chapter, location, NovelLookUp.sentence) }
+
+    private func pressed(_ chapter: Int, _ location: Int, _ find: (String, Int) -> String) -> String {
         guard let content = contents[chapter] else { return "" }
         let body = NovelTypeStyle.paragraphs(content).joined(separator: "\n")
         let start = NovelTypeStyle.length(content) - (body as NSString).length
-        return location < start ? "" : NovelLookUp.term(in: body, at: location - start)
+        return location < start ? "" : find(body, location - start)
     }
 
     /// How far below the top line on screen line `id` starts, in points (negative above it); nil when not known.
@@ -827,6 +832,9 @@ struct NovelReaderView: View {
     @State private var backgroundFailed = false
     /// The purification rule being typed in the text panel (#8868).
     @State private var purifyDraft = ""
+    /// The sentence a press asked to remove from every chapter, which the reader can cut down first (#8868).
+    @State private var pressedText = ""
+    @State private var removesPressedText = false
     /// The word a press asked to look up (#7562), in its sheet.
     #if os(iOS)
     @State private var lookUpTerm: NovelLookUpTerm?
@@ -878,6 +886,9 @@ struct NovelReaderView: View {
         let page = pageChoice.hex ?? pair.background, text = textChoice.hex ?? pair.text
         return (Color(novelHex: page), Color(novelHex: NovelContrast.readableText(page: page, text: text)))
     }
+    /// The controls, the panels and the lists over the page keep the theme's own pair: a text or page colour set apart
+    /// from it is for the book's page alone (#5110).
+    private var controlColors: (background: Color, text: Color) { activeTheme.colors(dark: dark) }
     private var style: NovelTypeStyle {
         NovelTypeStyle(fontSize: store.fontSize, lineHeight: store.lineHeight, font: store.font, text: colors.text, fontsReady: fonts.generation,
                        paragraphSpacing: store.paragraphSpacing, script: store.script,
@@ -922,12 +933,13 @@ struct NovelReaderView: View {
                     default: listenSidePanel
                     }
                 }
+                .foregroundStyle(controlColors.text)
                 .transition(.move(edge: .trailing))
             } else if chrome {
-                controls.transition(.opacity)
+                controls.foregroundStyle(controlColors.text).transition(.opacity)
             }
             #else
-            if chrome { controls.transition(.opacity) }
+            if chrome { controls.foregroundStyle(controlColors.text).transition(.opacity) }
             #endif
         }
         .foregroundStyle(colors.text)
@@ -987,7 +999,7 @@ struct NovelReaderView: View {
         }
         #endif
         .tvFullScreen(isPresented: $showContents) {
-            NovelReaderContents(model: model, colors: colors, dark: dark, showsBookmarks: $contentsShowsBookmarks, close: { showContents = false }) { index, position in
+            NovelReaderContents(model: model, colors: controlColors, dark: dark, showsBookmarks: $contentsShowsBookmarks, close: { showContents = false }) { index, position in
                 showContents = false
                 Task { await model.open(index, position: position) }
             }
@@ -1003,17 +1015,17 @@ struct NovelReaderView: View {
             #if os(macOS)
             .frame(minWidth: 460, minHeight: 520)
             #elseif !os(tvOS)
-            .presentationBackground(colors.background)
+            .presentationBackground(controlColors.background)
             #endif
         }
         .tvFullScreen(isPresented: $showDownload) {
             NovelDownloadSheet(model: model,
-                               colors: NovelListColors(background: colors.background, text: colors.text, accent: Brand.accent),
+                               colors: NovelListColors(background: controlColors.background, text: controlColors.text, accent: Brand.accent),
                                close: { showDownload = false })
             #if os(macOS)
             .frame(width: 500, height: 620)
             #elseif !os(tvOS)
-            .presentationBackground(colors.background)
+            .presentationBackground(controlColors.background)
             #endif
         }
         .onChange(of: store.pageTurn) { old, turn in model.switchLayout(from: old, to: turn) }
@@ -1105,6 +1117,13 @@ struct NovelReaderView: View {
         .sheet(item: $lookUpTerm) { term in
             NovelDictionaryView(term: term.id).ignoresSafeArea().presentationDetents([.medium, .large])
         }
+        #endif
+        #if !os(tvOS)
+        .alert(L10n.text("Remove Text"), isPresented: $removesPressedText) {
+            TextField(L10n.text("Text to remove from every chapter"), text: $pressedText)
+            Button(L10n.text("Cancel"), role: .cancel) {}
+            Button(L10n.text("Remove"), role: .destructive) { removeFromEveryChapter(pressedText) }
+        } message: { Text(L10n.text("Text to remove from every chapter")) }
         #endif
         .onDisappear {
             model.save(force: true)
@@ -1649,7 +1668,11 @@ struct NovelReaderView: View {
                     if store.longPressAction == .lookUp {
                         lookUp(NovelLookUp.term(in: line.text, at: offset))
                     } else if let start = model.typesetStart(ofLine: line.id) {
-                        beginReading(chapter: start.chapter, location: start.location + offset, containing: true)
+                        if store.longPressAction == .removeText {
+                            askToRemove(model.sentence(chapter: start.chapter, location: start.location + offset))
+                        } else {
+                            beginReading(chapter: start.chapter, location: start.location + offset, containing: true)
+                        }
                     }
                 }
             )
@@ -1872,10 +1895,10 @@ struct NovelReaderView: View {
             // out of the remote's reach.
             .focusSection()
             #endif
-            // The page's own colour fades in behind the bar, so the text never runs under the buttons.
+            // The theme's page colour fades in behind the bar, so the text never runs under the buttons.
             .background {
-                LinearGradient(stops: [.init(color: colors.background, location: 0), .init(color: colors.background, location: 0.8),
-                                       .init(color: colors.background.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(stops: [.init(color: controlColors.background, location: 0), .init(color: controlColors.background, location: 0.8),
+                                       .init(color: controlColors.background.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea(edges: .top)
             }
             Spacer(minLength: 0)
@@ -1893,7 +1916,7 @@ struct NovelReaderView: View {
                 .focusSection()
                 #endif
                 .background(alignment: .bottom) {
-                    LinearGradient(colors: [colors.background.opacity(0), colors.background.opacity(0.9)], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(colors: [controlColors.background.opacity(0), controlColors.background.opacity(0.9)], startPoint: .top, endPoint: .bottom)
                         .padding(.top, -60)
                         .ignoresSafeArea(edges: .bottom)
                 }
@@ -1929,7 +1952,7 @@ struct NovelReaderView: View {
                 .scrollIndicators(.hidden)
                 #endif
                 .frame(maxHeight: panelMaxHeight)
-            case .listen: NovelReadAloudPanel(model: model, text: colors.text, start: startReading)
+            case .listen: NovelReadAloudPanel(model: model, text: controlColors.text, start: startReading)
             case nil: EmptyView()
             }
             if panel != nil { Divider().opacity(0.5) }
@@ -1980,7 +2003,7 @@ struct NovelReaderView: View {
     /// sliders, toggles or its own scrolling; a short pull springs back.
     private var panelGrabber: some View {
         Capsule()
-            .fill(colors.text.opacity(0.35))
+            .fill(controlColors.text.opacity(0.35))
             .frame(width: 40, height: 5)
             .frame(maxWidth: .infinity, minHeight: 24)
             .contentShape(Rectangle())
@@ -2055,6 +2078,16 @@ struct NovelReaderView: View {
         #endif
     }
 
+    /// Remove Text on a pressed sentence (#8868): asks first, as it goes from every chapter.
+    private func askToRemove(_ sentence: String) {
+        guard !sentence.isEmpty else { return }
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        #endif
+        pressedText = sentence
+        removesPressedText = true
+    }
+
     /// The press at `point` on the page: the sentence under it.
     private func readFromPoint(_ point: CGPoint, frame: NovelPageFrame, key: NovelPageKey) {
         guard let place = model.place, let pages = model.pages(place.chapter, key) else { return }
@@ -2065,6 +2098,8 @@ struct NovelReaderView: View {
         guard let location = pages.characterIndex(column: pages.spread(containing: place.location) * frame.columns + column, at: inColumn) else { return }
         if store.longPressAction == .lookUp {
             lookUp(model.lookUpTerm(chapter: place.chapter, location: location))
+        } else if store.longPressAction == .removeText {
+            askToRemove(model.sentence(chapter: place.chapter, location: location))
         } else {
             beginReading(chapter: place.chapter, location: location, containing: true)
         }
@@ -2179,7 +2214,7 @@ struct NovelReaderView: View {
                         guard !editing, let value = scrub else { return }
                         Task { await scrubbed(to: value) }
                     }
-                    .tint(colors.text.opacity(0.75))
+                    .tint(controlColors.text.opacity(0.75))
                 } else {
                     Spacer(minLength: 0)
                 }
@@ -2244,7 +2279,7 @@ struct NovelReaderView: View {
             .frame(maxWidth: .infinity, minHeight: 50)
             // Six controls share a phone's width: a long title at a large text size must shrink
             // inside its share, not push the row past the panel's edges (#5193).
-            .background(selected ? AnyShapeStyle(colors.text.opacity(0.12)) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(selected ? AnyShapeStyle(controlColors.text.opacity(0.12)) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -2501,7 +2536,7 @@ struct NovelReaderView: View {
         .frame(maxHeight: .infinity)
         .background {
             // Opaque: the page's lines showed through a nearly opaque panel and crossed its rows.
-            Rectangle().fill(colors.background)
+            Rectangle().fill(controlColors.background)
                 .shadow(color: .black.opacity(0.35), radius: 40)
                 .ignoresSafeArea()
         }
@@ -2653,7 +2688,7 @@ struct NovelReaderView: View {
             // #7426: pressing and holding a sentence starts Read Aloud, which a resting finger sets off by
             // accident. Off, only that trigger goes: the Listen panel still starts it. Apple TV has no press.
             #if !os(tvOS)
-            // Or it looks the word up (#7562).
+            // Or it looks the word up (#7562), or removes the sentence from every chapter (#8868).
             pickerRow(L10n.text("Press and Hold"), selection: $store.longPress) {
                 Text(L10n.text("Off")).tag(NovelLongPressAction?.none)
                 ForEach(NovelLongPressAction.allCases) { action in
@@ -2736,11 +2771,11 @@ struct NovelReaderView: View {
                         }
                         .padding(.horizontal, 4)
                         .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(chosen == choice ? AnyShapeStyle(colors.text.opacity(0.14)) : AnyShapeStyle(colors.text.opacity(0.05)),
+                        .background(chosen == choice ? AnyShapeStyle(controlColors.text.opacity(0.14)) : AnyShapeStyle(controlColors.text.opacity(0.05)),
                                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(colors.text.opacity(chosen == choice ? 0.6 : 0), lineWidth: 1.5)
+                                .strokeBorder(controlColors.text.opacity(chosen == choice ? 0.6 : 0), lineWidth: 1.5)
                         }
                         #endif
                     }
@@ -2872,7 +2907,7 @@ struct NovelReaderView: View {
                             NovelDialogueHighlight.colors = palette
                             model.reconvert()
                         } label: {
-                            Image(systemName: "minus.circle").foregroundStyle(colors.text.opacity(0.7))
+                            Image(systemName: "minus.circle").foregroundStyle(controlColors.text.opacity(0.7))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(L10n.text("Remove")) \(L10n.text("Color")) \(index + 1)")
@@ -2886,7 +2921,7 @@ struct NovelReaderView: View {
                         model.reconvert()
                     } label: {
                         Label(L10n.text("Add Color"), systemImage: "plus.circle")
-                            .font(.caption).foregroundStyle(colors.text.opacity(0.8))
+                            .font(.caption).foregroundStyle(controlColors.text.opacity(0.8))
                     }
                     .buttonStyle(.plain)
                 }
@@ -2907,11 +2942,15 @@ struct NovelReaderView: View {
 
     /// Adds the typed purification rule and shows the open chapters without its text (#8868).
     private func addPurifyRule() {
-        let rule = purifyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !rule.isEmpty, !store.purifyRules.contains(rule) else { return }
+        if removeFromEveryChapter(purifyDraft) { purifyDraft = "" }
+    }
+
+    @discardableResult private func removeFromEveryChapter(_ text: String) -> Bool {
+        let rule = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rule.isEmpty, !store.purifyRules.contains(rule) else { return false }
         store.purifyRules.append(rule)
-        purifyDraft = ""
         model.reconvert()
+        return true
     }
 
     private func settingLabel(_ title: String) -> some View {
@@ -2952,7 +2991,7 @@ struct NovelReaderView: View {
                         .frame(width: 34, height: 34)
                         .background(chip.background, in: Circle())
                         .overlay {
-                            Circle().strokeBorder(colors.text.opacity(chip.selected ? 0.9 : 0.2), lineWidth: chip.selected ? 2 : 1)
+                            Circle().strokeBorder(controlColors.text.opacity(chip.selected ? 0.9 : 0.2), lineWidth: chip.selected ? 2 : 1)
                         }
                 }
                 .buttonStyle(.plain)
@@ -3127,7 +3166,7 @@ struct NovelReaderView: View {
                     .background(swatch.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(selected ? colors.text : colors.text.opacity(0.15), lineWidth: selected ? 2 : 1)
+                            .strokeBorder(selected ? controlColors.text : controlColors.text.opacity(0.15), lineWidth: selected ? 2 : 1)
                     }
                 }
                 #if os(tvOS)
