@@ -2190,7 +2190,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // The Music page's Edit Layout (#9128)
         MusicHomeSection.orderKey: .string, MusicHomeSection.hiddenKey: .string,
         // Discover's Edit Layout (#6890)
-        "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
+        "discover.sectionOrder": .string, "discover.hiddenSections": .string, TMDBCatalog.Brand.hiddenKey: .string, "discover.doubanShown": .bool,
         "discover.doubanMoviesShown": .bool, "discover.doubanSeriesShown": .bool, "discover.doubanVarietyShown": .bool,
         "discover.autoplayTrailers": .bool, "discover.autoSearchSources": .bool, "favorites.discoverMovies": .bool,
         // Playback
@@ -2250,6 +2250,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             if key == ChannelLogoAddress.key {
                 if case .string(let text) = value, text.isEmpty || ChannelLogoAddress.template(text) != nil { accepted[key] = value }
                 else { refused.insert(key) }
+                continue
+            }
+            // The studios and platforms left off Discover (#7630): a name it doesn't know hides nothing.
+            if key == TMDBCatalog.Brand.hiddenKey {
+                if case .string = value { accepted[key] = value } else { refused.insert(key) }
                 continue
             }
             // The Music page's Edit Layout (#9128), outside the catalog too. Names it doesn't know are left out as it is read.
