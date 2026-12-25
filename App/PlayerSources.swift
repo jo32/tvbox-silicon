@@ -57,7 +57,7 @@ struct SourceMatchesSheet: View {
     let choose: (SourceTitleMatch.Candidate) -> Void
     let searchAll: () -> Void
     @Environment(\.dismiss) private var dismiss
-    /// How the copies line up (#5707): as ranked, largest file first, or sharpest picture first — read from
+    /// How the copies line up (#5707): as ranked, largest file, highest bitrate or sharpest picture first — read from
     /// what each copy's title and note already say, so no source is asked anything more.
     @AppStorage("sourceCopiesSort") private var sort = "ranked"
     private func words(_ match: SourceTitleMatch.Candidate) -> String { match.video.name + " " + match.video.remarks }
@@ -65,6 +65,8 @@ struct SourceMatchesSheet: View {
         switch sort {
         case "largest":
             return VideoQualityHint.largestFirst(sources.matches, text: words)
+        case "bitrate":
+            return VideoQualityHint.highestBitrateFirst(sources.matches, text: words)
         case "sharpest":
             return VideoQualityHint.sorted(sources.matches, titles: { [words($0)] },
                                            sources: { [$0.site.name] })
@@ -115,6 +117,7 @@ struct SourceMatchesSheet: View {
                             Picker(L10n.text("Sort By"), selection: Binding(get: { sort }, set: { value in withAnimation(ContinuousMotion.rows) { sort = value } })) {
                                 Label(L10n.text("Best Match"), menuIcon: "text.magnifyingglass").tag("ranked")
                                 Label(L10n.text("Largest File"), menuIcon: "internaldrive").tag("largest")
+                                Label(L10n.text("Highest Bitrate"), menuIcon: "speedometer").tag("bitrate")
                                 Label(L10n.text("Sharpest Picture"), menuIcon: "sparkles").tag("sharpest")
                             }
                             .pickerStyle(.inline)

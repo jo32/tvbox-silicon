@@ -5200,6 +5200,7 @@
 "The sharpest copy Baidu streams. Automatic takes the best your account allows; a lower quality starts sooner on a slow connection. An SVIP account still plays the original file." = "百度转码副本的最高画质。自动取账号允许的最高画质；调低后慢速网络起播更快。SVIP 账号仍播放原文件。";
 "Best Match" = "最佳匹配";
 "Largest File" = "文件最大";
+"Highest Bitrate" = "码率最高";
 "Sharpest Picture" = "画质最高";
 "Always Show Clock" = "始终显示时钟";
 "Picture Position" = "画面位置";

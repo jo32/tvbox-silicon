@@ -391,3 +391,13 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(VideoQualityHint.largestFirst(["a", "b 900MB", "c", "d 1.5GB"], text: { $0 }) == ["d 1.5GB", "b 900MB", "a", "c"])
     #expect(VideoQualityHint.sizeBytes("") == nil)
 }
+
+/// #5707: copies by the bitrate their words name; those that name none keep the largest file first.
+@Test func copiesSortByTheBitrateTheyName() {
+    #expect(VideoQualityHint.bitrate("4K 25Mbps") == 25_000_000)
+    #expect(VideoQualityHint.bitrate("1080P 码率：8.5M") == 8_500_000)
+    #expect(VideoQualityHint.bitrate("AAC 320kbps") == 320_000)
+    #expect(VideoQualityHint.bitrate("[850MB] 第8集") == nil)
+    #expect(VideoQualityHint.highestBitrateFirst(["a", "b 1GB", "c 8Mbps", "d 3GB", "e 25 Mbps"], text: { $0 })
+            == ["e 25 Mbps", "c 8Mbps", "d 3GB", "b 1GB", "a"])
+}
