@@ -342,9 +342,10 @@ struct PlayerPanel: View {
             }
             // A live channel's lines (#6593).
             if session.lines.count > 1 {
+                let names = store.lineNames(session.lines)
                 Picker(L10n.text("Lines"), selection: Binding(get: { session.line }, set: { session.choose(line: $0) })) {
-                    ForEach(session.lines.indices, id: \.self) { index in
-                        Text(L10n.text("Line %@", "\(index + 1)")).tag(index)
+                    ForEach(names.indices, id: \.self) { index in
+                        Text(names[index]).tag(index)
                     }
                 }
                 .pickerStyle(.inline)

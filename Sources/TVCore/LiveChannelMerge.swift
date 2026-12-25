@@ -31,13 +31,41 @@ public enum LiveChannelName {
         let whole = text.filter { $0.isLetter || $0.isNumber || $0 == "+" }
         return whole.isEmpty ? name : whole
     }
+
+    /// The picture words a name can carry, the exact ones first: what a line's name says, never a measure of its stream.
+    static let qualities = ["8K", "2160P", "4K", "1080P", "1080I", "720P", "576P", "576I", "FHD", "UHD", "超高清", "蓝光", "超清", "高清", "HD", "标清", "SD"]
+
+    /// The picture a channel's name gives (#7618), in brackets or not: "CCTV1 HD" is HD, "湖南卫视【1080P】" 1080P; nil
+    /// when it says nothing.
+    public static func quality(_ name: String) -> String? { qualityIndex(name).map { qualities[Int($0)] } }
+
+    static func qualityIndex(_ name: String) -> UInt8? {
+        var text = name.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? name
+        text = (text.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? text).uppercased()
+        func latin(_ character: Character) -> Bool { character.isASCII && character.isLetter }
+        func digit(_ character: Character) -> Bool { character.isASCII && character.isNumber }
+        let found = qualities.firstIndex { word in
+            guard word.first?.isASCII == true else { return text.contains(word) }
+            // A word of its own: the 4K of CCTV-4K counts, the HD of FHD or the 80P of 1080P doesn't.
+            var from = text.startIndex
+            while let range = text.range(of: word, range: from..<text.endIndex) {
+                let before: Character? = range.lowerBound > text.startIndex ? text[text.index(before: range.lowerBound)] : nil
+                let after: Character? = range.upperBound < text.endIndex ? text[range.upperBound] : nil
+                let starts = before.map { word.first!.isNumber ? !digit($0) : !latin($0) } ?? true
+                if starts, after.map({ !latin($0) && !digit($0) }) ?? true { return true }
+                from = range.upperBound
+            }
+            return false
+        }
+        return found.map { UInt8($0) }
+    }
 }
 
 /// The other lines of each channel in the viewer's other playlists, for Merge Channels Across Playlists: with it on, a
 /// channel plays with its own lines first and then every line the other playlists list under the same name
 /// (`LiveChannelName`), and the player moves to the next when one fails, as it does for a playlist's own lines (#679).
-/// Kept small (memory first): only names that two or more playlists share, each line as its address and two small
-/// numbers (its playlist, and its request headers, kept once per distinct set), never the playlists' channel lists;
+/// Kept small (memory first): only names that two or more playlists share, each line as its address and three small
+/// numbers (its playlist, its picture, and its request headers, kept once per distinct set), never the playlists' channel lists;
 /// playlists are read one at a time and let go as soon as they are indexed, and the index is bounded
 /// (`perChannel`, `total`).
 public final class LiveLineIndex: @unchecked Sendable {
@@ -52,6 +80,8 @@ public final class LiveLineIndex: @unchecked Sendable {
         let headers: Int32
         /// The playlist (`LiveSource.id`) that lists it, in `Built.sources`.
         let source: Int32
+        /// The picture its name there gives, in `LiveChannelName.qualities`: merging sets that word aside (#7618).
+        let quality: UInt8?
     }
 
     struct Built: Sendable {
@@ -114,6 +144,7 @@ public final class LiveLineIndex: @unchecked Sendable {
         var result = Built(sources: playlists.map(\.id))
         var headerIndex: [[String: String]: Int32] = [:]
         var keys: [String: String] = [:]
+        var pictures: [String: UInt8?] = [:]
         var kept = 0
         // One playlist at a time, in the order they are listed: a channel's merged lines come in that order, and only
         // one playlist's channels are held at once.
@@ -121,9 +152,12 @@ public final class LiveLineIndex: @unchecked Sendable {
             if Task.isCancelled { break }
             guard let channels = try? await load(source) else { continue }
             keys.removeAll(keepingCapacity: true)
+            pictures.removeAll(keepingCapacity: true)
             for channel in channels where kept < total {
                 let key = keys[channel.name] ?? LiveChannelName.key(channel.name)
                 keys[channel.name] = key
+                let quality = pictures[channel.name] ?? LiveChannelName.qualityIndex(channel.name)
+                pictures[channel.name] = .some(quality)
                 var list = result.entries[key] ?? []
                 for line in channel.lineValues where list.count < perChannel && kept < total {
                     let url = line.url.absoluteString
@@ -133,7 +167,7 @@ public final class LiveLineIndex: @unchecked Sendable {
                         headers = Int32(result.headers.count)
                         result.headers.append(line.headers); headerIndex[line.headers] = headers
                     }
-                    list.append(Entry(url: url, headers: headers, source: Int32(index))); kept += 1
+                    list.append(Entry(url: url, headers: headers, source: Int32(index), quality: quality)); kept += 1
                 }
                 result.entries[key] = list
             }
@@ -154,6 +188,20 @@ public final class LiveLineIndex: @unchecked Sendable {
             }
         }
         return Self.lines(own: channel, others: others, hidden: hidden)
+    }
+
+    /// The picture each of `lines` (`lines(for:merging:hidden:)`) has by its name in the playlist it came from, for the
+    /// player's line list (#7618); nil where that name says nothing.
+    public func qualities(of lines: [Channel]) -> [String?] {
+        guard let own = lines.first else { return [] }
+        let entries = lock.withLock { built.entries[LiveChannelName.key(own.name)] ?? [] }
+        let listed = Dictionary(entries.map { ($0.url, $0.quality) }, uniquingKeysWith: { first, _ in first })
+        let named = LiveChannelName.quality(own.name)
+        return lines.map { line in
+            if let entry = listed[line.url.absoluteString] { return entry.map { LiveChannelName.qualities[Int($0)] } }
+            // Every line carries the playing channel's name: only its own playlist's are known by it.
+            return line.sourceID == own.sourceID ? named : nil
+        }
     }
 
     struct Other { let url: String; let headers: [String: String]; let source: String }

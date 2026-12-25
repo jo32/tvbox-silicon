@@ -95,6 +95,19 @@ extension Store {
 }
 
 extension Store {
+    /// What the player's line list calls each line (#7618): its number, the picture its name in the playlist gives, and,
+    /// once lines come from several playlists, which one. "Line 2 · 1080P · My TV".
+    func lineNames(_ lines: [Channel]) -> [String] {
+        guard lines.count > 1 else { return lines.indices.map { L10n.text("Line %@", "\($0 + 1)") } }
+        let qualities = LiveLineIndex.shared.qualities(of: lines)
+        let merged = Set(lines.map(\.sourceID)).count > 1
+        return lines.indices.map { index in
+            let playlist = merged ? lines[index].sourceID.flatMap { id in liveSources.first { $0.id == id }?.name } : nil
+            return ([L10n.text("Line %@", "\(index + 1)"), qualities[index], playlist] as [String?])
+                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+    }
+
     /// Built-in platforms have no playlist to ask.
     var checkablePlaylists: [LiveSource] { liveSources.filter { !$0.isBuiltIn } }
 
