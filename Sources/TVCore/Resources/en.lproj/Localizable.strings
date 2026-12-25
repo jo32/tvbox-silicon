@@ -4535,6 +4535,9 @@
 "Shows the download speed and the video's bitrate on one small line in a corner of the player." = "Shows the download speed and the video's bitrate on one small line in a corner of the player.";
 "Hide Video Info After" = "Hide Video Info After";
 
+"Channel Logo Address" = "Channel Logo Address";
+"The address needs http(s) and {name} in it." = "The address needs http(s) and {name} in it.";
+"For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up." = "For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up.";
 "Merge Channels Across Playlists" = "Merge Channels Across Playlists";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.";
 "Check Lines" = "Check Lines";

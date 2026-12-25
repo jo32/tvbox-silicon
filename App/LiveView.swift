@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import TVCore
 
@@ -1605,15 +1606,24 @@ struct ChannelLogo: View {
         Self.palette[channel.name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) } % Self.palette.count]
     }
     @State private var loaded: ChannelLogoArt?
+    @StoredSetting(ChannelLogoAddress.key) private var logoAddress = ""
+    /// The playlist's own logo, then, for a playlist's channel, where the viewer's logo address may have one (#6846).
+    private var addresses: [URL] {
+        let own = channel.logo.map { [$0] } ?? []
+        guard !logoAddress.isEmpty, !LiveCatalog.isRoom(channel.url) else { return own }
+        return own + ChannelLogoAddress.addresses(for: channel.name, typed: logoAddress)
+    }
     /// The loaded logo or, until it arrives, the one already decoded for this address, so a row made again draws it at once.
-    private var art: ChannelLogoArt? {
-        if let loaded, loaded.url == channel.logo { return loaded }
-        return channel.logo.flatMap(ChannelLogoArt.cached)
+    private func art(_ addresses: [URL]) -> ChannelLogoArt? {
+        if let loaded, addresses.contains(loaded.url) { return loaded }
+        return addresses.lazy.compactMap(ChannelLogoArt.cached).first
     }
     var body: some View {
         #if os(tvOS)
         let size: CGFloat = 72
         #endif
+        let addresses = self.addresses
+        let art = self.art(addresses)
         ZStack {
             LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(String(channel.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
@@ -1625,12 +1635,52 @@ struct ChannelLogo: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-        .task(id: channel.logo) {
-            guard !cachedOnly, let url = channel.logo, art == nil else { return }
-            loaded = await ChannelLogoArt.load(url)
+        .task(id: addresses) {
+            guard !cachedOnly, art == nil else { return }
+            for url in addresses where !ChannelLogoArt.isMissing(url) {
+                if let found = await ChannelLogoArt.load(url) { loaded = found; return }
+                guard !Task.isCancelled else { return }
+                // The playlist's own logo is asked for again on each visit, as before.
+                if url != channel.logo { ChannelLogoArt.setMissing(url) }
+            }
         }
     }
 }
+
+#if !os(tvOS)
+/// Settings › Live TV › Channel Logo Address (#6846): the address, typed in an alert as a playlist's guide address is.
+struct ChannelLogoAddressRow: View {
+    @StoredSetting(ChannelLogoAddress.key) private var address = ""
+    @State private var editing = false
+    @State private var text = ""
+
+    private var status: String {
+        if address.isEmpty { return L10n.text("Off") }
+        guard let template = ChannelLogoAddress.template(address) else { return L10n.text("The address needs http(s) and {name} in it.") }
+        return URL(string: template.replacingOccurrences(of: "{name}", with: "name"))?.host() ?? template
+    }
+
+    var body: some View {
+        Button { text = address; editing = true } label: {
+            FormLabel(symbol: "photo.fill", tint: .orange, title: L10n.text("Channel Logo Address"), subtitle: status)
+                .foregroundStyle(.primary)
+        }
+        .accessibilityIdentifier("settings.liveLogoAddress")
+        .alert(L10n.text("Channel Logo Address"), isPresented: $editing) {
+            TextField("https://…/{name}.png", text: $text)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+                #endif
+            Button(L10n.text("Save")) { address = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up."))
+        }
+    }
+}
+#endif
 
 /// A channel's logo and the plate it sits on: light grey, or dark grey for a light logo with a transparent background,
 /// whose white lettering vanished on the light plate (#3643).
@@ -1642,6 +1692,12 @@ struct ChannelLogoArt {
 
     /// NSCache is safe from any thread; the tone is worked out once per logo.
     private nonisolated(unsafe) static let tones = NSCache<NSURL, NSNumber>()
+
+    /// Addresses that had no logo, and when they were asked: a logo address has none for many channels, and a list
+    /// would ask for them again each time a row comes on screen.
+    private static let missing = OSAllocatedUnfairLock(initialState: [URL: Date]())
+    static func isMissing(_ url: URL) -> Bool { missing.withLock { $0[url].map { Date().timeIntervalSince($0) < 600 } ?? false } }
+    static func setMissing(_ url: URL) { missing.withLock { $0[url] = Date() } }
 
     static func cached(_ url: URL) -> ChannelLogoArt? {
         guard let image = PosterPalette.cachedImage(url), let light = tones.object(forKey: url as NSURL) else { return nil }

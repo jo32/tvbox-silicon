@@ -1532,6 +1532,7 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
                 .settingsAnchor(.playbackRow("liveMergePlaylists"))
+                ChannelLogoAddressRow().settingsAnchor(.playbackRow("liveLogoAddress"))
                 // Optional 0.1× steps for people who find the standard speeds too far apart (#4032).
                 Toggle(isOn: $fineSpeedControl) {
                     FormLabel(symbol: "slider.horizontal.3", tint: .orange, title: L10n.text("Fine Playback Speed"),
@@ -2659,6 +2660,8 @@ private extension FormSettingsView {
             keywords: ["live", "channel", "last", "resume", "直播", "频道", "上次", "自动播放"])
         add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
             keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
+        add(.playbackRow("liveLogoAddress"), title: L10n.text("Channel Logo Address"), section: secPlayback,
+            keywords: ["live", "channel", "logo", "icon", "直播", "频道", "台标", "图标"])
         add(.playbackRow("lockSide"), title: L10n.text("Lock Button"), section: secPlayback,
             keywords: ["lock", "button", "side", "锁定", "按钮"])
         add(.playbackRow("pip"), title: L10n.text("Picture in Picture"), section: secPlayback,
@@ -2791,6 +2794,8 @@ private extension FormSettingsView {
             subtitle: PlaybackEndReturn.note, keywords: ["end", "finish", "return", "back", "detail", "page", "last episode", "播完", "结束", "返回", "详情页", "最后一集", "播放完毕"])
         add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
             subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."), keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
+        add(.playbackRow("liveLogoAddress"), title: L10n.text("Channel Logo Address"), section: secPlayback,
+            keywords: ["live", "channel", "logo", "icon", "直播", "频道", "台标", "图标"])
         add(.startSpeed, title: L10n.text("Start Speed"), section: secPlayback,
             keywords: ["speed", "playback speed", "rate", "倍速", "速度", "播放速度"])
         add(.videoQuality, title: L10n.text("Default Quality"), section: secPlayback, subtitle: QualityDefault.note,
@@ -3232,6 +3237,7 @@ struct PlaybackSettingsView: View {
                 .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
                 .accessibilityIdentifier("settings.liveMergePlaylists")
                 .settingsAnchor(.playbackRow("liveMergePlaylists"))
+                ChannelLogoAddressRow().settingsAnchor(.playbackRow("liveLogoAddress"))
             }
             // The full-screen controls: which edge the lock is on (#1922), and Picture in Picture for those who
             // never want it (#1731).
