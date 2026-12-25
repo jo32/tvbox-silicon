@@ -86,6 +86,29 @@ struct TMDBMatchTests {
         #expect(value.episodes(for: ["第01集", "第05集", "第08集"], numbering: .season, offset: 5).map { $0?.number } == [6, 10, 8])
     }
 
+    /// One line's names line up and another's don't: the other takes the same episodes by number (#8564).
+    @Test func aLineThatDoesNotLineUpTakesAnotherLinesEpisodes() throws {
+        let value = try details(season: 1, episodes: 10, seasons: [(1, 10)])
+        let good = ["第01集", "第02集", "第03集", "花絮"]
+        // Every episode in two sizes: nothing lines up by itself, as before.
+        let copies = ["S01E01.2160p.mkv", "S01E01.1080p.mkv", "S01E02.2160p.mkv", "S01E02.1080p.mkv", "S01E03.2160p.mkv", "S01E03.1080p.mkv"]
+        #expect(value.episodes(for: copies, numbering: .season).allSatisfy { $0 == nil })
+        let known = value.numberedEpisodes(in: [copies, good], numbering: .season)
+        #expect(known.mapValues(\.number) == [1: 1, 2: 2, 3: 3])
+        #expect(value.episodes(for: copies, sharing: known).map { $0?.number } == [1, 1, 2, 2, 3, 3])
+        // Not a part, an extra, another season's, an episode no line knows, or a name that states no number.
+        let others = ["第1期上.mp4", "第2期（下）.mp4", "第1集 花絮.mp4", "S02E01.mkv", "S01E09.mkv", "4K.mkv", "01.mkv"]
+        #expect(value.episodes(for: others, sharing: known).allSatisfy { $0 == nil })
+        // 中字 (Chinese subtitles) is no part.
+        #expect(value.episodes(for: ["第02集中字", "第02集 中英字幕"], sharing: known).map { $0?.number } == [2, 2])
+        // No line lined up by number: nothing to share.
+        #expect(value.numberedEpisodes(in: [copies, ["HD中字", "HD国语"]], numbering: .season).isEmpty)
+        #expect(value.episodes(for: copies, sharing: [:]).allSatisfy { $0 == nil })
+        // By the source's own number, where TMDB's season starts before it.
+        let shifted = value.numberedEpisodes(in: [good], numbering: .season, offset: 5)
+        #expect(value.episodes(for: copies, sharing: shifted).map { $0?.number } == [6, 6, 7, 7, 8, 8])
+    }
+
     /// A variety show's parts and extra cuts, newest first: no TMDB episode is the 2nd in that list (#1577).
     @Test func partsOfEpisodesGetNoEpisodeByPosition() throws {
         let value = try details(season: 1, episodes: 10, seasons: [(1, 10)])

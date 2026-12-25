@@ -379,20 +379,39 @@ struct CatalogRatings: View {
         }
     }
 
-    /// TMDB's episode for each of the line's episodes, when the season lines up.
-    func episodes(_ items: [Episode]) -> [Episode.ID: TMDBMatch.EpisodeInfo] {
+    /// TMDB's episode for each of the line's episodes, when the season lines up. A line none of whose names line up takes
+    /// them from the video's other lines (`all`, every line's episodes), by the number each name states (#8564).
+    func episodes(_ items: [Episode], among all: [Episode] = []) -> [Episode.ID: TMDBMatch.EpisodeInfo] {
         guard let details, details.season != nil else { return [:] }
-        let mapped = details.episodes(for: items.map(\.name), numbering: numbering, offset: offset)
+        let names = items.map(\.name)
+        var mapped = details.episodes(for: names, numbering: numbering, offset: offset)
+        if all.count > items.count, mapped.allSatisfy({ $0 == nil }) {
+            mapped = details.episodes(for: names, sharing: sharedEpisodes(all, details: details))
+        }
         var result: [Episode.ID: TMDBMatch.EpisodeInfo] = [:]
         for (episode, info) in zip(items, mapped) { result[episode.id] = info }
         return result
     }
 
+    /// `numberedEpisodes` of the video's lines, worked out once: a page asks with every redraw, and a drive's lines can hold
+    /// hundreds of names.
+    @ObservationIgnored private var shared: (lines: [Episode.ID], details: TMDBMatch.Details, numbering: TMDBMatch.Numbering, offset: Int,
+                                             episodes: [Int: TMDBMatch.EpisodeInfo])?
+
+    private func sharedEpisodes(_ all: [Episode], details: TMDBMatch.Details) -> [Int: TMDBMatch.EpisodeInfo] {
+        let lines = all.map(\.id)
+        if let shared, shared.lines == lines, shared.details == details, shared.numbering == numbering, shared.offset == offset { return shared.episodes }
+        let names = Dictionary(grouping: all, by: \.flag).sorted { $0.key < $1.key }.map { $0.value.map(\.name) }
+        let episodes = details.numberedEpisodes(in: names, numbering: numbering, offset: offset)
+        shared = (lines, details, numbering, offset, episodes)
+        return episodes
+    }
+
     /// TMDB's episodes for picture tiles: when TMDB lined up any of the line's episodes and has a picture to
     /// show (#6537). An episode without its own still (TMDB is often days behind on a show still airing, and many
     /// shows have none) shows the show's backdrop with its number, as other players do. Empty for the small chips.
-    func episodeTiles(_ items: [Episode]) -> [Episode.ID: TMDBMatch.EpisodeInfo] {
-        let mapped = episodes(items)
+    func episodeTiles(_ items: [Episode], among all: [Episode] = []) -> [Episode.ID: TMDBMatch.EpisodeInfo] {
+        let mapped = episodes(items, among: all)
         guard TMDBMatch.showsEpisodeTiles(itemCount: items.count, mappedCount: mapped.count,
                                           hasPicture: mapped.values.contains(where: { $0.still != nil }) || !episodeBackdrops.isEmpty)
         else { return [:] }

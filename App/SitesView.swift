@@ -5187,7 +5187,7 @@ struct VideoDetailView: View {
     /// The small button beside 倒序 that turns the episode lists into picture tiles (选集封面), for a source
     /// TMDB has no stills for: its own cover on every tile, the episode's number over it.
     /// Not while TMDB's own pictures are the tiles, or may still come: it would change nothing.
-    private func offersEpisodeCovers(_ items: [Episode]) -> Bool { !tmdbPending && tmdb.episodeTiles(items).isEmpty }
+    private func offersEpisodeCovers(_ items: [Episode]) -> Bool { !tmdbPending && tmdb.episodeTiles(items, among: detail?.episodes ?? []).isEmpty }
     private var episodeCoverButton: some View {
         Button { showsEpisodeCovers.toggle() } label: {
             Image(systemName: showsEpisodeCovers ? "photo.fill" : "photo")
@@ -5230,8 +5230,8 @@ struct VideoDetailView: View {
         // TMDB's stills, when it lined up any of the episodes and has pictures (`episodeTiles`, #6537);
         // without pictures the small chips read better than empty tiles. While TMDB is still looking, tiles with the
         // episode numbers, so its stills fade into the same tiles instead of chips turning into tiles.
-        let stills = tmdb.episodes(items)
-        let showsStills = items.count > 1 && (showsEpisodeCovers || !tmdb.episodeTiles(items).isEmpty || (tmdbPending && items.count <= 60))
+        let stills = tmdb.episodes(items, among: detail?.episodes ?? [])
+        let showsStills = items.count > 1 && (showsEpisodeCovers || !tmdb.episodeTiles(items, among: detail?.episodes ?? []).isEmpty || (tmdbPending && items.count <= 60))
         let columns = showsStills ? [GridItem(.adaptive(minimum: splitsPage ? 140 : TMDBMetrics.episodeTile), spacing: TMDBMetrics.spacing, alignment: .top)]
             : longNames ? rowColumns : [GridItem(.adaptive(minimum: episodeMin), spacing: 8)]
         // The episode playing, else the one watched last, so it reads as the current one in the grid (#2572).
@@ -6255,7 +6255,7 @@ extension VideoDetailView {
     /// cards. With 选集封面 on, every episode TMDB lined up counts, still or not (`episodes`, as on Discover's
     /// title page): the tiles stand on the source's cover where TMDB has no picture.
     private func watchStills(_ items: [Episode]) -> [Episode.ID: TMDBMatch.EpisodeInfo] {
-        embed == nil && !showsEpisodeCovers ? tmdb.episodeTiles(items) : tmdb.episodes(items)
+        embed == nil && !showsEpisodeCovers ? tmdb.episodeTiles(items, among: detail?.episodes ?? []) : tmdb.episodes(items, among: detail?.episodes ?? [])
     }
 
     /// The width of the small tiles when every name is short (第1集, 01, 4K国语), or nil for two-line cards. The tiles
@@ -6629,7 +6629,7 @@ extension VideoDetailView {
     #if os(tvOS)
     private func tvEmbeddedEpisodes(_ embed: DetailEmbed) -> some View {
         let items = activeEpisodes
-        let metadata = tmdb.episodes(items)
+        let metadata = tmdb.episodes(items, among: detail?.episodes ?? [])
         // A movie has no season for `embeddedTMDB` to load, so no stills: its tiles take the work's own landscape
         // backdrop, which the page already shows, instead of a bare plate.
         let backdrops = tmdb.episodeBackdrops.isEmpty ? [embed.work.backdrop].compactMap { $0 } : tmdb.episodeBackdrops
