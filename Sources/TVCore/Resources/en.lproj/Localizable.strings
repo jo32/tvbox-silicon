@@ -2642,7 +2642,6 @@
 "Cover Turn" = "Cover Turn";
 "Tap to Turn Pages" = "Tap to Turn Pages";
 "Tap Turn Direction" = "Tap Turn Direction";
-"Press and Hold to Read Aloud" = "Press and Hold to Read Aloud";
 "Left-Handed" = "Left-Handed";
 "Both Sides Next" = "Both Sides Next";
 "Background Image" = "Background Image";
@@ -4881,7 +4880,6 @@
 "Show Page Count" = "Show Page Count";
 "Look Up" = "Look Up";
 "Press and Hold" = "Press and Hold";
-"Word" = "Word";
 "Recently Read" = "Recently Read";
 "Search the Other %lld Sources" = "Search the Other %lld Sources";
 "Video Playlist" = "Video Playlist";

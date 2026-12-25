@@ -2639,7 +2639,6 @@
 "Cover Turn" = "覆蓋翻頁";
 "Tap to Turn Pages" = "點按翻頁";
 "Tap Turn Direction" = "點按翻頁方向";
-"Press and Hold to Read Aloud" = "長按開始朗讀";
 "Left-Handed" = "左手";
 "Both Sides Next" = "兩側下一頁";
 "Background Image" = "背景圖片";
@@ -4879,7 +4878,6 @@
 "Show Page Count" = "顯示頁碼";
 "Look Up" = "查詞";
 "Press and Hold" = "長按";
-"Word" = "詞語";
 "Recently Read" = "最近閱讀";
 "Search the Other %lld Sources" = "搜尋其餘 %lld 個來源";
 "Video Playlist" = "播放清單";

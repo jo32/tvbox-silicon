@@ -2642,7 +2642,6 @@
 "Cover Turn" = "覆盖翻页";
 "Tap to Turn Pages" = "点击翻页";
 "Tap Turn Direction" = "点击翻页方向";
-"Press and Hold to Read Aloud" = "长按开始朗读";
 "Left-Handed" = "左手";
 "Both Sides Next" = "两侧下一页";
 "Background Image" = "背景图片";
@@ -4879,7 +4878,6 @@
 "Show Page Count" = "显示页码";
 "Look Up" = "查词";
 "Press and Hold" = "长按";
-"Word" = "词语";
 "Recently Read" = "最近阅读";
 "Search the Other %lld Sources" = "搜索其余 %lld 个源";
 "Video Playlist" = "播放列表";

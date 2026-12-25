@@ -2639,7 +2639,6 @@
 "Cover Turn" = "カバーめくり";
 "Tap to Turn Pages" = "タップでページをめくる";
 "Tap Turn Direction" = "タップ方向";
-"Press and Hold to Read Aloud" = "長押しで読み上げ";
 "Left-Handed" = "左利き";
 "Both Sides Next" = "両側で次へ";
 "Background Image" = "背景画像";
@@ -4881,7 +4880,6 @@
 "Show Page Count" = "ページ数を表示";
 "Look Up" = "辞書で調べる";
 "Press and Hold" = "長押し";
-"Word" = "単語";
 "Recently Read" = "最近読んだ順";
 "Search the Other %lld Sources" = "残りの %lld 件のソースを検索";
 "Video Playlist" = "再生リスト";

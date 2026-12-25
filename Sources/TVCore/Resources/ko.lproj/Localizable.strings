@@ -2639,7 +2639,6 @@
 "Cover Turn" = "덮어 넘기기";
 "Tap to Turn Pages" = "탭하여 페이지 넘기기";
 "Tap Turn Direction" = "탭 방향";
-"Press and Hold to Read Aloud" = "길게 눌러 읽어주기";
 "Left-Handed" = "왼손";
 "Both Sides Next" = "양쪽 모두 다음";
 "Background Image" = "배경 이미지";
@@ -4881,7 +4880,6 @@
 "Show Page Count" = "페이지 수 표시";
 "Look Up" = "사전 찾기";
 "Press and Hold" = "길게 누르기";
-"Word" = "단어";
 "Recently Read" = "최근 읽은 순";
 "Search the Other %lld Sources" = "나머지 소스 %lld개 검색";
 "Video Playlist" = "재생목록";
