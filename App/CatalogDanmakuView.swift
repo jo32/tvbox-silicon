@@ -60,6 +60,11 @@ import UniformTypeIdentifiers
         if sourceCommentCount != count { sourceCommentCount = count }
     }
 
+    /// The source's comments were replaced by as many again (a reload, the same track in colour): the revision
+    /// alone tells the overlay to load them, and it only moved on a clear or a retry, so the old — white — copy
+    /// stayed until danmaku was toggled off and on (#3558). A growing live track needs no bump: its count moves.
+    func sourceCommentsReplaced() { sourceRevision = UUID() }
+
     /// Clearing the source's own comments is a reversible choice for this play only. Keep the original
     /// feed, including newly arriving live chat, without clearing any saved service match or changing preferences.
     func clearSourceComments() {
@@ -741,7 +746,7 @@ struct CatalogDanmakuSettingsView: View {
         selectedAnime = nil; episodes = []; animes = []; searched = true
         let address = searchServer, source = source
         perform {
-            let results = try await CatalogDanmakuClient(address: address).search(query, source: source)
+            let results = try await CatalogDanmakuClient(address: address).search(typed: query, source: source)
             try Task.checkCancellation(); animes = results
         }
     }

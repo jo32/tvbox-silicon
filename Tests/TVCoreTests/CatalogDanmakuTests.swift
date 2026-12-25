@@ -215,6 +215,17 @@ import Testing
     #expect(throws: (any Error).self) { try CatalogDanmakuParser.parse(Data("<i><d>broken".utf8)) }
 }
 
+// Custom servers write colours as "#ff0000" in XML and as a decimal number in the JSON rows; the first
+// dropped the comment, the second drew it white (#3558).
+@Test func customServerColorsKeepTheirColour() throws {
+    let xml = Data(#"<?xml version="1.0"?><i><d p="1,1,25,#ff0000,0,0,u,1">红</d><d p="2,1,#00ff00,[qq]">绿</d></i>"#.utf8)
+    #expect(try CatalogDanmakuParser.parse(xml).map(\.color) == [0xff0000, 0x00ff00])
+    let dmku = Data(#"{"code":23,"danmuku":[[1,"right",16711680,"32px","红"],[2,"right","#0f0","32px","绿"]]}"#.utf8)
+    #expect(try CatalogDanmakuParser.parse(dmku).map(\.color) == [0xff0000, 0x00ff00])
+    let danmu = Data(#"{"code":200,"danmuku":[[1,1,"16711680","红","1"],[2,1,"#00f","蓝","1"]]}"#.utf8)
+    #expect(try CatalogDanmakuParser.parse(danmu).map(\.color) == [0xff0000, 0x0000ff])
+}
+
 // A CatPawOpen bundle's /danmu-proxy writes its danmu_api's JSON fields into the XML: time,mode,color,[source] (#8803).
 @Test func xmlWithTheColorInTheSizesPlaceKeepsItsComments() throws {
     let data = Data(#"<?xml version="1.0" encoding="UTF-8"?><i><d p="1.50,1,16777215,[qq]">一</d><d p="2,5,0,[iqiyi]">二</d><d p="3,4,255">三</d><d p="4,1,16711680,123456">四</d><d p="5,1,25,65280">五</d></i>"#.utf8)

@@ -57,9 +57,7 @@ public enum CatalogDanmakuParser {
                     // dropped and official-page danmaku vanished (#3839, #3841).
                     mode = number.intValue == 0 ? 1 : number.intValue; text = value
                 }
-                var colorText = (row[2] as? String ?? "").replacingOccurrences(of: "#", with: "")
-                if colorText.count == 3 { colorText = colorText.map { "\($0)\($0)" }.joined() }
-                let color = UInt32(colorText, radix: 16) ?? 0xffffff
+                let color = Self.colorValue(row[2])
                 guard let comment = CatalogDanmakuComment(time: time.doubleValue, mode: mode, color: color, text: text), seen.insert(comment).inserted else { return nil }
                 return comment
             })
@@ -75,6 +73,30 @@ public enum CatalogDanmakuParser {
                   let comment = CatalogDanmakuComment(time: time, mode: mode, color: color, text: text), seen.insert(comment).inserted else { return nil }
             return comment
         })
+    }
+
+    /// A colour as the JSON rows write it: "#ff0000" or "f00" in hex, a decimal number (16711680) as a number
+    /// or as a long digit string, and a bare six-digit hex ("00ff00"). Read only as a hex string, a numeric
+    /// colour came out white and a decimal string came out some other colour (#3558's custom servers).
+    static func colorValue(_ value: Any?) -> UInt32 {
+        if let number = value as? NSNumber { return number.uint32Value & 0xffffff }
+        guard var text = (value as? String)?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return 0xffffff }
+        if text.hasPrefix("#") || text.lowercased().hasPrefix("0x") {
+            text = String(text.dropFirst(text.hasPrefix("#") ? 1 : 2))
+            if text.count == 3 { text = text.map { "\($0)\($0)" }.joined() }
+            return UInt32(text, radix: 16) ?? 0xffffff
+        }
+        if text.allSatisfy(\.isNumber), text.count >= 7 { return UInt32(text) ?? 0xffffff }
+        if text.count == 3 { text = text.map { "\($0)\($0)" }.joined() }
+        return UInt32(text, radix: 16) ?? 0xffffff
+    }
+
+    /// A colour field in XML: Bilibili writes decimal (16711680); some custom servers write "#ff0000", which
+    /// read as decimal dropped the comment altogether.
+    static func colorField(_ field: Substring) -> UInt32? {
+        let text = field.trimmingCharacters(in: .whitespaces)
+        if text.hasPrefix("#") || text.lowercased().hasPrefix("0x") { return colorValue(text) }
+        return UInt32(text)
     }
 
     /// At most `maximumComments`, in time order and spread over the whole video. Services list comments in the order
@@ -137,9 +159,9 @@ private final class DanmakuXMLReader: NSObject, XMLParserDelegate {
     /// fields into the XML as they are, time,mode,color,[source]: with the source read as the color, every comment was
     /// dropped (#8803). A line that short whose third field is no text size has its color there.
     private static func color(_ fields: [Substring]) -> UInt32? {
-        if fields.count > 4 { return UInt32(fields[3]) }
-        guard let third = UInt32(fields[2]) else { return nil }
-        if fields.count == 4, third <= 100, let color = UInt32(fields[3]) { return color }
+        if fields.count > 4 { return CatalogDanmakuParser.colorField(fields[3]) }
+        guard let third = CatalogDanmakuParser.colorField(fields[2]) else { return nil }
+        if fields.count == 4, third <= 100, let color = CatalogDanmakuParser.colorField(fields[3]) { return color }
         return third
     }
 }
@@ -208,9 +230,30 @@ public enum CatalogDanmakuMatcher {
 
     /// Exact work/season matches with a conservative spelling fallback. Multiple platforms are kept separate by the resolver; duplicate
     /// editions within one platform remain ambiguous. Unknown aggregators can expose a requested platform.
+    ///
+    /// A source may end a title with its year ("新聊斋2026") where the catalogs list the work without it, so when the title
+    /// as written finds nothing it is matched without the year too, and only with a work the catalog dates to that year.
     static func animeCandidates(title: String, year: String?, source: DanmakuProvider,
- matchingMode: DanmakuTitleMatchingMode = .smart,
+                                matchingMode: DanmakuTitleMatchingMode = .smart,
                                 in results: [CatalogDanmakuAnime]) -> [CatalogDanmakuAnime] {
+        let found = candidatesAsNamed(title: title, year: year, source: source, matchingMode: matchingMode, in: results)
+        guard found.isEmpty, let dated = trailingYear(title), (year.flatMap(parseYear) ?? dated.year) == dated.year else { return found }
+        return candidatesAsNamed(title: dated.title, year: dated.year, source: source, matchingMode: matchingMode,
+                                 in: results.filter { $0.year == dated.year })
+    }
+
+    /// A title that ends in a year ("新聊斋2026", "新聊斋（2026）"), apart from it, or nil. The year can be the title's own
+    /// ("请回答1988"), so the title is always tried whole first.
+    static func trailingYear(_ title: String) -> (title: String, year: String)? {
+        let text = withoutReleaseNotes(title)
+        guard let range = text.range(of: #"(?<![0-9])(?:[（(]\s*(?:19|20)[0-9]{2}\s*[）)]|(?:19|20)[0-9]{2})$"#, options: .regularExpression) else { return nil }
+        let base = text[..<range.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized(base).isEmpty else { return nil }
+        return (base, String(text[range].filter { $0.isASCII && $0.isNumber }))
+    }
+
+    private static func candidatesAsNamed(title: String, year: String?, source: DanmakuProvider, matchingMode: DanmakuTitleMatchingMode,
+                                          in results: [CatalogDanmakuAnime]) -> [CatalogDanmakuAnime] {
         let metadata = titleMetadata(title), key = canonicalTitle(metadata.title) , requestedSeason = SeasonTitles.parse(metadata.title).season, work = workKey(metadata.title)
         guard !key.isEmpty else { return [] }
         let requestedYear = year.flatMap(parseYear) ?? metadata.year
@@ -593,6 +636,14 @@ public struct CatalogDanmakuClient: Sendable {
                 typeCode: Self.text(row["type"]), bangumiID: Self.identifier(row["bangumiId"]))
             return source == .automatic || anime.provider == source || anime.provider == .automatic ? anime : nil
         }
+    }
+
+    /// A search typed by hand: a title that ends in a year and finds nothing is looked up without it (#9590).
+    public func search(typed keyword: String, source: DanmakuProvider = .automatic) async throws -> [CatalogDanmakuAnime] {
+        let found = try await search(keyword, source: source)
+        guard found.isEmpty, let dated = CatalogDanmakuMatcher.trailingYear(keyword) else { return found }
+        try Task.checkCancellation()
+        return try await search(dated.title, source: source)
     }
 
     public func episodes(_ anime: CatalogDanmakuAnime) async throws -> [CatalogDanmakuEpisode] {

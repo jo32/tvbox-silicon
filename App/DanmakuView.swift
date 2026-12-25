@@ -208,7 +208,9 @@ final class DanmakuLayerView: UIView {
     struct Style: Equatable {
         var area: DanmakuArea, textScale: Double, spacing: Double, speed: Double, scroll: Bool, top: Bool, bottom: Bool
     }
-    private struct Load: Equatable { let revision: String, count: Int, filter: DanmakuFilter }
+    // First and last too: a track replaced by one with the same count (the same comments, now in colour, #3558)
+    // otherwise never reloads, and only toggling danmaku off and on — a fresh view — showed the colours.
+    private struct Load: Equatable { let revision: String, count: Int, first: Danmaku?, last: Danmaku?, filter: DanmakuFilter }
     private var player: AVPlayer
     private let engine = DanmakuEngine()
     /// Its sublayers' animations run on the player item's timeline: they stop, jump and speed up with the video.
@@ -233,7 +235,7 @@ final class DanmakuLayerView: UIView {
     func update(player: AVPlayer, comments: [Danmaku], revision: String, filter: DanmakuFilter, style: Style, opacity: Double,
                 jumps: Int, running: Bool) {
         self.player = player
-        let load = Load(revision: revision, count: comments.count, filter: filter)
+        let load = Load(revision: revision, count: comments.count, first: comments.first, last: comments.last, filter: filter)
         if load != loaded {
             loaded = load
             // Filtering keeps the order and drops comments in place, so a live track still only grows at the end.
@@ -366,7 +368,7 @@ struct DanmakuCanvas: View {
     #endif
 
     private struct Load: Equatable {
-        let revision: String, count: Int, filter: DanmakuFilter
+        let revision: String, count: Int, first: Danmaku?, last: Danmaku?, filter: DanmakuFilter
     }
 
     private var filter: DanmakuFilter { DanmakuFilter(colors: colors, words: DanmakuFilter.words(blockedWords), density: density) }
@@ -386,7 +388,7 @@ struct DanmakuCanvas: View {
         // No `ignoresSafeArea` here: it would win over the caller's, and the iPhone keeps comments below the Dynamic Island.
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .task(id: Load(revision: revision, count: comments.count, filter: filter)) {
+        .task(id: Load(revision: revision, count: comments.count, first: comments.first, last: comments.last, filter: filter)) {
             // Filtering keeps the order and drops comments in place, so a live track still only grows at the end.
             let filter = filter
             engine.load(filter.apply(comments), revision: "\(revision)|\(filter.colors)|\(filter.density.rawValue)|\(DanmakuFilter.stored(filter.words))")

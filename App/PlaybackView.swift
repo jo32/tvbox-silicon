@@ -557,7 +557,10 @@ import CoreAudio
     /// Bullet comments for the media, when its source has them.
     // Keep the settings panel in step with every source track update, including live chat's bounded buffer.
     private var sourceDanmaku: [Danmaku] = [] {
-        didSet { catalogDanmaku.updateSourceCommentCount(sourceDanmaku.count) }
+        didSet {
+            catalogDanmaku.updateSourceCommentCount(sourceDanmaku.count)
+            if sourceDanmaku.count == oldValue.count, sourceDanmaku != oldValue { catalogDanmaku.sourceCommentsReplaced() }
+        }
     }
     private var usesCatalogDanmaku: Bool { sourceDanmaku.isEmpty || catalogDanmaku.overridesSourceComments }
     var danmaku: [Danmaku] {
@@ -1329,10 +1332,10 @@ import CoreAudio
         rescueAttempt.tried = true
         detachItem(); observation = nil; loading = true
         Diagnostics.shared.record(.warning, "player", "rescue trouble=\(trouble.rawValue) host=\(url.host() ?? "-") \(failure.map(Self.describe) ?? "-")")
-        let began = ContinuousClock.now
+        let began = ContinuousClock.now, live = isLive
         preparation = Task { [weak self] in
             var rescued: PlaybackRescue.Rescued?
-            do { rescued = try await PlaybackRescue.open(source, headers: channel.headers, trouble: trouble) }
+            do { rescued = try await PlaybackRescue.open(source, headers: channel.headers, trouble: trouble, live: live) }
             catch { if !Task.isCancelled { Diagnostics.shared.record(.warning, "player", "rescue declined host=\(source.host() ?? "-") \(Self.describe(error))") } }
             guard let self, self.generation == active, !Task.isCancelled else {
                 if let rescued { PlaybackRescue.stop(rescued.url) }
@@ -1355,7 +1358,7 @@ import CoreAudio
         guard let kind = LiveStreamKinds.expected(channel.url) else { return nil }
         let began = ContinuousClock.now
         do {
-            let rescued = try await PlaybackRescue.open(channel.url, headers: channel.headers, trouble: .ignoredRange, expecting: kind)
+            let rescued = try await PlaybackRescue.open(channel.url, headers: channel.headers, trouble: .ignoredRange, expecting: kind, live: true)
             guard generation == active, !Task.isCancelled else { PlaybackRescue.stop(rescued.url); return nil }
             rescueAttempt.tried = true; rescueAttempt.address = rescued.url; rescueAttempt.rung = rescued.rung
             rescueAttempt.origin = channel.url; rescueAttempt.trouble = .ignoredRange; rescueAttempt.began = began
@@ -2367,7 +2370,7 @@ import CoreAudio
             description = nil
         }
         if item.currentMediaSelection.selectedMediaOption(in: group) != option { mediaTracks.select(option, in: tracks) }
-        externalSubtitles.nativeChosen()
+        externalSubtitles.viewerChoseNative()
         SubtitleChoice.remember(description, for: subtitleScope, source: trackSource)
     }
 
@@ -5505,7 +5508,7 @@ extension PlaybackSession {
         let track = id.flatMap { id in mpv.subtitleTracks.first { $0.id == id } }
         guard id == nil || track != nil else { return }
         if mpv.selectedSubtitle != id { mpv.selectSubtitle(id) }
-        externalSubtitles.nativeChosen()
+        externalSubtitles.viewerChoseNative()
         SubtitleChoice.remember(track?.label, for: subtitleScope, source: trackSource)
     }
 
