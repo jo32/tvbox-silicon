@@ -1350,6 +1350,7 @@ typealias MusicTrack = TVCore.MusicTrack
             let failed = item.status == .failed, detail = item.error.map { String(describing: type(of: $0)) + " " + (($0 as NSError).code.description) }
             let reset = (item.error as NSError?)?.code == Self.mediaServicesWereReset
             let soundOutput = SoundOutputFailure.isBehind(item.error), codes = SoundOutputFailure.summary(item.error)
+            let unopened = ContainerRescue.refusedContainer(item.error)
             Task { @MainActor [weak self] in
                 guard let self, self.generation == run, failed else { return }
                 if reset {
@@ -1358,7 +1359,9 @@ typealias MusicTrack = TVCore.MusicTrack
                     return
                 }
                 if soundOutput, self.soundOutputFailed(codes, run: run) { return }
-                self.playbackFailed("item failed \(detail ?? "-")", run: run)
+                let reason = "item failed \(detail ?? "-")"
+                if unopened, self.reopenChapter(after: reason, run: run) { return }
+                self.playbackFailed(reason, run: run)
             }
         }
         observers.append(NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] note in
@@ -1452,6 +1455,8 @@ typealias MusicTrack = TVCore.MusicTrack
     private static func makeItem(url: URL, headers: [String: String], precise: Bool) -> (item: AVPlayerItem, mayPassEnd: Bool) {
         var options: [String: Any] = [:]
         if !headers.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = headers }
+        // What the address's first bytes said it holds, once AVPlayer refused it (`reopenChapter`).
+        if let type = MediaTypeHint.mimeType(for: url) { options[AVURLAssetOverrideMIMETypeKey] = type }
         // Exact timing only for a file here. Asked of a stream, it kept most FLAC streams silent past the start window
         // on iPhone from the build that brought it (#4753, #4760, #4912): every FLAC stream had sounded within 5 s
         // before it, in each of those logs, while MP3 streams and downloaded FLACs went on as before. Without it a
@@ -1559,20 +1564,50 @@ typealias MusicTrack = TVCore.MusicTrack
             let size = item.presentationSize
             guard size.width > 0, size.height > 0 else { return }
             Task { @MainActor [weak self] in
-                guard let self, self.generation == run, self.sourceStream == stream else { return }
+                // An audiobook has no place in the video player: its chapter goes on here, picture or not.
+                guard let self, self.generation == run, self.sourceStream == stream, stream.historyContext != nil else { return }
                 self.handOff(stream, reason: "picture \(Int(size.width))x\(Int(size.height))", picture: true)
             }
         }
     }
 
+    /// An audiobook chapter AVPlayer couldn't open: some hosts send sound as `application/octet-stream` under a name it
+    /// doesn't know (`.m4s`), and it goes by those two alone (-11828). The first bytes say what it is, and it opens again
+    /// told so (`ContainerRescue`), as the video player does; an episode of a TVBox source goes there for that. Once an
+    /// address. False when there is nothing to try.
+    private func reopenChapter(after reason: String, run: UUID) -> Bool {
+        guard let stream = sourceStream, stream.historyContext == nil, let track, ["http", "https"].contains(stream.url.scheme?.lowercased() ?? ""),
+              MediaTypeHint.mimeType(for: stream.url) == nil else { return false }
+        let at = currentSeconds > 1 ? currentSeconds : position
+        startWatch?.cancel()
+        task = Task { [weak self] in
+            let type = await ContainerRescue.containerType(of: stream.url, headers: stream.headers)
+            guard let self, !Task.isCancelled, self.generation == run, self.sourceStream == stream else { return }
+            guard let type else { self.playbackFailed(reason, run: run); return }
+            Diagnostics.shared.record(.info, "music", "audiobook chapter opens again as \(type): \(reason)")
+            MediaTypeHint.set(type, for: stream.url)
+            self.startSource(stream, track: track, at: at > 1 ? at : nil, run: run)
+        }
+        return true
+    }
+
+    /// An audiobook chapter that can't play: stops on it and says so. Now Playing used to close without a word (#9669).
+    func chapterFailed(_ reason: String) {
+        tearDownItem()
+        sourceStream = nil
+        fail(MusicProviderError.invalidResponse(reason), message: L10n.text("This file can't be played."))
+    }
+
     /// The source's episode playing, in the video player instead.
     func openInVideoPlayer() {
-        guard let stream = sourceStream else { return }
+        guard let stream = sourceStream, stream.historyContext != nil else { return }
         handOff(stream, reason: "viewer", picture: false)
     }
 
     /// Stops here and opens the episode in the video player where it was. Nothing of it stays in Continue Playing.
+    /// An audiobook's chapter never goes there: it has no history entry to keep its place under.
     private func handOff(_ stream: Channel, reason: String, picture: Bool) {
+        guard stream.historyContext != nil else { chapterFailed(reason); return }
         let at = currentSeconds > 1 ? currentSeconds : position, covered = presentsPlayer
         Diagnostics.shared.record(.info, "music", "source to the video player: \(reason)")
         sourceStream = nil
