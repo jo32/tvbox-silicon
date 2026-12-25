@@ -2394,6 +2394,9 @@ private extension FormSettingsView {
         .settingsSwitch()
         .accessibilityIdentifier("settings.contentScript")
         .settingsAnchor(.contentScript)
+        // Source text conversion already covers the description (#9233): turning it on turns the
+        // description switch on too, instead of leaving it off, dimmed and unchangeable.
+        .onChange(of: showsContentInAppScript) { _, on in if on { detailDescriptionScript = true } }
     }
 
     /// Optional conversion for the synopsis alone (#8290, #8291).
@@ -3611,6 +3614,9 @@ struct AppearanceSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.contentScript")
                     .settingsAnchor(.contentScript)
+                    // Source text conversion already covers the description (#9233): turning it on turns the
+                    // description switch on too, instead of leaving it off, dimmed and unchangeable.
+                    .onChange(of: showsContentInAppScript) { _, on in if on { detailDescriptionScript = true } }
                 }
                 if DetailScript.offered() {
                     Toggle(isOn: $detailDescriptionScript) {
@@ -4834,6 +4840,9 @@ struct TVSettingsView: View {
                 TVSettingsSection(footer: L10n.text("Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language.")) {
                     TVSettingsToggle(title: L10n.text("Show Source Text in the App's Script"), isOn: $showsContentInAppScript)
                         .accessibilityIdentifier("settings.contentScript")
+                        // Source text conversion already covers the description (#9233): turning it on turns the
+                        // description switch on too, instead of leaving it off, dimmed and unchangeable.
+                        .onChange(of: showsContentInAppScript) { _, on in if on { detailDescriptionScript = true } }
                 }
             }
             if DetailScript.offered() {
