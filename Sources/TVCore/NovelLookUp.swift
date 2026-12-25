@@ -1,25 +1,25 @@
 import Foundation
+import NaturalLanguage
 
-/// The word under a press, for the dictionary (#7562): the run of letters around the pressed
-/// character, stopping at punctuation or space. Chinese text has no spaces to stop at, so the
-/// run is capped — the reader can trim it in the sheet before looking it up.
+/// The word under a press, for the dictionary (#7562). The system's tokenizer finds it, so Chinese, Japanese and other
+/// text without spaces gives a word too, not a run of the sentence.
 public enum NovelLookUp {
+    /// `offset` counts UTF-16 units, as the reader's text positions do. A press on punctuation or a space takes the word
+    /// before it in the same paragraph; empty when there is none.
     public static func term(in text: String, at offset: Int) -> String {
-        let characters = Array(text)
-        guard !characters.isEmpty else { return "" }
-        let at = min(max(0, offset), characters.count - 1)
-        func word(_ character: Character) -> Bool {
-            character.isLetter || character.isNumber
+        let whole = text as NSString
+        guard whole.length > 0 else { return "" }
+        let at = min(max(0, offset), whole.length - 1)
+        let paragraph = whole.substring(with: whole.paragraphRange(for: NSRange(location: at, length: 0)))
+        let start = whole.paragraphRange(for: NSRange(location: at, length: 0)).location
+        let tokenizer = NLTokenizer(unit: .word)
+        tokenizer.string = paragraph
+        var found = ""
+        tokenizer.enumerateTokens(in: paragraph.startIndex..<paragraph.endIndex) { range, _ in
+            guard range.lowerBound.utf16Offset(in: paragraph) <= at - start else { return false }
+            found = String(paragraph[range])
+            return true
         }
-        guard word(characters[at]) else {
-            // Pressed on punctuation: the word before it, if any.
-            var before = at
-            while before >= 0, !word(characters[before]) { before -= 1 }
-            return before >= 0 ? term(in: text, at: before) : ""
-        }
-        var start = at, end = at
-        while start > 0, word(characters[start - 1]), at - start < 8 { start -= 1 }
-        while end < characters.count - 1, word(characters[end + 1]), end - at < 8 { end += 1 }
-        return String(characters[start...end])
+        return found
     }
 }

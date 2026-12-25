@@ -122,8 +122,13 @@ import TVCore
     var showsChapterTitle: Bool { didSet { UserDefaults.standard.set(showsChapterTitle, forKey: "novel.showsChapterTitle") } }
     var showsPageCount: Bool { didSet { UserDefaults.standard.set(showsPageCount, forKey: "novel.showsPageCount") } }
     /// What pressing and holding a sentence does (#7562): read aloud from there, as it always
-    /// has, or look the word up. The older on/off switch still turns the press off entirely.
+    /// has, or look the word up. `longPressReadAloud` off turns the press off entirely (`longPress`).
     var longPressAction: NovelLongPressAction { didSet { UserDefaults.standard.set(longPressAction.rawValue, forKey: "novel.longPressAction") } }
+    /// The two as one choice, for the picker: nil is Off.
+    var longPress: NovelLongPressAction? {
+        get { longPressReadAloud ? longPressAction : nil }
+        set { longPressReadAloud = newValue != nil; if let newValue { longPressAction = newValue } }
+    }
     /// The picture behind the page, decoded off the main thread when the reader first opens; nil when none is set.
     private(set) var backgroundImage: CGImage?
     @ObservationIgnored private var backgroundLoaded = false
@@ -211,6 +216,7 @@ import TVCore
         swipeBack = reader.swipeBack
         swipeUpBack = reader.swipeUpBack
         longPressReadAloud = reader.longPressReadAloud
+        longPressAction = reader.longPressAction
         showsChapterTitle = reader.showsChapterTitle
         showsPageCount = reader.showsPageCount
         removeBackground()
@@ -250,7 +256,7 @@ import TVCore
         purifyRules = defaults.stringArray(forKey: "novel.purifyRules") ?? []
         showsChapterTitle = reader.showsChapterTitle
         showsPageCount = reader.showsPageCount
-        longPressAction = NovelLongPressAction(rawValue: defaults.string(forKey: "novel.longPressAction") ?? "") ?? .readAloud
+        longPressAction = reader.longPressAction
         recompute()
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NovelStore.shared.reloadSources() }
@@ -680,7 +686,6 @@ enum NovelChapterTitle {
     static func key(_ title: String) -> String { NovelChapterMatch.key(title) }
 }
 
-/// Turning pages, or one long column to scroll.
 /// What a press and hold on a sentence does (#7562).
 enum NovelLongPressAction: String, CaseIterable, Identifiable {
     case readAloud, lookUp
@@ -688,6 +693,7 @@ enum NovelLongPressAction: String, CaseIterable, Identifiable {
     var title: String { self == .readAloud ? L10n.text("Read Aloud") : L10n.text("Look Up") }
 }
 
+/// Turning pages, or one long column to scroll.
 enum NovelPageTurn: String, CaseIterable, Identifiable {
     case pages, scroll
     var id: String { rawValue }
@@ -1157,7 +1163,7 @@ private struct NovelReaderSettings {
                        "novel.paragraphSpacing", "novel.verticalMargin", "novel.curl", "novel.turnStyle", "novel.tapToTurn", "novel.tapTurnMode",
                        "novel.script", "novel.backgroundOpacity", "novel.textColor", "novel.pageColor",
                        "novel.darkTextColor", "novel.darkPageColor",
-                       "novel.swipeBack", "novel.swipeUpBack", "novel.longPressReadAloud",
+                       "novel.swipeBack", "novel.swipeUpBack", "novel.longPressReadAloud", "novel.longPressAction",
                        "novel.showsChapterTitle", "novel.showsPageCount"]
     var fontSize: Double
     var lineHeight: Double
@@ -1184,6 +1190,7 @@ private struct NovelReaderSettings {
     var swipeBack: Bool
     var swipeUpBack: Bool
     var longPressReadAloud: Bool
+    var longPressAction: NovelLongPressAction
     var showsChapterTitle: Bool
     var showsPageCount: Bool
 
@@ -1231,6 +1238,7 @@ private struct NovelReaderSettings {
         swipeUpBack = defaults.object(forKey: "novel.swipeUpBack") as? Bool ?? false
         // On unless turned off: the press has always started Read Aloud, so only a reader who asks loses it.
         longPressReadAloud = defaults.object(forKey: "novel.longPressReadAloud") as? Bool ?? true
+        longPressAction = NovelLongPressAction(rawValue: defaults.string(forKey: "novel.longPressAction") ?? "") ?? .readAloud
         showsChapterTitle = defaults.object(forKey: "novel.showsChapterTitle") as? Bool ?? true
         showsPageCount = defaults.object(forKey: "novel.showsPageCount") as? Bool ?? true
     }

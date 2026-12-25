@@ -567,15 +567,12 @@ struct NovelPageKey: Equatable {
         return (line.chapter, line.heading ? 0 : starts[line.offset])
     }
 
-    /// The word at a typeset location, for the dictionary (#7562): the paragraph it falls in,
-    /// searched around the press. The indent the typesetter adds is skipped by the search itself.
+    /// The word at a typeset location, for the dictionary (#7562); empty on the chapter's opening.
     func lookUpTerm(chapter: Int, location: Int) -> String {
         guard let content = contents[chapter] else { return "" }
-        let starts = Self.lineCharStarts(content)
-        var paragraph = 0
-        for (index, start) in starts.enumerated() where start <= location { paragraph = index }
-        guard content.paragraphs.indices.contains(paragraph) else { return "" }
-        return NovelLookUp.term(in: content.paragraphs[paragraph], at: location - starts[paragraph])
+        let body = NovelTypeStyle.paragraphs(content).joined(separator: "\n")
+        let start = NovelTypeStyle.length(content) - (body as NSString).length
+        return location < start ? "" : NovelLookUp.term(in: body, at: location - start)
     }
 
     /// How far below the top line on screen line `id` starts, in points (negative above it); nil when not known.
@@ -831,7 +828,9 @@ struct NovelReaderView: View {
     /// The purification rule being typed in the text panel (#8868).
     @State private var purifyDraft = ""
     /// The word a press asked to look up (#7562), in its sheet.
-    @State private var lookUpTerm: String?
+    #if os(iOS)
+    @State private var lookUpTerm: NovelLookUpTerm?
+    #endif
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
@@ -1102,10 +1101,11 @@ struct NovelReaderView: View {
                 withTransaction(transaction) { drag = 0 }
             }
         }
-        .sheet(item: Binding(get: { lookUpTerm.map { NovelLookUpSheet(term: $0) } },
-                             set: { lookUpTerm = $0?.term })) { sheet in
-            NovelLookUpView(term: sheet.term)
+        #if os(iOS)
+        .sheet(item: $lookUpTerm) { term in
+            NovelDictionaryView(term: term.id).ignoresSafeArea().presentationDetents([.medium, .large])
         }
+        #endif
         .onDisappear {
             model.save(force: true)
             // Closing the book stops its reading.
@@ -1647,7 +1647,7 @@ struct NovelReaderView: View {
                 longPress: { line, offset in
                     guard store.longPressReadAloud else { return }
                     if store.longPressAction == .lookUp {
-                        lookUpTerm = NovelLookUp.term(in: line.text, at: offset)
+                        lookUp(NovelLookUp.term(in: line.text, at: offset))
                     } else if let start = model.typesetStart(ofLine: line.id) {
                         beginReading(chapter: start.chapter, location: start.location + offset, containing: true)
                     }
@@ -2042,6 +2042,19 @@ struct NovelReaderView: View {
         if readAloud.waitsForModel { withAnimation(.smooth(duration: 0.25)) { chrome = true; panel = .listen } }
     }
 
+    /// The system dictionary on `term` (#7562): a sheet on iPhone and iPad, the Dictionary app on the Mac.
+    private func lookUp(_ term: String) {
+        guard !term.isEmpty else { return }
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        lookUpTerm = NovelLookUpTerm(id: term)
+        #elseif os(macOS)
+        var address = URLComponents()
+        address.scheme = "dict"; address.host = ""; address.path = "/" + term
+        if let url = address.url { NSWorkspace.shared.open(url) }
+        #endif
+    }
+
     /// The press at `point` on the page: the sentence under it.
     private func readFromPoint(_ point: CGPoint, frame: NovelPageFrame, key: NovelPageKey) {
         guard let place = model.place, let pages = model.pages(place.chapter, key) else { return }
@@ -2051,7 +2064,7 @@ struct NovelReaderView: View {
         let inColumn = CGPoint(x: x - CGFloat(column) * (frame.columnWidth + frame.gap), y: y)
         guard let location = pages.characterIndex(column: pages.spread(containing: place.location) * frame.columns + column, at: inColumn) else { return }
         if store.longPressAction == .lookUp {
-            lookUpTerm = model.lookUpTerm(chapter: place.chapter, location: location)
+            lookUp(model.lookUpTerm(chapter: place.chapter, location: location))
         } else {
             beginReading(chapter: place.chapter, location: location, containing: true)
         }
@@ -2640,16 +2653,11 @@ struct NovelReaderView: View {
             // #7426: pressing and holding a sentence starts Read Aloud, which a resting finger sets off by
             // accident. Off, only that trigger goes: the Listen panel still starts it. Apple TV has no press.
             #if !os(tvOS)
-            HStack(spacing: 12) {
-                settingLabel(L10n.text("Press and Hold to Read Aloud"))
-                Toggle(L10n.text("Press and Hold to Read Aloud"), isOn: $store.longPressReadAloud).labelsHidden()
-                Spacer(minLength: 0)
-            }
-            if store.longPressReadAloud {
-                pickerRow(L10n.text("Press and Hold"), selection: $store.longPressAction) {
-                    ForEach(NovelLongPressAction.allCases) { action in
-                        Text(action.title).tag(action)
-                    }
+            // Or it looks the word up (#7562).
+            pickerRow(L10n.text("Press and Hold"), selection: $store.longPress) {
+                Text(L10n.text("Off")).tag(NovelLongPressAction?.none)
+                ForEach(NovelLongPressAction.allCases) { action in
+                    Text(action.title).tag(Optional(action))
                 }
             }
             // #3221, #8868: text a site wraps around its chapters, removed from every chapter.
@@ -3885,54 +3893,9 @@ private struct NovelReaderStatusStrip: View {
     #endif
 }
 
-/// A word to look up (#7562), editable before the dictionary sees it: a press in unspaced text
-/// can only guess where the word ends.
-private struct NovelLookUpSheet: Identifiable {
-    var term: String
-    var id: String { term }
-}
-
-private struct NovelLookUpView: View {
-    @State var term: String
-    @Environment(\.dismiss) private var dismiss
-    #if os(iOS)
-    @State private var showingDictionary = false
-    #endif
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField(L10n.text("Word"), text: $term)
-                    .autocorrectionDisabled()
-                Button(L10n.text("Look Up")) {
-                    #if os(iOS)
-                    showingDictionary = true
-                    #elseif os(macOS)
-                    if let url = URL(string: "dict://" + term.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!) {
-                        NSWorkspace.shared.open(url)
-                    }
-                    #endif
-                }
-                .disabled(term.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            .navigationTitle(L10n.text("Look Up"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.text("Close")) { dismiss() }
-                }
-            }
-            #if os(iOS)
-            .sheet(isPresented: $showingDictionary) {
-                NovelDictionaryView(term: term.trimmingCharacters(in: .whitespaces))
-                    .ignoresSafeArea()
-            }
-            #endif
-        }
-        .presentationDetents([.medium])
-    }
-}
-
 #if os(iOS)
+private struct NovelLookUpTerm: Identifiable { let id: String }
+
 /// The system dictionary for one term, as other readers show it.
 private struct NovelDictionaryView: UIViewControllerRepresentable {
     let term: String
