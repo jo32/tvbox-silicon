@@ -2659,6 +2659,7 @@
 "Listen" = "聴く";
 "This book's source is no longer in your book sources." = "この本のソースは書籍ソースにもうありません。";
 "The chapter has no audio." = "この章には音声がありません。";
+"This chapter didn't play. Try again, or change the book's source." = "この章を再生できませんでした。もう一度試すか、本のソースを変更してください。";
 "This audio needs a request the player cannot make." = "この音声にはプレーヤーが送れないリクエストが必要です。";
 "Ximalaya didn't give this chapter's audio. Try again later." = "喜馬拉雅からこの章の音声を取得できませんでした。しばらくしてからもう一度お試しください。";
 "This chapter is paid on Ximalaya and can't be played here." = "この章は喜馬拉雅の有料コンテンツのため、ここでは再生できません。";
@@ -5080,4 +5081,3 @@
 "Its link stops working for everyone within a few minutes." = "数分以内にリンクは誰も開けなくなります。";
 "Couldn't open the page." = "ページを開けませんでした。";
 "Episodes Watched" = "話";
-"This chapter didn't play. Try again, or change the book's source." = "この章を再生できませんでした。もう一度試すか、本のソースを変更してください。";
