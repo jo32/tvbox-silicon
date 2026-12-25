@@ -2125,9 +2125,8 @@
 "Bangumi" = "Bangumi";
 "Douban Season %@" = "Douban 시즌 %@";
 "System Language" = "시스템 언어";
-"Restart Now" = "지금 재시작";
-"Restart Yingxia to use the new language." = "새 언어를 사용하려면 Yingxia를 재시작하세요.";
 "Show Source Text in the App's Script" = "소스 텍스트를 앱의 문자로 표시";
+"Already included while Show Source Text in the App's Script is on." = "‘소스 텍스트를 앱의 문자로 표시’가 켜져 있는 동안 이미 포함되어 있습니다.";
 "Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "소스의 제목, 줄거리 등 텍스트를 앱 언어에 맞게 중국어 간체와 번체 사이에서 변환합니다.";
 
 /* Live plugins */
@@ -2224,6 +2223,13 @@
 "%lld sources didn't answer" = "소스 %lld개가 응답하지 않음";
 "%lld sources have this book" = "소스 %lld개에 이 책이 있음";
 "Add to Bookshelf" = "책장에 추가";
+"Add by URL" = "URL로 추가";
+"Book Page or Contents Address" = "책 페이지 또는 목차 주소";
+"Paste a book's page or table-of-contents address. The switched-on book source for that site reads it and the book joins the Bookshelf." = "책 페이지나 목차 주소를 붙여넣으세요. 해당 사이트의 켜진 책 소스가 읽어 책장에 추가합니다.";
+"Added “%@” to the Bookshelf." = "“%@”을(를) 책장에 추가했습니다.";
+"That address carries a sign-in token. Paste the book's plain page address instead; tokens aren't kept." = "그 주소에는 로그인 토큰이 들어 있습니다. 토큰은 저장되지 않으니 책의 일반 페이지 주소를 붙여넣으세요.";
+"No switched-on book source matches %@. Turn on a source for that site under Book Sources first." = "%@와(과) 일치하는 켜진 책 소스가 없습니다. 먼저 책 소스에서 해당 사이트의 소스를 켜세요.";
+"That page gave no book title, so nothing was added to the Bookshelf. Check the address, or try the book's contents page." = "그 페이지에서 책 제목을 읽지 못해 책장에 추가하지 않았습니다. 주소를 확인하거나 책의 목차 페이지를 시도하세요.";
 "Added a Legado book source list (%lld sources). Search and read in Novels." = "Legado 책 소스 목록(소스 %lld개)을 추가했습니다. ‘소설’에서 검색하고 읽을 수 있습니다.";
 "Book Sources" = "책 소스";
 "Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "화면 가장자리에서 드래그하세요. 본문 영역의 가로 스와이프는 페이지 넘김, 세로 드래그는 스크롤로 유지됩니다.";
@@ -2632,7 +2638,6 @@
 "Cover Turn" = "덮어 넘기기";
 "Tap to Turn Pages" = "탭하여 페이지 넘기기";
 "Tap Turn Direction" = "탭 방향";
-"Press and Hold to Read Aloud" = "길게 눌러 읽어주기";
 "Left-Handed" = "왼손";
 "Both Sides Next" = "양쪽 모두 다음";
 "Background Image" = "배경 이미지";
@@ -2758,6 +2763,7 @@
 "Battery Percentage" = "배터리 퍼센트";
 "Always Show" = "항상 표시";
 "Transparent Background" = "투명 배경";
+"Show on Top Left" = "왼쪽 상단에 표시";
 "Show Time and Battery in Full Screen" = "전체 화면에서 시간 및 배터리 표시";
 "Cache More" = "추가 캐싱";
 "Watched to %@" = "%@까지 시청함";
@@ -3530,6 +3536,7 @@
 "Select Chapters" = "챕터 선택";
 "Select to Here" = "여기까지 선택";
 "Cache All" = "모두 캐시";
+"Cache Whole Book" = "책 전체 캐시";
 "Cache Unread" = "읽지 않은 챕터 캐시";
 "Cache Next Unread" = "다음 읽지 않은 챕터 캐시";
 "1 Chapter" = "1개 챕터";
@@ -3634,7 +3641,6 @@
 "Not checked yet" = "아직 검사하지 않음";
 "No answer in %lld seconds" = "%lld초 동안 응답 없음";
 "Respond Within" = "응답 제한 시간";
-"Close Yingxia and open it again to use the new language." = "새 언어를 사용하려면 Yingxia를 닫았다가 다시 여세요.";
 
 /* Plex sign-in with a link code (#3658) */
 "Sign In with Plex" = "Plex로 로그인";
@@ -3977,9 +3983,11 @@
 "Length" = "길이";
 "Lossless" = "무손실";
 "Loudness" = "라우드니스";
+"Music keeps playing when another app plays sound, and starting music doesn't stop the other app." = "다른 앱에서 소리가 나도 음악이 계속 재생되고, 음악을 재생해도 다른 앱이 멈추지 않습니다.";
 "My Presets" = "내 프리셋";
 "No channel has this song in that quality." = "이 곡을 그 음질로 제공하는 채널이 없습니다.";
 "Now: %@." = "현재: %@.";
+"Play Alongside Other Apps" = "다른 앱과 함께 재생";
 "Plays every song at about the same loudness. Songs are measured as they play, and downloaded songs before they start; a song heard for the first time settles within its first seconds." = "모든 곡을 비슷한 음량으로 재생합니다. 곡은 재생하면서, 다운로드한 곡은 재생 전에 측정합니다. 처음 듣는 곡은 처음 몇 초 안에 맞춰집니다.";
 "Preamp" = "프리앰프";
 "Preset" = "프리셋";
@@ -4770,6 +4778,9 @@
 "Cloud Comic Libraries" = "클라우드 만화 라이브러리";
 "Add as Comic Library" = "만화 라이브러리로 추가";
 "Remove Comic Library" = "만화 라이브러리 제거";
+"Show on Source Home" = "소스 홈에 표시";
+"Remove from Source Home" = "소스 홈에서 제거";
+"The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again." = "이 소스 홈으로 선택한 폴더 '%@'을(를) 열 수 없습니다. 이동되었거나 삭제되었을 수 있습니다. 클라우드 파일에서 폴더를 길게 눌러 다른 폴더를 선택하거나, 거기서 제거해 전체 드라이브를 다시 탐색하세요.";
 "No Comics in This Folder" = "이 폴더에 만화가 없습니다";
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "만화 압축 파일이나 그림 폴더를 이 폴더에 넣으면 첫 페이지를 표지로 여기에 표시됩니다.";
 "Smooth Mosaic Blocks" = "모자이크 부드럽게";
@@ -4865,6 +4876,15 @@
 "Slide up to speed up, down to slow down." = "위로 밀면 빨라지고, 아래로 밀면 느려집니다.";
 "No answer within %lld seconds." = "%lld초 안에 응답이 없었습니다.";
 "Only the first %lld of %lld sources are searched here." = "여기서는 처음 %lld개 소스만 검색합니다(전체 %lld개).";
+"Remove Text" = "텍스트 제거";
+"Text to remove from every chapter" = "모든 챕터에서 제거할 텍스트";
+"Use This Cover" = "이 표지 사용";
+"Use Source Cover" = "소스 표지 사용";
+"Show Chapter Title" = "챕터 제목 표시";
+"Show Page Count" = "페이지 수 표시";
+"Look Up" = "사전 찾기";
+"Press and Hold" = "길게 누르기";
+"Recently Read" = "최근 읽은 순";
 "Search the Other %lld Sources" = "나머지 소스 %lld개 검색";
 "Video Playlist" = "재생목록";
 "Add to Video Playlist" = "재생목록에 추가";
@@ -4950,3 +4970,79 @@
 "Clear plugin sign-ins & data?" = "플러그인 로그인 및 데이터를 지울까요?";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "모든 플러그인의 로그인과 설정은 다음에 앱을 열 때 삭제되며, 다시 로그인해야 합니다. 음악 소스는 유지됩니다. 삭제 후에는 되돌릴 수 없습니다.";
 "Compact Corner Readout" = "모서리 표시를 한 줄로";
+
+"Pause While Settings Open" = "설정 열 때 일시 정지";
+"Pauses the video when you open the player's settings panel, and resumes when you close it." = "플레이어 설정 패널을 열면 동영상을 일시 정지하고, 닫으면 다시 재생합니다.";
+"Hide Unchecked Sources" = "확인되지 않은 소스 숨기기";
+
+"All sources in this subscription are hidden. Remove this subscription?" = "이 구독의 모든 소스가 숨겨져 있습니다. 이 구독을 삭제하시겠습니까?";
+"Other Source Checks" = "기타 소스 검사";
+"Unchecked Sources Are Hidden" = "확인되지 않은 소스를 숨겼습니다";
+"None of the sources here has been checked yet, and Hide Unchecked Sources is on." = "여기 있는 소스는 아직 확인되지 않았고 ‘확인되지 않은 소스 숨기기’가 켜져 있습니다.";
+"Show Unchecked Sources" = "확인되지 않은 소스 표시";
+"Its live playlists are removed with it." = "라이브 재생목록도 함께 제거됩니다.";
+
+"This subscription's sources are turned off." = "이 구독의 소스가 꺼져 있습니다.";
+"This subscription's live playlists are turned off." = "이 구독의 라이브 재생목록이 꺼져 있습니다.";
+"Hide These Sources Everywhere" = "이 소스를 모든 곳에서 숨기기";
+"Show These Sources Everywhere" = "이 소스를 모든 곳에서 표시";
+"Copy Hidden Sources to Other Profiles" = "숨긴 소스를 다른 프로필에 복사";
+"Copied %lld hidden sources to the other profiles." = "숨긴 소스 %lld개를 다른 프로필에 복사했습니다.";
+"All Copies" = "모든 버전";
+"Best Copy Only" = "최고 화질만";
+"The badges show when the style in Video Tag Style is Badges." = "‘동영상 태그 스타일’의 스타일이 ‘배지’일 때 표시됩니다.";
+"Live Sources" = "라이브 소스";
+"That source didn't load. The list is unchanged." = "이 소스를 불러오지 못했습니다. 목록은 그대로입니다.";
+"Live Rooms" = "라이브 방";
+"Cloud Files Is Locked" = "클라우드 파일이 잠겨 있습니다";
+"Enter the app passcode to browse your cloud drives." = "클라우드 드라이브를 보려면 앱 암호를 입력하세요.";
+"Unlock" = "잠금 해제";
+"Open Cloud Files" = "클라우드 파일 열기";
+"Require Passcode for Cloud Files" = "클라우드 파일에 암호 요구";
+"Turn Off Cloud Files Passcode" = "클라우드 파일 암호 끄기";
+"Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive." = "클라우드 파일과 소스의 드라이브 페이지를 열기 전에 앱 암호를 요구합니다. 지금 보기, 검색, 즐겨찾기, 기록, 만화, 음악에는 드라이브의 파일이 표시될 수 있습니다.";
+"Restart Now" = "지금 재시작";
+"The menu bar and system buttons change after a restart." = "메뉴 막대와 시스템 버튼은 재시작하면 바뀝니다.";
+"Some system buttons change the next time Yingxia opens." = "일부 시스템 버튼은 다음에 Yingxia를 열 때 바뀝니다.";
+"Record Rotation Speed" = "레코드 회전 속도";
+"Standard (33⅓ RPM)" = "표준(33⅓ RPM)";
+"Gentle (22 RPM)" = "부드럽게(22 RPM)";
+"Slow (16 RPM)" = "느리게(16 RPM)";
+"Show Lyrics Translation" = "가사 번역 표시";
+"Shows translated lyrics under each line when the song's lyrics include a translation." = "노래 가사에 번역이 포함된 경우 각 줄 아래에 번역을 표시합니다.";
+"Download Episode" = "에피소드 다운로드";
+"Remove Download" = "다운로드 삭제";
+"Retry Download" = "다운로드 다시 시도";
+"Delete Downloads After Playing" = "재생 후 다운로드 삭제";
+"No Audiobooks Yet" = "아직 오디오북이 없습니다";
+"Audiobooks you add to the Bookshelf from a book source appear here." = "책 소스에서 책장에 추가한 오디오북이 여기에 표시됩니다.";
+"Search in This Extension" = "이 확장 프로그램에서 검색";
+"This extension didn't answer. Try again in a moment." = "이 확장 프로그램이 응답하지 않습니다. 잠시 후 다시 시도하세요.";
+"No songs found." = "노래를 찾을 수 없습니다.";
+"Song or artist" = "노래 또는 아티스트";
+"Previous Always Goes to Previous Song" = "‘이전’ 버튼으로 항상 이전 곡으로 이동";
+"Previous goes to the song before however far into this one you are, instead of restarting it once a few seconds have played." = "현재 곡이 얼마나 재생되었든 ‘이전’을 누르면 이전 곡으로 이동합니다. 끄면 몇 초 재생된 뒤에는 현재 곡을 처음부터 다시 재생합니다.";
+"While this is on, the Lock Screen, Control Center and headphone buttons may not control music." = "켜져 있는 동안에는 잠금 화면, 제어 센터 및 헤드폰 버튼으로 음악을 제어하지 못할 수 있습니다.";
+"Download 10 Latest Unplayed Episodes" = "재생하지 않은 최신 에피소드 10개 다운로드";
+"Lyrics Under the Cover" = "커버 아래에 가사 표시";
+"In the Standard player held upright, shows the line being sung and the next ones under the song's title when its lyrics are timed. Tap them to open the lyrics." = "세로 방향의 표준 플레이어에서 가사에 시간 정보가 있으면 부르고 있는 줄과 다음 줄을 노래 제목 아래에 표시합니다. 탭하면 가사가 열립니다.";
+"Light Text Color" = "라이트 글자 색";
+"Light Page Color" = "라이트 페이지 색";
+"Dark Text Color" = "다크 글자 색";
+"Dark Page Color" = "다크 페이지 색";
+"Type the code in the picture to finish signing in to this source." = "그림 속 코드를 입력해 이 소스 로그인을 마치세요.";
+"Video" = "동영상";
+"Check Comic Sources" = "만화 소스 확인";
+"Hide %lld Comic Sources?" = "만화 소스 %lld개를 숨길까요?";
+"Needs Sign-In" = "로그인 필요";
+"Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is hidden unless you choose to." = "각 소스에 한 번씩 검색을 요청합니다(동시에 %lld개). 실패하거나 시간 내에 응답하지 않은 소스가 여기에 표시되며, 선택하지 않으면 숨겨지지 않습니다.";
+"They stay installed, where they can be shown again." = "설치된 상태로 남아 있으며 다시 표시할 수 있습니다.";
+"Horizontal Scroll" = "가로 스크롤";
+"Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "모든 만화 소스가 숨겨져 있습니다. '만화 소스 › 만화 소스 확인'에서 다시 표시할 수 있습니다.";
+"Couldn't cache %lld chapters" = "%lld개 장을 캐시하지 못했습니다";
+"Video, Music and Searches" = "비디오, 음악 및 검색";
+"Not saved to history: %@" = "기록에 저장하지 않음: %@";
+"New Chapters" = "새 회차";
+"New Chapter Alerts" = "새 회차 알림";
+"When a book on your Bookshelf or a favorite comic gets new chapters." = "책장의 책이나 즐겨찾는 만화에 새 회차가 올라오면 알려 줍니다.";
+"%@ more books and comics have new chapters" = "그 밖에 책과 만화 %@편에 새 회차가 있습니다";
