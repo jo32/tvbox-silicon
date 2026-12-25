@@ -33,6 +33,10 @@ public enum SeekTolerance {
     /// straight on the preceding keyframe), or exact (`0`) when handing off mid-playback after repackaging so audio
     /// already heard isn't repeated (#2032, #1680, #2454).
     public static func resumeBefore(exact: Bool) -> Double { exact ? 0 : 10 }
+
+    /// Whether a resume seek lands exactly: a downloaded episode is already on the device, so reading to the
+    /// exact second costs no network wait, and landing up to 10 s early reads as the place not being kept (#9122).
+    public static func exactResume(scheme: String?) -> Bool { scheme == DownloadLibrary.scheme }
 }
 
 /// After a jump, playing again once a few seconds are in, rather than when AVPlayer predicts the download will keep up

@@ -3214,6 +3214,8 @@
 "Paste addresses, one per line; a name before an address, as in name,address, names it." = "粘贴地址，每行一个；在地址前写名称（如“名称,地址”）即可命名。";
 "Choose a Text File…" = "选择文本文件…";
 "Add Subscriptions" = "添加订阅";
+"Couldn't Add the File" = "无法添加文件";
+"This script can't be added on its own. Add the subscription it belongs to, or pick the subscription's JSON file together with its scripts." = "这个脚本不能单独添加。请添加它所属的订阅，或把订阅的 JSON 文件和脚本一起选中。";
 "Couldn't add: %@" = "未能添加：%@";
 "This file isn't a Yingxia backup." = "这不是映匣的备份文件。";
 "Enter the server's WebDAV address, starting with https:// or http://." = "请输入服务器的 WebDAV 地址，以 https:// 或 http:// 开头。";
