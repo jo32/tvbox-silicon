@@ -85,12 +85,15 @@ extension MusicPlaylistReader {
         var songs: [MusicImportSong] = [], seen = Set<String>()
         for page in 1...60 where songs.count < limit {
             try Task.checkCancellation()
+            // Migu serves at most 50 a page whatever pageSize asks, but counts the offset by the size asked: asking
+            // 100 made page 2 start past a 96-song playlist, which imported 50 of 96 (#9597).
             let json = try await json(MusicHTTP.url("https://app.c.nf.migu.cn/MIGUM2.0/v1.0/user/queryMusicListSongs.do", [
-                ("musicListId", id), ("pageNo", String(page)), ("pageSize", "100"),
+                ("musicListId", id), ("pageNo", String(page)), ("pageSize", "50"),
             ]), agent: Self.phoneAgent)
             let found = Self.miguSongs(json).filter { seen.insert($0.track?.id ?? "").inserted }
             songs += found
-            if found.isEmpty || songs.count >= json["totalCount"]?.int ?? 0 { break }
+            let total = max(json["totalCount"]?.int ?? 0, data["musicNum"]?.int ?? 0)
+            if found.isEmpty || (total > 0 && songs.count >= total) { break }
         }
         return MusicImportedPlaylist(service: .migu, name: title, cover: (data[path: "imgItem", "img"]?.string ?? data["originalImgUrl"]?.string).flatMap(URL.init(string:)),
                                      owner: data["ownerName"]?.string, songs: songs, total: data["musicNum"]?.int)
