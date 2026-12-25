@@ -212,3 +212,52 @@ private func feed(_ json: String) throws -> FestivalFeed {
     #expect(looks[1]?.worn(on: "ios") == false)
     #expect(looks[2]?.worn(on: "ios") == nil && looks[2]?.ornaments == nil)
 }
+
+@Test func webTabsReadLeniently() throws {
+    let decoded = try feed(#"""
+    {"festivals":[],"tabs":[{"id":"review","title":{"en":"Year in Review","zh-Hans":"年度回顾"},"url":"https://yingxia.getmegaportal.com/review","place":"last","identity":true},
+                            {"id":"no-address","title":"Broken"},
+                            {"id":"plain","title":"Plain","url":"http://yingxia.getmegaportal.com/x"},
+                            {"id":"script","title":"Script","url":"javascript:alert(1)"},
+                            {"id":"over","title":"Over","url":"https://yingxia.getmegaportal.com/over","end":"2026-01-01"}]}
+    """#)
+    let now = MessageFeed.Message.date("2026-12-30")!
+    #expect(decoded.tabs(for: build, at: now).map(\.id) == ["review"])
+    #expect(decoded.tabs(for: build, at: now).first?.title.text(language: "zh-Hans") == "年度回顾")
+    // Feeds without tabs, or with something else there, keep their holidays.
+    #expect(try feed(#"{"festivals":[]}"#).tabs.isEmpty)
+    #expect(try feed(#"{"festivals":[{"id":"x","style":"christmas","title":"T"}],"tabs":"soon"}"#).festivals.count == 1)
+    // The saved copy reads back the same.
+    #expect(try JSONDecoder().decode(FestivalFeed.self, from: JSONEncoder().encode(decoded)) == decoded)
+}
+
+@Test func atMostThreeWebTabs() throws {
+    let tabs = (1...5).map { #"{"id":"\#($0)","title":"T","url":"https://yingxia.getmegaportal.com/\#($0)"}"# }.joined(separator: ",")
+    #expect(try feed(#"{"festivals":[],"tabs":[\#(tabs)]}"#).tabs(for: build).map(\.id) == ["1", "2", "3"])
+}
+
+/// Who is signed in is only ever told to this website, over https, for a tab the feed marks.
+@Test func onlyThisWebsiteMayAskWho() throws {
+    func tab(_ url: String, identity: Bool = true) throws -> FestivalFeed.WebTab {
+        try #require(try feed(#"{"festivals":[],"tabs":[{"id":"t","title":"T","url":"\#(url)","identity":\#(identity)}]}"#).tabs.first)
+    }
+    let own = try tab("https://yingxia.getmegaportal.com/review")
+    #expect(own.mayAskWho(scheme: "https", host: "yingxia.getmegaportal.com", port: 0))
+    #expect(!own.mayAskWho(scheme: "http", host: "yingxia.getmegaportal.com", port: 0))
+    #expect(!own.mayAskWho(scheme: "https", host: "yingxia.getmegaportal.com", port: 8443))
+    #expect(!own.mayAskWho(scheme: "https", host: "example.com", port: 0))
+    #expect(!own.mayAskWho(scheme: "https", host: "yingxia.getmegaportal.com.example.com", port: 0))
+    #expect(!(try tab("https://yingxia.getmegaportal.com/review", identity: false)).mayAskWho(scheme: "https", host: "yingxia.getmegaportal.com", port: 0))
+    #expect(!(try tab("https://example.com/x")).mayAskWho(scheme: "https", host: "example.com", port: 0))
+    // A test server counts only where the app asks for it (debug builds reading a test feed).
+    let local = try tab("http://127.0.0.1:8080/x")
+    #expect(!local.mayAskWho(scheme: "http", host: "127.0.0.1", port: 8080))
+    #expect(local.mayAskWho(scheme: "http", host: "127.0.0.1", port: 8080, local: true))
+    // One on the network may be shown, never told who is signed in.
+    let nearby = try tab("http://192.168.1.20:8080/x")
+    #expect(nearby.address() == nil && nearby.address(local: true) != nil)
+    #expect(!nearby.mayAskWho(scheme: "http", host: "192.168.1.20", port: 8080, local: true))
+    for outside in ["http://8.8.8.8/x", "http://172.32.0.1/x", "http://10.example.com/x", "http://192.168.1.example.com/x"] {
+        #expect(try tab(outside).address(local: true) == nil)
+    }
+}

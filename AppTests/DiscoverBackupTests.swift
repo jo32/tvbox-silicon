@@ -62,6 +62,42 @@ import XCTest
         XCTAssertEqual(Store.restorableSettings(damaged).refused, Set(damaged.keys))
     }
 
+    func testDoubanCategoryVisibilityRespectsMasterAndEachChoice() {
+        typealias Feed = DoubanCatalog.Feed
+        XCTAssertEqual(Feed.visible(master: true, movies: true, series: true, variety: true), Feed.allCases)
+        XCTAssertEqual(Feed.visible(master: true, movies: false, series: true, variety: true), [.television, .variety])
+        XCTAssertEqual(Feed.visible(master: true, movies: true, series: false, variety: true), [.movies, .variety])
+        XCTAssertEqual(Feed.visible(master: true, movies: true, series: true, variety: false), [.movies, .television])
+        XCTAssertTrue(Feed.visible(master: true, movies: false, series: false, variety: false).isEmpty)
+        XCTAssertTrue(Feed.visible(master: false, movies: true, series: true, variety: true).isEmpty)
+    }
+
+    func testDoubanCategoriesSurviveBackupIndependentlyOfMasterSwitch() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let choices = ["discover.doubanShown": false, "discover.doubanMoviesShown": false,
+                       "discover.doubanSeriesShown": true, "discover.doubanVarietyShown": false]
+        let keys = Store.backupSettings
+        for (key, on) in choices { defaults.set(on, forKey: key) }
+        let saved = BackupSettings.read(defaults, keys: keys)
+        let (values, refused) = Store.restorableSettings(saved)
+        XCTAssertTrue(refused.isEmpty)
+        for (key, on) in choices { defaults.set(!on, forKey: key) }
+        BackupSettings.write(values, to: defaults, keys: keys, mode: .replace)
+        for (key, on) in choices { XCTAssertEqual(defaults.object(forKey: key) as? Bool, on, key) }
+
+        // An older backup has only the master switch; it cannot overwrite the newer saved feed choices.
+        let old = ["discover.doubanShown": BackupValue.bool(true)]
+        BackupSettings.write(old, to: defaults, keys: keys, mode: .replace, covered: Set(old.keys))
+        XCTAssertTrue(defaults.bool(forKey: "discover.doubanShown"))
+        for (key, on) in choices where key != "discover.doubanShown" {
+            XCTAssertEqual(defaults.object(forKey: key) as? Bool, on, key)
+        }
+        let damaged = ["discover.doubanMoviesShown": BackupValue.int(0)]
+        XCTAssertEqual(Store.restorableSettings(damaged).refused, Set(damaged.keys))
+    }
+
     func testReplaceKeepsSectionsOutsideTheBackupOrRefused() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
