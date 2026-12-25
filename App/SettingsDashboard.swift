@@ -69,6 +69,15 @@ private struct SettingsGlassPlate: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.settingsCardLit) private var lit
 
+    /// Under a touch, interactive glass swells and lights its own edge, while the outline drawn here keeps the card's size:
+    /// it showed as a second frame inside the first (#7375). It goes while the card is held.
+    private var outlined: Bool {
+        #if os(iOS)
+        if #available(iOS 26, *), LiquidGlassSupport.current { return lit != true }
+        #endif
+        return true
+    }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         // Interactive glass can light up under a touch on the tab bar or mini player (#7854).
@@ -78,7 +87,7 @@ private struct SettingsGlassPlate: View {
             .animation(.smooth(duration: 0.2), value: lit)
             .glassSurface(style, in: shape)
             .overlay {
-                shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.1), lineWidth: 1)
+                shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.1), lineWidth: 1).opacity(outlined ? 1 : 0)
             }
             .contentShape(shape)
     }
