@@ -1277,7 +1277,7 @@ private struct FeedbackElsewhere: View {
     }
 }
 
-/// Add Details (#7234, #6980): more words and pictures for an issue already sent, posted under it as a comment. Folded
+/// Add Details (#7234, #6980, #8800): more words, pictures and videos for an issue already sent, posted under it as a comment. Folded
 /// into one button until asked for; the editor and its pictures stay in the row, with no sheet over the page.
 private struct FeedbackDetailsComposer: View {
     let item: Feedback.Sent

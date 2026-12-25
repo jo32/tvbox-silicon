@@ -60,9 +60,9 @@ const d1 = (args) => execFileSync(W, ["d1", "execute", "yingxia-reports", "-c", 
 d1(["--file", `${ER}/schema.sql`]);
 const t = Math.floor(Date.now() / 1000);
 const ME = "AAAAAAAA-0000-0000-0000-00000000000A", OTHER = "AAAAAAAA-0000-0000-0000-00000000000B";
-// An upload of mine and one of someone else's, and a video of mine, none sent yet.
-const [PIC, THEIRS, VIDEO] = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"];
-d1(["--command", `INSERT INTO uploads (id, received, install, kind, type, size, key) VALUES ('${PIC}', ${t}, '${ME}', 'image', 'image/png', 10, 'yingxia/feedback/${PIC}.png'), ('${THEIRS}', ${t}, '${OTHER}', 'image', 'image/png', 10, 'yingxia/feedback/${THEIRS}.png'), ('${VIDEO}', ${t}, '${ME}', 'video', 'video/mp4', 10, 'yingxia/feedback/${VIDEO}.mp4');`]);
+// An upload of mine and one of someone else's, neither sent yet.
+const [PIC, THEIRS] = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
+d1(["--command", `INSERT INTO uploads (id, received, install, kind, type, size, key) VALUES ('${PIC}', ${t}, '${ME}', 'image', 'image/png', 10, 'yingxia/feedback/${PIC}.png'), ('${THEIRS}', ${t}, '${OTHER}', 'image', 'image/png', 10, 'yingxia/feedback/${THEIRS}.png');`]);
 
 const dev = spawn(W, ["dev", "--local", "-c", `${ER}/wrangler.jsonc`, "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", STATE], { stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; dev.stdout.on("data", (c) => (log += c)); dev.stderr.on("data", (c) => (log += c));
@@ -102,12 +102,16 @@ try {
 
   r = await add(9001, mine.key, "More: @jo32 see <!-- hidden --> this", { attachments: [THEIRS] });
   check(r.status === 400, "someone else's upload is refused", r.status);
+  // The video goes up as the app sends one.
+  r = await fetch(`http://127.0.0.1:${PORT}/v1/feedback/uploads?install=${ME}&kind=video`, { method: "POST", headers: { "content-type": "video/mp4", "cf-connecting-ip": "10.8.0.1" }, body: new Uint8Array(300 * 1024) });
+  check(r.status === 201, "a video uploads", r.status);
+  const VIDEO = (await r.json()).id;
   r = await add(9001, mine.key, "More", { attachments: [VIDEO] });
   check(r.status === 201, "a video is added too (#8800)", r.status);
-  check((comments.get(9001)?.[0]?.body ?? "").includes(`[Video 1](https://download.getmegaportal.com/yingxia/feedback/${VIDEO}.mp4)`), "the video is linked", comments.get(9001)?.[0]?.body);
+  check((comments.get(9001)?.[0]?.body ?? "").includes(`🎬 [Video 1](https://download.getmegaportal.com/yingxia/feedback/${VIDEO}.mp4) (0.3 MB)`), "the video is linked", comments.get(9001)?.[0]?.body);
   r = await add(9001, mine.key, "More: @jo32 see <!-- hidden --> this", { attachments: [PIC] });
   check(r.status === 201, "the sender's key adds a comment", r.status);
-  const body = comments.get(9001)?.[0]?.body ?? "";
+  const body = comments.get(9001)?.[1]?.body ?? "";
   check(body.startsWith("<!-- yingxia:details -->\n"), "the comment is marked", body);
   check(body.includes("@\u200bjo32") && !body.includes(" @jo32"), "@names don't notify", body);
   check(body.includes("&lt;!-- hidden") && body.split("<!--").length === 2, "an HTML comment can't hide the rest", body);

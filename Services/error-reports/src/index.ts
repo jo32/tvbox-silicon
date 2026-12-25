@@ -440,7 +440,7 @@ export function detailsComment(body: any, attached: Attached[] = []) {
     // An HTML comment would hide the rest of the comment, or pass for the mark.
     .replace(/<!--/g, "&lt;!--");
   let pictures = 0, videos = 0;
-  const media = attached.map((file) => file.kind === "image" ? `![Picture ${++pictures}](${file.url})` : `[Video ${++videos}](${file.url})`);
+  const media = attached.map((file) => file.kind === "image" ? `![Picture ${++pictures}](${file.url})` : `🎬 [Video ${++videos}](${file.url}) (${megabytes(file.size)})`);
   const shown = media.length ? `\n\n${media.join("\n\n")}` : "";
   return message ? `${DETAILS_MARK}\n${message}${shown}\n\n<sub>Added by the sender from Send Feedback → Your Feedback in the app.</sub>` : "";
 }
