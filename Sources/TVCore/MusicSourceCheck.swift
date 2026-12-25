@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Check Music Sources (#6340): asks every LX Music source for one well-known song's address, a couple at a time and
+/// Check Music Sources (#6340): asks every LX Music source for a well-known song's address, a couple at a time and
 /// with a deadline, so the ones that stopped answering, and are waited for each time a song starts, can be found in one
 /// go. As Check Book Sources (`NovelSourceCheck`): only the listener starts it, and nothing is turned off here. The
 /// answers also reach `MusicHealth`, as a song's do, so a source that fails is asked after the others.
@@ -11,8 +11,9 @@ import Observation
     public nonisolated static let width = 2
     /// Seconds a source has to answer.
     public nonisolated static let deadline = 20
-    /// A song every catalog lists.
-    nonisolated static let keyword = "晴天"
+    /// Songs every catalog lists. A source fails only without an address for any of them: one song missing from a source
+    /// that works says nothing about the rest.
+    nonisolated static let keywords = ["晴天", "小幸运", "后来"]
 
     /// The latest answer of each source, by `LXSource.id`, until the app quits.
     public private(set) var answers: [String: SourceCheck.Outcome] = [:]
@@ -39,10 +40,10 @@ import Observation
         }.sorted { $0.seconds < $1.seconds }
     }
 
-    /// Checks `sources`; a check already running stops first. `songs` finds the song in the catalogs, once for them all.
+    /// Checks `sources`; a check already running stops first. `songs` finds the songs in the catalogs, once for them all.
     public func start(_ sources: [LXSource],
-                      songs: @escaping @Sendable (Set<MusicPlatform>) async -> [MusicPlatform: MusicTrack] = MusicSourceCheck.songs,
-                      probe: @escaping @Sendable (LXSource, [MusicPlatform: MusicTrack]) async -> SourceCheck.Outcome = MusicSourceCheck.probe) {
+                      songs: @escaping @Sendable (Set<MusicPlatform>) async -> [MusicPlatform: [MusicTrack]] = MusicSourceCheck.songs,
+                      probe: @escaping @Sendable (LXSource, [MusicPlatform: [MusicTrack]]) async -> SourceCheck.Outcome = MusicSourceCheck.probe) {
         guard !sources.isEmpty else { return }
         task?.cancel()
         generation += 1
@@ -76,21 +77,25 @@ import Observation
         finishedAt = Date()
     }
 
-    /// The song in each of `platforms`' catalogs that answers.
-    public nonisolated static let songs: @Sendable (Set<MusicPlatform>) async -> [MusicPlatform: MusicTrack] = { platforms in
-        await withTaskGroup(of: (MusicPlatform, MusicTrack?).self) { group in
+    /// The songs in each of `platforms`' catalogs that answers.
+    public nonisolated static let songs: @Sendable (Set<MusicPlatform>) async -> [MusicPlatform: [MusicTrack]] = { platforms in
+        await withTaskGroup(of: (MusicPlatform, [MusicTrack]).self) { group in
             for catalog in MusicSearchModel.defaultCatalogs() where platforms.contains(catalog.platform) {
-                group.addTask { (catalog.platform, try? await catalog.search(keyword, page: 1).first) }
+                group.addTask {
+                    var tracks: [MusicTrack] = []
+                    for keyword in keywords { if let track = try? await catalog.search(keyword, page: 1).first { tracks.append(track) } }
+                    return (catalog.platform, tracks)
+                }
             }
-            var found: [MusicPlatform: MusicTrack] = [:]
-            for await (platform, track) in group { found[platform] = track }
+            var found: [MusicPlatform: [MusicTrack]] = [:]
+            for await (platform, tracks) in group where !tracks.isEmpty { found[platform] = tracks }
             return found
         }
     }
 
-    /// One source against the deadline: it works once it gives an address for the song in any catalog it covers.
-    public nonisolated static let probe: @Sendable (LXSource, [MusicPlatform: MusicTrack]) async -> SourceCheck.Outcome = { source, songs in
-        let asked = source.platforms.compactMap { platform in songs[platform].flatMap { track in track.ids[platform].map { (platform, track, $0) } } }
+    /// One source against the deadline: it works once it gives an address for one of the songs in any catalog it covers.
+    public nonisolated static let probe: @Sendable (LXSource, [MusicPlatform: [MusicTrack]]) async -> SourceCheck.Outcome = { source, songs in
+        let asked = questions(source.platforms, songs)
         guard !asked.isEmpty, let provider = LXMusicProvider(sources: [source]) else { return .skipped }
         let limited = Limited()
         let outcome = await SourceCheck.probe(timeout: .seconds(deadline)) {
@@ -110,6 +115,16 @@ import Observation
         guard outcome.isFailure else { return outcome }
         if await limited.value { return .skipped }
         return await NovelSourceCheck.isConnected() ? outcome : .skipped
+    }
+
+    /// What a source is asked, in turn: the first song in every catalog it covers, then the next song.
+    nonisolated static func questions(_ platforms: [MusicPlatform], _ songs: [MusicPlatform: [MusicTrack]]) -> [(MusicPlatform, MusicTrack, String)] {
+        (0..<(songs.values.map(\.count).max() ?? 0)).flatMap { index in
+            platforms.compactMap { platform in
+                guard let tracks = songs[platform], index < tracks.count, let id = tracks[index].ids[platform] else { return nil }
+                return (platform, tracks[index], id)
+            }
+        }
     }
 
     /// The app's own request budget ran out: not the source's failure.

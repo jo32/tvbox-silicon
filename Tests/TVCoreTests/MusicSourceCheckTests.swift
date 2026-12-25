@@ -61,3 +61,16 @@ private func musicSource(_ name: String, enabled: Bool = true) -> LXSource {
     try await finish(check)
     #expect(check.unchecked(in: sources).map(\.id) == ["b"])
 }
+
+/// One song a working source lacks isn't its failure: the others are asked for too, a song at a time across its catalogs.
+@Test func aMusicSourceIsAskedForEverySong() {
+    func song(_ id: String, _ platform: MusicPlatform) -> MusicTrack {
+        var track = MusicTrack(source: PlaybackHistoryContext(origin: URL(string: "https://example.com")!, sourceKey: "k", sourceName: "s", videoID: id, videoName: id,
+                                                              poster: nil, episodeID: id, episodeName: id, episodeFlag: ""), address: id)
+        track.ids = [platform: id]
+        return track
+    }
+    let songs: [MusicPlatform: [MusicTrack]] = [.qq: [song("q1", .qq), song("q2", .qq)], .kuwo: [song("k1", .kuwo)]]
+    #expect(MusicSourceCheck.questions([.qq, .kuwo], songs).map(\.2) == ["q1", "k1", "q2"])
+    #expect(MusicSourceCheck.questions([.netease], songs).isEmpty)
+}
