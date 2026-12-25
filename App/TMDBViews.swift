@@ -238,6 +238,8 @@ struct CatalogRatings: View {
     private(set) var chosen = false
     private var key: String?
     private var request: TMDBMatch.Request?
+    /// The season a drive's folder names, for a choice made without asking the Worker (#6232).
+    @ObservationIgnored var namedSeason: Int?
 
     /// TMDB's facts line; the scores show as badges (`TMDBMatch.Details.ratingValues`).
     var facts: String { details?.facts ?? "" }
@@ -327,7 +329,7 @@ struct CatalogRatings: View {
 
     func choose(_ type: TMDBMatch.MediaType, id: Int, season: Int?) async {
         guard let key else { return }
-        let season = type == .tv ? season ?? answer?.season ?? 1 : nil
+        let season = type == .tv ? season ?? answer?.season ?? namedSeason ?? 1 : nil
         chosen = true
         await TMDBMatchStore.shared.choose(.work(type, id, season: season), for: key)
         if let request { Task.detached { await TMDBMatch.link(request, to: type, id: id, season: season) } }
