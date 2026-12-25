@@ -114,6 +114,8 @@ struct Transfer: Sendable {
     let resolve: @Sendable () async throws -> Channel
     let note: @Sendable (TransferNote) async -> Void
     var growth = DownloadConnections.Growth()
+    /// The clear copies encrypted episodes are read from.
+    var copies = CENCFiles.shared
 
     private var planFile: URL { folder.appending(path: "plan.json") }
 
@@ -126,7 +128,9 @@ struct Transfer: Sendable {
         DownloadStream.began(live, in: folder)
         defer { DownloadStream.ended(live, in: folder) }
         var plan: TransferPlan
-        if let data = try? Data(contentsOf: planFile), let saved = try? JSONDecoder().decode(TransferPlan.self, from: data) { plan = saved }
+        if let data = try? Data(contentsOf: planFile), let saved = try? JSONDecoder().decode(TransferPlan.self, from: data) {
+            plan = try await current(saved)
+        }
         else { plan = try await prepare(try await resolve()); try save(plan) }
         var renewals = 0
         while finishedFile(plan) == nil {
@@ -154,7 +158,26 @@ struct Transfer: Sendable {
             }
         }
         await note(.finishing)
-        return try await finish(plan)
+        let media = try await finish(plan)
+        plan.files.flatMap(\.urls).forEach(copies.discard)
+        return media
+    }
+
+    /// A saved plan whose clear copy is read at another address now, or is gone and made again.
+    private func current(_ saved: TransferPlan) async throws -> TransferPlan {
+        guard finishedFile(saved) == nil, let index = saved.files.firstIndex(where: { $0.urls.contains(where: copies.isCopy) }),
+              let url = saved.files[index].urls.first(where: copies.isCopy) else { return saved }
+        var plan = saved
+        if let address = await copies.address(for: url) { plan.files[index].urls = [address] } else { plan = try await renew(saved) }
+        try save(plan)
+        return plan
+    }
+
+    /// Deletes the clear copy a removed download in `folder` was reading.
+    static func discardCopies(of folder: URL, in copies: CENCFiles = .shared) {
+        guard let data = try? Data(contentsOf: folder.appending(path: "plan.json")),
+              let plan = try? JSONDecoder().decode(TransferPlan.self, from: data) else { return }
+        plan.files.flatMap(\.urls).forEach(copies.discard)
     }
 
     // MARK: Planning
@@ -225,6 +248,8 @@ struct Transfer: Sendable {
         var plan: TransferPlan
         if old.kind == .dash, let dash = DashStreams.files(for: channel.url, quality: old.quality) { plan = try await prepare(dash) }
         else { plan = try await prepare(channel) }
+        // An encrypted episode came as a new clear copy.
+        old.files.flatMap(\.urls).filter { url in !plan.files.contains { $0.urls.contains(url) } }.forEach(copies.discard)
         // A link renewed after the feed left the registry keeps the one the download started with (#4819).
         if plan.danmakuFeed == nil { plan.danmakuFeed = old.danmakuFeed }
         if plan.kind == old.kind {
