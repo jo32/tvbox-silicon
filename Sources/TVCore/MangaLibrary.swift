@@ -43,15 +43,25 @@ public enum MangaLibrary {
     }
 
     /// How Favorites are ordered (#4720), as the novel bookshelf sorts: updates first (the order
-    /// the page has always shown, passed in), by title, or by when each was added.
+    /// the page has always shown, passed in), by title, by when each was added, or
+    /// by when each was last read (#6857), those never read after the rest.
     public enum FavoriteSort: String, CaseIterable, Sendable {
-        case updates, title, added
+        case updates, title, added, read
     }
-    public static func sorted(_ favorites: [Favorite], by sort: FavoriteSort) -> [Favorite] {
+    /// `history` is where reading stopped in each comic, for `.read`.
+    public static func sorted(_ favorites: [Favorite], by sort: FavoriteSort, history: [Progress] = []) -> [Favorite] {
         switch sort {
         case .updates: favorites
         case .title: favorites.sorted { $0.comic.title.localizedStandardCompare($1.comic.title) == .orderedAscending }
         case .added: favorites.sorted { $0.added > $1.added }
+        case .read: recentlyRead(favorites, history: history)
+        }
+    }
+    private static func recentlyRead(_ favorites: [Favorite], history: [Progress]) -> [Favorite] {
+        let read = Dictionary(history.map { ($0.id, $0.updated) }, uniquingKeysWith: max)
+        return favorites.sorted { a, b in
+            let one = read[a.id] ?? .distantPast, two = read[b.id] ?? .distantPast
+            return one == two ? a.added > b.added : one > two
         }
     }
 
