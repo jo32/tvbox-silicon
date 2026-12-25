@@ -2032,7 +2032,7 @@ import CoreAudio
     /// A new generation is a new play: any sound held for the last one's picture comes back (#3582).
     private var generation = UUID() { didSet { releaseSound() } }
     init() {
-        let player = AVQueuePlayer()
+        let player = SwapSafePlayer()
         #if !os(macOS)
         _ = Self.routeLog
         #endif
