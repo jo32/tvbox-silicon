@@ -5080,3 +5080,12 @@
 "Its link stops working for everyone within a few minutes." = "Its link stops working for everyone within a few minutes.";
 "Couldn't open the page." = "Couldn't open the page.";
 "Episodes Watched" = "Episodes";
+
+/* Subscription drive authorization mode (#9204) */
+"Drive Authorization" = "Drive Authorization";
+"Unified Cloud Drive Auth" = "Unified Cloud Drive Auth";
+"Source Config Center" = "Source Config Center";
+"Unified Auth & Config Center" = "Unified Auth & Config Center";
+"Uses Source Config Center" = "Uses Source Config Center";
+"JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead." = "JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead.";
+"Open sources to use Config Center" = "Open sources to use Config Center";

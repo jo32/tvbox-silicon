@@ -5078,3 +5078,12 @@
 "Its link stops working for everyone within a few minutes." = "几分钟内，所有人都无法再打开它的链接。";
 "Couldn't open the page." = "无法打开页面。";
 "Episodes Watched" = "集";
+
+/* Subscription drive authorization mode (#9204) */
+"Drive Authorization" = "授权方式";
+"Unified Cloud Drive Auth" = "统一网盘授权";
+"Source Config Center" = "源自带配置中心";
+"Unified Auth & Config Center" = "统一网盘授权与配置中心";
+"Uses Source Config Center" = "使用源自带配置中心";
+"JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead." = "JAR 与 CatPawOpen 订阅不读取源变量与统一网盘授权，请前往源自带配置中心登录。";
+"Open sources to use Config Center" = "打开源列表前往配置中心";

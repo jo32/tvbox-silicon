@@ -5080,3 +5080,12 @@
 "Its link stops working for everyone within a few minutes." = "몇 분 안에 누구도 링크를 열 수 없게 됩니다.";
 "Couldn't open the page." = "페이지를 열 수 없습니다.";
 "Episodes Watched" = "화";
+
+/* Subscription drive authorization mode (#9204) */
+"Drive Authorization" = "인증 방식";
+"Unified Cloud Drive Auth" = "통합 클라우드 드라이브 인증";
+"Source Config Center" = "소스 자체 설정 센터";
+"Unified Auth & Config Center" = "통합 인증 및 설정 센터";
+"Uses Source Config Center" = "소스 자체 설정 센터 사용";
+"JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead." = "JAR 및 CatPawOpen 구독은 소스 변수와 통합 클라우드 드라이브 인증을 읽지 않습니다. 소스 자체 설정 센터에서 로그인하세요.";
+"Open sources to use Config Center" = "소스 목록을 열어 설정 센터로 이동";
