@@ -67,7 +67,11 @@ struct HomeView: View {
     /// The sections the profile has switched on (#3904 follow-up: each profile's own, like the order).
     private var shownSections: Set<HomeSection> {
         let layout = store.watchNowLayout
-        return Set(HomeSection.allCases.filter { layout.shows($0.rawValue) })
+        // The comics and novels rows go with their own sections, which are away while nothing is subscribed there.
+        let away = Set(store.hiddenSections)
+        return Set(HomeSection.allCases.filter {
+            layout.shows($0.rawValue) && !($0 == .mangaFavorites && away.contains(.manga)) && !($0 == .novelFavorites && away.contains(.novels))
+        })
     }
     private var noAddedRows: Bool {
         guard let config = store.subscription else { return true }
@@ -77,8 +81,8 @@ struct HomeView: View {
     private var showsPinnedSources: Bool { store.watchNowLayout.shows(HomeSection.pinnedSources.rawValue) }
     private var showsRecommendations: Bool { store.watchNowLayout.shows(HomeSection.recommendations.rawValue) }
     private var showsFavorites: Bool { store.watchNowLayout.shows(HomeSection.favorites.rawValue) }
-    private var showsMangaFavorites: Bool { store.watchNowLayout.shows(HomeSection.mangaFavorites.rawValue) }
-    private var showsNovelFavorites: Bool { store.watchNowLayout.shows(HomeSection.novelFavorites.rawValue) }
+    private var showsMangaFavorites: Bool { shownSections.contains(.mangaFavorites) }
+    private var showsNovelFavorites: Bool { shownSections.contains(.novelFavorites) }
     private var showsLiveTV: Bool { store.watchNowLayout.shows(HomeSection.liveTV.rawValue) }
 
     private var classic: some View {
@@ -154,6 +158,8 @@ struct HomeView: View {
             || (showsPinnedSources && !store.pinnedSources.isEmpty)
             || showsRecommendations
             || (showsFavorites && !store.homeFavorites.isEmpty)
+            || (showsMangaFavorites && !MangaStore.shared.favorites.isEmpty)
+            || (showsNovelFavorites && !NovelLibrary.shown(NovelStore.shared.shelf).isEmpty)
             || (showsLiveTV && !store.liveSources.isEmpty)
     }
 
@@ -172,7 +178,8 @@ struct HomeView: View {
                     case .custom(let site, let custom): WatchNowCustomRow(site: site, custom: custom, config: config, classic: true)
                     }
                 }
-                if !(showsContinueWatching || showsPinnedSources || showsRecommendations || showsFavorites || showsLiveTV),
+                if !(showsContinueWatching || showsPinnedSources || showsRecommendations || showsFavorites
+                     || showsMangaFavorites || showsNovelFavorites || showsLiveTV),
                    noAddedRows { allHidden }
                 WatchNowEditButton()
             } else {
@@ -745,7 +752,8 @@ private enum PosterSurface {
     static let raised = Color(light: Color(red: 0.83, green: 0.86, blue: 0.91), dark: Color(red: 0.11, green: 0.15, blue: 0.25))
 }
 
-/// A section of Watch Now that Settings can hide. Each one shows until it is switched off, in each profile on its own
+/// A section of Watch Now that Settings can hide. Each one shows until it is switched off, except the comics and novels
+/// rows, which are off until switched on (`WatchNowLayout.offAtFirst`), in each profile on its own
 /// (`WatchNowLayout.shows`).
 enum HomeSection: String, CaseIterable, Identifiable {
     case upNext, continueWatching, pinnedSources, recommendations, favorites, mangaFavorites, novelFavorites, liveTV

@@ -121,7 +121,7 @@ struct WatchNowTVPage: View {
                 WatchNowTVRail(title: HomeSection.mangaFavorites.title, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .manga }) {
                     ForEach(Array(comics.prefix(20))) { favorite in
                         RouteLink { MangaDetailView(comic: favorite.comic) } label: {
-                            WatchNowTVCover(title: favorite.comic.title, detail: favorite.comic.subtitle, poster: URL(string: favorite.comic.cover))
+                            WatchNowTVCover(title: favorite.comic.title, detail: favorite.comic.subtitle, poster: nil, comic: favorite.comic)
                         }
                         .cardButton()
                     }
@@ -134,7 +134,7 @@ struct WatchNowTVPage: View {
                 WatchNowTVRail(title: HomeSection.novelFavorites.title, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .novels }) {
                     ForEach(Array(novels.prefix(20))) { entry in
                         RouteLink { NovelDetailView(book: entry.book) } label: {
-                            WatchNowTVCover(title: entry.book.name, detail: entry.book.author, poster: URL(string: entry.book.cover))
+                            WatchNowTVCover(title: entry.book.name, detail: entry.book.author, poster: nil, book: entry.book)
                         }
                         .cardButton()
                     }
@@ -427,11 +427,23 @@ struct WatchNowTVCover: View {
     var symbol = "film"
     /// Who played it lately (the Music page's Popular on Yingxia rows), in the cover's corner as on Discover.
     var faces: Audience.Summary? = nil
+    /// A comic's or a book's own cover, which its source may need asking for, in place of `poster`.
+    var comic: MangaComic?
+    var book: NovelBook?
     private var width: CGFloat { landscape ? Self.landscapeWidth : Self.width }
     private var height: CGFloat { landscape ? Self.landscapeHeight : square ? Self.width : Self.height }
+    @ViewBuilder private var picture: some View {
+        if let comic {
+            MangaCover(source: comic.sourceKey, url: comic.cover)
+        } else if let book {
+            NovelCover(book: book)
+        } else {
+            PosterImage(url: poster, headers: headers, symbol: symbol)
+        }
+    }
     var body: some View {
         VStack(spacing: 5) {
-            PosterImage(url: poster, headers: headers, symbol: symbol).frame(width: width, height: height)
+            picture.frame(width: width, height: height)
                 .coverOverlay(alignment: .topLeading) {
                     if let badge {
                         Text(badge.text).font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
