@@ -1067,7 +1067,7 @@ struct MangaHorizontalReader: View {
                                         .onDisappear { turns.disappeared(position) }
                                 } else {
                                     MangaPageImage(model: model, chapter: chapter.index, index: index, url: url,
-                                                   pixelWidth: min(width * scale * 1.5, 2400))
+                                                   pixelWidth: min(width / zoom * scale * 1.5, 2400))
                                         .onAppear { model.seen(position); turns.appeared(position) }
                                         .onDisappear { turns.disappeared(position) }
                                         #if os(tvOS)
