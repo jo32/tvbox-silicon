@@ -80,6 +80,7 @@ struct DiscoverCommentCard: View {
             PosterImage(url: title.item.poster)
                 .frame(width: poster, height: poster * 1.5)
                 .clipShape(RoundedRectangle(cornerRadius: poster * 0.11, style: .continuous))
+                .zoomCover(cornerRadius: poster * 0.11)
             VStack(alignment: .leading, spacing: 5) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title.item.displayName).font(.system(size: name, weight: .semibold)).lineLimit(1)
