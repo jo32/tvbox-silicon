@@ -307,3 +307,60 @@ struct MusicSourcePage: View {
         store.music.play(MusicQueue(tracks: results, start: index))
     }
 }
+
+#if !os(tvOS)
+extension MusicHomeSection {
+    var title: String {
+        switch self {
+        case .library: L10n.text("My Library")
+        case .popular: L10n.text("Popular on Yingxia")
+        case .videos: L10n.text("Latest Music Videos")
+        case .source: L10n.text("Charts, playlists and new albums")
+        case .recent: L10n.text("Recently Played")
+        }
+    }
+}
+
+/// Music Settings › Edit Layout (#9128): the Music page's sections, each with its switch, in order. A section moves by
+/// dragging or from its menu, as Discover's shelves do.
+struct MusicHomeLayoutEditor: View {
+    @StoredSetting(MusicHomeSection.orderKey) private var order = ""
+    @StoredSetting(MusicHomeSection.hiddenKey) private var hidden = ""
+
+    var body: some View {
+        let sections = MusicHomeSection.ordered(order), ids = sections.map(\.rawValue)
+        let save: ([String]) -> Void = { order = $0.joined(separator: ",") }
+        List {
+            Section {
+                ForEach(sections) { section in
+                    Toggle(section.title, isOn: Binding(get: { !MusicHomeSection.hidden(hidden).contains(section) },
+                                                        set: { hidden = MusicHomeSection.setting(section, shown: $0, in: hidden) }))
+                        .settingsSwitch()
+                        .disabled(!section.canHide)
+                        .accessibilityIdentifier("music.layout." + section.rawValue)
+                        .contextMenu {
+                            Button { save(RowOrder.step(ids, section.rawValue, by: -1)) } label: { Label(L10n.text("Move Up"), menuIcon: "arrow.up") }
+                                .disabled(section == sections.first)
+                            Button { save(RowOrder.step(ids, section.rawValue, by: 1)) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
+                                .disabled(section == sections.last)
+                        }
+                }
+                .onMove { save(RowOrder.move(ids, fromOffsets: $0, toOffset: $1)) }
+            } footer: {
+                Text(L10n.text("Drag a shelf to move it."))
+            }
+            Section {
+                Button(L10n.text("Restore Defaults")) { order = ""; hidden = "" }
+                    .disabled(order.isEmpty && hidden.isEmpty)
+                    .accessibilityIdentifier("music.layout.reset")
+            }
+        }
+        #if os(iOS)
+        // The drag handles from the start: this page is only for arranging.
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle(L10n.text("Edit Layout"))
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+}
+#endif

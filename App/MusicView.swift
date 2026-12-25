@@ -543,6 +543,10 @@ private struct MusicHome: View {
     @Environment(Store.self) private var store
     /// The Continue Playing card on screen (`lingers`).
     @State private var continuing: MusicResumePoint??
+    #if !os(tvOS)
+    @StoredSetting(MusicHomeSection.orderKey) private var sectionOrder = ""
+    @StoredSetting(MusicHomeSection.hiddenKey) private var hiddenSections = ""
+    #endif
     let source: MusicHomeSource
     let openSettings: () -> Void
 
@@ -583,24 +587,46 @@ private struct MusicHome: View {
         if let point = continuing ?? resumable, let track = point.queue.current {
             MusicContinueCard(point: point, track: track).padding(.bottom, 20).transition(ContinuousMotion.panelTransition)
         }
-        let playlists = store.playlists.playlists.count
         #if os(tvOS)
         // The iPhone's My Library places (#7951) as one row of tiles: liked songs, albums and artists, playlists (always:
         // the way to make the first one, #7711), podcasts (#7406), music videos, cached songs, servers and the folder.
         MusicLibraryShelf(items: MusicLibraryItem.current(store)).padding(.bottom, 20)
         // The newest MVs a music source lists, and nothing when none does.
         MusicVideoShelf().padding(.bottom, 20)
-        #else
-        // The library rows fold into one heading over a line of chips (#7951), so the page opens on music rather than a
-        // stack of rows. Podcasts and Music Videos sit inside, beside the playlists.
-        MusicLibraryGroup(items: MusicLibraryItem.current(store), startsOpen: playlists == 0)
-        #endif
         // What the most people on Yingxia played this week (#7893), whatever source the shelves below come from.
         MusicHotShelves()
-        #if !os(tvOS)
-        // The newest MVs a music source lists (#7952), with the shelves; Music Videos itself is in My Library.
-        MusicVideoShelf().padding(.bottom, MusicBrowseMetrics.sectionSpacing)
+        sourceShelves(browse, resumable)
+        recentlyPlayed(library)
+        #else
+        // In the viewer's own order, less the ones switched off (#9128).
+        ForEach(MusicHomeSection.shown(order: sectionOrder, hidden: hiddenSections)) { section in
+            switch section {
+            case .library:
+                // The library rows fold into one heading over a line of chips (#7951), so the page opens on music rather than
+                // a stack of rows. Podcasts and Music Videos sit inside, beside the playlists.
+                MusicLibraryGroup(items: MusicLibraryItem.current(store), startsOpen: store.playlists.playlists.isEmpty)
+            case .popular:
+                // What the most people on Yingxia played this week (#7893), whatever source the other shelves come from.
+                MusicHotShelves()
+            case .videos:
+                // The newest MVs a music source lists (#7952), with the shelves; Music Videos itself is in My Library.
+                MusicVideoShelf().padding(.bottom, MusicBrowseMetrics.sectionSpacing)
+            case .source:
+                sourceShelves(browse, resumable)
+            case .recent:
+                recentlyPlayed(library)
+            }
+        }
         #endif
+        if empty {
+            EmptyPage(symbol: "music.note", title: L10n.text("Search for a Song"),
+                      message: L10n.text("Type a song's name, or its name and the artist. Yingxia finds the recording and plays it from the best channel available, lossless first."),
+                      action: L10n.text("Music Settings"), actionSymbol: "slider.horizontal.3", perform: openSettings)
+                .frame(minHeight: 420)
+        }
+    }
+
+    @ViewBuilder private func sourceShelves(_ browse: MusicBrowseModel, _ resumable: MusicResumePoint?) -> some View {
         // The source the shelves come from, switched as Watch Now's is.
         MusicHomeSourceBar(source: source, model: browse)
             .lingers(resumable, in: $continuing)
@@ -632,6 +658,9 @@ private struct MusicHome: View {
             #endif
             .padding(.bottom, 20)
         }
+    }
+
+    @ViewBuilder private func recentlyPlayed(_ library: MusicLibrary) -> some View {
         if !library.history.isEmpty {
             // One stack, so clearing removes a single lazy item instead of the header, twenty rows and See All at
             // once, which could leave overlapping rows behind. Identity transition: no fade left over the shelves
@@ -674,11 +703,6 @@ private struct MusicHome: View {
             // A row taken out, or a song moving to the top as it starts, and the others make room.
             .animation(ContinuousMotion.rows, value: library.history.prefix(20).map(\.id))
             .transition(.identity)
-        } else if empty {
-            EmptyPage(symbol: "music.note", title: L10n.text("Search for a Song"),
-                      message: L10n.text("Type a song's name, or its name and the artist. Yingxia finds the recording and plays it from the best channel available, lossless first."),
-                      action: L10n.text("Music Settings"), actionSymbol: "slider.horizontal.3", perform: openSettings)
-                .frame(minHeight: 420)
         }
     }
 }
