@@ -493,4 +493,8 @@ private struct PagedSongs: MusicCatalogSource {
                                     MusicTrack(platform: .qq, songID: "b", title: "B", artists: ["X"])], start: 1)
     #expect(songs.restartsOnPrevious(at: MusicQueue.restartThreshold + 1))
     #expect(!songs.restartsOnPrevious(at: 1))
+    // #4895: Previous Always Goes to Previous Song; the first song still starts again.
+    #expect(!songs.restartsOnPrevious(at: 90, alwaysPrevious: true))
+    #expect(MusicQueue(tracks: songs.tracks, start: 0).restartsOnPrevious(at: 90, alwaysPrevious: true))
+    #expect(!MusicQueue(tracks: songs.tracks, start: 0).restartsOnPrevious(at: 90, repeat: .all, alwaysPrevious: true))
 }
