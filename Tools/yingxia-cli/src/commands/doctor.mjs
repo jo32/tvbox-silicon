@@ -38,7 +38,13 @@ export function missingHostAssets(L, platform = process.platform) {
         ['java/host.jar', path.join(L.javaHost, 'host.jar')],
         ...(L.nodeHost ? ['main.mjs', 'agents.mjs', 'operations.mjs', 'worker.mjs']
             .map(name => [`node/${name}`, path.join(L.nodeHost, name)]) : []),
-        ...(L.quickjs ? [['quickjs/tvbox/prelude.js', path.join(L.quickjs, 'tvbox', 'prelude.js')]] : []),
+        ...(L.quickjs ? [
+            ['quickjs/tvbox/prelude.js', path.join(L.quickjs, 'tvbox', 'prelude.js')],
+            // The Venera runtime a comic source check loads first (#9026): the folder being
+            // non-empty is not enough when either entry file is the one missing.
+            ['quickjs/venera/init.js', path.join(L.quickjs, 'venera', 'init.js')],
+            ['quickjs/venera/prelude.js', path.join(L.quickjs, 'venera', 'prelude.js')],
+        ] : []),
         // The macOS sandbox profile the script and Python hosts are wrapped with.
         ...(platform === 'darwin' ? [
             ['script/spider.sb', path.join(L.scriptHost, 'spider.sb')],

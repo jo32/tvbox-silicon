@@ -686,6 +686,7 @@ struct DiscoverFollowingTile: View {
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 .overlay(alignment: .topLeading) { badge.padding(6) }
                 .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: show.key, size: 20).padding(6) }
+                .zoomCover(cornerRadius: 12)
             VStack(alignment: .leading, spacing: 1) {
                 Text(ContentText.display(show.name)).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 scores.lineLimit(1)
@@ -739,6 +740,7 @@ struct DiscoverFavoriteTile: View {
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: title.key, size: 20).padding(6) }
+                .zoomCover(cornerRadius: 12)
             VStack(alignment: .leading, spacing: 1) {
                 Text(ContentText.display(title.name)).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 scores.lineLimit(1)
