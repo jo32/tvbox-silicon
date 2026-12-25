@@ -4985,6 +4985,7 @@
 "On a new video, prefer a visible line labeled with this drive. Keep the last watched line and season choices. A line that may need signing in waits for Play." = "新しい動画を開くとき、このドライブ名の付いた表示中の回線を優先します。前回視聴した回線とシーズンの選択は保持します。サインインが必要な可能性のある回線は再生操作を待ちます。";
 "Slide Seek Span" = "スワイプシーク幅";
 "How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "動画の画面幅をゆっくり横にスワイプしたときに移動する時間。速くスワイプするとさらに移動します。";
+"Compact Corner Readout" = "隅の表示を1行にまとめる";
 
 "Pause While Settings Open" = "設定を開いている間は一時停止";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "プレーヤーの設定パネルを開くと動画を一時停止し、閉じると再生を再開します。";
