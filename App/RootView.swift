@@ -126,6 +126,8 @@ struct RootView: View {
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
     /// The icon the viewer picked for each section in Edit Tab Bar › Icons (#5525); empty when none.
     @AppStorage(TabIconChoices.key) private var storedTabIcons = ""
+    /// The destination picked for a long press on each tab in Edit Tab Bar › Long Press (#9361); empty when defaults.
+    @AppStorage(TabLongPressActions.key) private var storedTabActions = ""
     /// iPad: the viewer last left the tabs as the top bar, not the sidebar, so launch that way (#4117).
     @AppStorage(PhoneTabs.ipadTopBarKey) private var startsInTopBar = false
     /// iPad: what the viewer changed in the top bar with iPadOS's own customization (`IPadTopBar`, #4116).
@@ -420,10 +422,9 @@ struct RootView: View {
             }
             .background {
                 if UIDevice.current.userInterfaceIdiom == .phone, phoneTabs {
-                    MoreTabShortcuts(sections: inMore.filter { $0 != .incognito && $0 != .nowPlaying }) { section in
-                        guard phoneTabs, inMore.contains(section) else { return }
-                        moreReturnsTo = nil
-                        openInMore(section)
+                    TabShortcuts(actions: TabLongPressActions(stored: storedTabActions),
+                                 sections: inMore.filter { $0 != .incognito && $0 != .nowPlaying }) { section in
+                        openShortcut(section)
                     }
                 }
             }
@@ -702,6 +703,24 @@ struct RootView: View {
         moreStack.path = NavigationPath([section])
         store.section = .more
     }
+
+    #if os(iOS)
+    /// Opens the destination of a long-press tab shortcut (#9361), from More's menu or a tab's own action.
+    private func openShortcut(_ section: AppSection) {
+        guard phoneTabs else { return }
+        switch section {
+        case .incognito: Incognito.shared.toggle()
+        case .nowPlaying: store.music.presentsPlayer = true
+        default:
+            if inMore.contains(section) {
+                moreReturnsTo = nil
+                openInMore(section)
+            } else {
+                store.section = section
+            }
+        }
+    }
+    #endif
 
     @ViewBuilder private func tabLabel(_ item: AppSection) -> some View {
         #if os(tvOS)
@@ -1907,10 +1926,12 @@ private struct TabBadgeSymbol: UIViewRepresentable {
     private final class Symbol: UIImageView {}
 }
 
-/// A native context menu on the phone's More tab (#6509). UIKit owns the long press and normal tab selection.
-/// If the system does not expose this particular tab as an accessibility target, leave the tab bar alone: guessing
+/// Native context menus on the phone's tab bar (#6509, #9361). UIKit owns the long press and normal tab selection.
+/// More keeps its menu of sections kept in More; any other tab with a configured `TabLongPressActions` destination
+/// offers that one action. If the system does not expose a tab as an accessibility target, leave the bar alone: guessing
 /// from its index or equal-width regions would also catch the mini player or a neighboring tab on a minimized bar.
-private struct MoreTabShortcuts: UIViewRepresentable {
+private struct TabShortcuts: UIViewRepresentable {
+    var actions: TabLongPressActions
     var sections: [AppSection]
     var choose: (AppSection) -> Void
 
@@ -1925,6 +1946,7 @@ private struct MoreTabShortcuts: UIViewRepresentable {
 
     func updateUIView(_ view: Anchor, context: Context) {
         let coordinator = context.coordinator
+        coordinator.actions = actions
         coordinator.sections = sections
         coordinator.choose = choose
         coordinator.attach(view)
@@ -1947,6 +1969,7 @@ private struct MoreTabShortcuts: UIViewRepresentable {
     }
 
     @MainActor final class Coordinator: NSObject, UIContextMenuInteractionDelegate {
+        var actions = TabLongPressActions()
         var sections: [AppSection] = []
         var choose: ((AppSection) -> Void)?
         private weak var bar: UITabBar?
@@ -1983,21 +2006,19 @@ private struct MoreTabShortcuts: UIViewRepresentable {
             return nil
         }
 
-        /// The label is assigned by tabLabel. Require an exact, unambiguous public accessibility target,
+        /// The identifier is assigned by tabLabel. Require an exact, unambiguous public accessibility target,
         /// either the item itself or a hit view belonging to it. A system tab without exposed identity is not a target.
-        private func isMore(at location: CGPoint, in bar: UITabBar) -> Bool {
-            guard let window = bar.window, !bar.isHidden, bar.bounds.contains(location),
-                  bar.convert(bar.bounds, to: window).midY > window.bounds.midY,
-                  let items = bar.items else { return false }
-            let identifier = "root.tab." + AppSection.more.rawValue
-            let title = AppSection.more.title
+        private func isHit(_ section: AppSection, at location: CGPoint, in bar: UITabBar,
+                           items: [UITabBarItem], pointInScreen: CGPoint, barFrame: CGRect,
+                           identifierOnly: Bool) -> Bool {
+            let identifier = "root.tab." + section.rawValue
+            let title = section.title
             let matchingItems = items.filter {
-                $0.accessibilityIdentifier == identifier || $0.accessibilityLabel == title || $0.title == title
+                $0.accessibilityIdentifier == identifier ||
+                    (!identifierOnly && ($0.accessibilityLabel == title || $0.title == title))
             }
             guard matchingItems.count == 1, let item = matchingItems.first else { return false }
-            let pointInScreen = bar.convert(location, to: window.screen.coordinateSpace)
             let frame = item.accessibilityFrame
-            let barFrame = bar.convert(bar.bounds, to: window.screen.coordinateSpace)
             // Some UIKit items do not report their individual frame. A whole-bar frame is not enough.
             if !frame.isEmpty, !frame.isInfinite, frame.width < barFrame.width,
                barFrame.contains(frame), frame.contains(pointInScreen) {
@@ -2006,7 +2027,7 @@ private struct MoreTabShortcuts: UIViewRepresentable {
             var view = bar.hitTest(location, with: nil)
             while let target = view, target !== bar {
                 if target.accessibilityIdentifier == identifier ||
-                    (target.isAccessibilityElement && target.accessibilityLabel == title) {
+                    (!identifierOnly && target.isAccessibilityElement && target.accessibilityLabel == title) {
                     return true
                 }
                 view = target.superview
@@ -2014,19 +2035,49 @@ private struct MoreTabShortcuts: UIViewRepresentable {
             return false
         }
 
+        private func section(at location: CGPoint, in bar: UITabBar) -> AppSection? {
+            guard let window = bar.window, !bar.isHidden, bar.bounds.contains(location),
+                  bar.convert(bar.bounds, to: window).midY > window.bounds.midY,
+                  let items = bar.items else { return nil }
+            let pointInScreen = bar.convert(location, to: window.screen.coordinateSpace)
+            let barFrame = bar.convert(bar.bounds, to: window.screen.coordinateSpace)
+            for section in AppSection.allCases where isHit(section, at: location, in: bar, items: items,
+                                                          pointInScreen: pointInScreen, barFrame: barFrame,
+                                                          identifierOnly: true) {
+                return section
+            }
+            // Fall back to an exact title for More on systems that don't expose the item's identifier (#6509).
+            if isHit(.more, at: location, in: bar, items: items, pointInScreen: pointInScreen,
+                     barFrame: barFrame, identifierOnly: false) { return .more }
+            return nil
+        }
+
         func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
                                     configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-            guard interaction === self.interaction, let bar, !sections.isEmpty, isMore(at: location, in: bar) else {
+            guard interaction === self.interaction, let bar, let section = section(at: location, in: bar) else {
                 return nil
             }
+            if section == .more, !sections.isEmpty {
+                return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+                    let actions = self?.sections.map { section in
+                        UIAction(title: section.title, image: MenuIcon.uiImage(section.icon)) { [weak self] _ in
+                            guard let self, self.bar?.window != nil, self.sections.contains(section) else { return }
+                            self.choose?(section)
+                        }
+                    } ?? []
+                    return UIMenu(children: actions)
+                }
+            }
+            guard let targetRaw = actions.action(for: section.rawValue),
+                  let target = AppSection(rawValue: targetRaw), target != section else { return nil }
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-                let actions = self?.sections.map { section in
-                    UIAction(title: section.title, image: MenuIcon.uiImage(section.icon)) { [weak self] _ in
-                        guard let self, self.bar?.window != nil, self.sections.contains(section) else { return }
-                        self.choose?(section)
-                    }
-                } ?? []
-                return UIMenu(children: actions)
+                guard let self else { return UIMenu(children: []) }
+                let action = UIAction(title: target.title, image: MenuIcon.uiImage(target.icon)) { [weak self] _ in
+                    guard let self, self.bar?.window != nil,
+                          self.actions.action(for: section.rawValue) == targetRaw else { return }
+                    self.choose?(target)
+                }
+                return UIMenu(children: [action])
             }
         }
     }

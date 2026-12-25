@@ -5102,3 +5102,7 @@
 "Open sources to use Config Center" = "ソース一覧を開いて設定センターへ";
 "Duplicate Profile" = "プロフィールを複製";
 "%@ Copy" = "%@ のコピー";
+"Long Press" = "長押し";
+"Long Press Actions" = "長押しアクション";
+"Choose what a long press on each tab opens. More keeps its own menu." = "各タブを長押ししたときに開く機能を選びます。「その他」は独自のメニューを保持します。";
+"Reset Long Press Actions" = "長押しアクションをリセット";

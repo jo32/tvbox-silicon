@@ -5100,3 +5100,7 @@
 "Open sources to use Config Center" = "開啟來源列表前往設定中心";
 "Duplicate Profile" = "複製設定檔";
 "%@ Copy" = "%@ 副本";
+"Long Press" = "長按";
+"Long Press Actions" = "長按快速操作";
+"Choose what a long press on each tab opens. More keeps its own menu." = "選擇長按每個標籤時開啟的功能。「更多」保留自己的選單。";
+"Reset Long Press Actions" = "重設長按快速操作";

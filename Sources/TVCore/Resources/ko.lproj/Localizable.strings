@@ -5102,3 +5102,7 @@
 "Open sources to use Config Center" = "소스 목록을 열어 설정 센터로 이동";
 "Duplicate Profile" = "프로필 복제";
 "%@ Copy" = "%@ 복사본";
+"Long Press" = "길게 누르기";
+"Long Press Actions" = "길게 누르기 동작";
+"Choose what a long press on each tab opens. More keeps its own menu." = "각 탭을 길게 눌렀을 때 열 기능을 선택합니다. 「더 보기」는 자체 메뉴를 유지합니다.";
+"Reset Long Press Actions" = "길게 누르기 동작 초기화";

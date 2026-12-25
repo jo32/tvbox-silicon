@@ -147,6 +147,13 @@ extension AppSection {
         }
     }
 
+    /// Sections a long-press tab shortcut can open (#9361): places one browses from, plus Search, History and Settings.
+    /// Switches and system tabs (More, Incognito, Now Playing, RSS, website tabs) are not destinations.
+    static let longPressTargets: [AppSection] = [
+        .home, .discover, .live, .search, .music, .manga, .novels, .sites,
+        .files, .history, .favorites, .downloads, .messages, .settings,
+    ]
+
     /// The SF Symbol the tab bar, the sidebar and the System Symbols tiles draw: the one picked in Edit Tab Bar › Icons
     /// (#5525), the symbol a picked Kubai artwork stands for, or the section's own. A name this system doesn't have
     /// (a pick saved on a newer one) falls back to the section's own.
@@ -594,18 +601,32 @@ struct TabBarEditorPage: View {
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// Edit Tab Bar › Long Press (#9361), over the editor so leaving it doesn't end the editor's own Done or Cancel.
+    @State private var showsLongPress = false
     private var slots: Int { PhoneTabs.slots(horizontal: horizontalSizeClass, vertical: verticalSizeClass) }
+
+    /// The Holidays tab is in the editor like any other while a holiday lasts, wherever Holiday Page puts it
+    /// (in More when it is on Watch Now or off, so it can be dragged into the bar); where it is dropped sets
+    /// Holiday Page. Left where it was in More, a Watch Now row or Off stays as it was.
+    private var phoneArrangement: PhoneTabs {
+        var initial = Festivals.shared.placing(
+            PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
+        if Festivals.shared.current != nil, !initial.bar.contains(.festival), !initial.more.contains(.festival) {
+            initial.more.append(.festival)
+        }
+        return initial
+    }
+    private var sidebarArrangement: [AppSection] {
+        Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
+    }
+    private var editorSections: [AppSection] {
+        PhoneTabs.inUse(horizontal: horizontalSizeClass)
+            ? phoneArrangement.bar + phoneArrangement.more : sidebarArrangement
+    }
 
     var body: some View {
         if PhoneTabs.inUse(horizontal: horizontalSizeClass) {
-            // The Holidays tab is in the editor like any other while a holiday lasts, wherever Holiday Page puts it
-            // (in More when it is on Watch Now or off, so it can be dragged into the bar); where it is dropped sets
-            // Holiday Page. Left where it was in More, a Watch Now row or Off stays as it was.
-            var initial = Festivals.shared.placing(
-                PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
-            if Festivals.shared.current != nil, !initial.bar.contains(.festival), !initial.more.contains(.festival) {
-                initial.more.append(.festival)
-            }
+            var initial = phoneArrangement
             let place = initial.bar.firstIndex(of: .festival)
             return AnyView(TabBarEditor(tabs: initial, slots: slots) { tabs in
                 // Only a tab that was moved: other drags leave a new holiday's tab to go to More by itself.
@@ -621,7 +642,7 @@ struct TabBarEditorPage: View {
                 storedTabs = tabs.stored
             })
         } else {
-            let sidebar = Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
+            let sidebar = sidebarArrangement
             return AnyView(TabBarEditor(
                 sidebar: sidebar
             ) { tabs in
@@ -728,11 +749,16 @@ private struct TabBarEditor: View {
                     .accessibilityIdentifier("editTabBar.icons")
             }
             ToolbarItem(placement: .bottomBar) {
+                Button(L10n.text("Long Press")) { showsLongPress = true }
+                    .accessibilityIdentifier("editTabBar.longPress")
+            }
+            ToolbarItem(placement: .bottomBar) {
                 Button(L10n.text("Reset")) { withAnimation(.smooth) { tabs = standard } }
                     .disabled(tabs == standard)
             }
         }
         .sheet(isPresented: $showsIcons) { TabIconsSheet(sections: tabs.bar + tabs.more) }
+        .sheet(isPresented: $showsLongPress) { TabLongPressSheet(sections: editorSections) }
     }
 
     private func heading(_ title: String, symbol: String) -> some View {
@@ -868,6 +894,110 @@ private struct TabIconPicker: View {
         var icons = TabIconChoices(stored: storedIcons)
         icons.set(glyph, for: section.rawValue)
         storedIcons = icons.stored
+    }
+}
+
+/// Edit Tab Bar › Long Press (#9361): pick what a long press on each tab opens. Saved as it is made, like Tab Icons;
+/// Done only closes the sheet. More keeps its own menu of sections in More.
+private struct TabLongPressSheet: View {
+    let sections: [AppSection]
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(TabLongPressActions.key) private var storedActions = ""
+
+    var body: some View {
+        let actions = TabLongPressActions(stored: storedActions)
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(sections) { section in
+                        if section != .more {
+                            NavigationLink { TabLongPressPicker(section: section) } label: {
+                                HStack(spacing: 12) {
+                                    SectionGlyph(section: section, size: 26).frame(width: 30, height: 30)
+                                    Text(section.title).font(.body.weight(.medium)).lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    if let target = actions.action(for: section.rawValue),
+                                       let destination = AppSection(rawValue: target) {
+                                        Text(destination.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                    } else {
+                                        Text(L10n.text("None")).font(.subheadline).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .padding(.vertical, 3)
+                            }
+                            .listRowBackground(Surface().clipShape(.rect(cornerRadius: 16, style: .continuous)))
+                        }
+                    }
+                } footer: {
+                    Text(L10n.text("Choose what a long press on each tab opens. More keeps its own menu."))
+                }
+                Section {
+                    Button(L10n.text("Reset Long Press Actions"), role: .destructive) { storedActions = "" }
+                        .disabled(actions == .builtIn)
+                }
+            }
+            .listRowSpacing(8)
+            .scrollContentBackground(.hidden)
+            .background { Backdrop() }
+            .navigationTitle(L10n.text("Long Press Actions"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Done")) { dismiss() }.fontWeight(.semibold)
+                }
+            }
+        }
+    }
+}
+
+/// One tab's long-press destination: None, or any browsable section other than the tab itself.
+private struct TabLongPressPicker: View {
+    let section: AppSection
+    @AppStorage(TabLongPressActions.key) private var storedActions = ""
+
+    var body: some View {
+        let picked = TabLongPressActions(stored: storedActions).action(for: section.rawValue)
+        List {
+            Section {
+                option(nil, title: L10n.text("None"), picked: picked) {
+                    Image(systemName: "xmark.circle").font(.system(size: 21, weight: .semibold))
+                        .foregroundStyle(.secondary).frame(width: 30, height: 30)
+                }
+                ForEach(AppSection.longPressTargets.filter { $0 != section }) { target in
+                    option(target.rawValue, title: target.title, picked: picked) {
+                        SectionGlyph(section: target, size: 26).frame(width: 30, height: 30)
+                    }
+                }
+            }
+        }
+        .listRowSpacing(8)
+        .scrollContentBackground(.hidden)
+        .background { Backdrop() }
+        .navigationTitle(section.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func option(_ target: String?, title: String, picked: String?,
+                        @ViewBuilder icon: () -> some View) -> some View {
+        let selected = picked == target
+        return Button { pick(target) } label: {
+            HStack(spacing: 12) {
+                icon()
+                Text(title).font(.body.weight(.medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                if selected { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
+            }
+            .padding(.vertical, 3)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .listRowBackground(Surface().clipShape(.rect(cornerRadius: 16, style: .continuous)))
+    }
+
+    private func pick(_ target: String?) {
+        var actions = TabLongPressActions(stored: storedActions)
+        actions.set(target, for: section.rawValue)
+        storedActions = actions.stored
     }
 }
 

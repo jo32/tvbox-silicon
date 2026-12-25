@@ -5102,3 +5102,7 @@
 "Open sources to use Config Center" = "Open sources to use Config Center";
 "Duplicate Profile" = "Duplicate Profile";
 "%@ Copy" = "%@ Copy";
+"Long Press" = "Long Press";
+"Long Press Actions" = "Long Press Actions";
+"Choose what a long press on each tab opens. More keeps its own menu." = "Choose what a long press on each tab opens. More keeps its own menu.";
+"Reset Long Press Actions" = "Reset Long Press Actions";
