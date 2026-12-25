@@ -837,8 +837,6 @@ struct MangaSearchView: View {
     @State private var store = MangaStore.shared
     @AppStorage("mangaSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     @State private var query = ""
-    /// How Favorites are ordered (#4720), kept across visits as the bookshelf's sort is.
-    @StoredSetting("manga.favoriteSort") private var sort = MangaLibrary.FavoriteSort.updates
     @State private var submitted = ""
     @State private var attempt = 0
     @State private var comics: [MangaComic] = []
@@ -1148,8 +1146,6 @@ struct MangaSourceSearchView: View {
     let source: String
     @AppStorage("mangaSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     @State private var query = ""
-    /// How Favorites are ordered (#4720), kept across visits as the bookshelf's sort is.
-    @StoredSetting("manga.favoriteSort") private var sort = MangaLibrary.FavoriteSort.updates
     @State private var submitted = ""
 
     private var history: [String] { SearchHistory.decode(historyData) }
@@ -1262,37 +1258,34 @@ struct MangaLibraryView: View {
     /// How Favorites are ordered (#4720), kept across visits as the bookshelf's sort is.
     @StoredSetting("manga.favoriteSort") private var sort = MangaLibrary.FavoriteSort.updates
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
-    private var isEmpty: Bool {
-        switch kind {
-        case .favorites: !store.favoritesByUpdates.contains { $0.comic.matches(query) }
-        case .history: !store.history.contains { $0.comic.matches(query) }
-        case .bookmarks: !MangaLibrary.bookmarkedComics(store.bookmarks).contains { $0.comic.matches(query) }
-        }
-    }
     var body: some View {
+        // Worked out once for the grid and its empty state; with nothing typed every comic stays.
+        let favorites = kind == .favorites ? MangaLibrary.sorted(store.favoritesByUpdates, by: sort).filter { $0.comic.matches(query) } : []
+        let history = kind == .history ? store.history.filter { $0.comic.matches(query) } : []
+        let bookmarks = kind == .bookmarks ? MangaLibrary.bookmarkedComics(store.bookmarks).filter { $0.comic.matches(query) } : []
         ScrollView {
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                 switch kind {
                 case .favorites:
-                    ForEach(MangaLibrary.sorted(store.favoritesByUpdates, by: sort).filter { $0.comic.matches(query) }) { favorite in
+                    ForEach(favorites) { favorite in
                         MangaComicLink(comic: favorite.comic, caption: MangaProgressText.updates([favorite.comic])[favorite.id], showsSource: true,
                                        newChapters: store.newChapters(favorite.comic))
                             .contextMenu { Button(L10n.text("Remove from Favorites"), systemImage: "heart.slash", role: .destructive) { store.toggleFavorite(favorite.comic) } }
                     }
                 case .history:
-                    ForEach(store.history.filter { $0.comic.matches(query) }) { progress in
+                    ForEach(history) { progress in
                         MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress))
                             .contextMenu { Button(L10n.text("Remove from History"), menuIcon: "trash", role: .destructive) { store.forget(progress) } }
                     }
                 case .bookmarks:
-                    ForEach(MangaLibrary.bookmarkedComics(store.bookmarks).filter { $0.comic.matches(query) }) { bookmark in
+                    ForEach(bookmarks) { bookmark in
                         MangaComicLink(comic: bookmark.comic, caption: bookmark.chapterTitle)
                     }
                 }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
-            if searching, isEmpty {
+            if searching, favorites.isEmpty, history.isEmpty, bookmarks.isEmpty {
                 ContentUnavailableView.search(text: query).padding(.top, 40)
             }
         }
