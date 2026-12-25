@@ -28,6 +28,8 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -124,6 +126,7 @@ class TachiyomiSession(
         "details" -> details(params)
         "pages" -> pages(params)
         "headers" -> headers(params)
+        "image" -> image(params)
         "preferences" -> preferences(params)
         else -> throw IllegalArgumentException("Unknown tachiyomi op \"$op\"")
     }
@@ -265,12 +268,7 @@ class TachiyomiSession(
             if (url.isNotBlank()) {
                 // imageRequest is protected; sources override it to sign image URLs
                 // or add per-image headers, so ask it through reflection.
-                runCatching {
-                    val method = findMethod(http.javaClass, "imageRequest", Page::class.java)
-                    method.isAccessible = true
-                    val request = method.invoke(http, Page(url = url, imageUrl = url)) as okhttp3.Request
-                    for ((name, value) in request.headers) merged[name] = value
-                }
+                runCatching { for ((name, value) in imageRequest(http, url).headers) merged[name] = value }
             }
             if (merged.keys.none { it.equals("Referer", ignoreCase = true) }) {
                 merged["Referer"] = http.baseUrl.trimEnd('/') + "/"
@@ -278,7 +276,52 @@ class TachiyomiSession(
         }
         val json = JSONObject()
         for ((name, value) in merged) json.put(name, value)
-        return JSONObject().put("headers", json).toString()
+        return JSONObject().put("headers", json).put("handlesImages", http != null && pageInterceptors(http).isNotEmpty()).toString()
+    }
+
+    private fun imageRequest(http: HttpSource, url: String): okhttp3.Request {
+        val method = findMethod(http.javaClass, "imageRequest", Page::class.java)
+        method.isAccessible = true
+        return method.invoke(http, Page(url = url, imageUrl = url)) as okhttp3.Request
+    }
+
+    /**
+     * What the extension itself added to its client: it may decrypt a page or put its strips back in order. The app
+     * loads pages with its own network, so these never ran and such a page stayed scrambled (#9668). The host's own
+     * interceptors are left out, and so are rate limits: they are for the site, which answered already.
+     */
+    private fun pageInterceptors(http: HttpSource): List<okhttp3.Interceptor> =
+        http.client.interceptors.filter {
+            it.javaClass.classLoader !== TachiyomiSession::class.java.classLoader &&
+                !it.javaClass.name.startsWith("okhttp3.") && !it.javaClass.name.contains("RateLimit", ignoreCase = true)
+        }
+
+    /** Hands a page the app loaded (`file`) to the extension's interceptors as the site's answer. */
+    private fun image(params: JSONObject): String {
+        val unchanged = JSONObject().put("changed", false).toString()
+        val http = source as? HttpSource ?: return unchanged
+        val interceptors = pageInterceptors(http)
+        if (interceptors.isEmpty()) return unchanged
+        val file = File(params.getString("file"))
+        val bytes = file.readBytes()
+        val type = params.optString("type").toMediaTypeOrNull()
+        // It never connects: without TLS there is no trust store to load for each page.
+        val client = okhttp3.OkHttpClient.Builder().connectionSpecs(listOf(okhttp3.ConnectionSpec.CLEARTEXT)).apply {
+            interceptors.forEach(::addInterceptor)
+            addInterceptor { chain ->
+                okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                    .apply { if (type != null) header("Content-Type", type.toString()) }
+                    .body(bytes.toResponseBody(type)).build()
+            }
+        }.build()
+        val output = android.graphics.PageDrawing.during(bytes, params.optInt("width"), params.optInt("height")) {
+            client.newCall(imageRequest(http, params.getString("url"))).execute().use { it.body.bytes() }
+        }
+        android.graphics.PageDrawing.drawing(output)?.let { return JSONObject().put("changed", true).put("drawing", JSONObject(it)).toString() }
+        if (output.contentEquals(bytes)) return unchanged
+        val result = File(file.path + ".out")
+        result.writeBytes(output)
+        return JSONObject().put("changed", true).put("file", result.path).toString()
     }
 
     private fun preferences(params: JSONObject): String {

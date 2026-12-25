@@ -122,7 +122,7 @@ struct LivePluginCookiePage: View {
     @State private var cookie = ""
 
     private var trimmed: String { cookie.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private static let note = L10n.text("In a browser signed in to the platform, copy the Cookie header of one of its requests and paste it here.")
+    private static var note: String { L10n.text("In a browser signed in to the platform, copy the Cookie header of one of its requests and paste it here.") }
 
     var body: some View {
         #if os(tvOS)

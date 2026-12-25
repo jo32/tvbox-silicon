@@ -1,5 +1,8 @@
 import SwiftUI
 import TVCore
+#if os(macOS)
+import AppKit
+#endif
 #if !os(tvOS)
 import CryptoKit
 import WebKit
@@ -77,7 +80,7 @@ struct NovelSourcesView: View {
                         HStack {
                             let failure = listFailure(list)
                             FormLabel(symbol: "text.book.closed.fill", tint: .green, title: NovelSources.title(of: list),
-                                      subtitle: failure?.reason ?? L10n.text("Updated %@", list.updated.formatted(date: .abbreviated, time: .shortened)),
+                                      subtitle: failure?.reason ?? L10n.text("Updated %@", list.updated.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))),
                                       warning: failure != nil)
                                 .lineLimit(1)
                             Spacer()
@@ -357,6 +360,11 @@ struct NovelSignInView: View {
     @State private var working = false
     /// What the source said (its toasts), or what went wrong.
     @State private var message: String?
+    /// A verification-code picture the source's script is waiting on (#5384), and what was typed for it.
+    @State private var captcha: String?
+    @State private var captchaCode = ""
+    /// Whether the waiting script was a sign-in rather than a button of the form.
+    @State private var captchaSubmitted = false
     #if !os(tvOS)
     @State private var website: NovelSignInPage?
     @Environment(\.openURL) private var openURL
@@ -372,6 +380,13 @@ struct NovelSignInView: View {
                 TVSettingsToggle(title: L10n.text("Use This Source"), isOn: Binding(get: { store.enabledKeys.contains(source.key) },
                                                                                     set: { store.setEnabled($0, [source.key]) }))
             }
+            if let captcha {
+                SettingsGroup(title: L10n.text("Verification Code"), footer: captchaNote) {
+                    captchaPicture(captcha)
+                    TVSettingsField(title: L10n.text("Verification Code"), text: $captchaCode, secret: false)
+                    TVSettingsAction(title: L10n.text("Continue"), busy: working) { sendCaptcha() }.disabled(captchaEmpty || working)
+                }
+            }
             if let form { tvForm(form) }
             else if let loadError { SettingsGroup(footer: loadError) { TVSettingsAction(title: L10n.text("Retry")) { Task { await load() } } } }
             else { ProgressView() }
@@ -379,6 +394,19 @@ struct NovelSignInView: View {
         .task { await load() }
         #else
         List {
+            if let captcha {
+                Section {
+                    captchaPicture(captcha)
+                    TextField(L10n.text("Verification Code"), text: $captchaCode)
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                        .autocorrectionDisabled()
+                        .onSubmit { if !captchaEmpty, !working { sendCaptcha() } }
+                    SettingsActionRow(symbol: "checkmark", title: L10n.text("Continue"), busy: working) { sendCaptcha() }
+                        .disabled(captchaEmpty || working)
+                } header: { Text(L10n.text("Verification Code")) } footer: { Text(captchaNote) }
+            }
             if let form { formSections(form) }
             else if let loadError {
                 Section {
@@ -391,6 +419,7 @@ struct NovelSignInView: View {
         .sheet(item: $website) { page in
             NovelWebSignIn(source: source, page: page.url) { outcome in
                 if let changed = outcome.values { values.merge(changed) { $1 } }
+                if let picture = outcome.captcha { ask(picture, submitted: true); sourceChanged(); return }
                 message = outcome.said.isEmpty ? L10n.text("Signed in.") : outcome.said.joined(separator: "\n")
                 // The source's script went on to another page.
                 if let address = outcome.browser, let next = URL(string: address) { website = NovelSignInPage(url: next) }
@@ -533,6 +562,39 @@ struct NovelSignInView: View {
         if let shown = try? await NovelRuntime.shared.signInForm(source) { form = shown }
     }
 
+    // The picture the source's script asks about, on the page itself: Apple TV can't show a sheet over a pushed page.
+    private var captchaNote: String { L10n.text("Type the code in the picture to finish signing in to this source.") }
+    private var captchaEmpty: Bool { captchaCode.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    @ViewBuilder private func captchaPicture(_ picture: String) -> some View {
+        if let image = Self.captchaImage(picture) {
+            image.resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 120)
+                .accessibilityLabel(L10n.text("Verification Code"))
+        } else {
+            Text(L10n.text("Unable to Load")).foregroundStyle(.secondary)
+        }
+    }
+
+    private func ask(_ picture: String, submitted: Bool) {
+        captchaCode = ""; captchaSubmitted = submitted; captcha = picture
+    }
+
+    /// The code goes back to the script, which carries on from where it asked.
+    private func sendCaptcha() {
+        let code = captchaCode.trimmingCharacters(in: .whitespaces)
+        run(submitted: captchaSubmitted) { try await NovelRuntime.shared.verificationCode(source, code: code) }
+    }
+
+    private static func captchaImage(_ dataAddress: String) -> Image? {
+        guard let comma = dataAddress.firstIndex(of: ","),
+              let data = Data(base64Encoded: String(dataAddress[dataAddress.index(after: comma)...])) else { return nil }
+        #if os(macOS)
+        return NSImage(data: data).map { Image(nsImage: $0) }
+        #else
+        return UIImage(data: data).map { Image(uiImage: $0) }
+        #endif
+    }
+
     private func signIn() {
         let typed = values
         run(submitted: true) { try await NovelRuntime.shared.signIn(source, values: typed) }
@@ -544,7 +606,7 @@ struct NovelSignInView: View {
     }
 
     private func signOut() {
-        working = true; message = nil
+        working = true; message = nil; captcha = nil
         Task {
             defer { working = false }
             do {
@@ -559,13 +621,18 @@ struct NovelSignInView: View {
     }
 
     private func run(submitted: Bool = false, _ work: @escaping () async throws -> NovelSignInOutcome) {
-        working = true; message = nil
+        working = true; message = nil; captcha = nil
         Task {
             defer { working = false }
             do {
                 let outcome = try await work()
                 if let changed = outcome.values { values.merge(changed) { $1 } }
                 if submitted { sourceChanged(); await refresh() }
+                if let picture = outcome.captcha {
+                    ask(picture, submitted: submitted)
+                    if !outcome.said.isEmpty { message = outcome.said.joined(separator: "\n") }
+                    return
+                }
                 if let address = outcome.browser, let url = URL(string: address) {
                     #if os(tvOS)
                     message = L10n.text("This source signs in on its website, which Apple TV can't open.")
@@ -666,9 +733,8 @@ private struct NovelWebSignIn: View {
     }
 
     private func appliesToLoginHost(_ cookie: HTTPCookie) -> Bool {
-        guard let host = page.host()?.lowercased() else { return false }
-        let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        return host == domain || host.hasSuffix("." + domain)
+        guard let host = page.host() else { return false }
+        return NovelSignInCookies.applies(cookieDomain: cookie.domain, pageHost: host)
     }
 
     private func keep() async {
