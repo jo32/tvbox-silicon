@@ -3278,6 +3278,7 @@
 "Show All Results" = "显示全部结果";
 "View Options" = "显示选项";
 "Leave Out Unticked" = "排除未勾选的源";
+"Only My Drives" = "只搜我的网盘";
 "Only Ticked" = "只搜索勾选的源";
 "Ticked sources are searched. Hidden sources are never searched." = "勾选的源会参与全局搜索，已隐藏的源不会参与。";
 "Not Searched" = "不搜索";

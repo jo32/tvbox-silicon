@@ -3275,6 +3275,7 @@
 "Show All Results" = "모든 결과 보기";
 "View Options" = "보기 옵션";
 "Leave Out Unticked" = "체크하지 않은 소스 제외";
+"Only My Drives" = "내 드라이브만 검색";
 "Only Ticked" = "체크한 소스만";
 "Ticked sources are searched. Hidden sources are never searched." = "체크한 소스를 검색합니다. 숨긴 소스는 검색하지 않습니다.";
 "Not Searched" = "검색 안 함";

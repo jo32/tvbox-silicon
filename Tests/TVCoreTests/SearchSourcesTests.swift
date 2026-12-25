@@ -150,3 +150,20 @@ private func source(_ key: String) -> Site {
     again.deleteGroup(again.groups[0].id)
     #expect(SearchSources(defaults: defaults).groups.isEmpty)
 }
+
+/// #6859: searching just the viewer's own drives is one change, not unticking every other source.
+@Test @MainActor func onlyMyDrivesSearchesJustThoseSources() throws {
+    let (scope, defaults, suite) = try fresh()
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let drive = source("drive"), other = source("other"), later = source("later")
+    scope.set([other], origin: origin, included: false)
+    scope.only([drive, drive], origin: origin)
+    #expect(scope.mode == .only)
+    #expect(scope.includes(drive, origin: origin))
+    #expect(!scope.includes(other, origin: origin))
+    #expect(!scope.includes(later, origin: origin))
+    #expect(scope.savedKeys.count == 1)
+    #expect(SearchSources(defaults: defaults).includes(drive, origin: origin))
+    scope.reset()
+    #expect(scope.includes(other, origin: origin) && scope.includes(later, origin: origin))
+}

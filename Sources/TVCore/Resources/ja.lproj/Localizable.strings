@@ -3275,6 +3275,7 @@
 "Show All Results" = "すべての結果を表示";
 "View Options" = "表示オプション";
 "Leave Out Unticked" = "チェックなしを除外";
+"Only My Drives" = "自分のドライブだけ検索";
 "Only Ticked" = "チェックしたものだけ";
 "Ticked sources are searched. Hidden sources are never searched." = "チェックしたソースを横断検索します。非表示のソースは検索しません。";
 "Not Searched" = "検索しない";

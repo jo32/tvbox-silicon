@@ -3275,6 +3275,7 @@
 "Show All Results" = "顯示全部結果";
 "View Options" = "顯示選項";
 "Leave Out Unticked" = "排除未勾選的來源";
+"Only My Drives" = "只搜我的網盤";
 "Only Ticked" = "只搜尋勾選的來源";
 "Ticked sources are searched. Hidden sources are never searched." = "勾選的來源會參與全域搜尋，已隱藏的來源不會參與。";
 "Not Searched" = "不搜尋";
