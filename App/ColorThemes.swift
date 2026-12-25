@@ -415,8 +415,12 @@ struct ThemeRGB: Equatable, Sendable {
     private(set) var custom: [CustomThemeElement: ThemeRGB]
     private(set) var customPalette: ThemePalette
 
+    /// The open profile's defaults (#1594): each profile keeps its own theme and Custom colours.
+    /// The main profile's are the standard defaults, so its saved choice reads as before.
+    private var defaults: UserDefaults { Profiles.shared.currentDefaults }
+
     private init() {
-        let defaults = UserDefaults.standard
+        let defaults = Profiles.shared.currentDefaults
         chosen = defaults.string(forKey: Self.key).flatMap(ColorTheme.init(rawValue:)) ?? .standard
         let saved = defaults.dictionary(forKey: Self.customKey) as? [String: String] ?? [:]
         let custom = Dictionary(uniqueKeysWithValues: saved.compactMap { key, value in
@@ -444,7 +448,7 @@ struct ThemeRGB: Equatable, Sendable {
     }
 
     private func saveCustom() {
-        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: custom.map { ($0.key.rawValue, $0.value.saved) }), forKey: Self.customKey)
+        defaults.set(Dictionary(uniqueKeysWithValues: custom.map { ($0.key.rawValue, $0.value.saved) }), forKey: Self.customKey)
         customPalette = ThemePalette.custom(custom)
         choose(.custom)
     }
@@ -465,10 +469,16 @@ struct ThemeRGB: Equatable, Sendable {
         if holiday != next { holiday = next }
     }
 
-    /// Reads the saved choice again (a restored backup wrote it), so it shows at once; a holiday's theme stays on.
+    /// Reads the saved choice again (a restored backup wrote it, or another profile opened, #1594), so it
+    /// shows at once; a holiday's theme stays on. Custom's colours come with it.
     func reloadChoice() {
-        let saved = UserDefaults.standard.string(forKey: Self.key).flatMap(ColorTheme.init(rawValue:)) ?? .standard
+        let saved = defaults.string(forKey: Self.key).flatMap(ColorTheme.init(rawValue:)) ?? .standard
         if chosen != saved { chosen = saved }
+        let stored = defaults.dictionary(forKey: Self.customKey) as? [String: String] ?? [:]
+        let next = Dictionary(uniqueKeysWithValues: stored.compactMap { key, value in
+            CustomThemeElement(rawValue: key).flatMap { element in ThemeRGB(saved: value).map { (element, $0) } }
+        })
+        if next != custom { custom = next; customPalette = ThemePalette.custom(next) }
     }
 
     /// Lets the holiday's theme on again after the viewer took it off (Holiday Themes switched back on).
@@ -482,8 +492,8 @@ struct ThemeRGB: Equatable, Sendable {
         }
         guard theme != chosen else { return }
         chosen = theme
-        if theme == .standard { UserDefaults.standard.removeObject(forKey: Self.key) }
-        else { UserDefaults.standard.set(theme.rawValue, forKey: Self.key) }
+        if theme == .standard { defaults.removeObject(forKey: Self.key) }
+        else { defaults.set(theme.rawValue, forKey: Self.key) }
     }
 }
 
