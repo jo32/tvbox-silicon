@@ -134,6 +134,14 @@ public class Canvas {
         Rect src = from != null ? from : new Rect(0, 0, source.getWidth(), source.getHeight());
         if (src.isEmpty()) return;
         int alpha = paint == null ? 255 : paint.getAlpha();
+        if (bitmap.notes != null || source.notes != null) {
+            // A comic page is drawn by the app: note the copy (see PageDrawing).
+            if (bitmap.notes == null || bitmap.notes.page || source.notes == null || !source.notes.page || clip != null || alpha < 255) {
+                throw new UnsupportedOperationException("Only plain copies of a comic page's parts can be drawn here");
+            }
+            bitmap.notes.add(src, to, dx, dy);
+            return;
+        }
         int l = (int) Math.floor(to.left + dx), t = (int) Math.floor(to.top + dy), r = (int) Math.ceil(to.right + dx), b = (int) Math.ceil(to.bottom + dy);
         for (int y = Math.max(0, t); y < Math.min(bitmap.getHeight(), b); y++) {
             float fy = (y + 0.5f - dy - to.top) / to.height();
