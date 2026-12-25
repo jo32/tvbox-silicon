@@ -96,15 +96,19 @@ extension Store {
 
 extension Store {
     /// What the player's line list calls each line (#7618): its number, the picture its name in the playlist gives, and,
-    /// once lines come from several playlists, which one. "Line 2 · 1080P · My TV".
+    /// once lines come from several playlists, which one, with the response time already measured (#9629). "Line 2 · 1080P · My TV · 320 ms".
     func lineNames(_ lines: [Channel], of channel: Channel) -> [String] {
         guard lines.count > 1 else { return lines.indices.map { L10n.text("Line %@", "\($0 + 1)") } }
         let qualities = LiveLineIndex.shared.qualities(of: lines, for: channel)
         let merged = Set(lines.map(\.sourceID)).count > 1
+        // As Live TV names them, which for a playlist added on its own is the subscription's name. A line's playlist is
+        // known by its address: its ID begins with the name it had where the channel was opened.
+        let playlists = merged ? livePlaylistGroups(liveSources).flatMap(\.sources).map { (end: "|" + $0.url.absoluteString, name: $0.name) } : []
         return lines.indices.map { index in
-            let playlist = merged ? lines[index].sourceID.flatMap { id in liveSources.first { $0.id == id }?.name } : nil
-            return ([L10n.text("Line %@", "\(index + 1)"), qualities[index], playlist] as [String?])
-                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            let line = lines[index]
+            return LiveLineLabel.text(index: index, quality: qualities[index],
+                                      playlist: line.sourceID.flatMap { id in playlists.first { id.hasSuffix($0.end) }?.name },
+                                      url: line.url, milliseconds: ChannelProbe.shared.cachedMilliseconds(line.url))
         }
     }
 

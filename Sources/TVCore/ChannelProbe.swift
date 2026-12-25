@@ -144,13 +144,14 @@ public actor ChannelProbe {
     }
 }
 
-/// A live line's label in the player's Lines picker (#9629): which line, whose address it is, and how quickly
-/// it last answered when that is already known. The host only — never the whole address, which can carry a
-/// token in its path or query.
+/// A live line's label in the player's line list (#7618, #9629): which line, the picture and the playlist its name gives,
+/// and how quickly it last answered when that is already known. A line with neither shows its host, so lines can be told
+/// apart: the host only, never the whole address, which can carry a token in its path or query.
 public enum LiveLineLabel {
-    public static func text(index: Int, url: URL, milliseconds: Int?) -> String {
+    public static func text(index: Int, quality: String? = nil, playlist: String? = nil, url: URL, milliseconds: Int?) -> String {
         var parts = [L10n.text("Line %@", "\(index + 1)")]
-        if let host = url.host(), !host.isEmpty { parts.append(host) }
+        let named = [quality, playlist].compactMap { $0 }.filter { !$0.isEmpty }
+        parts += named.isEmpty ? [url.host() ?? ""].filter { !$0.isEmpty } : named
         if let milliseconds { parts.append("\(milliseconds) ms") }
         return parts.joined(separator: " · ")
     }

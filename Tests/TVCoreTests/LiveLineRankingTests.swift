@@ -139,4 +139,7 @@ private func rankingLine(_ name: String, _ address: String) -> Channel {
     #expect(LiveLineLabel.text(index: 1, url: url, milliseconds: 320).contains("320 ms"))
     #expect(!LiveLineLabel.text(index: 1, url: url, milliseconds: nil).contains("secret"))
     #expect(!LiveLineLabel.text(index: 0, url: url, milliseconds: nil).contains("ms"))
+    // The picture and the playlist say more than the host.
+    #expect(LiveLineLabel.text(index: 1, quality: "4K", playlist: "My TV", url: url, milliseconds: 90).hasSuffix("4K · My TV · 90 ms"))
+    #expect(!LiveLineLabel.text(index: 1, quality: "4K", url: url, milliseconds: nil).contains("cdn"))
 }
