@@ -50,6 +50,11 @@ import Observation
         !lookup.isEmpty && lookup.contains(key(site, origin: origin))
     }
 
+    /// Whether there are `sites` and every one of them is hidden.
+    public func containsAll(_ sites: [Site], origin: URL) -> Bool {
+        !sites.isEmpty && sites.allSatisfy { contains($0, origin: origin) }
+    }
+
     public func contains(_ context: PlaybackHistoryContext) -> Bool {
         guard !lookup.isEmpty else { return false }
         if lookup.contains(key(origin: context.origin, sourceKey: context.sourceKey)) { return true }
@@ -109,6 +114,24 @@ import Observation
 
     /// The saved keys, in order, as iCloud sync compares them.
     public var savedKeys: [String] { keys }
+
+    /// Merges `saved` into another profile's saved list (#5614): keys that profile already hid
+    /// stay, duplicates are dropped, and nothing it hid on its own is unhidden. Returns how many
+    /// keys were added.
+    @discardableResult
+    public static func mergeSavedKeys(_ saved: [String], into defaults: UserDefaults) -> Int {
+        let existing = defaults.stringArray(forKey: storageKey) ?? []
+        var seen = Set(existing)
+        let added = saved.filter { seen.insert($0).inserted }
+        guard !added.isEmpty else { return 0 }
+        defaults.set(existing + added, forKey: storageKey)
+        // A profile not opened since these one-time repairs would show the copied sources again on its first open: the
+        // viewer asked for them to be hidden.
+        defaults.set(true, forKey: autoRestoreKey)
+        defaults.set(true, forKey: builtInRestoreKey)
+        return added.count
+    }
+
     /// The list merged with other devices'.
     public func adopt(_ keys: [String]) {
         guard keys != self.keys else { return }
