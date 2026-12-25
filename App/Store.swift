@@ -2154,14 +2154,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Controls, gestures and player buttons
         PlayerButtons.speedKey: .bool, PlayerButtons.episodesKey: .bool,
         "player.keepControlsVisible": .bool, "player.controlsHideDelay": .double, "player.lockSide": .string, "player.backgroundSound": .bool,
-        LockPause.key: .bool, "player.pauseOnSettings": .bool,
+        LockPause.key: .bool, "player.pauseOnSettings": .bool, PictureInPicturePreference.returnsFullScreenKey: .bool, TVPlayerClock.alwaysKey: .bool,
         "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, PictureSeek.spanKey: .double, "player.slidesLevels": .bool, PictureSlide.episodesKey: .bool,
         "player.scrubThumbnails": .bool, "player.button.pictureSize": .bool, "player.button.pictureAspect": .bool, "player.button.danmaku": .bool, "player.button.subtitles": .bool,
         "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool, PlayerButtons.skipKey: .bool, PlayerButtons.audioKey: .bool, MiniProgress.key: .bool, TimeBesideBar.key: .bool,
         // Danmaku
         "danmakuArea": .int, "danmakuFontSize": .double, "danmakuOpacity": .double, "danmakuSpeed": .double,
         "danmakuLineSpacing": .double, "danmakuDensity": .int, "danmakuScroll": .bool, "danmakuTop": .bool,
-        PictureInPicturePreference.returnsFullScreenKey: .bool,
         "danmakuBottom": .bool, "danmakuShowsColors": .bool, "danmakuBlockedWords": .string, "danmakuAutoMatch": .bool,
         "danmakuOfficialLookup": .bool,
         // Live TV: a channel's lines quickest first (#5516)

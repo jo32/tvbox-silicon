@@ -762,6 +762,7 @@ enum KubaiSymbols {
         "photo.on.rectangle": "k-images-indigo",
         "pin.fill": "k-pin-purple",
         "pip": "k-picture-in-picture-purple",
+        "pip.exit": "k-picture-in-picture-purple",
         "pip.fill": "k-picture-in-picture-purple",
         "play.circle": "k-play-green",
         "play.circle.fill": "k-play-cyan",
