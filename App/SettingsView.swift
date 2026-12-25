@@ -126,6 +126,36 @@ extension SettingsRow where Trailing == EmptyView {
 }
 
 /// A row that opens a subpage.
+/// A settings row's press highlight (#6192): the glass row background replaced the list's own selection
+/// colour, so a tapped row gave no sign it was pressed. The label itself tints while the finger is down;
+/// the drag is simultaneous, so scrolling and the link's own tap are untouched.
+private struct SettingsPressHighlight: ViewModifier {
+    @State private var pressed = false
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Brand.accent.opacity(pressed ? 0.18 : 0))
+                    .padding(.vertical, -6)
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in if !pressed { pressed = true } }
+                    .onEnded { _ in pressed = false }
+            )
+    }
+}
+
+extension View {
+    @ViewBuilder func settingsPressHighlight() -> some View {
+        #if os(iOS)
+        modifier(SettingsPressHighlight())
+        #else
+        self
+        #endif
+    }
+}
+
 struct SettingsLinkRow<Destination: View>: View {
     let symbol: String
     var tint: Color = .gray
@@ -136,7 +166,7 @@ struct SettingsLinkRow<Destination: View>: View {
         #if os(tvOS)
         TVSettingsLink(title: title, value: subtitle, destination: destination)
         #else
-        RouteLink(destination: destination) { FormLabel(symbol: symbol, tint: tint, title: title, subtitle: subtitle) }
+        RouteLink(destination: destination) { FormLabel(symbol: symbol, tint: tint, title: title, subtitle: subtitle).settingsPressHighlight() }
         #endif
     }
 }
@@ -1058,6 +1088,7 @@ struct FormLink<Destination: View>: View {
             } label: { FormLabel(symbol: symbol, tint: tint, title: title) }
             #endif
         }
+        .settingsPressHighlight()
     }
     private func valueText(_ value: String) -> some View {
         Text(value).lineLimit(1).foregroundStyle(warning ? AnyShapeStyle(Brand.amber) : AnyShapeStyle(.secondary))
