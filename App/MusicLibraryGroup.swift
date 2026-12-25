@@ -91,11 +91,12 @@ struct MusicLibraryItem: Identifiable {
     var detail: String? = nil
     var id: Kind { kind }
 
-    /// On the folded summary only once it holds something: an empty Playlists or Podcasts chip would be noise. Servers and
-    /// the local folder exist only once set up, so they always show.
+    /// On the folded summary only once it holds something, except Playlists (#9670): reaching your own playlists is
+    /// important enough to keep one tap away even when folded with none yet. Servers and the local folder exist only
+    /// once set up, so they always show too.
     var inSummary: Bool {
         switch kind {
-        case .server, .local: true
+        case .playlists, .server, .local: true
         default: (count ?? 0) > 0
         }
     }
@@ -114,8 +115,10 @@ struct MusicLibraryItem: Identifiable {
         let artists = store.favorites.musicArtists.count
         if artists > 0 { items.append(.init(kind: .artists, title: MusicLikedArtistsView.title, short: L10n.text("Artists"), count: artists)) }
         // Always, even with none yet: the ways to make the first playlist (#7711) and to find the first show (#7406).
+        // Its folded chip uses the same name as its tile, and no "0" when there are no playlists (#9670).
         let playlists = store.playlists.playlists.count
-        items.append(.init(kind: .playlists, title: MusicPlaylistsView.title, short: L10n.text("Playlists"), count: playlists))
+        items.append(.init(kind: .playlists, title: MusicPlaylistsView.title, short: MusicPlaylistsView.title,
+                           count: playlists > 0 ? playlists : nil))
         let shows = store.podcasts.shows.count
         items.append(.init(kind: .podcasts, title: PodcastsView.title, short: PodcastsView.title, count: shows,
                            detail: shows == 0 ? L10n.text("Find shows and subscribe") : nil))
