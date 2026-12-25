@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import TVCore
 
@@ -23,4 +24,12 @@ import Testing
     #expect(EpisodeFileInfo.summary("[2.00GB] 4K 01.2160p.mkv", besides: "第1集 · 4K") == "2G")
     #expect(EpisodeFileInfo.summary("[2.00GB] 4K 01.2160p.mkv", besides: "第1集") == "4K · 2G")
     #expect(EpisodeFileInfo.summary("4K国语", besides: "4K国语") == nil)
+}
+
+@Test func playingNameIsTheEpisodesOrAVideoFiles() throws {
+    let file = try #require(URL(string: "https://example.com/a/My%20Show.S01E02.mkv?sign=1"))
+    let stream = try #require(URL(string: "https://example.com/play/index.m3u8"))
+    #expect(EpisodeFileInfo.playingName(episode: " 第02集 ", url: file) == "第02集")
+    #expect(EpisodeFileInfo.playingName(episode: nil, url: file) == "My Show.S01E02.mkv")
+    #expect(EpisodeFileInfo.playingName(episode: "", url: stream) == nil)
 }

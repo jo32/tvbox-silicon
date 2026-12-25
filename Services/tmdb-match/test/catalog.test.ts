@@ -95,8 +95,10 @@ test("Chinese dramas leave out the reality and talk shows the variety feed lists
 });
 
 test("collections keep usable brands when one logo request fails, and omit adult people", async () => {
+  const paths: string[] = [];
   const tmdb = new TMDB("test", async (url) => {
     const path = new URL(url).pathname;
+    paths.push(path);
     if (path.includes("/network/2739")) return new Response(null, { status: 503 });
     if (path.endsWith("/person/popular")) return Response.json({ results: [
       { id: 3, name: "Actor", profile_path: "/p.jpg", known_for: [{ id: 8, media_type: "movie", title: "Known film" }] },
@@ -110,9 +112,37 @@ test("collections keep usable brands when one logo request fails, and omit adult
   // Older apps fail on a brand they don't know: only `brands=2` brings the later ones (#8057).
   assert.equal(value.networks.length, 3);
   assert.equal(value.companies.length, 4);
+  assert.ok(!paths.includes("/3/network/4330"));
   const later = await catalogCollections(tmdb, "zh-CN", true);
-  assert.equal(later.networks.length, 4);
+  assert.ok(paths.includes("/3/network/4330"));
+  assert.equal(later.networks.length, 5);
   assert.equal(later.companies.length, 5);
   assert.ok(later.networks.some((brand: any) => brand.feed === "primeVideo"));
+  assert.ok(later.networks.some((brand: any) => brand.feed === "paramountPlus"));
+  assert.ok(!value.networks.some((brand: any) => brand.feed === "paramountPlus"));
+  assert.ok(later.companies.some((brand: any) => brand.feed === "paramount"));
   assert.ok(later.companies.some((brand: any) => brand.feed === "waltDisney"));
+});
+
+test("Paramount+ uses network 4330 for TV, not film studio Paramount 4", async () => {
+  const requests: URL[] = [];
+  const tmdb = new TMDB("test", async (url) => {
+    const request = new URL(url);
+    requests.push(request);
+    return Response.json({ results: [request.pathname.endsWith("/tv") ? { id: 1, name: "Series" } : { id: 1, title: "Film" }] });
+  }, null);
+  assert.equal(isCatalogFeed("paramountPlus"), true);
+  const network = await catalog(tmdb, "paramountPlus", "zh-CN", 2);
+  const studio = await catalog(tmdb, "paramount", "zh-CN", 2);
+  assert.equal(requests[0].pathname, "/3/discover/tv");
+  assert.equal(requests[0].searchParams.get("with_networks"), "4330");
+  assert.equal(requests[0].searchParams.get("with_companies"), null);
+  assert.equal(requests[0].searchParams.get("language"), "zh-CN");
+  assert.equal(requests[0].searchParams.get("page"), "2");
+  assert.equal(requests[0].searchParams.get("include_adult"), "false");
+  assert.equal(requests[1].pathname, "/3/discover/movie");
+  assert.equal(requests[1].searchParams.get("with_companies"), "4");
+  assert.equal(requests[1].searchParams.get("with_networks"), null);
+  assert.equal(network.items[0].mediaType, "tv");
+  assert.equal(studio.items[0].mediaType, "movie");
 });

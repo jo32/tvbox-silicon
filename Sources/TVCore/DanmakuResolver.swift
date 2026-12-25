@@ -416,9 +416,14 @@ public struct DanmakuResolver: Sendable {
     private func firstCustomMatch<Value>(_ context: PlaybackHistoryContext, client: CatalogDanmakuClient, preference: DanmakuProvider,
                                          pinnedSource: String? = nil,
                                          accept: (DanmakuMapping, DanmakuTrack, String) async throws -> Value?) async throws -> (DanmakuMapping, Value)? {
-        let results = try await client.search(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName), source: preference)
-        try Task.checkCancellation()
-        let candidates = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: preference, matchingMode: titleMatchingMode, in: results)
+        func listed(_ keyword: String) async throws -> [CatalogDanmakuAnime] {
+            let results = try await client.search(keyword, source: preference)
+            try Task.checkCancellation()
+            return CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: preference, matchingMode: titleMatchingMode, in: results)
+        }
+        var candidates = try await listed(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName))
+        // "新聊斋2026" for a work the catalog calls 新聊斋 (#9590).
+        if candidates.isEmpty, let dated = CatalogDanmakuMatcher.trailingYear(context.videoName) { candidates = try await listed(dated.title) }
         let groups = Dictionary(grouping: candidates) {
             $0.provider == .automatic ? CatalogDanmakuMatcher.normalized($0.source) : $0.provider.rawValue
         }
@@ -608,9 +613,16 @@ public struct DanmakuResolver: Sendable {
             let client = try CatalogDanmakuClient(address: dandanServer, transport: http, credentials: dandanCredentials)
             var mapping = cached, unlisted = false
             if mapping?.track(for: context , matchingMode: titleMatchingMode) == nil, searches {
-                if let anime = CatalogDanmakuMatcher.anime(title: context.videoName, matchingMode: titleMatchingMode, in: try await client.search(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName))) {
+                func listed(_ keyword: String) async throws -> CatalogDanmakuAnime? {
+                    CatalogDanmakuMatcher.anime(title: context.videoName, matchingMode: titleMatchingMode, in: try await client.search(keyword))
+                }
+                var anime = try await listed(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName))
+                let dated = CatalogDanmakuMatcher.trailingYear(context.videoName)
+                if anime == nil, let dated { anime = try await listed(dated.title) }
+                if let anime {
                     let episodes = try await client.episodes(anime)
-                    mapping = DanmakuMapping(provider: "dandan", title: anime.title, year: nil,
+                    // The year is kept for a title that ends in one: it is matched without it only by that year (#9590).
+                    mapping = DanmakuMapping(provider: "dandan", title: anime.title, year: dated == nil ? nil : anime.year,
                         tracks: episodes.map { DanmakuTrack(number: CatalogDanmakuMatcher.episodeNumber($0.title), title: $0.title, id: $0.id) })
                 } else { unlisted = true }
             }

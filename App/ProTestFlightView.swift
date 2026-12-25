@@ -63,7 +63,7 @@ struct ProTestFlightView: View {
 
     private func day(_ seconds: Double) -> String {
         // Non-breaking spaces: a footer never splits "27 Feb 2027" over two lines.
-        Date(timeIntervalSince1970: seconds).formatted(date: .abbreviated, time: .omitted).replacingOccurrences(of: " ", with: "\u{00A0}")
+        Date(timeIntervalSince1970: seconds).formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale)).replacingOccurrences(of: " ", with: "\u{00A0}")
     }
 
     // MARK: Sections
@@ -117,7 +117,7 @@ struct ProTestFlightView: View {
     private func codeSection(_ pending: ProTestFlight.Pending) -> some View {
         SettingsGroup(title: L10n.text("Enter the Code"),
                       footer: L10n.text("We emailed a 6-digit code to %@. It works until %@. Not there? Check the spam folder.",
-                                        pending.email, Date(timeIntervalSince1970: pending.expires).formatted(date: .omitted, time: .shortened))) {
+                                        pending.email, Date(timeIntervalSince1970: pending.expires).formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)))) {
             HStack(spacing: 12) {
                 Image(systemName: "number").foregroundStyle(MemberCard.gold).font(.system(size: 17, weight: .semibold))
                 TextField(L10n.text("6-digit code"), text: $code, prompt: Text(verbatim: "123456"))

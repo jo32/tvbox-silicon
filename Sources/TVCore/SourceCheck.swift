@@ -28,6 +28,8 @@ import Observation
     /// By `Site.id`, as answers arrive.
     public private(set) var outcomes: [String: Outcome] = [:]
     public private(set) var stopped = false
+    /// Set aside while the system keeps the app from running (#4705): still `running`, but nothing is asked until `resume`.
+    public private(set) var paused = false
     public private(set) var finishedAt: Date?
     /// The sources the current (or latest) round asks: every source of a check, or only the ones asked again (#4418).
     public private(set) var round: [Site] = []
@@ -194,19 +196,26 @@ import Observation
     }
 
     private func begin(_ round: [Site], again: Bool, width: Int, probe: @escaping @Sendable (Site) async -> Outcome) {
-        task?.cancel()
-        generation += 1
-        let current = generation
         self.round = round
         waiting = Set(round.map(\.id))
         stopped = false
+        paused = false
         rechecking = again
         rechecked = nil
         finishedAt = nil
         restored = false
         running = true
+        ask(round, width: width, probe: probe)
+    }
+
+    /// Asks `sites` of the current round, which is finished once they have answered.
+    private func ask(_ sites: [Site], width: Int, probe: @escaping @Sendable (Site) async -> Outcome) {
+        task?.cancel()
+        generation += 1
+        let current = generation
+        let round = round, again = rechecking
         task = Task { [weak self] in
-            await Self.run(round, width: width, probe: probe) { site, outcome in
+            await Self.run(sites, width: width, probe: probe) { site, outcome in
                 guard let self, self.generation == current else { return }
                 guard outcome != .skipped else { return }
                 self.timeouts[site.id] = outcome == .timedOut ? self.deadline : nil
@@ -226,6 +235,26 @@ import Observation
         }
     }
 
+    /// Stops asking for now, keeping the answers so far: a request cut off by the system says nothing about its source.
+    /// Saved as a stopped check, in case the app never comes back to it.
+    public func pause() {
+        guard running, !paused else { return }
+        task?.cancel()
+        task = nil
+        generation += 1
+        paused = true
+        stopped = true; finishedAt = Date()
+        save()
+        stopped = false; finishedAt = nil
+    }
+
+    /// Asks the sources a paused check was still waiting for.
+    public func resume(width: Int = SourceCheck.width, probe: @escaping @Sendable (Site) async -> Outcome) {
+        guard running, paused else { return }
+        paused = false
+        ask(round.filter { waiting.contains($0.id) }, width: width, probe: probe)
+    }
+
     /// Stops asking; the answers so far stay, and the rest count as not checked.
     public func stop() {
         guard running else { return }
@@ -233,6 +262,7 @@ import Observation
         task = nil
         generation += 1
         running = false
+        paused = false
         stopped = true
         finishedAt = Date()
         save()
