@@ -23,9 +23,9 @@ struct MusicArtwork: View {
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if fades {
-                    PosterImage(url: shown, symbol: symbol, pixels: side).id(shown).transition(.opacity)
+                    PosterImage(url: shown, symbol: symbol, pixels: side, trimsBorders: true).id(shown).transition(.opacity)
                 } else {
-                    PosterImage(url: shown, symbol: symbol, pixels: side)
+                    PosterImage(url: shown, symbol: symbol, pixels: side, trimsBorders: true)
                 }
             }
             .animation(fades ? .easeInOut(duration: 0.35) : nil, value: shown)
@@ -107,6 +107,9 @@ struct MusicMiniPlayer: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
                 if !inline {
+                    // Previous beside Next, as in Now Playing: the strip (and the lyrics over it) had no way
+                    // back a song but a swipe (#9673).
+                    button("backward.fill", label: "Previous") { music.previous() }
                     button("forward.fill", label: "Next") { music.next() }.disabled(!music.canAdvance)
                     // Closes the strip without opening Now Playing first; Continue Playing keeps the song.
                     button("xmark", label: "Stop") { music.stopFromBar() }.font(.body).foregroundStyle(.secondary)
