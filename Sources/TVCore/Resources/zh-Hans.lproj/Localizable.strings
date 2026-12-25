@@ -4984,6 +4984,7 @@
 "Slide Seek Span" = "滑动快进跨度";
 "How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "缓慢横向滑动整个视频画面的宽度所对应的时间。快速滑动仍会移动更远。";
 "Compact Corner Readout" = "角落信息合并一行";
+"File Names" = "文件名";
 
 "Pause While Settings Open" = "打开设置时暂停播放";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "打开播放器设置面板时暂停视频，关闭后恢复播放。";

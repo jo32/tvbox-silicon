@@ -4986,6 +4986,7 @@
 "Slide Seek Span" = "スワイプシーク幅";
 "How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "動画の画面幅をゆっくり横にスワイプしたときに移動する時間。速くスワイプするとさらに移動します。";
 "Compact Corner Readout" = "隅の表示を1行にまとめる";
+"File Names" = "ファイル名";
 
 "Pause While Settings Open" = "設定を開いている間は一時停止";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "プレーヤーの設定パネルを開くと動画を一時停止し、閉じると再生を再開します。";

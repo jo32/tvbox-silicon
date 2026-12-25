@@ -471,7 +471,7 @@ struct PlayerEpisodesSheet: View {
                                         backdrops: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
                                             ? [poster].compactMap { $0 } : tmdb.episodeBackdrops,
                                         backdropHeaders: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers ? posterHeaders : [:],
-                                        watch: marks.state(episode.id))
+                                        watch: marks.state(episode.id), source: episode.name)
                     } else {
                         if listOnly {
                             FullEpisodeListLabel(name: episode.name, detail: details[episode.id], current: isCurrent, loading: loading,
