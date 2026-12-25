@@ -1254,8 +1254,8 @@ struct FormSettingsView: View {
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
-    /// The language picked here, "" for the system's.
-    @State private var language = AppLanguage.launched
+    /// The language picked here, "" for the system's; choosing one shows at once (#9171).
+    @State private var language = AppLanguage.chosen
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
     @StoredSetting(DetailScript.key) private var detailDescriptionScript = false
     #endif
@@ -2435,13 +2435,6 @@ private extension FormSettingsView {
         .onChange(of: language) { _, code in AppLanguage.choose(code) }
         .accessibilityIdentifier("settings.language")
         .settingsAnchor(.language)
-        if language != AppLanguage.launched {
-            HStack {
-                Text(L10n.text("Restart Yingxia to use the new language.")).foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-                Button(L10n.text("Restart Now")) { AppLanguage.relaunch() }
-            }
-        }
         if ContentText.offered { contentScriptToggle }
         if DetailScript.offered() { detailScriptToggle }
     }
@@ -3618,8 +3611,8 @@ struct AppearanceSettingsView: View {
     @AppStorage(CategoryFilterRows.key) private var expandsCategoryFilters = false
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
     @StoredSetting(DetailScript.key) private var detailDescriptionScript = false
-    /// The language picked here, "" for the system's (#3617).
-    @State private var language = AppLanguage.launched
+    /// The language picked here, "" for the system's (#3617); choosing one shows at once (#9171).
+    @State private var language = AppLanguage.chosen
     var body: some View {
         SettingsPage(title: L10n.text("Appearance & Tab Bar"), symbol: "paintpalette.fill", glassCards: true) {
             SettingsGroup {
@@ -3649,8 +3642,8 @@ struct AppearanceSettingsView: View {
                     .accessibilityIdentifier("settings.ratingSources")
                     .settingsAnchor(.ratingSources)
             }
-            // iOS can't reopen an app itself: the change shows the next time Yingxia opens.
-            SettingsGroup(footer: language == AppLanguage.launched ? nil : L10n.text("Close Yingxia and open it again to use the new language.")) {
+            // Choosing a language shows at once (#9171): the page is rebuilt in it, as the rest of the app is.
+            SettingsGroup {
                 Picker(selection: $language) {
                     Text(L10n.text("System Language")).tag("")
                     ForEach(AppLanguage.choices, id: \.code) { Text($0.name).tag($0.code) }
@@ -5954,14 +5947,20 @@ struct SupportersSection: View {
 #if os(macOS) || os(iOS)
 /// The app's own language. macOS keeps it under System Settings › General › Language & Region › Applications, where
 /// few look, and iOS shows it under Settings › Yingxia only once the device has a second preferred language (#3617);
-/// Settings writes the same setting (AppleLanguages in the app's own defaults), so they agree. Text is read in that
-/// language at launch, so a change shows after a restart.
+/// Settings writes the same setting (AppleLanguages in the app's own defaults), so they agree.
+///
+/// Text is read in the language wanted at each lookup (`L10n.languagePreferences`), which the bundle's own preference
+/// — fixed when the process started — could not do (#9171). `LanguageWatch` (App/LanguageWatch.swift) says when that
+/// language changed, and the app's pages are built again in the new one, so no restart is needed.
 enum AppLanguage {
-    static let key = "AppleLanguages"
+    static let key = L10n.AppleLanguagesKey
+
     /// The languages the app is translated into (L10n.supportedLanguages), each named in itself.
     static let choices: [(code: String, name: String)] = [("en", "English"), ("zh-Hans", "简体中文"), ("zh-Hant", "繁體中文"), ("ja", "日本語"), ("ko", "한국어")]
 
-    /// The language chosen for the app, or "" while it follows the system's.
+    /// The language chosen for the app, or "" while it follows the system's. Read from the app's own saved values, not
+    /// from the merged ones `UserDefaults.standard` answers with: those hold the system's languages too, and the row
+    /// would then name one of them instead of System Language.
     static var chosen: String {
         guard let domain = Bundle.main.bundleIdentifier,
               let languages = UserDefaults.standard.persistentDomain(forName: domain)?[key] as? [String],
@@ -5969,24 +5968,11 @@ enum AppLanguage {
         return L10n.resolvedLanguage(first)
     }
 
-    /// The choice the app was opened with, which its text is in.
-    static let launched = chosen
-
-    static func choose(_ code: String) {
+    /// Saves `code` ("" follows the system) and shows it at once, with no restart (#9171).
+    @MainActor static func choose(_ code: String) {
         if code.isEmpty { UserDefaults.standard.removeObject(forKey: key) } else { UserDefaults.standard.set([code], forKey: key) }
+        LanguageWatch.shared.read()
     }
-
-    #if os(macOS)
-    /// Quits, and opens the app again once this copy has gone, so the two never run at once.
-    @MainActor static func relaunch() {
-        let reopen = Process()
-        reopen.executableURL = URL(fileURLWithPath: "/bin/sh")
-        reopen.arguments = ["-c", "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\"",
-                            Bundle.main.bundlePath, String(ProcessInfo.processInfo.processIdentifier)]
-        try? reopen.run()
-        NSApp.terminate(nil)
-    }
-    #endif
 }
 #endif
 

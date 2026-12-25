@@ -247,6 +247,9 @@ import TVCore
                         Task { await ErrorReports.shared.sendIfDue() }
                         // Another viewer may have taken over the Apple TV: ask iCloud for what changed (#584).
                         store.cloudSync?.refresh()
+                        // The device's language is changed in System Settings, with the app away, and the notification
+                        // that says so does not always come: read it again on the way back (#9171).
+                        LanguageWatch.shared.read()
                     }
                     #if os(tvOS) || os(macOS)
                     // Phones only see the TV while the app is open.
