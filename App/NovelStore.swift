@@ -121,6 +121,9 @@ import TVCore
     /// count), each the reader's to hide for a bare page (#9002). Both show until turned off.
     var showsChapterTitle: Bool { didSet { UserDefaults.standard.set(showsChapterTitle, forKey: "novel.showsChapterTitle") } }
     var showsPageCount: Bool { didSet { UserDefaults.standard.set(showsPageCount, forKey: "novel.showsPageCount") } }
+    /// What pressing and holding a sentence does (#7562): read aloud from there, as it always
+    /// has, or look the word up. The older on/off switch still turns the press off entirely.
+    var longPressAction: NovelLongPressAction { didSet { UserDefaults.standard.set(longPressAction.rawValue, forKey: "novel.longPressAction") } }
     /// The picture behind the page, decoded off the main thread when the reader first opens; nil when none is set.
     private(set) var backgroundImage: CGImage?
     @ObservationIgnored private var backgroundLoaded = false
@@ -247,6 +250,7 @@ import TVCore
         purifyRules = defaults.stringArray(forKey: "novel.purifyRules") ?? []
         showsChapterTitle = reader.showsChapterTitle
         showsPageCount = reader.showsPageCount
+        longPressAction = NovelLongPressAction(rawValue: defaults.string(forKey: "novel.longPressAction") ?? "") ?? .readAloud
         recompute()
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NovelStore.shared.reloadSources() }
@@ -633,6 +637,13 @@ enum NovelChapterTitle {
 }
 
 /// Turning pages, or one long column to scroll.
+/// What a press and hold on a sentence does (#7562).
+enum NovelLongPressAction: String, CaseIterable, Identifiable {
+    case readAloud, lookUp
+    var id: String { rawValue }
+    var title: String { self == .readAloud ? L10n.text("Read Aloud") : L10n.text("Look Up") }
+}
+
 enum NovelPageTurn: String, CaseIterable, Identifiable {
     case pages, scroll
     var id: String { rawValue }

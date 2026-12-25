@@ -4878,6 +4878,9 @@
 "Use Source Cover" = "ソースの表紙を使う";
 "Show Chapter Title" = "章のタイトルを表示";
 "Show Page Count" = "ページ数を表示";
+"Look Up" = "辞書で調べる";
+"Press and Hold" = "長押し";
+"Word" = "単語";
 "Search the Other %lld Sources" = "残りの %lld 件のソースを検索";
 "Video Playlist" = "再生リスト";
 "Add to Video Playlist" = "再生リストに追加";
