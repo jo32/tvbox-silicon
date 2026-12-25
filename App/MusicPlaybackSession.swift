@@ -838,9 +838,12 @@ typealias MusicTrack = TVCore.MusicTrack
     }
 
     /// Back to the start of the song once a few seconds played, otherwise to the song before; a book's chapter goes to
-    /// the chapter before (`MusicQueue.restartsOnPrevious`).
+    /// the chapter before (`MusicQueue.restartsOnPrevious`). With Previous Always Goes to Previous Song on
+    /// (#4895), it goes to the song before however far in this one is; on the first song it still restarts.
     func previous() {
-        if queue?.restartsOnPrevious(at: currentSeconds, repeat: queueRepeat) != false { seek(to: 0); return }
+        let alwaysTrack = UserDefaults.standard.bool(forKey: MusicQueue.previousAlwaysTrackKey)
+        if !alwaysTrack || queue?.previousIndex(repeat: queueRepeat) == nil,
+           queue?.restartsOnPrevious(at: currentSeconds, repeat: queueRepeat) != false { seek(to: 0); return }
         guard var queue, let back = queue.previousIndex(repeat: queueRepeat), queue.jump(to: back) != nil else { return }
         self.queue = queue
         consecutiveFailures = 0

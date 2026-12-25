@@ -1072,6 +1072,7 @@ struct MusicSettingsView: View {
     @State private var editingLyricsServer = false
     @State private var showsSound = false
     @State private var showsOrder = false
+    @StoredSetting(MusicQueue.previousAlwaysTrackKey) private var previousAlwaysTrack = false
     #if os(tvOS)
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     @StoredSetting(MusicRemoteSkipsSongs.key) private var remoteSkipsSongs = false
@@ -1129,6 +1130,9 @@ struct MusicSettingsView: View {
             // What Left and Right do in Now Playing (#4397).
             TVSettingsSection(footer: L10n.text("Clicking left or right on the remote in Now Playing goes to the previous or next song, as in Apple Music, instead of back or ahead 10 seconds.")) {
                 TVSettingsToggle(title: L10n.text("Left and Right Change Songs"), isOn: $remoteSkipsSongs)
+            }
+            TVSettingsSection(footer: L10n.text("Previous goes to the song before however far into this one you are, instead of restarting it once a few seconds have played.")) {
+                TVSettingsToggle(title: L10n.text("Previous Always Goes to Previous Song"), isOn: $previousAlwaysTrack)
             }
             // The order music sources are asked in (owner 12-16).
             TVSettingsSection {
@@ -1202,6 +1206,12 @@ struct MusicSettingsView: View {
                     #endif
                 }
                 MusicPlayerStyleSection()
+                Section {
+                    Toggle(L10n.text("Previous Always Goes to Previous Song"), isOn: $previousAlwaysTrack).settingsSwitch()
+                        .accessibilityIdentifier("music.previousAlwaysTrack")
+                } footer: {
+                    Text(L10n.text("Previous goes to the song before however far into this one you are, instead of restarting it once a few seconds have played."))
+                }
                 // The order music sources are asked in (owner 12-16), also from the Audio Source sheet.
                 Section {
                     #if os(iOS)
