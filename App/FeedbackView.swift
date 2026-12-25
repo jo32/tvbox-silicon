@@ -1062,6 +1062,8 @@ private struct FeedbackHistory: View {
     let read: (Feedback.Sent) -> Void
     let refresh: () async -> Void
     @State private var open: Int?
+    /// The issue to show opened from the start (`FeedbackThread`).
+    var opening: Int?
     /// The kinds folded away, for this visit only.
     @State private var folded: Set<Feedback.Kind> = []
     @Environment(\.openURL) private var openURL
@@ -1104,6 +1106,7 @@ private struct FeedbackHistory: View {
         }
         .animation(.easeOut(duration: 0.2), value: open)
         .animation(.easeOut(duration: 0.2), value: folded)
+        .onAppear { if open == nil, let opening { open = opening } }
     }
 
     /// A kind's name and how many were sent; a tap folds or unfolds it.
@@ -1211,6 +1214,64 @@ private struct FeedbackHistory: View {
                 .buttonStyle(.borderless).font(.callout)
         }
         .padding(.leading, compact ? 0 : 26)
+    }
+}
+
+/// One message sent from this device, opened from the account's Your Feedback (#9216, #9073): the developer's replies and Add
+/// Details, as Send Feedback has them. Only this device holds what a message needs for adding to it, so the account's other
+/// messages still open on GitHub.
+struct FeedbackThread: View {
+    let number: Int
+    @State private var item: Feedback.Sent?
+    @State private var statuses: [Int: Feedback.Status] = [:]
+    @State private var checking = false
+    @State private var failed = false
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+    private var compact: Bool {
+        #if os(iOS)
+        sizeClass == .compact
+        #else
+        false
+        #endif
+    }
+
+    var body: some View {
+        ScrollView {
+            if let item {
+                FeedbackHistory(history: [item], statuses: statuses, checking: checking, failed: failed, compact: compact, read: { _ in markRead() },
+                                refresh: { await check() }, opening: number)
+                    .padding(.horizontal, compact ? Layout.gutter : 32).padding(.top, compact ? 20 : 32).padding(.bottom, 40)
+                    .frame(maxWidth: Layout.settingsWidth)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        #if os(iOS)
+        .scrollDismissesKeyboard(.interactively)
+        .background { Backdrop() }
+        #endif
+        .screenTitle(L10n.text("Your Feedback"), width: Layout.settingsWidth)
+        .task { await check() }
+    }
+
+    private func check() async {
+        item = Feedback.sent().first { $0.number == number }
+        guard item != nil, !checking else { return }
+        checking = true
+        defer { checking = false }
+        do {
+            statuses = try await Feedback.statuses(of: [number])
+            failed = false
+            markRead()
+        } catch { if !Task.isCancelled { failed = true } }
+    }
+
+    /// Opened, its replies so far are read.
+    private func markRead() {
+        guard let item, let count = statuses[number]?.replies.count, count != item.seen else { return }
+        Feedback.markSeen(number, replies: count)
+        self.item = Feedback.sent().first { $0.number == number }
     }
 }
 

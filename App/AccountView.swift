@@ -766,8 +766,9 @@ struct AccountView: View {
         SettingsPage(title: L10n.text("Your Feedback"), symbol: "paperplane.fill",
                      subtitle: L10n.text("%lld sent · %lld adopted", feedback.sent, feedback.used), glassCards: true) {
             SettingsGroup(footer: feedbackNote(feedback)) {
+                let here = Set(Feedback.sent().map(\.number))
                 ForEach(feedback.issues) { issue in
-                    issueRow(issue)
+                    issueRow(issue, sentHere: here.contains(issue.number))
                 }
             }
         }
@@ -847,7 +848,8 @@ struct AccountView: View {
         #endif
     }
 
-    @ViewBuilder private func issueRow(_ issue: Account.Feedback.Issue) -> some View {
+    /// Sent from this device, it opens here with its replies (#9216); from another one, on GitHub.
+    @ViewBuilder private func issueRow(_ issue: Account.Feedback.Issue, sentHere: Bool) -> some View {
         let day = Date(timeIntervalSince1970: issue.sent).formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale))
         // No title yet (GitHub not asked): the number leads, so it isn't said twice.
         let label = SettingsRow(symbol: Self.statusSymbol(issue.status), tint: Self.statusTint(issue.status),
@@ -860,7 +862,9 @@ struct AccountView: View {
         // focusable, as the Licenses and How Points Work pages do (TVReadingRowStyle).
         Button {} label: { label }.buttonStyle(TVReadingRowStyle())
         #else
-        if let url = URL(string: "https://github.com/jo32/tvbox-silicon/issues/\(issue.number)") {
+        if sentHere {
+            RouteLink { FeedbackThread(number: issue.number) } label: { label.contentShape(Rectangle()) }.buttonStyle(.plain)
+        } else if let url = URL(string: "https://github.com/jo32/tvbox-silicon/issues/\(issue.number)") {
             Link(destination: url) { label.contentShape(Rectangle()) }.buttonStyle(.plain)
         } else {
             label
