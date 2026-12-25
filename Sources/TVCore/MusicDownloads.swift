@@ -356,6 +356,25 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
             guard running[id]?.run == run else { throw CancellationError() }
             return channel
         }
+        // A podcast episode downloads straight from its enclosure (#8140): no channel to find,
+        // and the candidate/probe a downloaded song carries so playback can use the file.
+        if let source = track.source, source.podcastKey != nil,
+           let url = URL(string: source.address), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            let codec: MusicCodec = switch url.pathExtension.lowercased() {
+            case "mp3", "mpga": .mp3
+            case "m4a", "m4b", "aac": .aac
+            case "flac": .flac
+            case "ogg", "oga", "opus": .vorbis
+            case "wav": .wav
+            default: .unknown
+            }
+            update(id) {
+                $0.candidate = MusicCandidate(platform: .spider, songID: track.id, provider: MusicProviderID(rawValue: "podcast"))
+                $0.probe = MusicProbeResult(format: MusicAudioFormat(codec: codec), duration: track.duration,
+                                            completeness: .complete, evidence: [.header])
+            }
+            return Channel(name: track.title, url: url)
+        }
         let preferences = MusicPreferences.load()
         // A song of the listener's own server downloads the original file from there.
         let resolver = MusicResolver(preferences: preferences), selection: MusicPlaybackSelection

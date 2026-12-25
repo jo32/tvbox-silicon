@@ -4949,3 +4949,8 @@
 "Clear plugin sign-ins & data" = "プラグインのサインインとデータを消去";
 "Clear plugin sign-ins & data?" = "プラグインのサインインとデータを消去しますか？";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "すべてのプラグインのサインインと設定は、次回アプリを開いたときに削除され、もう一度サインインが必要になります。音楽ソースは残ります。削除後は元に戻せません。";
+"Download Episode" = "エピソードをダウンロード";
+"Remove Download" = "ダウンロードを削除";
+"Retry Download" = "ダウンロードを再試行";
+"Download Unplayed Episodes" = "未再生エピソードをダウンロード";
+"Delete Downloads After Playing" = "再生後にダウンロードを削除";
