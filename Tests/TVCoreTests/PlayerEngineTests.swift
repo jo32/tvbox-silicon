@@ -57,6 +57,28 @@ struct PlayerEngineTests {
         #expect(!PlayerEngine.aether.applying(aetherRuns: false, mpvStandsIn: false).readsDirectly(failed: []))
     }
 
+    /// #9746: TrueHD Atmos and DTS:X keep their heights in AetherEngine, once the switch is on.
+    @Test func automaticPlaysLosslessObjectsInAetherEngineWhenAsked() {
+        func plays(_ objects: Bool = true, engine: PlayerEngine = .automatic, isOn: Bool = true, runs: Bool = true, converts: Bool = false,
+                   failed: Set<PlayerEngine> = [], system: Bool = true, hardware: Bool = true) -> Bool {
+            ObjectAudio.playsInAether(objects, engine: engine, isOn: isOn, aetherRuns: runs, convertsPicture: converts, failed: failed,
+                                      systemPlaysIt: system, hardwareHEVC: hardware)
+        }
+        #expect(plays())
+        #expect(!plays(false) && !plays(isOn: false) && !plays(runs: false) && !plays(converts: true))
+        #expect(!plays(failed: [.aether]) && !plays(system: false) && !plays(hardware: false))
+        for engine in [PlayerEngine.avPlayer, .mpv, .aether] { #expect(!plays(engine: engine)) }
+        let defaults = UserDefaults(suiteName: "object-audio-\(UUID().uuidString)")!
+        #expect(!ObjectAudio.isOn(defaults))
+        defaults.set(true, forKey: ObjectAudio.key)
+        #expect(ObjectAudio.isOn(defaults))
+        func objects(_ codec: String, _ profile: Int) -> Bool {
+            RemuxPlan.Stream(index: 1, kind: .audio, codec: codec, profile: profile, channels: 8).hasLosslessObjects
+        }
+        #expect(objects("truehd", 30) && objects("dts", 61) && objects("dts", 62))
+        #expect(!objects("truehd", -99) && !objects("dts", 60) && !objects("eac3", 30))
+    }
+
     /// Dolby Vision 7 with a full enhancement layer plays in AetherEngine (both layers composed) when the engine is
     /// Automatic and Full Dolby Vision (FEL) is on (by default); a minimal layer, other profiles, a chosen engine, the
     /// switch off, or an AetherEngine that can't run or has failed keep the usual choice.

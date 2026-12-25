@@ -142,6 +142,39 @@ public enum DolbyVisionFEL {
     public static func offered(aetherRuns: Bool) -> Bool { aetherRuns && decodesHEVCInHardware }
 }
 
+/// Settings › Playback › Lossless Atmos & DTS:X: TrueHD Atmos and DTS:X keep their objects and heights (#9746). No Apple
+/// device takes either as it is or sends it on to a receiver, and FFmpeg decodes their 7.1 alone, so AetherEngine renders
+/// the objects to 7.1.4 (its `TrueHDObjectAudio` and `DTSXObjectAudio` components): spatial audio on iPhone, iPad and Mac,
+/// Dolby Atmos on a receiver behind an Apple TV. Off unless turned on: AetherEngine plays such a file, without what only
+/// AVPlayer offers. Docs/object-audio.md.
+public enum ObjectAudio {
+    public static let key = "player.objectAudio"
+
+    public static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: key) }
+
+    /// The system plays the rendered sound as spatial audio from 26 on.
+    public static var systemPlaysIt: Bool {
+        if #available(iOS 26, tvOS 26, macOS 26, *) { true } else { false }
+    }
+
+    /// Settings shows the switch only where it does something.
+    public static func offered(aetherRuns: Bool, systemPlaysIt: Bool = systemPlaysIt) -> Bool { aetherRuns && systemPlaysIt }
+
+    /// Whether Automatic plays this file in AetherEngine for its sound. Not one whose HDR picture has to be converted for
+    /// this screen (`convertsPicture`), which stays in mpv, nor where AetherEngine would decode 4K HEVC in software.
+    public static func playsInAether(_ hasObjects: Bool, engine: PlayerEngine, isOn: Bool, aetherRuns: Bool, convertsPicture: Bool,
+                                     failed: Set<PlayerEngine>, systemPlaysIt: Bool = systemPlaysIt,
+                                     hardwareHEVC: Bool = DolbyVisionFEL.decodesHEVCInHardware) -> Bool {
+        engine == .automatic && hasObjects && isOn && offered(aetherRuns: aetherRuns, systemPlaysIt: systemPlaysIt)
+            && hardwareHEVC && !convertsPicture && !failed.contains(.aether)
+    }
+
+    /// Under the switch in Settings.
+    public static var note: String {
+        L10n.text("TrueHD Atmos and DTS:X play in AetherEngine with their height channels, as spatial audio on headphones or as Dolby Atmos on a receiver. Off, they play as lossless 7.1. The sound is rendered on this device, not passed through.")
+    }
+}
+
 /// AV1 the system player can't show (no AV1 hardware: iPhones and iPads before the A17 Pro and M4, Macs before the
 /// M3, every Apple TV) played its sound alone in an MP4 (#8060). Such a video plays in AetherEngine instead, which
 /// decodes it with dav1d, and says so; only this playback, the Player Engine setting stays as it is.

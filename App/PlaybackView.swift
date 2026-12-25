@@ -24,6 +24,8 @@ import CoreAudio
     @ObservationIgnored private var mpvByChoice = false
     /// Automatic plays this file in AetherEngine for its Dolby Vision 7 FEL (`DolbyVisionFEL.playsInAether`).
     @ObservationIgnored private var aetherForFEL = false
+    /// Automatic plays this file in AetherEngine for its TrueHD Atmos or DTS:X (`ObjectAudio.playsInAether`).
+    @ObservationIgnored private var aetherForObjects = false
     /// This file plays in AetherEngine for its AV1 picture, which AVPlayer can't show here (`AV1Playback`, #8060).
     @ObservationIgnored private var aetherForAV1 = false
     /// The video player's volume, remembered across launches. Every change goes through the KVO observer below:
@@ -5610,16 +5612,18 @@ extension PlaybackSession {
                                                     aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
         guard MPVPlayback.enabled || av1 else { return false }
         let input: MPVPlayback.Input, engine: PlayerEngine
-        var vision: DolbyVisionSource?, fel = false, converts = false
+        var vision: DolbyVisionSource?, fel = false, objects = false, converts = false
         if file {
             // Read before the hand-off, which forgets the file: what the tags say of its Dolby Vision, whichever engine plays.
             vision = Remux.dolbyVisionSource(url)
             // Dolby Vision 7 with a full enhancement layer: Automatic plays it in AetherEngine, which composes both layers.
             fel = DolbyVisionFEL.playsInAether(vision, engine: PlayerEngine.effective, isOn: DolbyVisionFEL.composes(),
                                                aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
-            guard let chosen = fel || av1 ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
             converts = Remux.convertsHDRPicture(url)
-            guard MPVPlayback.forced || converts || fel || av1 || refusedFile, let source = Remux.handOff(url) else { return false }
+            objects = ObjectAudio.playsInAether(Remux.hasLosslessObjects(url), engine: PlayerEngine.effective, isOn: ObjectAudio.isOn(),
+                                                aetherRuns: AetherEngineLoader.isAvailable, convertsPicture: converts, failed: failedEngines)
+            guard let chosen = fel || av1 || objects ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
+            guard MPVPlayback.forced || converts || fel || av1 || objects || refusedFile, let source = Remux.handOff(url) else { return false }
             if refusedFile {
                 retrying(via: "container-mpv")
                 detachItem(); observation = nil
@@ -5633,8 +5637,9 @@ extension PlaybackSession {
                   let chosen = PlayerEngine.effective.engine(after: failedEngines), chosen != .aether else { return false }
             engine = chosen; input = .stream(url)
         }
-        mpvByChoice = !converts && !fel && !av1 && !refusedFile
+        mpvByChoice = !converts && !fel && !av1 && !objects && !refusedFile
         aetherForFEL = fel
+        aetherForObjects = objects
         aetherForAV1 = av1
         stopMPV()
         // Player Engine set to AetherEngine: every video it reads plays there (mpv once it failed); otherwise mpv.
@@ -5643,7 +5648,7 @@ extension PlaybackSession {
         let start = pendingResume ?? requestedResumePosition
         pendingResume = nil; restoringPosition = false; exactResume = false
         player.replaceCurrentItem(with: nil); item = nil
-        let reason = refusedFile ? "refused-file" : fel ? "dv7-fel" : av1 ? "av1" : converts ? "hdr-to-sdr" : input.isStream ? "chosen-stream" : "chosen"
+        let reason = refusedFile ? "refused-file" : fel ? "dv7-fel" : av1 ? "av1" : objects ? "object-audio" : converts ? "hdr-to-sdr" : input.isStream ? "chosen-stream" : "chosen"
         Diagnostics.shared.record(.info, "player", "engine=\(playback.engine.rawValue) \(reason) resume=\(Int(start ?? 0))s")
         do {
             try playback.start(input, start: start, speed: chosenSpeed, volume: player.volume, muted: player.isMuted)
@@ -5936,7 +5941,7 @@ extension PlaybackSession {
             // AV1 that AVPlayer can't show stays in AetherEngine with either (`AV1Playback`).
             case .avPlayer: return !aetherForAV1
             // Automatic keeps mpv for a converted or refused file (`mpvByChoice` false).
-            case .automatic: return aetherForFEL || aetherForAV1 ? false : mpvByChoice || mpv.engine != .mpv
+            case .automatic: return aetherForFEL || aetherForAV1 || aetherForObjects ? false : mpvByChoice || mpv.engine != .mpv
             case .mpv, .aether: return mpv.engine != engine
             }
         }
@@ -5953,6 +5958,9 @@ extension PlaybackSession {
             return !failedEngines.contains(.mpv) && Remux.convertsHDRPicture(url)
                 || DolbyVisionFEL.playsInAether(Remux.dolbyVisionSource(url), engine: .automatic, isOn: DolbyVisionFEL.composes(),
                                                 aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
+                || ObjectAudio.playsInAether(Remux.hasLosslessObjects(url), engine: .automatic, isOn: ObjectAudio.isOn(),
+                                             aetherRuns: AetherEngineLoader.isAvailable, convertsPicture: Remux.convertsHDRPicture(url),
+                                             failed: failedEngines)
                 || AV1Playback.playsInAether(unplayable: Remux.convertsAV1Picture(url), engine: .automatic,
                                              aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
         }

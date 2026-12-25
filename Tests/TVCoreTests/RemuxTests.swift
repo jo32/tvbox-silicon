@@ -929,6 +929,23 @@ import VideoToolbox
         #expect(await Remux.sniffedSource(missing, headers: [:], configuration: RangeServer.configuration) == nil)
     }
 
+    /// #9489: a plugin's own server took 5 to 10 s for each request, and opening an MKV made four. The first is read on,
+    /// and one near the end of the file also serves the jump back to the index.
+    @Test func aPluginServerIsAskedOnceForTheStartAndOnceForTheEnd() async throws {
+        #expect(Remux.asksWholeFile(URL(string: "http://127.0.0.1:19979/chunk?id=1")!))
+        #expect(!Remux.asksWholeFile(URL(string: "https://example.com/film.mkv")!))
+        let head = try Data(contentsOf: fixture("remux-copy.mkv")).prefix(4096)
+        let size = 24 << 20, bytes = head + Data(count: size - 4096)
+        let name = "chunk-\(UUID().uuidString)", link = RangeServer.add(name, bytes, trickle: true, pause: 20)
+        let source = try #require(await Remux.sniffedSource(link, headers: [:], configuration: RangeServer.configuration, wholeFile: true))
+        #expect(try await source.read(at: 0, count: 4096) == head)
+        #expect(RangeServer.requests(name) == 1)
+        #expect(try await source.read(at: Int64(size - 6000), count: 100).count == 100)
+        #expect(try await source.read(at: Int64(size - 250_000), count: 100).count == 100)
+        #expect(RangeServer.requests(name) == 2)
+        await source.close()
+    }
+
     /// A drive's slow stretch uses up AVPlayer's own buffer, and segments made one at a time as it asked then came
     /// too late (issue #437). They are made ahead, and AVPlayer catching up with them doesn't start the one being
     /// made again, which would read its part of the file twice.

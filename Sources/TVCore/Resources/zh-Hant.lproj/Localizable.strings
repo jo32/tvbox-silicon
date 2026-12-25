@@ -4478,6 +4478,8 @@
 "UC TV Sign-In" = "UC TV 登入";
 "Full Dolby Vision (FEL)" = "完整杜比視界（FEL）";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "杜比視界 Profile 7 的完整增強層（FEL，UHD 藍光原盤的雙層格式）會在 AetherEngine 中合成兩層播放，呈現原本的調色；播放核心為「自動」時也是如此。關閉後只播放基礎層。";
+"Lossless Atmos & DTS:X" = "無損全景聲與 DTS:X";
+"TrueHD Atmos and DTS:X play in AetherEngine with their height channels, as spatial audio on headphones or as Dolby Atmos on a receiver. Off, they play as lossless 7.1. The sound is rendered on this device, not passed through." = "TrueHD 全景聲和 DTS:X 會用 AetherEngine 播放並保留高度聲道：耳機上是空間音訊，擴大機上是杜比全景聲。關閉後按無損 7.1 播放。聲音由本裝置渲染，不是源碼直通。";
 
 /* Music extension access (MusicExtensionAccess) */
 "Allow “%@” to Use Your Source Variables and Cookies?" = "允許「%@」使用你的外掛來源變數和 Cookie 嗎？";
