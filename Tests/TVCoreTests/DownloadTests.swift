@@ -587,3 +587,28 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(left() == 0)
     #expect(files.fileExists(atPath: root.appending(path: "e2/0.ts").path))
 }
+
+@Test func downloadExportSanitizesNamesAndStagesSingleFiles() throws {
+    #expect(DownloadExport.suggestedFilename(title: "My: Show/Name?", detail: "Ep 01", extension: "mp4") == "My Show Name - Ep 01.mp4")
+    #expect(DownloadExport.suggestedFilename(title: "Same Name", detail: "Same Name", extension: "mkv") == "Same Name.mkv")
+    #expect(DownloadExport.suggestedFilename(title: "   ...   ", detail: nil, extension: "flac") == "Export.flac")
+    #expect(DownloadExport.suggestedFilename(title: "Song", detail: nil, extension: "") == "Song")
+
+    let root = FileManager.default.temporaryDirectory.appending(path: "yx-export-test-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let mp4 = root.appending(path: "media.mp4")
+    let hls = root.appending(path: "index.m3u8")
+    try Data("video".utf8).write(to: mp4)
+    try Data("#EXTM3U".utf8).write(to: hls)
+
+    #expect(DownloadExport.isSingleFile(mp4))
+    #expect(!DownloadExport.isSingleFile(hls))
+    #expect(!DownloadExport.isSingleFile(root.appending(path: "missing.mp4")))
+
+    let staged = try DownloadExport.stage(mp4, suggestedName: "Show - Ep 01.mp4")
+    #expect(staged.lastPathComponent == "Show - Ep 01.mp4")
+    #expect(try Data(contentsOf: staged) == Data("video".utf8))
+    DownloadExport.cleanupStaged(staged)
+    #expect(!FileManager.default.fileExists(atPath: staged.deletingLastPathComponent().path))
+}
