@@ -697,6 +697,10 @@
 "Delete selected (%lld)" = "選択した履歴を削除（%lld）";
 "Remove selected history and its cached content?" = "選択した履歴と関連キャッシュを削除しますか？";
 "Local Cache" = "ローカルキャッシュ";
+"Restore Default Settings" = "設定を初期状態に戻す";
+"Restore Default Settings?" = "設定を初期状態に戻しますか？";
+"Appearance, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept." = "外観、再生、コントロール、弾幕の設定が初期状態に戻ります。サブスクリプション、アカウント、お気に入り、履歴、ダウンロード、ブロックした語句はそのまま残ります。";
+"%lld settings restored." = "%lld 件の設定を元に戻しました。";
 "Cached Content" = "キャッシュ内容";
 "Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained." = "画像は30日間、コメントは7日間、エピソード一覧は6時間、最大256 MBまで保持します。履歴の作品を優先し、アドレス対応は直近20作品のみ保持します。";
 "Artwork: %lld" = "画像：%lld";
@@ -5080,7 +5084,3 @@
 "Its link stops working for everyone within a few minutes." = "数分以内にリンクは誰も開けなくなります。";
 "Couldn't open the page." = "ページを開けませんでした。";
 "Episodes Watched" = "話";
-"Restore Default Settings" = "設定を初期状態に戻す";
-"Restore Default Settings?" = "設定を初期状態に戻しますか？";
-"Appearance, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept." = "外観、再生、コントロール、弾幕の設定が初期状態に戻ります。サブスクリプション、アカウント、お気に入り、履歴、ダウンロード、ブロックした語句はそのまま残ります。";
-"%lld settings restored." = "%lld 件の設定を元に戻しました。";
