@@ -492,7 +492,7 @@ struct MusicSourceCheckView: View {
             }
             if !failing.isEmpty {
                 SettingsGroup(title: L10n.text("Not Responding")) {
-                    TVSettingsAction(title: L10n.text("Turn Off These (%lld)", on.count)) { confirmsTurningOff = true }
+                    TVSettingsAction(title: L10n.text("Turn Off These Music Sources (%lld)", on.count)) { confirmsTurningOff = true }
                         .disabled(check.running || on.isEmpty)
                     ForEach(failing) { source in
                         Button { LXSourceLibrary.shared.setEnabled(source.id, !source.enabled) } label: {
@@ -519,7 +519,7 @@ struct MusicSourceCheckView: View {
             } footer: { Text(Self.note) }
             if !failing.isEmpty {
                 Section {
-                    SettingsActionRow(symbol: "xmark.circle", tint: .gray, title: L10n.text("Turn Off These (%lld)", on.count)) { confirmsTurningOff = true }
+                    SettingsActionRow(symbol: "xmark.circle", tint: .gray, title: L10n.text("Turn Off These Music Sources (%lld)", on.count)) { confirmsTurningOff = true }
                         .disabled(check.running || on.isEmpty)
                         .accessibilityIdentifier("musicSourceCheck.turnOff")
                     ForEach(failing) { source in

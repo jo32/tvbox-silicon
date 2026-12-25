@@ -4932,6 +4932,7 @@
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "‘잠그면 일시 정지’를 켜면 기기를 잠글 때 비디오가 일시 정지됩니다. ‘백그라운드에서 소리 재생’이나 ‘PIP’가 켜져 있어도 마찬가지입니다. 기기에 암호가 설정되어 있어야 하며, 화면이 꺼진 뒤 몇 초 걸릴 수 있습니다.";
 "Check Book Sources" = "책 소스 확인";
 "Check Music Sources" = "음악 소스 확인";
+"Turn Off These Music Sources (%lld)" = "이 음악 소스 끄기(%lld)";
 "Turn Off %lld Music Sources?" = "음악 소스 %lld개를 끌까요?";
 "Each LX Music source is asked for one song's address, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "각 LX Music 소스에 노래 한 곡의 주소를 한 번에 %lld개씩 요청합니다. 실패하거나 제시간에 응답하지 않는 소스가 여기에 표시되며, 직접 선택하지 않는 한 꺼지지 않습니다.";
 "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "각 소스에 한 번씩, 동시에 %lld개까지 검색을 요청합니다. 실패하거나 제때 응답하지 않는 소스가 여기에 표시되며, 직접 선택하지 않으면 아무것도 꺼지지 않습니다.";

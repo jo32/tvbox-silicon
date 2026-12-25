@@ -4929,7 +4929,8 @@
 "Pause When Locked" = "锁屏时暂停";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打开“锁屏时暂停”后，锁定设备会暂停视频，即使打开了“后台播放声音”或“画中画”也一样。设备需要设置密码，暂停可能在屏幕变黑后几秒才生效。";
 "Check Book Sources" = "检测书源";
-"Check Music Sources" = "检查音乐源";
+"Check Music Sources" = "检测音乐源";
+"Turn Off These Music Sources (%lld)" = "关闭这些音乐源（%lld）";
 "Turn Off %lld Music Sources?" = "关闭 %lld 个音乐源？";
 "Each LX Music source is asked for one song's address, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "向每个洛雪音乐自定义源请求一首歌的播放地址，每次 %lld 个。失败或没有及时响应的源会列在这里；除非你选择，否则不会关闭任何源。";
 "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "每个书源只搜索一次，同时检测 %lld 个。出错或超时的书源会列在这里；除非你选择关闭，否则不会关闭任何书源。";
