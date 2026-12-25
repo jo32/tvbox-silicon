@@ -359,7 +359,7 @@ import Testing
     }
 
     /// Punctuation in a share's names is not part of the title, and an episode file named only by
-    /// its number is found through the folder that holds it (#2328).
+    /// its number is found with the name of the folder that holds it (#2328).
     @Test func aShareSearchFoldsPunctuationAndReadsThePath() async throws {
         let tree: [String: [CloudFile]] = [
             "/dav": [CloudFile(id: "/dav/Iron.Man.2008", name: "Iron.Man.2008", isFolder: true),
@@ -368,7 +368,16 @@ import Testing
         ]
         let iron = try await CloudFilesSource.walkSearch("Iron Man", root: "/dav", page: 1,
                                                         plays: { $0.name.hasSuffix(".mkv") }) { tree[$0] ?? [] }
-        #expect(iron.files.map(\.name) == ["Iron.Man.2008", "S01E01.mkv"])
+        #expect(iron.files.map(\.name) == ["Iron.Man.2008"])
+        let episode = try await CloudFilesSource.walkSearch("iron man S01E01", root: "/dav", page: 1,
+                                                           plays: { $0.name.hasSuffix(".mkv") }) { tree[$0] ?? [] }
+        #expect(episode.files.map(\.name) == ["S01E01.mkv"])
+        // The share's own name isn't about any of its files.
+        for query in ["dav", "dav S01E01", "dav spider"] {
+            let none = try await CloudFilesSource.walkSearch(query, root: "/dav", page: 1,
+                                                            plays: { $0.name.hasSuffix(".mkv") }) { tree[$0] ?? [] }
+            #expect(none.files.isEmpty)
+        }
         let spider = try await CloudFilesSource.walkSearch("Spider-Man", root: "/dav", page: 1,
                                                           plays: { $0.name.hasSuffix(".mkv") }) { tree[$0] ?? [] }
         #expect(spider.files.map(\.name) == ["Spider Man.mkv"])

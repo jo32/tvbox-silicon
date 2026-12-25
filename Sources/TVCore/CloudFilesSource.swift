@@ -276,7 +276,7 @@ public enum CloudFilesSource {
             for files in answers {
                 for file in files ?? [] {
                     if (file.isFolder || plays(file)), matched.insert(file.id).inserted,
-                       Self.searchMatches(file, words: words) {
+                       Self.searchMatches(file, words: words, root: root) {
                         matches.append(file)
                         if matches.count >= searchMatches { break }
                     }
@@ -303,11 +303,18 @@ public enum CloudFilesSource {
         normalizedSearchText(query).split(separator: " ").map(String.init)
     }
 
-    /// Whether every query word is in the file's name or in the path that holds it: an episode
-    /// called only "S01E01.mkv" inside an "Iron Man" folder is still that show's episode.
-    static func searchMatches(_ file: CloudFile, words: [String]) -> Bool {
-        let haystack = normalizedSearchText(file.name + " " + file.id)
-        return words.allSatisfy { haystack.contains($0) }
+    /// Whether every query word is in the file's name or the name of the folder it lies in, one of them at least in its
+    /// own name: "Iron Man S01E01" finds "S01E01.mkv" inside an "Iron Man" folder, while "Iron Man" finds the folder
+    /// and not each of its files. Folders further up, the share's root among them, say nothing about a file: with the
+    /// whole path a word of theirs matched every file of the share.
+    static func searchMatches(_ file: CloudFile, words: [String], root: String) -> Bool {
+        let own = normalizedSearchText(file.name)
+        if words.allSatisfy(own.contains) { return true }
+        guard words.contains(where: own.contains) else { return false }
+        let folder = file.id.split(separator: "/").dropLast()
+        guard folder.count > root.split(separator: "/").count, let name = folder.last else { return false }
+        let both = normalizedSearchText(String(name)) + " " + own
+        return words.allSatisfy(both.contains)
     }
 
     private static func normalizedSearchText(_ text: String) -> String {
