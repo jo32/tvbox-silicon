@@ -4808,7 +4808,8 @@ struct PlaybackBadgeRow: View {
     let tags: [PlaybackInfo.Tag]
     let style: PlaybackTagStyle
     var incognito = false
-    /// The pictures that didn't load; asked for again the next time the row appears.
+    /// The pictures that haven't loaded yet (or didn't): while every one is missing the plain tags stand in
+    /// (#8545), and a picture that lands late takes itself back out, so the badges replace the tags again.
     @State private var missing: Set<URL> = []
 
     var body: some View {
@@ -4831,7 +4832,8 @@ struct PlaybackBadgeRow: View {
                         .accessibilityLabel(AppSection.incognito.title).accessibilityIdentifier("player.incognito")
                 }
                 ForEach(badges, id: \.self) { badge in
-                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale, tile: style.badgeTiles) { missing.insert(badge.image) }
+                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale, tile: style.badgeTiles,
+                                 onMissing: { missing.insert(badge.image) }, onLoaded: { missing.remove(badge.image) })
                         .accessibilityLabel(badge.name)
                 }
             }
@@ -4850,6 +4852,8 @@ struct PlaybackBadgeRow: View {
         /// Glass behind the picture (`PlaybackTagStyle.badgeTiles`).
         let tile: Bool
         let onMissing: () -> Void
+        /// The picture is here (loaded, or already cached): it is no longer missing, however long it took.
+        let onLoaded: () -> Void
         @State private var trimmed: Trimmed?
         final class Trimmed {
             let image: CGImage, top: CGFloat, bottom: CGFloat
@@ -4877,7 +4881,7 @@ struct PlaybackBadgeRow: View {
                 }
             }
             .task(id: url) {
-                guard trimmed == nil, Self.cache.object(forKey: url as NSURL) == nil else { return }
+                guard trimmed == nil, Self.cache.object(forKey: url as NSURL) == nil else { return onLoaded() }
                 // The controls hide after a few seconds, long before a blocked host times out. The download goes on
                 // without this view, so a slow picture is there the next time.
                 let late = Task {
@@ -4896,6 +4900,7 @@ struct PlaybackBadgeRow: View {
                 let shown = Trimmed(ink, top: tips.top, bottom: tips.bottom)
                 Self.cache.setObject(shown, forKey: url as NSURL)
                 trimmed = shown
+                onLoaded()
             }
         }
     }
