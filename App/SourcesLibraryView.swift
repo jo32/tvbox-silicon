@@ -1722,7 +1722,9 @@ struct SourcesLibraryView: View {
         guard let address = openAfterAdding else { return }
         openAfterAdding = nil
         guard let entry = store.subscriptions.first(where: { $0.address == address }), entry.enabled else { return }
-        open { Self.destination(entry, card: nil) }
+        // As its card does: a Telegram channel's source is in the Telegram group, not in one of its own.
+        let card = SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: store.sourceGroups(includeHidden: false))
+        open { Self.destination(entry, card: card) }
     }
     #endif
 
