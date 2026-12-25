@@ -3290,6 +3290,7 @@
 "Short Dramas" = "Short Dramas";
 "By Type" = "By Type";
 "Exact Titles" = "Exact Titles";
+"Hide Trailers & Extras" = "Hide Trailers & Extras";
 "Fuzzy Match" = "Fuzzy Match";
 "No Exact Matches" = "No Exact Matches";
 "No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on.";

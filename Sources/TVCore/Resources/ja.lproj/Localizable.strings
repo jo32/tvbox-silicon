@@ -3287,6 +3287,7 @@
 "Short Dramas" = "ショートドラマ";
 "By Type" = "種類別";
 "Exact Titles" = "完全一致";
+"Hide Trailers & Extras" = "予告編や特典映像を隠す";
 "Fuzzy Match" = "あいまい一致";
 "No Exact Matches" = "完全一致なし";
 "No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "タイトルが「%@」と完全に一致する結果はありません。完全一致がオンの間、別名や他言語のタイトルは隠れます。";

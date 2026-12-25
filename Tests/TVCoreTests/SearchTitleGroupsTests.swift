@@ -225,3 +225,15 @@ private struct ScriptedClient: AgentModelClient {
     #expect(!SearchTitleGroups.isExact(title: "SIVR-06 【VR】标题", keyword: "sivr-059"))
     #expect(!SearchTitleGroups.isExact(title: "Frozen 2", keyword: "frozen"))
 }
+
+/// #9316: trailers, clips and interviews are told from works whose names hold the same words.
+@Test func extrasAreToldFromTheWork() {
+    for title in ["流浪地球 幕后花絮", "【预告】流浪地球2", "流浪地球2先导预告片", "流浪地球花絮合集", "预告片合集", "吴京独家专访", "流浪地球 制作特辑", "Dune - Official Trailer 2", "Dune (Behind the Scenes)"] {
+        #expect(SearchTitleGroups.isExtra(title: title, keyword: "流浪地球"), "\(title)")
+    }
+    for title in ["流浪地球", "预告犯", "采访杀手的人", "幕后玩家", "Trailer Park Boys", "春节特辑"] {
+        #expect(!SearchTitleGroups.isExtra(title: title, keyword: "流浪地球"), "\(title)")
+    }
+    // Asked for, they are the results.
+    #expect(!SearchTitleGroups.isExtra(title: "流浪地球 花絮", keyword: "流浪地球 花絮"))
+}

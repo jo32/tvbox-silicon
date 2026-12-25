@@ -3287,6 +3287,7 @@
 "Short Dramas" = "숏드라마";
 "By Type" = "유형별";
 "Exact Titles" = "정확히 일치";
+"Hide Trailers & Extras" = "예고편 및 부가 영상 숨기기";
 "Fuzzy Match" = "유사 일치";
 "No Exact Matches" = "정확히 일치하는 결과 없음";
 "No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "제목이 “%@”와 정확히 일치하는 결과가 없습니다. 정확히 일치가 켜져 있는 동안 별칭과 다른 언어의 제목은 숨겨집니다.";

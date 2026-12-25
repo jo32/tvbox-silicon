@@ -3287,6 +3287,7 @@
 "Short Dramas" = "短劇";
 "By Type" = "按類型";
 "Exact Titles" = "精確匹配";
+"Hide Trailers & Extras" = "隱藏預告和花絮";
 "Fuzzy Match" = "模糊匹配";
 "No Exact Matches" = "沒有精確匹配";
 "No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "沒有標題與「%@」完全一致的結果。開啟精確匹配時，別名和其他語言的標題會被隱藏。";
