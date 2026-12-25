@@ -598,6 +598,10 @@
 "1 episode" = "1 集";
 "%lld episodes" = "%lld 集";
 "Play %@" = "播放 %@";
+"Select Range…" = "选择范围…";
+"First episode, such as 1" = "从第几集开始，例如 1";
+"How many episodes, such as 20" = "总共多少集，例如 20";
+"The names here don't give sure episode numbers, so this counts down the list: 1 is the first one shown." = "这里的名称无法确定集数，所以按列表里的顺序计算：1 就是列表中的第一个。";
 "Cache Episodes" = "缓存剧集";
 "Select All" = "全选";
 "Expand All" = "全部展开";
@@ -4943,6 +4947,9 @@
 "Leave the name empty to show the server's address again." = "名称留空则重新显示服务器地址。";
 "Pause When Locked" = "锁屏时暂停";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打开“锁屏时暂停”后，锁定设备会暂停视频，即使打开了“后台播放声音”或“画中画”也一样。设备需要设置密码，暂停可能在屏幕变黑后几秒才生效。";
+
+"Jump to Bottom" = "跳到底部";
+"Jump to the End" = "跳到来源末尾";
 "Check Book Sources" = "检测书源";
 "Check Music Sources" = "检测音乐源";
 "Turn Off These Music Sources (%lld)" = "关闭这些音乐源（%lld）";
@@ -4993,7 +5000,16 @@
 "Clear plugin sign-ins & data?" = "清除插件登录状态与数据？";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "所有插件的登录状态和设置会在下次打开 App 时删除，之后需要重新登录。音乐源会保留。删除后无法恢复。";
 "Check Hidden Sources" = "检测已隐藏的源";
+"Show Full Poster Titles" = "显示完整海报标题";
+"Show the whole title under posters in source and search grids. Rows can grow taller." = "在片源和搜索结果的海报网格中显示完整片名，卡片行可以随之增高。";
+"Sort by Response Time" = "按响应速度排序";
+"Watch Now Hero Title" = "现在观看大海报标题";
+"Title Logo" = "剧名图标";
+"Plain Title" = "纯文字标题";
+"Use the title logo when available, or always show the title as text on Watch Now's featured cover." = "在现在观看的大海报上优先显示剧名图标（有图标时），或始终显示文字标题。";
 
+"Sources on Top" = "来源在顶部";
+"Sources on the Left" = "来源在左侧";
 "Pause While Settings Open" = "打开设置时暂停播放";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "打开播放器设置面板时暂停视频，关闭后恢复播放。";
 "Hide Unchecked Sources" = "隐藏未检测的源";
@@ -5145,3 +5161,8 @@
 "Choose what a long press on each tab opens. More keeps its own menu." = "选择长按每个标签时打开的功能。「更多」保留自己的菜单。";
 "Reset Long Press Actions" = "重置长按快捷操作";
 "Press Again to Restore Defaults" = "再按一次以恢复默认";
+"Baidu Playback Quality" = "百度播放画质";
+"The sharpest copy Baidu streams. Automatic takes the best your account allows; a lower quality starts sooner on a slow connection. An SVIP account still plays the original file." = "百度转码副本的最高画质。自动取账号允许的最高画质；调低后慢速网络起播更快。SVIP 账号仍播放原文件。";
+"Best Match" = "最佳匹配";
+"Largest File" = "文件最大";
+"Sharpest Picture" = "画质最高";

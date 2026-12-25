@@ -2180,6 +2180,13 @@ struct SourceOrderEditor: View {
 
     private var isAutomatic: Bool { sites.map(\.id) == automatic.map(\.id) }
 
+    /// The quickest sources first, by the times searches and checks already measured; it asks no source (#6368).
+    private func sortByResponseTime() {
+        guard let origin = store.subscription?.origin else { return }
+        let seconds = sites.map { SourceHealth.shared.responseSeconds($0, origin: origin) }
+        withAnimation(.smooth) { sites = SourceHealth.quickestFirst(sites, seconds: seconds) }
+    }
+
     private func save() {
         if let config = store.subscription { store.sourceOrder.save(sites, origin: config.origin) }
     }
@@ -2202,12 +2209,14 @@ struct SourceOrderEditor: View {
                             .glassRow()
                             .accessibilityIdentifier("sources.order.row." + site.key)
                     }
+                    TVSettingsAction(title: L10n.text("Sort by Response Time")) { sortByResponseTime(); save() }
+                        .accessibilityIdentifier("sources.order.speed")
+                        .padding(.top, 16)
                     TVSettingsAction(title: L10n.text("Reset"), destructive: true) {
                         withAnimation(.smooth) { sites = automatic }
                         save()
                     }
                     .disabled(isAutomatic)
-                    .padding(.top, 16)
                 }
                 .glassRowInsets()
             }
@@ -2248,6 +2257,13 @@ struct SourceOrderEditor: View {
                     // The first row is always there to find the list from (#3033).
                     .background { ReorderAutoscroll() }
                     #endif
+                    if store.sourceOrder.enabled {
+                        Button(L10n.text("Sort by Response Time"), action: sortByResponseTime)
+                            #if os(iOS)
+                            .listRowBackground(Surface())
+                            #endif
+                            .accessibilityIdentifier("sources.order.speed")
+                    }
                 }
                 if store.sourceOrder.enabled {
                     Section {
@@ -2722,6 +2738,49 @@ struct SiteView: View {
     #endif
 }
 
+#if !os(tvOS)
+/// A single-column video row on a source page so long titles can be read in full (#4546).
+private struct SiteVideoListRow: View {
+    let video: Video
+    let shape: Double
+
+    private var meta: String {
+        [video.displayRemarks, video.year ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        let thumbWidth: CGFloat = shape > 1 ? 112 : 68
+        HStack(alignment: .top, spacing: 12) {
+            Color.clear.aspectRatio(shape, contentMode: .fit)
+                .overlay { PosterImage(url: video.poster, headers: video.posterHeaders, symbol: "film", shape: shape) }
+                .frame(width: thumbWidth)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(video.displayName)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !meta.isEmpty {
+                    Text(meta)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 2)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .padding(.top, 4)
+        }
+        .padding(.vertical, 6)
+        .contentShape(.rect)
+    }
+}
+#endif
+
 private struct SiteContentView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -2745,6 +2804,8 @@ private struct SiteContentView: View {
     #if !os(tvOS)
     /// The source whose name and note are being edited (#7202).
     @State private var naming: Site?
+    /// Whether this page shows videos in a single-column list so full titles fit (#4546).
+    @StoredSetting("site.videos.list") private var listLayout = false
     #endif
     /// The source as the subscription shows it now: renamed on this page, it keeps its key and takes the new name.
     private var shownSite: Site { store.subscription?.sites.first { $0.key == site.key } ?? site }
@@ -2908,31 +2969,31 @@ private struct SiteContentView: View {
                         if browser.videos.isEmpty && browser.loaded && !browser.busy && browser.error == nil { EmptyResults(symbol: "film", title: L10n.text("No Videos"), message: L10n.text("Try selecting a category or searching.")) }
                         let landscape = showsBilibiliTiles
                         let shape = coverShape
-                        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
-                            ForEach(browser.videos) { video in
-                                Group {
-                                    // An index source (a ranking or list site) names titles; other sources play them. Its
-                                    // lists (a chart, a playlist) open as lists of their titles (#3739).
-                                    if isIndex && video.namesTitle {
-                                        Button { store.searchVideos(video.name) } label: { cover(video, shape: shape) }.cardButton()
-                                    } else if landscape {
-                                        RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video, width: nil) }.cardButton()
-                                    } else if site.isCloudFiles, let file = CloudFilesSource.file(of: video) {
-                                        // A drive's folders and videos with the posters their names find (#880).
-                                        CloudPosterLink(file: file, client: client, parent: folder?.name) { CatalogDestination(video: video, client: client) }
-                                    } else {
-                                        RouteLink { CatalogDestination(video: video, client: client) } label: { cover(video, shape: shape) }.cardButton()
+                        Group {
+                            #if !os(tvOS)
+                            if showsList {
+                                // One title a row on a phone, its name in full; side by side where rows fit, as Global Search.
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: Layout.gridSpacing, alignment: .top)], spacing: 4) {
+                                    ForEach(browser.videos) { video in
+                                        Group {
+                                            if isIndex && video.namesTitle {
+                                                Button { store.searchVideos(video.name) } label: { SiteVideoListRow(video: video, shape: shape) }
+                                            } else {
+                                                RouteLink { CatalogDestination(video: video, client: client) } label: { SiteVideoListRow(video: video, shape: shape) }
+                                            }
+                                        }
+                                        .buttonStyle(.plain)
+                                        .onAppear { loadMore(after: video) }
                                     }
                                 }
-                                .onAppear {
-                                    // The last cover coming on screen appends the next page, so scrolling never stops
-                                    // at a page boundary. A failed page waits for the footer's Retry instead.
-                                    guard browser.moreError == nil, video.id == browser.videos.last?.id else { return }
-                                    Task { await loadMore() }
-                                }
+                                .transition(ContinuousMotion.panelTransition)
+                            } else {
+                                videoGrid(landscape: landscape, shape: shape).transition(ContinuousMotion.panelTransition)
                             }
+                            #else
+                            videoGrid(landscape: landscape, shape: shape)
+                            #endif
                         }
-                        .levelsPosterTitles()
                         .onChange(of: coverKey, initial: true) { _, key in covers.show(key) }
                         .opacity(browser.busy && !browser.videos.isEmpty ? 0.55 : 1).animation(.smooth, value: browser.busy)
                         if !browser.videos.isEmpty && (site.isTelegram || browser.hasMore || browser.loadingMore || browser.moreError != nil) {
@@ -3024,9 +3085,20 @@ private struct SiteContentView: View {
                     PinSourceButton(site: site, origin: origin)
                     HideSourceButton(site: site, origin: origin)
                     #if !os(tvOS)
-                    // Its own name and note (#7202), with the subscription's name beside them.
-                    Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), toolbarIcon: "pencil") }
-                        .accessibilityIdentifier("source.alias." + site.key)
+                    Menu {
+                        if offersList {
+                            Button { withAnimation(ContinuousMotion.settle) { listLayout.toggle() } } label: {
+                                Label(L10n.text(listLayout ? "Show as Grid" : "Show as List"), menuIcon: listLayout ? "square.grid.2x2" : "list.bullet")
+                            }
+                            .accessibilityIdentifier("source.layout")
+                        }
+                        // Its own name and note (#7202), with the subscription's name beside them.
+                        Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), menuIcon: "pencil") }
+                            .accessibilityIdentifier("source.alias." + site.key)
+                    } label: {
+                        Label(L10n.text("More"), toolbarIcon: "ellipsis")
+                    }
+                    .accessibilityIdentifier("source.more")
                     #endif
                     if site.isTelegram { TelegramPromosButton(site: site) }
                 }
@@ -3111,6 +3183,39 @@ private struct SiteContentView: View {
     private var coverKey: String {
         [origin.absoluteString, site.key, folder?.id ?? "", browser.category, browser.query].joined(separator: "\u{1}")
     }
+    private func videoGrid(landscape: Bool, shape: Double) -> some View {
+        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
+            ForEach(browser.videos) { video in
+                Group {
+                    // An index source (a ranking or list site) names titles; other sources play them. Its
+                    // lists (a chart, a playlist) open as lists of their titles (#3739).
+                    if isIndex && video.namesTitle {
+                        Button { store.searchVideos(video.name) } label: { cover(video, shape: shape) }.cardButton()
+                    } else if landscape {
+                        RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video, width: nil) }.cardButton()
+                    } else if site.isCloudFiles, let file = CloudFilesSource.file(of: video) {
+                        // A drive's folders and videos with the posters their names find (#880).
+                        CloudPosterLink(file: file, client: client, parent: folder?.name) { CatalogDestination(video: video, client: client) }
+                    } else {
+                        RouteLink { CatalogDestination(video: video, client: client) } label: { cover(video, shape: shape) }.cardButton()
+                    }
+                }
+                .onAppear { loadMore(after: video) }
+            }
+        }
+        .levelsPosterTitles(allowsFullTitles: true)
+    }
+    /// The last title coming on screen appends the next page, so scrolling never stops at a page boundary. A failed page
+    /// waits for the footer's Retry instead.
+    private func loadMore(after video: Video) {
+        guard browser.moreError == nil, video.id == browser.videos.last?.id else { return }
+        Task { await loadMore() }
+    }
+    #if !os(tvOS)
+    /// A source page in rows (#4546). Bilibili's wide tiles and a drive's posters have layouts of their own.
+    private var offersList: Bool { !showsBilibiliTiles && !site.isCloudFiles }
+    private var showsList: Bool { listLayout && offersList }
+    #endif
     private func cover(_ video: Video, shape: Double) -> PosterCard {
         let key = coverKey, listed = browser.videos.count, covers = covers
         return PosterCard(video: video, shape: shape) { aspect in covers.add(aspect, id: video.id, listed: listed, key: key) }
@@ -3540,11 +3645,10 @@ struct CategoryFilterBar: View {
 struct CatalogDestination: View {
     let video: Video
     let client: CatalogClient
-    var offersSearchFollow = false
     var body: some View {
         if let action = video.action { PluginActionPage(video: video, client: client, action: action) }
         else if video.isFolder { SiteView(site: client.site, origin: client.origin, jarURL: client.jarURL, folder: video) }
-        else { VideoDetailView(video: video, client: client, offersSearchFollow: offersSearchFollow) }
+        else { VideoDetailView(video: video, client: client) }
     }
 }
 
@@ -4256,8 +4360,6 @@ struct VideoDetailView: View {
     @State private var queuedNotice: Int?
     /// TMDB's details for the video (TMDBViews.swift). The page shows the source's own until they are in, then fades them in.
     @State private var tmdb = TMDBLookup()
-    /// Opened from global Search: the confirmed series can be added to the same My Shows list as Discover.
-    var offersSearchFollow = false
     @State private var sourceDouban: DoubanRating.Match?
     @State private var editingDouban = false
     /// Every line the source lists, in order.
@@ -4470,7 +4572,7 @@ struct VideoDetailView: View {
         }
         .overlay { qualityDialog }
         #if !os(tvOS)
-        .modifier(DiscoverToastHost(active: offersSearchFollow))
+        .modifier(DiscoverToastHost(active: embed == nil))
         #endif
         #if DEBUG
         // `-qaAskQuality 1`: the first episode asks which quality to play once the page has loaded (#3068).
@@ -4898,7 +5000,8 @@ struct VideoDetailView: View {
         // Typing a Douban link with the Siri Remote isn't worth a button on every Apple TV page; a match made on the
         // iPhone, iPad or Mac is per device, and a source's own Douban ID works everywhere.
         #if !os(tvOS)
-        if offersSearchFollow, embed == nil, detail != nil, tmdb.phase == .matched,
+        // A confirmed series joins the same My Shows list as Discover, however its page was opened (#9781).
+        if embed == nil, detail != nil, tmdb.phase == .matched,
            TMDBLookup.applies(to: client.site), let details = tmdb.details, details.mediaType == .tv {
             SearchFollowControl(key: TMDBMatchStore.key(source: client.site.key, video: video.id),
                                 details: details, answer: tmdb.answer)
@@ -5268,13 +5371,9 @@ struct VideoDetailView: View {
     /// source when it maps tags to category ids (`vod_tag_ids`, #3645) — a site's
     /// tags are category ids (tid), and a global search only finds titles whose
     /// name happens to contain the word — and that search the same tag across
-    /// sources otherwise (#3222). The `folder` driver marker is not a tag.
+    /// sources otherwise (#3222).
     private var tagCapsules: some View {
-        // Sources separate tags with commas, slashes or 、, and type_name often repeats a vod_class tag: each shows once.
-        var seen = Set<String>()
-        let tags = (video.category ?? "").split(whereSeparator: { ",，/、|".contains($0) })
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && $0 != "folder" && seen.insert($0).inserted }
+        let tags = video.tags(with: detail)
         // The detail answer is fresher than the listing's and usually carries `vod_tag_ids` itself.
         let ids = detail?.tagIDs ?? video.tagIDs
         return Group {

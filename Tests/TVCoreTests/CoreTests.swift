@@ -349,3 +349,29 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(result.status == 1001)
     #expect(result.instructions == 0)
 }
+
+/// `vod_duration` (#7409): minutes, clock time and words all read as minutes; anything else is nil.
+@Test func videoDurationReadsAsMinutes() {
+    #expect(Video.durationMinutes("102") == 102)
+    #expect(Video.durationMinutes("1:42:10") == 102)
+    #expect(Video.durationMinutes("42:10") == 42)
+    #expect(Video.durationMinutes("102分钟") == 102)
+    #expect(Video.durationMinutes("1小时42分") == 102)
+    #expect(Video.durationMinutes("1小時42分鐘") == 102)
+    #expect(Video.durationMinutes("1时42分") == 102)
+    #expect(Video.durationMinutes("1H42M") == 102)
+    #expect(Video.durationMinutes("6120") == nil)
+    #expect(Video.durationMinutes("9223372036854775807:1:1") == nil)
+    #expect(Video.durationMinutes("") == nil)
+    #expect(Video.durationMinutes("HD") == nil)
+    #expect(Video.durationMinutes("0") == nil)
+}
+
+/// The file size a copy names (#5707), for sorting copies largest first.
+@Test func copySizeReadsFromTitle() {
+    #expect(VideoQualityHint.sizeBytes("S01E01 [4.20GB]") == Int64(4.20 * 1_073_741_824))
+    #expect(VideoQualityHint.sizeBytes("850MB") == Int64(850 * 1_048_576))
+    #expect(VideoQualityHint.sizeBytes("1080P") == nil)
+    #expect(VideoQualityHint.largestFirst(["a", "b 900MB", "c", "d 1.5GB"], text: { $0 }) == ["d 1.5GB", "b 900MB", "a", "c"])
+    #expect(VideoQualityHint.sizeBytes("") == nil)
+}

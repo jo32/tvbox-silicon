@@ -237,6 +237,13 @@ import TVCore
                           choices: { CoverShapePreference.allCases.map { ($0.rawValue, $0.title()) } },
                           anchor: "coverShape", keywords: ["cover", "covers", "poster", "landscape", "wide", "封面", "封面形状", "横版", "海报"],
                           available: notTV))
+        list.append(flag("full_poster_titles", PosterTitlePreference.key, "Show Full Poster Titles", page: general,
+                         standard: PosterTitlePreference.standard, anchor: "fullPosterTitles",
+                         keywords: ["poster", "title", "name", "full", "long", "海报", "片名", "完整", "标题"], available: notTV))
+        list.append(texts("watch_now_hero_title", WatchNowHeroTitle.key, "Watch Now Hero Title", page: general, standard: WatchNowHeroTitle.logo.rawValue,
+                          choices: { WatchNowHeroTitle.allCases.map { ($0.rawValue, $0.title()) } },
+                          anchor: "watchNowHeroTitle", keywords: ["watch now", "hero", "title", "logo", "text", "剧名", "标题", "现在观看"],
+                          available: notTV))
         list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
                          keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
         // The kinds turned off under it (#8169), as the page's switches keep them: a comma-separated list of kind names.
@@ -327,6 +334,9 @@ import TVCore
                           choices: { QualityDefault.allCases.map { ($0.rawValue, $0.title) } },
                           anchor: AppTools.platform == "macOS" ? "videoQuality" : "playback",
                           keywords: ["quality", "original", "proxy", "清晰度", "画质", "原画", "代理"]))
+        list.append(texts("baidu_quality", BaiduQuality.key, "Baidu Playback Quality", page: { L10n.text("Cloud Drive Accounts") }, standard: "",
+                          choices: { [("", L10n.text("Automatic"))] + BaiduQuality.heights.map { ($0, $0 + "p") } },
+                          anchor: "cloudDrive", keywords: ["baidu", "quality", "百度", "清晰度", "画质"]))
         list.append(flag("show_video_info", PlaybackInfo.key, "Show Video Info", page: playback, standard: false, anchor: "showVideoInfo",
                          keywords: ["codec", "resolution", "bitrate", "信息"]))
         list.append(numbers("video_info_hide_after", PlaybackInfoHide.key, "Hide Video Info After", page: playback, standard: 0,

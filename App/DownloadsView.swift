@@ -17,6 +17,10 @@ struct DownloadsView: View {
     /// How the downloaded shows are listed, and 倒序 (#653): the other way round.
     @StoredSetting("downloads.sort") private var sort = DownloadSort.date
     @StoredSetting("downloads.reversed") private var reversed = false
+    #if !os(tvOS)
+    /// Wide cards, or posters in the sizes of Discover's See All pages (#9773).
+    @StoredSetting(DownloadGridSize.key) private var gridSize = DownloadGridSize.wide
+    #endif
     /// The cached shows picked to delete (#6281, #6401); nil while not selecting.
     @State private var selection: Set<String>?
     private var library: DownloadLibrary { .shared }
@@ -65,6 +69,9 @@ struct DownloadsView: View {
                         Button(L10n.text("Done")) { selection = nil }.accessibilityIdentifier("downloads.select")
                     }
                 }
+                if selection == nil {
+                    ToolbarItem(placement: .primaryAction) { DownloadGridSizeMenu(size: $gridSize) }
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -112,7 +119,11 @@ struct DownloadsView: View {
                 DownloadStorageSection()
                 #endif
                 DownloadQueueSection()
+                #if os(tvOS)
                 DownloadedShowsSection(sort: $sort, reversed: $reversed, action: $action, selection: $selection)
+                #else
+                DownloadedShowsSection(sort: $sort, reversed: $reversed, action: $action, selection: $selection, gridSize: $gridSize)
+                #endif
             }.pageContainer()
         }
     }
@@ -328,6 +339,9 @@ private struct DownloadedShowsSection: View {
     @Binding var reversed: Bool
     @Binding var action: CachedShowAction?
     @Binding var selection: Set<String>?
+    #if !os(tvOS)
+    @Binding var gridSize: DownloadGridSize
+    #endif
     @State private var confirmsDeleteAll = false
     #if os(tvOS)
     /// Apple TV asks for a second press instead of a dialog; moving off the button takes the question back.
@@ -351,8 +365,7 @@ private struct DownloadedShowsSection: View {
                 }
                 .tvFocusSection()
                 #else
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: DownloadMetrics.cardMin), spacing: Layout.gridSpacing, alignment: .top)],
-                          spacing: Layout.gridRowSpacing) {
+                LazyVGrid(columns: gridSize.columns, spacing: gridSize.rowSpacing) {
                     ForEach(shows) { show in card(show) }
                 }
                 #endif
@@ -362,13 +375,21 @@ private struct DownloadedShowsSection: View {
         }
     }
 
+    private var showsPosters: Bool {
+        #if os(tvOS)
+        false
+        #else
+        gridSize != .wide
+        #endif
+    }
+
     /// A show with several episodes opens its page; a film (one download) plays at once. While selecting, a tap picks it.
     @ViewBuilder private func card(_ show: DownloadShow) -> some View {
         if let selection {
             let chosen = selection.contains(show.id)
             Button {
                 if chosen { self.selection?.remove(show.id) } else { self.selection?.insert(show.id) }
-            } label: { DownloadShowCard(show: show, selected: chosen) }
+            } label: { DownloadShowCard(show: show, selected: chosen, poster: showsPosters) }
             .downloadCardButton()
             .accessibilityAddTraits(chosen ? .isSelected : [])
             .accessibilityIdentifier("downloads.pick." + show.videoID)
@@ -378,7 +399,7 @@ private struct DownloadedShowsSection: View {
     }
 
     @ViewBuilder private func browsingCard(_ show: DownloadShow) -> some View {
-        let label = DownloadShowCard(show: show)
+        let label = DownloadShowCard(show: show, poster: showsPosters)
         Group {
             if show.items.count == 1, let item = show.items.first {
                 Button { store.playing = store.savedChannel(item) } label: { label }
@@ -529,6 +550,52 @@ private struct DownloadKindBar: ViewModifier {
         .pickerStyle(.segmented).labelsHidden()
     }
 }
+
+#if !os(tvOS)
+extension DownloadGridSize {
+    /// Wide cards as ever, or the same adaptive columns as Discover's See All pages: Large two to a row on every iPhone, Medium three, Small four.
+    var columns: [GridItem] {
+        self == .wide ? [GridItem(.adaptive(minimum: DownloadMetrics.cardMin), spacing: Layout.gridSpacing, alignment: .top)]
+        : [GridItem(.adaptive(minimum: CGFloat(minimumWidth(posterWidth: Double(DiscoverLayout.posterWidth)))),
+                  spacing: CGFloat(spacing(standard: Double(DiscoverLayout.spacing))), alignment: .top)]
+    }
+    var rowSpacing: CGFloat { self == .wide ? Layout.gridRowSpacing : self == .large ? 22 : 16 }
+    var title: String {
+        switch self {
+        case .wide: L10n.text("Landscape Covers")
+        case .large: L10n.text("Large")
+        case .medium: L10n.text("Medium")
+        case .small: L10n.text("Small")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .wide: "rectangle.grid.1x2"
+        case .large: "square.grid.2x2"
+        case .medium: "square.grid.3x3"
+        case .small: "square.grid.4x3.fill"
+        }
+    }
+}
+
+/// Offline Cache's poster size menu, as Discover's See All pages carry it.
+struct DownloadGridSizeMenu: View {
+    @Binding var size: DownloadGridSize
+    var body: some View {
+        let title = L10n.text("Poster Size")
+        Menu {
+            Picker(title, selection: $size) {
+                ForEach(DownloadGridSize.allCases) { Label($0.title, menuIcon: $0.symbol).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label(title, systemImage: size.symbol)
+        }
+        .accessibilityIdentifier("downloads.gridSize")
+        .help(title)
+    }
+}
+#endif
 
 enum DownloadMetrics {
     #if os(tvOS)
@@ -1017,30 +1084,36 @@ extension View {
     }
 }
 
-/// A downloaded show on the Downloads page: its picture with TMDB's logo over it, then the name and what is saved.
+/// A downloaded show on the Downloads page: its picture with TMDB's logo over it, then the name and what is saved. On
+/// iPhone, iPad and Mac it can be a poster instead (`DownloadGridSize`, #9773).
 private struct DownloadShowCard: View {
     @Environment(Store.self) private var store
     let show: DownloadShow
     /// Picked (or not) while selecting; nil otherwise.
     var selected: Bool? = nil
+    var poster = false
     var body: some View {
         let details = DownloadArtwork.shared.details(for: show)
-        let shape = RoundedRectangle(cornerRadius: DownloadMetrics.cardCorner, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: poster ? 12 : DownloadMetrics.cardCorner, style: .continuous)
         let watched = watched
         VStack(alignment: .leading, spacing: 8) {
-            Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .overlay { DownloadShowArt(show: show, details: details) }
+            Color.clear.aspectRatio(poster ? 2.0 / 3.0 : 16.0 / 9.0, contentMode: .fit)
+                .overlay {
+                    if !poster { DownloadShowArt(show: show, details: details) }
+                    else if let url = details?.poster { PosterImage(url: url) }
+                    else { PosterImage(url: show.poster, headers: show.posterHeaders) }
+                }
                 .overlay(alignment: .topTrailing) { if show.items.count > 1 { badge } }
                 #if !os(tvOS)
-                .overlay(alignment: .bottomTrailing) { if let watched { watched.progress.badge.padding(8) } }
-                .overlay(alignment: .topLeading) { if let selected { DownloadPickMark(selected: selected).padding(8) } }
+                .overlay(alignment: .bottomTrailing) { if let watched { watched.progress.badge.padding(poster ? 6 : 8) } }
+                .overlay(alignment: .topLeading) { if let selected { DownloadPickMark(selected: selected).padding(poster ? 6 : 8) } }
                 #endif
                 .clipShape(shape)
                 .overlay { shape.strokeBorder(selected == true ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(Color.white.opacity(0.12)), lineWidth: selected == true ? 2 : 1) }
                 .opacity(selected == false ? 0.6 : 1)
                 .animation(.smooth(duration: 0.2), value: selected)
             VStack(alignment: .leading, spacing: 3) {
-                Text(details?.name ?? show.title).font(.headline).lineLimit(1)
+                Text(details?.name ?? show.title).font(poster ? .subheadline : .headline).lineLimit(1)
                 if let watched {
                     // A show's line names the episode, as Continue Watching does.
                     Text(show.items.count > 1 ? EpisodeRow.title(watched.item.episode) + " · " + watched.progress.label : watched.progress.label)
@@ -1070,14 +1143,14 @@ private struct DownloadShowCard: View {
     private var badge: some View {
         Text(L10n.text("%lld episodes", show.items.count))
             .font(.caption.weight(.semibold)).monospacedDigit()
-            .padding(.horizontal, 10).padding(.vertical, 5)
+            .padding(.horizontal, poster ? 6 : 10).padding(.vertical, poster ? 3 : 5)
             #if os(tvOS)
             .background(.black.opacity(0.55), in: Capsule())
             #else
             .glassSurface(.regular, in: Capsule())
             #endif
             .foregroundStyle(.white).environment(\.colorScheme, .dark)
-            .padding(DownloadMetrics.cardCorner * 0.5)
+            .padding(poster ? 6 : DownloadMetrics.cardCorner * 0.5)
     }
 }
 
@@ -1633,15 +1706,25 @@ struct DownloadPicker: View {
     var added: (Int) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @State private var selection: Set<String> = []
+    #if !os(tvOS)
+    /// Select Range (#9799): the first episode's number and how many from there.
+    @State private var asksRange = false
+    @State private var rangeStart = ""
+    @State private var rangeCount = ""
+    #endif
     private var library: DownloadLibrary { .shared }
     private func source(_ episode: Episode) -> DownloadSource { DownloadSource(site: site, videoID: video.id, episode: episode) }
     private var available: [Episode] { episodes.filter { library.item(for: source($0)).map { $0.status == .failed } ?? true } }
     #if os(macOS)
     /// The checklist's natural height, so the sheet fits a few episodes instead of a fixed, mostly empty box.
     @State private var listHeight: CGFloat = 0
-    var body: some View { macBody.task { await library.measure() } }
+    var body: some View { macBody.task { await library.measure() }.modifier(rangePrompt) }
+    #else
+    #if os(iOS)
+    var body: some View { regularBody.modifier(rangePrompt) }
     #else
     var body: some View { regularBody }
+    #endif
 
     private var regularBody: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -1662,9 +1745,13 @@ struct DownloadPicker: View {
                     Label(L10n.text(all ? "Deselect All" : "Select All"), systemImage: all ? "circle" : "checkmark.circle")
                 }
                 .controlButton().disabled(available.isEmpty)
+                #if os(iOS)
+                if offersRange { rangeButton.controlButton() }
+                #endif
                 Spacer(minLength: 8)
                 if let free = library.usage.available {
                     Text(L10n.text("%@ free", DownloadFormat.size(free))).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
             .tvFocusSection()
@@ -1698,6 +1785,25 @@ struct DownloadPicker: View {
         .background { Backdrop() }
         #endif
         .task { await library.measure() }
+    }
+    #endif
+
+    #if !os(tvOS)
+    /// A list short enough to tick needs no range.
+    private var offersRange: Bool { available.count > 10 }
+
+    private var rangeButton: some View {
+        Button { asksRange = true } label: { Text(L10n.text("Select Range…")).lineLimit(1) }
+            .accessibilityIdentifier("download.range")
+    }
+
+    private var rangePrompt: EpisodeRangePrompt {
+        EpisodeRangePrompt(isPresented: $asksRange, start: $rangeStart, count: $rangeCount, byNumber: EpisodeRange.goesByNumber(episodes.map(\.name))) { first, count in
+            // Added to what is ticked already; the ones cached or in the queue are passed over.
+            let offered = Set(available.map(\.id))
+            let picked = EpisodeRange.indices(in: episodes.map(\.name), from: first, count: count).map { episodes[$0].id }
+            selection.formUnion(picked.filter(offered.contains))
+        }
     }
     #endif
 
@@ -1747,6 +1853,7 @@ struct DownloadPicker: View {
                     set: { selection = $0 ? Set(available.map(\.id)) : [] }))
                 .toggleStyle(.checkbox)
                 .disabled(available.isEmpty)
+                if offersRange { rangeButton.controlButton() }
                 if let free = library.usage.available {
                     Text(L10n.text("%@ free", DownloadFormat.size(free))).font(.caption).monospacedDigit().foregroundStyle(.tertiary)
                         .lineLimit(1).fixedSize()
@@ -1891,6 +1998,44 @@ struct DownloadPicker: View {
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
+
+#if !os(tvOS)
+/// Asks which episodes to tick: from which one, and how many (#9799).
+private struct EpisodeRangePrompt: ViewModifier {
+    @Binding var isPresented: Bool
+    @Binding var start: String
+    @Binding var count: String
+    /// Off when the names give no sure episode numbers: the prompt then says it counts down the list.
+    let byNumber: Bool
+    let pick: (Int, Int) -> Void
+
+    private static func number(_ text: String) -> Int? {
+        Int(text.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    func body(content: Content) -> some View {
+        content.alert(L10n.text("Select Range…"), isPresented: $isPresented) {
+            TextField(L10n.text("First episode, such as 1"), text: $start)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+            TextField(L10n.text("How many episodes, such as 20"), text: $count)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+            Button(L10n.text("Cancel"), role: .cancel) {}
+            Button(L10n.text("Select")) {
+                if let first = Self.number(start), let total = Self.number(count) { pick(first, total) }
+            }
+            .disabled(Self.number(start) == nil || Self.number(count) == nil)
+        } message: {
+            if !byNumber {
+                Text(L10n.text("The names here don't give sure episode numbers, so this counts down the list: 1 is the first one shown."))
+            }
+        }
+    }
+}
+#endif
 
 extension View {
     /// A sheet, or on tvOS a full-screen page: tvOS sheets are small and let the page show through.

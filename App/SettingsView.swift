@@ -455,7 +455,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
         case .feedback, .telegram, .softwareUpdate, .autoInstallUpdates, .releaseNotes, .website, .shareApp, .licenses:
             .about
         case .watchNow, .assistant, .followAlerts, .subtitleTranslation, .appIcon, .colorTheme,
-             .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape,
+             .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle,
              .ratingSources, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
              .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .holdToQuit:
             .appearance
@@ -1123,6 +1123,37 @@ struct CoverShapePicker: View {
     }
 }
 
+#if !os(tvOS)
+/// Appearance › Show Full Poster Titles (#1753), for scrollable source and search poster grids.
+struct FullPosterTitlesToggle: View {
+    @StoredSetting(PosterTitlePreference.key) private var showsFullTitles = PosterTitlePreference.standard
+    var body: some View {
+        Toggle(isOn: $showsFullTitles) {
+            FormLabel(symbol: "text.alignleft", tint: .teal, title: L10n.text("Show Full Poster Titles"),
+                      subtitle: L10n.text("Show the whole title under posters in source and search grids. Rows can grow taller."))
+        }
+        .settingsSwitch()
+        .accessibilityIdentifier("settings.fullPosterTitles")
+        .settingsAnchor(.fullPosterTitles)
+    }
+}
+
+/// Watch Now › featured title artwork or plain text (#6131).
+private struct WatchNowHeroTitlePicker: View {
+    @StoredSetting(WatchNowHeroTitle.key) private var choice = WatchNowHeroTitle.logo
+    var body: some View {
+        Picker(selection: $choice) {
+            ForEach(WatchNowHeroTitle.allCases, id: \.self) { Text($0.title()).tag($0) }
+        } label: {
+            FormLabel(symbol: "character.textbox", tint: .blue, title: L10n.text("Watch Now Hero Title"),
+                      subtitle: L10n.text("Use the title logo when available, or always show the title as text on Watch Now's featured cover."))
+        }
+        .accessibilityIdentifier("settings.watchNowHeroTitle")
+        .settingsAnchor(.watchNowHeroTitle)
+    }
+}
+#endif
+
 /// A row that opens a page, with its current value before the chevron.
 struct FormLink<Destination: View>: View {
     let symbol: String
@@ -1705,6 +1736,8 @@ struct FormSettingsView: View {
                 .accessibilityIdentifier("settings.mediaBadges")
                 .settingsAnchor(.mediaBadges)
                 CoverShapePicker()
+                FullPosterTitlesToggle()
+                WatchNowHeroTitlePicker()
                 Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
                     ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
                 } label: {
@@ -2404,6 +2437,9 @@ enum SettingsSearchTarget: Hashable, Sendable {
     case categoryFilterRows
     /// Cover Shape, on the Appearance page (#4948); not on Apple TV.
     case coverShape
+    /// Full titles in scrollable poster grids (#1753); not on Apple TV.
+    case fullPosterTitles
+    case watchNowHeroTitle
     case contentScript
     case detailScript
     /// Which sites' scores show (#5393), on the Appearance page.
@@ -2502,9 +2538,10 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
+        case .watchNowHeroTitle: return .appearanceTabs
         default: return nil
         }
     }
@@ -2528,7 +2565,7 @@ enum SettingsRowAnchor {
     private static var targets: [SettingsSearchTarget] {
         [
             .account, .appLock, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .keepSourceIntro, .metadataProxy, .holdToQuit,
@@ -2843,7 +2880,8 @@ private extension FormSettingsView {
             }
         }
         add(.cloudDrive, title: L10n.text("Cloud Drive Accounts"), section: secSubs, subtitle: cloudSummary,
-            keywords: ["cloud", "drive", "quark", "baidu", "aliyun", "uc", "115", "webdav", "alist", "网盘", "云盘", "夸克", "百度", "阿里"])
+            keywords: ["cloud", "drive", "quark", "baidu", "aliyun", "uc", "115", "webdav", "alist", "网盘", "云盘", "夸克", "百度", "阿里",
+                       "baidu quality", "百度画质"])
         if let subscription = store.subscription, subscription.sites.contains(where: DriveAccess.applies(to:)) {
             add(.sourceVariables, title: L10n.text("Source Variables"), section: secSubs, subtitle: L10n.text("Cookies and sign-ins for sources"),
                 keywords: ["cookie", "env", "variable", "token", "变量", "环境变量"])
@@ -2899,6 +2937,11 @@ private extension FormSettingsView {
         add(.coverShape, title: L10n.text("Cover Shape"), section: secGeneral, subtitle: CoverShapePreference.current().title(),
             keywords: ["cover", "covers", "poster", "landscape", "wide", "16:9", "thumbnail", "封面", "封面形状", "横版", "横屏", "竖版", "海报",
                        "封面形狀", "橫版", "カバー", "サムネイル", "커버", "표지"])
+        add(.fullPosterTitles, title: L10n.text("Show Full Poster Titles"), section: secGeneral,
+            subtitle: L10n.text(PosterTitlePreference.current() ? "On" : "Off"),
+            keywords: ["poster", "title", "name", "full", "long", "海报", "片名", "完整", "标题", "完整片名", "標題"])
+        add(.watchNowHeroTitle, title: L10n.text("Watch Now Hero Title"), section: secGeneral, subtitle: WatchNowHeroTitle.current().title(),
+            keywords: ["watch now", "hero", "title", "logo", "text", "poster", "剧名", "标题", "图标", "现在观看", "劇名", "標題", "立即觀看"])
         #endif
         add(.ratingSources, title: L10n.text("Rating Sources"), section: secGeneral,
             keywords: ["rating", "ratings", "score", "scores", "douban", "imdb", "tmdb", "trakt", "metacritic", "letterboxd",
@@ -3978,6 +4021,8 @@ struct AppearanceSettingsView: View {
             // for every source's lists (#4948).
             SettingsGroup {
                 CoverShapePicker()
+                FullPosterTitlesToggle()
+                WatchNowHeroTitlePicker()
                 Toggle(isOn: $expandsCategoryFilters) {
                     FormLabel(symbol: "line.3.horizontal.decrease", tint: .teal, title: L10n.text("Expand Category Filters"),
                               subtitle: L10n.text("Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group."))

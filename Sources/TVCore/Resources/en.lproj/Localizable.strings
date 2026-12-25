@@ -599,6 +599,10 @@
 "1 episode" = "1 episode";
 "%lld episodes" = "%lld episodes";
 "Play %@" = "Play %@";
+"Select Range…" = "Select Range…";
+"First episode, such as 1" = "First episode, such as 1";
+"How many episodes, such as 20" = "How many episodes, such as 20";
+"The names here don't give sure episode numbers, so this counts down the list: 1 is the first one shown." = "The names here don't give sure episode numbers, so this counts down the list: 1 is the first one shown.";
 "Cache Episodes" = "Cache Episodes";
 "Select All" = "Select All";
 "Expand All" = "Expand All";
@@ -4945,6 +4949,9 @@
 "Leave the name empty to show the server's address again." = "Leave the name empty to show the server's address again.";
 "Pause When Locked" = "Pause When Locked";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark.";
+
+"Jump to Bottom" = "Jump to Bottom";
+"Jump to the End" = "Jump to the End";
 "Check Book Sources" = "Check Book Sources";
 "Check Music Sources" = "Check Music Sources";
 "Turn Off These Music Sources (%lld)" = "Turn Off These Music Sources (%lld)";
@@ -4995,7 +5002,16 @@
 "Clear plugin sign-ins & data?" = "Clear plugin sign-ins & data?";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone.";
 "Check Hidden Sources" = "Check Hidden Sources";
+"Show Full Poster Titles" = "Show Full Poster Titles";
+"Show the whole title under posters in source and search grids. Rows can grow taller." = "Show the whole title under posters in source and search grids. Rows can grow taller.";
+"Sort by Response Time" = "Sort by Response Time";
+"Watch Now Hero Title" = "Watch Now Hero Title";
+"Title Logo" = "Title Logo";
+"Plain Title" = "Plain Title";
+"Use the title logo when available, or always show the title as text on Watch Now's featured cover." = "Use the title logo when available, or always show the title as text on Watch Now's featured cover.";
 
+"Sources on Top" = "Sources on Top";
+"Sources on the Left" = "Sources on the Left";
 "Pause While Settings Open" = "Pause While Settings Open";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "Pauses the video when you open the player's settings panel, and resumes when you close it.";
 "Hide Unchecked Sources" = "Hide Unchecked Sources";
@@ -5147,3 +5163,8 @@
 "Choose what a long press on each tab opens. More keeps its own menu." = "Choose what a long press on each tab opens. More keeps its own menu.";
 "Reset Long Press Actions" = "Reset Long Press Actions";
 "Press Again to Restore Defaults" = "Press Again to Restore Defaults";
+"Baidu Playback Quality" = "Baidu Playback Quality";
+"The sharpest copy Baidu streams. Automatic takes the best your account allows; a lower quality starts sooner on a slow connection. An SVIP account still plays the original file." = "The sharpest copy Baidu streams. Automatic takes the best your account allows; a lower quality starts sooner on a slow connection. An SVIP account still plays the original file.";
+"Best Match" = "Best Match";
+"Largest File" = "Largest File";
+"Sharpest Picture" = "Sharpest Picture";

@@ -321,18 +321,30 @@ private struct WatchNowPhoneBackdrop: View {
 }
 
 /// Feeds the hero pager's fractional page and whether a swipe is moving it to the backdrop's blend (#7840), on
-/// systems with scroll geometry and phase. Before them the backdrop keeps its selection crossfade.
+/// systems with scroll geometry and phase. Before them the backdrop keeps its selection crossfade. There too, a pull on
+/// past the last page goes on to the first (`HeroLoop`), once the pages are back in place.
 private struct WatchNowHeroScrollFeed: ViewModifier {
     let width: CGFloat
     let state: WatchNowHeroState
+    let goRound: () -> Void
+    @State private var dragStart = 0.0
+    @State private var goesRound = false
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 18, macOS 15, *) {
             content
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     width > 0 ? (geometry.contentOffset.x + geometry.contentInsets.leading) / width : 0
                 } action: { _, value in state.pageProgress = value }
-                .onScrollPhaseChange { _, phase in
+                .onScrollPhaseChange { old, phase, context in
                     state.dragging = phase == .interacting || phase == .decelerating
+                    let offset = Double(context.geometry.contentOffset.x + context.geometry.contentInsets.leading)
+                    if phase == .interacting {
+                        dragStart = offset; goesRound = false
+                    } else if old == .interacting {
+                        goesRound = HeroLoop.goesRound(from: dragStart, released: offset,
+                                                       end: Double(context.geometry.contentSize.width - width))
+                    }
+                    if phase == .idle, goesRound { goesRound = false; goRound() }
                 }
         } else {
             content
@@ -356,6 +368,7 @@ private struct WatchNowPhoneHero: View {
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
+    @StoredSetting(WatchNowHeroTitle.key) private var titleStyle = WatchNowHeroTitle.logo
     let entries: [PlaybackHistoryEntry]
     let state: WatchNowHeroState
     let width: CGFloat
@@ -405,7 +418,10 @@ private struct WatchNowPhoneHero: View {
                 else { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = id } }
             }))
             .scrollIndicators(.hidden)
-            .modifier(WatchNowHeroScrollFeed(width: width, state: state))
+            .modifier(WatchNowHeroScrollFeed(width: width, state: state) {
+                guard let first = entries.first else { return }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = first.id }
+            })
             // The whole banner, as Discover's: its picture is the page's backdrop.
             .zoomCover(cornerRadius: 0).environment(\.coverZoom, cover)
             #endif
@@ -421,9 +437,10 @@ private struct WatchNowPhoneHero: View {
         return VStack(alignment: leads ? .leading : .center, spacing: 0) {
             Spacer(minLength: 0)
             Group {
+                let logo = titleStyle.preferredLogo(details?.logo)
                 if leads {
-                    HeroLeadingLogo(name: entry.context.displayVideoName, logo: details?.logo).id(details?.logo)
-                } else if let logo = details?.logo {
+                    HeroLeadingLogo(name: entry.context.displayVideoName, logo: logo).id(logo)
+                } else if let logo {
                     TMDBArtwork(url: logo, maxPixels: 1000, fill: false).accessibilityLabel(entry.context.displayVideoName)
                 } else {
                     Text(entry.context.displayVideoName).font(.system(size: 34, weight: .bold))

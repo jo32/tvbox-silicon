@@ -231,6 +231,29 @@ public enum VideoQualityHint {
         return keyed.sorted { $0.key < $1.key }.map(\.item)
     }
 
+    /// The file size a copy's title or note names ("[4.20GB]", "850MB"), in bytes; nil when it names none.
+    /// Drive sources write it in the name, which is how a viewer tells a full copy from a squeezed one (#5707).
+    public static func sizeBytes(_ text: String) -> Int64? {
+        let range = NSRange(text.startIndex..., in: text)
+        guard let match = sizePattern.firstMatch(in: text, range: range),
+              let amount = Double((text as NSString).substring(with: match.range(at: 1))) else { return nil }
+        let scale: Double = switch (text as NSString).substring(with: match.range(at: 2)).lowercased() {
+        case "tb": 1_099_511_627_776
+        case "gb": 1_073_741_824
+        case "mb": 1_048_576
+        default: 1_024
+        }
+        let bytes = amount * scale
+        return bytes > 0 && bytes < 1e18 ? Int64(bytes) : nil
+    }
+    private static let sizePattern = try! NSRegularExpression(pattern: #"(?i)([0-9]+(?:\.[0-9]+)?)\s*(tb|gb|mb|kb)(?![a-z])"#)
+
+    /// `items` by the size their words name, largest first; the ones that name none come last, and equals keep their order.
+    public static func largestFirst<Item>(_ items: [Item], text: (Item) -> String) -> [Item] {
+        items.enumerated().map { (item: $1, size: sizeBytes(text($1)) ?? 0, offset: $0) }
+            .sorted { $0.size != $1.size ? $0.size > $1.size : $0.offset < $1.offset }.map(\.item)
+    }
+
     /// "4K", "4K HDR", "1080P", "HDR"; nil when the text says nothing of the picture (or only SD).
     public static func label(_ text: String) -> String? {
         let range = NSRange(text.startIndex..., in: text)

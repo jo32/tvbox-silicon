@@ -1148,6 +1148,9 @@ struct DiscoverFollowingView: View {
         }
         }
         .navigationTitle(L10n.text("Following Calendar"))
+        #if os(macOS)
+        .darkToolbarTitle()
+        #endif
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         // The bar keeps its background, so the agenda doesn't run under the clock once scrolled (as DiscoverListView,

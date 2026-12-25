@@ -151,16 +151,57 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     /// The source's tag → category-id map (`vod_tag_ids: "羞耻:12,OL:35"`): a detail page's capsule for such a tag
     /// opens the source's own category, which lists the tag's titles in full, instead of a global search (#3645).
     public let tagIDs: [String: String]?
+    /// How long it runs, in minutes, when the source says (`vod_duration`, #7409): a trailer and the feature
+    /// itself are told apart on the search page without opening either.
+    public let durationMinutes: Int?
     public init(id: String, name: String, poster: URL? = nil, posterHeaders: [String: String] = [:], year: String? = nil,
                 remarks: String = "", synopsis: String = "", episodes: [Episode] = [], category: String? = nil, action: String? = nil,
-                credits: [VideoCredit]? = nil, doubanID: String? = nil, tagIDs: [String: String]? = nil) {
+                credits: [VideoCredit]? = nil, doubanID: String? = nil, tagIDs: [String: String]? = nil,
+                durationMinutes: Int? = nil) {
         self.id = id; self.name = name; self.poster = poster; self.posterHeaders = posterHeaders
         self.year = year; self.remarks = remarks; self.synopsis = synopsis; self.episodes = episodes; self.category = category
         self.action = action; self.credits = credits; self.doubanID = doubanID; self.tagIDs = tagIDs
+        self.durationMinutes = durationMinutes
+    }
+    /// `vod_duration` as minutes: a bare number is minutes, `1:42:10` and `42:10` are clock time, and
+    /// `102分钟` / `1小时42分` say it in words. Anything else, and nothing, is nil.
+    static func durationMinutes(_ text: String) -> Int? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !value.isEmpty else { return nil }
+        // Past ten hours a bare number is more likely seconds, or no length at all.
+        if let minutes = Int(value) { return (1...600).contains(minutes) ? minutes : nil }
+        let clock = value.split(separator: ":").map { Int($0) }
+        if clock.count == 2 || clock.count == 3, clock.allSatisfy({ $0 != nil }) {
+            let parts = clock.compactMap { $0 }
+            guard parts.allSatisfy({ (0...600).contains($0) }) else { return nil }
+            let minutes = parts.count == 3 ? parts[0] * 60 + parts[1] : parts[0]
+            return minutes > 0 ? minutes : nil
+        }
+        var rest = value, total = 0
+        for (unit, scale) in [("小时", 60), ("小時", 60), ("时", 60), ("時", 60), ("h", 60), ("分钟", 1), ("分鐘", 1), ("分", 1), ("min", 1), ("m", 1)] {
+            guard let range = rest.range(of: unit) else { continue }
+            let head = rest[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
+            guard let amount = Int(head), (0...600).contains(amount) else { return nil }
+            total += amount * scale
+            rest = String(rest[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+            if rest.isEmpty { break }
+        }
+        return total > 0 && rest.isEmpty ? total : nil
     }
     /// A folder of a drive source (AList, 小雅 and other cloud-drive spiders tag it `vod_tag: "folder"`). As in
     /// TVBox it opens as a listing of its own (the category request with the folder's id), not as details.
     public var isFolder: Bool { category?.split(separator: ",").contains("folder") ?? false }
+    /// The source's tags a detail page shows, each once: the listing's, then those only the detail answer has. Many
+    /// sources give them only there, and a page opened from history or a favorite may have no others (#4696). Sources
+    /// separate them with commas, slashes or 、, and type_name often repeats a vod_class tag. The `folder` marker of a
+    /// drive isn't one.
+    public func tags(with detail: Video?) -> [String] {
+        var seen = Set<String>()
+        return [category, detail?.category].compactMap { $0 }
+            .flatMap { $0.split(whereSeparator: { ",，/、|".contains($0) }) }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != "folder" && seen.insert($0).inserted }
+    }
     /// Whether this names a title, rather than a list (a folder) or a plugin setting (`action`). An index source's
     /// titles are searched for across sources; its lists and settings open, as TVBox runs `Spider.action` before
     /// anything else (a drive source's 网盘配置 had searched for its own name).
@@ -187,7 +228,7 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         guard self.poster == nil, let poster else { return self }
         return Video(id: id, name: name, poster: poster, posterHeaders: headers ?? [:], year: year,
                      remarks: remarks, synopsis: synopsis, episodes: episodes, category: category, action: action,
-                     credits: credits, doubanID: doubanID, tagIDs: tagIDs)
+                     credits: credits, doubanID: doubanID, tagIDs: tagIDs, durationMinutes: durationMinutes)
     }
     /// This video under the ID its page was opened with. A plugin that lists a title as folders (a drive aggregator's
     /// movie, its drives, its shares) answers a share's details with the movie's own `vod_id`, and asking for that ID
@@ -197,7 +238,7 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         guard openedID != id, !openedID.isEmpty else { return self }
         return Video(id: openedID, name: name, poster: poster, posterHeaders: posterHeaders, year: year, remarks: remarks,
                      synopsis: synopsis, episodes: episodes, category: category, action: action, credits: credits,
-                     doubanID: doubanID, tagIDs: tagIDs)
+                     doubanID: doubanID, tagIDs: tagIDs, durationMinutes: durationMinutes)
     }
     public init?(json: [String: JSONValue], origin: URL) {
         guard let id = json["vod_id"]?.string, !id.isEmpty else { return nil }
@@ -218,6 +259,7 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         doubanID = ["vod_douban_id", "douban_id", "vod_douban_url", "douban_url"].lazy
             .compactMap { json[$0]?.string.flatMap(DoubanRating.subjectID) }.first
         tagIDs = Self.tagIDs(json["vod_tag_ids"]?.string ?? "")
+        durationMinutes = Self.durationMinutes(json["vod_duration"]?.string ?? "")
         let flags = (json["vod_play_from"]?.string ?? "").components(separatedBy: "$$$")
         var groups: [[Episode]] = []
         for (groupIndex, group) in (json["vod_play_url"]?.string ?? "").components(separatedBy: "$$$").enumerated() {
