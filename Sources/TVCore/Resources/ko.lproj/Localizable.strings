@@ -3210,6 +3210,7 @@
 "Paste addresses, one per line; a name before an address, as in name,address, names it." = "주소를 한 줄에 하나씩 붙여넣으세요. ‘이름,주소’처럼 주소 앞에 이름을 쓰면 이름이 지정됩니다.";
 "Choose a Text File…" = "텍스트 파일 선택…";
 "Add Subscriptions" = "구독 추가";
+"Couldn't Add the File" = "파일을 추가할 수 없음";
 "Couldn't add: %@" = "추가할 수 없음: %@";
 "This file isn't a Yingxia backup." = "이 파일은 Yingxia 백업이 아닙니다.";
 "Enter the server's WebDAV address, starting with https:// or http://." = "https:// 또는 http://로 시작하는 서버의 WebDAV 주소를 입력하세요.";
