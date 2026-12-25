@@ -17,6 +17,11 @@ public struct SpeedBoost: Equatable, Sendable {
     public static let step = 50.0
     /// Downward distance, in points, that keeps the speed.
     public static let lockDistance = 80.0
+    /// Seconds the slide hint stays under a held speed before it fades away (#9622); the speed itself stays,
+    /// as the finger is still choosing it.
+    public static let hintSeconds = 3.0
+    /// Whether the slide hint still shows `elapsed` seconds into a hold (or since the speed last changed).
+    public static func hintVisible(elapsed: Double) -> Bool { elapsed.isFinite && elapsed < hintSeconds }
 
     private let start: Int
     public private(set) var rate: Double

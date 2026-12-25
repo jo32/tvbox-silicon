@@ -168,6 +168,9 @@ struct MobilePlayerView: View {
     /// A kept speed's label fades a few seconds after it shows (#4328); see `revealBoostLabel`.
     @State private var boostLabelFaded = false
     @State private var boostFadeTask: Task<Void, Never>?
+    /// The slide hint under a held speed fades a few seconds in (#9622); see `revealBoostLabel`.
+    @State private var boostHintFaded = false
+    @State private var boostHintTask: Task<Void, Never>?
     @State private var keyboardBoost = false
     @State private var holding = false
     /// The seek bar's handle is held: the row above it, the middle buttons and the lock make way for the frame from
@@ -1409,6 +1412,8 @@ struct MobilePlayerView: View {
                 } else if holding && !boost.locked {
                     Text(L10n.text("Slide sideways to change the speed, or down to keep it"))
                         .font(.caption).shadow(color: .black.opacity(0.6), radius: 4)
+                        .opacity(boostHintFaded ? 0 : 1)
+                        .animation(.easeOut(duration: 0.4), value: boostHintFaded)
                         .accessibilityHidden(true)
                 }
             }
@@ -1431,10 +1436,20 @@ struct MobilePlayerView: View {
         }
     }
 
-    /// Shows a kept speed's label again, and fades it three seconds later (#4328).
+    /// Shows a kept speed's label again, and fades it three seconds later (#4328). While the speed is held,
+    /// only the slide hint under it fades, a few seconds in or after the speed last changed (#9622).
     private func revealBoostLabel() {
         boostFadeTask?.cancel()
         boostLabelFaded = false
+        boostHintTask?.cancel()
+        boostHintFaded = false
+        if holding, boost?.locked != true {
+            boostHintTask = Task {
+                try? await Task.sleep(for: .seconds(SpeedBoost.hintSeconds))
+                guard !Task.isCancelled else { return }
+                boostHintFaded = true
+            }
+        }
         guard boost?.locked == true, !holding else { return }
         boostFadeTask = Task {
             try? await Task.sleep(for: .seconds(3))

@@ -22,6 +22,13 @@ import Testing
     #expect(boost.rate == 0.5 && !boost.locked)
 }
 
+@Test func theSlideHintFadesAfterAFewSeconds() {
+    #expect(SpeedBoost.hintVisible(elapsed: 0))
+    #expect(SpeedBoost.hintVisible(elapsed: SpeedBoost.hintSeconds - 0.1))
+    #expect(!SpeedBoost.hintVisible(elapsed: SpeedBoost.hintSeconds))
+    #expect(!SpeedBoost.hintVisible(elapsed: .nan))
+}
+
 @Test func slidingDownKeepsTheSpeedAfterLettingGo() {
     var boost = SpeedBoost(rate: 3)
     boost.moved(x: -50, y: 79)
