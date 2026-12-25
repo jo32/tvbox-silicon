@@ -314,9 +314,7 @@ struct SitesView: View {
                 .confirmationDialog(L10n.text("Add to Group"), isPresented: $choosingGroupForSelected, titleVisibility: .visible) {
                     ForEach(store.sourceFolders.folders) { folder in
                         Button(L10n.text("Move to “%@”", folder.name)) {
-                            store.moveSources(pendingGroupSites, toFolder: folder.id)
-                            pendingGroupSites = []
-                            withAnimation(.smooth(duration: 0.25)) { chosenSources = nil }
+                            fileChosen(in: folder.id)
                         }
                     }
                     Button(L10n.text("New Group…")) {
@@ -324,19 +322,18 @@ struct SitesView: View {
                     }
                     if pendingGroupSites.contains(where: { store.sourceFolder(of: $0) != nil }) {
                         Button(L10n.text("Remove from Group"), role: .destructive) {
-                            store.moveSources(pendingGroupSites, toFolder: nil)
-                            pendingGroupSites = []
-                            withAnimation(.smooth(duration: 0.25)) { chosenSources = nil }
+                            fileChosen(in: nil)
                         }
                     }
                     Button(L10n.text("Cancel"), role: .cancel) { pendingGroupSites = [] }
                 }
                 .sourceFolderNaming($namingFolder) { newID in
-                    guard !pendingGroupSites.isEmpty else { return }
-                    store.moveSources(pendingGroupSites, toFolder: newID)
-                    pendingGroupSites = []
-                    withAnimation(.smooth(duration: 0.25)) { chosenSources = nil }
+                    // New Group… in a single source's menu names its group in the same alert.
+                    guard case .new(.none) = namingFolder, !pendingGroupSites.isEmpty else { return }
+                    fileChosen(in: newID)
                 }
+                // Cancelled: the next new group must not take these sources.
+                .onChange(of: namingFolder?.id) { _, id in if id == nil { pendingGroupSites = [] } }
                 #endif
                 #if DEBUG
                 // `-qaArrangeSources 1` opens the editor for screenshots.
@@ -833,11 +830,18 @@ struct SitesView: View {
                 withAnimation(.smooth(duration: 0.25)) { chosenSources = nil }
                 if !allHidden { offerRemoval() }
             },
-            .init(title: L10n.text("Add to Group"), identifier: "sources.selected.group") {
+            .init(title: L10n.text("Group"), identifier: "sources.selected.group") {
                 pendingGroupSites = sites
                 choosingGroupForSelected = true
             },
         ], disabled: sites.isEmpty)
+    }
+
+    /// Files the chosen sources in the group `id`, or back in their subscriptions for nil, and ends selecting (#9248).
+    private func fileChosen(in id: String?) {
+        store.moveSources(pendingGroupSites, toFolder: id)
+        pendingGroupSites = []
+        withAnimation(.smooth(duration: 0.25)) { chosenSources = nil }
     }
 
     /// Narrows the picker to one kind of source. While it does, the button says which.
