@@ -11,21 +11,18 @@ import { Discs } from "./discs";
 import { Hall } from "./hall";
 import { Ring } from "./ring";
 import { Title } from "./title";
-import { type Caption, type Film, type View, clamp, smooth } from "./util";
+import type { Shot } from "./native";
+import { type Caption, type Film, type View, clamp, pictures, smooth } from "./util";
 import { wish } from "./wish";
 
 interface Part { name: string; screens: number; heading: string; draw: (t: number, time: number) => Caption | null; resize: (view: View) => void }
 
-async function start() {
-  const root = document.documentElement, stage = document.querySelector<HTMLElement>(".film")!, film = JSON.parse(document.getElementById("film-data")!.textContent!) as Film & { headings: Record<string, string> };
-  const find = <T extends HTMLElement>(name: string) => stage.querySelector<T>(name)!;
-  const canvas = find<HTMLCanvasElement>(".f-3d"), flat = find<HTMLCanvasElement>(".f-2d"), intro = find(".f-intro"), caption = find(".f-cap"), big = find(".f-big"), small = find(".f-small"), rank = find(".f-rank"), heading = find(".f-head"), hint = find(".f-hint"), foot = find(".f-foot");
-  const view: View = { width: 1, height: 1, ratio: 1, phone: Math.min(innerWidth, innerHeight) < 600 };
+// How a browser draws the scenes.
+function studio(canvas: HTMLCanvasElement, phone: boolean) {
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
   renderer.toneMapping = ACESFilmicToneMapping;
-  await Promise.race([Promise.all([document.fonts.load("900 100px Inter"), document.fonts.load(`100px ${getComputedStyle(root).getPropertyValue("--serif") || "serif"}`)]), new Promise((done) => setTimeout(done, 1500))]);
-
-  const composer = new EffectComposer(renderer, new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: view.phone ? 2 : 4 }));
+  renderer.shadowMap.enabled = true;
+  const composer = new EffectComposer(renderer, new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: phone ? 2 : 4 }));
   const pass = new RenderPass(undefined as unknown as Scene, undefined as unknown as PerspectiveCamera), bloom = new UnrealBloomPass(new Vector2(4, 4), 0.5, 0.6, 0.9);
   composer.addPass(pass);
   composer.addPass(bloom);
@@ -39,50 +36,80 @@ async function start() {
       void main(){ vec3 c = texture2D(tDiffuse, v).rgb; vec2 d = v - .5; c *= 1. - dot(d, d) * .7; c += (rnd(gl_FragCoord.xy + fract(time) * 517.) - .5) * .032; gl_FragColor = vec4(c, 1.); }`,
   });
   composer.addPass(grain);
-  let hall: Hall | null = null;
-  renderer.shadowMap.enabled = true;
-  const show = (scene: Scene, camera: PerspectiveCamera, strength: number, radius: number, threshold: number) => {
+  const show = (scene: Scene, camera: PerspectiveCamera, strength: number, radius: number, threshold: number, kind: "grain" | "flat" | "" = "") => {
     pass.scene = scene;
     pass.camera = camera;
     bloom.strength = strength;
     bloom.radius = radius;
     bloom.threshold = threshold;
     // The books are flat colour, shown as it is.
-    renderer.toneMapping = scene === books?.scene ? NoToneMapping : ACESFilmicToneMapping;
+    renderer.toneMapping = kind === "flat" ? NoToneMapping : ACESFilmicToneMapping;
     bloom.enabled = strength > 0;
-    grain.enabled = scene === hall?.scene;
+    grain.enabled = kind === "grain";
     grain.uniforms.time.value = performance.now() / 1000;
     composer.render();
   };
+  const resize = (view: View) => {
+    renderer.setPixelRatio(view.ratio);
+    renderer.setSize(view.width, view.height, false);
+    composer.setPixelRatio(view.ratio);
+    composer.setSize(view.width, view.height);
+  };
+  return { renderer, show, resize };
+}
+
+async function start() {
+  const root = document.documentElement, stage = document.querySelector<HTMLElement>(".film")!, film = JSON.parse(document.getElementById("film-data")!.textContent!) as Film & { headings: Record<string, string> };
+  const find = <T extends HTMLElement>(name: string) => stage.querySelector<T>(name)!;
+  const canvas = find<HTMLCanvasElement>(".f-3d"), flat = find<HTMLCanvasElement>(".f-2d"), intro = find(".f-intro"), caption = find(".f-cap"), big = find(".f-big"), small = find(".f-small"), rank = find(".f-rank"), heading = find(".f-head"), hint = find(".f-hint"), foot = find(".f-foot");
+  const view: View = { width: 1, height: 1, ratio: 1, phone: Math.min(innerWidth, innerHeight) < 600 };
+  // The iPhone app can draw the scenes itself, under this page (native.ts): then the page only says where everything is.
+  const app = (window as unknown as { yingxia?: { film?: number } }).yingxia?.film === 1 ? (window as unknown as { webkit?: { messageHandlers?: { film?: { postMessage: (message: object) => void } } } }).webkit?.messageHandlers?.film ?? null : null;
+  pictures.off = !!app;
+  await Promise.race([Promise.all([document.fonts.load("900 100px Inter"), document.fonts.load(`100px ${getComputedStyle(root).getPropertyValue("--serif") || "serif"}`)]), new Promise((done) => setTimeout(done, 1500))]);
+
+  const gl = app ? null : studio(canvas, view.phone);
+  if (app) {
+    root.classList.add("film-under");
+    app.postMessage({ open: document.getElementById("film-data")!.textContent });
+  }
+  let hall: Hall | null = null;
 
   let current = "";
   const pointer = { x: 0, y: 0, sx: 0, sy: 0, held: false };
   const title = new Title(flat, film.title), parts: Part[] = [];
   let titleOut = 0, dial = 0;
   if (film.top.length) {
-    const made = (hall = new Hall(film, canvas));
-    parts.push({ name: "hall", screens: made.screens, heading: film.headings.most, resize: (v) => made.resize(v), draw: (t, time) => { const c = made.update(t, time, pointer.sx, pointer.sy, pointer.held); show(made.scene, made.camera, 0.16, 0.45, 0.86); return c; } });
+    const made = (hall = new Hall(film, canvas, !!app));
+    parts.push({ name: "hall", screens: made.screens, heading: film.headings.most, resize: (v) => made.resize(v), draw: (t, time) => { const c = made.update(t, time, pointer.sx, pointer.sy, pointer.held); gl?.show(made.scene, made.camera, 0.16, 0.45, 0.86, "grain"); return c; } });
   }
   let ring: Ring | null = null;
   if (film.wall.length >= 6) {
     const made = (ring = new Ring(film));
-    parts.push({ name: "ring", screens: 4.2, heading: film.headings.wall, resize: (v) => made.resize(v), draw: (t, time) => { const c = made.update(t, time, pointer.held); made.render(renderer); return c; } });
+    parts.push({ name: "ring", screens: 4.2, heading: film.headings.wall, resize: (v) => made.resize(v), draw: (t, time) => { const c = made.update(t, time, pointer.held); if (gl) made.render(gl.renderer); return c; } });
   }
   let discs: Discs | null = null;
   if (film.songs.length >= 3) {
-    const made = (discs = new Discs(film, renderer));
-    parts.push({ name: "discs", screens: 1.2 + film.songs.length * 0.5, heading: film.headings.music, resize: (v) => made.resize(v), draw: (t, time) => { const c = made.update(t, time, pointer.sx, pointer.sy, pointer.held); show(made.scene, made.camera, 0.14, 0.5, 0.95); dial = smooth(0.03, 0.09, t) * (1 - smooth(0.94, 0.99, t)); return c; } });
+    const made = (discs = new Discs(film, gl?.renderer ?? null));
+    parts.push({ name: "discs", screens: 1.2 + film.songs.length * 0.5, heading: film.headings.music, resize: (v) => made.resize(v), draw: (t, time) => { const c = made.update(t, time, pointer.sx, pointer.sy, pointer.held); gl?.show(made.scene, made.camera, 0.14, 0.5, 0.95); dial = smooth(0.03, 0.09, t) * (1 - smooth(0.94, 0.99, t)); return c; } });
   }
   let books: Books | null = null;
   if (film.books.length >= 3) {
     const made = (books = new Books(film));
-    parts.push({ name: "books", screens: 1.4 + film.books.length * 0.5, heading: film.headings.books, resize: (v) => made.resize(v), draw: (t, time) => { const c = made.update(t, time, pointer.sx, pointer.sy, pointer.held); show(made.scene, made.camera, 0, 0, 1); return c; } });
+    parts.push({ name: "books", screens: 1.4 + film.books.length * 0.5, heading: film.headings.books, resize: (v) => made.resize(v), draw: (t, time) => { const c = made.update(t, time, pointer.sx, pointer.sy, pointer.held); gl?.show(made.scene, made.camera, 0, 0, 1, "flat"); return c; } });
   }
   // The parts whose items are dragged along one by one.
   const rows: Record<string, Discs | Books | null> = { discs, books };
   // The opening lies over the first part's beginning.
   const OPEN = 1.1, total = OPEN + parts.reduce((sum, part) => sum + part.screens, 0);
   stage.style.height = `${(total + 1) * 100}vh`;
+  if (app) {
+    // The page is clear as far as the film goes, and rises over it after that.
+    const below = document.createElement("div");
+    below.className = "f-below";
+    document.body.append(below);
+    new ResizeObserver(() => { below.style.top = `${stage.offsetHeight + stage.getBoundingClientRect().top + scrollY}px`; }).observe(stage);
+  }
 
   const resize = () => {
     const frame = find(".f-stage");
@@ -90,10 +117,7 @@ async function start() {
     view.height = frame.clientHeight;
     view.phone = Math.min(view.width, view.height) < 600;
     view.ratio = Math.min(devicePixelRatio || 1, view.phone ? 2 : 1.5);
-    renderer.setPixelRatio(view.ratio);
-    renderer.setSize(view.width, view.height, false);
-    composer.setPixelRatio(view.ratio);
-    composer.setSize(view.width, view.height);
+    gl?.resize(view);
     title.resize(view.width, view.height, view.ratio);
     intro.style.setProperty("--rise", `${title.rise}px`);
     parts.forEach((part) => part.resize(view));
@@ -397,7 +421,8 @@ async function start() {
       const gone = index === parts.length - 1 ? 0 : smooth(1 - edge, 1, t);
       foot.style.opacity = String(index === parts.length - 1 && part.name !== "books" ? smooth(0.9, 1, t) : 0);
       const fade = (index === 0 ? 0.16 + 0.84 * smooth(0.25, 1, titleOut) : smooth(0, edge, t)) * (1 - gone);
-      canvas.style.opacity = fade.toFixed(3);
+      if (app) app.postMessage({ draw: JSON.stringify({ part: part.name, t, clock, x: pointer.sx, y: pointer.sy, held: pointer.held, fade, at: (part.name === "ring" ? ring : rows[part.name])?.at ?? 0, open: books?.opened ?? -1, head: hall ? [hall.turn.sx, hall.turn.sy] : [0, 0] } satisfies Shot), rise: Math.min(0, surface.getBoundingClientRect().top) });
+      else canvas.style.opacity = fade.toFixed(3);
       write(words, part.name);
       heading.textContent = part.heading;
       heading.style.opacity = String(part.heading ? (index === 0 ? smooth(0.12, 0.2, t) : smooth(edge * 0.5, edge * 1.5, t)) * (1 - smooth(1 - edge, 1, t)) : 0);
@@ -410,11 +435,12 @@ async function start() {
     if (turning && now >= turnAt) {
       // Only now, in the frame it was drawn, can the 3D picture be copied.
       const c = still.getContext("2d")!, turn = turning;
-      still.width = canvas.width;
-      still.height = canvas.height;
+      still.width = flat.width;
+      still.height = flat.height;
       c.fillRect(0, 0, still.width, still.height);
       c.globalAlpha = Number(canvas.style.opacity || 1);
-      c.drawImage(canvas, 0, 0);
+      // (What the app draws can't be: there it turns through the dark.)
+      if (gl) c.drawImage(canvas, 0, 0, still.width, still.height);
       c.globalAlpha = 1;
       c.drawImage(flat, 0, 0, still.width, still.height);
       still.classList.remove("gone");

@@ -271,7 +271,8 @@ public actor MangaImages {
     public func data(source: String, url: String, kind: Kind, comic: String? = nil, chapter: String? = nil, keeps: Bool = true) async throws -> Data {
         try Task.checkCancellation()
         if let saved = Self.saved(source: source, url: url, kind: kind, comic: comic, chapter: chapter) { return saved }
-        let request = MangaImageRequest(source: source, url: url, page: kind == .page, comic: comic, chapter: chapter)
+        let request = MangaImageRequest(source: source, url: url, page: kind == .page, comic: comic, chapter: chapter,
+                                        extensionPage: kind == .page && MangaSources.shared.installed(source)?.isTachiyomi == true)
         // A comic of Cloud Files reads its pages from the archive or folder, and keeps them here unless they are on
         // this device already.
         if ComicFiles.handles(source) || MangaSources.shared.installed(source)?.isFile == true, ComicFiles.isLocal(url) {
@@ -367,6 +368,9 @@ public actor MangaImages {
             guard (200..<300).contains(response.statusCode) else { throw TVError.http(response.statusCode) }
             try Task.checkCancellation()
             if let config, config.onResponse { data = try await runtime.transformResponse(source, config: config.id, data: data) }
+            if let address = config?.extensionPage {
+                data = try await TachiyomiPage.handled(data, key: source, url: address, type: response.value(forHTTPHeaderField: "Content-Type"))
+            }
             guard data.count <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
             try Task.checkCancellation()
             if let config, config.modifyImage, let image = Self.decode(data) {
