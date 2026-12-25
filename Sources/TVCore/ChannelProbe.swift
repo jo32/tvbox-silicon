@@ -117,6 +117,9 @@ public actor ChannelProbe {
         return result
     }
 
+    /// The answer last kept for `url` while it is fresh, without awaiting the actor (`LiveLineRanking.sortedIndices`).
+    public nonisolated func cachedResult(_ url: URL) -> Result? { answers.result(for: url, now: now()) }
+
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 6

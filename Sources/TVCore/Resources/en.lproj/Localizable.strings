@@ -4547,6 +4547,8 @@
 "Merge Channels Across Playlists" = "Merge Channels Across Playlists";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.";
 "Check Lines" = "Check Lines";
+"Sort Lines by Response Time" = "Sort Lines by Response Time";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes.";
 "Show Hidden Lines" = "Show Hidden Lines";
 "Checking lines…" = "Checking lines…";
 "All %lld lines answered." = "All %lld lines answered.";

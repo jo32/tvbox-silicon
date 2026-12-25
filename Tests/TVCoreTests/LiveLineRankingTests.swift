@@ -6,6 +6,37 @@ private func rankingLine(_ name: String, _ address: String) -> Channel {
     Channel(name: name, group: "TV", url: URL(string: address)!)
 }
 
+@Test func linesSortByTheirMeasuredResponseTime() {
+    let lines = ["slow", "unknown", "dead", "quick", "other"].map { rankingLine($0, "https://live.example/\($0)") }
+    let results: [String: ChannelProbe.Result] = ["slow": .answered(milliseconds: 380), "dead": .failed, "quick": .answered(milliseconds: 90)]
+    #expect(LiveLineRanking.sortedIndices(lines) { results[$0.lastPathComponent] } == [3, 0, 1, 4, 2])
+    // Nothing measured: the playlist's order.
+    #expect(LiveLineRanking.sortedIndices(lines) { _ in nil } == [0, 1, 2, 3, 4])
+    #expect(LiveLineRanking.sortedIndices([]) { _ in nil }.isEmpty)
+}
+
+/// Sorting on, a line chosen or locked, sorting off, then the lines' addresses renewed (#5516): the position saved is the
+/// playlist's, so the same line opens, not the one that stands where the chosen one stood in the sorted list.
+@Test func aLineRememberedWhileSortedIsTheSameLineOnceUnsorted() throws {
+    let suite = "live-line-sorted-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let scope = LiveLineMemory.scope(sourceID: "iptv", group: "TV", name: "News")
+    let playlist = [rankingLine("a", "https://a.example/1"), rankingLine("b", "https://b.example/2")]
+    let renewed = [rankingLine("a", "https://a.example/new-1"), rankingLine("b", "https://b.example/new-2")]
+    // B answers sooner, so it is listed first.
+    let order = LiveLineRanking.sortedIndices(playlist) { $0.host() == "b.example" ? .answered(milliseconds: 80) : .answered(milliseconds: 900) }
+    #expect(order == [1, 0])
+    LiveLineMemory.remember(order[0], of: playlist, scope: scope, defaults: defaults)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: playlist, defaults: defaults) == 1)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: renewed, defaults: defaults) == 1)
+    // Still sorted, with new addresses: the same line, wherever it stands now.
+    #expect(LiveLineMemory.startIndex(for: scope, lines: renewed, defaults: defaults).flatMap { order.firstIndex(of: $0) } == 0)
+    LiveLineMemory.clear(scope, defaults: defaults)
+    #expect(LiveLineMemory.lock(order[0], of: playlist, scope: scope, defaults: defaults))
+    #expect(LiveLineMemory.startIndex(for: scope, lines: renewed, defaults: defaults) == 1)
+}
+
 @Test func liveLineRankingOrdersByMeasuredSpeedAndKeepsTies() {
     let lines = [rankingLine("a", "https://a.example/1.flv"), rankingLine("b", "https://b.example/2.m3u8"),
                  rankingLine("c", "https://c.example/3.m3u8"), rankingLine("d", "https://d.example/4.m3u8"),

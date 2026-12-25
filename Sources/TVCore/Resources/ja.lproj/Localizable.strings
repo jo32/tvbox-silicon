@@ -4547,6 +4547,8 @@
 "Merge Channels Across Playlists" = "プレイリストをまたいでチャンネルを統合";
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "「プレイリストをまたいでチャンネルを統合」をオンにすると、ほかのプレイリストにある同じ名前のチャンネルの回線も使われ、再生できない回線は自動で次に切り替わります。";
 "Check Lines" = "回線をチェック";
+"Sort Lines by Response Time" = "回線を応答時間順に並べる";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "「回線を応答時間順に並べる」をオンにすると、直近5分間に「回線をチェック」または「応答時間」で測った結果をもとに、チャンネルの回線が速い順に並びます。";
 "Show Hidden Lines" = "非表示の回線を表示";
 "Checking lines…" = "回線をチェック中…";
 "All %lld lines answered." = "%lld 本の回線すべてが応答しました。";

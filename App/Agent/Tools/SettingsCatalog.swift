@@ -355,6 +355,9 @@ import TVCore
         list.append(flag("live_select_opens_channels", LiveChannelZap.selectKey, "Select Opens the Channel List", page: playback, standard: true,
                          anchor: "playback", keywords: ["live", "remote", "select", "channel list", "直播", "遥控器", "确认键", "频道列表"],
                          available: { _ in AppTools.platform == "tvOS" }))
+        list.append(flag("live_sort_lines", LiveLineRanking.sortsKey, "Sort Lines by Response Time", page: playback, standard: false,
+                         anchor: AppTools.platform == "macOS" ? "playback.liveSortLines" : "playback",
+                         keywords: ["live", "lines", "sort", "response", "speed", "直播", "线路", "排序", "响应"]))
         // Same-named channels of different playlists as one channel with all their lines (#5947).
         list.append(flag("live_merge_playlists", LiveLineIndex.enabledKey, "Merge Channels Across Playlists", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.liveMergePlaylists" : "playback",
@@ -660,7 +663,7 @@ import TVCore
                                          "picture_in_picture", "keep_controls_visible", "lock_button_side", "touch_and_hold_speed",
                                          "skip_interval", "slide_seek_span", "double_tap", "brightness_and_volume", "slide_switches_episodes", "watch_page_auto_play",
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
-                                         "play_sound_in_background", "airplay_button", "picture_size_button", "picture_aspect_button", "danmaku_button",
+                                         "play_sound_in_background", "live_sort_lines", "airplay_button", "picture_size_button", "picture_aspect_button", "danmaku_button",
                                          "subtitles_button", "rotate_button", "save_frame_button", "skip_settings_button", "audio_button"]
         let privacyPage: Set<String> = ["send_error_reports", "look_up_titles_on_tmdb", "keep_source_intro"]
         for index in list.indices {
