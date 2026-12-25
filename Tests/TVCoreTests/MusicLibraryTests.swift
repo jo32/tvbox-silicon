@@ -228,6 +228,49 @@ private struct FakeLyrics: MusicLyricsSource {
     #expect(MusicLibrary(file: file).resumePoint == nil)
 }
 
+/// Popular Songs and Popular Albums on Yingxia (#9735): stopping writes Continue Playing, and the card
+/// hides only while a song is loaded.
+@MainActor @Test func popularChartQueuesKeepContinuePlaying() throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "music-library-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let library = MusicLibrary(file: file)
+    let first = song("葡萄成熟时", "eason"), second = song("句号", "gem")
+    let info = MusicCommunity.Info(first)
+    let chartSong = try #require(info.track)
+    #expect(chartSong.source == nil && MusicCommunity.counts(chartSong))
+
+    // Popular Songs plays the chart from the chosen cover, as a catalog queue with the shelf's title.
+    let songs = MusicQueue(tracks: [chartSong, second], start: 0, source: "Popular Songs on Yingxia")
+    library.recordPlay(queue: songs, at: Date(timeIntervalSince1970: 1))
+    #expect(library.history.map(\.track?.id) == [chartSong.id])
+    let songPoint = MusicResumePoint(queue: songs, position: 21, savedAt: Date(timeIntervalSince1970: 2))
+    library.saveResumePoint(songPoint)
+    #expect(library.continuePlaying(whilePlaying: chartSong) == nil, "the bar is the player while a song is loaded")
+    #expect(library.continuePlaying(whilePlaying: nil) == songPoint)
+    #expect(library.continuePlaying(whilePlaying: nil)?.queue.current?.title == "葡萄成熟时")
+    #expect(library.continuePlaying(whilePlaying: nil)?.queue.source == "Popular Songs on Yingxia")
+
+    // Popular Albums opens the album; playing it records the collection, not each song.
+    let album = MusicCollection(kind: .album, platform: .qq, collectionID: "u87", title: "U87", subtitle: "陈奕迅")
+    let albumQueue = MusicQueue(tracks: [chartSong, second], start: 0, collection: album)
+    library.recordPlay(queue: albumQueue, at: Date(timeIntervalSince1970: 3))
+    #expect(library.history.map(\.id) == [album.id, chartSong.id])
+    let albumPoint = MusicResumePoint(queue: albumQueue, position: 8, savedAt: Date(timeIntervalSince1970: 4))
+    library.saveResumePoint(albumPoint)
+    #expect(library.continuePlaying(whilePlaying: nil)?.queue.collection == album)
+
+    library.flush()
+    let reopened = MusicLibrary(file: file)
+    #expect(reopened.resumePoint == albumPoint && reopened.history.map(\.id) == [album.id, chartSong.id])
+
+    // A source's episodes stay out of Recently Played; Continue Playing still keeps their place.
+    let chapter = MusicTrack(source: PlaybackHistoryContext(origin: URL(string: "https://s.example")!, sourceKey: "k", sourceName: "Books",
+                                                            videoID: "v", videoName: "Book", episodeID: "1", episodeName: "Chapter 1", episodeFlag: "f"),
+                             address: "v:1")
+    library.recordPlay(queue: MusicQueue(tracks: [chapter]))
+    #expect(library.history.map(\.id) == [album.id, chartSong.id])
+}
+
 @MainActor @Test func shuffleStateSurvivesRelaunch() throws {
     let file = FileManager.default.temporaryDirectory.appending(path: "music-library-\(UUID().uuidString).json")
     defer { try? FileManager.default.removeItem(at: file) }

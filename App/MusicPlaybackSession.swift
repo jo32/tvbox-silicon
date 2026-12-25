@@ -2051,7 +2051,7 @@ typealias MusicTrack = TVCore.MusicTrack
             if !recordedPlay, let track {
                 recordedPlay = true; consecutiveFailures = 0; budgetWaits = nil; notice = nil
                 // A source's episodes are kept under their book in the playback history instead.
-                if let collection = queue?.collection { library.recordPlay(collection) } else if track.source == nil { library.recordPlay(track) }
+                if let queue { library.recordPlay(queue: queue) }
                 // Now playing on the listener's server.
                 if track.ids[.server] != nil { MusicServerLibrary.shared.scrobble(track, submission: false) }
             }

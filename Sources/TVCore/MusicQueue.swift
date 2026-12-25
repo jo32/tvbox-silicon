@@ -319,6 +319,19 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         record(MusicHistoryEntry(collection: collection, playedAt: date))
     }
 
+    /// What Recently Played lists once a queue starts: the album or playlist, or the catalog song.
+    /// Popular Songs and Popular Albums on Yingxia play catalog queues, so they land here too (#9735).
+    /// A source's episodes stay in the playback history instead.
+    public func recordPlay(queue: MusicQueue, at date: Date = Date()) {
+        if let collection = queue.collection { recordPlay(collection, at: date) }
+        else if let track = queue.current, track.source == nil { recordPlay(track, at: date) }
+    }
+
+    /// The Continue Playing card: the saved place, unless a song is loaded (the bar is the player then).
+    public func continuePlaying(whilePlaying track: MusicTrack?) -> MusicResumePoint? {
+        track == nil ? resumePoint : nil
+    }
+
     private func record(_ entry: MusicHistoryEntry) {
         guard incognito.remembers(.of(entry.track?.source?.context)) else { return }
         history.removeAll { $0.id == entry.id }

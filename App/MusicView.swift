@@ -549,13 +549,17 @@ private struct MusicHome: View {
     var body: some View {
         let library = store.music.library
         let browse = store.musicHomes.model(source)
-        let resumable = store.music.track == nil ? library.resumePoint : nil
+        let resumable = library.continuePlaying(whilePlaying: store.music.track)
         let downloads = !MusicDownloadLibrary.shared.items.isEmpty
         let own = MusicOwnModel.shared
         let empty = library.history.isEmpty && resumable == nil && !downloads && browse.sections.isEmpty && !browse.loading && !browse.incomplete
             && store.playlists.playlists.isEmpty
             && store.favorites.musicTracks.isEmpty && store.favorites.musicCollections.isEmpty && store.favorites.musicArtists.isEmpty
             && own.servers.isEmpty && !own.showsLocal
+        let playlists = store.playlists.playlists.count
+        // The home is one stack, so Continue Playing's coming and going is heard even while Popular Songs
+        // fill the window and the source bar is off screen (#9735).
+        VStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
         #if os(tvOS)
         // Apple TV has no toolbar: the page's entries sit in a row over the shelves — Search (its own
         // page, so the keyboard only opens there, #8701), Music Settings (where music sources are
@@ -583,7 +587,6 @@ private struct MusicHome: View {
         if let point = continuing ?? resumable, let track = point.queue.current {
             MusicContinueCard(point: point, track: track).padding(.bottom, 20).transition(ContinuousMotion.panelTransition)
         }
-        let playlists = store.playlists.playlists.count
         #if os(tvOS)
         // The iPhone's My Library places (#7951) as one row of tiles: liked songs, albums and artists, playlists (always:
         // the way to make the first one, #7711), podcasts (#7406), music videos, cached songs, servers and the folder.
@@ -603,11 +606,6 @@ private struct MusicHome: View {
         #endif
         // The source the shelves come from, switched as Watch Now's is.
         MusicHomeSourceBar(source: source, model: browse)
-            .lingers(resumable, in: $continuing)
-            #if !os(tvOS)
-            .onAppear { MusicCoverFlight.shared.showsHome = true }
-            .onDisappear { MusicCoverFlight.shared.showsHome = false }
-            #endif
             #if os(tvOS)
             .padding(.bottom, 24)
             #else
@@ -680,6 +678,12 @@ private struct MusicHome: View {
                       action: L10n.text("Music Settings"), actionSymbol: "slider.horizontal.3", perform: openSettings)
                 .frame(minHeight: 420)
         }
+        }
+        .lingers(resumable, in: $continuing)
+        #if !os(tvOS)
+        .onAppear { MusicCoverFlight.shared.showsHome = true }
+        .onDisappear { MusicCoverFlight.shared.showsHome = false }
+        #endif
     }
 }
 
