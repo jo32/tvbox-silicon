@@ -5098,3 +5098,12 @@
 "Star" = "별표";
 "Unstar" = "별표 해제";
 "New Chapters First" = "새 챕터 먼저";
+"Radio" = "라디오";
+"Add a station by its stream address" = "스트림 주소로 방송국 추가";
+"No Radio Stations Yet" = "아직 라디오 방송국이 없습니다";
+"Add a station by its stream address, and it plays live here." = "스트림 주소로 방송국을 추가하면 여기서 라이브로 재생됩니다.";
+"Add Station" = "방송국 추가";
+"Station Name" = "방송국 이름";
+"Stream Address" = "스트림 주소";
+"That isn't a web stream address." = "웹 스트림 주소가 아닙니다.";
+"Remove Station" = "방송국 삭제";

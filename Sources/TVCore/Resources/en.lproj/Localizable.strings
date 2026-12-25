@@ -5098,3 +5098,12 @@
 "Star" = "Star";
 "Unstar" = "Unstar";
 "New Chapters First" = "New Chapters First";
+"Radio" = "Radio";
+"Add a station by its stream address" = "Add a station by its stream address";
+"No Radio Stations Yet" = "No Radio Stations Yet";
+"Add a station by its stream address, and it plays live here." = "Add a station by its stream address, and it plays live here.";
+"Add Station" = "Add Station";
+"Station Name" = "Station Name";
+"Stream Address" = "Stream Address";
+"That isn't a web stream address." = "That isn't a web stream address.";
+"Remove Station" = "Remove Station";

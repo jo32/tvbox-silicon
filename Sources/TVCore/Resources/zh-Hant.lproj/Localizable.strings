@@ -5096,3 +5096,12 @@
 "Star" = "加星標";
 "Unstar" = "取消星標";
 "New Chapters First" = "新章節優先";
+"Radio" = "電台";
+"Add a station by its stream address" = "按串流地址新增電台";
+"No Radio Stations Yet" = "還沒有電台";
+"Add a station by its stream address, and it plays live here." = "按串流地址新增電台，即可在此直播收聽。";
+"Add Station" = "新增電台";
+"Station Name" = "電台名稱";
+"Stream Address" = "串流地址";
+"That isn't a web stream address." = "這不是一個網路串流地址。";
+"Remove Station" = "刪除電台";

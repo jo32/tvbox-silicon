@@ -5098,3 +5098,12 @@
 "Star" = "スターを付ける";
 "Unstar" = "スターを外す";
 "New Chapters First" = "新着順";
+"Radio" = "ラジオ";
+"Add a station by its stream address" = "ストリームアドレスで局を追加";
+"No Radio Stations Yet" = "ラジオ局はまだありません";
+"Add a station by its stream address, and it plays live here." = "ストリームアドレスで局を追加すると、ここでライブ再生できます。";
+"Add Station" = "局を追加";
+"Station Name" = "局名";
+"Stream Address" = "ストリームアドレス";
+"That isn't a web stream address." = "ウェブストリームのアドレスではありません。";
+"Remove Station" = "局を削除";

@@ -512,3 +512,20 @@ func liveApplePodcastsLinksAndFallback() async throws {
     library.setPlayed(true, [episodes[13]])
     #expect(library.latestUnplayed(episodes).map(\.guid) == (4...13).reversed().map { "e\($0)" })
 }
+
+/// Radio stations (#9083) are made only from web stream addresses, an unnamed one takes its host,
+/// adding the same stream twice keeps one, and the track carries the radio source key the player
+/// resolves and records by.
+@Test func radioStationMakeAddAndTrack() {
+    #expect(RadioStation.make(name: "News", address: "https://radio.example.com/live.mp3")?.name == "News")
+    #expect(RadioStation.make(name: "  ", address: " http://radio.example.com/live ")?.name == "radio.example.com")
+    #expect(RadioStation.make(name: "News", address: "radio.example.com/live") == nil)
+    #expect(RadioStation.make(name: "News", address: "ftp://radio.example.com/live") == nil)
+    #expect(RadioStation.make(name: "News", address: "") == nil)
+    let station = RadioStation.make(name: "News", address: "https://radio.example.com/live.mp3")!
+    let once = RadioStation.adding(station, to: [])
+    #expect(RadioStation.adding(station, to: once).count == 1)
+    #expect(station.track.source?.isRadio == true)
+    #expect(station.track.source?.address == "https://radio.example.com/live.mp3")
+    #expect(station.track.title == "News")
+}

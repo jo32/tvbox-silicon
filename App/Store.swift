@@ -1007,6 +1007,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             return try await self.resolveListening(source)
         }
         music.recordSource = { [weak self] source, position, duration in
+            // A radio station is live: no place to keep, and no history line for it (#9083).
+            if source.isRadio { return }
             // A podcast episode's place stays with Podcasts, out of Continue Watching (#7406).
             if let key = source.podcastKey {
                 self?.podcasts.record(key, position: position, duration: duration)
@@ -1090,6 +1092,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     private func resolveListening(_ source: MusicSourceEpisode) async throws -> Channel {
         if let item = NovelListening.item(source) { return try await NovelListening.channel(for: item) }
         let context = source.context
+        // A radio station plays its live stream, from now (#9083).
+        if source.isRadio {
+            guard let url = URL(string: source.address) else { throw TVError.invalidConfiguration }
+            return Channel(name: context.displayName, group: L10n.text("Radio"), url: url, skipScope: context.id, historyContext: context)
+        }
         // A podcast episode plays its file, from where listening stopped (#7406).
         if let key = source.podcastKey {
             // Downloaded (#8140), it plays from its file, offline too.
