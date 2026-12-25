@@ -107,6 +107,17 @@ struct ContinueWatchingIntent: AppIntent {
     }
 }
 
+struct ContinueReadingIntent: AppIntent {
+    static let title: LocalizedStringResource = "Continue Reading"
+    static let description = IntentDescription("Carries on with the book or comic you read most recently.")
+    static let openAppWhenRun = true
+
+    @MainActor func perform() async throws -> some IntentResult {
+        if await AppLinkBridge.perform(.continueReading, store: try AppLinkBridge.current()) == .noReading { throw AppLinkIntentError.noReading }
+        return .result()
+    }
+}
+
 /// A source of the subscriptions that are on, for Open Source; its id is the source's key.
 struct SourceEntity: AppEntity {
     static var typeDisplayRepresentation: TypeDisplayRepresentation { TypeDisplayRepresentation(name: "Source") }
@@ -142,7 +153,7 @@ extension AppLinkBridge {
 }
 
 enum AppLinkIntentError: Error, CustomLocalizedStringResourceConvertible {
-    case noWords, searchOff, noSource, notPlayable, noHistory, notReady
+    case noWords, searchOff, noSource, notPlayable, noHistory, noReading, notReady
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notReady: "Yingxia is still starting. Try again in a moment."
@@ -151,6 +162,7 @@ enum AppLinkIntentError: Error, CustomLocalizedStringResourceConvertible {
         case .noSource: "That source isn't in your subscriptions, or it's hidden in Sources."
         case .notPlayable: "Only http and https links can be played."
         case .noHistory: "Nothing to continue yet: your playback history is empty."
+        case .noReading: "Nothing to continue yet: no book or comic has been read."
         }
     }
 }
@@ -183,6 +195,10 @@ struct YingxiaShortcuts: AppShortcutsProvider {
             "Continue watching in \(.applicationName)",
             "Resume watching in \(.applicationName)",
         ], shortTitle: "Continue Watching", systemImageName: "play.circle")
+        AppShortcut(intent: ContinueReadingIntent(), phrases: [
+            "Continue reading in \(.applicationName)",
+            "Resume reading in \(.applicationName)",
+        ], shortTitle: "Continue Reading", systemImageName: "book")
     }
 }
 #endif
