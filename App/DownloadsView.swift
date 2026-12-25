@@ -4,6 +4,9 @@ import UniformTypeIdentifiers
 #if !os(macOS)
 import UIKit
 #endif
+#if os(macOS)
+import AppKit
+#endif
 #if os(iOS)
 import BackgroundTasks
 #endif
@@ -393,6 +396,13 @@ private struct DownloadedShowsSection: View {
             if let first = show.items.first {
                 Button(L10n.text("Cache More"), menuIcon: "arrow.down.circle") { action = .more(first) }
             }
+            #if !os(tvOS)
+            if show.items.count == 1, let item = show.items.first, let exportable = library.exportableFile(for: item) {
+                Button(L10n.text("Export to Files"), menuIcon: "square.and.arrow.up") {
+                    CachedFileExporter.shared.export(file: exportable.url, suggestedName: exportable.suggestedName)
+                }
+            }
+            #endif
             #if os(tvOS)
             Button(L10n.text("Delete Cached Items"), menuIcon: "trash", role: .destructive) { action = .remove(show) }
             #else
@@ -1308,6 +1318,13 @@ struct DownloadShowPage: View {
         .accessibilityIdentifier("downloads.play." + item.source.episodeID)
         .contextMenu {
             if selection == nil {
+                #if !os(tvOS)
+                if let exportable = library.exportableFile(for: item) {
+                    Button(L10n.text("Export to Files"), menuIcon: "square.and.arrow.up") {
+                        CachedFileExporter.shared.export(file: exportable.url, suggestedName: exportable.suggestedName)
+                    }
+                }
+                #endif
                 Button(L10n.text("Delete from Cache"), menuIcon: "trash", role: .destructive) { library.remove([item.id]) }
             }
         }
@@ -2089,4 +2106,58 @@ extension View {
         return [comics.comic(id: chapter.comic)?.comic.title, chapter.chapter.isEmpty ? nil : chapter.title].compactMap { $0 }.joined(separator: " · ")
     }
 }
+#endif
+
+#if !os(tvOS)
+/// Exports a single cached media file to the system Files picker (iOS) or Save panel (macOS) (#9335).
+@MainActor final class CachedFileExporter: NSObject {
+    static let shared = CachedFileExporter()
+    #if os(iOS)
+    private var stagedURL: URL?
+    #endif
+
+    func export(file: URL, suggestedName: String) {
+        #if os(macOS)
+        let panel = NSSavePanel()
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = suggestedName
+        if let type = UTType(filenameExtension: file.pathExtension) { panel.allowedContentTypes = [type] }
+        panel.begin { response in
+            guard response == .OK, let target = panel.url else { return }
+            do {
+                if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+                try FileManager.default.copyItem(at: file, to: target)
+            } catch {
+                Diagnostics.shared.record(.error, "download", "export failed: \(error.localizedDescription)")
+            }
+        }
+        #elseif os(iOS)
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
+              var top = window.rootViewController else { return }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        do {
+            if let old = stagedURL { DownloadExport.cleanupStaged(old); stagedURL = nil }
+            let staged = try DownloadExport.stage(file, suggestedName: suggestedName)
+            stagedURL = staged
+            let picker = UIDocumentPickerViewController(forExporting: [staged], asCopy: true)
+            picker.delegate = self
+            top.present(picker, animated: true)
+        } catch {
+            Diagnostics.shared.record(.error, "download", "export staging failed: \(error.localizedDescription)")
+        }
+        #endif
+    }
+}
+
+#if os(iOS)
+extension CachedFileExporter: UIDocumentPickerDelegate {
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        if let staged = stagedURL { DownloadExport.cleanupStaged(staged); stagedURL = nil }
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        if let staged = stagedURL { DownloadExport.cleanupStaged(staged); stagedURL = nil }
+    }
+}
+#endif
 #endif
