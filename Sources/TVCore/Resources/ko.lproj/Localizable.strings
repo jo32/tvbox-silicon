@@ -5080,3 +5080,6 @@
 "Its link stops working for everyone within a few minutes." = "몇 분 안에 누구도 링크를 열 수 없게 됩니다.";
 "Couldn't open the page." = "페이지를 열 수 없습니다.";
 "Episodes Watched" = "화";
+
+/* Offline cache export (#9335) */
+"Export to Files" = "파일로 내보내기";

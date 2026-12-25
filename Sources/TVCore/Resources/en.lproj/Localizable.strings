@@ -5080,3 +5080,6 @@
 "Its link stops working for everyone within a few minutes." = "Its link stops working for everyone within a few minutes.";
 "Couldn't open the page." = "Couldn't open the page.";
 "Episodes Watched" = "Episodes";
+
+/* Offline cache export (#9335) */
+"Export to Files" = "Export to Files";
