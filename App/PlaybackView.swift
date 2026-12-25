@@ -24,6 +24,8 @@ import CoreAudio
     @ObservationIgnored private var mpvByChoice = false
     /// Automatic plays this file in AetherEngine for its Dolby Vision 7 FEL (`DolbyVisionFEL.playsInAether`).
     @ObservationIgnored private var aetherForFEL = false
+    /// Automatic plays this file in AetherEngine for its TrueHD Atmos or DTS:X (`ObjectAudio.playsInAether`).
+    @ObservationIgnored private var aetherForObjects = false
     /// This file plays in AetherEngine for its AV1 picture, which AVPlayer can't show here (`AV1Playback`, #8060).
     @ObservationIgnored private var aetherForAV1 = false
     /// The video player's volume, remembered across launches. Every change goes through the KVO observer below:
@@ -399,6 +401,8 @@ import CoreAudio
 
     /// Whether this video keeps skip times: one from a source, not a live channel or a lone address.
     var canSkip: Bool { skipScope != nil }
+    var skipEpisode: String? { historyContext.map(SkippedPart.episode(of:)) }
+    var skipFile: String? { historyContext.map { SkippedPart.file(of: $0) } }
     var skipPosition: Double { position }
     var skipDuration: Double { duration }
 
@@ -423,7 +427,7 @@ import CoreAudio
         updateSourceSkip(time: time, playing: playing)
         updateSkipNotice(time: time, duration: length)
         var pass = skipPass
-        guard let target = pass.target(time: time, duration: length, playing: playing, settings: skipSettings) else {
+        guard let target = pass.target(time: time, duration: length, playing: playing, settings: skipSettings, episode: skipEpisode) else {
             skipPass = pass
             return
         }
@@ -2030,7 +2034,7 @@ import CoreAudio
     /// A new generation is a new play: any sound held for the last one's picture comes back (#3582).
     private var generation = UUID() { didSet { releaseSound() } }
     init() {
-        let player = AVQueuePlayer()
+        let player = SwapSafePlayer()
         #if !os(macOS)
         _ = Self.routeLog
         #endif
@@ -2532,6 +2536,14 @@ import CoreAudio
     private var startsFromLivePlaylist = false
     /// The live channel whose lines `lines` are, for remembering the line the viewer chooses (`LiveLineMemory`).
     private var lineScope: String?
+    /// The lines in the playlists' order, and where each of `lines` is in it: the same order, unless the viewer sorts them
+    /// by response time (#5516). What is remembered for the channel is kept by the playlists' order, so a position saved
+    /// while they were sorted still means the same line once they aren't.
+    @ObservationIgnored private var playlistLines: [Channel] = []
+    private var lineOrder: [Int] = []
+    /// Where the line playing is in the playlists' order: a programme's replay is asked for by the channel's own lines,
+    /// each with an address of its own for it (`ProgramCatchup`).
+    var playlistLine: Int { lineOrder.indices.contains(line) ? lineOrder[line] : line }
     /// `lines` are a replay's (catch-up): they open in the playlist's order, never by measured speed (#8326 review).
     @ObservationIgnored private var linesOfReplay = false
     /// The line playing was picked by the viewer (`choose(line:)`), not opened by itself or reached by a fallback: a
@@ -2550,7 +2562,11 @@ import CoreAudio
         let all = startsFromLivePlaylist && !LiveCatalog.isRoom(channel.url)
             ? LiveLineIndex.shared.lines(for: channel, merging: LiveLineIndex.isOn, hidden: HiddenChannelLines().hidden(for: channel))
             : channel.lines
-        lines = all.count > 1 ? all : []
+        // Quickest first when the viewer asked for it (#5516), from what was measured already; a replay's stay as they are.
+        let sorts = channel.replay == nil && all.count > 1 && UserDefaults.standard.bool(forKey: LiveLineRanking.sortsKey)
+        playlistLines = all.count > 1 ? all : []
+        lineOrder = sorts ? LiveLineRanking.sortedIndices(all) { ChannelProbe.shared.cachedResult($0) } : Array(playlistLines.indices)
+        lines = lineOrder.map { playlistLines[$0] }
         // Start on the line the viewer last chose for this channel, when it is still one of its lines (#7325): a first
         // FLV line can buffer without a picture while a later HLS line plays. Kept by the channel, not by a line, as
         // merged lines from other playlists carry their own source; a replay starts on its first line.
@@ -2559,12 +2575,36 @@ import CoreAudio
         // measured (Check Lines, the response times), without asking anything new. A replay takes no part in that
         // choice: the speeds were measured on the live addresses, so it starts on its first line.
         linesOfReplay = channel.replay != nil; lineChosenByHand = false
-        let remembered = lineScope.flatMap { LiveLineMemory.startIndex(for: $0, lines: lines, defaults: skipDefaults) }
+        let remembered = lineScope.flatMap { LiveLineMemory.startIndex(for: $0, lines: playlistLines, defaults: skipDefaults) }
+            .flatMap { lineOrder.firstIndex(of: $0) }
         let start = LiveLineRanking.startIndex(remembered: remembered, lines: lines, replay: linesOfReplay,
                                                speed: { ChannelProbe.shared.cachedSpeed($0) })
         line = start; triedLines = [start]; slowLines = []
         // The remembered line, else the channel itself, unless Check Lines hid its first line.
         open(lines.indices.contains(start) ? lines[start] : all.first ?? channel)
+        if sorts { measureUnmeasuredLines() }
+    }
+
+    /// Sorting by response time (#9991) only had what Check Lines or Response Times measured in the last five
+    /// minutes: with nothing measured, every line tied and the list kept the playlists' order, so the switch
+    /// looked as if it did nothing. Measure the lines with no answer left as the channel opens (the probe closes
+    /// on the response head, three at a time), then list them quickest first around the line playing.
+    private func measureUnmeasuredLines() {
+        let unmeasured = playlistLines.filter { ChannelProbe.shared.cachedResult($0.url) == nil }
+        guard !unmeasured.isEmpty else { return }
+        let opened = playlistLines.map(\.url)
+        Task { @MainActor [weak self] in
+            _ = await ChannelLineCheck.check(unmeasured)
+            guard let self, playlistLines.map(\.url) == opened,
+                  UserDefaults.standard.bool(forKey: LiveLineRanking.sortsKey) else { return }
+            let order = LiveLineRanking.sortedIndices(playlistLines) { ChannelProbe.shared.cachedResult($0) }
+            guard order != lineOrder else { return }
+            line = LiveLineRanking.remapped([line], from: lineOrder, to: order).first ?? line
+            triedLines = Set(LiveLineRanking.remapped(Array(triedLines), from: lineOrder, to: order))
+            slowLines = Set(LiveLineRanking.remapped(Array(slowLines), from: lineOrder, to: order))
+            lineOrder = order
+            lines = order.map { playlistLines[$0] }
+        }
     }
 
     /// Plays line `index` of the live channel, as the viewer chose: the others are there to fall back on again.
@@ -2573,7 +2613,7 @@ import CoreAudio
         Diagnostics.shared.record(.info, "player", "line \(index + 1)/\(lines.count) chosen")
         line = index; triedLines = [index]; slowLines = []; lineChosenByHand = true
         // Remember an explicit choice for next time (#7325); automatic fallbacks stay as they were.
-        if let lineScope { LiveLineMemory.remember(index, of: lines, scope: lineScope, defaults: skipDefaults); lineMemoryRevision += 1 }
+        if let lineScope { LiveLineMemory.remember(lineOrder[index], of: playlistLines, scope: lineScope, defaults: skipDefaults); lineMemoryRevision += 1 }
         open(lines[index])
     }
 
@@ -2608,7 +2648,7 @@ import CoreAudio
     /// replaced (`LiveLineMemory.remember`); a replay has no live scope and is left alone, and in Incognito nothing is saved.
     private func rememberLiveLine() {
         guard let lineScope, lines.count > 1, lines.indices.contains(line) else { return }
-        LiveLineMemory.remember(line, of: lines, scope: lineScope, source: .automatic, defaults: skipDefaults)
+        LiveLineMemory.remember(lineOrder[line], of: playlistLines, scope: lineScope, source: .automatic, defaults: skipDefaults)
         lineMemoryRevision += 1
     }
 
@@ -2633,7 +2673,7 @@ import CoreAudio
         // The lock keeps who chose the line: one the viewer picked is manual, one that opened by itself or a fallback
         // reached stays automatic, so unlocking it lets the next line that plays be remembered again.
         if locked {
-            LiveLineMemory.lock(line, of: lines, scope: lineScope, source: lineChosenByHand ? .manual : .automatic,
+            LiveLineMemory.lock(lineOrder[line], of: playlistLines, scope: lineScope, source: lineChosenByHand ? .manual : .automatic,
                                 defaults: skipDefaults)
         } else {
             LiveLineMemory.setLocked(false, for: lineScope, defaults: skipDefaults)
@@ -4452,8 +4492,11 @@ extension PlaybackSession {
                 return prepared
             }
             try Task.checkCancellation()
-            prepared.matroska = true
-            return prepared
+            // An MPEG-TS file that couldn't be repackaged isn't an MKV to say so of: AVPlayer reports what is wrong with it.
+            if await !CloudStreams.isTransportStream(address) {
+                prepared.matroska = true
+                return prepared
+            }
         }
         // A downloaded episode plays from disk: its file, or its HLS through a loopback server.
         if address.scheme == DownloadLibrary.scheme {
@@ -5592,16 +5635,18 @@ extension PlaybackSession {
                                                     aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
         guard MPVPlayback.enabled || av1 else { return false }
         let input: MPVPlayback.Input, engine: PlayerEngine
-        var vision: DolbyVisionSource?, fel = false, converts = false
+        var vision: DolbyVisionSource?, fel = false, objects = false, converts = false
         if file {
             // Read before the hand-off, which forgets the file: what the tags say of its Dolby Vision, whichever engine plays.
             vision = Remux.dolbyVisionSource(url)
             // Dolby Vision 7 with a full enhancement layer: Automatic plays it in AetherEngine, which composes both layers.
             fel = DolbyVisionFEL.playsInAether(vision, engine: PlayerEngine.effective, isOn: DolbyVisionFEL.composes(),
                                                aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
-            guard let chosen = fel || av1 ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
             converts = Remux.convertsHDRPicture(url)
-            guard MPVPlayback.forced || converts || fel || av1 || refusedFile, let source = Remux.handOff(url) else { return false }
+            objects = ObjectAudio.playsInAether(Remux.hasLosslessObjects(url), engine: PlayerEngine.effective, isOn: ObjectAudio.isOn(),
+                                                aetherRuns: AetherEngineLoader.isAvailable, convertsPicture: converts, failed: failedEngines)
+            guard let chosen = fel || av1 || objects ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
+            guard MPVPlayback.forced || converts || fel || av1 || objects || refusedFile, let source = Remux.handOff(url) else { return false }
             if refusedFile {
                 retrying(via: "container-mpv")
                 detachItem(); observation = nil
@@ -5615,8 +5660,9 @@ extension PlaybackSession {
                   let chosen = PlayerEngine.effective.engine(after: failedEngines), chosen != .aether else { return false }
             engine = chosen; input = .stream(url)
         }
-        mpvByChoice = !converts && !fel && !av1 && !refusedFile
+        mpvByChoice = !converts && !fel && !av1 && !objects && !refusedFile
         aetherForFEL = fel
+        aetherForObjects = objects
         aetherForAV1 = av1
         stopMPV()
         // Player Engine set to AetherEngine: every video it reads plays there (mpv once it failed); otherwise mpv.
@@ -5625,7 +5671,7 @@ extension PlaybackSession {
         let start = pendingResume ?? requestedResumePosition
         pendingResume = nil; restoringPosition = false; exactResume = false
         player.replaceCurrentItem(with: nil); item = nil
-        let reason = refusedFile ? "refused-file" : fel ? "dv7-fel" : av1 ? "av1" : converts ? "hdr-to-sdr" : input.isStream ? "chosen-stream" : "chosen"
+        let reason = refusedFile ? "refused-file" : fel ? "dv7-fel" : av1 ? "av1" : objects ? "object-audio" : converts ? "hdr-to-sdr" : input.isStream ? "chosen-stream" : "chosen"
         Diagnostics.shared.record(.info, "player", "engine=\(playback.engine.rawValue) \(reason) resume=\(Int(start ?? 0))s")
         do {
             try playback.start(input, start: start, speed: chosenSpeed, volume: player.volume, muted: player.isMuted)
@@ -5918,7 +5964,7 @@ extension PlaybackSession {
             // AV1 that AVPlayer can't show stays in AetherEngine with either (`AV1Playback`).
             case .avPlayer: return !aetherForAV1
             // Automatic keeps mpv for a converted or refused file (`mpvByChoice` false).
-            case .automatic: return aetherForFEL || aetherForAV1 ? false : mpvByChoice || mpv.engine != .mpv
+            case .automatic: return aetherForFEL || aetherForAV1 || aetherForObjects ? false : mpvByChoice || mpv.engine != .mpv
             case .mpv, .aether: return mpv.engine != engine
             }
         }
@@ -5935,6 +5981,9 @@ extension PlaybackSession {
             return !failedEngines.contains(.mpv) && Remux.convertsHDRPicture(url)
                 || DolbyVisionFEL.playsInAether(Remux.dolbyVisionSource(url), engine: .automatic, isOn: DolbyVisionFEL.composes(),
                                                 aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
+                || ObjectAudio.playsInAether(Remux.hasLosslessObjects(url), engine: .automatic, isOn: ObjectAudio.isOn(),
+                                             aetherRuns: AetherEngineLoader.isAvailable, convertsPicture: Remux.convertsHDRPicture(url),
+                                             failed: failedEngines)
                 || AV1Playback.playsInAether(unplayable: Remux.convertsAV1Picture(url), engine: .automatic,
                                              aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
         }
