@@ -17,6 +17,10 @@ struct DownloadsView: View {
     /// How the downloaded shows are listed, and 倒序 (#653): the other way round.
     @StoredSetting("downloads.sort") private var sort = DownloadSort.date
     @StoredSetting("downloads.reversed") private var reversed = false
+    #if !os(tvOS)
+    /// Poster size, as Discover's See All pages (#9773): Large, Medium or Small.
+    @StoredSetting(DownloadGridSize.key) private var gridSize = DownloadGridSize.large
+    #endif
     /// The cached shows picked to delete (#6281, #6401); nil while not selecting.
     @State private var selection: Set<String>?
     private var library: DownloadLibrary { .shared }
@@ -65,6 +69,9 @@ struct DownloadsView: View {
                         Button(L10n.text("Done")) { selection = nil }.accessibilityIdentifier("downloads.select")
                     }
                 }
+                if selection == nil {
+                    ToolbarItem(placement: .primaryAction) { DownloadGridSizeMenu(size: $gridSize) }
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -112,7 +119,11 @@ struct DownloadsView: View {
                 DownloadStorageSection()
                 #endif
                 DownloadQueueSection()
+                #if os(tvOS)
                 DownloadedShowsSection(sort: $sort, reversed: $reversed, action: $action, selection: $selection)
+                #else
+                DownloadedShowsSection(sort: $sort, reversed: $reversed, action: $action, selection: $selection, gridSize: $gridSize)
+                #endif
             }.pageContainer()
         }
     }
@@ -328,6 +339,9 @@ private struct DownloadedShowsSection: View {
     @Binding var reversed: Bool
     @Binding var action: CachedShowAction?
     @Binding var selection: Set<String>?
+    #if !os(tvOS)
+    @Binding var gridSize: DownloadGridSize
+    #endif
     @State private var confirmsDeleteAll = false
     #if os(tvOS)
     /// Apple TV asks for a second press instead of a dialog; moving off the button takes the question back.
@@ -351,8 +365,7 @@ private struct DownloadedShowsSection: View {
                 }
                 .tvFocusSection()
                 #else
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: DownloadMetrics.cardMin), spacing: Layout.gridSpacing, alignment: .top)],
-                          spacing: Layout.gridRowSpacing) {
+                LazyVGrid(columns: gridSize.columns, spacing: gridSize.rowSpacing) {
                     ForEach(shows) { show in card(show) }
                 }
                 #endif
@@ -529,6 +542,49 @@ private struct DownloadKindBar: ViewModifier {
         .pickerStyle(.segmented).labelsHidden()
     }
 }
+
+#if !os(tvOS)
+extension DownloadGridSize {
+    /// The same adaptive columns as Discover's See All pages: Large two to a row on every iPhone, Medium three, Small four.
+    var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: CGFloat(minimumWidth(posterWidth: Double(DiscoverLayout.posterWidth)))),
+                  spacing: CGFloat(spacing(standard: Double(DiscoverLayout.spacing))), alignment: .top)]
+    }
+    var rowSpacing: CGFloat { self == .large ? 22 : 16 }
+    var title: String {
+        switch self {
+        case .large: L10n.text("Large")
+        case .medium: L10n.text("Medium")
+        case .small: L10n.text("Small")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .large: "square.grid.2x2"
+        case .medium: "square.grid.3x3"
+        case .small: "square.grid.4x3.fill"
+        }
+    }
+}
+
+/// Offline Cache's poster size menu, as Discover's See All pages carry it.
+struct DownloadGridSizeMenu: View {
+    @Binding var size: DownloadGridSize
+    var body: some View {
+        let title = L10n.text("Poster Size")
+        Menu {
+            Picker(title, selection: $size) {
+                ForEach(DownloadGridSize.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label(title, systemImage: size.symbol)
+        }
+        .accessibilityIdentifier("downloads.gridSize")
+        .help(title)
+    }
+}
+#endif
 
 enum DownloadMetrics {
     #if os(tvOS)
@@ -1018,6 +1074,7 @@ extension View {
 }
 
 /// A downloaded show on the Downloads page: its picture with TMDB's logo over it, then the name and what is saved.
+/// On iPhone, iPad and Mac the posters follow Discover's See All grid (#9773); Apple TV keeps the wide cards.
 private struct DownloadShowCard: View {
     @Environment(Store.self) private var store
     let show: DownloadShow
@@ -1025,22 +1082,36 @@ private struct DownloadShowCard: View {
     var selected: Bool? = nil
     var body: some View {
         let details = DownloadArtwork.shared.details(for: show)
-        let shape = RoundedRectangle(cornerRadius: DownloadMetrics.cardCorner, style: .continuous)
         let watched = watched
         VStack(alignment: .leading, spacing: 8) {
+            #if os(tvOS)
             Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .overlay { DownloadShowArt(show: show, details: details) }
                 .overlay(alignment: .topTrailing) { if show.items.count > 1 { badge } }
-                #if !os(tvOS)
-                .overlay(alignment: .bottomTrailing) { if let watched { watched.progress.badge.padding(8) } }
-                .overlay(alignment: .topLeading) { if let selected { DownloadPickMark(selected: selected).padding(8) } }
-                #endif
-                .clipShape(shape)
-                .overlay { shape.strokeBorder(selected == true ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(Color.white.opacity(0.12)), lineWidth: selected == true ? 2 : 1) }
+                .clipShape(RoundedRectangle(cornerRadius: DownloadMetrics.cardCorner, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: DownloadMetrics.cardCorner, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 1) }
+            #else
+            // Portrait posters, as Discover's See All tiles: two, three or four to a row as Poster Size chooses.
+            Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
+                .overlay {
+                    if let poster = details?.poster { PosterImage(url: poster) }
+                    else { PosterImage(url: show.poster, headers: show.posterHeaders) }
+                }
+                .overlay(alignment: .topTrailing) { if show.items.count > 1 { badge } }
+                .overlay(alignment: .bottomTrailing) { if let watched { watched.progress.badge.padding(6) } }
+                .overlay(alignment: .topLeading) { if let selected { DownloadPickMark(selected: selected).padding(6) } }
+                .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected == true ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(Color.primary.opacity(0.1)), lineWidth: selected == true ? 2 : 0.5) }
                 .opacity(selected == false ? 0.6 : 1)
                 .animation(.smooth(duration: 0.2), value: selected)
+                .zoomCover(cornerRadius: 12)
+            #endif
             VStack(alignment: .leading, spacing: 3) {
+                #if os(tvOS)
                 Text(details?.name ?? show.title).font(.headline).lineLimit(1)
+                #else
+                Text(details?.name ?? show.title).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
+                #endif
                 if let watched {
                     // A show's line names the episode, as Continue Watching does.
                     Text(show.items.count > 1 ? EpisodeRow.title(watched.item.episode) + " · " + watched.progress.label : watched.progress.label)
@@ -1070,17 +1141,20 @@ private struct DownloadShowCard: View {
     private var badge: some View {
         Text(L10n.text("%lld episodes", show.items.count))
             .font(.caption.weight(.semibold)).monospacedDigit()
-            .padding(.horizontal, 10).padding(.vertical, 5)
             #if os(tvOS)
+            .padding(.horizontal, 10).padding(.vertical, 5)
             .background(.black.opacity(0.55), in: Capsule())
+            .padding(DownloadMetrics.cardCorner * 0.5)
             #else
+            .padding(.horizontal, 6).padding(.vertical, 3)
             .glassSurface(.regular, in: Capsule())
+            .padding(6)
             #endif
             .foregroundStyle(.white).environment(\.colorScheme, .dark)
-            .padding(DownloadMetrics.cardCorner * 0.5)
     }
 }
 
+#if os(tvOS)
 /// A show's picture: TMDB's backdrop with its logo, else the source's cover centred on a blur of itself, which also
 /// stands under the backdrop until it is in (or when it can't load, offline).
 private struct DownloadShowArt: View {
@@ -1132,6 +1206,7 @@ private struct DownloadShowArt: View {
         .accessibilityHidden(true)
     }
 }
+#endif
 
 /// One downloaded show (#653): TMDB's banner (one made from the cover when TMDB doesn't have it), its story, and the
 /// saved episodes as tiles with TMDB's stills and titles, in the source's order or, with 倒序, the other way round.
