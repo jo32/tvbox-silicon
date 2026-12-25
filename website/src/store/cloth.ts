@@ -1,10 +1,10 @@
 import { Vector3, Vector4 } from "three/webgpu";
 
 // A shirt's cloth, worked out coarsely: a sheet of COLS x ROWS points. shirt.ts bends the fine mesh along it on the GPU
-// (a cubic B-spline through these points), so the script moves a hundred points however fine the shirt is: iPhones run
+// (a cubic B-spline through these points), so the script moves about a hundred points however fine the shirt is: iPhones run
 // it without a JIT.
-export const COLS = 10, ROWS = 10, CELL = 0.27;
-export const LEFT = -1.215, TOP = 1.0; // the first point's place at rest; the outer ring only leads the spline
+export const COLS = 10, ROWS = 11, CELL = 0.27;
+export const LEFT = -1.215, TOP = 1.27; // the first point's place at rest; the outer ring only leads the spline
 
 export class Cloth {
   /// World places, as the GPU takes them.
@@ -62,9 +62,9 @@ export class Cloth {
         this.goal(i, hook, yaw, roll);
         if (hold[i]) { at[o] = GOAL[0]; at[o + 1] = GOAL[1]; at[o + 2] = GOAL[2]; was[o] = GOAL[0]; was[o + 1] = GOAL[1]; was[o + 2] = GOAL[2]; continue; }
         // Its goal hangs still, so gravity is in it already: a weaker pull lower down lets the hem swing behind.
-        const y = this.rest[o + 1], k = 26 + 60 * Math.max(0, (y + 0.9) / 1.8) ** 2;
+        const y = this.rest[o + 1], k = 42 + 60 * Math.max(0, (y + 0.9) / 1.8) ** 2;
         for (let a = 0; a < 3; a++) {
-          const v = (at[o + a] - was[o + a]) * 0.978;
+          const v = (at[o + a] - was[o + a]) * 0.966;
           fastest = Math.max(fastest, Math.abs(v));
           was[o + a] = at[o + a];
           at[o + a] += v + (GOAL[a] - at[o + a]) * k * STEP * STEP;

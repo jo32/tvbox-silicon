@@ -5,8 +5,8 @@ import { FIRST, GAP, POINTS, Rope } from "./rope";
 import { type Art, Shirt, light, OVER, shoulder, stands } from "./shirt";
 
 // The store's stage: a line with everything for sale hung on it. One thing is in front; the others wait along the line,
-// edge on. A finger on it takes it along, hanger and line and all; on the line it pulls that; elsewhere it brings the
-// next thing.
+// edge on. A finger going sideways brings the next thing; any other way it takes the thing along, hanger and line and
+// all, or pulls the line.
 
 export type Kind = "shirt" | "pro" | "bundle";
 export const KINDS: Kind[] = ["shirt", "pro", "bundle"];
@@ -37,7 +37,7 @@ export class Shop {
   index = 0;
   turned = false;
   close = 0;
-  private at = new Swing(0, 60, 14);
+  private at = new Swing(0, 90, 18.5);
   private zoom = new Swing(0, 70, 15);
   private items: Item[] = [];
   private wall = uniform(new Color());
@@ -50,7 +50,7 @@ export class Shop {
   private strung = uniformArray(this.rope.points, "vec4");
   private slide = uniform(0);
   private shades: { mesh: Mesh; dark: { value: number }; item: Item }[] = [];
-  private finger: { mode: "pull" | "line" | "slide"; place: number; from: Vector2; start: number; last: number; time: number; speed: number; began: number; to: Vector3; first: Vector3; plane: number; rest: Vector2; moved: number } | null = null;
+  private finger: { mode: "wait" | "pull" | "line" | "slide"; would: "pull" | "line" | "slide"; place: number; from: Vector2; start: number; last: number; time: number; speed: number; began: number; to: Vector3; first: Vector3; plane: number; rest: Vector2; now: Vector2; moved: number } | null = null;
   private aspect = 0.5;
   private far = 9;
   private clock = 0;
@@ -62,7 +62,7 @@ export class Shop {
       return mix(this.wall, this.floor, smoothstep(0.35, 0.95, y)).add(glow.mul(this.floor));
     })() as never;
     KINDS.forEach((kind, i) => {
-      const item: Item = { kind, hook: new Vector3(), yaw: new Swing(1.25, 34, 6.2), roll: new Swing(0, 42, 3.2), tag: new Swing(0, 46, 2.2), speed: 0, still: false };
+      const item: Item = { kind, hook: new Vector3(), yaw: new Swing(1.25, 40, 9.5), roll: new Swing(0, 46, 7.5), tag: new Swing(0, 46, 5.5), speed: 0, still: false };
       if (kind !== "pro") { item.shirt = new Shirt(art); this.scene.add(item.shirt.group); }
       if (kind !== "shirt") { item.card = card(face, kind === "pro"); this.scene.add(item.card); if (item.shirt) item.card.add(this.ribbon()); }
       line(i, item.hook);
@@ -156,15 +156,27 @@ export class Shop {
       const n = FIRST + i * GAP, p = this.rope.find(n, OFF).add(line(n - this.at.at, BASE)).project(this.camera), d = Math.hypot((p.x - x) * this.aspect, p.y - y);
       if (p.z < 1 && d < near) { near = d; place = n; }
     }
-    const mode = near < 0.075 && !(on && ly < HOOK - 0.12) ? "line" : on ? "pull" : "slide", plane = mode === "line" ? line(place - this.at.at, BASE).z : item.hook.z;
+    const would = near < 0.075 && !(on && ly < HOOK - 0.12) ? "line" : on ? "pull" : "slide", plane = would === "line" ? line(place - this.at.at, BASE).z : item.hook.z;
     this.ray(x, y, plane, to);
-    this.finger = { mode, place, from: new Vector2(x, y), start: this.at.at, last: x, time: this.clock, speed: 0, began: this.clock, to: to.clone(), first: to.clone(), plane, rest: new Vector2(lx, ly), moved: 0 };
-    if (mode === "pull" && item.shirt && ly < 0.8) {
-      const index = Cloth.index(lx, ly);
+    this.finger = { mode: would === "slide" ? would : "wait", would, place, from: new Vector2(x, y), start: this.at.at, last: x, time: this.clock, speed: 0, began: this.clock, to: to.clone(), first: to.clone(), plane, rest: new Vector2(lx, ly), now: new Vector2(x, y), moved: 0 };
+  }
+  // Sideways a finger always goes to the next thing, wherever it starts; any other way, or after resting a moment, it
+  // takes hold of what is under it.
+  private settle(x: number, y: number) {
+    const f = this.finger!, dx = Math.abs(x - f.from.x) * this.aspect, dy = Math.abs(y - f.from.y), rested = this.clock - f.began > 0.22;
+    if (Math.hypot(dx, dy) < 0.02 && !rested) return;
+    f.mode = dx > dy * 1.2 && !rested ? "slide" : f.would;
+    f.from.x = f.last = x; f.start = this.at.at;
+    this.ray(x, y, f.plane, f.first); f.to.copy(f.first);
+    const item = this.items[this.index];
+    if (f.mode === "pull" && item.shirt && f.rest.y < 0.8) {
+      const index = Cloth.index(f.rest.x, f.rest.y);
       item.shirt.cloth.grab = { index, to: item.shirt.cloth.point(index, new Vector3()) };
     }
     item.still = false;
   }
+  // How many things go by while a finger crosses half the screen: what it holds stays under it.
+  private get reach() { return (this.far * Math.tan(Math.PI / 12) * this.aspect) / 1.3; }
   move(x: number, y: number) {
     const f = this.finger;
     if (!f) return;
@@ -172,6 +184,7 @@ export class Shop {
     if (this.clock > f.time) { f.speed += ((x - f.last) / passed - f.speed) * 0.4; f.last = x; f.time = this.clock; }
     f.moved = Math.max(f.moved, Math.hypot(x - f.from.x, (y - f.from.y) / this.aspect));
     this.ray(x, y, f.plane, f.to);
+    if (f.mode === "wait") { f.now.set(x, y); this.settle(x, y); }
   }
   up() {
     const f = this.finger, item = this.items[this.index];
@@ -179,12 +192,12 @@ export class Shop {
     if (item.shirt) item.shirt.cloth.grab = null;
     if (!f) return;
     // Beside it the line moves along with the finger; on it, a quick flick does the same.
-    const gone = f.last - f.from.x, flick = Math.abs(f.speed) > (f.mode === "slide" ? 1.1 : 2.4) && f.speed * gone > 0;
-    if (f.mode === "slide" ? Math.abs(gone) > 0.35 || flick : flick && this.clock - f.began < 0.28) {
+    const gone = f.last - f.from.x, on = (gone + (this.clock - f.time < 0.08 ? f.speed * 0.18 : 0)) * this.reach;
+    if (f.mode === "slide" && Math.abs(on) > 0.35 && on * gone > 0) {
       this.go(this.index + (gone < 0 ? 1 : -1));
     } else if (f.moved < 0.03) {
       // A tap sets it swinging.
-      if (f.mode === "line") this.rope.pluck(f.place, 0, -3);
+      if (f.would === "line") this.rope.pluck(f.place, 0, -3);
       else { item.yaw.speed += f.rest.x * 5; this.rope.pluck(this.index, 0.6, -1.4); }
     }
   }
@@ -196,15 +209,20 @@ export class Shop {
     const dt = Math.min(passed, 1 / 20), f = this.finger;
     this.clock += passed;
     let goal = this.index;
-    if (f?.mode === "slide") goal = f.start - (f.last - f.from.x) * 0.62;
+    if (f?.mode === "wait") this.settle(f.now.x, f.now.y);
+    if (f?.mode === "slide") {
+      // Past either end it gives only a little.
+      const to = f.start - (f.last - f.from.x) * this.reach, end = Math.min(KINDS.length - 1, Math.max(0, to));
+      goal = end + 0.22 * Math.tanh((to - end) / 0.5);
+    }
     const steps = Math.max(1, Math.round(dt * 240)), part = dt / steps;
-    for (let i = 0; i < steps; i++) { this.at.step(goal, part); this.zoom.step(this.close, part); }
+    for (let i = 0; i < steps; i++) { if (f?.mode === "slide") { this.at.speed = (goal - this.at.at) * 30; this.at.at += this.at.speed * part; } else this.at.step(goal, part); this.zoom.step(this.close, part); }
     this.slide.value = this.at.at;
     this.room(this.at.at);
     let moving = !!f || Math.abs(this.at.speed) > 0.002 || Math.abs(this.at.at - goal) > 0.001 || Math.abs(this.zoom.speed) > 0.002;
     // What a finger takes along: all of it, but for how far the cloth gives where it is held; less near the hanger.
     const give = GIVE.set(0, 0, 0);
-    if (f && f.mode !== "slide") {
+    if (f && (f.mode === "pull" || f.mode === "line")) {
       const pull = PULL.copy(f.to).sub(f.first), much = pull.length(), most = f.mode === "line" ? 1.5 : 1.7;
       // The further, the harder.
       if (much > 1e-4) pull.multiplyScalar((most * Math.tanh(much / most)) / much);
@@ -229,7 +247,7 @@ export class Shop {
       // What hangs lags behind its hook, and turns a little towards the finger.
       for (let n = 0; n < steps; n++) {
         item.yaw.step(face, part, held ? give.x * f.rest.x * -14 : 0);
-        item.roll.step(held ? give.x * (item.shirt ? 0.3 : 0.9) : 0, part, Math.max(-9, Math.min(9, dx * -2.6)));
+        item.roll.step(held ? give.x * (item.shirt ? 0.3 : 0.9) : 0, part, Math.max(-5, Math.min(5, dx * -1.4)));
       }
       const quick = Math.abs(dx) + Math.abs(dy) + Math.abs(item.yaw.speed) + Math.abs(item.roll.speed);
       let busy = quick > 0.01 || held;

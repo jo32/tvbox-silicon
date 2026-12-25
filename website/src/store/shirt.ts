@@ -74,7 +74,8 @@ export class Shirt {
     const metal = new MeshBasicNodeMaterial();
     metal.colorNode = Fn(() => { const n = normalize(normalWorld); return mix(vec3(0.012), vec3(0.09), n.y.mul(0.5).add(0.5)).add(pow(max(dot(n, light.key), 0), 24).mul(0.55)); })();
     const wire = (points: number[][], r: number) => new Mesh(new TubeGeometry(new CatmullRomCurve3(points.map(([x, y]) => new Vector3(x, y - HOOK, 0))), 48, r, 10), metal);
-    this.hanger.add(wire([[-0.44, 0.705], [-0.26, 0.76], [-0.1, 0.815], [0, 0.872], [0.1, 0.815], [0.26, 0.76], [0.44, 0.705]], 0.0125));
+    // Only as far as the neck shows it: inside the shirt it would come through when the shoulders bend.
+    this.hanger.add(wire([[-0.215, 0.772], [-0.1, 0.815], [0, 0.872], [0.1, 0.815], [0.215, 0.772]], 0.0125));
     this.hanger.add(wire([[0, 0.87], [0, 0.95], [0.012, 0.99], [0.055, 1.035], [0.07, 1.09], [0.045, 1.145], [0, 1.165], [-0.045, 1.145], [-0.062, 1.105]], 0.0105));
     this.group.add(this.hanger);
   }

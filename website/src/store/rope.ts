@@ -1,10 +1,10 @@
 import { Vector3, Vector4 } from "three/webgpu";
 
 // The line as a string under tension: how far each of its points is from where it would hang. Held somewhere it runs
-// straight to the finger from both sides; let go, it swings back and waves run along it. A place on it is counted in
+// straight to the finger from both sides; let go, it swings back and soon hangs still. A place on it is counted in
 // things: 0 is the first one's hook, 1 the second's.
 export const FIRST = -2.4, SPAN = 6.8, POINTS = 85, GAP = SPAN / (POINTS - 1);
-const SPEED = 9, REACH = 0.95, DRAG = 3.4, STEP = 1 / 240;
+const SPEED = 9, REACH = 0.95, DRAG = 11, STIFF = 0.05, STEP = 1 / 240;
 
 export class Rope {
   readonly points = Array.from({ length: POINTS }, () => new Vector4());
@@ -16,11 +16,11 @@ export class Rope {
   /// Goes on by `passed` seconds; says whether it still moves.
   step(passed: number) {
     this.left = Math.min(this.left + passed, 0.05);
-    const { at, speed, held } = this, pull = (SPEED / GAP) ** 2, home = (SPEED / REACH) ** 2;
+    const { at, speed, held } = this, pull = (SPEED / GAP) ** 2, home = (SPEED / REACH) ** 2, rub = STIFF / GAP ** 2;
     let most = 0;
     while (this.left >= STEP) {
       this.left -= STEP;
-      for (let i = 3; i < POINTS * 3 - 3; i++) speed[i] += ((at[i - 3] + at[i + 3] - 2 * at[i]) * pull - at[i] * home - speed[i] * DRAG) * STEP;
+      for (let i = 3; i < POINTS * 3 - 3; i++) speed[i] += ((at[i - 3] + at[i + 3] - 2 * at[i]) * pull - at[i] * home - speed[i] * DRAG + (speed[i - 3] + speed[i + 3] - 2 * speed[i]) * rub) * STEP;
       for (let i = 3; i < POINTS * 3 - 3; i++) at[i] += speed[i] * STEP;
       if (held) {
         // The two points beside the finger go where the straight line to it would have them.
