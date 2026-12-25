@@ -1692,22 +1692,31 @@ private actor PosterLoader {
     /// A cover already decoded in memory, read at once: a view made again for a cover it showed before draws it in its
     /// first frame, instead of the placeholder until `load` answers.
     nonisolated func cached(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat? = nil,
-                            frame: CGSize? = nil) -> PosterBitmap? {
-        cache.object(forKey: Self.key(resource, pixels, shape: shape, frame: frame) as NSString)
+                            frame: CGSize? = nil, trim: Bool = false) -> PosterBitmap? {
+        cache.object(forKey: Self.key(resource, pixels, shape: shape, frame: frame, trim: trim) as NSString)
     }
 
-    private static func key(_ resource: PosterResource, _ pixels: Int, shape: CGFloat?, frame: CGSize?) -> String {
-        shape.map { key(resource, pixels, frame: frame) + "\n@\($0)" } ?? key(resource, pixels, frame: frame)
+    private static func key(_ resource: PosterResource, _ pixels: Int, shape: CGFloat?, frame: CGSize?,
+                            trim: Bool = false) -> String {
+        let shaped = shape.map { key(resource, pixels, frame: frame) + "\n@\($0)" } ?? key(resource, pixels, frame: frame)
+        return trim ? shaped + "\ntrim" : shaped
     }
 
     /// The cover fitted to a frame of `shape` (width over height): itself when it is about as wide, else
     /// `PosterImage.whole`. Kept beside the plain one, so a card made again draws it in its first frame.
-    func load(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat?, frame: CGSize? = nil) async throws -> PosterBitmap {
-        guard let shape else { return try await load(resource, pixels: pixels, frame: frame) }
-        let key = Self.key(resource, pixels, shape: shape, frame: frame) as NSString
+    func load(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat?, frame: CGSize? = nil,
+              trim: Bool = false) async throws -> PosterBitmap {
+        guard shape != nil || trim else { return try await load(resource, pixels: pixels, frame: frame) }
+        let key = Self.key(resource, pixels, shape: shape, frame: frame, trim: trim) as NSString
         if let image = cache.object(forKey: key) { return image }
         let plain = try await load(resource, pixels: pixels, frame: frame)
-        guard let whole = PosterImage.whole(plain.image, shape: shape) else { return plain }
+        let fitted = trim ? PosterImage.trimmedBorders(plain.image) ?? plain.image : plain.image
+        guard let shape, let whole = PosterImage.whole(fitted, shape: shape) else {
+            if fitted === plain.image { return plain }
+            let bitmap = PosterBitmap(fitted, aspect: plain.aspect)
+            cache.setObject(bitmap, forKey: key, cost: fitted.bytesPerRow * fitted.height)
+            return bitmap
+        }
         // Its own shape stays the cover's: a list working out its covers' shape (`CoverSampler`, #3622) must still see a
         // wide one as wide, not as the poster frame it was fitted into.
         let bitmap = PosterBitmap(whole, aspect: plain.aspect)
@@ -1779,6 +1788,9 @@ struct PosterImage: View {
     /// landscape card) or much wider (a wide logo on a poster card, #4150) stands whole over a blurred, dimmed fill
     /// of itself instead of being cropped to its middle band.
     var shape: CGFloat? = nil
+    /// Plain white bars baked into both sides of the picture itself are cropped away before it fills its
+    /// frame, as some music sources serve their covers padded that way (#9293).
+    var trimsBorders = false
     /// Called when the cover still couldn't be loaded after its retry, so the view can show another picture instead
     /// (#5042: the History card falls back to the library's cover for the title).
     var onFailure: (@MainActor () -> Void)? = nil
@@ -1796,7 +1808,7 @@ struct PosterImage: View {
     /// window is resized, the cover decoded for the frame's last size, until the one for its new size is in.
     private func shown(_ request: Request) -> PosterBitmap? {
         bitmap ?? kept.bitmap(for: request)
-            ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape, frame: request.fill?.size) }
+            ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape, frame: request.fill?.size, trim: request.trim) }
             ?? kept.resized(for: request)
     }
     /// The frame in pixels, for a cover decoded to fill it.
@@ -1804,7 +1816,7 @@ struct PosterImage: View {
         let width: Int, height: Int
         var size: CGSize { CGSize(width: width, height: height) }
     }
-    private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat?, fill: Fill? }
+    private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat?, fill: Fill?, trim: Bool }
     /// A reference the view holds on to; writing it redraws nothing.
     private final class Kept {
         private var request: Request?
@@ -1814,7 +1826,7 @@ struct PosterImage: View {
         /// The same cover decoded for another size of frame.
         func resized(for request: Request) -> PosterBitmap? {
             guard let kept = self.request, kept.fill != request.fill, kept.resource == request.resource,
-                  kept.pixels == request.pixels, kept.shape == request.shape else { return nil }
+                  kept.pixels == request.pixels, kept.shape == request.shape, kept.trim == request.trim else { return nil }
             return bitmap
         }
     }
@@ -1828,10 +1840,11 @@ struct PosterImage: View {
             let side = { (points: CGFloat) in Int((points * displayScale / 16).rounded(.up)) * 16 }
             cover(Request(resource: resource, pixels: pixels, shape: shape,
                           fill: proxy.size.width >= 1 && proxy.size.height >= 1
-                            ? Fill(width: side(proxy.size.width), height: side(proxy.size.height)) : nil))
+                            ? Fill(width: side(proxy.size.width), height: side(proxy.size.height)) : nil,
+                          trim: trimsBorders))
         }
         #else
-        cover(Request(resource: resource, pixels: pixels, shape: shape, fill: nil))
+        cover(Request(resource: resource, pixels: pixels, shape: shape, fill: nil, trim: trimsBorders))
         #endif
     }
 
@@ -1846,7 +1859,7 @@ struct PosterImage: View {
             guard let resource else { return }
             // The loader already holds it, and `shown` usually drew it in the first frame: nothing to load or to set,
             // only a reference to keep, as the loader may let it go.
-            if let cached = PosterLoader.shared.cached(resource, pixels: pixels, shape: shape, frame: request.fill?.size) {
+            if let cached = PosterLoader.shared.cached(resource, pixels: pixels, shape: shape, frame: request.fill?.size, trim: request.trim) {
                 kept.keep(cached, for: request)
                 // Drawn as the placeholder, and the cover came in since: a card scrolled off while its cover loaded
                 // (this task was cancelled, the loader's wasn't) comes back without being drawn again, so without
@@ -1871,7 +1884,7 @@ struct PosterImage: View {
                     try? await Task.sleep(for: .seconds(2))
                     if Task.isCancelled { return }
                 }
-                guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels, shape: shape, frame: request.fill?.size),
+                guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels, shape: shape, frame: request.fill?.size, trim: request.trim),
                       !Task.isCancelled else { continue }
                 bitmap = image
                 kept.keep(image, for: request)
@@ -1881,6 +1894,40 @@ struct PosterImage: View {
             // Both tries failed: let a card with a fallback picture show it (#5042).
             if !Task.isCancelled, let onFailure { await onFailure() }
         }
+    }
+
+    /// The picture without plain white bars on both sides (#9293): some music sources pad a portrait cover
+    /// into a square with white, and filling the square frame then shows those bars instead of the cover.
+    /// Only bars on both sides, each at least a fiftieth of the width and together under three fifths, are
+    /// cropped; a cover that is white at one edge by design, or white all over, is left as it is.
+    nonisolated static func trimmedBorders(_ image: CGImage) -> CGImage? {
+        let width = image.width, height = image.height
+        guard width >= 50, height >= 50,
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let data = context.data else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = data.assumingMemoryBound(to: UInt8.self)
+        let step = max(1, height / 200)
+        func plainColumn(_ x: Int) -> Bool {
+            var plain = 0, seen = 0
+            for y in stride(from: 0, to: height, by: step) {
+                let offset = (y * width + x) * 4
+                seen += 1
+                if pixels[offset] >= 242, pixels[offset + 1] >= 242, pixels[offset + 2] >= 242 { plain += 1 }
+            }
+            return seen > 0 && plain * 50 >= seen * 49
+        }
+        let cap = width * 3 / 10
+        var left = 0
+        while left < cap, plainColumn(left) { left += 1 }
+        var right = 0
+        while right < cap, plainColumn(width - 1 - right) { right += 1 }
+        guard left >= width / 50, right >= width / 50, width - left - right >= width * 2 / 5,
+              !plainColumn(width / 2) else { return nil }
+        return image.cropping(to: CGRect(x: left, y: 0, width: width - left - right, height: height))
     }
 
     /// A cover much narrower than the frame (`shape`, width over height) drawn whole in the middle of a frame-shaped
