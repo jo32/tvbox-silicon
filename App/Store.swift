@@ -3078,6 +3078,19 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         return true
     }
 
+    /// Plays the Baidu Netdisk video `channel` plays in another height, from where it is now (#1527). It is the choice
+    /// Cloud Drive Accounts has, so it holds for the drive's other videos too. The file's address stays the same: the
+    /// drive is asked for its copy as the player opens it.
+    func switchBaiduQuality(to height: String, from channel: Channel, session: PlaybackSession) {
+        guard playing == channel, let context = channel.historyContext,
+              height != UserDefaults.standard.string(forKey: BaiduQuality.key) ?? "" else { return }
+        UserDefaults.standard.set(height, forKey: BaiduQuality.key)
+        session.saveHistory()
+        var fresh = CloudFiles.channel(context, resumePosition: session.position > 1 ? session.position : channel.resumePosition)
+        fresh.subtitles = channel.subtitles
+        if fresh == channel { session.start(channel) } else { playing = fresh }
+    }
+
     /// Plays the episode `channel` plays in another of the qualities its source offers, from where it is now, and keeps
     /// that quality for the source (#2371, #2500, #3072). The source is asked again: the plan's addresses can be
     /// short-lived. When the other quality doesn't play, the player says so, and Try Again resolves the source's
