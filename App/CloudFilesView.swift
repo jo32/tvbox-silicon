@@ -164,6 +164,8 @@ struct CloudFolderView: View {
     /// The book being imported from this folder (#3428), and what the last import said: an alert, on Apple TV the
     /// line under the file's name.
     @State private var importingBook: String?
+    /// A file with an unknown ending whose first bytes are being read (`CloudFile.mayBeVideo`).
+    @State private var identifying: String?
     @State private var bookNotice: (file: String, text: String)?
     #if !os(tvOS)
     /// The list's search text, and the kind of file its tabs show (nil for all).
@@ -450,7 +452,7 @@ struct CloudFolderView: View {
         #if !os(tvOS)
         let label = FileBrowserRow(file: file, size: size(file), date: dateText(file.modified), localFolderID: localFolderID)
         #else
-        let label = FileRowLabel(symbol: file.symbol, tint: file.tint, title: file.name, subtitle: importingBook == file.id ? L10n.text("Importing…") : bookNotice?.file == file.id ? bookNotice?.text ?? "" : subtitle(file),
+        let label = FileRowLabel(symbol: file.symbol, tint: file.tint, title: file.name, subtitle: importingBook == file.id ? L10n.text("Importing…") : identifying == file.id ? L10n.text("Checking…") : bookNotice?.file == file.id ? bookNotice?.text ?? "" : subtitle(file),
                                  chevron: file.isFolder, artwork: file.artwork)
         #endif
         if file.isFolder {
@@ -526,6 +528,22 @@ struct CloudFolderView: View {
                 }
             }
             .accessibilityIdentifier("files.play." + file.name)
+        } else if file.mayBeVideo {
+            // A video under another ending, perhaps (#9954): its first bytes tell.
+            Button { identify(file, in: files) } label: {
+                #if os(tvOS)
+                label
+                #else
+                HStack(spacing: 8) {
+                    label
+                    if identifying == file.id { ProgressView().appControlSize(.small).fixedSize().accessibilityLabel(L10n.text("Checking…")) }
+                }
+                #endif
+            }
+                .fileRow()
+                .disabled(identifying != nil)
+                .contextMenu { fileMenu(file) { pinButton(file) } }
+                .accessibilityIdentifier("files.identify." + file.name)
         } else {
             // Focusable on Apple TV all the same, or the remote couldn't scroll past these rows.
             #if os(tvOS)
@@ -535,6 +553,22 @@ struct CloudFolderView: View {
             label.opacity(0.55)
                 .contextMenu { fileMenu(file) { pinButton(file) } }
             #endif
+        }
+    }
+
+    /// Plays a file with an unknown ending if it is a video, and says so if it isn't.
+    private func identify(_ file: CloudFile, in files: [CloudFile]) {
+        guard identifying == nil else { return }
+        identifying = file.id
+        Task {
+            defer { identifying = nil }
+            do {
+                let video = try await CloudFiles.identified(file, in: drive)
+                play(video, in: CloudFiles.renamed(files, like: video.name))
+            } catch {
+                Diagnostics.shared.failure("files", "unknown ending", error)
+                store.error = ErrorPresentation.reason(for: error)
+            }
         }
     }
 
