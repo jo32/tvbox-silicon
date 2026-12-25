@@ -175,13 +175,14 @@ struct MusicFloatingLyricsView: View {
                                    music: music, alignment: .center, highlight: look.highlight)
                         .id(index)
                 } else {
-                    Text(content.current).font(look.font(size: size, weight: .bold)).foregroundStyle(look.sung(.white))
-                        .lineLimit(1).minimumScaleFactor(0.5)
+                    // A line too long for the panel scrolls across it instead of shrinking to half size
+                    // and still cutting off (#9434).
+                    MusicFloatingScrollingText(text: content.current, font: look.font(size: size, weight: .bold),
+                                               color: look.sung(.white))
                 }
                 if let next = content.next {
-                    Text(next).font(look.font(size: size * 0.72, weight: .semibold))
-                        .foregroundStyle(look.upcoming(.white.opacity(0.78)))
-                        .lineLimit(1).minimumScaleFactor(0.5)
+                    MusicFloatingScrollingText(text: next, font: look.font(size: size * 0.72, weight: .semibold),
+                                               color: look.upcoming(.white.opacity(0.78)))
                 }
             }
         }
@@ -219,6 +220,53 @@ struct MusicFloatingLyricsView: View {
         .accessibilityLabel(label)
     }
 }
+
+/// One floating line: centred while it fits; when it is wider than the panel it holds a moment, scrolls
+/// across until its end shows, holds again and returns (#9434). The text is measured once per line.
+private struct MusicFloatingScrollingText: View {
+    let text: String
+    let font: Font
+    let color: Color
+    @State private var textWidth: CGFloat = 0
+    @State private var room: CGFloat = 0
+    @State private var offset: CGFloat = 0
+
+    var body: some View {
+        let overflow = max(0, textWidth - room)
+        Text(text)
+            .font(font)
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.onAppear { textWidth = proxy.size.width }
+                        .onChange(of: proxy.size.width) { _, width in textWidth = width }
+                }
+            }
+            .offset(x: overflow > 0 ? -room / 2 + textWidth / 2 - offset : 0)
+            .frame(maxWidth: .infinity)
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.onAppear { room = proxy.size.width }
+                        .onChange(of: proxy.size.width) { _, width in room = width }
+                }
+            }
+            .clipped()
+            .task(id: "\(text)|\(Int(overflow))") {
+                offset = 0
+                guard overflow > 0 else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(1.2))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.linear(duration: Double(overflow) / 55)) { offset = overflow }
+                    try? await Task.sleep(for: .seconds(Double(overflow) / 55 + 1.2))
+                    guard !Task.isCancelled else { return }
+                    offset = 0
+                }
+            }
+    }
+}
 #endif
 
 #if os(iOS)
@@ -242,7 +290,13 @@ struct MusicFloatingLyricsView: View {
         var content: MusicFloatingLyricsContent
         var title: String
         var appearance: MusicLyricsAppearance
+        /// Tenths of a second since this line appeared, while a line too wide for the card scrolls
+        /// across it (#9434); 0 when every line fits, so a fitting song still draws once per line.
+        var phase = 0
     }
+
+    private var scrollTask: Task<Void, Never>?
+    private var scrollPhase = 0
 
     func start(_ store: Store) {
         guard self.store == nil, AVPictureInPictureController.isPictureInPictureSupported() || Self.qaCardPath != nil else { return }
@@ -286,7 +340,26 @@ struct MusicFloatingLyricsView: View {
             return
         }
         let playingChanged = drawn?.content.playing != frame.content.playing
+        // A new line starts its scroll from the beginning; a line that fits never starts one.
+        scrollPhase = 0
+        scrollTask?.cancel(); scrollTask = nil
         drawn = frame
+        if frame.content.playing, Self.overflows(frame) {
+            scrollTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard let self, !Task.isCancelled, var current = self.frame, current.content.playing,
+                          Self.overflows(current) else { return }
+                    self.scrollPhase += 1
+                    current.phase = self.scrollPhase
+                    self.drawn = current
+                    if let sample = Self.sample(current) {
+                        if self.layer.status == .failed { self.layer.flush() }
+                        self.layer.enqueue(sample)
+                    }
+                }
+            }
+        }
         #if DEBUG
         Self.qaWriteCard(frame)
         #endif
@@ -329,6 +402,7 @@ struct MusicFloatingLyricsView: View {
     }
 
     private func tearDown() {
+        scrollTask?.cancel(); scrollTask = nil
         guard controller != nil || host != nil else { return }
         if controller?.isPictureInPictureActive == true { controller?.stopPictureInPicture() }
         controller = nil
@@ -399,6 +473,25 @@ struct MusicFloatingLyricsView: View {
         return sample
     }
 
+    /// Whether any line is wider than the card, measured at the sizes `draw` uses: only then does the
+    /// scroll clock run.
+    private static func overflows(_ frame: Frame) -> Bool {
+        let appearance = frame.appearance
+        let face = MusicLyricsFace(rawValue: appearance.font) ?? .standard
+        let scale = CGFloat(min(appearance.scale, 1.3))
+        var lines: [(String, CTFont)] = []
+        if !frame.title.isEmpty, frame.content.index != nil { lines.append((frame.title, face.boldFont(size: 24))) }
+        lines.append((frame.content.current, face.boldFont(size: 50 * scale)))
+        if let next = frame.content.next, !next.isEmpty { lines.append((next, face.boldFont(size: 36 * scale))) }
+        let room = Double(pixels.width - 48)
+        return lines.contains { text, font in
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+                NSAttributedString.Key(kCTFontAttributeName as String): font,
+            ]))
+            return CTLineGetTypographicBounds(line, nil, nil, nil) > room
+        }
+    }
+
     /// A dark card: the song's title small at the top, the line being sung large and the next line under it, centred.
     private static func draw(_ frame: Frame, in context: CGContext, size: CGSize) {
         let appearance = frame.appearance
@@ -418,20 +511,14 @@ struct MusicFloatingLyricsView: View {
         if let next = frame.content.next, !next.isEmpty {
             lines.append((next, face.boldFont(size: 36 * scale), cg(appearance.upcomingColor, CGColor(gray: 1, alpha: 0.6))))
         }
+        // The whole line, never cut with an ellipsis: one too wide for the card scrolls across it
+        // (#9434), clipped to the card's margins.
         let shaped = lines.map { text, font, color -> CTLine in
             let string = NSAttributedString(string: text, attributes: [
                 NSAttributedString.Key(kCTFontAttributeName as String): font,
                 NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
             ])
-            let line = CTLineCreateWithAttributedString(string)
-            let width = CTLineGetTypographicBounds(line, nil, nil, nil)
-            let room = Double(size.width - 48)
-            guard width > room else { return line }
-            let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: [
-                NSAttributedString.Key(kCTFontAttributeName as String): font,
-                NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
-            ]))
-            return CTLineCreateTruncatedLine(line, room, .end, ellipsis) ?? line
+            return CTLineCreateWithAttributedString(string)
         }
         let gap: CGFloat = 14 * CGFloat(appearance.lineSpacing)
         let heights = shaped.map { line -> (ascent: CGFloat, descent: CGFloat) in
@@ -443,8 +530,19 @@ struct MusicFloatingLyricsView: View {
         var top = (size.height + total) / 2
         for (line, height) in zip(shaped, heights) {
             let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
-            context.textPosition = CGPoint(x: (size.width - width) / 2, y: top - height.ascent)
+            let room = size.width - 48
+            let overflow = max(0, width - room)
+            // Hold, scroll until the end shows, hold, and start again.
+            let speed: CGFloat = 90, hold: CGFloat = 1.2
+            let cycle = hold + overflow / speed + hold
+            let elapsed = CGFloat(frame.phase) / 10
+            let at = overflow > 0 ? elapsed.truncatingRemainder(dividingBy: cycle) : 0
+            let shift = min(overflow, max(0, at - hold) * speed)
+            context.saveGState()
+            context.clip(to: CGRect(x: 24, y: 0, width: room, height: size.height))
+            context.textPosition = CGPoint(x: overflow > 0 ? 24 - shift : (size.width - width) / 2, y: top - height.ascent)
             CTLineDraw(line, context)
+            context.restoreGState()
             top -= height.ascent + height.descent + gap
         }
     }
