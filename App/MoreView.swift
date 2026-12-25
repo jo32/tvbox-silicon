@@ -477,8 +477,8 @@ private struct MoreSectionContextMenu: View {
             Label(L10n.text("Edit Tab Bar"), menuIcon: "arrow.up.arrow.down")
         }
         if canHide {
-            Button(role: .destructive) {
-                withAnimation(.smooth) { _ = store.userHiddenSections.insert(section) }
+            Button {
+                withAnimation(ContinuousMotion.rows) { _ = store.userHiddenSections.insert(section) }
             } label: {
                 Label(L10n.text("Hide"), menuIcon: "eye.slash")
             }
