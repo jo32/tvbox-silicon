@@ -264,6 +264,27 @@ struct CastMediaDanmakuTests {
         #expect(DanmakuSource.has(bilibili))
     }
 
+    @Test func aliasCarriesTheFeedToThePrecachedCopy() {
+        // #9650: the next episode plays from its precached copy's address, so the feed its
+        // source registered for the resolved address must answer under the copy's too.
+        let stream = URL(string: "https://example.com/\(UUID().uuidString)/stream.m3u8")!
+        let copy = URL(string: "http://127.0.0.1:9/precache/\(UUID().uuidString)")!
+        #expect(DanmakuSource.register(stream, feed: "https://example.com/comments.xml", duration: nil))
+        #expect(!DanmakuSource.has(copy))
+        DanmakuSource.alias(from: stream, to: copy)
+        #expect(DanmakuSource.has(copy))
+        #expect(DanmakuSource.feed(for: copy) == "https://example.com/comments.xml")
+        // A Bilibili cid track aliases the same way, and an address with no feed aliases nothing.
+        let bilibili = URL(string: "https://example.com/\(UUID().uuidString)/bili.m3u8")!
+        let bilibiliCopy = URL(string: "http://127.0.0.1:9/precache/\(UUID().uuidString)")!
+        #expect(DanmakuSource.register(bilibili, feed: "https://api.bilibili.com/x/v2/dm/web/seg.so?type=1&oid=4347", duration: nil))
+        DanmakuSource.alias(from: bilibili, to: bilibiliCopy)
+        #expect(DanmakuSource.has(bilibiliCopy))
+        let bare = URL(string: "https://example.com/\(UUID().uuidString)/bare.m3u8")!
+        DanmakuSource.alias(from: bare, to: copy)
+        #expect(DanmakuSource.feed(for: copy) == "https://example.com/comments.xml")
+    }
+
     @Test func castMp4AddressesNameTheirPart() {
         let cast = URL(string: "http://14.17.92.11/upgcxcode/88/70/42500557088/42500557088-1-192.mp4?e=x&ua=tvproj")!
         #expect(DanmakuSource.registerBilibiliMedia(cast) && DanmakuSource.has(cast))

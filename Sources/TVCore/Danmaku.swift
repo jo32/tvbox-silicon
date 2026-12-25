@@ -76,6 +76,25 @@ public enum DanmakuSource {
         return true
     }
 
+    /// The same comments under another address (#9650): a precached next episode plays from the
+    /// relay copy's address, not the one its source registered the feed for, so without this the
+    /// player asked the copy's address, found no feed, and fell back to automatic matching.
+    public static func alias(from url: URL, to copy: URL) {
+        guard url != copy else { return }
+        lock.withLock {
+            if let track = tracks[url.absoluteString] {
+                tracks[copy.absoluteString] = track
+                order.removeAll { $0 == copy.absoluteString }; order.append(copy.absoluteString)
+                while order.count > 8 { tracks[order.removeFirst()] = nil }
+            }
+            if let feed = feeds[url.absoluteString] {
+                feeds[copy.absoluteString] = feed
+                feedOrder.removeAll { $0 == copy.absoluteString }; feedOrder.append(copy.absoluteString)
+                while feedOrder.count > 8 { feeds[feedOrder.removeFirst()] = nil }
+            }
+        }
+    }
+
     /// Whether the address has comments to load.
     public static func has(_ url: URL) -> Bool {
         lock.withLock { tracks[url.absoluteString] != nil || feeds[url.absoluteString] != nil }
