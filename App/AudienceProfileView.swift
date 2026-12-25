@@ -2,7 +2,7 @@ import SwiftUI
 import TVCore
 
 /// Someone from a title's audience: their member card (as on their own Settings › Account, without its actions), what
-/// they earned points with, the titles they recommend with a note, and the titles they watched lately. On the viewer's
+/// they earned points with, the titles they recommend with a note, and what they watched, played and read lately. On the viewer's
 /// own, a Share button sends its web page's link, or a picture of it. Opened from the Audience page; only people who share
 /// what they watch have one (yingxia-accounts GET /v1/people/<id>).
 struct AudienceProfileView: View {
@@ -20,11 +20,16 @@ struct AudienceProfileView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.gap) {
                 card.frame(maxWidth: .infinity)
+                #if !os(tvOS)
+                if isMine { RecapCards(name: profile.map { Audience.Person(name: $0.name, avatar: nil).shownName } ?? person.shownName) }
+                #endif
                 if let profile {
                     stats(profile.points)
                     if let list = profile.recommendations, !list.items.isEmpty { recommends(list) }
                     if let list = profile.watched {
                         if !list.items.isEmpty { watched(list) }
+                        if let songs = profile.listened, !songs.items.isEmpty { ProfileListenedRow(list: songs) }
+                        if let books = profile.read, !books.items.isEmpty { ProfileReadRow(list: books) }
                     } else if profile.history == false {
                         Label(L10n.text("%@ keeps their watch history private.", person.shownName), systemImage: "eye.slash")
                             .font(.system(size: Metrics.heading * 0.7, weight: .medium)).foregroundStyle(.white.opacity(0.7))
@@ -368,7 +373,7 @@ private struct ProfileWatchedShelf: View {
     /// "S1 · E3" for a show, else when they watched it ("3 days ago").
     private static func detail(_ entry: Audience.Profile.Watched) -> String {
         if let season = entry.season, let episode = entry.episode { return L10n.text("S%lld · E%lld", season, episode) }
-        return Date(timeIntervalSince1970: entry.last).formatted(.relative(presentation: .named))
+        return Date(timeIntervalSince1970: entry.last).formatted(.relative(presentation: .named).locale(L10n.locale))
     }
 
     private func load() async {

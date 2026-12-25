@@ -80,10 +80,10 @@ struct SubtitleSourcesView: View {
         #endif
     }
 
-    static let note = L10n.text("Search Online in the player's subtitle menu asks the sources that are on. Most need a free key from their site.")
-    static let timeLimitNote = L10n.text("How long Search Online waits for the sources. Results show as each source answers, so a longer limit only waits longer for slow ones.")
+    static var note: String { L10n.text("Search Online in the player's subtitle menu asks the sources that are on. Most need a free key from their site.") }
+    static var timeLimitNote: String { L10n.text("How long Search Online waits for the sources. Results show as each source answers, so a longer limit only waits longer for slow ones.") }
     static func seconds(_ value: Double) -> String { L10n.text("%@ seconds", String(Int(value))) }
-    static let addNote = L10n.text("A source script reaches only the sites it lists, and can't read your files or other sources' keys.")
+    static var addNote: String { L10n.text("A source script reaches only the sites it lists, and can't read your files or other sources' keys.") }
 
     private func status(_ item: SubtitleSourceItem) -> String {
         guard item.enabled else { return L10n.text("Off") }
@@ -405,7 +405,7 @@ extension SubtitleCandidate {
     /// "Chinese (Simplified) · OpenSubtitles · SRT"
     var detail: String {
         var parts: [String] = []
-        if !language.isEmpty { parts.append(Locale.current.localizedString(forIdentifier: language) ?? language) }
+        if !language.isEmpty { parts.append(L10n.locale.localizedString(forIdentifier: language) ?? language) }
         parts.append(providerName.isEmpty ? provider : providerName)
         if let format, !format.isEmpty { parts.append(format.uppercased()) }
         return parts.joined(separator: " · ")
