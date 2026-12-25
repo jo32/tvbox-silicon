@@ -171,7 +171,8 @@ extension AppSection {
         switch icons.glyph(for: rawValue) {
         case .kubai(let name)?: TabIconPalette.hasArtwork(name) ? name : kubai
         case .system(let name)?: TabIconPalette.hasSymbol(name) ? name : kubai
-        case nil: kubai
+        // More has no artwork of its own, and shows as its tab does (#9955): not as the gear it shares with Settings.
+        case nil: self == .more ? icon : kubai
         }
     }
 }
@@ -872,7 +873,7 @@ private struct TabBarEditor: View {
                     .disabled(tabs == standard)
             }
         }
-        .sheet(isPresented: $showsIcons) { TabIconsSheet(sections: tabs.bar + tabs.more) }
+        .sheet(isPresented: $showsIcons) { TabIconsSheet(sections: tabs.bar + tabs.more + (sidebar ? [] : [.more])) }
         .sheet(isPresented: $showsLongPress) { TabLongPressSheet(sections: tabs.bar + tabs.more) }
     }
 
@@ -889,7 +890,7 @@ private struct TabBarEditor: View {
     }
 }
 
-/// Edit Tab Bar › Icons (#5525): every section the editor lists, each opening its own icon picker. A pick is saved as
+/// Edit Tab Bar › Icons (#5525): every section the editor lists, and the More tab itself (#9955), each opening its own icon picker. A pick is saved as
 /// it is made, like a setting, and applies to the tab bar, the sidebar and More at once; Done only closes the sheet.
 private struct TabIconsSheet: View {
     let sections: [AppSection]
