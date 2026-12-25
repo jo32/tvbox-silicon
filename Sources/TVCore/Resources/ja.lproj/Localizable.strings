@@ -4090,6 +4090,7 @@
 "Show History on My Profile" = "プロフィールに視聴履歴を表示";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "あなたのプロフィールを開いた人は、あなたが視聴した作品を見られます。オフにすると見られなくなりますが、各作品の視聴者には引き続き表示されます。";
 "Show Songs and Books on My Profile" = "プロフィールに曲と本を表示";
+"3D Drawn by the App" = "アプリで3Dを描画";
 "%@ keeps their watch history private." = "%@ さんは視聴履歴を非公開にしています。";
 "Badge Pack" = "バッジパック";
 "Badge Pack URL" = "バッジパックの URL";
