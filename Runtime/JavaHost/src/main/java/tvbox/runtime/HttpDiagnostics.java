@@ -288,6 +288,15 @@ public final class HttpDiagnostics {
     /** The running request showed the app a sign-in code, so the viewer may sign in on the drive's page instead. */
     static void prompted() { loginState().prompted = true; }
 
+    /**
+     * Whether the request that just ended on this thread showed a sign-in code nobody scanned. The plugin may have
+     * noted that its code ran out and answer every later request with that note, without asking again (#9633).
+     */
+    public static boolean codeUnanswered() {
+        State ended = state.get();
+        return ended.prompted && ended.signedInAt == 0;
+    }
+
     public static void throwIfLoginRequired() {
         CloudLoginRequired login = loginState().loginRequired;
         if (login != null) throw login;
