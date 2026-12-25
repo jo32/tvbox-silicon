@@ -4882,6 +4882,8 @@
 "Look Up" = "辞書で調べる";
 "Press and Hold" = "長押し";
 "Word" = "単語";
+"Recently Read" = "最近読んだ順";
+"Sort" = "並べ替え";
 "Search the Other %lld Sources" = "残りの %lld 件のソースを検索";
 "Video Playlist" = "再生リスト";
 "Add to Video Playlist" = "再生リストに追加";
