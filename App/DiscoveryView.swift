@@ -180,6 +180,20 @@ struct GlobalSearchView: View {
     @AppStorage(SearchModel.restrictsKey) private var restrictsToSource = false
     /// Whether the end of the results is on screen, so finished pages can ask for the next.
     @State private var endVisible = false
+    #if !os(tvOS)
+    /// A jump is to the results already loaded, not a request to keep fetching pages until the source ends.
+    /// Scrolling by hand or choosing Load More resumes ordinary paging; a new result scope also resets it.
+    @State private var endPaging: SearchEndPaging = .automatic
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #endif
+
+    private func shouldAutomaticallyLoadMore(footerVisible: Bool) -> Bool {
+        #if os(tvOS)
+        footerVisible
+        #else
+        endPaging.allowsAutomaticLoad(footerVisible: footerVisible)
+        #endif
+    }
     /// The loosely related results of this search are on the page too, after "Show Other Results".
     @State private var othersShownFor: String?
     private var showsOthers: Bool { othersShownFor == model.keyword }
@@ -435,20 +449,14 @@ struct GlobalSearchView: View {
             .task(id: store.subscription?.sites.count) { qaSearch() }
             #endif
         #else
-        // Keep the same results scroll view when the sidebar appears or the window narrows. Only its
-        // available width changes; the results' scroll position and end-of-list paging stay with it.
-        HStack(spacing: 0) {
-            if usesSourceSidebar, showsHeader, let config = store.subscription {
-                let items = chipItems
-                if items.count > 1 {
-                    searchSourceStrip(items, config, vertical: true, compact: compactSourceSidebar)
-                        .frame(width: compactSourceSidebar ? 116 : 220)
-                        .padding(.leading, compactSourceSidebar ? 6 : Layout.gutter)
-                    Divider()
-                }
-            }
-            searchResults
+        ScrollViewReader { proxy in
+            besideSourceColumn(searchResults
             .holdsSearchUpdates(model, as: "results")
+            .onScrollByHand {
+                guard endPaging == .pausedAfterJump else { return }
+                endPaging = .automatic
+                if endVisible, let config = store.subscription { model.loadMore(model.selectedSource, config: config) }
+            }
             .scrollPosition(id: Binding(get: { model.scrollID }, set: { id in
                 model.scrollID = id
                 // Past the first row: the grid keeps its cover shape from here on (`CoverShapes.hold`).
@@ -456,11 +464,26 @@ struct GlobalSearchView: View {
             }))
             // Switching sources used to keep the old scroll offset: `select` clears `scrollID`, which scrolls
             // nowhere, so a source with one result showed a blank page after a source with many (#3561).
-            .onChange(of: model.selectedSource) { _, _ in model.scrollID = displayed.cards.first?.id }
-        }
+            .onChange(of: model.selectedSource) { _, _ in
+                endPaging = .automatic
+                model.scrollID = displayed.cards.first?.id
+            }
+            .onChange(of: [model.keyword, String(bySource), String(exactTitles), String(showsOthers)]) { _, _ in endPaging = .automatic })
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { searchPageWidth = $0 }
             // A hard edge: the summary, the activity and the source chips are a tall bar, and results showed through it.
-            .topBar(hardEdge: true) { if let config = store.subscription, showsHeader { searchHeader(config) } }
+            .topBar(hardEdge: true) {
+                if let config = store.subscription, showsHeader {
+                    searchHeader(config, jumpToResultsEnd: {
+                        guard let last = displayed.cards.last?.id else { return }
+                        endPaging = .pausedAfterJump
+                        // Use the existing card IDs; the scroll-position binding still records the visible
+                        // top card and holds the cover shape only when it has moved past the first row.
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.65)) {
+                            proxy.scrollTo(last, anchor: .bottom)
+                        }
+                    })
+                }
+            }
             .screenBackdrop()
             .screenTitle(L10n.text("Global Search"))
             #if os(iOS)
@@ -547,6 +570,7 @@ struct GlobalSearchView: View {
             #if DEBUG
             .task(id: store.subscription?.origin) { qaSearch() }
             #endif
+        }
         #endif
     }
 
@@ -702,14 +726,34 @@ struct GlobalSearchView: View {
                                 }
                                 .tvFocusSection()
                             } else if model.canLoadMore(model.selectedSource) || model.loadingMore {
-                                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
-                                    .onScrolledIntoView(threshold: 0.2) { visible in
-                                        endVisible = visible
-                                        if visible { model.loadMore(model.selectedSource, config: config) }
+                                Group {
+                                    #if !os(tvOS)
+                                    if endPaging == .pausedAfterJump && !model.loadingMore {
+                                        // Re-enable ordinary paging without needing a manual drag.
+                                        Button(L10n.text("Load More")) {
+                                            endPaging = .automatic
+                                            model.loadMore(model.selectedSource, config: config)
+                                        }
+                                        .searchAction()
+                                        .accessibilityIdentifier("search.loadMoreAfterJump")
+                                    } else {
+                                        ProgressView()
                                     }
-                                    .onChange(of: model.loadingMore) { _, loading in
-                                        if !loading, endVisible { model.loadMore(model.selectedSource, config: config) }
-                                    }
+                                    #else
+                                    ProgressView()
+                                    #endif
+                                }
+                                .frame(maxWidth: .infinity).padding(.vertical, 24)
+                                .onScrolledIntoView(threshold: 0.2) { visible in
+                                    endVisible = visible
+                                    if shouldAutomaticallyLoadMore(footerVisible: visible) { model.loadMore(model.selectedSource, config: config) }
+                                }
+                                .onChange(of: model.loadingMore) { _, loading in
+                                    if !loading, shouldAutomaticallyLoadMore(footerVisible: endVisible) { model.loadMore(model.selectedSource, config: config) }
+                                }
+                                #if !os(tvOS)
+                                .onDisappear { endVisible = false }
+                                #endif
                             }
                         }
                     }
@@ -801,7 +845,7 @@ struct GlobalSearchView: View {
     }
     #endif
 
-    private func searchHeader(_ config: Subscription) -> some View {
+    private func searchHeader(_ config: Subscription, jumpToResultsEnd: (() -> Void)? = nil) -> some View {
         @Bindable var model = model
         // Worked out once per pass, not once per use below: it walks every source of the subscription (#3961).
         #if os(tvOS)
@@ -816,9 +860,20 @@ struct GlobalSearchView: View {
                         searchSummary
                         Spacer(minLength: 16)
                         searchActions(config, trailing: true)
+                        #if !os(tvOS)
+                        resultEndButton(jumpToResultsEnd)
+                        #endif
                     }
                     VStack(alignment: .leading, spacing: 12) {
+                        #if os(tvOS)
                         searchSummary
+                        #else
+                        HStack(spacing: 8) {
+                            searchSummary
+                            Spacer(minLength: 0)
+                            resultEndButton(jumpToResultsEnd)
+                        }
+                        #endif
                         // The row itself can be wider than a small phone in English while a search runs (scope,
                         // view options, Stop, the unavailable pill): it scrolls sideways instead of widening the
                         // whole header past the screen and clipping both edges (#7042).
@@ -892,6 +947,24 @@ struct GlobalSearchView: View {
     }
 
     #if !os(tvOS)
+    /// Jumping to the end is offered where getting there takes many swipes (#7898).
+    private static let manySources = 12, manyResults = 60
+
+    /// The results as they are, or with the sources in a column on their left (#4152) when that was chosen.
+    @ViewBuilder private func besideSourceColumn(_ results: some View) -> some View {
+        if usesSourceSidebar, showsHeader, let config = store.subscription, case let items = chipItems, items.count > 1 {
+            HStack(spacing: 0) {
+                searchSourceStrip(items, config, vertical: true, compact: compactSourceSidebar)
+                    .frame(width: compactSourceSidebar ? 116 : 220)
+                    .padding(.leading, compactSourceSidebar ? 6 : Layout.gutter)
+                Divider()
+                results
+            }
+        } else {
+            results
+        }
+    }
+
     /// Both layouts use the same filtered, ordered items, selection and context actions.
     private func searchSourceStrip(_ items: [SearchSourceItem], _ config: Subscription, vertical: Bool, compact: Bool = false) -> some View {
         let sites = Dictionary(items.compactMap { item in item.site.map { (item.id, $0) } }) { first, _ in first }
@@ -902,7 +975,8 @@ struct GlobalSearchView: View {
                            selection: model.selectedSource ?? "",
                            select: { id in model.select(id.isEmpty ? nil : id) },
                            actions: { id in AnyView(chipActions(sites[id], config, titles: titles)) },
-                           skipsUnchangedChips: true, vertical: vertical, compactVertical: compact)
+                           skipsUnchangedChips: true, offersEndJump: !vertical && items.count > Self.manySources,
+                           vertical: vertical, compactVertical: compact)
             .holdsSearchUpdates(model, as: holder)
             .onDisappear { model.holdUpdates(false, for: holder) }
     }
@@ -951,6 +1025,24 @@ struct GlobalSearchView: View {
         }
         .fixedSize()
     }
+
+    #if !os(tvOS)
+    /// Keep the direct jump visible even on a narrow phone whose other search actions scroll horizontally.
+    @ViewBuilder private func resultEndButton(_ action: (() -> Void)?) -> some View {
+        if let action, displayed.cards.count > Self.manyResults {
+            Button(action: action) {
+                Image(systemName: "arrow.down.to.line")
+                    .font(.footnote.weight(.semibold))
+            }
+            .searchAction()
+            .accessibilityLabel(L10n.text("Jump to Bottom"))
+            .help(L10n.text("Jump to Bottom"))
+            .accessibilityIdentifier("search.jumpToBottom")
+            // The row keeps the height of its text.
+            .padding(.vertical, -10)
+        }
+    }
+    #endif
 
     /// Where a pointer clicks the row (#5735): the Mac and iPad.
     private static var steadyActionsLast: Bool {
@@ -1661,6 +1753,8 @@ struct GlobalSearchView: View {
         inputFocused = false
         #if os(tvOS)
         entering = false
+        #else
+        endPaging = .automatic
         #endif
         model.search(keyword, config: config) { [store] site in
             store.leftOutOfSearch(site, origin: config.origin)
@@ -1682,6 +1776,9 @@ struct GlobalSearchView: View {
         let keyword = model.keyword
         model.stop()
         model.draft = keyword
+        #if !os(tvOS)
+        endPaging = .automatic
+        #endif
         model.search(keyword, config: config) { [store] site in
             store.leftOutOfSearch(site, origin: config.origin)
         }
@@ -2506,6 +2603,8 @@ struct SourceStrip: View {
     /// A chip whose name, count, dot and selection are as before isn't drawn again, and keeps the `select` and
     /// `actions` it was first given: only for closures that read nothing that changes (Global Search's, #3961).
     var skipsUnchangedChips = false
+    /// Only Global Search needs a direct jump to the last source; other strips keep their usual controls.
+    var offersEndJump = false
     var vertical = false
     var compactVertical = false
 
@@ -2530,7 +2629,8 @@ struct SourceStrip: View {
     }
 
     private var horizontalStrip: some View {
-        ScrollStrip(scrollTo: selection, leftLabel: "Scroll sources left", rightLabel: "Scroll sources right") {
+        ScrollStrip(scrollTo: selection, leftLabel: "Scroll sources left", rightLabel: "Scroll sources right",
+                    jumpEndID: offersEndJump ? items.last?.id : nil) {
             Group {
                 // Global Search's row holds a chip for every source still being asked: with several hundred sources a
                 // plain stack built and laid out all of them each time sources answered, which kept the main thread busy
@@ -2638,7 +2738,9 @@ struct ScrollStrip<Content: View>: View {
     /// centred this far from the strip's top (the middle of its artwork), or on the strip when nil.
     var overlayArrows = false
     var arrowCenter: CGFloat?
+    let jumpEndID: String?
     let content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(macOS)
     @State private var position = ScrollPosition(idType: String.self)
     #endif
@@ -2647,12 +2749,14 @@ struct ScrollStrip<Content: View>: View {
     @State private var tracking = Tracking()
 
     init(scrollTo: String? = nil, leftLabel: String = "Scroll left", rightLabel: String = "Scroll right",
-         overlayArrows: Bool = false, arrowCenter: CGFloat? = nil, @ViewBuilder content: () -> Content) {
+         overlayArrows: Bool = false, arrowCenter: CGFloat? = nil,
+         jumpEndID: String? = nil, @ViewBuilder content: () -> Content) {
         self.scrollTo = scrollTo
         self.leftLabel = leftLabel
         self.rightLabel = rightLabel
         self.overlayArrows = overlayArrows
         self.arrowCenter = arrowCenter
+        self.jumpEndID = jumpEndID
         self.content = content()
     }
 
@@ -2719,6 +2823,28 @@ struct ScrollStrip<Content: View>: View {
                     HStack(spacing: 4) { arrow(forward: false); arrow(forward: true) }
                 }
                 #endif
+                if let jumpEndID {
+                    Button {
+                        // This moves the strip, not its selection. Every press scrolls anew, even to the same ID.
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.65)) {
+                            #if os(macOS)
+                            position.scrollTo(id: jumpEndID, anchor: .trailing)
+                            #else
+                            proxy.scrollTo(jumpEndID, anchor: .trailing)
+                            #endif
+                        }
+                    } label: {
+                        Image(systemName: "arrow.right.to.line")
+                            .font(.footnote.weight(.semibold))
+                            .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
+                            .background(Color.primary.opacity(0.07), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.text("Jump to the End"))
+                    .help(L10n.text("Jump to the End"))
+                    .accessibilityIdentifier("search.jumpToLastSource")
+                }
             }
             .onAppear {
                 guard let scrollTo else { return }
@@ -2851,10 +2977,13 @@ private struct SourceChip: View {
     @Environment(\.glassControls) private var glass
 
     var body: some View {
+        if compactRow { chip(in: RoundedRectangle(cornerRadius: 12, style: .continuous)) } else { chip(in: Capsule()) }
+    }
+
+    private func chip(in shape: some Shape) -> some View {
         let label = SourceLabel(name)
-        let shape = compactRow ? AnyShape(RoundedRectangle(cornerRadius: 12)) : AnyShape(Capsule())
         // The chip under the pointer receives the mouse-up that ends a drag.
-        Button { if drag?.active != true { action() } } label: {
+        return Button { if drag?.active != true { action() } } label: {
             SourceChipLabel(name: name, count: count, dot: dot, pinned: pinned, selected: selected, detail: detail, compact: compactRow)
             .frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading)
             .frame(minHeight: compactRow ? SourceStrip.controlSize : nil)
@@ -2867,7 +2996,6 @@ private struct SourceChip: View {
         .animation(.smooth(duration: 0.15), value: hovering)
         .animation(.smooth(duration: 0.2), value: selected)
         .accessibilityLabel(detail.map { "\(label.title), \($0)" } ?? label.title)
-        .accessibilityValue(count.map { String($0) } ?? "")
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .help(detail.map { "\(name) · \($0)" } ?? name)
     }
