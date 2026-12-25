@@ -350,6 +350,8 @@ import Observation
         excluded = hidden
         if busy && keyword == value { return }
         stop()
+        // The same words again (after changing where to search) are still the search the chip was picked in.
+        let picked = value == keyword ? selectedSource : nil
         keyword = value; draft = value; results = []; completed = 0
         clearPages()
         let eligible = Self.eligible(config.sites, jarURL: config.spiderURL, excluding: hidden)
@@ -357,7 +359,7 @@ import Observation
         paused = eligible.filter { SourceHealth.shared.paused($0, origin: config.origin, now: now) }
         let held = Set(paused.map(\.id))
         var sites = eligible.filter { !held.contains($0.id) }
-        let preferred = Self.carriedChoice()
+        let preferred = Self.carriedChoice() ?? picked
         selectedSource = sites.contains { $0.id == preferred } ? preferred : nil; scrollID = nil
         // #3307: with the chosen-source restriction on, the chosen source is the whole search and the others are
         // never asked, so a long list of them answers in the time of one. A chosen source that isn't in this
