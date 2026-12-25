@@ -165,10 +165,18 @@ public enum SubscriptionImportCheck {
     /// Check Sources runner and the answers come back in the subscription's order; the live playlists are read after
     /// them the same way, each given `liveTimeout`. `.skipped` answers (offline, stopped) are not failures. After
     /// `limit` nothing more is asked: what has no answer by then is not checked, and the viewer chooses.
+    /// How many sources and live playlists have finished checking so far (#9594).
+    public struct Progress: Equatable, Sendable {
+        public var checked: Int
+        public var total: Int
+        public init(checked: Int, total: Int) { self.checked = checked; self.total = total }
+    }
+
     public static func inspect(_ subscription: Subscription, width: Int = SubscriptionImportCheck.defaultWidth,
                                liveTimeout: Duration = .seconds(20), limit: Duration = SubscriptionImportCheck.limit,
-                               siteProbe: @escaping SiteProbe, liveProbe: @escaping LiveProbe) async -> Report {
-        let work = Task { await ask(subscription, width: width, liveTimeout: liveTimeout, siteProbe: siteProbe, liveProbe: liveProbe) }
+                               siteProbe: @escaping SiteProbe, liveProbe: @escaping LiveProbe,
+                               onProgress: (@Sendable (Progress) -> Void)? = nil) async -> Report {
+        let work = Task { await ask(subscription, width: width, liveTimeout: liveTimeout, siteProbe: siteProbe, liveProbe: liveProbe, onProgress: onProgress) }
         let timer = Task {
             try await Task.sleep(for: limit)
             work.cancel()
@@ -178,10 +186,15 @@ public enum SubscriptionImportCheck {
     }
 
     private static func ask(_ subscription: Subscription, width: Int, liveTimeout: Duration,
-                            siteProbe: @escaping SiteProbe, liveProbe: @escaping LiveProbe) async -> Report {
+                            siteProbe: @escaping SiteProbe, liveProbe: @escaping LiveProbe,
+                            onProgress: (@Sendable (Progress) -> Void)? = nil) async -> Report {
+        let total = subscription.sites.count + subscription.lives.count
+        let progress = ProgressBox()
+        if total > 0 { onProgress?(Progress(checked: 0, total: total)) }
         let box = ResultsBox()
         await SourceCheck.run(subscription.sites, width: width, probe: siteProbe) { site, outcome in
             box.append(SiteResult(site: site, outcome: outcome))
+            onProgress?(Progress(checked: progress.increment(), total: total))
         }
         // A cancelled run stops asking: the sources it never reached are listed as not checked, never dropped.
         let answered = Set(box.results.map(\.site.id))
@@ -194,7 +207,10 @@ public enum SubscriptionImportCheck {
         if !Task.isCancelled {
             await SourceCheck.run(Array(subscription.lives.enumerated()), width: width, probe: { item in
                 await live(item.element, timeout: liveTimeout, probe: liveProbe)
-            }, report: { item, result in answers.set(result, at: item.offset) })
+            }, report: { item, result in
+                answers.set(result, at: item.offset)
+                onProgress?(Progress(checked: progress.increment(), total: total))
+            })
         }
         let lives = answers.results
         return Report(sites: sites, lives: lives)
@@ -333,6 +349,12 @@ public enum SubscriptionImportCheck {
         private var storage: [SiteResult] = []
         func append(_ result: SiteResult) { lock.withLock { storage.append(result) } }
         var results: [SiteResult] { lock.withLock { storage } }
+    }
+
+    private final class ProgressBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func increment() -> Int { lock.withLock { count += 1; return count } }
     }
 }
 
