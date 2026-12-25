@@ -635,3 +635,17 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     // Kept across launches.
     #expect(DownloadLibrary(root: root, defaults: defaults).items.first { $0.id == "q0" }?.choice == "1080P")
 }
+
+/// #6438: the quality picked for a download is the best one within it, whatever the source calls its qualities.
+@Test func downloadHeightTakesTheBestWithinIt() {
+    #expect(["1080P 高清", "720p", "4K 超清", "HDR 8K", "原画", "代理"].map(DownloadHeight.named) == [1080, 720, 2160, 4320, nil, nil])
+    func pick(_ names: [String], _ limit: Int) -> String? { DownloadHeight.pick(names, upTo: limit, height: DownloadHeight.named) }
+    let names = ["原画", "4K", "1080P 高码率", "1080P", "480P"]
+    #expect(pick(names, 1080) == "1080P 高码率")
+    #expect(pick(names, 720) == "480P")
+    #expect(pick(["4K", "1080P"], 720) == "1080P")
+    #expect(pick(["原画", "代理"], 720) == nil)
+    // An upright video's 1080p is its width.
+    let upright = HLS.variants("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1080x1920\na.m3u8", base: URL(string: "https://example.com/")!)
+    #expect(upright.first?.lines == 1080 && upright.first?.height == 1920)
+}

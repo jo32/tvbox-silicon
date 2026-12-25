@@ -29,6 +29,12 @@ public enum DashStreams {
         return named == nil ? sources.first : nil
     }
 
+    /// The best quality within `height` lines behind an address from `stream`, by the qualities' names (a download, #6438).
+    static func files(for url: URL, upTo height: Int) -> DashFiles? {
+        guard url.scheme == scheme else { return nil }
+        return DownloadHeight.pick(PlaylistStore.shared.sources(url), upTo: height) { DownloadHeight.named($0.label) }
+    }
+
     /// An asset for an address from `stream`, or nil for any other address.
     public static func asset(for url: URL) -> AVURLAsset? {
         guard url.scheme == scheme else { return nil }
