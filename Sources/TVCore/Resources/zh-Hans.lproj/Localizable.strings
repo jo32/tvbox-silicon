@@ -4094,7 +4094,8 @@
 "See All (%lld)" = "全部（%lld）";
 "Titles watched: %lld" = "看过的作品：%lld";
 "Show History on My Profile" = "在个人资料中显示观看记录";
-"People who open your profile see the titles you watched, the songs you played and the novels and comics you read. With this off they don't, though you still show in each title's audience." = "别人打开你的个人资料时，能看到你看过的作品、听过的歌曲，以及读过的小说和漫画。关闭后就看不到了，但你仍会出现在各作品的观众里。";
+"People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "别人打开你的个人资料时能看到你看过的作品。关闭后就看不到了，但你仍会出现在各作品的观众里。";
+"Show Songs and Books on My Profile" = "在个人资料显示歌曲和书";
 "%@ keeps their watch history private." = "%@ 未公开观看记录。";
 "Badge Pack" = "徽章包";
 "Badge Pack URL" = "徽章包地址";
@@ -4634,7 +4635,7 @@
 "Sign in under Settings › Account to share a playlist as a link." = "在“设置 › 账号”中登录后，即可把歌单分享为链接。";
 "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "拿到链接的人都能看到这个歌单里的歌曲，并导入到映匣。再次分享会更新歌曲，链接不变。";
 "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "你从音乐曲库播放的歌曲会计入“音乐”页的“映匣热播单曲”，封面上会显示你的名字和头像。";
-"Novels and comics you read are listed only on your profile. Imported files and your own servers are never shared." = "你读的小说和漫画只会列在你的个人资料里。导入的文件和你自己的服务器上的内容绝不会分享。";
+"Songs, novels and comics are listed on your profile only after you turn that on. Imported files and your own servers are never shared." = "歌曲、小说和漫画只有在你开启后才会列在个人资料里。导入的文件和你自己的服务器上的内容绝不会分享。";
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · 播客";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "这个节目在 Apple 播客中没有公开的订阅源，无法添加。只能在 Apple 播客中收听的节目（例如订阅者专享节目）无法在其他 App 中订阅。";
 "This podcast's host didn't send its episode list." = "播客的托管方没有返回节目列表。";

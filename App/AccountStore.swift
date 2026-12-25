@@ -337,6 +337,10 @@ import TVCore
         keep(try await withSession { try await AccountService.setHistoryShown(shown, token: $0) })
     }
 
+    func setShelfShown(_ shown: Bool) async throws {
+        keep(try await withSession { try await AccountService.setShelfShown(shown, token: $0) })
+    }
+
     /// Recommends a title with a note (on the profile, and at its own web page); again for the same title changes the
     /// note and keeps the link.
     func recommend(work: String, note: String) async throws -> Audience.Recommendation {

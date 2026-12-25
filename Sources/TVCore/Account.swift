@@ -195,6 +195,8 @@ public struct Account: Codable, Sendable, Equatable {
         /// Whether their profile lists what they watched (nil from a server from before: shown).
         public var history: Bool?
         public var showsHistory: Bool { history ?? true }
+        /// Whether their profile lists their songs and books: off until they turn it on. Nil from a server from before.
+        public var shelf: Bool?
     }
 
     public func has(_ provider: String) -> Bool { identities.contains { $0.provider == provider } }
@@ -537,6 +539,12 @@ public enum AccountService {
     /// Whether the profile others open lists what they watched; off keeps them in audiences.
     public static func setHistoryShown(_ shown: Bool, token: String) async throws -> Account {
         let (data, _) = try await call("v1/me/sharing", json: try JSONEncoder().encode(["history": shown]), token: token)
+        return try JSONDecoder().decode(SupporterBody.self, from: data).account
+    }
+
+    /// Whether the profile lists the songs they played and the books they read; off also forgets the books.
+    public static func setShelfShown(_ shown: Bool, token: String) async throws -> Account {
+        let (data, _) = try await call("v1/me/sharing", json: try JSONEncoder().encode(["shelf": shown]), token: token)
         return try JSONDecoder().decode(SupporterBody.self, from: data).account
     }
 

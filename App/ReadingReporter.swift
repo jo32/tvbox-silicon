@@ -33,7 +33,8 @@ import TVCore
         guard let since = opened[key] else { opened[key] = date; return }
         guard date.timeIntervalSince(since) >= Self.minimumTime else { return }
         year.read(book, part: part, at: date)
-        guard book.isPublic, AccountStore.shared.signedIn else { return }
+        // Books go out only for someone who chose to list them on their profile.
+        guard book.isPublic, AccountStore.shared.account?.social?.shelf == true else { return }
         let read = ReadingCommunity.Read(book, chapter: chapter + 1, chapters: chapters > 0 ? chapters : nil, at: date)
         // The place is saved every few seconds; only another chapter is worth keeping again.
         if let index = pending.firstIndex(where: { $0.book == key }) {
