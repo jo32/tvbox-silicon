@@ -560,8 +560,14 @@ struct DiscoverDetailView: View {
             }.buttonStyle(.plain).help(L10n.text("Recommend")).accessibilityLabel(L10n.text("Recommend"))
                 .accessibilityIdentifier("discover.detail.recommendButton")
         }
-        if item.mediaType == .tv { DiscoverFollowButton(item: followItem) }
-        else if item.mediaType == .movie { DiscoverFavoriteButton(item: followItem) }
+        if item.mediaType == .tv {
+            DiscoverFollowButton(item: followItem)
+        } else if item.mediaType == .movie {
+            // A film still to come is followed for the day it opens (#9110): the bell asks for that reminder beside the
+            // star that favorites it, which stays for every film.
+            DiscoverFavoriteButton(item: followItem)
+            if DiscoverUpcoming.isUpcoming(followItem) { DiscoverReminderButton(item: followItem) }
+        }
     }
 
     #if !os(tvOS)
@@ -1035,7 +1041,7 @@ struct DiscoverDetailView: View {
     private func loadAiring() async {
         guard let details, details.mediaType == .tv else { return }
         let current = ["Returning Series", "In Production", "Planned", "Pilot"].contains(details.status ?? "")
-        guard current || store.followedShows.contains(details.id) else { airing = nil; return }
+        guard current || store.followedShows.contains(details.id, as: .tv) else { airing = nil; return }
         let value = await AirSchedules.shared.schedule(details.id, details: details)
         guard !Task.isCancelled else { return }
         airing = value?.isAiring(today: DiscoverFollowing.today) == true ? value : nil
@@ -2416,13 +2422,19 @@ extension DiscoverDetailView {
                         }
                         tvIconButton("text.alignleft", "Overview", "discover.detail.overview") { tvOverviewShown = true }
                         if item.mediaType == .tv {
-                            let following = store.followedShows.contains(item.id)
+                            let following = store.followedShows.contains(item.id, as: item.mediaType)
                             tvIconButton(following ? "calendar.badge.checkmark" : "calendar.badge.plus", following ? "Unfollow Show" : "Follow Show",
                                          "discover.detail.follow") { DiscoverFollowing.toggle(followItem, in: store) }
                         } else if item.mediaType == .movie {
                             let favorited = store.followedTitles.contains(item.id)
                             tvIconButton(favorited ? "star.fill" : "star", favorited ? "Remove from Favorites" : "Add to Favorites",
                                          "discover.detail.favorite") { DiscoverFollowing.toggleFavorite(followItem, in: store) }
+                            // Still to come (#9110): the bell asks to be reminded of the day it opens.
+                            if DiscoverUpcoming.isUpcoming(followItem) {
+                                let reminding = store.followedShows.contains(item.id, as: .movie)
+                                tvIconButton(reminding ? "bell.fill" : "bell", reminding ? "Unfollow Film" : "Follow Film",
+                                             "discover.detail.remind") { DiscoverFollowing.toggle(followItem, in: store) }
+                            }
                         }
                         if AccountStore.shared.signedIn {
                             tvIconButton("quote.bubble", "Recommend", "discover.detail.recommend") { recommendShown = true }

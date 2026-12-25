@@ -5,9 +5,10 @@ import UserNotifications
 import BackgroundTasks
 #endif
 
-/// Telling the viewer when a followed series airs new episodes (#1186): a local notification, worked out by
-/// comparing the air schedules with the last check's baseline (TVCore's FollowUpdates). The dates are TMDB's —
-/// the original network's — so an alert says an episode is out there, not that a given source has it yet.
+/// Telling the viewer when a followed series airs new episodes (#1186) and when a followed film opens (#9110): a local
+/// notification, worked out by comparing the air schedules with the last check's baseline (TVCore's `FollowUpdates`), and
+/// the followed films' opening days with theirs (TVCore's `ReleaseUpdates`). The dates are TMDB's — the original
+/// network's — so an alert says an episode is out there, or a film is out, not that a given source has it yet.
 ///
 /// Checked when the app comes to the front, the moment that covers most viewing, and on iOS also by a
 /// background refresh: whether the system grants that, and when, is out of the app's hands, so it is only ever
@@ -29,23 +30,58 @@ enum FollowNotifications {
 
     // MARK: Checking
 
-    /// The one entry point, for the foreground and the background alike. The baseline advances even with the
-    /// alerts off or permission denied, so switching them on later never announces old episodes.
+    /// The one entry point, for the foreground and the background alike. Each baseline advances even with the
+    /// alerts off or permission denied, so switching them on later never announces an old episode or a film that
+    /// opened while the alerts were off.
     @MainActor static func checkNow(store: Store) async {
         #if os(iOS) || os(macOS)
         let defaults = UserDefaults.standard
         if let last = defaults.object(forKey: lastCheckKey) as? Date, Date().timeIntervalSince(last) < checkInterval { return }
         defaults.set(Date(), forKey: lastCheckKey)
-        let shows = store.followedShows.shows
-        let schedules = await AirSchedules.shared.schedules(shows.map(\.id))
         let today = AirSchedule.day(Date())
+        // Only the series: the list holds the followed films too (#9110), and a film has no episodes to schedule.
+        let shows = store.followedShows.series
+        let schedules = await AirSchedules.shared.schedules(shows.map(\.id))
         let result = FollowUpdates.evaluate(shows: shows, schedules: schedules,
                                             baseline: FollowUpdates.loadBaseline(), today: today)
         FollowUpdates.saveBaseline(result.baseline)
-        guard alertsEnabled, !result.updates.isEmpty else { return }
-        await deliver(result.updates, shows: shows, today: today)
+        // The films' own check (#9110), on the same run and its own baseline: an opening day is not an episode.
+        let releases = ReleaseUpdates.evaluate(films: store.followedShows.films, baseline: ReleaseUpdates.loadBaseline(), today: today)
+        ReleaseUpdates.saveBaseline(releases.baseline)
+        guard alertsEnabled else { return }
+        if !result.updates.isEmpty { await deliver(result.updates, shows: shows, today: today) }
+        if !releases.updates.isEmpty { await deliver(releases.updates, films: store.followedShows.films, today: today) }
         #endif
     }
+
+    /// Told when a followed film opens (#9110), once, on its opening day; a tap opens its page (`NotificationRouter`).
+    #if os(iOS) || os(macOS)
+    private static func deliver(_ updates: [ReleaseUpdate], films: [FollowedShow], today: String) async {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+        // A handful of films get a word each; a flood becomes one summary instead of a stack of banners.
+        if updates.count > 5 {
+            let content = UNMutableNotificationContent()
+            content.title = L10n.text("Now in Theaters")
+            content.body = L10n.text("%@ films open today", String(updates.count))
+            content.sound = .default
+            try? await center.add(UNNotificationRequest(identifier: "release-summary-\(today)", content: content, trigger: nil))
+            return
+        }
+        let names = Dictionary(films.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        for update in updates {
+            let content = UNMutableNotificationContent()
+            content.title = names[update.movieID] ?? ""
+            content.body = L10n.text("Out today")
+            content.sound = .default
+            // One request per film and opening day: a later check that finds the same day replaces, not repeats.
+            content.userInfo = [NotificationRouter.key: "movie:\(update.movieID)"]
+            try? await center.add(UNNotificationRequest(identifier: "release-\(update.movieID)-\(update.date)", content: content,
+                                                        trigger: nil))
+        }
+    }
+    #endif
 
     #if os(iOS) || os(macOS)
     private static func deliver(_ updates: [FollowUpdate], shows: [FollowedShow], today: String) async {
@@ -69,6 +105,8 @@ enum FollowNotifications {
                 ? L10n.text("Season %@", String(update.season)) + " · " + L10n.text("Episode %@", update.range)
                 : L10n.text("Episode %@", update.range)
             content.sound = .default
+            // A tap opens the series' page (`NotificationRouter`).
+            content.userInfo = [NotificationRouter.key: "tv:\(update.showID)"]
             // One request per state of a series: a later check that finds the same episodes replaces, not repeats.
             try? await center.add(UNNotificationRequest(identifier: "follow-\(update.showID)-\(update.season)-\(update.airedCount)",
                                                          content: content, trigger: nil))

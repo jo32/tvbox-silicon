@@ -14,7 +14,7 @@ import { type Fetcher, image, type MediaType, TMDB, UpstreamError } from "./tmdb
 import { DurableObject } from "cloudflare:workers";
 import { catalogPerson } from "./catalog-person.ts";
 import { catalogSearch, readCatalogSearch } from "./catalog-search.ts";
-import { catalog, catalogCollections, isCatalogFeed } from "./catalog.ts";
+import { catalog, catalogCollections, isCatalogFeed, isUpcomingRegion, upcoming } from "./catalog.ts";
 import { featured } from "./featured.ts";
 import { modelConfig } from "./provider.ts";
 import { d1RatingStore, type RatingSource, readLibraryTitles, rememberingStore, titleKey, Trakt, TRAKT_API, withRatings } from "./ratings.ts";
@@ -575,6 +575,7 @@ export default {
     if (pathname === "/v1/catalog/search" && request.method === "GET") return searchCatalog(request, env, ctx);
     if (pathname === "/v1/catalog" && request.method === "GET") return browse(request, env, ctx);
     if (pathname === "/v1/catalog/collections" && request.method === "GET") return browseCollections(request, env, ctx);
+    if (pathname === "/v1/catalog/upcoming" && request.method === "GET") return browseUpcoming(request, env, ctx);
     if (pathname === "/v1/search" && request.method === "GET") return search(request, env);
     if (pathname === "/v1/sources" && request.method === "GET") return sources(request, env);
     if (pathname === "/v1/link" && request.method === "POST") return chosen(request, env);
@@ -644,6 +645,25 @@ async function browse(request: Request, env: Env, ctx: ExecutionContext): Promis
     // Kept whole (src/answers.ts): TMDB and the ratings are read for it at most every 30 minutes.
     return await answer(`catalog/${feed}/${page}/${language}`, async () => {
       const value = await catalog(new TMDB(env.TMDB_TOKEN), feed, language, page);
+      return { ...value, items: await withRatings(value.items, catalogKey, ratingSource(env, ctx), catalogTitle) };
+    }, { wait: (job) => ctx.waitUntil(job) });
+  } catch (error) {
+    return Response.json({ error: (error as Error).message.slice(0, 200) }, { status: 502 });
+  }
+}
+
+// Coming soon (#9110): the films and series not out yet, soonest first, dated in the viewer's region. Two discover
+// queries and the region's dates; the answer's ratings are the rails' (`catalogKey`, `catalogTitle`).
+async function browseUpcoming(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const language = url.searchParams.get("language") ?? "zh-CN";
+  const region = (url.searchParams.get("region") ?? "CN").toUpperCase();
+  if (!LANGUAGES.has(language) || !isUpcomingRegion(region)) return new Response(null, { status: 400 });
+  if (!(await env.DETAILS_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return new Response(null, { status: 429 });
+  try {
+    // Kept whole for 30 minutes (src/answers.ts), per region and language: the dates are the region's.
+    return await answer(`catalog/upcoming/${region}/${language}`, async () => {
+      const value = await upcoming(new TMDB(env.TMDB_TOKEN), language, region);
       return { ...value, items: await withRatings(value.items, catalogKey, ratingSource(env, ctx), catalogTitle) };
     }, { wait: (job) => ctx.waitUntil(job) });
   } catch (error) {

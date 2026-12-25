@@ -4949,3 +4949,12 @@
 "Clear plugin sign-ins & data" = "プラグインのサインインとデータを消去";
 "Clear plugin sign-ins & data?" = "プラグインのサインインとデータを消去しますか？";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "すべてのプラグインのサインインと設定は、次回アプリを開いたときに削除され、もう一度サインインが必要になります。音楽ソースは残ります。削除後は元に戻せません。";
+"Follow Film" = "映画をフォロー";
+"Unfollow Film" = "フォローを解除";
+"Following Film" = "フォロー中";
+"We'll remind you when it opens." = "公開日にお知らせします。";
+"Nothing Coming Soon" = "近日公開の作品はありません";
+"Films and series with a date in the next few months appear here." = "今後数か月に公開日や放送開始日がある映画とドラマがここに表示されます。";
+"Now in Theaters" = "本日公開";
+"%@ films open today" = "%@ 本の映画が本日公開";
+"Out today" = "本日公開";

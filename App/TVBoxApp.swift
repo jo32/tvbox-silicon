@@ -51,6 +51,10 @@ import TVCore
         // The follow-update check's background leg registers before launch ends, as the scheduler requires.
         FollowNotifications.registerBackgroundTask()
         #endif
+        #if os(iOS) || os(macOS)
+        // A tap on an alert about a followed work opens its page (#9110); installed before the first one can be tapped.
+        NotificationRouter.install()
+        #endif
         SubtitleTranslationSetup.install()
         // Sign-ins an older build saved in plain text go into the Keychain now, not only when next used (#3782).
         Task.detached(priority: .utility) { SecretMigration.run() }

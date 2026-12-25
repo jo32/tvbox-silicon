@@ -100,11 +100,12 @@ import WidgetData
         case let .channel(id, _):
             if let channel = store.favorites.liveChannels.first(where: { $0.id == id }) { store.watchFavorite(channel) } else { show(.live, store) }
         case let .show(id, _):
-            if let show = store.followedShows.shows.first(where: { $0.id == id }) {
+            // The list holds films too (#9110), but a widget's "show" is a series, which is what its key says.
+            if let show = store.followedShows.show("tv:\(id)") {
                 await push(Route { AnyView(DiscoverDetailView(item: show.catalogItem)) }, in: .discover, store)
             } else { show(.discover, store) }
         case .upNext:
-            let schedules = await AirSchedules.shared.cached(store.followedShows.shows.map(\.id))
+            let schedules = await AirSchedules.shared.cached(store.followedShows.series.map(\.id))
             await push(Route { AnyView(DiscoverFollowingView(initial: schedules)) }, in: .discover, store)
         case .calendar: show(.discover, store)
         case let .section(section): show(appSection(section), store)

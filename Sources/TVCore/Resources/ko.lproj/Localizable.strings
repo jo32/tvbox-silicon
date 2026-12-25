@@ -4949,3 +4949,12 @@
 "Clear plugin sign-ins & data" = "플러그인 로그인 및 데이터 지우기";
 "Clear plugin sign-ins & data?" = "플러그인 로그인 및 데이터를 지울까요?";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "모든 플러그인의 로그인과 설정은 다음에 앱을 열 때 삭제되며, 다시 로그인해야 합니다. 음악 소스는 유지됩니다. 삭제 후에는 되돌릴 수 없습니다.";
+"Follow Film" = "영화 팔로우";
+"Unfollow Film" = "팔로우 취소";
+"Following Film" = "팔로잉";
+"We'll remind you when it opens." = "개봉일에 알려 드립니다.";
+"Nothing Coming Soon" = "개봉 예정인 작품이 없습니다";
+"Films and series with a date in the next few months appear here." = "앞으로 몇 달 안에 개봉일이나 방영일이 있는 영화와 시리즈가 여기에 표시됩니다.";
+"Now in Theaters" = "오늘 개봉";
+"%@ films open today" = "%@편의 영화가 오늘 개봉합니다";
+"Out today" = "오늘 개봉";
