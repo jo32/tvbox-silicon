@@ -671,9 +671,7 @@ struct MusicExtensionDetail: View {
                     // Search this extension alone (#9161): Music search asks every enabled extension at once,
                     // so one extension's own results couldn't be seen by themselves.
                     if item.enabled, item.has("search") {
-                        NavigationLink {
-                            MusicExtensionSearchPage(item: item)
-                        } label: {
+                        RouteLink { MusicExtensionSearchPage(item: item) } label: {
                             FormLabel(symbol: "magnifyingglass", tint: .blue, title: L10n.text("Search in This Extension"))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
