@@ -2493,6 +2493,8 @@
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "配信設定を並べ替え";
 "Drag subscriptions to reorder them. When two subscriptions have the same source, the one higher up is used." = "ドラッグして配信設定を並べ替えます。同じソースを持つ配信設定があるときは、上にあるものを使います。";
+"Arrange Recommended Too" = "「おすすめ」もこの順に並べる";
+"The Recommended group takes the place of the subscription it comes from, instead of always coming first." = "「おすすめ」グループを常に先頭に置かず、その提供元の購読と同じ位置に並べます。";
 
 /* Sleep Timer (#1157, #1198) */
 "Sleep Timer" = "スリープタイマー";

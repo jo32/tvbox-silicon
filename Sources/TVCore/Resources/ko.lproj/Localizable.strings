@@ -2493,6 +2493,8 @@
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "구독 순서 변경";
 "Drag subscriptions to reorder them. When two subscriptions have the same source, the one higher up is used." = "구독을 드래그하여 순서를 변경하세요. 두 구독에 같은 소스가 있으면 위에 있는 구독이 사용됩니다.";
+"Arrange Recommended Too" = "‘추천’도 이 순서로 정렬";
+"The Recommended group takes the place of the subscription it comes from, instead of always coming first." = "‘추천’ 그룹을 항상 맨 앞에 두지 않고, 해당 그룹을 제공하는 구독의 위치에 둡니다.";
 
 /* Sleep Timer (#1157, #1198) */
 "Sleep Timer" = "잠자기 타이머";

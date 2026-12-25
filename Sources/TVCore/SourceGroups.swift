@@ -52,8 +52,10 @@ public enum SourceGroups {
     /// `folders` are the viewer's own groups (#3670), and `folderKey` a source's key in them. A group is like a playlist:
     /// a source in one shows there too, and stays where it was as well (Recommended, Drives & Servers, Telegram, its
     /// subscription's group or Pinned). Owner, 12-20: a source vanishing from its subscription once grouped read as lost.
+    /// `arrangesRecommended`: Recommended stands where the subscription that brings it does among the others, not before
+    /// them all (#4892).
     public static func make(entries: [SubscriptionEntry], documents: [String: Subscription], builtIns: [Site], builtInOrigin: URL, mergedSites: [Site], pinOrder: [Site], userHidden: (Site) -> Bool, includeHidden: Bool, jarURL: URL?,
-                            folders: [SourceFolder] = [], folderKey: (Site) -> String = { _ in "" }) -> [SourceGroup] {
+                            folders: [SourceFolder] = [], folderKey: (Site) -> String = { _ in "" }, arrangesRecommended: Bool = false) -> [SourceGroup] {
         func isPinned(_ site: Site, fallback: URL) -> Bool {
             let origin = site.origin(or: fallback)
             return pinOrder.contains { $0.sourceKey == site.sourceKey && $0.origin(or: fallback) == origin }
@@ -75,7 +77,9 @@ public enum SourceGroups {
         // sources included with Yingxia: they get their own group right after Recommended.
         let builtInSites = builtIns.filter { !$0.isTelegram && !$0.isCloudFiles && eligible($0) && !isPinned($0, fallback: builtInOrigin) }
         let cloudFilesSites = builtIns.filter { $0.isCloudFiles && eligible($0) && !isPinned($0, fallback: builtInOrigin) }
-        if !builtInSites.isEmpty { groups.append(SourceGroup(kind: .builtIn, title: "Recommended", sites: builtInSites)) }
+        let recommended = builtInSites.isEmpty ? nil : SourceGroup(kind: .builtIn, title: "Recommended", sites: builtInSites)
+        let bringer = arrangesRecommended ? entries.first { SubscriptionFiling.bringsBuiltIns($0, document: documents[$0.address]) }?.address : nil
+        if let recommended, bringer == nil { groups.append(recommended) }
         if !cloudFilesSites.isEmpty { groups.append(SourceGroup(kind: .cloudFiles, title: "Drives & Servers", sites: cloudFilesSites)) }
         if !telegramSites.isEmpty { groups.append(SourceGroup(kind: .telegram, title: "Telegram", sites: telegramSites)) }
         if !filing.isEmpty {
@@ -96,6 +100,7 @@ public enum SourceGroups {
             if let origin = site.provenance?.origin { byOrigin[origin, default: []].append(site) }
         }
         for entry in entries where entry.enabled {
+            if let recommended, entry.address == bringer { groups.append(recommended) }
             guard let origin = documents[entry.address]?.origin else { continue }
             let own = (byOrigin[origin] ?? []).filter { !isPinned($0, fallback: origin) && eligible($0) }
             let arranged = SourceStrategy.arrange(own, where: { _ in true })

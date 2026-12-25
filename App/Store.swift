@@ -594,7 +594,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// A source rename changes the merged subscription revision but keeps the import date and source count (#8100).
     private func currentSiteListStamp() -> String {
         let entries = subscriptions.map { "\($0.address)=\($0.enabled)=\($0.name)" }.joined(separator: "\n")
-        return "\(subscriptionRevision)|\(entries)|\(pinnedSources.revision)|\(hiddenSources.revision)|\(sourceOrder.revision)|\(sourceFolders.revision)"
+        return "\(subscriptionRevision)|\(entries)|\(pinnedSources.revision)|\(hiddenSources.revision)|\(sourceOrder.revision)|\(sourceFolders.revision)|\(arrangesRecommended)"
     }
     private var persistsChanges: Bool { !Self.isolated(baseDefaults) }
     /// Favorites and playlists of an isolated QA run on the Mac, kept apart: there the main defaults are the person's own
@@ -2651,7 +2651,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let builtIn = leading.filter { $0.isBuiltIn && !$0.isTelegram && !pinnedSources.contains($0, origin: config.origin) }
         let groups = sourceGroups(includeHidden: false)
         let order = sourceOrder, origin = config.origin
-        let result = SourceGroups.homeRow(pinned: pinned, builtIn: builtIn, groups: groups,
+        // Placed among the subscriptions, Recommended comes with its group; the drives and servers still lead.
+        let result = SourceGroups.homeRow(pinned: pinned, builtIn: arrangesRecommended ? builtIn.filter(\.isCloudFiles) : builtIn, groups: groups,
                                           arrange: order.enabled ? { order.arrange($0, origin: origin) } : nil)
         rememberSiteLists(stamp)
         recommendationCache = result
@@ -2723,6 +2724,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         return keys[id] ?? []
     }
 
+    /// Arrange Subscriptions › Arrange Recommended Too (#4892): the Recommended group follows the subscription that brings it.
+    var arrangesRecommended = UserDefaults.standard.bool(forKey: "sources.arrangesRecommended") {
+        didSet { UserDefaults.standard.set(arrangesRecommended, forKey: "sources.arrangesRecommended") }
+    }
+
     func sourceCount(in group: SourceGroup) -> Int {
         group.folderID.map { sourceFolderKeys($0).count } ?? group.sites.count
     }
@@ -2734,7 +2740,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         guard let config = subscription else { return [] }
         let pins = pinnedSources.arrange(config.sites, origin: config.origin).filter { pinnedSources.contains($0, origin: config.origin) }
         var groups = SourceGroups.make(entries: subscriptions, documents: documents, builtIns: config.sites.filter(\.isBuiltIn), builtInOrigin: config.origin, mergedSites: config.sites, pinOrder: pins, userHidden: { hiddenSources.contains($0, origin: config.origin) }, includeHidden: includeHidden, jarURL: config.spiderURL,
-                                        folders: sourceFolders.folders, folderKey: { SourceFolders.key($0, origin: config.origin) })
+                                        folders: sourceFolders.folders, folderKey: { SourceFolders.key($0, origin: config.origin) }, arrangesRecommended: arrangesRecommended)
         // The viewer's own order, while it is on, orders the sources inside each group too, but the Pinned
         // group, which stays in pin order for its menu's moves (#6029).
         if sourceOrder.enabled { groups = sourceOrder.arrange(groups, origin: config.origin) }
