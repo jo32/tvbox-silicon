@@ -46,10 +46,18 @@ struct NovelDetailView: View {
         _alternatives = State(initialValue: alternatives)
     }
 
-    private var current: NovelBook { details ?? book }
+    /// The book as its source gives it: what is read, listened to and saved. The picked cover is only drawn over it,
+    /// or saving a reading place would write that cover over the source's own.
+    private var original: NovelBook { details ?? book }
+    private var current: NovelBook {
+        var shown = original
+        // A cover picked from another source's copy stands over this source's own (#2046).
+        if let cover = entry?.coverOverride, !cover.isEmpty { shown.cover = cover }
+        return shown
+    }
     /// The shelf's copy, found by the filled-in details too: a list entry without the author doesn't match the shelf's.
-    private var entry: NovelLibrary.ShelfBook? { store.shelfBook(current) ?? store.shelfBook(book) }
-    private func toggleShelf() { store.toggleShelf(entry?.book ?? current, count: chapters.count) }
+    private var entry: NovelLibrary.ShelfBook? { store.shelfBook(original) ?? store.shelfBook(book) }
+    private func toggleShelf() { store.toggleShelf(entry?.book ?? original, count: chapters.count) }
     private var readable: [NovelChapter] { chapters.filter { !$0.isVolume } }
 
     var body: some View {
@@ -126,10 +134,10 @@ struct NovelDetailView: View {
         // An audiobook's chapters play in the music player (#1130); Continue picks up at the second it stopped.
         if current.isAudio {
             let seconds = position > 0 && entry?.chapterIndex == index ? entry?.seconds : nil
-            appStore.listen(to: current, chapters: chapters, from: index, at: seconds)
+            appStore.listen(to: original, chapters: chapters, from: index, at: seconds)
             return
         }
-        reading = NovelReading(book: current, chapters: chapters, chapter: min(index, chapters.count - 1), position: position)
+        reading = NovelReading(book: original, chapters: chapters, chapter: min(index, chapters.count - 1), position: position)
     }
 
     private func switchTo(_ other: NovelBook) {
@@ -172,7 +180,7 @@ struct NovelDetailView: View {
         VStack(alignment: .leading, spacing: 12) {
             if !current.lastChapter.isEmpty || !readable.isEmpty {
                 RouteLink {
-                    NovelTOCView(book: current, chapters: chapters)
+                    NovelTOCView(book: original, chapters: chapters)
                 } label: {
                     // One line, as tall as the Source row: the latest chapter, the count at the right end. A "Contents"
                     // title said nothing the icon doesn't.
@@ -186,7 +194,7 @@ struct NovelDetailView: View {
                 .accessibilityIdentifier("novel.contents")
             }
             RouteLink {
-                NovelSourcePicker(book: current, alternatives: alternatives) { switchTo($0) }
+                NovelSourcePicker(book: original, alternatives: alternatives) { switchTo($0) }
             } label: {
                 NovelRow(symbol: "arrow.left.arrow.right", title: L10n.text("Source"), detail: ContentText.display(store.name(of: book.sourceKey)),
                          note: alternatives.count > 1 ? L10n.text("%lld sources have this book", alternatives.count) : nil)
@@ -202,7 +210,7 @@ struct NovelDetailView: View {
             EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure) {
                 HStack(spacing: 12) {
                     Button(L10n.text("Try Again")) { Task { await load(refresh: true) } }.controlButton()
-                    RouteLink { NovelSourcePicker(book: current, alternatives: alternatives) { switchTo($0) } } label: {
+                    RouteLink { NovelSourcePicker(book: original, alternatives: alternatives) { switchTo($0) } } label: {
                         Text(L10n.text("Change Source"))
                     }
                     .controlButton()
@@ -329,7 +337,7 @@ struct NovelDetailView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                RouteLink { NovelSourcePicker(book: current, alternatives: alternatives) { switchTo($0) } } label: {
+                RouteLink { NovelSourcePicker(book: original, alternatives: alternatives) { switchTo($0) } } label: {
                     WatchPlateLabel(symbol: "arrow.left.arrow.right", caption: store.name(of: book.sourceKey))
                 }
                 .buttonStyle(.plain)
@@ -366,6 +374,8 @@ struct NovelDetailView: View {
                     Image(systemName: shelved ? "books.vertical.fill" : "plus").font(.system(size: 20))
                         .foregroundStyle(shelved ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.white))
                         .contentTransition(.symbolEffect(.replace))
+                        // The shelf mark springs when the book is shelved or unshelved (#4629).
+                        .symbolEffect(.bounce, value: shelved)
                         .frame(width: 54, height: 54).glassSurface(.regular, in: Circle()).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -466,7 +476,7 @@ struct NovelDetailView: View {
                     }
                 }
                 MacPlate(symbol: "arrow.left.arrow.right", caption: store.name(of: book.sourceKey), id: "novel.source") {
-                    openRoute?(Route { AnyView(NovelSourcePicker(book: current, alternatives: alternatives) { switchTo($0) }) })
+                    openRoute?(Route { AnyView(NovelSourcePicker(book: original, alternatives: alternatives) { switchTo($0) }) })
                 }
                 .help(alternatives.count > 1 ? L10n.text("%lld sources have this book", alternatives.count) : L10n.text("Change Source"))
             }
@@ -526,7 +536,7 @@ struct NovelDetailView: View {
                                 options: [(L10n.text("On Bookshelf"), "books.vertical.fill"), (L10n.text("Add to Bookshelf"), "plus")])
                 }
                 .controlButton()
-                RouteLink { NovelSourcePicker(book: current, alternatives: alternatives) { switchTo($0) } } label: {
+                RouteLink { NovelSourcePicker(book: original, alternatives: alternatives) { switchTo($0) } } label: {
                     Label(store.name(of: book.sourceKey), systemImage: "arrow.left.arrow.right").lineLimit(1)
                 }
                 .controlButton()
@@ -672,6 +682,16 @@ struct NovelSourcePicker: View {
         #endif
     }
 
+    /// A long press: this source's cover for the book, or the source's own again (#2046).
+    @ViewBuilder private func coverItems(_ other: NovelBook) -> some View {
+        if other.coverRequest != nil {
+            Button(L10n.text("Use This Cover"), menuIcon: "photo") { store.setCoverOverride(other.cover, for: book) }
+        }
+        if store.shelfBook(book)?.coverOverride != nil {
+            Button(L10n.text("Use Source Cover"), menuIcon: "arrow.counterclockwise") { store.setCoverOverride(nil, for: book) }
+        }
+    }
+
     #if os(tvOS)
     /// Apple TV: a Settings page, the book on the left and its sources as rows on the right, each with its newest chapter
     /// under its name and a tick on the one being read. The phone's list, centred under the search keyboard, was a
@@ -702,6 +722,7 @@ struct NovelSourcePicker: View {
                             Button { store.sourcePins.toggle(other.sourceKey, for: book) } label: {
                                 Label(L10n.text(pinned ? "Unpin" : "Pin to Top"), systemImage: pinned ? "pin.slash" : "pin")
                             }
+                            coverItems(other)
                         }
                     }
                 }
@@ -751,6 +772,9 @@ struct NovelSourcePicker: View {
                         .accessibilityLabel(L10n.text(pinned ? "Unpin" : "Pin to Top"))
                         .accessibilityAddTraits(pinned ? .isSelected : [])
                         .accessibilityIdentifier("novel.source.pin." + other.sourceKey)
+                    }
+                    .contextMenu { coverItems(other) } preview: {
+                        NovelCover(book: other).frame(width: 210, height: 280)
                     }
                 }
                 if all.isEmpty && !query.isEmpty {

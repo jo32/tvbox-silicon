@@ -190,7 +190,7 @@ struct MangaDetailView: View {
     /// first match, like the novel detail's source switch. Hidden when there is only this source. A source with no
     /// match, or one that fails, says so in the notice instead of opening an empty page.
     private var sourceSwitchMenu: some View {
-        let others = store.sources.filter { $0.key != comic.sourceKey }
+        let others = store.visibleSources.filter { $0.key != comic.sourceKey }
         return Group {
             if !others.isEmpty {
                 Menu {
@@ -997,13 +997,15 @@ struct MangaDetailView: View {
                 Image(systemName: saved ? "heart.fill" : "heart").font(.system(size: 20))
                     .foregroundStyle(saved ? AnyShapeStyle(Brand.rose) : AnyShapeStyle(.white))
                     .contentTransition(.symbolEffect(.replace))
+                    // The heart springs when the comic is saved or unsaved (#4629), as liking a song does.
+                    .symbolEffect(.bounce, value: saved)
                     .frame(width: 52, height: 52).glassSurface(.regular, in: Circle()).contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(saved ? L10n.text("Saved") : L10n.text("Favorite"))
             .accessibilityAddTraits(saved ? .isSelected : [])
             .accessibilityIdentifier("manga.favorite")
-            if store.sources.contains(where: { $0.key != comic.sourceKey }) {
+            if store.visibleSources.contains(where: { $0.key != comic.sourceKey }) {
                 sourceSwitchMenu
                     .labelStyle(.iconOnly)
                     .font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
@@ -1402,7 +1404,8 @@ enum MangaChapterLayout {
     }()
 
     static func text(_ date: Date, now: Date = Date()) -> String {
-        let age = now.timeIntervalSince(date)
+        let age = now.timeIntervalSince(date), locale = L10n.locale
+        if relative.locale != locale { relative.locale = locale; day.locale = locale }
         if age >= 0, age < 7 * 86_400 { return relative.localizedString(for: date, relativeTo: now) }
         return day.string(from: date)
     }
