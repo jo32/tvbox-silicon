@@ -296,9 +296,9 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         let task = Task { [weak self] in
             do {
                 let media = try await transfer.run()
-                // Lyrics and the cover are extras: the song is saved without them if they fail.
+                // Lyrics and the cover are extras: the song is saved without them if they fail. Talk has no lyrics to look for.
                 let platform = self?.item(id: id)?.candidate?.platform
-                if let lyrics = await MusicLyricsLoader().lyrics(for: track, playing: platform), let data = try? JSONEncoder().encode(lyrics) {
+                if track.source?.podcastKey == nil, let lyrics = await MusicLyricsLoader().lyrics(for: track, playing: platform), let data = try? JSONEncoder().encode(lyrics) {
                     try? data.write(to: folder.appending(path: "lyrics.json"), options: .atomic)
                 }
                 await Self.saveArtwork(track.artwork)
@@ -444,6 +444,11 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         guard item.status == .completed, let media = item.media else { return nil }
         let file = folder(item.id).appending(path: media)
         return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
+    /// The saved file of a podcast episode (`MusicSourceEpisode.podcastKey`), when it is on this device.
+    public func episodeFile(_ key: String) -> URL? {
+        items.first { $0.status == .completed && $0.track.source?.podcastKey == key }.flatMap(file(for:))
     }
 
     /// The saved file as the song's channel, when it is on this device.

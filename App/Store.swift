@@ -922,6 +922,23 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         #endif
     }
 
+    /// Delete Downloads After Playing (#8140): the downloaded episodes heard to their end go, except the one the player
+    /// still holds: it counts as played half a minute before its end, and goes when another plays or the player closes.
+    private func deletePlayedEpisodes() {
+        guard PodcastLibrary.deleteAfterPlayed else { return }
+        let downloads = MusicDownloadLibrary.shared
+        let heard = podcasts.playedDownloads(in: downloads.items, playing: music.track?.source?.podcastKey)
+        if !heard.isEmpty { downloads.remove(heard) }
+    }
+
+    /// At launch, and whenever the player takes another song or closes.
+    private func followPlayedEpisodes() {
+        withObservationTracking { _ = music.track?.id } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.followPlayedEpisodes() }
+        }
+        deletePlayedEpisodes()
+    }
+
     /// The music player gets a source's streams from here, saves where a book is in the playback history, and hands
     /// an episode with a picture, or one it can't play, to the video player.
     private func setUpListening() {
@@ -933,6 +950,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             }
         }
         refreshMusicSpiders()
+        podcasts.onPlayed = { [weak self] in self?.deletePlayedEpisodes() }
+        followPlayedEpisodes()
         // A book's intro and outro times are the profile's, as a series' are (#1486).
         music.skipDefaults = { [weak self] in self?.playbackDefaults ?? .standard }
         music.resolveSource = { [weak self] source in
@@ -1025,7 +1044,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let context = source.context
         // A podcast episode plays its file, from where listening stopped (#7406).
         if let key = source.podcastKey {
-            guard let url = URL(string: source.address) else { throw TVError.invalidConfiguration }
+            // Downloaded (#8140), it plays from its file, offline too.
+            guard let url = MusicDownloadLibrary.shared.episodeFile(key) ?? URL(string: source.address) else { throw TVError.invalidConfiguration }
             return Channel(name: context.displayName, group: context.videoName, url: url, skipScope: context.id, historyContext: context,
                            resumePosition: podcasts.progress[key]?.resumePosition)
         }
