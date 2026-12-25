@@ -3977,9 +3977,11 @@
 "Length" = "길이";
 "Lossless" = "무손실";
 "Loudness" = "라우드니스";
+"Music keeps playing when another app plays sound, and starting music doesn't stop the other app." = "다른 앱에서 소리가 나도 음악이 계속 재생되고, 음악을 재생해도 다른 앱이 멈추지 않습니다.";
 "My Presets" = "내 프리셋";
 "No channel has this song in that quality." = "이 곡을 그 음질로 제공하는 채널이 없습니다.";
 "Now: %@." = "현재: %@.";
+"Play Alongside Other Apps" = "다른 앱과 함께 재생";
 "Plays every song at about the same loudness. Songs are measured as they play, and downloaded songs before they start; a song heard for the first time settles within its first seconds." = "모든 곡을 비슷한 음량으로 재생합니다. 곡은 재생하면서, 다운로드한 곡은 재생 전에 측정합니다. 처음 듣는 곡은 처음 몇 초 안에 맞춰집니다.";
 "Preamp" = "프리앰프";
 "Preset" = "프리셋";

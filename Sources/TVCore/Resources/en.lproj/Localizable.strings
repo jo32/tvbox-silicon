@@ -3977,9 +3977,11 @@
 "Length" = "Length";
 "Lossless" = "Lossless";
 "Loudness" = "Loudness";
+"Music keeps playing when another app plays sound, and starting music doesn't stop the other app." = "Music keeps playing when another app plays sound, and starting music doesn't stop the other app.";
 "My Presets" = "My Presets";
 "No channel has this song in that quality." = "No channel has this song in that quality.";
 "Now: %@." = "Now: %@.";
+"Play Alongside Other Apps" = "Play Alongside Other Apps";
 "Plays every song at about the same loudness. Songs are measured as they play, and downloaded songs before they start; a song heard for the first time settles within its first seconds." = "Plays every song at about the same loudness. Songs are measured as they play, and downloaded songs before they start; a song heard for the first time settles within its first seconds.";
 "Preamp" = "Preamp";
 "Preset" = "Preset";

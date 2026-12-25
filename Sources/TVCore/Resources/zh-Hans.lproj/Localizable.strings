@@ -3983,9 +3983,11 @@
 "Length" = "时长";
 "Lossless" = "无损";
 "Loudness" = "响度";
+"Music keeps playing when another app plays sound, and starting music doesn't stop the other app." = "其他应用播放声音时音乐继续播放，开始播放音乐也不会打断其他应用。";
 "My Presets" = "我的预设";
 "No channel has this song in that quality." = "没有频道提供这个音质的这首歌。";
 "Now: %@." = "当前：%@。";
+"Play Alongside Other Apps" = "与其他应用同时播放";
 "Plays every song at about the same loudness. Songs are measured as they play, and downloaded songs before they start; a song heard for the first time settles within its first seconds." = "让每首歌的响度大致相同。歌曲在播放时测量，已下载的歌曲在开始前测量；第一次听的歌会在开头几秒内调整好。";
 "Preamp" = "前级增益";
 "Preset" = "预设";

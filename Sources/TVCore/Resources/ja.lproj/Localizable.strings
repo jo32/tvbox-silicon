@@ -3977,9 +3977,11 @@
 "Length" = "長さ";
 "Lossless" = "ロスレス";
 "Loudness" = "ラウドネス";
+"Music keeps playing when another app plays sound, and starting music doesn't stop the other app." = "他のアプリが音を再生しても音楽は止まらず、音楽を再生しても他のアプリは止まりません。";
 "My Presets" = "マイプリセット";
 "No channel has this song in that quality." = "この曲をその音質で配信しているチャンネルはありません。";
 "Now: %@." = "現在：%@。";
+"Play Alongside Other Apps" = "他のアプリと同時に再生";
 "Plays every song at about the same loudness. Songs are measured as they play, and downloaded songs before they start; a song heard for the first time settles within its first seconds." = "どの曲もほぼ同じ音量で再生します。曲は再生しながら、ダウンロード済みの曲は再生前に測定します。初めて聴く曲は最初の数秒で落ち着きます。";
 "Preamp" = "プリアンプ";
 "Preset" = "プリセット";
