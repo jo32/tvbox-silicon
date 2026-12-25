@@ -8,10 +8,19 @@ enum MangaCategoryLayout {
     static let rowSpacing: CGFloat = max(Layout.cardSpacing, Layout.sectionSpacing * 0.5)
 }
 
+/// The rows of the reader's own comics at the top of the Manga page, each hidden on its own (#9804, #6857) as Watch Now's
+/// are. Both show until switched off, and hiding one keeps what it lists.
+enum MangaPageRows {
+    static let historyKey = "manga.showsContinueReading"
+    static let favoritesKey = "manga.showsFavorites"
+}
+
 /// The Manga section: what the viewer is reading and saved, then the chosen Venera source's explore pages.
 struct MangaView: View {
     @State private var store = MangaStore.shared
     @Environment(\.openRoute) private var openRoute
+    @StoredSetting(MangaPageRows.historyKey) private var showsHistory = true
+    @StoredSetting(MangaPageRows.favoritesKey) private var showsFavorites = true
 
     var body: some View {
         Group {
@@ -20,7 +29,7 @@ struct MangaView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
-                        if !store.history.isEmpty {
+                        if showsHistory, !store.history.isEmpty {
                             let history = Array(store.history.prefix(20))
                             let captions = Dictionary(history.map { ($0.id, MangaProgressText.short($0)) }, uniquingKeysWith: { a, _ in a })
                             MangaShelfRow(title: L10n.text("Continue Reading"), comics: history.map(\.comic), captions: captions,
@@ -37,7 +46,7 @@ struct MangaView: View {
                                     }
                             }
                         }
-                        if !store.favorites.isEmpty {
+                        if showsFavorites, !store.favorites.isEmpty {
                             // Those with new chapters first, saying how many (#1105).
                             let favorites = store.favoritesByUpdates.prefix(30)
                             MangaShelfRow(title: L10n.text("Favorites"), comics: favorites.map(\.comic),

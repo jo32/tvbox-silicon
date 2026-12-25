@@ -1667,6 +1667,8 @@
 "Installed." = "설치했습니다.";
 "Left to Right" = "왼쪽에서 오른쪽으로";
 "Manga" = "만화";
+"Manga Page" = "만화 페이지";
+"Hiding a row here only takes it off the Manga page. Reading history and favorites are kept, and favorites stay on the Favorites page." = "여기서 숨기면 만화 페이지에만 보이지 않습니다. 읽은 기록과 즐겨찾기는 그대로 유지되며, 즐겨찾기는 즐겨찾기 페이지에서 볼 수 있습니다.";
 "Manga reads comics through Venera comic sources. Add a source list, such as Venera's, then install the sources you want." = "만화는 Venera 만화 소스를 통해 읽습니다. Venera의 소스 목록 같은 소스 목록을 추가한 다음 원하는 소스를 설치하세요.";
 "Mark as Read" = "읽음으로 표시";
 "Mark as Unread" = "읽지 않음으로 표시";
