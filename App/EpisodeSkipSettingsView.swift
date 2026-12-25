@@ -144,32 +144,7 @@ struct EpisodeSkipSettingsView: View {
                     Text(L10n.text("With no start, the intro starts the video; with no end, the outro ends it. Leave a segment's times empty to keep it. Format: minutes:seconds."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                if session.skipEpisode != nil {
-                    Section {
-                        ForEach(episodeParts, id: \.self) { part in
-                            HStack {
-                                Text(EpisodeSkipSettings.formatTime(part.start) + " – " + EpisodeSkipSettings.formatTime(part.end)).monospacedDigit()
-                                Spacer(minLength: 8)
-                                Button(role: .destructive) { parts.removeAll { $0 == part } } label: {
-                                    Label(L10n.text("Delete"), systemImage: "trash").labelStyle(.iconOnly)
-                                }
-                                .buttonStyle(.borderless)
-                                .accessibilityIdentifier("player.skip.part.delete")
-                            }
-                        }
-                        timeField(L10n.text("Starts at"), text: $partStart, prompt: "12:30", identifier: "player.skip.partStart")
-                        markButton { partStart = $0 }.accessibilityIdentifier("player.skip.markPartStart")
-                        timeField(L10n.text("Ends at"), text: $partEnd, prompt: "14:10", identifier: "player.skip.partEnd")
-                        markButton { partEnd = $0 }.accessibilityIdentifier("player.skip.markPartEnd")
-                        Button(L10n.text("Add This Part")) { addTypedPart() }
-                            .disabled(typedPart == nil)
-                            .accessibilityIdentifier("player.skip.addPart")
-                    } header: {
-                        Text(L10n.text("Other Parts to Skip"))
-                    } footer: {
-                        Text(L10n.text("For an ad in the middle, for example. These apply to this episode on this line only. Each is skipped once; go back to watch it."))
-                    }
-                }
+                partsSection
                 if let issue {
                     Section { Text(issue).foregroundStyle(.orange).accessibilityIdentifier("player.skip.validation") }
                 }
@@ -219,6 +194,37 @@ struct EpisodeSkipSettingsView: View {
         #else
         .presentationDetents([.large])
         #endif
+    }
+
+    /// The other parts of this episode to skip, and the one being typed. A property of its own: in the form it made one
+    /// long expression for the compiler.
+    @ViewBuilder private var partsSection: some View {
+        if session.skipEpisode != nil {
+            Section {
+                ForEach(episodeParts, id: \.self) { part in
+                    HStack {
+                        Text(EpisodeSkipSettings.formatTime(part.start) + " – " + EpisodeSkipSettings.formatTime(part.end)).monospacedDigit()
+                        Spacer(minLength: 8)
+                        Button(role: .destructive) { parts.removeAll { $0 == part } } label: {
+                            Label(L10n.text("Delete"), systemImage: "trash").labelStyle(.iconOnly)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("player.skip.part.delete")
+                    }
+                }
+                timeField(L10n.text("Starts at"), text: $partStart, prompt: "12:30", identifier: "player.skip.partStart")
+                markButton { partStart = $0 }.accessibilityIdentifier("player.skip.markPartStart")
+                timeField(L10n.text("Ends at"), text: $partEnd, prompt: "14:10", identifier: "player.skip.partEnd")
+                markButton { partEnd = $0 }.accessibilityIdentifier("player.skip.markPartEnd")
+                Button(L10n.text("Add This Part")) { addTypedPart() }
+                    .disabled(typedPart == nil)
+                    .accessibilityIdentifier("player.skip.addPart")
+            } header: {
+                Text(L10n.text("Other Parts to Skip"))
+            } footer: {
+                Text(L10n.text("For an ad in the middle, for example. These apply to this episode on this line only. Each is skipped once; go back to watch it."))
+            }
+        }
     }
 
     private func markButton(_ mark: @escaping (String) -> Void) -> some View {
