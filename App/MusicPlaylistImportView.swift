@@ -149,11 +149,19 @@ import UniformTypeIdentifiers
 /// The page: what to import, then the review.
 struct MusicPlaylistImportView: View {
     var initialText = ""
+    /// The playlist the songs go to unless another is chosen: the one being synced from its link again (#6234).
+    var into: String?
     /// Shown in a sheet (#7152) rather than pushed as a page: adds a Done button to close it.
     var isSheet = false
+    /// Closes the sheet by clearing the presenter's binding (#9646): on the Mac the Done
+    /// button's `dismiss()` left the sheet up, with Esc and the backdrop doing nothing either,
+    /// so the only way out was quitting the app. Nil on a pushed page, where Done isn't shown.
+    var onClose: (() -> Void)?
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
+    /// The text the songs on review were read from; nil when they came from a file.
+    @State private var importedText: String?
     @State private var session = MusicPlaylistImportSession()
     @State private var filter: MusicImportMatchState?
     @State private var name = ""
@@ -187,7 +195,8 @@ struct MusicPlaylistImportView: View {
     /// The sheet's close button; the pushed page uses the stack's Back button instead (#7152).
     @ToolbarContentBuilder private var sheetDoneButton: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button(L10n.text("Done")) { dismiss() }
+            Button(L10n.text("Done")) { if let onClose { onClose() } else { dismiss() } }
+                .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("music.import.done")
         }
     }
@@ -262,6 +271,7 @@ struct MusicPlaylistImportView: View {
                 return
             }
             #endif
+            if let into { target = store.playlists.playlists.first { $0.id == into } }
             if !initial.isEmpty { text = initial; start() }
         }
     }
@@ -290,6 +300,7 @@ struct MusicPlaylistImportView: View {
         #if !os(tvOS)
         fileError = nil
         #endif
+        importedText = input
         session.start(input)
     }
 
@@ -310,6 +321,7 @@ struct MusicPlaylistImportView: View {
             switch result {
             case .success(let songs):
                 filter = nil; name = ""
+                importedText = nil
                 session.start(songs: songs, named: url.deletingPathExtension().lastPathComponent)
             case .failure(let error): fileError = Self.fileFailure(error)
             case nil: fileError = L10n.text("The file couldn't be opened.")
@@ -322,6 +334,7 @@ struct MusicPlaylistImportView: View {
     private func useFile() {
         guard let answer = drop.use() else { return }
         filter = nil; name = ""
+        importedText = nil
         session.start(songs: answer.songs, named: (answer.name as NSString).deletingPathExtension)
     }
 
@@ -682,7 +695,11 @@ struct MusicPlaylistImportView: View {
             store.playlists.add(session.tracksToSave, to: target.id)
             saved = store.playlists.playlists.first { $0.id == target.id } ?? target
         } else {
-            let created = store.playlists.create(name: name, fallback: defaultName(playlist), tracks: session.tracksToSave)
+            // Keep the share link with the playlist, so it can be synced again from its page (#6234). A pasted
+            // list or a file has no link to keep.
+            let link = importedText.flatMap { MusicPlaylistLinks.find(in: $0) == nil ? nil : $0 }
+            let created = store.playlists.create(name: name, fallback: defaultName(playlist), tracks: session.tracksToSave,
+                                                 importedFrom: link)
             if let cover { try? MusicPlaylistArtwork.save(cover, id: created.id) }
             saved = created
         }
@@ -930,6 +947,7 @@ struct MusicImportPlaylistLink: View {
 /// Import Playlist in a sheet (#7152): its own navigation stack gives it a title and a Done button, and a Mac sheet
 /// gets a sensible size like the app's other sheets.
 struct MusicPlaylistImportSheet: View {
+    @Binding var isPresented: Bool
     var initialText = ""
     /// The sheet's own stack path. Pages opened from the import page (Open Playlist, a matched song's choices) push
     /// here, inside the sheet: the Music tab's stack underneath would show them behind the sheet (#7152).
@@ -938,7 +956,7 @@ struct MusicPlaylistImportSheet: View {
     var body: some View {
         @Bindable var stack = self.stack
         NavigationStack(path: $stack.path) {
-            MusicPlaylistImportView(initialText: initialText, isSheet: true)
+            MusicPlaylistImportView(initialText: initialText, isSheet: true, onClose: { isPresented = false })
                 .routeDestinations()
         }
         .environment(\.openRoute, stack.opener)
@@ -955,7 +973,7 @@ extension View {
     #if !os(tvOS)
     /// Import Playlist as a sheet (#7152).
     func musicImportSheet(isPresented: Binding<Bool>, initialText: String = "") -> some View {
-        sheet(isPresented: isPresented) { MusicPlaylistImportSheet(initialText: initialText) }
+        sheet(isPresented: isPresented) { MusicPlaylistImportSheet(isPresented: isPresented, initialText: initialText) }
     }
     #endif
 

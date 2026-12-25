@@ -163,8 +163,9 @@ extension View {
     /// The glass behind a player's button or label, or none with Classic controls. `backed`: a label shown over the
     /// picture on its own (the volume, a skip, a failure), which in Classic keeps a dark plate so it reads over a
     /// bright picture; the controls themselves have the controls' shading behind them and only cast a soft shadow.
-    func playerSurface(_ style: GlassStyle = .regular, in shape: some Shape, backed: Bool = false) -> some View {
-        modifier(PlayerSurface(style: style, shape: shape, backed: backed))
+    /// `plate`: how dark that plate is.
+    func playerSurface(_ style: GlassStyle = .regular, in shape: some Shape, backed: Bool = false, plate: Double = 0.55) -> some View {
+        modifier(PlayerSurface(style: style, shape: shape, backed: backed, plate: plate))
     }
 
     /// Passes the chosen `PlayerControlsStyle` down to the player's controls.
@@ -175,6 +176,7 @@ private struct PlayerSurface<S: Shape>: ViewModifier {
     let style: GlassStyle
     let shape: S
     let backed: Bool
+    let plate: Double
     @Environment(\.classicPlayerControls) private var classic
 
     @ViewBuilder func body(content: Content) -> some View {
@@ -184,7 +186,7 @@ private struct PlayerSurface<S: Shape>: ViewModifier {
             // Inside a group, whose own surface casts the shadow.
             content
         } else if backed {
-            content.background(.black.opacity(0.55), in: shape)
+            content.background(.black.opacity(plate), in: shape)
         } else {
             content.shadow(color: .black.opacity(0.55), radius: 3, y: 1)
         }
@@ -314,6 +316,13 @@ extension View {
         } else {
             base.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
+    }
+
+    /// A page painted dark whatever the window's appearance, with its title in the toolbar: on macOS 26 the title stands
+    /// straight on the page, and in Light Mode it was black on black (#9904). The toolbar and its scroll edge stay as they
+    /// are; macOS 15 draws its band behind the title.
+    @ViewBuilder func darkToolbarTitle() -> some View {
+        if #available(macOS 26, *) { background { DetailToolbarAppearance(scheme: .dark) } } else { self }
     }
 
     /// A page with no toolbar band, as Discover: the toolbar's buttons float over the page, which fades under them.
@@ -1455,8 +1464,16 @@ struct PosterTitleRows: PreferenceKey {
 private struct PosterTitleRowsEnvironmentKey: EnvironmentKey {
     static let defaultValue: [Int: CGFloat]? = nil
 }
+private struct FullPosterTitlesKey: EnvironmentKey {
+    static let defaultValue = false
+}
 
 extension EnvironmentValues {
+    /// Only a scrollable grid opts into the full-title layout; fixed-height shelves and Apple TV stay compact.
+    var fullPosterTitles: Bool {
+        get { self[FullPosterTitlesKey.self] }
+        set { self[FullPosterTitlesKey.self] = newValue }
+    }
     /// Nil outside a grid that levels its poster titles.
     var posterTitleRows: [Int: CGFloat]? {
         get { self[PosterTitleRowsEnvironmentKey.self] }
@@ -1465,12 +1482,26 @@ extension EnvironmentValues {
 }
 
 private struct LevelsPosterTitles: ViewModifier {
+    let allowsFullTitles: Bool
     @State private var rows: [Int: CGFloat] = [:]
+    #if !os(tvOS)
+    @StoredSetting(PosterTitlePreference.key) private var showsFullTitles = PosterTitlePreference.standard
+    #endif
+    private var fullTitles: Bool {
+        #if os(tvOS)
+        false
+        #else
+        allowsFullTitles && showsFullTitles
+        #endif
+    }
     func body(content: Content) -> some View {
         content
             .coordinateSpace(name: PosterTitleRows.space)
             .onPreferenceChange(PosterTitleRows.self) { new in if new != rows { rows = new } }
-            .environment(\.posterTitleRows, rows)
+            // In the full-title layout, let the row's tallest card set its height naturally. Feeding measurements
+            // of potentially very tall titles back into the row's position can otherwise move all the later rows.
+            .environment(\.posterTitleRows, fullTitles ? nil : rows)
+            .environment(\.fullPosterTitles, fullTitles)
     }
 }
 
@@ -1478,7 +1509,9 @@ extension View {
     /// On a grid of `PosterCard`s: the cards of one row give their titles the same height, the tallest title's, so a
     /// title that wraps to two lines doesn't leave its neighbours' captions a line higher. A row whose titles all fit
     /// one line stays one line tall.
-    func levelsPosterTitles() -> some View { modifier(LevelsPosterTitles()) }
+    func levelsPosterTitles(allowsFullTitles: Bool = false) -> some View {
+        modifier(LevelsPosterTitles(allowsFullTitles: allowsFullTitles))
+    }
 }
 
 /// Two-line card title that always takes two lines of height (so cards in a grid row match)
@@ -1657,7 +1690,7 @@ struct PosterFile {
             if routed != resource.url {
                 data = try await MetadataProxy.first(relay: { try await HTTPClient().get(routed, headers: sent).0 },
                                                      host: { try await HTTPClient().get(resource.url, headers: sent).0 })
-            } else { data = try await HTTPClient().get(resource.url, headers: sent).0 }
+            } else { data = try await HTTPClient().get(MediaServerArtwork.live(resource.url), headers: sent).0 }
         }
         return PosterFile(data: data) {
             guard cached == nil, !inline else { return }
@@ -2052,6 +2085,7 @@ struct PosterCard: View {
     }
     /// The title heights of the grid's rows, when the grid levels them (`levelsPosterTitles`), and this card's row.
     @Environment(\.posterTitleRows) private var titleRows
+    @Environment(\.fullPosterTitles) private var fullTitles
     @State private var titleRow: Int?
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -2094,7 +2128,9 @@ struct PosterCard: View {
             // title too long for two lines is still cut in the middle, not at the tail: the season number usually sits
             // at the end of the title (#3244). Leading, because a button centres its label's wrapped lines.
             Text(name).font(Self.titleFont).foregroundStyle(.primary)
-                .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
+                .lineLimit(PosterTitlePreference.lineLimit(fullTitles: fullTitles))
+                .fixedSize(horizontal: false, vertical: fullTitles)
+                .truncationMode(.middle).multilineTextAlignment(.leading)
                 #if os(tvOS)
                 .modifier(FocusedTitleScroll(name: name, font: Self.titleFont, enabled: scrollsLongTitle))
                 #endif

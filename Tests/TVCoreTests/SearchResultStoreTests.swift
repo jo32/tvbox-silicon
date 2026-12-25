@@ -32,7 +32,8 @@ private func site(_ key: String) -> Site { Site(key: key, name: key, type: 1, ap
     #expect(store.reusable(owner: "a", keyword: "other", identity: "s") == nil)
     #expect(store.reusable(owner: "a", keyword: "k", identity: "other") == nil)
     #expect(store.reusable(owner: "b", keyword: "k", identity: "s") == nil)
-    #expect(store.reusable(owner: "a", keyword: "k", identity: "s", now: Date().addingTimeInterval(301)) == nil)
+    #expect(store.reusable(owner: "a", keyword: "k", identity: "s", now: Date().addingTimeInterval(301)) != nil)
+    #expect(store.reusable(owner: "a", keyword: "k", identity: "s", now: Date().addingTimeInterval(601)) == nil)
 }
 
 @Test func aNewSearchDeletesTheOwnersRunsARepeatCannotUse() throws {
@@ -54,8 +55,8 @@ private func site(_ key: String) -> Site { Site(key: key, name: key, type: 1, ap
     for index in [0, 1] { #expect(store.reusable(owner: "a", keyword: "k\(index)", identity: "s", now: start.addingTimeInterval(10)) == nil) }
     #expect(store.videos(run: runs[6], source: "one").isEmpty)
     #expect(store.videos(run: other, source: "one").count == 2)
-    // Five minutes on, a new search deletes them all.
-    _ = store.begin(owner: "a", keyword: "later", identity: "s", now: start.addingTimeInterval(400))
+    // Ten minutes on, a new search deletes them all.
+    _ = store.begin(owner: "a", keyword: "later", identity: "s", now: start.addingTimeInterval(700))
     #expect(store.counts().runs == 2)
     store.discard(owner: "a")
     store.discard(owner: "b")

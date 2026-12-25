@@ -181,6 +181,30 @@ final class PlayerControlsUITests: XCTestCase {
         wait("its buttons still work") { play.label == "Play" }
     }
 
+    /// Video Info opened from the video's tags keeps these controls (#9636): before iOS 26 the previous ones took their
+    /// place, which have no `player.next`, and the title's logo and the tags loaded again.
+    @MainActor func testVideoInfoKeepsTheControls() {
+        let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
+        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1",
+                          "-player.fullScreenOrientation", "portrait"], playing: false)
+        XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
+        if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        let full = app.buttons["player.fullScreen"], next = app.buttons["player.next"]
+        XCTAssertTrue(full.waitForExistence(timeout: 20))
+        full.tap()
+        wait("full screen") { app.buttons["player.lock"].exists && app.buttons["player.lock"].isHittable }
+        XCTAssertTrue(next.exists)
+        let info = app.descendants(matching: .any)["player.info"].firstMatch
+        app.descendants(matching: .any)["player.badges"].firstMatch.tap()
+        XCTAssertTrue(info.waitForExistence(timeout: 5), "the tags open Video Info")
+        XCTAssertTrue(next.exists, "the same controls stay")
+        XCTAssertTrue(next.isHittable && app.buttons["player.playPause"].isHittable, "and still take touches")
+        app.descendants(matching: .any)["player.badges"].firstMatch.tap()
+        wait("the tags close it") { !info.exists }
+        XCTAssertTrue(next.exists)
+    }
+
     /// The watch page's All sheet can switch away from preview cards to one row per episode (#2071).
     @MainActor func testAllEpisodesOffersListView() {
         let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
@@ -245,16 +269,26 @@ final class PlayerControlsUITests: XCTestCase {
                 let gear = app.buttons["player.options"]
                 wait("settings are reachable") { gear.isHittable }
                 gear.tap()
-                let picture = app.buttons["player.panel.picture"]
-                XCTAssertTrue(picture.waitForExistence(timeout: 5))
+                // Held sideways the panel is short: its lower rows come in as it scrolls, not before.
+                XCTAssertTrue(app.buttons["player.panel.close"].waitForExistence(timeout: 5))
+                let picture = app.buttons["player.panel.picture"], rows = app.otherElements["player.panel"].collectionViews.firstMatch
+                for _ in 0..<4 where !(picture.exists && picture.isHittable) { rows.swipeUp(velocity: .slow) }
+                XCTAssertTrue(picture.exists && picture.isHittable, "the panel has a Picture row")
                 picture.tap()
                 let picker = app.descendants(matching: .any)["player.panel.slide"].firstMatch
                 XCTAssertTrue(picker.waitForExistence(timeout: 5))
                 picker.tap()
                 let option = app.buttons[title].firstMatch
                 XCTAssertTrue(option.waitForExistence(timeout: 5))
-                option.tap()
-                app.buttons["player.panel.close"].tap()
+                // A tap while the menu still opens is lost, and nothing under an open menu can be touched.
+                let close = app.buttons["player.panel.close"]
+                for _ in 0..<4 {
+                    if option.exists && option.isHittable { option.tap() }
+                    Thread.sleep(forTimeInterval: 1.5)
+                    if close.isHittable { break }
+                }
+                XCTAssertTrue(close.isHittable, "the menu closes")
+                close.tap()
                 wait("the panel closes") { !app.buttons["player.panel.close"].exists }
             }
             // A later launch goes on at the episode watched last.

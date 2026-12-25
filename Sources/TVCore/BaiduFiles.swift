@@ -1,5 +1,12 @@
 import Foundation
 
+/// The viewer's cap on the copy Baidu streams (#1527): "1080", "720" or "480"; empty is the best the account allows. A
+/// slower connection, or a smaller screen, needn't take the sharpest copy.
+public enum BaiduQuality {
+    public static let key = "baiduPlaybackQuality"
+    public static let heights = ["1080", "720", "480"]
+}
+
 /// Baidu Netdisk through the web API its own pages use (`pan.baidu.com/api/…`), signed in with the cookies (BDUSS,
 /// STOKEN) saved under Cloud Drive Accounts, the same sign-in plugins get. Files and folders are known by their
 /// path, as the drive itself names them. Videos play as the drive's own HLS copy (`/api/streaming`): Baidu slows
@@ -19,6 +26,11 @@ actor BaiduFiles {
     static let pageSize = 1000
     /// The qualities of the drive's HLS copy, best first; an account gets those its membership allows.
     static let qualities = ["M3U8_AUTO_1080", "M3U8_AUTO_720", "M3U8_AUTO_480"]
+    /// Those at or under the viewer's cap (`BaiduQuality`, #1527), and all of them without one.
+    static func qualities(cap: String?) -> [String] {
+        guard let cap, let index = qualities.firstIndex(where: { $0.hasSuffix("_" + cap) }) else { return qualities }
+        return Array(qualities[index...])
+    }
     /// The longest an account without a membership is asked to wait before the copy plays (`adTime`).
     static let longestWait = 30
     /// How long an account's membership is trusted before it's asked again.
@@ -132,7 +144,7 @@ actor BaiduFiles {
     private func bestCopy(_ path: String) async throws -> URL {
         var token: String?
         var last: Error = TVError.unsupported(L10n.text("%@ hasn't prepared a version of this video that Apple devices can play.", name))
-        for quality in Self.qualities {
+        for quality in Self.qualities(cap: UserDefaults.standard.string(forKey: BaiduQuality.key)) {
             for _ in 0..<2 {
                 var query = [("path", path), ("type", quality)]
                 if let token { query.append(("adToken", token)) }

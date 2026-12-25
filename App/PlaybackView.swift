@@ -399,6 +399,8 @@ import CoreAudio
 
     /// Whether this video keeps skip times: one from a source, not a live channel or a lone address.
     var canSkip: Bool { skipScope != nil }
+    var skipEpisode: String? { historyContext.map(SkippedPart.episode(of:)) }
+    var skipFile: String? { historyContext.map { SkippedPart.file(of: $0) } }
     var skipPosition: Double { position }
     var skipDuration: Double { duration }
 
@@ -423,7 +425,7 @@ import CoreAudio
         updateSourceSkip(time: time, playing: playing)
         updateSkipNotice(time: time, duration: length)
         var pass = skipPass
-        guard let target = pass.target(time: time, duration: length, playing: playing, settings: skipSettings) else {
+        guard let target = pass.target(time: time, duration: length, playing: playing, settings: skipSettings, episode: skipEpisode) else {
             skipPass = pass
             return
         }
@@ -748,6 +750,14 @@ import CoreAudio
     private var playing: Channel?
     /// What plays now, its live room or plugin address already resolved: what a TV is sent (#749).
     var castChannel: Channel? { playing }
+    /// Whether the video comes through a server a plugin runs in this app, directly or behind the app's own reader.
+    func playsThroughPlugin() async -> Bool {
+        for url in [playing?.url, proxyOrigin].compactMap(\.self) {
+            if LoopbackPlaylist.isLoopback(url) { return true }
+            if let source = await CloudStreams.source(for: url), LoopbackPlaylist.isLoopback(source.url) { return true }
+        }
+        return false
+    }
     /// The episode plays from a download on this device, which no server or connection holds up.
     private var savedDownload = false
     private var automatic: URL?
@@ -2524,6 +2534,14 @@ import CoreAudio
     private var startsFromLivePlaylist = false
     /// The live channel whose lines `lines` are, for remembering the line the viewer chooses (`LiveLineMemory`).
     private var lineScope: String?
+    /// The lines in the playlists' order, and where each of `lines` is in it: the same order, unless the viewer sorts them
+    /// by response time (#5516). What is remembered for the channel is kept by the playlists' order, so a position saved
+    /// while they were sorted still means the same line once they aren't.
+    @ObservationIgnored private var playlistLines: [Channel] = []
+    private var lineOrder: [Int] = []
+    /// Where the line playing is in the playlists' order: a programme's replay is asked for by the channel's own lines,
+    /// each with an address of its own for it (`ProgramCatchup`).
+    var playlistLine: Int { lineOrder.indices.contains(line) ? lineOrder[line] : line }
     /// `lines` are a replay's (catch-up): they open in the playlist's order, never by measured speed (#8326 review).
     @ObservationIgnored private var linesOfReplay = false
     /// The line playing was picked by the viewer (`choose(line:)`), not opened by itself or reached by a fallback: a
@@ -2542,7 +2560,11 @@ import CoreAudio
         let all = startsFromLivePlaylist && !LiveCatalog.isRoom(channel.url)
             ? LiveLineIndex.shared.lines(for: channel, merging: LiveLineIndex.isOn, hidden: HiddenChannelLines().hidden(for: channel))
             : channel.lines
-        lines = all.count > 1 ? all : []
+        // Quickest first when the viewer asked for it (#5516), from what was measured already; a replay's stay as they are.
+        let sorts = channel.replay == nil && all.count > 1 && UserDefaults.standard.bool(forKey: LiveLineRanking.sortsKey)
+        playlistLines = all.count > 1 ? all : []
+        lineOrder = sorts ? LiveLineRanking.sortedIndices(all) { ChannelProbe.shared.cachedResult($0) } : Array(playlistLines.indices)
+        lines = lineOrder.map { playlistLines[$0] }
         // Start on the line the viewer last chose for this channel, when it is still one of its lines (#7325): a first
         // FLV line can buffer without a picture while a later HLS line plays. Kept by the channel, not by a line, as
         // merged lines from other playlists carry their own source; a replay starts on its first line.
@@ -2551,7 +2573,8 @@ import CoreAudio
         // measured (Check Lines, the response times), without asking anything new. A replay takes no part in that
         // choice: the speeds were measured on the live addresses, so it starts on its first line.
         linesOfReplay = channel.replay != nil; lineChosenByHand = false
-        let remembered = lineScope.flatMap { LiveLineMemory.startIndex(for: $0, lines: lines, defaults: skipDefaults) }
+        let remembered = lineScope.flatMap { LiveLineMemory.startIndex(for: $0, lines: playlistLines, defaults: skipDefaults) }
+            .flatMap { lineOrder.firstIndex(of: $0) }
         let start = LiveLineRanking.startIndex(remembered: remembered, lines: lines, replay: linesOfReplay,
                                                speed: { ChannelProbe.shared.cachedSpeed($0) })
         line = start; triedLines = [start]; slowLines = []
@@ -2565,7 +2588,7 @@ import CoreAudio
         Diagnostics.shared.record(.info, "player", "line \(index + 1)/\(lines.count) chosen")
         line = index; triedLines = [index]; slowLines = []; lineChosenByHand = true
         // Remember an explicit choice for next time (#7325); automatic fallbacks stay as they were.
-        if let lineScope { LiveLineMemory.remember(index, of: lines, scope: lineScope, defaults: skipDefaults); lineMemoryRevision += 1 }
+        if let lineScope { LiveLineMemory.remember(lineOrder[index], of: playlistLines, scope: lineScope, defaults: skipDefaults); lineMemoryRevision += 1 }
         open(lines[index])
     }
 
@@ -2600,7 +2623,7 @@ import CoreAudio
     /// replaced (`LiveLineMemory.remember`); a replay has no live scope and is left alone, and in Incognito nothing is saved.
     private func rememberLiveLine() {
         guard let lineScope, lines.count > 1, lines.indices.contains(line) else { return }
-        LiveLineMemory.remember(line, of: lines, scope: lineScope, source: .automatic, defaults: skipDefaults)
+        LiveLineMemory.remember(lineOrder[line], of: playlistLines, scope: lineScope, source: .automatic, defaults: skipDefaults)
         lineMemoryRevision += 1
     }
 
@@ -2625,7 +2648,7 @@ import CoreAudio
         // The lock keeps who chose the line: one the viewer picked is manual, one that opened by itself or a fallback
         // reached stays automatic, so unlocking it lets the next line that plays be remembered again.
         if locked {
-            LiveLineMemory.lock(line, of: lines, scope: lineScope, source: lineChosenByHand ? .manual : .automatic,
+            LiveLineMemory.lock(lineOrder[line], of: playlistLines, scope: lineScope, source: lineChosenByHand ? .manual : .automatic,
                                 defaults: skipDefaults)
         } else {
             LiveLineMemory.setLocked(false, for: lineScope, defaults: skipDefaults)
@@ -4219,7 +4242,8 @@ import CoreAudio
         lastHistoryPosition = nil
         requestedResumePosition = channel.resumePosition
         pendingResume = channel.resumePosition.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-        restoringPosition = false; restoredPosition = nil; checkingPicture = false; soughtAhead = nil; exactResume = false
+        restoringPosition = false; restoredPosition = nil; checkingPicture = false; soughtAhead = nil
+        exactResume = SeekTolerance.exactResume(scheme: channel.url.scheme)
         subtitleScope = Self.subtitleScope(for: channel)
         trackSource = channel.historyContext?.trackChoiceSource
         skipScope = channel.skipScope
@@ -5867,7 +5891,7 @@ extension PlaybackSession {
         recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
         let resume = currentSeconds
         let active = generation
-        Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(Int(resume))s")
+        Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(resume.isFinite ? Int(resume) : -1)s")
         stopMPV()
         failedEngines = []
         detachItem()

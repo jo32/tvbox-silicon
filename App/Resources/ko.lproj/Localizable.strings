@@ -27,3 +27,6 @@
 "Continue Reading" = "이어서 읽기";
 "Carries on with the book or comic you read most recently." = "최근에 읽은 책이나 만화를 이어서 읽습니다.";
 "Nothing to continue yet: no book or comic has been read." = "아직 이어서 읽을 것이 없습니다. 읽은 책이나 만화가 없습니다.";
+"Play Podcast" = "팟캐스트 재생";
+"Carries on with the podcast you were listening to, or plays the newest unplayed episode." = "듣던 팟캐스트를 이어서 재생합니다. 없으면 재생하지 않은 최신 에피소드를 재생합니다.";
+"No unplayed podcast episodes. Subscribe to a show in Music, Podcasts first." = "재생하지 않은 팟캐스트 에피소드가 없습니다. 먼저 음악의 팟캐스트에서 방송을 구독하세요.";

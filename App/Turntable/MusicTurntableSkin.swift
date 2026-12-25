@@ -272,7 +272,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             let screen = CGSize(width: size.width + insets.leading + insets.trailing, height: size.height + insets.top + insets.bottom)
             ZStack {
                 if let stage = director.stage {
-                    TurntableSceneView(director: director, stage: stage, active: live, pace: director.pace, browsing: director.browsing,
+                    TurntableScene(director: director, stage: stage, active: live, browsing: director.browsing,
                                        recordsPerPoint: 1 / max(40, size.height * (wide ? 0.11 : 0.08)),
                                        scroll: { director.scroll(by: $0) },
                                        endScroll: { director.endScroll(velocity: $0) },
@@ -334,7 +334,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
         let index = director.focused
         if let track = director.record(index), let stage = director.stage {
             // Read every frame from the scene, so it slides and fades with the shelf.
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !live || director.pace != .moving)) { _ in
+            TurntableClock(director: director, active: live) {
                 let place = stage.captionPoint()
                 let width = min(screen.width * 0.4, max(120, place.width * screen.width))
                 let playing = index == store.music.queue?.index
@@ -430,6 +430,8 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
     }
 
     /// The lyrics where the shelf stands: a column on the left of a wide view, beside the deck; over the whole of a tall one.
+    /// The wide column stands on a dimmed ground of its own, as the tall one does: the deck behind it no longer
+    /// runs through the lines (#5167).
     @ViewBuilder private func lyricsPanel(size: CGSize, wide: Bool) -> some View {
         if wide {
             MusicNowPlayingLyrics(showsTranslation: showsTranslation)
@@ -438,6 +440,15 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
                 .padding(.top, topInset)
                 .padding(.bottom, bottomInset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .background {
+                    LinearGradient(stops: [.init(color: .black.opacity(0.62), location: 0),
+                                           .init(color: .black.opacity(0.62), location: 0.42),
+                                           .init(color: .clear, location: 0.62)],
+                                   startPoint: .leading, endPoint: .trailing)
+                        .ignoresSafeArea()
+                        // It covers the deck too, which is still tapped and dragged.
+                        .allowsHitTesting(false)
+                }
                 .transition(.move(edge: .leading).combined(with: .opacity))
         } else {
             MusicNowPlayingLyrics(showsTranslation: showsTranslation)
@@ -833,6 +844,35 @@ private struct TurntableRoutePicker: UIViewRepresentable {
     var onShelf: (CGPoint) -> Bool
 }
 
+/// The stage's view, reading by itself whether the stage moves. The pace changes with every step of the song's
+/// progress; read in the player's own body it redrew the whole style each time, and an open menu's rows blinked (#9794).
+private struct TurntableScene: View {
+    let director: TurntableDirector
+    let stage: TurntableStage
+    let active: Bool
+    let browsing: Bool
+    let recordsPerPoint: Double
+    let scroll: (Double) -> Void
+    let endScroll: (Double) -> Void
+    let tap: (TurntableStage.Target?) -> Void
+
+    var body: some View {
+        TurntableSceneView(director: director, stage: stage, active: active, pace: director.pace, browsing: browsing,
+                           recordsPerPoint: recordsPerPoint, scroll: scroll, endScroll: endScroll, tap: tap)
+    }
+}
+
+/// Redraws its content every frame while the stage moves, and stops with it, without waking the view around it (#9794).
+private struct TurntableClock<Content: View>: View {
+    let director: TurntableDirector
+    let active: Bool
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 60, paused: !active || director.pace != .moving)) { _ in content() }
+    }
+}
+
 /// The stage in a SceneKit view, clear so the backdrop shows through. It draws only while Now Playing is open.
 struct TurntableSceneView {
     let director: TurntableDirector
@@ -1137,7 +1177,7 @@ struct MusicTurntableTV: View {
             let size = proxy.size
             ZStack {
                 if let stage = director.stage {
-                    TurntableSceneView(director: director, stage: stage, active: music.presentsPlayer, pace: director.pace, browsing: director.browsing, recordsPerPoint: 0,
+                    TurntableScene(director: director, stage: stage, active: music.presentsPlayer, browsing: director.browsing, recordsPerPoint: 0,
                                        scroll: { _ in }, endScroll: { _ in }, tap: { _ in })
                 } else if director.failed {
                     Text(L10n.text("The turntable couldn't be loaded.")).foregroundStyle(.secondary)
@@ -1181,7 +1221,7 @@ struct MusicTurntableTV: View {
         let index = director.focused
         if let track = director.record(index), let stage = director.stage {
             // Read every frame from the scene, so it slides and fades with the shelf.
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !store.music.presentsPlayer || director.pace != .moving)) { _ in
+            TurntableClock(director: director, active: store.music.presentsPlayer) {
                 let music = store.music
                 let place = stage.captionPoint()
                 let width = min(size.width * 0.34, max(260, place.width * size.width))

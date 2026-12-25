@@ -335,6 +335,7 @@ public enum WatchNowQueue {
     @ObservationIgnored private var persistenceRevision: UInt64 = 0
     @ObservationIgnored private var entriesRevision: UInt64 = 0
     private let cache: MediaCache
+    private let log: Diagnostics
     private let defaults: UserDefaults
     /// Called after the history changes here (not after `adopt`), for iCloud sync.
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
@@ -344,22 +345,22 @@ public enum WatchNowQueue {
     /// `file`: the JSON file the history was kept in (build 82 and earlier), read once into `database` and kept as it is,
     /// and where it is saved again when `database` can't be opened. `database`: the profile's `UserDatabase`; none
     /// keeps the history in `file`. Without `file`, the main profile's: both default.
-    public init(file: URL? = nil, database: URL? = nil, cache: MediaCache = .shared, defaults: UserDefaults = .standard) {
-        self.cache = cache; self.defaults = defaults
+    public init(file: URL? = nil, database: URL? = nil, cache: MediaCache = .shared, defaults: UserDefaults = .standard,
+                log: Diagnostics = .shared) {
+        self.cache = cache; self.defaults = defaults; self.log = log
         #if os(tvOS)
         let directory = URL.cachesDirectory
         #else
         let directory = URL.applicationSupportDirectory
         #endif
         self.file = file ?? directory.appending(path: "playback-history-v1.json")
-        self.persistence = PlaybackHistoryPersistence.writer(for: self.file, database: file == nil ? database ?? UserDatabase.mainURL : database)
+        self.persistence = PlaybackHistoryPersistence.writer(for: self.file, database: file == nil ? database ?? UserDatabase.mainURL : database, log: log)
         if let latest = persistence.latestEntries {
             entries = latest; entriesRevision = persistence.latestRevision
         } else if let saved = persistence.load() {
             entries = Self.normalized(saved)
-        } else if let data = try? Data(contentsOf: self.file), data.count <= 2 * 1024 * 1024,
-           let decoded = try? JSONDecoder().decode([PlaybackHistoryEntry].self, from: data) {
-            entries = Self.normalized(decoded)
+        } else if let saved = PlaybackHistoryPersistence.entries(inFile: self.file, log: log) {
+            entries = saved
         }
         prioritizeCaches()
     }
@@ -372,7 +373,7 @@ public enum WatchNowQueue {
     }
 
     public func record(_ context: PlaybackHistoryContext, position: Double, duration: Double, now: Date = Date()) {
-        guard incognito.remembers(.of(context)) else { return }
+        guard incognito.remembers(.of(context)) else { return skipped("incognito") }
         refreshPendingEntries()
         guard position.isFinite, position >= 1, duration.isFinite, duration >= 0 else { return }
         // A real local playback change follows the history already seen, even when this device's clock is behind.
@@ -381,10 +382,21 @@ public enum WatchNowQueue {
         let changedAt = previous.map { max(now, $0.updatedAt.addingTimeInterval(0.001)) } ?? now
         let entry = PlaybackHistoryEntry(context: context, position: duration > 0 ? min(position, duration) : position,
                                          duration: duration, updatedAt: changedAt).carryingWatchedEpisodes(from: previous)
-        guard Self.valid(entry) else { return }
+        guard Self.valid(entry) else { return skipped(context.sourceKey.isEmpty ? "no source" : context.videoID.isEmpty ? "no video id" : "no valid time") }
+        skippedFor = nil
         if let old = previous, old.context == context,
            abs(old.position - entry.position) < 0.25, old.duration == duration { return }
         insert(entry)
+    }
+
+    /// Why the last playback was not recorded; nil once one is.
+    @ObservationIgnored private var skippedFor: String?
+    /// Notes in the diagnostic log why playing records nothing, once until something is recorded again: a player saves
+    /// every few seconds. Never what was played.
+    private func skipped(_ reason: String) {
+        guard skippedFor != reason else { return }
+        skippedFor = reason
+        log.record(.info, "history", "playback not recorded: \(reason)")
     }
 
     /// The year's log on this device (`YearLogStore`), which this history writes to: the main profile's.

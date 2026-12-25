@@ -15,3 +15,11 @@ import Testing
     // Offsets are UTF-16: an emoji before the word counts as two.
     #expect(NovelLookUp.term(in: "😀 word", at: 3) == "word")
 }
+
+@Test func aPressedSentenceIsTheWholeOneUnderIt() {
+    // #8868: an ad line inside a paragraph goes without the sentences around it.
+    let text = "上一段。\n他走了。请记住本站网址。她笑了。"
+    #expect(NovelLookUp.sentence(in: text, at: 12) == "请记住本站网址。")
+    #expect(NovelLookUp.sentence(in: text, at: 1) == "上一段。")
+    #expect(NovelLookUp.sentence(in: "", at: 0) == "")
+}

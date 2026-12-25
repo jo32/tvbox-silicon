@@ -80,6 +80,29 @@ enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
     }
 }
 
+/// Which subscriptions the Subscriptions section shows (#6467), beside its display sort: all, the ones on,
+/// the ones off, or only the ones with a refresh error. Display only, like the sort.
+enum SubscriptionStatusFilter: String, CaseIterable, Identifiable {
+    case all, on, off, problems
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: L10n.text("All")
+        case .on: L10n.text("On")
+        case .off: L10n.text("Off")
+        case .problems: L10n.text("Problems")
+        }
+    }
+    func keeps(_ entry: SubscriptionEntry, hasError: Bool) -> Bool {
+        switch self {
+        case .all: true
+        case .on: entry.enabled
+        case .off: !entry.enabled
+        case .problems: hasError
+        }
+    }
+}
+
 #if !os(tvOS)
 /// A subscription card dragged onto another takes its place in the list.
 private struct SubscriptionReordering: ViewModifier {
@@ -172,6 +195,8 @@ struct SourcesLibraryView: View {
     private var subscriptionOrder: SubscriptionDisplaySort {
         SubscriptionDisplaySort(rawValue: subscriptionSort) ?? .custom
     }
+    /// Not saved: a filter forgotten from last time would look like lost subscriptions.
+    @State private var subscriptionStatus = SubscriptionStatusFilter.all
     /// Signed-out drives take room on the page without ever holding anything (#4010).
     @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
     static let hideSignedOutKey = "cloud.hideSignedOut"
@@ -588,10 +613,10 @@ struct SourcesLibraryView: View {
 
     /// The pages the overview has a row for, in its order; a part with nothing in it has none, as it had no section.
     private var shownPages: [SourcesPage] {
-        var pages: [SourcesPage] = [.subscriptions]
-        // The subscriptions the viewer switched off, gathered to turn back on (#6443).
+        var pages: [SourcesPage] = [.subscriptions, .drives, .local]
+        // The subscriptions the viewer switched off, gathered to turn back on (#6443), after the drives rather
+        // than beside Subscriptions as if it were a kind of its own (#6871), as the filter chips already order it.
         if store.subscriptions.contains(where: { !$0.enabled }) { pages.append(.off) }
-        pages += [.drives, .local]
         if !platformAccounts.isEmpty { pages.append(.accounts) }
         if hasLive { pages.append(.live) }
         if showsMusic { pages.append(.music) }
@@ -757,6 +782,15 @@ struct SourcesLibraryView: View {
                 .accessibilityIdentifier("sources.row.manage")
                 .padding(.top, 4)
             }
+            // Where source trouble is diagnosed, beside the sources themselves (#7572), not only in
+            // Settings › Advanced.
+            RouteLink { DiagnosticsView() } label: {
+                OverviewRow(symbol: "k-sliders-indigo", title: L10n.text("Diagnostic Logs"))
+                    .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+            }
+            .buttonStyle(OverviewPressStyle())
+            .accessibilityIdentifier("sources.row.diagnostics")
+            .padding(.top, 4)
         }
         .sheet(isPresented: $editingTiles) { LibraryTilesEditor(there: kinds.map(\.id)) }
     }
@@ -838,7 +872,9 @@ struct SourcesLibraryView: View {
     private func subscriptionSection(groups: [SourceGroup], collections: [SourceGroup]) -> some View {
         // The switched-off view gathers the subscriptions the viewer turned off, regardless of their own groups (#6443).
         let off = filter == .off || page == .off
-        let subscriptions = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
+        let all = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
+        // The status filter (#6467) narrows what shows; selecting then acts on the shown subscriptions.
+        let subscriptions = off ? all : all.filter { subscriptionStatus.keeps($0, hasError: store.subscriptionErrors[$0.address] != nil) }
         // Only the display order changes (#7955): `store.subscriptions` itself stays in its merge order.
         let shown = subscriptionOrder.sorted(subscriptions) { store.subscriptionErrors[$0.address] != nil }
         // Selecting, the header has Select All and Done in place of Refresh All and Add.
@@ -859,7 +895,7 @@ struct SourcesLibraryView: View {
         } else {
             // Selecting lists subscriptions alone: the cards the app makes itself aren't ones to turn off or remove.
             // Every subscription keeps its card: a source in one of the viewer's groups stays in its subscription too.
-            let items = (!off && !selecting ? collections.map(SubscriptionsItem.collection) : [])
+            let items = (!off && !selecting && subscriptionStatus == .all ? collections.map(SubscriptionsItem.collection) : [])
                 + subscriptions.map(SubscriptionsItem.subscription)
             LibraryLazyGrid(items: items, minimum: LibraryMetrics.cardMin, kind: subscriptionsKind) { item in
                 switch item {
@@ -961,8 +997,14 @@ struct SourcesLibraryView: View {
                 }
             }
             .pickerStyle(.inline)
+            Picker(L10n.text("Show"), selection: $subscriptionStatus.animation(ContinuousMotion.rows)) {
+                ForEach(SubscriptionStatusFilter.allCases) { status in
+                    Text(status.title).tag(status)
+                }
+            }
+            .pickerStyle(.inline)
         } label: {
-            Label(L10n.text("Sort By"), systemImage: "arrow.up.arrow.down")
+            Label(L10n.text("Sort By"), systemImage: subscriptionStatus == .all ? "arrow.up.arrow.down" : "line.3.horizontal.decrease")
                 .labelStyle(.iconOnly)
                 .font(LibraryFont.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -1321,6 +1363,8 @@ struct SourcesLibraryView: View {
                     }
                     .tileButton()
                     .contextMenu {
+                        // Liked, it opens from Favorites as a folder inside a drive does (#4375).
+                        FavoriteMenuButton(item: Self.favorite(folder), name: folder.name)
                         if folder.bookmark != nil {
                             Button(L10n.text("Remove Folder"), menuIcon: "trash", role: .destructive) { removingFolder = folder }
                         }
@@ -1331,7 +1375,11 @@ struct SourcesLibraryView: View {
                                                              set: { if !$0 { removingFolder = nil } }),
                                         titleVisibility: .visible) {
                         Button(L10n.text("Remove Folder"), role: .destructive) {
-                            do { try LocalFolders.remove(folder.id); localError = nil } catch { localError = error.localizedDescription }
+                            do {
+                                try LocalFolders.remove(folder.id)
+                                store.favorites.remove([Self.favorite(folder)])
+                                localError = nil
+                            } catch { localError = error.localizedDescription }
                             reload()
                         }
                         Button(L10n.text("Cancel"), role: .cancel) {}
@@ -1356,6 +1404,13 @@ struct SourcesLibraryView: View {
                 PhotosVideoTile(failure: $localError)
             }
         }
+    }
+
+    /// The whole folder as a favorite, under Cloud Files with the other folders (#4375).
+    private static func favorite(_ folder: LocalFolder) -> FavoriteItem {
+        let drive = CloudFilesDrive.local(folder)
+        return .cloud(FavoriteCloudFile(driveKey: drive.key, folderID: drive.root, folderName: folder.name,
+                                        fileID: drive.root, fileName: folder.name, size: 0, isFolder: true))
     }
 
     private static var localFooter: String {
@@ -3838,10 +3893,14 @@ struct AddSourceSheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
+    @FocusState private var naming: Bool
     @State private var text = ""
     @State private var choosesFile = false
     @State private var server: AListServer?
     @State private var failure: String?
+    /// A picked file that couldn't be added is said in an alert: the line above Add is easy to miss, and can be
+    /// scrolled away from Add from File below it (#9785).
+    @State private var fileFailed = false
     @State private var adding = false
     /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
     @State private var conflictPresenter = UUID()
@@ -3873,6 +3932,7 @@ struct AddSourceSheet: View {
                         // Naming the subscription at add time: it would otherwise go in as its host
                         // name, renamable only afterwards one list at a time (#3809).
                         TextField(L10n.text("Name (Optional)"), text: $customName)
+                            .focused($naming)
                             .textFieldStyle(.plain)
                             .font(LibraryFont.body)
                             .autocorrectionDisabled()
@@ -3886,7 +3946,7 @@ struct AddSourceSheet: View {
                     groupChoice
                     checkChoice
                     if let failure {
-                        Label(failure, systemImage: "exclamationmark.triangle").font(LibraryFont.footnote).foregroundStyle(.secondary)
+                        Label(failure, systemImage: "exclamationmark.triangle").font(LibraryFont.footnote).foregroundStyle(Brand.amber)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     addButton
@@ -3904,6 +3964,13 @@ struct AddSourceSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+                #if os(iOS)
+                // Return makes a new line in the box, so the keyboard needs a way out (#9786).
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(L10n.text("Done")) { focused = false; naming = false }
+                }
+                #endif
             }
         }
         #if os(iOS)
@@ -3934,11 +4001,16 @@ struct AddSourceSheet: View {
                 // Cancelling the picker or the question about a clashing name keeps the sheet open as it was (#1682).
                 switch await store.importSubscriptionFiles(result, group: chosenGroup, presenter: conflictPresenter) {
                 case .imported: dismiss()
-                case .failed: failure = store.importError
+                case .failed:
+                    failure = store.importError
+                    fileFailed = failure != nil
                 case .cancelled: break
                 }
             }
         }
+        .alert(L10n.text("Couldn't Add the File"), isPresented: $fileFailed) {
+            Button(L10n.text("OK"), role: .cancel) {}
+        } message: { Text(failure ?? "") }
         .sheet(item: $server) { AListServerForm(server: $0, saved: {}) }
         // The check the viewer asked for found failing sources or live playlists (#3216): they pick what to import, one
         // held subscription after another. Links that failed to load stay in the box; the sheet closes when none did.
