@@ -421,7 +421,7 @@ public struct MusicResolver: Sendable {
     let prober: MusicProber
     let health: MusicHealth
     /// Finds the track in catalogs it was not found in, when every channel it has failed.
-    let companions: MusicCompanionFinder?
+    var companions: MusicCompanionFinder?
     /// For one selection, resolution and probing together.
     var budget: TimeInterval = 15
     /// How long the song's own channels have before the other catalogs are searched for it: most answer well within
@@ -439,6 +439,10 @@ public struct MusicResolver: Sendable {
     var ownSongsOnly: Set<MusicProviderID> = []
     /// Sources whose complete lossy stream is enough under Lossless First (`MusicPreferences.lossyFirst`).
     var lossyFirst: Set<MusicProviderID> = []
+    /// The listener's music extensions, searched for a song none of its channels could play (#9543).
+    var extensions: (any MusicCatalogSource)?
+    /// For that search and the copies it finds together.
+    static let extensionBudget: TimeInterval = 15
 
     /// A channel the listener added besides LX Music: a `yingxiaMusic` channel, a music extension or a marked spider.
     /// LX alone is deliberately not one — with only LX the miss says a channel is missing (#979). Used so an enabled
@@ -479,6 +483,7 @@ public struct MusicResolver: Sendable {
         // A source marked music the listener switched off is no longer asked for other songs; its own still play.
         ownSongsOnly = Set(spiders.map(\.id).filter { !preferences.enabled($0) })
         lossyFirst = preferences.lossyFirst
+        if self.providers[.extension] != nil { extensions = MusicExtensionCatalog() }
     }
 
     public func candidates(for track: MusicTrack) -> [MusicCandidate] {
@@ -548,6 +553,7 @@ public struct MusicResolver: Sendable {
             }
         }
         guard !queue.isEmpty else {
+            if let copy = await fromExtensions(current, preference: preference, excluding: excluding, cache: cache, hedgeSlowLX: hedgeSlowLX) { return copy }
             if !channelsListed { throw MusicProviderError.noChannels }
             throw providers.isEmpty ? MusicProviderError.authRequired : MusicProviderError.noResource
         }
@@ -695,12 +701,18 @@ public struct MusicResolver: Sendable {
             if found.isEmpty, current.matchesOnlyByName, let companions, !Task.isCancelled,
                let more = await companions.find(current, byName: true), more.ids.count > current.ids.count {
                 var rest = self
+                rest.extensions = nil
                 rest.budget = max(8, deadline.timeIntervalSinceNow)
                 if var choice = try? await rest.select(more, preference: preference, excluding: asked.union(attempts.map(\.candidate.id)),
                                                        cache: cache, hedgeSlowLX: hedgeSlowLX) {
                     choice.attempts = attempts + choice.attempts
                     return choice
                 }
+            }
+            if found.isEmpty, var copy = await fromExtensions(current, preference: preference, excluding: asked.union(attempts.map(\.candidate.id)),
+                                                              cache: cache, hedgeSlowLX: hedgeSlowLX) {
+                copy.attempts = attempts + copy.attempts
+                return copy
             }
             onAttempts?(attempts)
             if !found.isEmpty { throw MusicProviderError.notLossless }
@@ -715,6 +727,39 @@ public struct MusicResolver: Sendable {
             throw Self.summary(failures, budgetSpent: !untried.isEmpty)
         }
         return selection(current, best, preference: preference, attempts: attempts, untried: untried)
+    }
+
+    /// The last resort for a song no channel could play (#9543): the listener's music extensions are searched for it, the
+    /// one that lists it too, as one extension can cover several sources. The title, artist and version have to agree,
+    /// and the length when both give one. At most three copies are tried, one after another.
+    private func fromExtensions(_ track: MusicTrack, preference: MusicQualityPreference, excluding: Set<String>,
+                                cache: MusicStreamCache, hedgeSlowLX: Bool) async -> MusicPlaybackSelection? {
+        guard let extensions, !track.isOwn, !Task.isCancelled else { return nil }
+        let deadline = Date().addingTimeInterval(Self.extensionBudget)
+        let query = ([track.title] + track.artists.prefix(1)).joined(separator: " ")
+        let answer = try? await MusicHTTP.withTimeout(6) { try await extensions.search(query, page: 1) }
+        var tried: Set<String> = []
+        for match in answer ?? [] {
+            guard let id = match.ids[.ext], id != track.ids[.ext], MusicMatching.sameSong(track, match), !tried.contains(id) else { continue }
+            if let left = track.duration, let right = match.duration,
+               abs(left - right) > MusicMatching.durationTolerance(max(left, right)) { continue }
+            guard tried.count < 3, !Task.isCancelled, deadline.timeIntervalSinceNow > 1 else { break }
+            tried.insert(id)
+            var copy = track
+            copy.ids[.ext] = id
+            var rest = self
+            rest.extensions = nil
+            rest.companions = nil
+            rest.budget = min(8, deadline.timeIntervalSinceNow)
+            // Every other channel of the song has been asked already.
+            let known = Set(candidates(for: track).map(\.id)).union(excluding)
+            guard var choice = try? await rest.select(copy, preference: preference, excluding: known, cache: cache, hedgeSlowLX: hedgeSlowLX) else { continue }
+            // Kept to this playback, as a music source's ID is: an extension can be removed, and the song stays its own.
+            choice.track.ids[.ext] = track.ids[.ext]
+            Diagnostics.shared.record(.info, "music", "music extension found the song by title and artist")
+            return choice
+        }
+        return nil
     }
 
     /// Whether a catalog the track isn't known in has a channel ready to ask (not cooling down, requests left).

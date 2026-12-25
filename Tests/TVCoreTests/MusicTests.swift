@@ -575,6 +575,44 @@ private struct SourcesProvider: MusicStreamAlternatives {
     #expect(searches.count == 1)
 }
 
+@Test func aSongNoChannelCanPlayIsLookedForInTheMusicExtensions() async throws {
+    // #9543: the other music extensions were never searched, so the song was skipped although one of them had it.
+    let searches = SearchCount()
+    let copies = FakeCatalog(platform: .ext) { query in
+        searches.add()
+        #expect(query == "倒强 五月天")
+        func copy(_ title: String, _ artist: String, _ id: String, duration: Double? = nil) -> MusicTrack {
+            MusicTrack(platform: .ext, songID: id, title: title, artists: [artist], duration: duration)
+        }
+        return [copy("倒强", "五月天", "four:1"), copy("倒强 (Live)", "五月天", "five:live"), copy("倒强", "别人", "five:other"),
+                copy("倒强", "五月天", "five:long", duration: 500), copy("倒强", "五月天", "five:broken"), copy("倒强", "五月天", "five:1")]
+    }
+    let asked = SearchCount()
+    let extensions = FakeProvider(id: .extension, platforms: [.ext]) { id in
+        asked.add()
+        #expect(["four:1", "five:broken", "five:1"].contains(id))
+        guard id == "five:1" else { throw MusicProviderError.noResource }
+        return stream("/flac/16/44100/271")
+    }
+    func resolver(_ providers: [any MusicStreamProvider], _ catalog: FakeCatalog?) -> MusicResolver {
+        var resolver = MusicResolver(routes: .test, providers: providers, prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                     health: MusicHealth(file: nil))
+        resolver.extensions = catalog
+        return resolver
+    }
+    // An extension's own song, whose stream is gone.
+    let track = MusicTrack(platform: .ext, songID: "four:1", title: "倒强", artists: ["五月天"], duration: 271)
+    let found = try await resolver([extensions], copies).select(track, preference: .losslessPreferred)
+    #expect(found.candidate.songID == "five:1" && found.track.id == track.id && searches.count == 1)
+    #expect(found.attempts.count == 2 && asked.count == 3)
+    // A catalog's song with no channel for it at all.
+    let listed = try await resolver([extensions], copies).select(qqTrack("倒强", ["五月天"], duration: 271, id: "qqmid"), preference: .losslessPreferred)
+    #expect(listed.candidate.platform == .ext && listed.track.ids == [.qq: "qqmid"])
+    // Nothing there: the first failure stands.
+    let none = FakeCatalog(platform: .ext) { _ in [] }
+    await #expect(throws: MusicProviderError.noResource) { try await resolver([extensions], none).select(track, preference: .losslessPreferred) }
+}
+
 @Test func anExtensionSongFindsItsLyricsThroughACatalog() async throws {
     // #1058: a music extension's song lists only its .ext id, so no lyrics catalog was ever asked.
     let track = MusicTrack(platform: .ext, songID: "listenify:42", title: "无悔当下", artists: ["梦涵"], duration: 233)
