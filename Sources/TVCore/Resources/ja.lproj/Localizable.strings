@@ -3765,7 +3765,6 @@
 "Reveal" = "表示のしかた";
 "Matching Pattern" = "パターンに合わせる";
 "Shown in the player while a video gets ready. The video then comes in through the dots." = "動画の準備中にプレーヤーに表示され、そのあと動画がドットの中から現れます。";
-"How the video comes in. Matching Pattern uses the one named under each pattern." = "動画の現れ方です。「パターンに合わせる」では、各パターンの下に書かれたものを使います。";
 "Ripple" = "波紋";
 "Breath" = "呼吸";
 "Double Helix" = "二重らせん";
@@ -4981,6 +4980,7 @@
 "Clear plugin sign-ins & data" = "プラグインのサインインとデータを消去";
 "Clear plugin sign-ins & data?" = "プラグインのサインインとデータを消去しますか？";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "すべてのプラグインのサインインと設定は、次回アプリを開いたときに削除され、もう一度サインインが必要になります。音楽ソースは残ります。削除後は元に戻せません。";
+"How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal." = "動画の現れ方です。「パターンに合わせる」では、各パターンの下に書かれたものを使います。「オフ」では演出なしで、すぐに映像を表示します。";
 
 "Pause While Settings Open" = "設定を開いている間は一時停止";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "プレーヤーの設定パネルを開くと動画を一時停止し、閉じると再生を再開します。";

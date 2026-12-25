@@ -3765,7 +3765,6 @@
 "Reveal" = "나타나는 방식";
 "Matching Pattern" = "패턴에 맞춤";
 "Shown in the player while a video gets ready. The video then comes in through the dots." = "동영상을 준비하는 동안 플레이어에 표시되고, 이후 동영상이 점들 사이로 나타납니다.";
-"How the video comes in. Matching Pattern uses the one named under each pattern." = "동영상이 나타나는 방식입니다. ‘패턴에 맞춤’은 각 패턴 아래에 적힌 방식을 사용합니다.";
 "Ripple" = "물결";
 "Breath" = "숨결";
 "Double Helix" = "이중 나선";
@@ -4981,6 +4980,7 @@
 "Clear plugin sign-ins & data" = "플러그인 로그인 및 데이터 지우기";
 "Clear plugin sign-ins & data?" = "플러그인 로그인 및 데이터를 지울까요?";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "모든 플러그인의 로그인과 설정은 다음에 앱을 열 때 삭제되며, 다시 로그인해야 합니다. 음악 소스는 유지됩니다. 삭제 후에는 되돌릴 수 없습니다.";
+"How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal." = "동영상이 나타나는 방식입니다. ‘패턴에 맞춤’은 각 패턴 아래에 적힌 방식을 사용합니다. ‘끔’은 효과 없이 바로 화면을 보여 줍니다.";
 
 "Pause While Settings Open" = "설정 열 때 일시 정지";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "플레이어 설정 패널을 열면 동영상을 일시 정지하고, 닫으면 다시 재생합니다.";

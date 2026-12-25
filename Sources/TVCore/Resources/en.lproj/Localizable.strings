@@ -3765,7 +3765,6 @@
 "Reveal" = "Reveal";
 "Matching Pattern" = "Matching Pattern";
 "Shown in the player while a video gets ready. The video then comes in through the dots." = "Shown in the player while a video gets ready. The video then comes in through the dots.";
-"How the video comes in. Matching Pattern uses the one named under each pattern." = "How the video comes in. Matching Pattern uses the one named under each pattern.";
 "Ripple" = "Ripple";
 "Breath" = "Breath";
 "Double Helix" = "Double Helix";
@@ -4981,6 +4980,7 @@
 "Clear plugin sign-ins & data" = "Clear plugin sign-ins & data";
 "Clear plugin sign-ins & data?" = "Clear plugin sign-ins & data?";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone.";
+"How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal." = "How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal.";
 
 "Pause While Settings Open" = "Pause While Settings Open";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "Pauses the video when you open the player's settings panel, and resumes when you close it.";

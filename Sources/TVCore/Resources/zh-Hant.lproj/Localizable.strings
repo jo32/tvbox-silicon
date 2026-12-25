@@ -3771,7 +3771,6 @@
 "Reveal" = "出現方式";
 "Matching Pattern" = "跟隨圖案";
 "Shown in the player while a video gets ready. The video then comes in through the dots." = "影片準備期間顯示在播放器中，隨後影片透過圓點出現。";
-"How the video comes in. Matching Pattern uses the one named under each pattern." = "影片出現的方式。「跟隨圖案」使用每個圖案下標示的方式。";
 "Ripple" = "漣漪";
 "Breath" = "呼吸";
 "Double Helix" = "雙螺旋";
@@ -4979,6 +4978,7 @@
 "Clear plugin sign-ins & data" = "清除外掛登入狀態與資料";
 "Clear plugin sign-ins & data?" = "清除外掛登入狀態與資料？";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "所有外掛的登入狀態和設定會在下次打開 App 時刪除，之後需要重新登入。音樂來源會保留。刪除後無法復原。";
+"How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal." = "影片出現的方式。「跟隨圖案」使用每個圖案下標示的方式；「關」則不做出現效果，直接顯示畫面。";
 
 "Pause While Settings Open" = "開啟設定時暫停播放";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "開啟播放器設定面板時暫停影片，關閉後恢復播放。";

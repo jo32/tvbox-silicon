@@ -539,8 +539,9 @@ import TVCore
                   choices: { DotPattern.allCases.map { ($0.rawValue, $0.title) } },
                   keywords: ["loading", "pattern", "dots", "加载", "图案"]),
             texts("loading_reveal", DotReveal.key, "Reveal", page: loadingAnimation, standard: "",
-                  choices: { [("", L10n.text("Matching Pattern"))] + DotReveal.allCases.map { ($0.rawValue, $0.title) } },
-                  keywords: ["loading", "reveal", "加载", "显现"]),
+                  choices: { [("", L10n.text("Matching Pattern"))] + DotReveal.allCases.map { ($0.rawValue, $0.title) }
+                      + [(LoadingReveal.offValue, L10n.text("Off"))] },
+                  keywords: ["loading", "reveal", "off", "加载", "显现", "出现方式", "关闭"]),
         ]
         for var setting in loadingSettings {
             setting.subpage = { AnyView(LoadingAnimationSettingsView()) }
