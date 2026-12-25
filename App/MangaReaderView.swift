@@ -499,6 +499,11 @@ struct MangaPageTint: ViewModifier {
 struct MangaReaderView: View {
     @State private var model: MangaReaderModel
     @State private var chrome = true
+    /// Once the reader has dismissed the controls, auto-hide them on later opens, as NovelReaderView does (#8746, #9684).
+    @StoredSetting("manga.chromeDismissed") private var chromeDismissed = false
+    /// Shown once when entering full screen so first-time readers know how to bring back the controls and exit (#9684).
+    @StoredSetting("manga.exitHintShown") private var exitHintShown = false
+    @State private var showsExitHint = false
     @State private var showsChapters = false
     /// A chapter has been opening for over a second while another is on screen.
     @State private var slowOpen = false
@@ -568,6 +573,17 @@ struct MangaReaderView: View {
                     .padding(.bottom, chrome ? 76 : 28)
                     .allowsHitTesting(false)
             }
+            if showsExitHint && !chrome && model.translation.status == nil {
+                Text(Self.exitHintText)
+                    .font(.footnote.weight(.medium)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .glassSurface(MangaReaderChrome.glass, in: Capsule())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 28)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                    .accessibilityIdentifier("manga.exitHint")
+            }
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
         }
         .subtitleTranslation(active: model.translation.needsSession)
@@ -596,13 +612,29 @@ struct MangaReaderView: View {
         .sheet(isPresented: $showsChapters) {
             MangaChapterPicker(model: model) { index in showsChapters = false; Task { await model.open(index) } }
         }
+        .onChange(of: chrome) { _, shown in
+            if !shown {
+                chromeDismissed = true
+                if !exitHintShown {
+                    exitHintShown = true
+                    withAnimation(.smooth(duration: 0.2)) { showsExitHint = true }
+                }
+            } else if showsExitHint {
+                withAnimation(.smooth(duration: 0.2)) { showsExitHint = false }
+            }
+        }
+        .task(id: showsExitHint) {
+            guard showsExitHint else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { withAnimation(.smooth(duration: 0.3)) { showsExitHint = false } }
+        }
         .task {
             await model.open(start.chapter, page: start.page)
             try? await Task.sleep(for: .seconds(2))
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "qaMangaChrome") { return }
             #endif
-            withAnimation(.smooth) { chrome = false }
+            if chromeDismissed, !showsChapters { withAnimation(.smooth) { chrome = false } }
         }
         .task(id: model.opening) {
             guard model.opening else { slowOpen = false; return }
@@ -623,6 +655,16 @@ struct MangaReaderView: View {
         case .horizontal: MangaHorizontalReader(model: model)
         case .leftToRight, .rightToLeft: MangaPagedReader(model: model)
         }
+    }
+
+    private static var exitHintText: String {
+        #if os(tvOS)
+        L10n.text("Press Back to show controls")
+        #elseif os(macOS)
+        L10n.text("Click the page to show controls")
+        #else
+        L10n.text("Tap the center to show controls")
+        #endif
     }
 
     private func close() {
