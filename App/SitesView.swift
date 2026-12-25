@@ -5356,13 +5356,9 @@ struct VideoDetailView: View {
     /// source when it maps tags to category ids (`vod_tag_ids`, #3645) — a site's
     /// tags are category ids (tid), and a global search only finds titles whose
     /// name happens to contain the word — and that search the same tag across
-    /// sources otherwise (#3222). The `folder` driver marker is not a tag.
+    /// sources otherwise (#3222).
     private var tagCapsules: some View {
-        // Sources separate tags with commas, slashes or 、, and type_name often repeats a vod_class tag: each shows once.
-        var seen = Set<String>()
-        let tags = (video.category ?? "").split(whereSeparator: { ",，/、|".contains($0) })
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && $0 != "folder" && seen.insert($0).inserted }
+        let tags = video.tags(with: detail)
         // The detail answer is fresher than the listing's and usually carries `vod_tag_ids` itself.
         let ids = detail?.tagIDs ?? video.tagIDs
         return Group {

@@ -189,6 +189,17 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     /// A folder of a drive source (AList, 小雅 and other cloud-drive spiders tag it `vod_tag: "folder"`). As in
     /// TVBox it opens as a listing of its own (the category request with the folder's id), not as details.
     public var isFolder: Bool { category?.split(separator: ",").contains("folder") ?? false }
+    /// The source's tags a detail page shows, each once: the listing's, then those only the detail answer has. Many
+    /// sources give them only there, and a page opened from history or a favorite may have no others (#4696). Sources
+    /// separate them with commas, slashes or 、, and type_name often repeats a vod_class tag. The `folder` marker of a
+    /// drive isn't one.
+    public func tags(with detail: Video?) -> [String] {
+        var seen = Set<String>()
+        return [category, detail?.category].compactMap { $0 }
+            .flatMap { $0.split(whereSeparator: { ",，/、|".contains($0) }) }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != "folder" && seen.insert($0).inserted }
+    }
     /// Whether this names a title, rather than a list (a folder) or a plugin setting (`action`). An index source's
     /// titles are searched for across sources; its lists and settings open, as TVBox runs `Spider.action` before
     /// anything else (a drive source's 网盘配置 had searched for its own name).
