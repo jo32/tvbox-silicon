@@ -264,6 +264,23 @@ struct CastMediaDanmakuTests {
         #expect(DanmakuSource.has(bilibili))
     }
 
+    @Test func reregisteringCarriesCommentsToTheCopyAddress() {
+        // The next episode precached while this one plays starts from a relay address; its source
+        // comments, registered for the resolved address, must follow it there (#9650).
+        let resolved = URL(string: "https://example.com/\(UUID().uuidString)/next.m3u8")!
+        let relay = URL(string: "http://127.0.0.1:9/\(UUID().uuidString)/next.m3u8")!
+        #expect(DanmakuSource.register(resolved, feed: "https://example.com/comments.xml", duration: 120))
+        DanmakuSource.reregister(from: resolved, to: relay)
+        #expect(DanmakuSource.has(relay))
+        #expect(DanmakuSource.feed(for: relay) == "https://example.com/comments.xml")
+
+        let bilibili = URL(string: "https://example.com/\(UUID().uuidString)/bili.m3u8")!
+        let bilibiliRelay = URL(string: "http://127.0.0.1:9/\(UUID().uuidString)/bili.m3u8")!
+        #expect(DanmakuSource.register(bilibili, feed: "https://api.bilibili.com/x/v2/dm/web/seg.so?type=1&oid=4347", duration: nil))
+        DanmakuSource.reregister(from: bilibili, to: bilibiliRelay)
+        #expect(DanmakuSource.has(bilibiliRelay))
+    }
+
     @Test func castMp4AddressesNameTheirPart() {
         let cast = URL(string: "http://14.17.92.11/upgcxcode/88/70/42500557088/42500557088-1-192.mp4?e=x&ua=tvproj")!
         #expect(DanmakuSource.registerBilibiliMedia(cast) && DanmakuSource.has(cast))

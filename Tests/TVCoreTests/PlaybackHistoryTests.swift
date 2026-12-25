@@ -730,3 +730,41 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(WatchNowQueue.upNext(all).map(\.context.episodeID) == ["1", "2", "3", "4", "5"])
     #expect(WatchNowQueue.upNext(all, limit: 2).map(\.context.episodeID) == ["1", "2"])
 }
+
+/// Medium is the grid Playback History always had; Large and Small each change how many posters fit on an iPhone (#6227).
+@Test func historyPosterSizesFitDifferentCounts() {
+    /// Posters to a row, as an adaptive grid fits them: the page's width less its gutters, with the grid's gap.
+    func perRow(_ size: HistoryPosterSize, page: Double, gutter: Double, gap: Double, standard: Double) -> Int {
+        Int((page - gutter * 2 + gap) / (size.minimumWidth(standard: standard) + gap))
+    }
+    #expect(HistoryPosterSize.medium.minimumWidth(standard: 104) == 104)
+    #expect(HistoryPosterSize.medium.minimumWidth(standard: 174) == 174)
+    for phone in [375.0, 393, 402, 440] {
+        #expect(HistoryPosterSize.allCases.map { perRow($0, page: phone, gutter: 16, gap: 10, standard: 104) } == [2, 3, 4])
+    }
+    let mac = HistoryPosterSize.allCases.map { perRow($0, page: 1240, gutter: 24, gap: 18, standard: 174) }
+    #expect(mac == [4, 6, 8])
+    #expect(HistoryPosterSize(rawValue: "huge") == nil)
+}
+
+@Test @MainActor func aFailedHistorySaveIsLoggedOnceWithoutPathOrTitle() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "history-log-" + UUID().uuidString)
+    let logs = FileManager.default.temporaryDirectory.appending(path: "history-logs-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory); try? FileManager.default.removeItem(at: logs) }
+    let log = Diagnostics(directory: logs)
+    // A file where the history's folder should be: nothing can be saved in it.
+    try Data("x".utf8).write(to: directory)
+    let history = PlaybackHistory(file: directory.appending(path: "history.json"), log: log)
+    let source = "log-" + UUID().uuidString
+    history.record(historyContext(source: source), position: 10, duration: 100)
+    #expect(await history.flushPersistence() == false)
+    history.record(historyContext(source: source), position: 20, duration: 100)
+    #expect(await history.flushPersistence() == false)
+    try FileManager.default.removeItem(at: directory)
+    #expect(await history.flushPersistence())
+    let lines = await log.snapshot().entries.filter { $0.category == "history" }
+    #expect(lines.filter { $0.level == .error }.count == 1)
+    #expect(lines.contains { $0.message.hasPrefix("save failed to=file entries=1: ") })
+    #expect(lines.contains { $0.message == "saved again entries=1" })
+    #expect(!lines.contains { $0.message.contains(directory.lastPathComponent) || $0.message.contains("Series") || $0.message.contains(source) })
+}
