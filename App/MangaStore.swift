@@ -439,6 +439,8 @@ import TVCore
 enum MangaReaderMode: String, CaseIterable, Identifiable {
     /// Pages one under another, scrolled continuously (webtoons, and most Chinese comics).
     case vertical
+    /// Pages side by side, scrolled continuously left to right (#5322).
+    case horizontal
     /// One page at a time, turned to the right (Western comics, manhua).
     case leftToRight
     /// One page at a time, turned to the left (Japanese manga).
@@ -447,6 +449,7 @@ enum MangaReaderMode: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .vertical: L10n.text("Vertical Scroll")
+        case .horizontal: L10n.text("Horizontal Scroll")
         case .leftToRight: L10n.text("Left to Right")
         case .rightToLeft: L10n.text("Right to Left")
         }
@@ -454,11 +457,12 @@ enum MangaReaderMode: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .vertical: "arrow.down.to.line.compact"
+        case .horizontal: "arrow.right.and.line.vertical.and.arrow.left"
         case .leftToRight: "arrow.right.to.line.compact"
         case .rightToLeft: "arrow.left.to.line.compact"
         }
     }
-    var paged: Bool { self != .vertical }
+    var paged: Bool { self == .leftToRight || self == .rightToLeft }
 }
 
 /// Covers from a source, requested as the source asks (MangaImages), decoded once and kept in memory.
