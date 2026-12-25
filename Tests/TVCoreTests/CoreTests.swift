@@ -349,3 +349,15 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(result.status == 1001)
     #expect(result.instructions == 0)
 }
+
+/// `vod_duration` (#7409): minutes, clock time and words all read as minutes; anything else is nil.
+@Test func videoDurationReadsAsMinutes() {
+    #expect(Video.durationMinutes("102") == 102)
+    #expect(Video.durationMinutes("1:42:10") == 102)
+    #expect(Video.durationMinutes("42:10") == 42)
+    #expect(Video.durationMinutes("102分钟") == 102)
+    #expect(Video.durationMinutes("1小时42分") == 102)
+    #expect(Video.durationMinutes("") == nil)
+    #expect(Video.durationMinutes("HD") == nil)
+    #expect(Video.durationMinutes("0") == nil)
+}
