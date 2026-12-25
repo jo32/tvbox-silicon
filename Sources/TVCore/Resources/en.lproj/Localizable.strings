@@ -643,6 +643,10 @@
 "Automatically skip intro and outro" = "Automatically skip intro and outro";
 "Use current position (%@)" = "Use current position (%@)";
 "Reset intro and outro" = "Reset intro and outro";
+"Other Parts" = "Other Parts";
+"Other Parts to Skip" = "Other Parts to Skip";
+"Add This Part" = "Add This Part";
+"For an ad in the middle, for example. These apply to this episode on this line only. Each is skipped once; go back to watch it." = "For an ad in the middle, for example. These apply to this episode on this line only. Each is skipped once; go back to watch it.";
 "Skip intro / outro" = "Skip intro / outro";
 "Save" = "Save";
 "Import Danmaku File" = "Import Danmaku File";

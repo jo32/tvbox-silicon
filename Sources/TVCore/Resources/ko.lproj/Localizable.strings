@@ -643,6 +643,10 @@
 "Automatically skip intro and outro" = "오프닝 및 엔딩 자동 건너뛰기";
 "Use current position (%@)" = "현재 위치 사용(%@)";
 "Reset intro and outro" = "오프닝 및 엔딩 재설정";
+"Other Parts" = "기타 구간";
+"Other Parts to Skip" = "건너뛸 기타 구간";
+"Add This Part" = "이 구간 추가";
+"For an ad in the middle, for example. These apply to this episode on this line only. Each is skipped once; go back to watch it." = "예: 중간 광고. 이 회선의 이 에피소드에만 적용됩니다. 구간마다 한 번만 건너뛰며, 되돌리면 볼 수 있습니다.";
 "Skip intro / outro" = "오프닝/엔딩 건너뛰기";
 "Save" = "저장";
 "Import Danmaku File" = "탄막 파일 가져오기";

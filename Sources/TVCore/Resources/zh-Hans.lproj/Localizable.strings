@@ -642,6 +642,10 @@
 "Automatically skip intro and outro" = "自动跳过片头片尾";
 "Use current position (%@)" = "使用当前播放位置（%@）";
 "Reset intro and outro" = "清除片头片尾设置";
+"Other Parts" = "其他片段";
+"Other Parts to Skip" = "其他要跳过的片段";
+"Add This Part" = "添加这一段";
+"For an ad in the middle, for example. These apply to this episode on this line only. Each is skipped once; go back to watch it." = "例如中间插播的广告。只对这条线路的这一集有效。每段只跳过一次，往回拖就能看。";
 "Skip intro / outro" = "跳过片头片尾";
 "Save" = "保存";
 "Import Danmaku File" = "导入弹幕文件";
