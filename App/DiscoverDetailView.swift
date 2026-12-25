@@ -2775,7 +2775,7 @@ private struct DiscoverTitleSearchSheet: View {
                         } else {
                             Text(L10n.text("Leave it blank to search by the title's name, %@.", defaultName))
                         }
-                        if Incognito.shared.isOn {
+                        if Incognito.shared.covers(.video) {
                             Text(L10n.text("This choice lasts only until you leave Incognito."))
                         }
                     }
@@ -2963,7 +2963,7 @@ private struct DiscoverTitleSearchSheet: View {
     private var keywordNote: String {
         var lines = [checked == .invalid ? L10n.text("Up to %lld characters, on one line.", TitleSearchOverride.maxKeywordLength)
                                          : L10n.text("Leave it blank to search by the title's name, %@.", defaultName)]
-        if Incognito.shared.isOn { lines.append(L10n.text("This choice lasts only until you leave Incognito.")) }
+        if Incognito.shared.covers(.video) { lines.append(L10n.text("This choice lasts only until you leave Incognito.")) }
         return lines.joined(separator: "\n")
     }
     #endif

@@ -1117,6 +1117,7 @@ private struct MacSidebar: View {
                                 else if store.section == item { reselect() }
                                 else { store.section = item }
                             }
+                            .contextMenu { if toggles { IncognitoScopeToggles() } }
                         }
                     }
                 }

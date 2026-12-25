@@ -10,7 +10,9 @@ struct NovelView: View {
     @Environment(\.openRoute) private var openRoute
     #if !os(tvOS)
     @State private var importing = false
+    @State private var addingByURL = false
     @State private var importMessage: String?
+    @State private var addedMessage: String?
     @State private var showingSettings = false
     #endif
 
@@ -74,6 +76,9 @@ struct NovelView: View {
                 Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
                     .accessibilityLabel(L10n.text("Import Books"))
                     .accessibilityIdentifier("novel.import")
+                Button { addingByURL = true } label: { Image(systemName: "link") }
+                    .accessibilityLabel(L10n.text("Add by URL"))
+                    .accessibilityIdentifier("novel.addByURL")
                 if !store.searchable.isEmpty {
                     RouteLink { NovelSearchView() } label: { Image(systemName: "magnifyingglass") }
                         .accessibilityLabel(L10n.text("Search"))
@@ -82,6 +87,11 @@ struct NovelView: View {
             }
         }
         .sheet(isPresented: $showingSettings) { NovelReaderSettingsSheet() }
+        .sheet(isPresented: $addingByURL) {
+            NovelAddByURLSheet { book in
+                addedMessage = L10n.text("Added “%@” to the Bookshelf.", book.name)
+            }
+        }
         .copyingFileImporter(isPresented: $importing, allowedContentTypes: NovelImportTypes.all, allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls) where !urls.isEmpty:
@@ -101,6 +111,14 @@ struct NovelView: View {
             Button(L10n.text("OK"), role: .cancel) { importMessage = nil }
         } message: {
             Text(importMessage ?? "")
+        }
+        .alert(L10n.text("Add by URL"), isPresented: Binding(
+            get: { addedMessage != nil },
+            set: { if !$0 { addedMessage = nil } }
+        )) {
+            Button(L10n.text("OK"), role: .cancel) { addedMessage = nil }
+        } message: {
+            Text(addedMessage ?? "")
         }
         #endif
         #if DEBUG
@@ -125,6 +143,66 @@ struct NovelView: View {
 }
 
 #if !os(tvOS)
+/// Adding a book by its page or contents address (#7640): paste the address, the switched-on
+/// source for that site reads it, and the book joins the shelf — for a book search can't find.
+/// A refusal (no source for the site, no title on the page) is said here, and nothing is added.
+private struct NovelAddByURLSheet: View {
+    let added: (NovelBook) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var store = NovelStore.shared
+    @State private var address = ""
+    @State private var adding = false
+    @State private var failure: String?
+
+    var body: some View {
+        MusicSheet(title: L10n.text("Add by URL"), symbol: "link") {
+            Form {
+                Section {
+                    TextField(L10n.text("Book Page or Contents Address"), text: $address)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        #endif
+                        .submitLabel(.go)
+                        .onSubmit { add() }
+                        .accessibilityIdentifier("novel.addByURL.address")
+                    if let failure {
+                        Text(failure).font(.footnote).foregroundStyle(.red)
+                    }
+                } footer: {
+                    Text(L10n.text("Paste a book's page or table-of-contents address. The switched-on book source for that site reads it and the book joins the Bookshelf."))
+                }
+                Section {
+                    Button(adding ? L10n.text("Adding…") : L10n.text("Add to Bookshelf")) { add() }
+                        .disabled(adding || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("novel.addByURL.add")
+                }
+            }
+            #if os(macOS)
+            .formStyle(.grouped)
+            #endif
+        }
+    }
+
+    private func add() {
+        guard !adding else { return }
+        adding = true
+        failure = nil
+        Task {
+            do {
+                let book = try await store.addToShelf(urlText: address)
+                adding = false
+                dismiss()
+                added(book)
+            } catch {
+                adding = false
+                failure = error.novelMessage
+            }
+        }
+    }
+}
+
 /// File types the local-book importer accepts. EPUB's type is not in `UTType`'s standard set on all SDKs.
 private enum NovelImportTypes {
     static let all: [UTType] = {
@@ -225,7 +303,7 @@ struct NovelExploreBrowse: View {
             } else if loadedRevision != revision {
                 ProgressView().frame(maxWidth: .infinity).padding(40)
             } else if let current {
-                NovelBookGrid(id: source.key + current.key) { page in
+                NovelBookGrid(id: source.key + current.key, kept: { await NovelBooks.shared.keptExplore(source.key, url: current.kind.url) }) { page in
                     try await NovelBooks.shared.explore(source.key, url: current.kind.url, page: page)
                 }
                 .id(revision)
@@ -313,12 +391,16 @@ struct NovelExploreBrowse: View {
         let requestedRevision = revision
         loadedRevision = nil
         failure = nil
+        // The lists as last seen show at once; the source's answer replaces them (#2121).
+        let kept = await NovelBooks.shared.keptExploreKinds(source.key)
+        guard !Task.isCancelled, revision == requestedRevision else { return }
+        if let kept { kinds = kept; loadedRevision = requestedRevision }
         do {
             let loaded = try await NovelBooks.shared.exploreKinds(source.key)
             guard !Task.isCancelled, revision == requestedRevision else { return }
             kinds = loaded
         } catch {
-            guard !Task.isCancelled, revision == requestedRevision else { return }
+            guard !Task.isCancelled, revision == requestedRevision, kept == nil else { return }
             kinds = nil
             failure = error.novelMessage
         }
@@ -528,6 +610,8 @@ struct NovelExploreSourcePicker: View {
 /// An endless grid of books, a page at a time.
 struct NovelBookGrid: View {
     var id: String
+    /// The first page as last seen, shown until `load` answers (#2121).
+    var kept: (() async -> [NovelBook]?)? = nil
     let load: (Int) async throws -> [NovelBook]
     @State private var books: [NovelBook] = []
     @State private var page = 0
@@ -578,6 +662,14 @@ struct NovelBookGrid: View {
     private func reset() async {
         generation += 1
         books = []; page = 0; finished = false; failure = nil
+        if let kept {
+            let gen = generation
+            loading = true
+            let last = await kept()
+            guard gen == generation else { return }
+            loading = false
+            if let last { books = last }
+        }
         await more()
     }
 
@@ -593,9 +685,10 @@ struct NovelBookGrid: View {
         do {
             let found = try await load(page + 1)
             guard gen == generation else { return }
-            let known = Set(books.map(\.id))
-            let fresh = found.filter { !known.contains($0.id) }
-            books += fresh
+            // The first page takes the place of what was kept from last time.
+            var known = page == 0 ? [] : Set(books.map(\.id))
+            let fresh = found.filter { known.insert($0.id).inserted }
+            books = page == 0 ? fresh : books + fresh
             page += 1
             // A list without pages answers every page with the same books.
             finished = fresh.isEmpty
@@ -933,7 +1026,9 @@ struct NovelShelfView: View {
     /// (#2168, #6181, #7369). They appear only on a shelf that holds both kinds.
     private enum ShelfKind { case all, books, audio }
     @State private var kind = ShelfKind.all
-    private var shelf: [NovelLibrary.ShelfBook] { NovelLibrary.shown(store.shelf) }
+    /// The shelf's order (#8490), kept across visits.
+    @StoredSetting("novel.shelfSort") private var sort = NovelLibrary.ShelfSort.recent
+    private var shelf: [NovelLibrary.ShelfBook] { NovelLibrary.sorted(store.shelf, by: sort) }
     private var shown: [NovelLibrary.ShelfBook] {
         let all = shelf, audio = all.filter(\.book.isAudio).count
         // With one kind left the chips go, so its choice goes with them.
@@ -1006,8 +1101,22 @@ struct NovelShelfView: View {
                             .accessibilityIdentifier("novel.shelf.removeSelection")
                     }
                 } else {
-                    Button(L10n.text("Edit")) { editing = true }
-                        .accessibilityIdentifier("novel.shelf.edit")
+                    HStack(spacing: 14) {
+                        Menu {
+                            Picker(L10n.text("Sort By"), selection: $sort) {
+                                Text(L10n.text("Recently Read")).tag(NovelLibrary.ShelfSort.recent)
+                                Text(L10n.text("Title")).tag(NovelLibrary.ShelfSort.title)
+                                Text(L10n.text("Author")).tag(NovelLibrary.ShelfSort.author)
+                                Text(L10n.text("Recently Added")).tag(NovelLibrary.ShelfSort.added)
+                            }
+                        } label: {
+                            MenuIcon.toolbarImage("arrow.up.arrow.down")
+                        }
+                        .accessibilityLabel(L10n.text("Sort By"))
+                        .accessibilityIdentifier("novel.shelf.sort")
+                        Button(L10n.text("Edit")) { editing = true }
+                            .accessibilityIdentifier("novel.shelf.edit")
+                    }
                 }
             }
         }

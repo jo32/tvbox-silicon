@@ -232,6 +232,7 @@ import TVCore
                         Task {
                             await FollowNotifications.checkNow(store: store)
                             await PodcastNotifications.checkNow(store: store)
+                            await ShelfNotifications.checkNow()
                         }
                     }
                 }

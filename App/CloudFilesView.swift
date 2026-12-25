@@ -158,6 +158,10 @@ struct CloudFolderView: View {
     @State private var editingServer: AListServer?
     /// A comic archive or folder of pictures being opened in the comic reader.
     @State private var comicRequest: CloudComicRequest?
+    /// The book being imported from this folder (#3428), and what the last import said: an alert, on Apple TV the
+    /// line under the file's name.
+    @State private var importingBook: String?
+    @State private var bookNotice: (file: String, text: String)?
     #if !os(tvOS)
     /// The list's search text, and the kind of file its tabs show (nil for all).
     @State private var query = ""
@@ -297,6 +301,9 @@ struct CloudFolderView: View {
         .onChange(of: scenePhase) { _, phase in if phase == .active { refreshIfOld() } }
         .cloudComicReader($comicRequest)
         #if !os(tvOS)
+        .alert(L10n.text("Import Books"), isPresented: Binding(get: { bookNotice != nil }, set: { if !$0 { bookNotice = nil } })) {
+            Button(L10n.text("OK"), role: .cancel) {}
+        } message: { Text(bookNotice?.text ?? "") }
         .alert(L10n.text("Folder Password"), isPresented: $asksPassword) {
             SecureField(L10n.text("Password"), text: $password)
             Button(L10n.text("Cancel"), role: .cancel) {}
@@ -429,7 +436,8 @@ struct CloudFolderView: View {
         #if !os(tvOS)
         let label = FileBrowserRow(file: file, size: size(file), date: dateText(file.modified), localFolderID: localFolderID)
         #else
-        let label = FileRowLabel(symbol: file.symbol, tint: file.tint, title: file.name, subtitle: subtitle(file), chevron: file.isFolder, artwork: file.artwork)
+        let label = FileRowLabel(symbol: file.symbol, tint: file.tint, title: file.name, subtitle: importingBook == file.id ? L10n.text("Importing…") : bookNotice?.file == file.id ? bookNotice?.text ?? "" : subtitle(file),
+                                 chevron: file.isFolder, artwork: file.artwork)
         #endif
         if file.isFolder {
             let item = favorite(file)
@@ -463,6 +471,22 @@ struct CloudFolderView: View {
                 .fileRow()
                 .contextMenu { fileMenu(file) { pinButton(file) } }
                 .accessibilityIdentifier("files.read." + file.name)
+        } else if file.isBook {
+            // A TXT/EPUB/PDF on a drive imports to the bookshelf, as a picked local file does (#3428).
+            Button { importBook(file) } label: {
+                #if os(tvOS)
+                label
+                #else
+                HStack(spacing: 8) {
+                    label
+                    if importingBook == file.id { ProgressView().appControlSize(.small).fixedSize().accessibilityLabel(L10n.text("Importing…")) }
+                }
+                #endif
+            }
+                .fileRow()
+                .disabled(importingBook != nil)
+                .contextMenu { fileMenu(file) { pinButton(file) } }
+                .accessibilityIdentifier("files.book." + file.name)
         } else if file.kind == .image, !drive.plays(file) {
             // A picture opens its folder as a comic, at that picture.
             Button { comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: folder, name: name, in: drive, parent: folder), picture: file) } label: { label }
@@ -497,6 +521,26 @@ struct CloudFolderView: View {
             label.opacity(0.55)
                 .contextMenu { fileMenu(file) { pinButton(file) } }
             #endif
+        }
+    }
+
+    /// Downloads a book from the drive and imports it to the bookshelf (#3428). A failure
+    /// leaves the shelf as it was and says why here.
+    private func importBook(_ file: CloudFile) {
+        guard importingBook == nil else { return }
+        importingBook = file.id
+        bookNotice = nil
+        Task {
+            defer { importingBook = nil }
+            do {
+                let copy = try await CloudFiles.download(file, in: drive)
+                defer { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }
+                guard let result = await NovelStore.shared.importLocalBooks(urls: [copy]).first else { return }
+                bookNotice = (file.id, result.book.map { L10n.text("Added “%@” to the Bookshelf.", $0.name) }
+                    ?? L10n.text("Import failed: %@", result.error ?? ""))
+            } catch {
+                bookNotice = (file.id, L10n.text("Import failed: %@", ErrorPresentation.reason(for: error)))
+            }
         }
     }
 
@@ -1244,7 +1288,7 @@ private struct FileBrowserRow: View {
     @Environment(Store.self) private var store
     @State private var localFrame: (LocalVideoThumbnails.Request, CGImage)?
     private var thumbnailRequest: LocalVideoThumbnails.Request? {
-        guard !Incognito.shared.isOn else { return nil }
+        guard !Incognito.shared.covers(.video) else { return nil }
         return LocalVideoThumbnails.Request(profileID: store.profile.id, folderID: localFolderID, file: file)
     }
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true

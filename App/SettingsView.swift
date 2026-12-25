@@ -6137,6 +6137,7 @@ struct ProfilesView: View {
 /// sent people to Settings for it, and it wasn't there.
 struct FollowAlertsSettingsGroup: View {
     @AppStorage(FollowNotifications.alertsEnabledKey) private var alerts = true
+    @AppStorage(ShelfNotifications.alertsEnabledKey) private var chapterAlerts = false
     var body: some View {
         SettingsGroup(title: L10n.text("Following"),
                       footer: L10n.text("Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch.")) {
@@ -6147,6 +6148,13 @@ struct FollowAlertsSettingsGroup: View {
             .onChange(of: alerts) { _, on in if on { FollowNotifications.requestAuthorizationIfNeeded() } }
             .accessibilityIdentifier("settings.followAlerts")
             .settingsAnchor(.followAlerts)
+            Toggle(isOn: $chapterAlerts) {
+                FormLabel(symbol: "book.fill", tint: .orange, title: L10n.text("New Chapter Alerts"),
+                          subtitle: L10n.text("When a book on your Bookshelf or a favorite comic gets new chapters."))
+            }
+            .settingsSwitch()
+            .onChange(of: chapterAlerts) { _, on in ShelfNotifications.changed(on) }
+            .accessibilityIdentifier("settings.chapterAlerts")
         }
     }
 }

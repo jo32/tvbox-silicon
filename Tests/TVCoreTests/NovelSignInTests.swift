@@ -123,6 +123,36 @@ import Testing
     #expect(try await runtime.signInAction(source, values: [:], action: "java.toast(source.getHeaderMap(true).Cookie)").said == ["sid=1"])
 }
 
+/// A script that asks for a verification code stops there and carries on with what was typed (#5384): what ran before
+/// it isn't done again, and a second question gets its own answer.
+@Test func novelSourceSignInWaitsForAVerificationCode() async throws {
+    prepareNovelSignInTests()
+    let server = try await ImageBodyServer.start(count: 1)
+    defer { server.stop() }
+    let login = """
+    function login() {
+        java.toast('before');
+        var first = java.getVerificationCode('\(server.url)1.png');
+        java.toast('first ' + first);
+        var second = java.getVerificationCode('\(server.url)2.png');
+        java.toast(first + '+' + second);
+    }
+    """
+    let source = try #require(NovelSource(object: ["bookSourceUrl": server.url.absoluteString, "bookSourceName": "Code",
+                                                   "loginUi": #"[{"name":"账号","type":"text"}]"#, "loginUrl": login]))
+    let runtime = NovelRuntime.shared
+    let asked = try await runtime.signIn(source, values: ["账号": "me"])
+    #expect(asked.captcha?.hasPrefix("data:") == true && asked.said == ["before"])
+    let again = try await runtime.verificationCode(source, code: "12")
+    #expect(again.captcha != nil && again.said == ["first 12"])
+    let done = try await runtime.verificationCode(source, code: "34")
+    #expect(done.captcha == nil && done.said == ["12+34"])
+    // Each picture was fetched once: a second fetch would have changed the code.
+    #expect(server.chunks == 2)
+    // Nothing waits any more.
+    #expect(try await runtime.verificationCode(source, code: "56").said.isEmpty)
+}
+
 /// An explore list built by script may fetch a URL with `{{page}}` in it before any page is asked for: as in Legado,
 /// `page` is there (null, so empty in the URL), not a "page is not defined" error that left the source with no lists (#6616).
 @Test func novelExploreScriptFetchesAPageTemplateWithoutAPage() async throws {
