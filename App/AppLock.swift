@@ -16,6 +16,8 @@ import UIKit
     static let shared = AppLock()
     let settings = AppLockSettings.shared
     private(set) var session: AppLockSession
+    /// Cloud Files' own lock (#2442): closed as the app opens, and again after the same delay away.
+    private var cloudFiles = AppLockSession(locked: true)
     /// Inactive or in the app switcher: a cover hides what was on screen, so no snapshot shows it.
     private(set) var covered = false
     /// A passcode the app asked for: a new one, or the owner's say-so to change a lock or open a locked profile.
@@ -103,6 +105,7 @@ import UIKit
     private func left() {
         isActive = false
         session.left(at: .now)
+        cloudFiles.left(at: .now)
         #if !os(macOS)
         if guardsCurrent { covered = true }
         #endif
@@ -112,6 +115,7 @@ import UIKit
         isActive = true
         let wasLocked = session.isLocked
         session.returned(at: .now, delay: settings.delay, guarded: guardsCurrent)
+        cloudFiles.returned(at: .now, delay: settings.delay, guarded: settings.isCloudFilesLocked)
         if session.isLocked, !wasLocked { episode += 1 }
         covered = false
     }
@@ -146,6 +150,29 @@ import UIKit
     func unlock() {
         session.unlock()
         covered = false
+    }
+
+    // MARK: Cloud Files (#2442)
+
+    /// Whether the drives' pages ask for the passcode now. Never without a passcode to give.
+    var hidesCloudFiles: Bool { settings.isCloudFilesLocked && settings.hasPasscode && cloudFiles.isLocked }
+
+    func unlockCloudFiles() async {
+        if await confirmOwner(L10n.text("Open Cloud Files")) { cloudFiles.unlock() }
+    }
+
+    /// On: a passcode first, if there's none yet. Off: the passcode, Face ID or Touch ID first.
+    func setCloudFilesLock(_ on: Bool) async {
+        if on {
+            if !settings.hasPasscode {
+                guard await createPasscode() else { return }
+            }
+            settings.setCloudFilesLocked(true)
+            cloudFiles.unlock()
+        } else {
+            guard await confirmOwner(L10n.text("Turn Off Cloud Files Passcode")) else { return }
+            settings.setCloudFilesLocked(false)
+        }
     }
 
     /// Opens a profile from the profile list: a locked one asks first, and cancelling stays on the one open.

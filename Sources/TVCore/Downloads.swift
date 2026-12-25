@@ -405,12 +405,18 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// Deleted downloads whose files are still going. What the app was closed on goes at the next launch.
     private var leftovers: URL { root.appending(path: "Removed") }
     private func deleteLeftovers() {
+        if root == Self.defaultRoot { Task.detached(priority: .utility) { await CENCFiles.shared.clearEarlier() } }
         Self.delete((try? FileManager.default.contentsOfDirectory(at: leftovers, includingPropertiesForKeys: nil)) ?? [])
     }
     @discardableResult
     private nonisolated static func delete(_ folders: [URL]) -> Task<Void, Never>? {
         guard !folders.isEmpty else { return nil }
-        return Task.detached(priority: .utility) { for folder in folders { try? FileManager.default.removeItem(at: folder) } }
+        return Task.detached(priority: .utility) {
+            for folder in folders {
+                Transfer.discardCopies(of: folder)
+                try? FileManager.default.removeItem(at: folder)
+            }
+        }
     }
 
     public func pauseAll() {
