@@ -2536,7 +2536,10 @@ import CoreAudio
     /// by response time (#5516). What is remembered for the channel is kept by the playlists' order, so a position saved
     /// while they were sorted still means the same line once they aren't.
     @ObservationIgnored private var playlistLines: [Channel] = []
-    @ObservationIgnored private var lineOrder: [Int] = []
+    private var lineOrder: [Int] = []
+    /// Where the line playing is in the playlists' order: a programme's replay is asked for by the channel's own lines,
+    /// each with an address of its own for it (`ProgramCatchup`).
+    var playlistLine: Int { lineOrder.indices.contains(line) ? lineOrder[line] : line }
     /// `lines` are a replay's (catch-up): they open in the playlist's order, never by measured speed (#8326 review).
     @ObservationIgnored private var linesOfReplay = false
     /// The line playing was picked by the viewer (`choose(line:)`), not opened by itself or reached by a fallback: a
