@@ -24,7 +24,8 @@ public final class BytecodeCompatibility {
     // v24: a value the verifier would refuse is cast where it is used (TypeRepair), so its class loads.
     // v25: java.sql's dates and exception are the host's own (tvbox.runtime.sql): no bundled runtime has that module.
     // v27: a plugin that ends its process (System.exit, Runtime.exit or halt) fails its own call, not the app (PluginExit).
-    public static final String VERSION = "host-v27";
+    // v28: a plugin's own server doesn't call a plain body chunked, which iOS refuses (LoopbackReplies).
+    public static final String VERSION = "host-v28";
     // dex2jar's own output (the vendored com.googlecode classes, the dex2jar dependency, LazyDexArchive's
     // conversion), which LazyDexArchive keeps per class. Bump it, and VERSION, only when that output changes;
     // a change to the rewrite below needs VERSION alone. Tests/TVCoreTests/JavaHostVersionTests checks both.
@@ -162,6 +163,12 @@ public final class BytecodeCompatibility {
                         }
                         if (owner.equals("okhttp3/Call") && name.equals("execute") && descriptor.equals("()Lokhttp3/Response;")) {
                             super.visitMethodInsn(Opcodes.INVOKESTATIC, "tvbox/runtime/HttpDiagnostics", newCz ? "executeNewCz" : "execute", "(Lokhttp3/Call;)Lokhttp3/Response;", false);
+                            return;
+                        }
+                        if (opcode == Opcodes.INVOKEVIRTUAL && owner.equals("java/net/Socket")
+                                && name.equals("getOutputStream") && descriptor.equals("()Ljava/io/OutputStream;")) {
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "tvbox/runtime/LoopbackReplies", "outputStream",
+                                "(Ljava/net/Socket;)Ljava/io/OutputStream;", false);
                             return;
                         }
                         if (opcode == Opcodes.INVOKEVIRTUAL && owner.equals("java/util/concurrent/CountDownLatch")
