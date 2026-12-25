@@ -4563,23 +4563,40 @@ struct PlaybackInfoPanel: View {
 
     private struct Row: Identifiable { let id: String; let text: String }
 
+    #if os(tvOS)
+    /// The playing file or item name shown at the top of the tvOS video info panel (#9596).
+    private var fileName: String {
+        guard let channel = session.castChannel else { return "" }
+        let name = channel.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { return name }
+        let pathName = channel.url.lastPathComponent.removingPercentEncoding ?? channel.url.lastPathComponent
+        return pathName == "/" ? "" : pathName
+    }
+    #endif
+
     var body: some View {
-        let rows = [Row(id: "film", text: info.video ?? ""), Row(id: "waveform", text: info.audio ?? ""),
+        #if os(tvOS)
+        let titleRow = [Row(id: "doc.text", text: fileName)]
+        #else
+        let titleRow: [Row] = []
+        #endif
+        let rows = (titleRow + [Row(id: "film", text: info.video ?? ""), Row(id: "waveform", text: info.audio ?? ""),
                     Row(id: "speedometer", text: info.network() ?? ""),
                     // The file's size, where it's known (#3636).
                     Row(id: "doc", text: info.file() ?? ""),
                     // A drive's transcoded copy plays, not the file: what the file had is gone (Dolby Vision, HDR).
                     Row(id: "icloud.slash", text: info.driveCopy ?? ""),
                     // A reminder that this play won't be in the history (#3021).
-                    Row(id: "eye.slash", text: Incognito.shared.isOn ? L10n.text("Incognito: not saved to history") : "")].filter { !$0.text.isEmpty }
+                    Row(id: "eye.slash", text: Incognito.shared.isOn ? L10n.text("Incognito: not saved to history") : "")]).filter { !$0.text.isEmpty }
         VStack(alignment: .leading, spacing: Metrics.spacing) {
             ForEach(rows) { row in
                 HStack(spacing: Metrics.spacing * 2.5) {
                     Image(systemName: row.id).foregroundStyle(.white.opacity(0.75)).frame(width: Metrics.icon)
-                    Text(row.text).lineLimit(1)
+                    Text(row.text).lineLimit(1).truncationMode(row.id == "doc.text" ? .middle : .tail)
                 }
             }
         }
+        .frame(maxWidth: Metrics.maxWidth, alignment: .leading)
         .font(.system(size: Metrics.font, weight: .medium)).monospacedDigit()
         .foregroundStyle(.white.opacity(0.92))
         .padding(.horizontal, Metrics.padding * 1.3).padding(.vertical, Metrics.padding)
@@ -4617,8 +4634,10 @@ struct PlaybackInfoPanel: View {
     private enum Metrics {
         #if os(tvOS)
         static let font: CGFloat = 21, spacing: CGFloat = 6, padding: CGFloat = 14, icon: CGFloat = 28, edge: CGFloat = 1.4
+        static let maxWidth: CGFloat? = 960
         #else
         static let font: CGFloat = 11.5, spacing: CGFloat = 3, padding: CGFloat = 8, icon: CGFloat = 15, edge: CGFloat = 0.8
+        static let maxWidth: CGFloat? = nil
         #endif
     }
 }
