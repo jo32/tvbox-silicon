@@ -3,7 +3,7 @@ import Testing
 @testable import TVCore
 
 @MainActor struct FeedbackDraftTests {
-    @Test func textAndPrivacyChoicesSurviveReopenWithoutContextOrMedia() throws {
+    @Test func textAndPrivacyChoicesSurviveReopenWithoutContextOrMedia() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appending(path: "FeedbackDraft/draft.json")
@@ -17,6 +17,7 @@ import Testing
         draft.attachLog = false
         draft.attachmentsChanged(in: view, hasMedia: true)
         draft.close(view)
+        await draft.save()
         #expect(draft.context.isEmpty)
         #expect(!draft.storageFailed)
         let bytes = try Data(contentsOf: file)
@@ -29,6 +30,8 @@ import Testing
         #endif
 
         let reopened = FeedbackDraft(file: file)
+        #expect(!reopened.isLoaded)
+        await reopened.load()
         reopened.open(UUID(), freshContext: "new private history", includeDetailsDefault: true)
         #expect(reopened.message == message)
         #expect(reopened.kind == .idea)
@@ -38,7 +41,7 @@ import Testing
         #expect(reopened.includeDetails)
     }
 
-    @Test func lateReceiptCannotEraseNewerOrOtherProfileDraft() throws {
+    @Test func lateReceiptCannotEraseNewerOrOtherProfileDraft() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: root) }
         let a = FeedbackDraft(file: root.appending(path: "a/draft.json"))
@@ -54,20 +57,25 @@ import Testing
         a.message = "newer text"
         #expect(!a.isSubmitting)
         a.endSubmission(sent)
-        #expect(!a.clearSubmitted(revision: sent, from: viewA, freshContext: nil))
-        #expect(FeedbackDraft(file: root.appending(path: "a/draft.json")).message == "newer text")
+        #expect(await !a.clearSubmitted(revision: sent, from: viewA, freshContext: nil))
+        await a.save(); await b.save()
+        let savedA = FeedbackDraft(file: root.appending(path: "a/draft.json"))
+        await savedA.load()
+        #expect(savedA.message == "newer text")
         let anotherWindow = UUID()
         a.open(anotherWindow, freshContext: "", includeDetailsDefault: true)
         a.attachmentsChanged(in: anotherWindow, hasMedia: true)
-        #expect(!a.clearSubmitted(revision: a.revision, from: viewA, freshContext: nil))
+        #expect(await !a.clearSubmitted(revision: a.revision, from: viewA, freshContext: nil))
         a.close(anotherWindow)
-        #expect(a.clearSubmitted(revision: a.revision, from: viewA, freshContext: nil))
+        #expect(await a.clearSubmitted(revision: a.revision, from: viewA, freshContext: nil))
         #expect(a.message.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: root.appending(path: "a/draft.json").path))
-        #expect(FeedbackDraft(file: root.appending(path: "b/draft.json")).message == "separate profile")
+        let savedB = FeedbackDraft(file: root.appending(path: "b/draft.json"))
+        await savedB.load()
+        #expect(savedB.message == "separate profile")
     }
 
-    @Test func aCorruptDraftIsNeverOverwrittenByAnotherAttempt() throws {
+    @Test func aCorruptDraftIsNeverOverwrittenByAnotherAttempt() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -75,12 +83,35 @@ import Testing
         let original = Data("unreadable old draft".utf8)
         try original.write(to: file)
         let draft = FeedbackDraft(file: file), view = UUID()
+        await draft.load()
         draft.open(view, freshContext: "", includeDetailsDefault: true)
         draft.message = "new text stays in memory"
+        await draft.save()
+        draft.saveBeforeQuitting()
         #expect(draft.storageFailed)
-        #expect(!draft.clearSubmitted(revision: draft.revision, from: view, freshContext: nil))
+        #expect(await !draft.clearSubmitted(revision: draft.revision, from: view, freshContext: nil))
         #expect(try Data(contentsOf: file) == original)
         #expect(draft.message == "new text stays in memory")
+    }
+
+    /// Typing never waits for the file, and quitting loses none of it.
+    @Test func quittingSavesTheLastLetters() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appending(path: "draft.json"), draft = FeedbackDraft(file: file)
+        await draft.load()
+        for length in 1...50 { draft.message = String(repeating: "a", count: length) }
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        draft.saveBeforeQuitting()
+        let saved = FeedbackDraft(file: file)
+        await saved.load()
+        #expect(saved.message.count == 50)
+        // Without quitting or leaving, a change is saved by itself.
+        draft.message = "by itself"
+        for _ in 0..<100 where try !String(decoding: Data(contentsOf: file), as: UTF8.self).contains("by itself") {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(try String(decoding: Data(contentsOf: file), as: UTF8.self).contains("by itself"))
     }
 
     @Test func reopeningAnEmptyFormPreservesExistingDefaultBehaviour() {

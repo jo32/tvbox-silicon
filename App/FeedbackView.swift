@@ -24,8 +24,16 @@ enum Support {
 struct FeedbackView: View {
     @Environment(Store.self) private var store
     var body: some View {
-        FeedbackComposer(draft: FeedbackDrafts.editor(for: store.profile), owner: store.importOrigin)
-            .id("\(store.profile.id):\(store.importOrigin.generation)")
+        let draft = FeedbackDrafts.editor(for: store.profile)
+        Group {
+            if draft.isLoaded {
+                FeedbackComposer(draft: draft, owner: store.importOrigin)
+            } else {
+                // One small file: gone before it is seen.
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).task { await draft.load() }
+            }
+        }
+        .id("\(store.profile.id):\(store.importOrigin.generation)")
     }
 }
 
@@ -59,6 +67,7 @@ struct FeedbackView: View {
 
 private struct FeedbackComposer: View {
     @Environment(Store.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
     let draft: FeedbackDraft
     let owner: SubscriptionImportCheck.Origin
     @State private var viewID = UUID()
@@ -110,6 +119,18 @@ private struct FeedbackComposer: View {
     }
     static var contextNote: String {
         L10n.text("Your subscriptions and what you played lately help find the problem. Edit or remove anything you'd rather keep private.")
+    }
+    /// Saves the draft now, keeping an iPhone, iPad or Apple TV app that is being put away running until it is on disk.
+    private func saveDraft() {
+        #if os(macOS)
+        Task { await draft.save() }
+        #else
+        let task = UIApplication.shared.beginBackgroundTask(withName: "Feedback draft")
+        Task {
+            await draft.save()
+            UIApplication.shared.endBackgroundTask(task)
+        }
+        #endif
     }
     private var ownsDraft: Bool { store.importOrigin == owner }
     private var isSending: Bool { sending || draft.isSubmitting }
@@ -175,7 +196,12 @@ private struct FeedbackComposer: View {
                 // Copies left by a page that closed without sending.
                 Feedback.discardStale()
             }
-            .onDisappear { draft.close(viewID) }
+            .onDisappear { draft.close(viewID); saveDraft() }
+            // The last letters typed, before the app is put away.
+            .onChange(of: scenePhase) { _, phase in if phase != .active { saveDraft() } }
+            #if os(macOS)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in draft.saveBeforeQuitting() }
+            #endif
             .task(id: sent?.number) { await check() }
             #if DEBUG
             // `-qaFeedbackDraft <text>` fills in the message (typing on the TV's keyboard is slow), and
@@ -371,7 +397,7 @@ private struct FeedbackComposer: View {
                 }
                 // The server also cuts over-limit messages: preserving the full draft prevents losing unsent text.
                 if submission.issue.number > 0, combined.utf16.count <= Feedback.limit {
-                    draft.clearSubmitted(revision: revision, from: viewID, freshContext: ownsDraft ? freshContext : nil)
+                    await draft.clearSubmitted(revision: revision, from: viewID, freshContext: ownsDraft ? freshContext : nil)
                 }
                 Feedback.discard(files)
                 let sentIDs = Set(submittedMedia.map(\.id))

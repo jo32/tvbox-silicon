@@ -5,7 +5,7 @@ import Observation
 /// message text, the chosen kind and privacy switches, never a generated context, diagnostic log or attachment.
 /// An editor is shared by the profile's windows, so a late send may clear only the revision it actually sent.
 @MainActor @Observable public final class FeedbackDraft {
-    private struct Record: Codable, Equatable {
+    private struct Record: Codable, Equatable, Sendable {
         var revision = UUID()
         var message = ""
         var kind = Feedback.Kind.bug
@@ -15,8 +15,15 @@ import Observation
         var detailsEdited = false
     }
     private var record: Record
-    @ObservationIgnored private let file: URL?
+    /// Nil for isolated QA, which keeps nothing.
+    @ObservationIgnored private let disk: Disk?
+    /// A corrupt or unreadable old draft is not overwritten.
     @ObservationIgnored private var readFailed = false
+    @ObservationIgnored private var unsaved = false
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    private static let saveInterval = Duration.seconds(1)
+    /// The saved draft was read: the page shows the editor then.
+    public private(set) var isLoaded: Bool
     @ObservationIgnored private var openViews: Set<UUID> = []
     @ObservationIgnored private var mediaViews: Set<UUID> = []
     private var submitting: Set<UUID> = []
@@ -25,13 +32,21 @@ import Observation
     public private(set) var storageFailed = false
 
     public init(file: URL?, includeDetails: Bool = true) {
-        self.file = file
+        disk = file.map(Disk.init)
+        isLoaded = file == nil
         record = Record(includeDetails: includeDetails)
-        if let file {
-            do { record = try JSONDecoder().decode(Record.self, from: Data(contentsOf: file)) }
-            catch let error as CocoaError where error.code == .fileReadNoSuchFile { /* no saved draft */ }
-            catch { readFailed = true; storageFailed = true }
-        }
+    }
+
+    /// Reads the saved draft, once, off the main thread.
+    public func load() async {
+        guard !isLoaded, let disk else { return }
+        let saved: Record?, failed: Bool
+        do { saved = try await disk.read(); failed = false } catch { saved = nil; failed = true }
+        // Another window may have asked too, and be edited by now.
+        guard !isLoaded else { return }
+        if let saved { record = saved }
+        if failed { readFailed = true; storageFailed = true }
+        isLoaded = true
     }
 
     public var revision: UUID { record.revision }
@@ -98,11 +113,18 @@ import Observation
     }
 
     /// The receipt must be for the current snapshot. A failed write/deletion leaves the message in memory.
-    @discardableResult public func clearSubmitted(revision: UUID, from id: UUID, freshContext: String?) -> Bool {
+    @discardableResult public func clearSubmitted(revision: UUID, from id: UUID, freshContext: String?) async -> Bool {
         guard record.revision == revision, mediaViews.subtracting([id]).isEmpty else { return false }
         var next = record
         next.message = ""; next.detailsEdited = false; next.revision = UUID()
-        guard persist(next) else { return false }
+        if let disk {
+            guard !readFailed else { return false }
+            guard await disk.write(next) else { storageFailed = true; return false }
+            storageFailed = false
+            // Text typed meanwhile stays; its own save follows this one.
+            guard record.revision == revision else { return false }
+        }
+        saveTask?.cancel(); saveTask = nil; unsaved = false
         record = next
         context = openViews.isEmpty ? "" : (freshContext ?? context)
         return true
@@ -114,35 +136,89 @@ import Observation
         guard next != record else { return }
         next.revision = UUID()
         record = next
-        _ = persist(next)
+        scheduleSave()
     }
 
     private func touch() { change { $0.revision = UUID() } }
 
-    /// Write atomically, with the containing directory excluded from device backup first. There is no
-    /// UserDefaults, app backup or iCloud key for this file. A corrupt/unreadable old draft is not overwritten.
-    @discardableResult private func persist(_ value: Record) -> Bool {
-        guard let file else { return true } // isolated QA
-        guard !readFailed else { return false }
-        let manager = FileManager.default
-        do {
-            if value.message.isEmpty {
-                if manager.fileExists(atPath: file.path) { try manager.removeItem(at: file) }
-            } else {
-                var folder = file.deletingLastPathComponent()
-                try manager.createDirectory(at: folder, withIntermediateDirectories: true)
-                #if !os(tvOS)
-                var attributes = URLResourceValues()
-                attributes.isExcludedFromBackup = true
-                try folder.setResourceValues(attributes)
-                #endif
-                try JSONEncoder().encode(value).write(to: file, options: .atomic)
+    // MARK: Saving
+
+    /// Saves within `saveInterval` of a change, however long the typing goes on: at each key, a write would run for
+    /// every letter.
+    private func scheduleSave() {
+        unsaved = true
+        guard saveTask == nil, disk != nil else { return }
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.saveInterval)
+            guard !Task.isCancelled else { return }
+            await self?.save()
+        }
+    }
+
+    /// Saves what isn't saved yet, now: the page closes, or the app leaves the screen. Returns once it is on disk.
+    public func save() async {
+        guard let value = takeUnsaved(), let disk else { return }
+        storageFailed = await !disk.write(value)
+    }
+
+    /// `save()` for an app about to quit, which waits for the file. The writing itself still runs off the main thread.
+    public func saveBeforeQuitting() {
+        guard let disk else { return }
+        if let value = takeUnsaved() { disk.enqueue(value) }
+        disk.finish()
+    }
+
+    private func takeUnsaved() -> Record? {
+        saveTask?.cancel(); saveTask = nil
+        guard unsaved, disk != nil, !readFailed else { return nil }
+        unsaved = false
+        return record
+    }
+
+    /// The draft's file, read and written on a queue of its own, in the order asked for.
+    private final class Disk: Sendable {
+        private let file: URL
+        private let queue = DispatchQueue(label: "tvbox.feedback-draft", qos: .userInitiated)
+        init(_ file: URL) { self.file = file }
+
+        /// Nil when no draft is saved.
+        func read() async throws -> Record? {
+            try await withCheckedThrowingContinuation { continuation in
+                queue.async { [file] in
+                    continuation.resume(with: Result {
+                        do { return try JSONDecoder().decode(Record.self, from: Data(contentsOf: file)) }
+                        catch let error as CocoaError where error.code == .fileReadNoSuchFile { return nil }
+                    })
+                }
             }
-            storageFailed = false
-            return true
-        } catch {
-            storageFailed = true
-            return false
+        }
+        func write(_ value: Record) async -> Bool {
+            await withCheckedContinuation { continuation in
+                queue.async { [file] in continuation.resume(returning: Self.save(value, to: file)) }
+            }
+        }
+        func enqueue(_ value: Record) { queue.async { [file] in _ = Self.save(value, to: file) } }
+        func finish() { queue.sync {} }
+
+        /// Write atomically, with the containing directory excluded from device backup first. There is no
+        /// UserDefaults, app backup or iCloud key for this file.
+        private static func save(_ value: Record, to file: URL) -> Bool {
+            let manager = FileManager.default
+            do {
+                if value.message.isEmpty {
+                    if manager.fileExists(atPath: file.path) { try manager.removeItem(at: file) }
+                } else {
+                    var folder = file.deletingLastPathComponent()
+                    try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+                    #if !os(tvOS)
+                    var attributes = URLResourceValues()
+                    attributes.isExcludedFromBackup = true
+                    try folder.setResourceValues(attributes)
+                    #endif
+                    try JSONEncoder().encode(value).write(to: file, options: .atomic)
+                }
+                return true
+            } catch { return false }
         }
     }
 }
