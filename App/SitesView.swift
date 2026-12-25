@@ -2180,6 +2180,13 @@ struct SourceOrderEditor: View {
 
     private var isAutomatic: Bool { sites.map(\.id) == automatic.map(\.id) }
 
+    /// The quickest sources first, by the times searches and checks already measured; it asks no source (#6368).
+    private func sortByResponseTime() {
+        guard let origin = store.subscription?.origin else { return }
+        let seconds = sites.map { SourceHealth.shared.responseSeconds($0, origin: origin) }
+        withAnimation(.smooth) { sites = SourceHealth.quickestFirst(sites, seconds: seconds) }
+    }
+
     private func save() {
         if let config = store.subscription { store.sourceOrder.save(sites, origin: config.origin) }
     }
@@ -2202,12 +2209,14 @@ struct SourceOrderEditor: View {
                             .glassRow()
                             .accessibilityIdentifier("sources.order.row." + site.key)
                     }
+                    TVSettingsAction(title: L10n.text("Sort by Response Time")) { sortByResponseTime(); save() }
+                        .accessibilityIdentifier("sources.order.speed")
+                        .padding(.top, 16)
                     TVSettingsAction(title: L10n.text("Reset"), destructive: true) {
                         withAnimation(.smooth) { sites = automatic }
                         save()
                     }
                     .disabled(isAutomatic)
-                    .padding(.top, 16)
                 }
                 .glassRowInsets()
             }
@@ -2248,6 +2257,13 @@ struct SourceOrderEditor: View {
                     // The first row is always there to find the list from (#3033).
                     .background { ReorderAutoscroll() }
                     #endif
+                    if store.sourceOrder.enabled {
+                        Button(L10n.text("Sort by Response Time"), action: sortByResponseTime)
+                            #if os(iOS)
+                            .listRowBackground(Surface())
+                            #endif
+                            .accessibilityIdentifier("sources.order.speed")
+                    }
                 }
                 if store.sourceOrder.enabled {
                     Section {
