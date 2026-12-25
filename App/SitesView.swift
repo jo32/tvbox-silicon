@@ -6115,7 +6115,10 @@ extension VideoDetailView {
                                 .contentMargins(.horizontal, rowInset, for: .scrollContent).scrollClipDisabled()
                                 .padding(.horizontal, -rowInset)
                         }
-                        episodeRow(page.map { Array(items[pages[$0]]) } ?? items, tile: tile, stills: stills)
+                        // Each page is a row of its own, so it opens at its start or at the episode playing.
+                        episodeRow(page.map { Array(items[pages[$0]]) } ?? items, tile: tile, stills: stills).id(page)
+                            // The next episode may be on another page: back to the one that holds it.
+                            .onChange(of: currentEpisodeID) { episodePage = nil }
                     } else {
                         singleVideoName(items)
                     }
@@ -6165,7 +6168,7 @@ extension VideoDetailView {
     }
 
     private var allEpisodesButton: some View {
-        Button { episodePage = nil; showsAllEpisodes = true } label: {
+        Button { showsAllEpisodes = true } label: {
             // On one line, like Seasons beside it: it wrapped to 全/部 beside a line's name (#1260).
             HStack(spacing: 3) { Text(L10n.text("All")); Image(systemName: "chevron.right").font(.caption.weight(.semibold)) }
                 .font(.subheadline).foregroundStyle(.secondary)
