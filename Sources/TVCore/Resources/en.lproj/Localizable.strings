@@ -4560,6 +4560,9 @@
 "Hide Video Info After" = "Hide Video Info After";
 
 "Channel Logo Address" = "Channel Logo Address";
+"Live User-Agent" = "Live User-Agent";
+"Use only English letters, digits and symbols." = "Use only English letters, digits and symbols.";
+"Sent with live playlists and channels that name no User-Agent of their own. Refresh Live TV after changing it, and leave it empty unless a playlist asks for one." = "Sent with live playlists and channels that name no User-Agent of their own. Refresh Live TV after changing it, and leave it empty unless a playlist asks for one.";
 "The address needs http(s) and {name} in it." = "The address needs http(s) and {name} in it.";
 "For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up." = "For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up.";
 "Merge Channels Across Playlists" = "Merge Channels Across Playlists";
