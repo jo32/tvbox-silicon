@@ -2,16 +2,20 @@
 // served as static assets).
 //   /u/<person id>   someone's profile: what they recommend (with their notes) and what they watched lately
 //   /r/<id>          one recommendation: a film or show and the note that came with it
+//   /y/<id>          someone's year: what they watched, played and read (worker/recap.ts)
 //   /p/<id>          a playlist shared from the Music page: its songs, and a button that opens it in the app to import
 // Data: yingxia-accounts (GET /v1/people/<id>, /v1/recommendations/<id>, /v1/playlists/<id>; private repo
 // jo32/yingxia-accounts, src/recommend.ts and src/music.ts) and yingxia-tmdb (GET /v1/details, pictures through /v1/proxy/ so they load where TMDB's hosts
 // are blocked). Pages are kept at the edge for a few minutes, the TMDB details for a day.
 
-// ACCOUNTS_ORIGIN: only for local QA (.dev.vars), a yingxia-accounts test server instead of the live one.
-interface Env { ASSETS: { fetch: (request: Request) => Promise<Response> }; ACCOUNTS_ORIGIN?: string }
+import { recapPage, type Recap } from "./recap";
+
+// ACCOUNTS_ORIGIN: only for local QA (.dev.vars), a yingxia-accounts test server instead of the live one. TMDB_ORIGIN: the same for title details.
+interface Env { ASSETS: { fetch: (request: Request) => Promise<Response> }; ACCOUNTS_ORIGIN?: string; TMDB_ORIGIN?: string }
 
 let ACCOUNTS = "https://yingxia-accounts.getmegaportal.com";
 const TMDB = "https://yingxia-tmdb.getmegaportal.com";
+let DETAILS = TMDB;
 const PAGE_SECONDS = 300;
 const DETAILS_SECONDS = 86400;
 const PROFILE_RECS = 12;
@@ -115,7 +119,7 @@ interface Song { title: string; artists: string[]; album?: string; duration?: nu
 interface SharedPlaylist { id: string; name: string; count: number; tracks: Song[]; created: number; updated: number; person: Person }
 interface Details {
   mediaType: "movie" | "tv"; id: number; name: string; originalName?: string; overview?: string; year?: number; genres?: string[];
-  runtime?: number; rating?: number; poster?: string; backdrop?: string; logo?: string; link?: string;
+  runtime?: number; rating?: number; poster?: string; backdrop?: string; logo?: string; link?: string; trailer?: string; // an IMDb title
 }
 
 class Missing extends Error {}
@@ -130,16 +134,16 @@ async function getJSON<T>(url: string): Promise<T> {
 // TMDB details of a work, kept a day at this edge (yingxia-tmdb limits lookups per address).
 async function details(work: string, lang: Lang, origin: string): Promise<Details | null> {
   const [type, id] = work.split(":");
-  const key = new Request(`${origin}/__share-cache/details/${type}/${id}/${TMDB_LANG[lang]}`);
+  const key = new Request(`${origin}/__share-cache/details2/${type}/${id}/${TMDB_LANG[lang]}`);
   const cache = (caches as unknown as { default: Cache }).default;
   const kept = await cache.match(key);
   if (kept) return kept.json();
   try {
-    const value = await getJSON<Details>(`${TMDB}/v1/details?type=${type}&id=${id}&language=${TMDB_LANG[lang]}`);
+    const value = await getJSON<Omit<Details, "trailer"> & { trailer?: { site: string; key: string } }>(`${DETAILS}/v1/details?type=${type}&id=${id}&language=${TMDB_LANG[lang]}`);
     const slim: Details = {
       mediaType: value.mediaType, id: value.id, name: value.name, originalName: value.originalName, overview: value.overview, year: value.year,
       genres: (value.genres ?? []).slice(0, 3), runtime: value.runtime, rating: value.rating, poster: value.poster, backdrop: value.backdrop,
-      logo: value.logo, link: value.link,
+      logo: value.logo, link: value.link, trailer: value.trailer?.site === "IMDb" ? value.trailer.key : undefined,
     };
     await cache.put(key, Response.json(slim, { headers: { "cache-control": `public, max-age=${DETAILS_SECONDS}` } }));
     return slim;
@@ -288,7 +292,7 @@ function metaLine(d: Details, lang: Lang) {
   return parts.map((part) => `<span>${esc(part)}</span>`).join("") + (d.rating ? `<span class="chip">TMDB ${d.rating.toFixed(1)}</span>` : "");
 }
 
-interface Head { title: string; description: string; image: string; url: string; lang: Lang }
+interface Head { title: string; description: string; image: string; url: string; lang: Lang; css?: string; script?: string; bodyClass?: string; themeColor?: string; headScript?: string; module?: string }
 function page(head: Head, body: string, status = 200) {
   const { title, description, image, url, lang } = head;
   const html = `<!doctype html>
@@ -311,13 +315,13 @@ function page(head: Head, body: string, status = 200) {
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(description)}">
 <meta name="twitter:image" content="${esc(image)}">
-<meta name="theme-color" content="#ffffff">
-<style>${CSS}</style>
+<meta name="theme-color" content="${head.themeColor ?? "#ffffff"}">
+<style>${CSS}${head.css ?? ""}</style>${head.headScript ? `\n<script>${head.headScript}</script>` : ""}${head.module ? `\n<script type="module" src="${head.module}" onerror="document.documentElement.classList.remove('film-on')"></script>` : ""}
 </head>
-<body>
+<body${head.bodyClass ? ` class="${head.bodyClass}"` : ""}>
 <header class="nav"><div class="in"><a class="brand" href="${HOME[lang]}"><img src="${ICON}" alt="" width="28" height="28">${esc(STRINGS.brand[lang])}</a><a class="btn" href="${HOME[lang]}#install">${esc(STRINGS.getApp[lang])}</a></div></header>
 <main>${body}</main>
-<footer>© ${new Date().getUTCFullYear()} ${esc(STRINGS.brand[lang])} · TMDB</footer>
+<footer>© ${new Date().getUTCFullYear()} ${esc(STRINGS.brand[lang])} · TMDB</footer>${head.script ? `\n<script>${head.script}</script>` : ""}
 </body>
 </html>`;
   return new Response(html, {
@@ -464,6 +468,55 @@ ${cta(lang, "", true)}`;
   return page({ title: fill(STRINGS.playlistTitle[lang], { name, title: list.name }), description, image: covers[0] || `${origin}/og/${OG_IMAGE[lang]}.jpg`, url: `${origin}/p/${id}`, lang }, body);
 }
 
+// ---- /y/<id> ---------------------------------------------------------------------------------------------------------
+
+// The film draws with TMDB pictures, which a page may only do with ones from its own address (yingxia-tmdb's relay doesn't
+// open them to others): /y/pic/<host>/<size>/<file>, nothing else.
+const localPicture = (url: string | undefined, size: string) => {
+  const found = /^https:\/\/(images?)\.tmdb\.org\/t\/p\/[a-z0-9_]+\/([A-Za-z0-9]+\.(?:jpg|png|webp))$/.exec(url ?? "");
+  return found ? `/y/pic/${found[1]}/${size}/${found[2]}` : "";
+};
+async function relayPicture(host: string, size: string, file: string): Promise<Response> {
+  const from = await fetch(`${TMDB}/v1/proxy/${host}.tmdb.org/t/p/${size}/${file}`);
+  const type = from.headers.get("content-type") ?? "";
+  if (!from.ok || !type.startsWith("image/")) return new Response(null, { status: 404, headers: { "cache-control": "public, max-age=60" } });
+  return new Response(from.body, { headers: { "content-type": type, "cache-control": "public, max-age=2592000, immutable", "x-content-type-options": "nosniff" } });
+}
+
+// Where a title's trailer plays from (the lookup App/DiscoverTrailer.swift does). Only the address comes through here: the
+// browser gets the film from IMDb itself. Addresses last a day; one is handed out for an hour.
+async function trailer(title: string, small: boolean): Promise<Response> {
+  const none = () => new Response(null, { status: 404, headers: { "cache-control": "public, max-age=3600" } });
+  const query = `query { title(id: "${title}") { primaryVideos(first: 5) { edges { node { name { value } playbackURLs { url mimeType displayName { value } } } } } } }`;
+  try {
+    const from = await fetch("https://api.graphql.imdb.com/", {
+      method: "POST", body: JSON.stringify({ query }),
+      headers: { "content-type": "application/json", origin: "https://www.imdb.com", referer: "https://www.imdb.com/", "x-imdb-client-name": "imdb-web-next", "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15" },
+    });
+    if (!from.ok) return none();
+    type Video = { name: { value: string }; playbackURLs?: { url: string; mimeType: string; displayName: { value: string } }[] };
+    const { data } = (await from.json()) as { data?: { title?: { primaryVideos: { edges: { node: Video }[] } } } };
+    const videos = data?.title?.primaryVideos.edges.map(({ node }) => node) ?? [], named = videos.filter(({ name }) => /trailer|teaser/i.test(name.value));
+    const sizes = small ? ["480p", "SD", "720p"] : ["720p", "1080p", "480p", "SD"];
+    for (const video of named.length ? named : videos) for (const size of sizes) {
+      const url = video.playbackURLs?.find((file) => file.mimeType === "video/mp4" && file.displayName.value === size)?.url;
+      if (url && new URL(url).protocol === "https:" && new URL(url).hostname.endsWith(".media-imdb.com")) return Response.json({ url }, { headers: { "cache-control": "public, max-age=3600" } });
+    }
+  } catch { /* the still picture stays */ }
+  return none();
+}
+
+async function yearPage(request: Request, id: string, lang: Lang): Promise<Response> {
+  const origin = new URL(request.url).origin;
+  let recap: Recap;
+  try { recap = await getJSON(`${ACCOUNTS}/v1/recaps/${id}`); } catch (problem) { return gone(request, lang, problem instanceof Missing ? 404 : 502, problem instanceof Missing ? "gone" : "error"); }
+  const { body, ...head } = await recapPage(recap, lang, {
+    esc, fill, picture, https, isCJK, local: localPicture, details: (work) => details(work, lang, origin), avatar: (person, size) => avatarHTML(person, size, lang),
+    tier: tierHTML, name: (name) => shownName(name, lang), cta: () => cta(lang),
+  });
+  return page({ ...head, image: head.image || `${origin}/og/${OG_IMAGE[lang]}.jpg`, url: `${origin}/y/${id}`, lang }, body);
+}
+
 // ---- Worker -----------------------------------------------------------------------------------------------------------
 
 export default {
@@ -472,8 +525,28 @@ export default {
     const profile = /^\/u\/([0-9a-f]{24})\/?$/.exec(url.pathname);
     const rec = /^\/r\/([A-Za-z0-9]{10})\/?$/.exec(url.pathname);
     const playlist = /^\/p\/([A-Za-z0-9]{10})\/?$/.exec(url.pathname);
-    if ((!profile && !rec && !playlist) || (request.method !== "GET" && request.method !== "HEAD")) return env.ASSETS.fetch(request);
+    const still = /^\/y\/pic\/(images?)\/(w500|w780|w1280)\/([A-Za-z0-9]+\.(?:jpg|png|webp))$/.exec(url.pathname);
+    if (still && request.method === "GET") {
+      const cache = (caches as unknown as { default: Cache }).default, key = new Request(`${url.origin}${url.pathname}`);
+      const kept = await cache.match(key);
+      if (kept) return kept;
+      const response = await relayPicture(still[1], still[2], still[3]);
+      if (response.ok) await cache.put(key, response.clone());
+      return response;
+    }
+    const film = /^\/y\/trailer\/(tt[0-9]{5,12})$/.exec(url.pathname);
+    if (film && request.method === "GET") {
+      const small = url.searchParams.has("small"), cache = (caches as unknown as { default: Cache }).default, key = new Request(`${url.origin}${url.pathname}${small ? "?small" : ""}`);
+      const kept = await cache.match(key);
+      if (kept) return kept;
+      const response = await trailer(film[1], small);
+      await cache.put(key, response.clone());
+      return response;
+    }
+    const year = /^\/y\/([A-Za-z0-9]{10})\/?$/.exec(url.pathname);
+    if ((!profile && !rec && !playlist && !year) || (request.method !== "GET" && request.method !== "HEAD")) return env.ASSETS.fetch(request);
     if (env.ACCOUNTS_ORIGIN) ACCOUNTS = env.ACCOUNTS_ORIGIN;
+    if (env.TMDB_ORIGIN) DETAILS = env.TMDB_ORIGIN;
     const lang = pickLang(request);
     // Kept per page and language; ?lang= and the Accept-Language header both lead to one key.
     const cache = (caches as unknown as { default: Cache }).default;
@@ -481,6 +554,7 @@ export default {
     const kept = await cache.match(key);
     if (kept) return kept;
     const response = profile ? await profilePage(request, profile[1], lang)
+      : year ? await yearPage(request, year[1], lang)
       : playlist ? await playlistPage(request, playlist[1], lang) : await recommendationPage(request, rec![1], lang);
     if (response.status === 200 || response.status === 404) await cache.put(key, response.clone());
     return response;
