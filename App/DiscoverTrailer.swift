@@ -260,7 +260,8 @@ struct DiscoverTrailer: View {
             .onChange(of: muted) { _, value in playback.setMuted(value) }
             .onChange(of: playback.ready && playback.framed) { _, ready in readyChanged(ready) }
             .task(id: trailer) { await playback.load(trailer) }
-            .onDisappear { playback.stop() }
+            // Swiped away, the trailer is gone without another word: the sound button must not stay behind.
+            .onDisappear { playback.stop(); readyChanged(false) }
     }
 }
 

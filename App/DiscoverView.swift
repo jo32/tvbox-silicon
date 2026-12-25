@@ -1527,6 +1527,7 @@ private struct DiscoverHeroCarousel: View {
             }
             #endif
         }
+        .animation(.easeOut(duration: 0.3), value: state.trailerPlaying)
         .frame(height: height)
         // On tvOS who watched the title on show follows its scores (DiscoverTVHeroPager); elsewhere the faces are a
         // toolbar item (DiscoverView.heroAudience).
