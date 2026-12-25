@@ -111,3 +111,13 @@ private func signed(_ json: String, by key: Curve25519.Signing.PrivateKey) throw
     let messages = Set(reasons.map { AccountService.Failure.code($0).errorDescription ?? "" })
     #expect(messages.count == reasons.count && !messages.contains(""))
 }
+
+/// Send Feedback adds only what the account's other devices sent (#9435).
+@Test func accountFeedbackBesidesThisDevicesOwn() {
+    func issue(_ number: Int, sent: Double) -> Account.Feedback.Issue { .init(number: number, title: "", status: "open", sent: sent, tier: nil) }
+    let feedback = Account.Feedback(sent: 3, fixed: nil, adopted: 0, declined: 0, points: 0, rewardDays: 0,
+                                    issues: [issue(1, sent: 10), issue(2, sent: 30), issue(3, sent: 20)])
+    #expect(feedback.issues(besides: [2]).map(\.number) == [3, 1])
+    #expect(feedback.issues(besides: []).map(\.number) == [2, 3, 1])
+    #expect(feedback.issues(besides: [1, 2, 3, 4]).isEmpty)
+}

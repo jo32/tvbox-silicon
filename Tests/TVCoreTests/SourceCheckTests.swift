@@ -372,3 +372,38 @@ private actor Gate {
     restored.restore(from: config)
     #expect(restored.stopped && restored.done == 0 && restored.total == 2)
 }
+
+@Test(.timeLimit(.minutes(1))) @MainActor func sourceCheckPausesAndAsksTheRestLater() async throws {
+    let suite = "check.pause." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let sites = (0..<3).map { Site(key: "p\($0)", name: "p\($0)", type: 1, api: "https://api.example/\($0)", raw: [:]) }
+    let gauge = Gauge()
+    let check = SourceCheck(defaults: defaults)
+    check.start(sites, width: 1) { site in
+        let index = Int(site.key.dropFirst())!
+        await gauge.enter(index)
+        await gauge.hold(index)
+        await gauge.leave()
+        return .failed("first")
+    }
+    await gauge.release(0)
+    await gauge.waitForStarts(2)
+    check.pause()
+    #expect(check.running && check.paused && !check.stopped)
+    #expect(check.finishedAt == nil)
+    #expect(check.waiting == [sites[1].id, sites[2].id])
+    // The request under way answers late, as one cut off by the system does: it says nothing about its source.
+    await gauge.release(1)
+    let resumed = Reported()
+    check.resume(width: 1) { site in
+        await MainActor.run { resumed.items.append((Int(site.key.dropFirst())!, 0)) }
+        return .working(seconds: 1)
+    }
+    #expect(!check.paused)
+    while check.running { await Task.yield() }
+    #expect(resumed.items.map(\.0) == [1, 2])
+    #expect(check.outcome(sites[0]) == .failed("first"))
+    #expect(check.outcome(sites[1]) == .working(seconds: 1))
+    #expect(check.waiting.isEmpty && check.finishedAt != nil)
+}
