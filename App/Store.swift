@@ -1007,6 +1007,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             return try await self.resolveListening(source)
         }
         music.recordSource = { [weak self] source, position, duration in
+            // A radio station is live: no place to keep, and no history line for it (#9083).
+            if source.isRadio { return }
             // A podcast episode's place stays with Podcasts, out of Continue Watching (#7406).
             if let key = source.podcastKey {
                 self?.podcasts.record(key, position: position, duration: duration)
@@ -1090,6 +1092,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     private func resolveListening(_ source: MusicSourceEpisode) async throws -> Channel {
         if let item = NovelListening.item(source) { return try await NovelListening.channel(for: item) }
         let context = source.context
+        // A radio station plays its live stream, from now (#9083).
+        if source.isRadio {
+            guard let url = URL(string: source.address) else { throw TVError.invalidConfiguration }
+            // No history context: nothing is written to Continue Watching, wherever it plays.
+            return Channel(name: context.videoName, group: L10n.text("Radio"), url: url)
+        }
         // A podcast episode plays its file, from where listening stopped (#7406).
         if let key = source.podcastKey {
             // Downloaded (#8140), it plays from its file, offline too.
@@ -2134,6 +2142,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, MediaBadgeSetting.hiddenKey: .string, "content.appScript": .bool,
         CoverShapePreference.key: .string, HeroTintPreference.key: .bool,
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
+        // The Music page's Edit Layout (#9128)
+        MusicHomeSection.orderKey: .string, MusicHomeSection.hiddenKey: .string,
         // Discover's Edit Layout (#6890)
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
         "discover.doubanMoviesShown": .bool, "discover.doubanSeriesShown": .bool, "discover.doubanVarietyShown": .bool,
@@ -2185,6 +2195,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     continue
                 }
                 accepted[key] = value
+                continue
+            }
+            // The Music page's Edit Layout (#9128), outside the catalog too. Names it doesn't know are left out as it is read.
+            if key == MusicHomeSection.orderKey || key == MusicHomeSection.hiddenKey {
+                if case .string = value { accepted[key] = value } else { refused.insert(key) }
                 continue
             }
             if discoverLayoutSwitches.contains(key) {

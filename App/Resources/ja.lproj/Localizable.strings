@@ -27,3 +27,6 @@
 "Continue Reading" = "読書を続ける";
 "Carries on with the book or comic you read most recently." = "最近読んだ本や漫画の続きを読みます。";
 "Nothing to continue yet: no book or comic has been read." = "まだ続けるものがありません。本や漫画を読んでいません。";
+"Play Podcast" = "ポッドキャストを再生";
+"Carries on with the podcast you were listening to, or plays the newest unplayed episode." = "聴いていたポッドキャストを続けます。なければ、未再生の最新エピソードを再生します。";
+"No unplayed podcast episodes. Subscribe to a show in Music, Podcasts first." = "未再生のポッドキャストエピソードがありません。まず音楽のポッドキャストで番組を購読してください。";

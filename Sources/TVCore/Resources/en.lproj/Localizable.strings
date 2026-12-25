@@ -1670,6 +1670,8 @@
 "Installed." = "Installed.";
 "Left to Right" = "Left to Right";
 "Manga" = "Manga";
+"Manga Page" = "Manga Page";
+"Hiding a row here only takes it off the Manga page. Reading history and favorites are kept, and favorites stay on the Favorites page." = "Hiding a row here only takes it off the Manga page. Reading history and favorites are kept, and favorites stay on the Favorites page.";
 "Manga reads comics through Venera comic sources. Add a source list, such as Venera's, then install the sources you want." = "Manga reads comics through Venera comic sources. Add a source list, such as Venera's, then install the sources you want.";
 "Mark as Read" = "Mark as Read";
 "Mark as Unread" = "Mark as Unread";
@@ -4257,6 +4259,8 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld feeds could not be refreshed; their saved articles stay.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";
 "Music Sources" = "Music Sources";
+"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "Tap the plus beside another source to show its lists under the chosen one's, up to %lld.";
+"Also Show on the Music Page" = "Also Show on the Music Page";
 "%lld servers" = "%lld servers";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music sources, music extensions and music servers are on the Sources page, with your other sources.";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources.";
@@ -4933,6 +4937,10 @@
 "Pause When Locked" = "Pause When Locked";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark.";
 "Check Book Sources" = "Check Book Sources";
+"Check Music Sources" = "Check Music Sources";
+"Turn Off These Music Sources (%lld)" = "Turn Off These Music Sources (%lld)";
+"Turn Off %lld Music Sources?" = "Turn Off %lld Music Sources?";
+"Each LX Music source is asked for the address of up to three well-known songs, %lld sources at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "Each LX Music source is asked for the address of up to three well-known songs, %lld sources at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to.";
 "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to.";
 "Turn Off These (%lld)" = "Turn Off These (%lld)";
 "Turn Off %lld Book Sources?" = "Turn Off %lld Book Sources?";
@@ -5082,3 +5090,29 @@
 "Its link stops working for everyone within a few minutes." = "Its link stops working for everyone within a few minutes.";
 "Couldn't open the page." = "Couldn't open the page.";
 "Episodes Watched" = "Episodes";
+"Recent" = "Recent";
+"Unread Only" = "Unread Only";
+"No Unread Articles" = "No Unread Articles";
+"Everything here has been read. Turn off Unread Only in the More menu to see it all." = "Everything here has been read. Turn off Unread Only in the More menu to see it all.";
+"Starred Only" = "Starred Only";
+"No Starred Articles" = "No Starred Articles";
+"Star an article from its long-press menu, and it shows here. Turn off Starred Only in the More menu to see everything." = "Star an article from its long-press menu, and it shows here. Turn off Starred Only in the More menu to see everything.";
+"Star" = "Star";
+"Unstar" = "Unstar";
+"New Chapters First" = "New Chapters First";
+"Radio" = "Radio";
+"Add a station by its stream address" = "Add a station by its stream address";
+"No Radio Stations Yet" = "No Radio Stations Yet";
+"Add a station by its stream address, and it plays live here." = "Add a station by its stream address, and it plays live here.";
+"Add Station" = "Add Station";
+"Station Name" = "Station Name";
+"Stream Address" = "Stream Address";
+"That isn't a web stream address." = "That isn't a web stream address.";
+"Remove Station" = "Remove Station";
+"Refresh Subscriptions" = "Refresh Subscriptions";
+"Fetches every subscription again, so a music source that stopped working picks up its new address." = "Fetches every subscription again, so a music source that stopped working picks up its new address.";
+"Sync from Link Again" = "Sync from Link Again";
+
+/* Watch Now manga and novel favorites (#7014) */
+"Favorite Comics" = "Favorite Comics";
+"Favorite Novels" = "Favorite Novels";

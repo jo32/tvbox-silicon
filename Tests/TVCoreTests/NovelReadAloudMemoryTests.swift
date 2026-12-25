@@ -36,3 +36,15 @@ import Testing
     #expect(memory.settings(for: "book-5") != nil)
     #expect(memory.settings(for: "book-\(NovelReadAloudMemory.limit + 4)") != nil)
 }
+
+@Test func readingSpeedMovesByTwentieths() {
+    #expect(NovelReadAloudSpeed.stepped(0.75, by: 1) == 0.8)
+    #expect(NovelReadAloudSpeed.stepped(0.8, by: 1) == 0.85)
+    #expect(NovelReadAloudSpeed.stepped(1, by: -1) == 0.95)
+    // It stays inside what the voice can do, and starts again from normal speed on a value that is no speed.
+    #expect(NovelReadAloudSpeed.stepped(2.5, by: 1) == 2.5)
+    #expect(NovelReadAloudSpeed.stepped(0.5, by: -1) == 0.5)
+    #expect(NovelReadAloudSpeed.stepped(.nan, by: 1) == 1)
+    // Twenty steps from one of the panel's speeds land exactly on another.
+    #expect((0..<20).reduce(0.75) { rate, _ in NovelReadAloudSpeed.stepped(rate, by: 1) } == 1.75)
+}

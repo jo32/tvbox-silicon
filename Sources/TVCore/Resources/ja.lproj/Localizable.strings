@@ -1667,6 +1667,8 @@
 "Installed." = "インストールしました。";
 "Left to Right" = "左から右";
 "Manga" = "漫画";
+"Manga Page" = "マンガページ";
+"Hiding a row here only takes it off the Manga page. Reading history and favorites are kept, and favorites stay on the Favorites page." = "ここで非表示にすると、マンガページに表示されなくなるだけです。読書履歴とお気に入りは残り、お気に入りは「お気に入り」ページで見られます。";
 "Manga reads comics through Venera comic sources. Add a source list, such as Venera's, then install the sources you want." = "漫画は Venera のコミックソースで読みます。Venera などのソースリストを追加し、使いたいソースをインストールしてください。";
 "Mark as Read" = "既読にする";
 "Mark as Unread" = "未読にする";
@@ -4257,6 +4259,8 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";
 "Music Sources" = "ミュージックのソース";
+"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "ほかのソースの横にある＋をタップすると、選んだソースの下にそのリストも表示します（最大 %lld 件）。";
+"Also Show on the Music Page" = "ミュージックページにも表示";
 "%lld servers" = "%lld 台のサーバ";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music カスタムソース、音楽拡張機能、ミュージックサーバは、ほかのソースと一緒に「配信ソース」ページにあります。";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music カスタムソース、音楽拡張機能、ミュージックサーバ、ローカルミュージックは、ほかのソースと一緒に「配信ソース」ページにあります。";
@@ -4933,6 +4937,10 @@
 "Pause When Locked" = "ロック時に一時停止";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "「ロック時に一時停止」がオンの場合、デバイスをロックするとビデオが一時停止します。「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも同じです。デバイスにパスコードが必要で、画面が暗くなってから数秒かかることがあります。";
 "Check Book Sources" = "ブックソースを確認";
+"Check Music Sources" = "音楽ソースを確認";
+"Turn Off These Music Sources (%lld)" = "これらの音楽ソースをオフにする（%lld）";
+"Turn Off %lld Music Sources?" = "%lld件の音楽ソースをオフにしますか？";
+"Each LX Music source is asked for the address of up to three well-known songs, %lld sources at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "各LX Music カスタムソースに有名な曲（最大3曲）のアドレスを、一度に%lld件ずつ問い合わせます。失敗したソースや時間内に応答しないソースがここに表示されます。選択しない限り、オフにはなりません。";
 "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "各ソースに1回ずつ、同時に%lld件まで検索を依頼します。失敗したソースや時間内に応答しないソースがここに表示されます。自動でオフになることはありません。";
 "Turn Off These (%lld)" = "これらをオフにする（%lld）";
 "Turn Off %lld Book Sources?" = "ブックソース%lld件をオフにしますか？";
@@ -5082,3 +5090,29 @@
 "Its link stops working for everyone within a few minutes." = "数分以内にリンクは誰も開けなくなります。";
 "Couldn't open the page." = "ページを開けませんでした。";
 "Episodes Watched" = "話";
+"Recent" = "最近";
+"Unread Only" = "未読のみ";
+"No Unread Articles" = "未読の記事はありません";
+"Everything here has been read. Turn off Unread Only in the More menu to see it all." = "ここにあるものはすべて読みました。すべて表示するには、その他メニューで「未読のみ」をオフにしてください。";
+"Starred Only" = "スター付きのみ";
+"No Starred Articles" = "スター付きの記事はありません";
+"Star an article from its long-press menu, and it shows here. Turn off Starred Only in the More menu to see everything." = "記事を長押ししてスターを付けるとここに表示されます。すべて表示するには、その他メニューで「スター付きのみ」をオフにしてください。";
+"Star" = "スターを付ける";
+"Unstar" = "スターを外す";
+"New Chapters First" = "新着順";
+"Radio" = "ラジオ";
+"Add a station by its stream address" = "ストリームアドレスで局を追加";
+"No Radio Stations Yet" = "ラジオ局はまだありません";
+"Add a station by its stream address, and it plays live here." = "ストリームアドレスで局を追加すると、ここでライブ再生できます。";
+"Add Station" = "局を追加";
+"Station Name" = "局名";
+"Stream Address" = "ストリームアドレス";
+"That isn't a web stream address." = "ウェブストリームのアドレスではありません。";
+"Remove Station" = "局を削除";
+"Refresh Subscriptions" = "サブスクリプションを更新";
+"Fetches every subscription again, so a music source that stopped working picks up its new address." = "すべてのサブスクリプションを再取得し、使えなくなった音楽ソースが新しいアドレスを受け取ります。";
+"Sync from Link Again" = "リンクから再同期";
+
+/* Watch Now manga and novel favorites (#7014) */
+"Favorite Comics" = "お気に入りのコミック";
+"Favorite Novels" = "お気に入りの小説";

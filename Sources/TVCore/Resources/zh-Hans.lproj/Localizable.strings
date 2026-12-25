@@ -1670,6 +1670,8 @@
 "Installed." = "已安装。";
 "Left to Right" = "从左到右";
 "Manga" = "漫画";
+"Manga Page" = "漫画页";
+"Hiding a row here only takes it off the Manga page. Reading history and favorites are kept, and favorites stay on the Favorites page." = "这里只是不在漫画页显示这一栏。阅读记录和收藏都会保留，收藏仍然可以在“收藏”页看到。";
 "Manga reads comics through Venera comic sources. Add a source list, such as Venera's, then install the sources you want." = "漫画通过 Venera 漫画源阅读。先添加一个源列表（例如 Venera 的），再安装需要的漫画源。";
 "Mark as Read" = "标为已读";
 "Mark as Unread" = "标为未读";
@@ -4263,6 +4265,8 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 个订阅刷新失败，继续使用已保存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”刷新失败，继续使用已保存的文章。";
 "Music Sources" = "音乐源";
+"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "点其他音乐源旁边的加号，可以把它的榜单也显示在所选音乐源下方，最多 %lld 个。";
+"Also Show on the Music Page" = "同时显示在音乐页";
 "%lld servers" = "%lld 个服务器";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "洛雪音乐自定义源、音乐扩展和音乐服务器都在“点播源”页面，和你的其他源放在一起。";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "洛雪音乐自定义源、音乐扩展、音乐服务器和本地音乐都在“点播源”页面，和你的其他源放在一起。";
@@ -4931,6 +4935,10 @@
 "Pause When Locked" = "锁屏时暂停";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打开“锁屏时暂停”后，锁定设备会暂停视频，即使打开了“后台播放声音”或“画中画”也一样。设备需要设置密码，暂停可能在屏幕变黑后几秒才生效。";
 "Check Book Sources" = "检测书源";
+"Check Music Sources" = "检测音乐源";
+"Turn Off These Music Sources (%lld)" = "关闭这些音乐源（%lld）";
+"Turn Off %lld Music Sources?" = "关闭 %lld 个音乐源？";
+"Each LX Music source is asked for the address of up to three well-known songs, %lld sources at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "向每个洛雪音乐自定义源请求最多三首常见歌曲的播放地址，每次 %lld 个源。失败或没有及时响应的源会列在这里；除非你选择，否则不会关闭任何源。";
 "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "每个书源只搜索一次，同时检测 %lld 个。出错或超时的书源会列在这里；除非你选择关闭，否则不会关闭任何书源。";
 "Turn Off These (%lld)" = "关闭这些书源（%lld）";
 "Turn Off %lld Book Sources?" = "关闭 %lld 个书源？";
@@ -5080,3 +5088,29 @@
 "Its link stops working for everyone within a few minutes." = "几分钟内，所有人都无法再打开它的链接。";
 "Couldn't open the page." = "无法打开页面。";
 "Episodes Watched" = "集";
+"Recent" = "最近";
+"Unread Only" = "只看未读";
+"No Unread Articles" = "没有未读文章";
+"Everything here has been read. Turn off Unread Only in the More menu to see it all." = "这里的都读过了。在更多菜单里关掉「只看未读」即可全部显示。";
+"Starred Only" = "只看星标";
+"No Starred Articles" = "没有星标文章";
+"Star an article from its long-press menu, and it shows here. Turn off Starred Only in the More menu to see everything." = "长按文章加星标，就会显示在这里。在更多菜单里关掉「只看星标」即可全部显示。";
+"Star" = "加星标";
+"Unstar" = "取消星标";
+"New Chapters First" = "新章节优先";
+"Radio" = "电台";
+"Add a station by its stream address" = "按流地址添加电台";
+"No Radio Stations Yet" = "还没有电台";
+"Add a station by its stream address, and it plays live here." = "按流地址添加电台，即可在这里直播收听。";
+"Add Station" = "添加电台";
+"Station Name" = "电台名称";
+"Stream Address" = "流地址";
+"That isn't a web stream address." = "这不是一个网络流地址。";
+"Remove Station" = "删除电台";
+"Refresh Subscriptions" = "刷新订阅";
+"Fetches every subscription again, so a music source that stopped working picks up its new address." = "重新拉取全部订阅，让失效的音乐源拿到新地址。";
+"Sync from Link Again" = "从链接再次同步";
+
+/* Watch Now manga and novel favorites (#7014) */
+"Favorite Comics" = "收藏的漫画";
+"Favorite Novels" = "收藏的小说";

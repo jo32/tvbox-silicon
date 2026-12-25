@@ -212,6 +212,32 @@ struct WatchNowPhonePage: View {
                 }
                 .contextMenu { jumpMenu(in: section, jump: jump) }
             }
+        case .mangaFavorites:
+            let comics = MangaStore.shared.favorites
+            if !comics.isEmpty {
+                WatchNowPhoneShelf(title: HomeSection.mangaFavorites.title, action: { openSection(.manga) }) {
+                    ForEach(Array(comics.prefix(20))) { favorite in
+                        RouteLink { MangaDetailView(comic: favorite.comic) } label: {
+                            WatchNowPhoneCover(title: favorite.comic.title, detail: favorite.comic.subtitle, poster: nil, comic: favorite.comic)
+                        }
+                        .tmdbCardButton()
+                    }
+                }
+                .contextMenu { jumpMenu(in: section, jump: jump) }
+            }
+        case .novelFavorites:
+            let novels = NovelLibrary.shown(NovelStore.shared.shelf)
+            if !novels.isEmpty {
+                WatchNowPhoneShelf(title: HomeSection.novelFavorites.title, action: { openSection(.novels) }) {
+                    ForEach(Array(novels.prefix(20))) { entry in
+                        RouteLink { NovelDetailView(book: entry.book) } label: {
+                            WatchNowPhoneCover(title: entry.book.name, detail: entry.book.author, poster: nil, book: entry.book)
+                        }
+                        .tmdbCardButton()
+                    }
+                }
+                .contextMenu { jumpMenu(in: section, jump: jump) }
+            }
         case .liveTV:
             if !store.liveSources.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -561,10 +587,21 @@ struct WatchNowPhoneCover: View {
     var headers: [String: String] = [:]
     /// A source whose covers are wider than tall (`Site.landscapeCovers`): Discover's 16:9 card.
     var landscape = false
+    /// A comic's or a book's own cover, which its source may need asking for, in place of `poster`.
+    var comic: MangaComic?
+    var book: NovelBook?
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.aspectRatio(landscape ? 16.0 / 9 : 2.0 / 3, contentMode: .fit)
-                .overlay { PosterImage(url: poster, headers: headers) }
+                .overlay {
+                    if let comic {
+                        MangaCover(source: comic.sourceKey, url: comic.cover)
+                    } else if let book {
+                        NovelCover(book: book)
+                    } else {
+                        PosterImage(url: poster, headers: headers)
+                    }
+                }
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 .zoomCover(cornerRadius: 12)

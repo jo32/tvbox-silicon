@@ -665,6 +665,7 @@ enum KubaiSymbols {
         "doc.text.magnifyingglass": "k-file-search-gray",
         "doc.zipper": "k-file-archive-orange",
         "dock.rectangle": "k-panel-bottom-gray",
+        "antenna.radiowaves.left.and.right": "k-radio-tower-coral",
         "dot.radiowaves.left.and.right": "k-radio-tower-red",
         "ellipsis.bubble.fill": "k-message-circle-teal",
         "envelope.badge": "k-mail-blue",
@@ -2525,7 +2526,7 @@ private extension FormSettingsView {
                     keywords: ["manga", "comic", "漫画"])
             }
             add(.comicSources, title: L10n.text("Comic Sources"), section: L10n.text("Manga"),
-                keywords: ["manga", "comic", "venera", "漫画", "书源"])
+                keywords: ["manga", "comic", "venera", "漫画", "书源", "Manga Page", "漫画页", "继续阅读", "收藏"])
         }
         if !NovelStore.shared.lists.isEmpty || !NovelStore.shared.offers.isEmpty {
             for list in NovelStore.shared.lists {
