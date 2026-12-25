@@ -1072,12 +1072,12 @@ struct MusicSettingsView: View {
     // Present from the page root: Form sections are flattened into multiple rows.
     @State private var editingLyricsMirror = false
     @State private var editingLyricsLook = false
-    @State private var editingLyricsServer = false
-    @State private var showsSound = false
-    @State private var showsOrder = false
     #if os(macOS)
     @State private var editsLayout = false
     #endif
+    @State private var editingLyricsServer = false
+    @State private var showsSound = false
+    @State private var showsOrder = false
     @StoredSetting(MusicQueue.previousAlwaysTrackKey) private var previousAlwaysTrack = false
     #if os(tvOS)
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
