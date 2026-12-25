@@ -19,6 +19,8 @@ struct MusicNowPlayingScreen: View {
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     /// Music Settings › Auto-Hide Controls in Lyrics (#8165): off unless switched on.
     @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
+    @StoredSetting(MusicCoverLyrics.key) private var lyricsUnderCover = false
+    @AppStorage(MusicLyricTranslation.key) private var showsTranslation = true
     /// Full-height lyrics: the title's and controls' measured heights, and the safe area the lines run into.
     @State private var lyricsHeader: CGFloat = 0
     @State private var lyricsControls: CGFloat = 0
@@ -162,6 +164,9 @@ struct MusicNowPlayingScreen: View {
                         coverPlace(music)
                         Spacer(minLength: 12)
                         header(music, compact: false)
+                        if lyricsUnderCover {
+                            MusicCoverLyrics { withAnimation(ContinuousMotion.nowPlaying) { panel = .lyrics } }
+                        }
                     }
                     VStack(spacing: 0) { controls(music) }.modifier(MusicChromeFade(hidden: lyricsAlone))
                 }
@@ -274,7 +279,7 @@ struct MusicNowPlayingScreen: View {
                 // scroll puts it away.
                 // While the controls are faded out, a tap only brings them back (the page's own tap
                 // gesture wakes them): it must not play from the line tapped.
-                MusicNowPlayingLyrics(topRoom: fullLyrics ? lyricsTop : 0, tapSeeks: !lyricsAlone)
+                MusicNowPlayingLyrics(showsTranslation: showsTranslation, topRoom: fullLyrics ? lyricsTop : 0, tapSeeks: !lyricsAlone)
                     .simultaneousGesture(TapGesture().onEnded { hideTiming() })
                     .onUserScroll { hideTiming(); wakeLyrics() }
                     .overlay(alignment: .bottom) {
@@ -300,10 +305,7 @@ struct MusicNowPlayingScreen: View {
             // Reserve the row while the format is unavailable so the scrubber and controls stay put.
             ZStack {
                 if let format = MusicSkinParts.format(music) {
-                    Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(.white.opacity(0.14), in: Capsule())
+                    audioFormat(format, music: music, belowScrubber: true)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -312,6 +314,42 @@ struct MusicNowPlayingScreen: View {
         playbackStatus(music)
         transport(music)
         bottomBar(music).padding(.top, 18)
+    }
+
+    /// The format readout opens the same Audio Source sheet as the song's menu (#7106). A listening
+    /// episode or a stream handed in by a video source keeps its readout, not an unrelated song's sources.
+    private func canChooseAudioSource(_ music: MusicPlaybackSession) -> Bool {
+        guard let track = music.track else { return false }
+        return track.source == nil && music.sourceStream == nil && music.selection?.track.id == track.id
+    }
+
+    @ViewBuilder private func audioFormat(_ format: String, music: MusicPlaybackSession, belowScrubber: Bool) -> some View {
+        let caption = Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+        let capsule = Group {
+            if belowScrubber {
+                caption.minimumScaleFactor(0.75).truncationMode(.middle)
+            } else {
+                caption
+            }
+        }
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .background(.white.opacity(0.14), in: Capsule())
+
+        if let trackID = music.track?.id, canChooseAudioSource(music) {
+            Button {
+                // The track may have changed since the controls were drawn.
+                guard music.track?.id == trackID, canChooseAudioSource(music) else { return }
+                showsChannels = true
+            } label: {
+                capsule.contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("Audio Source"))
+            .accessibilityValue(format)
+            .accessibilityIdentifier("music.quality.source")
+        } else {
+            capsule
+        }
     }
 
     /// Shows the controls again and, with the lyrics open and the song playing, fades them after three seconds
@@ -410,9 +448,7 @@ struct MusicNowPlayingScreen: View {
                     .font(compact ? .subheadline : .title3).foregroundStyle(.secondary)
                 // What the channel is sending (#6644); in the lyrics panel it moves below the scrubber.
                 if panel != .lyrics, let format = MusicSkinParts.format(music) {
-                    Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(.white.opacity(0.14), in: Capsule())
+                    audioFormat(format, music: music, belowScrubber: false)
                         .padding(.top, 2)
                 }
             }
@@ -622,10 +658,10 @@ struct MusicRepeatPicker: View {
     var body: some View {
         Picker(selection: Binding(get: { music.playOrder }, set: { music.setPlayOrder($0) })) {
             ForEach(MusicPlayOrder.allCases.filter { $0 != .shuffle || (music.queue?.tracks.count ?? 0) > 1 }, id: \.self) {
-                Label($0.label, menuIcon: $0.symbol).tag($0)
+                Label($0.label, menuIcon: $0.menuSymbol).tag($0)
             }
         } label: {
-            Label(L10n.text("Play Order"), menuIcon: music.playOrder.symbol)
+            Label(L10n.text("Play Order"), menuIcon: music.playOrder.menuSymbol)
         }
         .pickerStyle(.menu)
         Toggle(isOn: Binding(get: { music.activeListRepeat }, set: { if $0 != music.activeListRepeat { music.toggleListRepeat() } })) {
@@ -1222,6 +1258,47 @@ private extension View {
             self
         }
     }
+}
+
+/// The line being sung and the ones after it, under the cover and title (#9276), so following the words needs no trip into
+/// the lyrics and back; a tap opens them. Only timed lyrics can say which line that is. A view of its own: the line
+/// follows the song's clock, four times a second, which would redraw the whole page and its open menus.
+struct MusicCoverLyrics: View {
+    /// Music Settings › Lyrics Under the Cover; off unless switched on.
+    static let key = "musicLyricsUnderCover"
+    let open: () -> Void
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let music = store.music
+        if let lyrics = music.lyrics, lyrics.synced, !lyrics.lines.isEmpty {
+            let look = MusicLyricsLook.shared, current = music.currentLyric, count = Self.count
+            let size = 15 * min(look.scale, 1.3), spacing = 4 * look.lineSpacing
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: spacing) {
+                    ForEach(MusicLyrics.window(current: current, count: count, total: lyrics.lines.count, before: 0, showsNext: false), id: \.self) { index in
+                        let text = lyrics.lines[index].text.trimmingCharacters(in: .whitespaces)
+                        Text(text.isEmpty ? "♪" : text)
+                            .font(look.font(size: size, weight: index == current ? .semibold : .regular))
+                            .foregroundStyle(index == current ? look.sung(.white) : look.upcoming(.white.opacity(0.55)))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, minHeight: size * 1.3, maxHeight: size * 1.3, alignment: .leading)
+                    }
+                }
+                // As high for a last line or two as for all of them, so the controls don't move.
+                .frame(height: CGFloat(count) * size * 1.3 + CGFloat(count - 1) * spacing, alignment: .top)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 10)
+            .accessibilityLabel(L10n.text("Lyrics"))
+            .accessibilityIdentifier("music.coverLyrics")
+            .animation(.easeInOut(duration: 0.25), value: current)
+        }
+    }
+
+    /// A small iPhone (SE) has room for two under a cover still worth looking at.
+    private static var count: Int { UIScreen.main.bounds.height < 700 ? 2 : 3 }
 }
 
 /// Whether the title, scrubber and buttons fade over the lyrics while a song plays (#8165). Off by default: the

@@ -63,6 +63,9 @@ struct PlayerPanel: View {
     /// This title's size, owned by the player (#8257).
     @Binding var videoFill: VideoFill
     @Binding var pictureAspect: PictureAspect
+    // The same two settings as Playback Settings and MobilePlayer, not a separate player preference.
+    @StoredSetting(PictureLevel.key) private var slidesLevels = true
+    @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
@@ -72,6 +75,7 @@ struct PlayerPanel: View {
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
+    @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
 
     init(channel: Channel, session: PlaybackSession, inline: Bool, docked: Bool, start: PlayerPanelPage?,
@@ -411,6 +415,19 @@ struct PlayerPanel: View {
 
     private var picturePage: some View {
         form {
+            // Change the existing gesture without leaving the player (#9101). Both control styles open this panel.
+            Section {
+                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes) },
+                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes })) {
+                    Text(L10n.text("Brightness and Volume")).tag(PictureSlide.levels)
+                    Text(L10n.text("Switch Episodes")).tag(PictureSlide.episodes)
+                    Text(L10n.text("Off")).tag(PictureSlide.off)
+                } label: {
+                    Label(L10n.text("Slide Up or Down"), menuIcon: "arrow.up.and.down")
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("player.panel.slide")
+            }
             // iPhone and iPad on OS 26: Sharper Picture, SDR to HDR and Smooth Motion.
             if VideoEnhancement.offered {
                 if VideoEnhancement.canUpscale { PlayerUpscalerMenu(inline: true) }
@@ -479,6 +496,8 @@ struct PlayerPanel: View {
                     Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsStatus)
                     Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
+                        .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
+                    Toggle(isOn: $statusOnTopLeft) { Label(L10n.text("Show on Top Left"), menuIcon: "rectangle.tophalf.inset.filled") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
                 }
             }
