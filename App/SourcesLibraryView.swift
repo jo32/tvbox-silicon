@@ -80,6 +80,29 @@ enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
     }
 }
 
+/// Which subscriptions the Subscriptions section shows (#6467), beside its display sort: all, the ones on,
+/// the ones off, or only the ones with a refresh error. Display only, like the sort.
+enum SubscriptionStatusFilter: String, CaseIterable, Identifiable {
+    case all, on, off, problems
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: L10n.text("All")
+        case .on: L10n.text("On")
+        case .off: L10n.text("Off")
+        case .problems: L10n.text("Problems")
+        }
+    }
+    func keeps(_ entry: SubscriptionEntry, hasError: Bool) -> Bool {
+        switch self {
+        case .all: true
+        case .on: entry.enabled
+        case .off: !entry.enabled
+        case .problems: hasError
+        }
+    }
+}
+
 #if !os(tvOS)
 /// A subscription card dragged onto another takes its place in the list.
 private struct SubscriptionReordering: ViewModifier {
@@ -171,6 +194,10 @@ struct SourcesLibraryView: View {
     static let subscriptionSortKey = "sources.subscriptionSort"
     private var subscriptionOrder: SubscriptionDisplaySort {
         SubscriptionDisplaySort(rawValue: subscriptionSort) ?? .custom
+    }
+    @StoredSetting("sources.subscriptionFilter") private var subscriptionFilter = SubscriptionStatusFilter.all.rawValue
+    private var subscriptionStatus: SubscriptionStatusFilter {
+        SubscriptionStatusFilter(rawValue: subscriptionFilter) ?? .all
     }
     /// Signed-out drives take room on the page without ever holding anything (#4010).
     @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
@@ -838,7 +865,9 @@ struct SourcesLibraryView: View {
     private func subscriptionSection(groups: [SourceGroup], collections: [SourceGroup]) -> some View {
         // The switched-off view gathers the subscriptions the viewer turned off, regardless of their own groups (#6443).
         let off = filter == .off || page == .off
-        let subscriptions = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
+        let all = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
+        // The status filter (#6467) narrows what shows; selecting then acts on the shown subscriptions.
+        let subscriptions = off ? all : all.filter { subscriptionStatus.keeps($0, hasError: store.subscriptionErrors[$0.address] != nil) }
         // Only the display order changes (#7955): `store.subscriptions` itself stays in its merge order.
         let shown = subscriptionOrder.sorted(subscriptions) { store.subscriptionErrors[$0.address] != nil }
         // Selecting, the header has Select All and Done in place of Refresh All and Add.
@@ -958,6 +987,12 @@ struct SourcesLibraryView: View {
             Picker(L10n.text("Sort By"), selection: $subscriptionSort) {
                 ForEach(SubscriptionDisplaySort.allCases) { order in
                     Text(order.title).tag(order.rawValue)
+                }
+            }
+            .pickerStyle(.inline)
+            Picker(L10n.text("Show"), selection: $subscriptionFilter) {
+                ForEach(SubscriptionStatusFilter.allCases) { status in
+                    Text(status.title).tag(status.rawValue)
                 }
             }
             .pickerStyle(.inline)
