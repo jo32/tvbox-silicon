@@ -596,6 +596,9 @@
 "1 episode" = "회차 1개";
 "%lld episodes" = "회차 %lld개";
 "Play %@" = "%@ 재생";
+"Select Range…" = "범위 선택…";
+"First episode, such as 1" = "시작할 회차(예: 1)";
+"How many episodes, such as 20" = "회차 수(예: 20)";
 "Cache Episodes" = "회차 캐시";
 "Select All" = "모두 선택";
 "Expand All" = "모두 펼치기";

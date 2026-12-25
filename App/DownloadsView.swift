@@ -1633,13 +1633,21 @@ struct DownloadPicker: View {
     var added: (Int) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @State private var selection: Set<String> = []
+    #if !os(tvOS)
+    /// Select Range (#9799): the first episode's number and how many from there.
+    @State private var asksRange = false
+    @State private var rangeStart = ""
+    @State private var rangeCount = ""
+    #endif
     private var library: DownloadLibrary { .shared }
     private func source(_ episode: Episode) -> DownloadSource { DownloadSource(site: site, videoID: video.id, episode: episode) }
     private var available: [Episode] { episodes.filter { library.item(for: source($0)).map { $0.status == .failed } ?? true } }
     #if os(macOS)
     /// The checklist's natural height, so the sheet fits a few episodes instead of a fixed, mostly empty box.
     @State private var listHeight: CGFloat = 0
-    var body: some View { macBody.task { await library.measure() } }
+    var body: some View { macBody.task { await library.measure() }.modifier(rangePrompt) }
+    #elseif os(iOS)
+    var body: some View { regularBody.modifier(rangePrompt) }
     #else
     var body: some View { regularBody }
 
@@ -1662,9 +1670,13 @@ struct DownloadPicker: View {
                     Label(L10n.text(all ? "Deselect All" : "Select All"), systemImage: all ? "circle" : "checkmark.circle")
                 }
                 .controlButton().disabled(available.isEmpty)
+                #if os(iOS)
+                if offersRange { rangeButton.controlButton() }
+                #endif
                 Spacer(minLength: 8)
                 if let free = library.usage.available {
                     Text(L10n.text("%@ free", DownloadFormat.size(free))).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
             .tvFocusSection()
@@ -1698,6 +1710,25 @@ struct DownloadPicker: View {
         .background { Backdrop() }
         #endif
         .task { await library.measure() }
+    }
+    #endif
+
+    #if !os(tvOS)
+    /// A list short enough to tick needs no range.
+    private var offersRange: Bool { available.count > 10 }
+
+    private var rangeButton: some View {
+        Button { asksRange = true } label: { Text(L10n.text("Select Range…")).lineLimit(1) }
+            .accessibilityIdentifier("download.range")
+    }
+
+    private var rangePrompt: EpisodeRangePrompt {
+        EpisodeRangePrompt(isPresented: $asksRange, start: $rangeStart, count: $rangeCount) { first, count in
+            // Added to what is ticked already; the ones cached or in the queue are passed over.
+            let offered = Set(available.map(\.id))
+            let picked = EpisodeRange.indices(in: episodes.map(\.name), from: first, count: count).map { episodes[$0].id }
+            selection.formUnion(picked.filter(offered.contains))
+        }
     }
     #endif
 
@@ -1747,6 +1778,7 @@ struct DownloadPicker: View {
                     set: { selection = $0 ? Set(available.map(\.id)) : [] }))
                 .toggleStyle(.checkbox)
                 .disabled(available.isEmpty)
+                if offersRange { rangeButton.controlButton() }
                 if let free = library.usage.available {
                     Text(L10n.text("%@ free", DownloadFormat.size(free))).font(.caption).monospacedDigit().foregroundStyle(.tertiary)
                         .lineLimit(1).fixedSize()
@@ -1891,6 +1923,38 @@ struct DownloadPicker: View {
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
+
+#if !os(tvOS)
+/// Asks which episodes to tick: from which one, and how many (#9799).
+private struct EpisodeRangePrompt: ViewModifier {
+    @Binding var isPresented: Bool
+    @Binding var start: String
+    @Binding var count: String
+    let pick: (Int, Int) -> Void
+
+    private static func number(_ text: String) -> Int? {
+        Int(text.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    func body(content: Content) -> some View {
+        content.alert(L10n.text("Select Range…"), isPresented: $isPresented) {
+            TextField(L10n.text("First episode, such as 1"), text: $start)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+            TextField(L10n.text("How many episodes, such as 20"), text: $count)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+            Button(L10n.text("Cancel"), role: .cancel) {}
+            Button(L10n.text("Select")) {
+                if let first = Self.number(start), let total = Self.number(count) { pick(first, total) }
+            }
+            .disabled(Self.number(start) == nil || Self.number(count) == nil)
+        }
+    }
+}
+#endif
 
 extension View {
     /// A sheet, or on tvOS a full-screen page: tvOS sheets are small and let the page show through.

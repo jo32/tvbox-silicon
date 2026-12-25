@@ -595,6 +595,9 @@
 "1 episode" = "1 エピソード";
 "%lld episodes" = "%lld エピソード";
 "Play %@" = "%@ を再生";
+"Select Range…" = "範囲を選択…";
+"First episode, such as 1" = "開始する話数（例：1）";
+"How many episodes, such as 20" = "話数（例：20）";
 "Cache Episodes" = "エピソードをキャッシュ";
 "Select All" = "すべて選択";
 "Expand All" = "すべて展開";

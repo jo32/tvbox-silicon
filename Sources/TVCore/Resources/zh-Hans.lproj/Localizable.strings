@@ -595,6 +595,9 @@
 "1 episode" = "1 集";
 "%lld episodes" = "%lld 集";
 "Play %@" = "播放 %@";
+"Select Range…" = "选择范围…";
+"First episode, such as 1" = "从第几集开始，例如 1";
+"How many episodes, such as 20" = "总共多少集，例如 20";
 "Cache Episodes" = "缓存剧集";
 "Select All" = "全选";
 "Expand All" = "全部展开";
