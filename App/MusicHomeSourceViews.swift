@@ -105,6 +105,12 @@ struct MusicHomeExtraShelves: View {
                             MusicBrowseShelves(sections: model.sections)
                         } else if model.loading || !model.loaded {
                             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                        } else if model.incomplete {
+                            Button { Task { await model.load() } } label: {
+                                Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
+                                    .font(.subheadline).frame(maxWidth: .infinity).padding(.vertical, 8)
+                            }
+                            .buttonStyle(.plain)
                         } else {
                             Text(L10n.text("No Lists")).font(.subheadline).foregroundStyle(.secondary)
                         }
