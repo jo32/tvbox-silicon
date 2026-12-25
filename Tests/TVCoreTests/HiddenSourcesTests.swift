@@ -16,6 +16,9 @@ private func source(_ key: String) -> Site {
     #expect(!hidden.contains(site, origin: origin))
     hidden.toggle(site, origin: origin)
     #expect(hidden.contains(site, origin: origin))
+    #expect(hidden.containsAll([site], origin: origin))
+    #expect(!hidden.containsAll([site, source("b")], origin: origin))
+    #expect(!hidden.containsAll([], origin: origin))
     #expect(HiddenSources(defaults: defaults).contains(site, origin: origin))
     #expect(!hidden.contains(site, origin: URL(string: "https://other.example/a.json")!))
     hidden.toggle(site, origin: origin)
@@ -203,4 +206,29 @@ private let builtIns = [Site(key: "builtin.bilibili", name: "Bilibili", type: 3,
     }
     #expect(make("/spider/a/3").duplicateKey(origin: one) != make("/spider/b/3").duplicateKey(origin: one))
     #expect(make("/spider/a/3").duplicateKey(origin: one) == make("/spider/a/3").duplicateKey(origin: two))
+}
+
+@Test @MainActor func copiedHidesStayAndLeaveTheProfilesOwn() throws {
+    let mainSuite = "hidden.main." + UUID().uuidString, otherSuite = "hidden.other." + UUID().uuidString
+    let mainDefaults = try #require(UserDefaults(suiteName: mainSuite)), otherDefaults = try #require(UserDefaults(suiteName: otherSuite))
+    defer {
+        mainDefaults.removePersistentDomain(forName: mainSuite)
+        otherDefaults.removePersistentDomain(forName: otherSuite)
+    }
+    let failing = source("failing"), shared = source("shared"), own = source("own")
+    let main = HiddenSources(defaults: mainDefaults)
+    main.setHidden([failing, shared], origin: origin, hidden: true)
+    HiddenSources(defaults: otherDefaults).setHidden([shared, own], origin: origin, hidden: true)
+    #expect(HiddenSources.mergeSavedKeys(main.savedKeys, into: otherDefaults) == 1)
+    #expect(HiddenSources.mergeSavedKeys(main.savedKeys, into: otherDefaults) == 0)
+    // The other profile's first open runs the one-time repairs, which showed sources that kept failing.
+    let health = SourceHealth(file: nil)
+    for _ in 0..<2 { health.record(failing, origin: origin, seconds: 1, error: Failure(), now: Date()) }
+    let other = HiddenSources(defaults: otherDefaults)
+    other.restoreAutoHidden([failing, shared, own], origin: origin, health: health)
+    #expect(other.containsAll([failing, shared, own], origin: origin))
+    // What that profile shows again stays shown, until the viewer copies once more.
+    other.toggle(shared, origin: origin)
+    #expect(!HiddenSources(defaults: otherDefaults).contains(shared, origin: origin))
+    #expect(main.contains(shared, origin: origin))
 }

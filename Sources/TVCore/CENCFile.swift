@@ -192,7 +192,48 @@ actor CENCFiles {
     // Complete-file preparation is only for explicit offline downloads. Playback uses CENCStreams.
     static let shared = CENCFiles()
     private let server = LocalMediaServer()
-    private let root = URL.cachesDirectory.appending(path: "com.tvbox.yingxia/ProtectedMedia")
+    private let root: URL
+    private let started = Date()
+
+    init(root: URL = URL.cachesDirectory.appending(path: "com.tvbox.yingxia/ProtectedMedia")) { self.root = root }
+
+    // MARK: The clear copies
+    // A download reads its episode from a clear copy here, then has the whole of it in its own folder. Copies kept after
+    // that took as much room again as the downloads, shown as Other in Settings (#9514).
+
+    /// The copy `url` is the address of, from this run of the app or an earlier one; nil for any other address.
+    private nonisolated func copy(at url: URL) -> URL? {
+        guard url.scheme == "http", url.host() == "127.0.0.1", url.pathExtension == "mp4",
+              UUID(uuidString: url.deletingPathExtension().lastPathComponent) != nil else { return nil }
+        return root.appending(path: url.lastPathComponent)
+    }
+    nonisolated func isCopy(_ url: URL) -> Bool { copy(at: url) != nil }
+
+    /// Where the copy is read now: the server's port changes with each run, and after a while in the background. Nil once
+    /// the copy is gone.
+    func address(for url: URL) async -> URL? {
+        guard let file = copy(at: url), FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return try? await server.address(of: file, root: root)
+    }
+
+    /// Deletes the copy a download no longer needs.
+    nonisolated func discard(_ url: URL) {
+        if let file = copy(at: url) { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// Deletes what earlier runs of the app left.
+    func clearEarlier() {
+        var before = started
+        #if os(macOS)
+        // Another copy of the app may be running, with a download that reads one.
+        before -= 3600
+        #endif
+        let files = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for file in files {
+            guard let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, date < before else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
 
     func prepare(url: URL, backups: [URL] = [], key: String, headers: [String: String], retry: [String: String] = [:], http: HTTPClient) async throws -> URL {
         guard key.count == 32, key.allSatisfy(\.isHexDigit) else { throw CENCBoxes.Failure.invalid }

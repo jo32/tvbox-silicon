@@ -41,10 +41,20 @@ public enum SourceMediaKinds {
     }
 
     public static func set(_ kind: SourceMediaKind, for site: Site, origin: URL, defaults: UserDefaults = .standard) {
+        set(kind, for: [(site: site, origin: origin)], defaults: defaults)
+    }
+
+    /// Marks several sources at once, writing defaults and posting `changed` once, so adding every suggested
+    /// source doesn't refresh the music catalog once per source (#9145).
+    public static func set(_ kind: SourceMediaKind, for sources: [(site: Site, origin: URL)], defaults: UserDefaults = .standard) {
         var saved = values(defaults)
-        let id = id(site, origin: origin)
-        guard saved[id] != (kind == .automatic ? nil : kind.rawValue) else { return }
-        saved[id] = kind == .automatic ? nil : kind.rawValue
+        let value = kind == .automatic ? nil : kind.rawValue
+        var anyChange = false
+        for source in sources {
+            let id = id(source.site, origin: source.origin)
+            if saved[id] != value { saved[id] = value; anyChange = true }
+        }
+        guard anyChange else { return }
         defaults.set(saved, forKey: key)
         if defaults == .standard { cache.value = saved }
         if Thread.isMainThread { NotificationCenter.default.post(name: changed, object: nil) }
