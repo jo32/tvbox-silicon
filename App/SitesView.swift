@@ -74,6 +74,8 @@ struct SitesView: View {
     /// (#4631, #4632, #4405). Covered, the page leaves when it shows again instead.
     @State private var covered = false
     @State private var choosingHidden = false
+    /// Offered when hiding a source leaves every source in the shown subscription hidden (#5616).
+    @State private var promptRemoveHiddenSubscription: SubscriptionEntry?
     /// Picking: the sources hidden when the page opened. One shown again from the card at the end of the list (#704)
     /// is offered at once, not only after the page is opened again (#3051): `pickable` is the list from before.
     @State private var hiddenWhenOpened: Set<String>?
@@ -159,6 +161,10 @@ struct SitesView: View {
                 #endif
                 let sites = store.orderedSites(config)
                 let visibleGroups = shown(groups)
+                let subscriptionAllHidden = pick == nil && only != nil
+                    && store.subscriptions.first(where: { $0.address == only })?.enabled == true
+                    && eligible.isEmpty
+                    && hiddenCount > 0
                 ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: Layout.cardSpacing) {
@@ -277,6 +283,23 @@ struct SitesView: View {
                 .sheet(isPresented: $arranging) { SourceOrderEditor(sites: sites, automatic: store.automaticSites(config)) }
                 .navigationDestination(item: $openedSubscription) { $0.build() }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
+                .onChange(of: subscriptionAllHidden) { wasHidden, nowHidden in
+                    if !wasHidden, nowHidden, let entry = store.subscriptions.first(where: { $0.address == only }) {
+                        promptRemoveHiddenSubscription = entry
+                    }
+                }
+                .alert(L10n.text("Remove “%@”", promptRemoveHiddenSubscription?.title ?? ""),
+                       isPresented: Binding(get: { promptRemoveHiddenSubscription != nil },
+                                            set: { if !$0 { promptRemoveHiddenSubscription = nil } }),
+                       presenting: promptRemoveHiddenSubscription) { entry in
+                    Button(L10n.text("Remove"), role: .destructive) {
+                        store.removeSubscription(entry)
+                        dismiss()
+                    }
+                    Button(L10n.text("Cancel"), role: .cancel) {}
+                } message: { _ in
+                    Text(L10n.text("All sources in this subscription are hidden. Remove this subscription?"))
+                }
                 .tvFullScreen(isPresented: $choosingSearched) { SearchSourcesEditor() }
                 #if !os(tvOS)
                 .sheet(item: $addingToFolder) { SourceFolderPicker(folder: $0) }
