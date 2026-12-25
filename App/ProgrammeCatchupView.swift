@@ -132,7 +132,7 @@ struct ProgrammeCatchupPage: View {
                 }
                 ForEach(model.programmes, id: \.self) { programme in
                     Button { if let replay = model.replay(programme) { play(replay) } } label: {
-                        TVSettingsRowLabel(title: programme.title, value: programme.start.formatted(date: .omitted, time: .shortened))
+                        TVSettingsRowLabel(title: programme.title, value: programme.start.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)))
                     }
                     .glassRow()
                     .accessibilityIdentifier("live.programme-replay.item")
