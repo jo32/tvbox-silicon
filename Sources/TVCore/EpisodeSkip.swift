@@ -1,5 +1,23 @@
 import Foundation
 
+/// A part of one episode the viewer has skipped besides its intro and outro, such as an ad in the middle (#3223).
+public struct SkippedPart: Codable, Hashable, Sendable {
+    /// The episode it is in and the line that episode is from (`episode(of:)`): another line's copy may have no ad there,
+    /// and a title's other episodes surely don't.
+    public var episode: String
+    public var start: Double
+    public var end: Double
+    public init(episode: String, start: Double, end: Double) { self.episode = episode; self.start = start; self.end = end }
+
+    public static func episode(of context: PlaybackHistoryContext) -> String { context.episodeFlag + "|" + context.episodeName }
+
+    /// The part two typed times make, nil unless the video has room for it.
+    public static func between(_ start: Double?, _ end: Double?, episode: String, duration: Double) -> Self? {
+        guard let start, let end, start >= 0, start < end, duration.isFinite, end <= duration else { return nil }
+        return Self(episode: episode, start: start, end: end)
+    }
+}
+
 public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
     /// Local title times changed; cloud adoption deliberately does not post this notification.
     public static let changed = Notification.Name("EpisodeSkipSettings.changed")
@@ -12,13 +30,21 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
     /// How long the video runs on after the outro ends, as a distance from the end: 0 when the outro runs to the end;
     /// more for a scene after the credits, which then plays (#2653).
     public var outroTail: Double
+    /// Other parts to skip, each in one episode of the title (#3223).
+    public var parts: [SkippedPart]
 
-    public init(enabled: Bool = false, introEnd: Double = 0, outroLength: Double = 0, introStart: Double = 0, outroTail: Double = 0) {
+    public init(enabled: Bool = false, introEnd: Double = 0, outroLength: Double = 0, introStart: Double = 0, outroTail: Double = 0,
+                parts: [SkippedPart] = []) {
         self.enabled = enabled; self.introEnd = introEnd; self.outroLength = outroLength
-        self.introStart = introStart; self.outroTail = outroTail
+        self.introStart = introStart; self.outroTail = outroTail; self.parts = parts
     }
 
-    // Times saved before the intro had a start and the outro an end have neither key.
+    /// The other parts of `episode`, in their order.
+    public func otherParts(in episode: String?) -> [SkippedPart] {
+        parts.filter { $0.episode == episode }.sorted { $0.start < $1.start }
+    }
+
+    // Times saved before the intro had a start and the outro an end have neither key, nor any other parts.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try values.decode(Bool.self, forKey: .enabled)
@@ -26,6 +52,7 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
         outroLength = try values.decode(Double.self, forKey: .outroLength)
         introStart = try values.decodeIfPresent(Double.self, forKey: .introStart) ?? 0
         outroTail = try values.decodeIfPresent(Double.self, forKey: .outroTail) ?? 0
+        parts = try values.decodeIfPresent([SkippedPart].self, forKey: .parts) ?? []
     }
 
     /// Where the outro starts and ends in a video `duration` long.
@@ -34,12 +61,13 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
         return (duration - outroLength)...(duration - min(outroTail, outroLength))
     }
 
-    /// Where the players' progress bars mark the intro's end and the outro's start (#4420), in seconds: none while
-    /// skipping is off, and only the times this video has room for.
-    public func barMarks(duration: Double) -> [Double] {
+    /// Where the players' progress bars mark the intro's end and the outro's start (#4420), and where each other part
+    /// of `episode` starts, in seconds: none while skipping is off, and only the times this video has room for.
+    public func barMarks(duration: Double, episode: String? = nil) -> [Double] {
         guard enabled, duration.isFinite, duration > 0 else { return [] }
         var marks: [Double] = []
         if introEnd > 0, introEnd < duration { marks.append(introEnd) }
+        marks += otherParts(in: episode).map(\.start).filter { $0 < duration }
         if let outro = outro(in: duration) { marks.append(outro.lowerBound) }
         return marks
     }
@@ -64,7 +92,7 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
     /// left when it starts ("Intro 01:30 · Outro −02:00"), which holds for every episode.
     public var summary: String {
         guard enabled else { return L10n.text("Off") }
-        guard hasTimes else { return L10n.text("Not set") }
+        guard hasTimes || !self.parts.isEmpty else { return L10n.text("Not set") }
         var parts: [String] = []
         if introEnd > 0 {
             parts.append(L10n.text("Intro %@", (introStart > 0 ? Self.formatTime(introStart) + "–" : "") + Self.formatTime(introEnd)))
@@ -72,6 +100,7 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
         if outroLength > 0 {
             parts.append(L10n.text("Outro %@", "−" + Self.formatTime(outroLength) + (outroTail > 0 ? "–−" + Self.formatTime(outroTail) : "")))
         }
+        if !self.parts.isEmpty { parts.append(L10n.text("Other Parts")) }
         return parts.joined(separator: " · ")
     }
 
@@ -162,14 +191,17 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
         public var outroLength: Double
         public var introStart: Double
         public var outroTail: Double
+        /// Nil for a title without any, as in times synced before there were other parts.
+        public var parts: [SkippedPart]?
 
         init(_ settings: EpisodeSkipSettings) {
             introEnd = settings.introEnd; outroLength = settings.outroLength
             introStart = settings.introStart; outroTail = settings.outroTail
+            parts = settings.parts.isEmpty ? nil : settings.parts
         }
 
         var settings: EpisodeSkipSettings {
-            EpisodeSkipSettings(introEnd: introEnd, outroLength: outroLength, introStart: introStart, outroTail: outroTail)
+            EpisodeSkipSettings(introEnd: introEnd, outroLength: outroLength, introStart: introStart, outroTail: outroTail, parts: parts ?? [])
         }
     }
 
@@ -341,6 +373,7 @@ public struct EpisodeSkipPass: Sendable {
     public static let outroWarning = 5.0
     private var introHandled = false
     private var outroHandled = false
+    private var handledParts = Set<SkippedPart>()
     public init() {}
 
     /// Seconds until the outro is skipped, while that is `outroWarning` or less; nil before then, and once it is
@@ -357,7 +390,8 @@ public struct EpisodeSkipPass: Sendable {
     /// The viewer keeps this play-through's outro.
     public mutating func keepOutro() { outroHandled = true }
 
-    public mutating func target(time: Double, duration: Double, playing: Bool, settings: EpisodeSkipSettings) -> Double? {
+    /// `episode`: the one playing (`SkippedPart.episode(of:)`), for its other parts to skip.
+    public mutating func target(time: Double, duration: Double, playing: Bool, settings: EpisodeSkipSettings, episode: String? = nil) -> Double? {
         guard playing, time.isFinite, time >= 0, time <= duration, settings.enabled,
               settings.validationError(duration: duration) == nil else { return nil }
         // An intro from the start is skipped from wherever play begins before its end; one after a cold open once play
@@ -369,6 +403,10 @@ public struct EpisodeSkipPass: Sendable {
                 introHandled = true
                 return settings.introEnd
             }
+        }
+        for part in settings.otherParts(in: episode) where time >= part.start && time < part.end - 0.5 && !handledParts.contains(part) {
+            handledParts.insert(part)
+            return min(part.end, duration - 0.05)
         }
         if !outroHandled, let outro = settings.outro(in: duration), time >= outro.lowerBound {
             outroHandled = true

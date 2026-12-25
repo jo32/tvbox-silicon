@@ -8,12 +8,21 @@ import TVCore
     /// Where the player is, and how long this episode or chapter runs; 0 while unknown.
     var skipPosition: Double { get }
     var skipDuration: Double { get }
+    /// The episode playing, where other parts of it can be skipped (`SkippedPart`); nil for an audiobook.
+    var skipEpisode: String? { get }
     func beginEditingSkip()
     func endEditingSkip()
     func applySkipSettings(_ settings: EpisodeSkipSettings)
 }
 
+extension SkipTimesEditing {
+    var skipEpisode: String? { nil }
+}
+
 #if !os(tvOS)
+/// The start of a part marked but not added yet, by episode: its end is found by closing the sheet and playing on to it.
+@MainActor private enum MarkedPart { static var start: [String: String] = [:] }
+
 struct EpisodeSkipSettingsView: View {
     let session: any SkipTimesEditing
     /// An audiobook's times, which apply to its chapters rather than a series' episodes.
@@ -28,6 +37,17 @@ struct EpisodeSkipSettingsView: View {
     /// The outro's "Starts at" counts back from the end: the stored value is already a distance from the end, so
     /// showing it that way holds for every episode, however long (#2673).
     @State private var outroFromEnd = false
+    /// The title's other parts to skip (#3223), and the one being typed.
+    @State private var parts: [SkippedPart] = []
+    @State private var partStart = ""
+    @State private var partEnd = ""
+    private var typedPart: SkippedPart? {
+        guard let episode = session.skipEpisode else { return nil }
+        return SkippedPart.between(EpisodeSkipSettings.parseTime(partStart), EpisodeSkipSettings.parseTime(partEnd), episode: episode, duration: session.skipDuration)
+    }
+    private var episodeParts: [SkippedPart] {
+        parts.filter { $0.episode == session.skipEpisode }.sorted { $0.start < $1.start }
+    }
     private var video: PlaybackSession? { book ? nil : session as? PlaybackSession }
     /// The service a segment was filled from online (#2653), and what it was filled with: said under the segment
     /// until either time is changed.
@@ -45,7 +65,7 @@ struct EpisodeSkipSettingsView: View {
         return EpisodeSkipSettings(enabled: enabled, introEnd: introEnd,
                                    outroLength: outro.isEmpty ? 0 : (outroFromEnd ? outroBegin : length - outroBegin),
                                    introStart: introEnd > 0 ? introBegin : 0,
-                                   outroTail: outro.isEmpty ? 0 : length - outroFinish)
+                                   outroTail: outro.isEmpty ? 0 : length - outroFinish, parts: parts)
     }
     private var issue: String? {
         guard let draft else { return L10n.text("Enter a valid time such as 01:30.") }
@@ -60,7 +80,7 @@ struct EpisodeSkipSettingsView: View {
                         .settingsSwitch()
                         .accessibilityIdentifier("player.skip.enabled")
                     // Switched on with no times, nothing is skipped: say so where it is switched on (#1405).
-                    if enabled && intro.isEmpty && outro.isEmpty {
+                    if enabled && intro.isEmpty && outro.isEmpty && episodeParts.isEmpty {
                         Text(L10n.text("Nothing is skipped until you set where the intro ends or the outro starts. Play to that place and tap Use current position."))
                             .font(.footnote).foregroundStyle(.orange)
                             .accessibilityIdentifier("player.skip.needsTimes")
@@ -119,6 +139,32 @@ struct EpisodeSkipSettingsView: View {
                     Text(L10n.text("With no start, the intro starts the video; with no end, the outro ends it. Leave a segment's times empty to keep it. Format: minutes:seconds."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+                if session.skipEpisode != nil {
+                    Section {
+                        ForEach(episodeParts, id: \.self) { part in
+                            HStack {
+                                Text(EpisodeSkipSettings.formatTime(part.start) + " – " + EpisodeSkipSettings.formatTime(part.end)).monospacedDigit()
+                                Spacer(minLength: 8)
+                                Button(role: .destructive) { parts.removeAll { $0 == part } } label: {
+                                    Label(L10n.text("Delete"), systemImage: "trash").labelStyle(.iconOnly)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityIdentifier("player.skip.part.delete")
+                            }
+                        }
+                        timeField(L10n.text("Starts at"), text: $partStart, prompt: "12:30", identifier: "player.skip.partStart")
+                        markButton { partStart = $0 }.accessibilityIdentifier("player.skip.markPartStart")
+                        timeField(L10n.text("Ends at"), text: $partEnd, prompt: "14:10", identifier: "player.skip.partEnd")
+                        markButton { partEnd = $0 }.accessibilityIdentifier("player.skip.markPartEnd")
+                        Button(L10n.text("Add This Part")) { addTypedPart() }
+                            .disabled(typedPart == nil)
+                            .accessibilityIdentifier("player.skip.addPart")
+                    } header: {
+                        Text(L10n.text("Other Parts to Skip"))
+                    } footer: {
+                        Text(L10n.text("For an ad in the middle, for example. These apply to this episode on this line only. Each is skipped once; go back to watch it."))
+                    }
+                }
                 if let issue {
                     Section { Text(issue).foregroundStyle(.orange).accessibilityIdentifier("player.skip.validation") }
                 }
@@ -134,6 +180,8 @@ struct EpisodeSkipSettingsView: View {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L10n.text("Save")) {
+                        // A part typed in full counts without Add This Part.
+                        addTypedPart()
                         if let draft { session.applySkipSettings(draft); dismiss() }
                     }
                     .disabled(draft == nil || (enabled && issue != nil))
@@ -145,6 +193,8 @@ struct EpisodeSkipSettingsView: View {
             session.beginEditingSkip()
             let value = session.skipSettings, length = session.skipDuration
             enabled = value.enabled
+            parts = value.parts
+            if let episode = session.skipEpisode { partStart = MarkedPart.start[episode] ?? "" }
             introStart = value.introEnd > 0 && value.introStart > 0 ? EpisodeSkipSettings.formatTime(value.introStart) : ""
             intro = value.introEnd > 0 ? EpisodeSkipSettings.formatTime(value.introEnd) : ""
             outro = value.outroLength > 0 ? EpisodeSkipSettings.formatTime(value.outroLength) : ""
@@ -154,12 +204,28 @@ struct EpisodeSkipSettingsView: View {
             fillFound()
         }
         .onChange(of: video?.onlineSkipStatus) { fillFound() }
-        .onDisappear { session.endEditingSkip() }
+        .onDisappear {
+            if let episode = session.skipEpisode { MarkedPart.start[episode] = partStart.isEmpty ? nil : partStart }
+            session.endEditingSkip()
+        }
         #if os(macOS)
         .frame(width: 500, height: 640)
         #else
         .presentationDetents([.large])
         #endif
+    }
+
+    private func markButton(_ mark: @escaping (String) -> Void) -> some View {
+        Button(L10n.text("Use current position (%@)", EpisodeSkipSettings.formatTime(session.skipPosition))) {
+            mark(EpisodeSkipSettings.formatTime(session.skipPosition)); enabled = true
+        }
+        .disabled(session.skipDuration <= 0)
+    }
+
+    private func addTypedPart() {
+        guard let part = typedPart else { return }
+        if !parts.contains(part) { parts.append(part) }
+        partStart = ""; partEnd = ""
     }
 
     /// Online times fill a segment the viewer left empty (#2653). They stay editable, and are the viewer's own, for
@@ -302,7 +368,7 @@ enum SkipTimesMenu {
         }
         if skipping.hasTimes {
             options.append(UIAction(title: L10n.text("Clear Intro and Outro"), image: MenuIcon.uiImage("xmark")) { _ in
-                set(EpisodeSkipSettings(enabled: skipping.enabled))
+                set(EpisodeSkipSettings(enabled: skipping.enabled, parts: skipping.parts))
             })
         }
         // Not forward.end: beside Next Episode's forward.end.fill it read as a second Next button.

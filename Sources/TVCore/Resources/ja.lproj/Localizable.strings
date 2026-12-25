@@ -642,6 +642,10 @@
 "Automatically skip intro and outro" = "オープニングとエンディングを自動スキップ";
 "Use current position (%@)" = "現在の再生位置を使用（%@）";
 "Reset intro and outro" = "スキップ設定をリセット";
+"Other Parts" = "その他の部分";
+"Other Parts to Skip" = "スキップするその他の部分";
+"Add This Part" = "この部分を追加";
+"For an ad in the middle, for example. These apply to this episode on this line only. Each is skipped once; go back to watch it." = "途中の広告などに使えます。この回線のこのエピソードだけに適用されます。スキップは一度だけで、戻せば視聴できます。";
 "Skip intro / outro" = "オープニング・エンディングをスキップ";
 "Save" = "保存";
 "Import Danmaku File" = "弾幕ファイルを読み込む";

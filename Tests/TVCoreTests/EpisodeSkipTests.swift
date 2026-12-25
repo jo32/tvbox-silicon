@@ -184,3 +184,33 @@ import Testing
     #expect(EpisodeSkipSettings(enabled: true, introEnd: 90, outroLength: 120).barMarks(duration: 60).isEmpty)
     #expect(EpisodeSkipSettings(enabled: true, introEnd: 90).barMarks(duration: .nan).isEmpty)
 }
+
+/// An ad in the middle of one episode (#3223): skipped once there, and only in that episode of that line.
+@Test func otherPartsAreSkippedOnceInTheirOwnEpisode() throws {
+    let ad = SkippedPart(episode: "HD|第1集", start: 750, end: 850), later = SkippedPart(episode: "HD|第1集", start: 1800, end: 1860)
+    let settings = EpisodeSkipSettings(enabled: true, introEnd: 90, parts: [later, ad])
+    #expect(settings.barMarks(duration: 2700, episode: "HD|第1集") == [90, 750, 1800])
+    #expect(settings.barMarks(duration: 2700, episode: "HD|第2集") == [90])
+    var pass = EpisodeSkipPass()
+    #expect(pass.target(time: 700, duration: 2700, playing: true, settings: settings, episode: "HD|第1集") == nil)
+    #expect(pass.target(time: 751, duration: 2700, playing: true, settings: settings, episode: "HD|第1集") == 850)
+    // Going back to it plays it; the next part is still skipped.
+    #expect(pass.target(time: 760, duration: 2700, playing: true, settings: settings, episode: "HD|第1集") == nil)
+    #expect(pass.target(time: 1800, duration: 2700, playing: true, settings: settings, episode: "HD|第1集") == 1860)
+    var other = EpisodeSkipPass()
+    #expect(other.target(time: 751, duration: 2700, playing: true, settings: settings, episode: "4K|第1集") == nil)
+    var off = settings; off.enabled = false
+    var third = EpisodeSkipPass()
+    #expect(third.target(time: 751, duration: 2700, playing: true, settings: off, episode: "HD|第1集") == nil)
+}
+
+@Test func otherPartsKeepWithATitlesTimesAndOldTimesStillRead() throws {
+    let part = SkippedPart(episode: "HD|正片", start: 10, end: 20)
+    let settings = EpisodeSkipSettings(enabled: true, parts: [part])
+    #expect(try JSONDecoder().decode(EpisodeSkipSettings.self, from: JSONEncoder().encode(settings)) == settings)
+    #expect(try JSONDecoder().decode(EpisodeSkipSettings.self, from: Data(#"{"enabled":true,"introEnd":90,"outroLength":60}"#.utf8)).parts.isEmpty)
+    #expect(EpisodeSkipSettings.Times(settings).settings.parts == [part])
+    #expect(EpisodeSkipSettings.Times(EpisodeSkipSettings(introEnd: 90)).parts == nil)
+    #expect(SkippedPart.between(10, 20, episode: "a", duration: 15) == nil && SkippedPart.between(20, 10, episode: "a", duration: 60) == nil)
+    #expect(SkippedPart.between(nil, 10, episode: "a", duration: 60) == nil && SkippedPart.between(10, 20, episode: "a", duration: 60) != nil)
+}

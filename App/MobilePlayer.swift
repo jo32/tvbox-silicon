@@ -1213,7 +1213,7 @@ struct MobilePlayerView: View {
 
     /// Where the intro ends and the outro starts while skipping is on for this video (#4420), marked on the bar.
     private var skipMarks: [Double] {
-        session.canSkip ? session.skipSettings.barMarks(duration: clock.duration) : []
+        session.canSkip ? session.skipSettings.barMarks(duration: clock.duration, episode: session.skipEpisode) : []
     }
 
     #if DEBUG
