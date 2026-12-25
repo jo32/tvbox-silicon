@@ -524,7 +524,7 @@ struct PlayerPanel: View {
                     Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
                     // One dimmed line with the network speed, when both stay on the picture (#7551).
-                    Toggle(isOn: $compactStatus) { Label(L10n.text("Compact Corner Readout"), menuIcon: "minus") }
+                    Toggle(isOn: $compactStatus) { Label(L10n.text("Compact Corner Readout"), menuIcon: "rectangle.fill") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus || !showsNetworkSpeed || !alwaysShowsNetworkSpeed)
                     Toggle(isOn: $statusOnTopLeft) { Label(L10n.text("Show on Top Left"), menuIcon: "rectangle.tophalf.inset.filled") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
