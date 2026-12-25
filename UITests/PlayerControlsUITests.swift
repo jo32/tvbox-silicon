@@ -181,6 +181,30 @@ final class PlayerControlsUITests: XCTestCase {
         wait("its buttons still work") { play.label == "Play" }
     }
 
+    /// Video Info opened from the video's tags keeps these controls (#9636): before iOS 26 the previous ones took their
+    /// place, which have no `player.next`, and the title's logo and the tags loaded again.
+    @MainActor func testVideoInfoKeepsTheControls() {
+        let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
+        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1",
+                          "-player.fullScreenOrientation", "portrait"], playing: false)
+        XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
+        if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        let full = app.buttons["player.fullScreen"], next = app.buttons["player.next"]
+        XCTAssertTrue(full.waitForExistence(timeout: 20))
+        full.tap()
+        wait("full screen") { app.buttons["player.lock"].exists && app.buttons["player.lock"].isHittable }
+        XCTAssertTrue(next.exists)
+        let info = app.descendants(matching: .any)["player.info"].firstMatch
+        app.descendants(matching: .any)["player.badges"].firstMatch.tap()
+        XCTAssertTrue(info.waitForExistence(timeout: 5), "the tags open Video Info")
+        XCTAssertTrue(next.exists, "the same controls stay")
+        XCTAssertTrue(next.isHittable && app.buttons["player.playPause"].isHittable, "and still take touches")
+        app.descendants(matching: .any)["player.badges"].firstMatch.tap()
+        wait("the tags close it") { !info.exists }
+        XCTAssertTrue(next.exists)
+    }
+
     /// The watch page's All sheet can switch away from preview cards to one row per episode (#2071).
     @MainActor func testAllEpisodesOffersListView() {
         let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
