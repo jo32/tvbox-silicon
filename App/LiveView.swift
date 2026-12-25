@@ -1624,6 +1624,7 @@ struct ChannelLogo: View {
         #endif
         let addresses = self.addresses
         let art = self.art(addresses)
+        let shown = art?.url
         ZStack {
             LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(String(channel.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
@@ -1638,7 +1639,7 @@ struct ChannelLogo: View {
         .task(id: addresses) {
             // A logo from further down the list shows meanwhile, but the ones before it are still tried: the playlist's
             // own takes its place once it loads again.
-            guard !cachedOnly, art?.url != addresses.first else { return }
+            guard !cachedOnly, shown != addresses.first else { return }
             for url in addresses where !ChannelLogoArt.isMissing(url) {
                 if let found = ChannelLogoArt.cached(url) { loaded = found; return }
                 if let found = await ChannelLogoArt.load(url) { loaded = found; return }
