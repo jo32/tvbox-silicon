@@ -172,6 +172,8 @@ struct SourcesLibraryView: View {
     }
     /// Signed-out drives take room on the page without ever holding anything (#4010).
     @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
+    /// The Subscriptions section folded away (#4942), remembered between visits.
+    @StoredSetting("sources.subscriptions.collapsed") private var subscriptionsCollapsed = false
     static let hideSignedOutKey = "cloud.hideSignedOut"
     @State private var removing: SubscriptionEntry?
     #if !os(tvOS)
@@ -826,7 +828,8 @@ struct SourcesLibraryView: View {
         // Selecting, the header has Select All and Done in place of Refresh All and Add.
         LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
                        count: subscriptions.count, refresh: refreshAllAction, refreshDisabled: store.importing, action: addAction,
-                       headerButtons: selectButtons(subscriptions), headerMenu: selecting ? nil : AnyView(subscriptionSortControl)) {
+                       headerButtons: selectButtons(subscriptions), headerMenu: selecting ? nil : AnyView(subscriptionSortControl),
+                       collapsed: selecting ? nil : $subscriptionsCollapsed) {
             subscriptionContent(off: off, subscriptions: shown, groups: groups, collections: collections)
         }
     }
@@ -2832,6 +2835,8 @@ private struct LibrarySection<Content: View>: View {
     /// A menu at the header's trailing edge, before the text buttons: the Subscriptions section's display sort (#7955).
     var headerMenu: AnyView? = nil
     var footer: String? = nil
+    /// Folded away by the viewer (#4942); nil for a section that cannot fold.
+    var collapsed: Binding<Bool>? = nil
     @ViewBuilder var content: Content
     /// On a page of its own (iPhone, iPad and Mac), whose navigation title names the section: only its buttons stay.
     @Environment(\.librarySectionOwnsPage) private var ownsPage
@@ -2854,6 +2859,17 @@ private struct LibrarySection<Content: View>: View {
                     Text(countLabel).font(countFont).foregroundStyle(.secondary)
                 } else if let count, count > 0 {
                     Text("\(count)").font(countFont).monospacedDigit().foregroundStyle(.secondary)
+                }
+                if let collapsed {
+                    Button {
+                        withAnimation(.smooth(duration: 0.3)) { collapsed.wrappedValue.toggle() }
+                    } label: {
+                        Image(systemName: collapsed.wrappedValue ? "chevron.right" : "chevron.down")
+                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(L10n.text(collapsed.wrappedValue ? "Expand" : "Collapse"))
+                    .accessibilityIdentifier("sources.section.collapse." + id)
                 }
                 }
                 Spacer(minLength: 0)
@@ -2886,7 +2902,9 @@ private struct LibrarySection<Content: View>: View {
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isHeader)
             }
-            content
+            if collapsed?.wrappedValue != true || ownsPage {
+                content
+            }
             if let footer {
                 Text(footer).font(footerFont).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
@@ -3345,7 +3363,7 @@ enum IconStyle: String, CaseIterable, Identifiable {
         "languages": "character.bubble", "layers": "square.3.layers.3d", "library": "books.vertical.fill", "lightbulb": "lightbulb.fill",
         "link": "link", "list": "list.bullet", "lock": "lock.fill", "lock-open": "lock.open.fill",
         "log-out": "rectangle.portrait.and.arrow.right", "mail": "envelope.fill", "maximize": "arrow.up.left.and.arrow.down.right",
-        "megaphone": "megaphone.fill", "merge": "arrow.triangle.merge", "message-circle": "ellipsis.bubble.fill",
+        "megaphone": "megaphone.fill", "party-popper": "party.popper.fill", "merge": "arrow.triangle.merge", "message-circle": "ellipsis.bubble.fill",
         "message-square": "text.bubble.fill", "messages-square": "bubble.left.and.text.bubble.right.fill",
         "minimize": "arrow.down.right.and.arrow.up.left", "monitor": "display", "moon": "circle.lefthalf.filled",
         "move": "arrow.up.and.down", "music": "music.note", "package": "shippingbox.fill", "paintbrush": "paintbrush.fill",
