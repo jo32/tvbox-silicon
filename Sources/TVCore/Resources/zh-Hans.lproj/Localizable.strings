@@ -4265,6 +4265,8 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 个订阅刷新失败，继续使用已保存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”刷新失败，继续使用已保存的文章。";
 "Music Sources" = "音乐源";
+"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "点其他音乐源旁边的加号，可以把它的榜单也显示在所选音乐源下方，最多 %lld 个。";
+"Also Show on the Music Page" = "同时显示在音乐页";
 "%lld servers" = "%lld 个服务器";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "洛雪音乐自定义源、音乐扩展和音乐服务器都在“点播源”页面，和你的其他源放在一起。";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "洛雪音乐自定义源、音乐扩展、音乐服务器和本地音乐都在“点播源”页面，和你的其他源放在一起。";

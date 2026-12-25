@@ -4259,6 +4259,8 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";
 "Music Sources" = "ミュージックのソース";
+"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "ほかのソースの横にある＋をタップすると、選んだソースの下にそのリストも表示します（最大 %lld 件）。";
+"Also Show on the Music Page" = "ミュージックページにも表示";
 "%lld servers" = "%lld 台のサーバ";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music カスタムソース、音楽拡張機能、ミュージックサーバは、ほかのソースと一緒に「配信ソース」ページにあります。";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music カスタムソース、音楽拡張機能、ミュージックサーバ、ローカルミュージックは、ほかのソースと一緒に「配信ソース」ページにあります。";
