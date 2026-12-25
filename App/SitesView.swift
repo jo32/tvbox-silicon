@@ -57,6 +57,9 @@ struct SitesView: View {
     @StoredSetting("sources.hideUnchecked") private var hideUnchecked = false
     /// The sources chosen while the page is selecting, by key, to search or hide together (#6827); nil when it isn't.
     @State private var chosenSources: Set<String>?
+    /// Choosing a group for the batch-selected sources (#9248).
+    @State private var choosingGroupForSelected = false
+    @State private var pendingGroupSites: [Site] = []
     /// The source whose name and note are being edited (#7202).
     @State private var naming: Site?
     /// How tall the health summary above the list is, and for which group (`KeepsScrollPosition`, #5440).
@@ -308,7 +311,32 @@ struct SitesView: View {
                 .sheet(isPresented: $addingSubscription) { AddSubscriptionSheet() }
                 #endif
                 #if !os(tvOS)
-                .sourceFolderNaming($namingFolder)
+                .confirmationDialog(L10n.text("Add to Group"), isPresented: $choosingGroupForSelected, titleVisibility: .visible) {
+                    ForEach(store.sourceFolders.folders) { folder in
+                        Button(L10n.text("Move to “%@”", folder.name)) {
+                            store.moveSources(pendingGroupSites, toFolder: folder.id)
+                            pendingGroupSites = []
+                            withAnimation(.smooth(duration: 0.25)) { chosenSources = nil }
+                        }
+                    }
+                    Button(L10n.text("New Group…")) {
+                        namingFolder = .new(nil)
+                    }
+                    if pendingGroupSites.contains(where: { store.sourceFolder(of: $0) != nil }) {
+                        Button(L10n.text("Remove from Group"), role: .destructive) {
+                            store.moveSources(pendingGroupSites, toFolder: nil)
+                            pendingGroupSites = []
+                            withAnimation(.smooth(duration: 0.25)) { chosenSources = nil }
+                        }
+                    }
+                    Button(L10n.text("Cancel"), role: .cancel) { pendingGroupSites = [] }
+                }
+                .sourceFolderNaming($namingFolder) { newID in
+                    guard !pendingGroupSites.isEmpty else { return }
+                    store.moveSources(pendingGroupSites, toFolder: newID)
+                    pendingGroupSites = []
+                    withAnimation(.smooth(duration: 0.25)) { chosenSources = nil }
+                }
                 #endif
                 #if DEBUG
                 // `-qaArrangeSources 1` opens the editor for screenshots.
@@ -778,6 +806,10 @@ struct SitesView: View {
                 guard let origin = config?.origin else { return }
                 store.hiddenSources.setHidden(sites, origin: origin, hidden: !allHidden)
                 withAnimation(.smooth(duration: 0.25)) { chosenSources = nil }
+            },
+            .init(title: L10n.text("Add to Group"), identifier: "sources.selected.group") {
+                pendingGroupSites = sites
+                choosingGroupForSelected = true
             },
         ], disabled: sites.isEmpty)
     }
