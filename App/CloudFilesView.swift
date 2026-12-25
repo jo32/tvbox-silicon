@@ -102,6 +102,9 @@ struct CloudFolderView: View {
     /// Opened from a poster layout: shows posters too, until the viewer picks the list here (#880).
     var inheritsPosters = false
     @State private var files: [CloudFile]?
+    /// When this folder last listed successfully, so a page left open overnight refreshes itself (#6592).
+    @State private var loadedAt: Date?
+    @State private var loading = false
     @State private var failure: Error?
     @State private var posters: Bool?
     #if !os(tvOS)
@@ -241,6 +244,14 @@ struct CloudFolderView: View {
         }
         #endif
         .task { if files == nil { await load() } }
+        // Coming back to a folder listed hours ago (transferred to yesterday, opened today) shows
+        // what is there now, without a manual pull-to-refresh (#6592). A quick return from a
+        // subfolder keeps its list and scroll position.
+        .onAppear {
+            if files != nil, failure == nil, let loadedAt, Date().timeIntervalSince(loadedAt) > 6 * 3600 {
+                Task { await load() }
+            }
+        }
         .cloudComicReader($comicRequest)
         #if !os(tvOS)
         .alert(L10n.text("Folder Password"), isPresented: $asksPassword) {
@@ -678,10 +689,14 @@ struct CloudFolderView: View {
     }
 
     private func load(password: String? = nil, drive: CloudFilesDrive? = nil) async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
         let drive = drive ?? self.drive
         do {
             files = try await CloudFiles.list(drive, folder: folder, password: password)
             failure = nil
+            loadedAt = Date()
             #if DEBUG
             // `-qaReadComic <name>` opens that archive or subfolder of the folder in the comic reader; "." the folder itself.
             // `-qaMangaMode vertical|leftToRight|rightToLeft` picks the reader's mode first.
