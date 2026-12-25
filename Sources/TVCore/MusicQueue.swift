@@ -121,9 +121,10 @@ public struct MusicQueue: Codable, Equatable, Sendable {
     /// after `restartThreshold`; a book's chapter goes back to the chapter before (#3848): a chapter runs many minutes, and
     /// restarting it from the top lost the listener's place instead of turning back a chapter. On the first song with the
     /// whole queue repeating there is still one to go back to, the last (#3907).
-    public func restartsOnPrevious(at seconds: Double, repeat mode: MusicRepeatMode = .off) -> Bool {
+    /// `alwaysPrevious` (`previousAlwaysTrackKey`) goes back one from anywhere in a song too.
+    public func restartsOnPrevious(at seconds: Double, repeat mode: MusicRepeatMode = .off, alwaysPrevious: Bool = false) -> Bool {
         guard previousIndex(repeat: mode) != nil else { return true }
-        if current?.source != nil { return false }
+        if alwaysPrevious || current?.source != nil { return false }
         return seconds > Self.restartThreshold
     }
 
