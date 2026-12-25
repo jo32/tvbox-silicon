@@ -4982,3 +4982,4 @@
 "They stay installed, where they can be shown again." = "They stay installed, where they can be shown again.";
 "Horizontal Scroll" = "Horizontal Scroll";
 "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources.";
+"Couldn't cache %lld chapters" = "Couldn't cache %lld chapters";

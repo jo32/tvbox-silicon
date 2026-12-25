@@ -388,6 +388,53 @@ import TVCore
         return results
     }
 
+    // MARK: Caching whole books
+
+    /// A whole-book cache under way, by shelf entry: kept here, so it goes on and shows on the book after the card
+    /// scrolled away or the shelf closed.
+    struct Caching: Equatable {
+        var done = 0, total = 0
+        /// Set when it is over and chapters are missing; the card says so for a moment.
+        var failed = 0
+        var text: String { total == 0 ? L10n.text("Downloading…") : L10n.text("Downloading… %@ of %@", "\(done)", "\(total)") }
+    }
+    private(set) var caching: [String: Caching] = [:]
+    @ObservationIgnored private var cachingTasks: [String: (run: UUID, task: Task<Void, Never>)] = [:]
+
+    /// Caches every chapter not already on disk, without opening the reader first. The freshest table of contents it
+    /// can get is the one cached from, so chapters added since come too; offline, the saved contents are used.
+    func cacheWholeBook(_ entry: NovelLibrary.ShelfBook) {
+        let id = entry.id, book = entry.book, run = UUID()
+        cancelCaching(entry)
+        caching[id] = Caching()
+        let task = Task {
+            var chapters = (try? await NovelBooks.shared.chapters(book, refresh: true)) ?? []
+            if chapters.isEmpty { chapters = (try? await NovelBooks.shared.chapters(book)) ?? [] }
+            guard cachingTasks[id]?.run == run else { return }
+            syncChapters(chapters, for: book)
+            let result = await NovelBooks.shared.downloadChapters(book, chapters: chapters, Array(chapters.indices)) { [weak self] done, total in
+                guard let self, self.cachingTasks[id]?.run == run else { return }
+                self.caching[id] = Caching(done: done, total: total)
+            }
+            guard cachingTasks[id]?.run == run else { return }
+            let missing = result.stopped ? (caching[id]?.total ?? 0) - result.saved : result.failed
+            if missing > 0 {
+                caching[id]?.failed = missing
+                try? await Task.sleep(for: .seconds(8))
+                guard cachingTasks[id]?.run == run else { return }
+            }
+            cachingTasks[id] = nil
+            caching[id] = nil
+        }
+        cachingTasks[id] = (run, task)
+    }
+
+    /// Stops after the chapters under way; the ones already cached stay.
+    func cancelCaching(_ entry: NovelLibrary.ShelfBook) {
+        cachingTasks.removeValue(forKey: entry.id)?.task.cancel()
+        caching[entry.id] = nil
+    }
+
     // MARK: Shelf
 
     /// The shelf's entry for a book, by its exact identity, else by title when the sources disagree on the author
@@ -476,6 +523,7 @@ import TVCore
     }
 
     func remove(_ entry: NovelLibrary.ShelfBook) {
+        cancelCaching(entry)
         shelf.removeAll { $0.id == entry.id }
         saveShelf()
         Task { await NovelBooks.shared.clear(entry.book) }
@@ -484,6 +532,7 @@ import TVCore
     func removeAll(_ entries: [NovelLibrary.ShelfBook]) {
         guard !entries.isEmpty else { return }
         let ids = Set(entries.map(\.id))
+        entries.forEach(cancelCaching)
         shelf.removeAll { ids.contains($0.id) }
         saveShelf()
         for entry in entries { Task { await NovelBooks.shared.clear(entry.book) } }
@@ -942,8 +991,6 @@ struct NovelShelfBookLink: View {
     @Binding var reading: NovelReading?
     @State private var store = NovelStore.shared
     @State private var opening = false
-    /// Chapters settled and chapters being fetched, while the whole book caches from the menu.
-    @State private var downloadProgress: (Int, Int)?
     @State private var cover = CoverZoom()
     @Environment(\.openedCover) private var openedCover
     @Environment(\.openRoute) private var openRoute
@@ -957,12 +1004,15 @@ struct NovelShelfBookLink: View {
                     if opening {
                         ProgressView().tint(.white).padding(10).background(.black.opacity(0.45), in: Circle())
                             .transition(.opacity)
-                    } else if let downloadProgress, downloadProgress.1 > 0 {
+                    } else if let caching = store.caching[entry.id] {
                         VStack(spacing: 4) {
-                            ProgressView(value: Double(downloadProgress.0), total: Double(downloadProgress.1))
-                                .tint(.white)
-                            Text(L10n.text("Downloading… %@ of %@", "\(downloadProgress.0)", "\(downloadProgress.1)"))
-                                .font(.caption2.weight(.medium)).foregroundStyle(.white)
+                            if caching.failed > 0 {
+                                Text(L10n.text("Couldn't cache %lld chapters", caching.failed))
+                                    .font(.caption2.weight(.medium)).foregroundStyle(.white).multilineTextAlignment(.center)
+                            } else {
+                                ProgressView(value: Double(caching.done), total: Double(max(1, caching.total))).tint(.white)
+                                Text(caching.text).font(.caption2.weight(.medium)).foregroundStyle(.white)
+                            }
                         }
                         .padding(8).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .padding(6)
@@ -976,12 +1026,10 @@ struct NovelShelfBookLink: View {
             Button(L10n.text("Show Details"), menuIcon: "info.circle") { showDetails() }
             // A local book is already on the device, and an audiobook's chapters are streams, not text.
             if !entry.book.isAudio, !NovelLibrary.isLocal(entry.book) {
-                if let downloadProgress {
-                    Button(L10n.text("Downloading… %@ of %@", "\(downloadProgress.0)", "\(downloadProgress.1)"),
-                           menuIcon: "arrow.down.icloud") {}
-                        .disabled(true)
+                if let caching = store.caching[entry.id], caching.failed == 0 {
+                    Button(L10n.text("Cancel Caching"), menuIcon: "xmark") { store.cancelCaching(entry) }
                 } else {
-                    Button(L10n.text("Cache Whole Book"), menuIcon: "arrow.down.icloud") { Task { await cacheWholeBook() } }
+                    Button(L10n.text("Cache Whole Book"), menuIcon: "arrow.down.circle") { store.cacheWholeBook(entry) }
                 }
             }
             Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.remove(entry) } }
@@ -1002,23 +1050,6 @@ struct NovelShelfBookLink: View {
     #endif
 
     private func showDetails() { openRoute?(Route { AnyView(NovelDetailView(book: entry.book)) }) }
-
-    /// Caches every chapter not already on disk, from the shelf menu, without opening the reader first.
-    /// The freshest table of contents it can get is the one cached from, so chapters added since the
-    /// book was last opened come too; offline, the saved contents are used.
-    @MainActor private func cacheWholeBook() async {
-        guard downloadProgress == nil else { return }
-        let book = entry.book
-        downloadProgress = (0, 0)
-        defer { downloadProgress = nil }
-        let chapters = (try? await NovelBooks.shared.chapters(book, refresh: true))
-            ?? (try? await NovelBooks.shared.chapters(book)) ?? []
-        guard !chapters.isEmpty else { return }
-        store.syncChapters(chapters, for: book)
-        _ = await NovelBooks.shared.downloadChapters(book, chapters: chapters, Array(chapters.indices)) { done, total in
-            downloadProgress = (done, total)
-        }
-    }
 
     private func open() async {
         guard !opening else { return }

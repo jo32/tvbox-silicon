@@ -4982,3 +4982,4 @@
 "They stay installed, where they can be shown again." = "설치된 상태로 남아 있으며 다시 표시할 수 있습니다.";
 "Horizontal Scroll" = "가로 스크롤";
 "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "모든 만화 소스가 숨겨져 있습니다. '만화 소스 › 만화 소스 확인'에서 다시 표시할 수 있습니다.";
+"Couldn't cache %lld chapters" = "%lld개 장을 캐시하지 못했습니다";

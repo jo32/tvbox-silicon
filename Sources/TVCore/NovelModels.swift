@@ -29,6 +29,17 @@ public struct NovelSource: Codable, Hashable, Sendable, Identifiable {
     public var revision: String
     public var id: String { key }
 
+    /// The pause the source asks for between requests (`concurrentRate`): Legado's "1000" is one every 1000 ms, "2/5000"
+    /// two in 5000 ms. Nil when it sets none.
+    var requestInterval: Duration? {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+              let rate = Self.string(object["concurrentRate"]) ?? (object["concurrentRate"] as? NSNumber)?.stringValue else { return nil }
+        let parts = rate.split(separator: "/").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        guard let milliseconds = parts.count == 2 ? (parts[0] > 0 ? parts[1] / parts[0] : 0) : parts.first,
+              milliseconds.isFinite, milliseconds > 0 else { return nil }
+        return .milliseconds(Int(min(milliseconds, 60_000)))
+    }
+
     public init?(object: [String: Any]) {
         guard let key = Self.string(object["bookSourceUrl"])?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty,
               JSONSerialization.isValidJSONObject(object),

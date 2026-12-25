@@ -4980,3 +4980,4 @@
 "They stay installed, where they can be shown again." = "它們仍會保留安裝，可在那裡重新顯示。";
 "Horizontal Scroll" = "左右滾動";
 "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "所有漫畫源都已隱藏。可在「漫畫源 › 檢查漫畫源」中重新顯示。";
+"Couldn't cache %lld chapters" = "%lld 章未能快取";

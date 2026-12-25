@@ -963,45 +963,92 @@ public actor NovelBooks {
         return content
     }
 
-    /// Chapters fetched at once by a whole-book download. Four, as comic pages are fetched
-    /// (`ComicDownloads.pagesAtOnce`): each chapter is a script call against one site, and more lanes
-    /// buy little once the site is the limit, while looking like scraping to it.
+    /// Chapters fetched at once by downloads, however many run: a site is asked no harder for two books than for one.
     static let downloadLanes = 4
+    /// Chapters in a row that fail before a download gives up on its source.
+    static let downloadFailures = 5
+    private var freeLanes = NovelBooks.downloadLanes
+    private var laneWaiters: [CheckedContinuation<Void, Never>] = []
+
+    private func takeLane() async {
+        if freeLanes > 0 { freeLanes -= 1; return }
+        await withCheckedContinuation { laneWaiters.append($0) }
+    }
+    private func leaveLane() {
+        if laneWaiters.isEmpty { freeLanes += 1 } else { laneWaiters.removeFirst().resume() }
+    }
+
+    /// What a download did: chapters saved, chapters it tried and couldn't get, and whether it gave up on the source.
+    public struct Download: Equatable, Sendable {
+        public var saved = 0, failed = 0, stopped = false
+    }
+    /// How one chapter of a download ended. `signedIn`: only the reading runtime, which holds the sign-in, got it.
+    enum DownloadStep: Sendable { case saved, signedIn, failed, cancelled }
 
     /// Saves the chapters in `indexes` (skipping the already-on-disk ones) so the book reads with no network (#1816).
-    /// A quiet read, like `prefetch`: failures on one chapter do not stop the rest. Returns how many it saved.
-    /// Chapters are fetched `downloadLanes` at a time through the pooled runtimes: one at a time through
-    /// the reading runtime, a whole book was a chapter's round trip multiplied by its length.
-    /// `progress` is told how many of the chapters it set out to fetch are settled (saved or failed)
-    /// and how many that is in all, as each one finishes, so the caller can show it.
+    /// A quiet read, like `prefetch`: a chapter that fails does not stop the rest, a run of them does.
+    /// Chapters are fetched `downloadLanes` at a time through the pooled runtimes; a source that sets its own pace
+    /// (`concurrentRate`) one at a time at that pace. A source that signs in may keep the session in its reading
+    /// runtime only: a chapter the pool can't get is asked there, and once that helps the rest go there too.
+    /// `progress` is told how many of the chapters it set out to fetch are settled (saved or failed) and how many
+    /// there are. Cancelling the caller's task stops it after the chapters under way.
+    @discardableResult
     public func downloadChapters(_ book: NovelBook, chapters: [NovelChapter], _ indexes: [Int],
-                                 progress: (@MainActor @Sendable (Int, Int) -> Void)? = nil) async -> Int {
+                                 progress: (@MainActor @Sendable (Int, Int) -> Void)? = nil) async -> Download {
         var seen = Set<Int>()
         let wanted = indexes.filter { chapters.indices.contains($0) && !chapters[$0].isVolume && !hasContent(book, chapters[$0]) && seen.insert($0).inserted }
+        let source = try? await Self.source(book.sourceKey)
+        let pace = source?.requestInterval, signsIn = source?.signsIn == true
+        return await Self.download(wanted, lanes: pace == nil ? Self.downloadLanes : 1, progress: progress) { index, reading in
+            await self.takeLane()
+            let step = await self.downloadChapter(book, chapters: chapters, index: index, reading: reading, signsIn: signsIn)
+            await self.leaveLane()
+            if let pace, step != .cancelled { try? await Task.sleep(for: pace) }
+            return step
+        }
+    }
+
+    private func downloadChapter(_ book: NovelBook, chapters: [NovelChapter], index: Int, reading: Bool, signsIn: Bool) async -> DownloadStep {
+        guard !Task.isCancelled else { return .cancelled }
+        var step = DownloadStep.saved
+        var text = try? await content(book, chapters: chapters, index: index, pooled: !reading)
+        if text == nil, !reading, signsIn, !Task.isCancelled {
+            text = try? await content(book, chapters: chapters, index: index)
+            step = .signedIn
+        }
+        guard let text else { return Task.isCancelled ? .cancelled : .failed }
+        if let images = text.images { await NovelLibrary.fetchImages(book, images) }
+        return step
+    }
+
+    /// The order of a download, apart from what fetches: `fetch` gets a chapter and whether to use the reading runtime.
+    static func download(_ wanted: [Int], lanes: Int, progress: (@MainActor @Sendable (Int, Int) -> Void)? = nil,
+                         fetch: @escaping @Sendable (Int, Bool) async -> DownloadStep) async -> Download {
         await progress?(0, wanted.count)
-        var saved = 0, settled = 0
-        await withTaskGroup(of: Bool.self) { group in
+        var result = Download(), settled = 0, failuresInARow = 0, reading = false
+        await withTaskGroup(of: DownloadStep.self) { group in
             var next = wanted.makeIterator()
-            func add(_ index: Int) {
-                group.addTask {
-                    do {
-                        let text = try await self.content(book, chapters: chapters, index: index, pooled: true)
-                        if let images = text.images { await NovelLibrary.fetchImages(book, images) }
-                        return true
-                    } catch {
-                        return false
-                    }
-                }
+            func add() {
+                guard !Task.isCancelled, !result.stopped, let index = next.next() else { return }
+                group.addTask { [reading] in await fetch(index, reading) }
             }
-            for _ in 0..<Self.downloadLanes { if let index = next.next() { add(index) } }
-            while let done = await group.next() {
-                if done { saved += 1 }
+            for _ in 0..<max(1, lanes) { add() }
+            while let step = await group.next() {
+                switch step {
+                case .saved, .signedIn:
+                    result.saved += 1; failuresInARow = 0
+                    if step == .signedIn { reading = true }
+                case .failed:
+                    result.failed += 1; failuresInARow += 1
+                    if failuresInARow >= downloadFailures { result.stopped = true }
+                case .cancelled: continue
+                }
                 settled += 1
                 await progress?(settled, wanted.count)
-                if let index = next.next() { add(index) }
+                add()
             }
         }
-        return saved
+        return result
     }
 
     /// Which of `chapters` (by position in it) are saved for reading offline, read from one listing
