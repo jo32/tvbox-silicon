@@ -143,14 +143,7 @@ struct FavoriteHeartButton: View {
     /// An empty artwork heart stays hidden until this is true. A saved heart ignores it.
     var revealed = true
     var iconSize: CGFloat?
-    @State private var heartScale: CGFloat = 1
-    @State private var particleProgress: CGFloat = 0
-    @State private var isCelebrating = false
-    @State private var celebrationID = 0
-
-    private static let particleColors: [Color] = [
-        .red, .orange, .yellow, .green, .mint, .blue, .purple, .pink
-    ]
+    @State private var celebrating = false
 
     private var heartSize: CGFloat { onArtwork ? 14 : (iconSize ?? 20) }
 
@@ -158,52 +151,63 @@ struct FavoriteHeartButton: View {
         let on = store.favorites.contains(item)
         let shown = !selecting && (on || !onArtwork || revealed)
         Button {
-            guard !isCelebrating else { return }
+            guard !celebrating else { return }
             store.favorites.toggle(item)
-            if !on {
-                startCelebration()
-            }
+            if !on { celebrating = true }
         } label: {
-            ZStack {
-                if isCelebrating {
-                    ForEach(Self.particleColors.indices, id: \.self) { index in
-                        particle(index: index)
-                    }
-                }
-
-                Image(systemName: on ? "heart.fill" : "heart")
-                    .font(onArtwork ? .system(size: 14, weight: .semibold) : iconSize.map { .system(size: $0, weight: .semibold) } ?? .title3)
-                    // The app's own heart colors, as every other heart draws them: rose when saved, white on artwork.
-                    .foregroundStyle(on ? Brand.rose : (onArtwork ? Color.white : Color.secondary))
-                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                    .scaleEffect(heartScale)
-            }
-            .artworkBadge(onArtwork)
+            Image(systemName: on ? "heart.fill" : "heart")
+                .font(onArtwork ? .system(size: 14, weight: .semibold) : iconSize.map { .system(size: $0, weight: .semibold) } ?? .title3)
+                // The app's own heart colors, as every other heart draws them: rose when saved, white on artwork.
+                .foregroundStyle(on ? Brand.rose : (onArtwork ? Color.white : Color.secondary))
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                .modifier(HeartCelebration(running: $celebrating, subject: item, on: on, heartSize: heartSize))
+                .artworkBadge(onArtwork)
         }
         .buttonStyle(.plain)
         .opacity(shown ? 1 : 0)
         .allowsHitTesting(shown)
         .accessibilityHidden(!shown)
         .accessibilityLabel(on ? L10n.text("Remove %@ from favorites", name) : L10n.text("Add %@ to favorites", name))
-        .task(id: celebrationID) {
-            await runCelebration(id: celebrationID)
-        }
-        .onChange(of: item) { _, _ in
-            cancelCelebration()
-        }
-        .onChange(of: on) { _, newValue in
-            if !newValue {
-                cancelCelebration()
+    }
+}
+
+/// A heart just liked springs and throws out colored dots, once: the videos' hearts (#4629, first part), and the hearts
+/// of songs, albums and playlists. The button sets `running` when a tap likes; it goes back by itself. Nothing moves with
+/// Reduce Motion on.
+struct HeartCelebration<Subject: Equatable>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Binding var running: Bool
+    /// What the heart is for: another one in its place (the next song) starts at rest.
+    let subject: Subject
+    let on: Bool
+    let heartSize: CGFloat
+    @State private var heartScale: CGFloat = 1
+    @State private var particleProgress: CGFloat = 0
+
+    private let particleColors: [Color] = [.red, .orange, .yellow, .green, .mint, .blue, .purple, .pink]
+
+    init(running: Binding<Bool>, subject: Subject, on: Bool, heartSize: CGFloat) {
+        _running = running
+        self.subject = subject; self.on = on; self.heartSize = heartSize
+    }
+
+    func body(content: Content) -> some View {
+        ZStack {
+            if running && !reduceMotion {
+                ForEach(particleColors.indices, id: \.self) { particle(index: $0) }
             }
+            content.scaleEffect(heartScale)
         }
-        .onChange(of: reduceMotion) { _, newValue in
-            if newValue {
-                cancelCelebration()
-            }
+        // Stopped partway (unliked, another song), the task for the old run is cancelled and this one puts the heart back.
+        .task(id: running) {
+            if running { await run() }
+            heartScale = 1
+            particleProgress = 0
         }
-        .onDisappear {
-            cancelCelebration()
-        }
+        .onChange(of: subject) { running = false }
+        .onChange(of: on) { _, liked in if !liked { running = false } }
+        .onChange(of: reduceMotion) { _, reduced in if reduced { running = false } }
+        .onDisappear { running = false }
     }
 
     private func particle(index: Int) -> some View {
@@ -211,7 +215,7 @@ struct FavoriteHeartButton: View {
         let distance = heartSize * (index.isMultiple(of: 2) ? 1.3 : 1.05)
         let size = max(4, heartSize * 0.34)
         return Circle()
-            .fill(Self.particleColors[index])
+            .fill(particleColors[index])
             .frame(width: size, height: size)
             .scaleEffect(1 - particleProgress * 0.35)
             .offset(
@@ -223,60 +227,19 @@ struct FavoriteHeartButton: View {
             .accessibilityHidden(true)
     }
 
-    private func startCelebration() {
-        guard !reduceMotion, !isCelebrating else { return }
-        heartScale = 1
-        particleProgress = 0
-        isCelebrating = true
-        celebrationID += 1
-    }
-
-    private func cancelCelebration() {
-        guard isCelebrating else { return }
-        celebrationID += 1
-        isCelebrating = false
-        heartScale = 1
-        particleProgress = 0
-    }
-
-    @MainActor
-    private func runCelebration(id: Int) async {
-        guard !Task.isCancelled, id == celebrationID, isCelebrating, !reduceMotion else { return }
-        defer {
-            if id == celebrationID {
-                isCelebrating = false
-                heartScale = 1
-                particleProgress = 0
-            }
+    private func run() async {
+        if !reduceMotion {
+            do {
+                withAnimation(.easeOut(duration: 0.09)) { heartScale = 0.8 }
+                try await Task.sleep(for: .milliseconds(90))
+                withAnimation(.easeOut(duration: 0.21)) { heartScale = 1.2 }
+                withAnimation(.easeOut(duration: 0.51)) { particleProgress = 1 }
+                try await Task.sleep(for: .milliseconds(210))
+                withAnimation(.easeInOut(duration: 0.3)) { heartScale = 1 }
+                try await Task.sleep(for: .milliseconds(300))
+            } catch { return }
         }
-
-        withAnimation(.easeOut(duration: 0.09)) {
-            heartScale = 0.8
-        }
-        guard await wait(milliseconds: 90, id: id) else { return }
-
-        withAnimation(.easeOut(duration: 0.21)) {
-            heartScale = 1.2
-        }
-        withAnimation(.easeOut(duration: 0.51)) {
-            particleProgress = 1
-        }
-        guard await wait(milliseconds: 210, id: id) else { return }
-
-        withAnimation(.easeInOut(duration: 0.3)) {
-            heartScale = 1
-        }
-        _ = await wait(milliseconds: 300, id: id)
-    }
-
-    @MainActor
-    private func wait(milliseconds: Int, id: Int) async -> Bool {
-        do {
-            try await Task.sleep(for: .milliseconds(milliseconds))
-        } catch {
-            return false
-        }
-        return !Task.isCancelled && id == celebrationID && isCelebrating
+        running = false
     }
 }
 
