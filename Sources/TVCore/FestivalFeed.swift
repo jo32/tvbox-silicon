@@ -7,7 +7,60 @@ import Foundation
 public struct FestivalFeed: Codable, Sendable, Equatable {
     public static let address = URL(string: "https://yingxia.getmegaportal.com/festivals.json")!
     public var festivals: [Festival]
-    public init(festivals: [Festival]) { self.festivals = festivals }
+    /// Tabs that show a page of the website: a yearly review, an activity. Builds from before them skip the key.
+    public var tabs: [WebTab]
+    public init(festivals: [Festival], tabs: [WebTab] = []) { self.festivals = festivals; self.tabs = tabs }
+
+    /// A tab of the app that shows a web page while it is on. iPhone, iPad and Mac only: Apple TV has no web view.
+    public struct WebTab: Codable, Sendable, Equatable, Identifiable, FeedAudience {
+        /// Never reuse one: where the viewer moved the tab, that they hid it and that they opened it are remembered by it.
+        public var id: String
+        public var title: LocalizedText
+        /// The page, over https.
+        public var url: String
+        /// `sparkles`, `calendar`, `star`, `party`, `gift` or `megaphone`; anything else is `sparkles`.
+        public var icon: String?
+        /// Where it goes until the viewer moves it: `first`, `last` or `more` (the end of a sidebar). More without it.
+        public var place: String?
+        /// Whether the page may ask who is signed in. Only ever answered to this website's own pages (`mayAskWho`).
+        public var identity: Bool?
+        public var platforms: [String]?
+        public var channels: [String]?
+        public var minVersion: String?
+        public var maxVersion: String?
+        public var minBuild: Int?
+        public var maxBuild: Int?
+        public var start: String?
+        public var end: String?
+
+        /// The page's address; nil when it isn't one the app opens. `local` also takes a test server on this
+        /// machine or its network (a phone testing pages from a Mac).
+        public func address(local: Bool = false) -> URL? {
+            guard let address = URL(string: url), let host = address.host(), !host.isEmpty, address.user() == nil else { return nil }
+            if address.scheme == "https" { return address }
+            return local && address.scheme == "http" && Self.isNearby(host) ? address : nil
+        }
+
+        /// 127.0.0.1 or a private IPv4 address.
+        private static func isNearby(_ host: String) -> Bool {
+            let parts = host.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
+            guard parts.count == 4, let first = parts[0], let second = parts[1], parts[2] != nil, parts[3] != nil else { return false }
+            return host == "127.0.0.1" || first == 10 || (first == 192 && second == 168) || (first == 172 && (16...31).contains(second))
+        }
+
+        /// Whether the page at `scheme`://`host`:`port` (0: the scheme's own) may learn who is signed in: the feed says so
+        /// for this tab, and it is this website itself. A page the tab moved on to, or any other site, never may.
+        public func mayAskWho(scheme: String, host: String, port: Int, local: Bool = false) -> Bool {
+            guard identity == true, let address = address(local: local), address.host() == host else { return false }
+            if scheme == "https", port == 0 || port == 443 { return host == FestivalFeed.address.host() }
+            return local && scheme == "http" && host == "127.0.0.1" && address.port == port
+        }
+    }
+
+    /// The tabs on now for `build`, at most `limit`, in the feed's order.
+    public func tabs(for build: MessageFeed.Build, at now: Date = Date(), limit: Int = 3, local: Bool = false) -> [WebTab] {
+        Array(tabs.filter { $0.applies(to: build, at: now) && $0.address(local: local) != nil }.prefix(limit))
+    }
 
     /// A holiday this build knows how to draw. A style added later is skipped by older builds, not a broken feed.
     public enum Style: String, Codable, Sendable, CaseIterable {
@@ -303,6 +356,8 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         festivals = try values.decode([Lenient<Festival>].self, forKey: .festivals).compactMap(\.value)
+        // Anything wrong with the tabs leaves the holidays as they are.
+        tabs = ((try? values.decodeIfPresent([Lenient<WebTab>].self, forKey: .tabs)) ?? nil)?.compactMap(\.value) ?? []
     }
 
     private struct Lenient<Value: Decodable>: Decodable {

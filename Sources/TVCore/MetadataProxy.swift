@@ -39,6 +39,40 @@ public enum MetadataProxy {
         return try await session.data(for: request)
     }
 
+    /// How long the Worker has a picture to itself before its own host is asked as well.
+    public static let patience: Duration = .seconds(5)
+
+    /// A picture from the Worker (`relay`), or from its own host once the Worker fails or has taken `patience`: a
+    /// request that stalled there held its cover back for the whole 25 s timeout before the host was asked (#9556).
+    /// The first to answer wins and the other is called off; when both fail, the host's error is thrown.
+    public static func first(patience: Duration = patience, relay: @escaping @Sendable () async throws -> Data,
+                             host: @escaping @Sendable () async throws -> Data) async throws -> Data {
+        enum Event: Sendable { case relay(Data?), waited, host(Result<Data, Error>) }
+        return try await withThrowingTaskGroup(of: Event.self) { group in
+            defer { group.cancelAll() }
+            var asked = false, relayFailed = false, failure: Error?
+            func askHost() {
+                guard !asked else { return }
+                asked = true
+                group.addTask { do { return .host(.success(try await host())) } catch { return .host(.failure(error)) } }
+            }
+            group.addTask { .relay(try? await relay()) }
+            group.addTask { try? await Task.sleep(for: patience); return .waited }
+            while let event = try await group.next() {
+                try Task.checkCancellation()
+                switch event {
+                case .relay(let data?): return data
+                case .relay(nil): relayFailed = true; askHost()
+                case .waited: askHost()
+                case .host(.success(let data)): return data
+                case .host(.failure(let error)): failure = error
+                }
+                if relayFailed, let failure { throw failure }
+            }
+            throw failure ?? URLError(.timedOut)
+        }
+    }
+
     static func relays(_ host: String) -> Bool {
         switch host {
         case "images.tmdb.org", "image.tmdb.org", "lain.bgm.tv", "m.douban.com", "www.douban.com", "query.wikidata.org",

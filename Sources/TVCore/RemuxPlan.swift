@@ -145,6 +145,10 @@ struct RemuxPlan: Sendable, Equatable {
         return all.sorted { $0.start < $1.start }
     }
 
+    /// The most subtitle tracks offered. Streaming services' files name thirty or more languages, in no useful order: at
+    /// 16, one of those lost its Chinese ones, which came near the end (#9595).
+    static let subtitleLimit = 64
+
     static func make(streams: [Stream], keyframes: [Int64], start: Int64, duration: Int64, size: Int64, device: Device) -> RemuxPlan? {
         guard duration > 0, let video = streams.first(where: { $0.kind == .video && $0.width > 0 && $0.height > 0 }) else { return nil }
         var tracks = [videoTrack(video, device: device)]
@@ -152,7 +156,7 @@ struct RemuxPlan: Sendable, Equatable {
         // neither copied nor decoded to AAC; planned anyway, it failed every segment and nothing played (#4832).
         tracks += streams.filter { $0.kind == .audio && $0.channels > 0 && $0.codec != "none" }.prefix(8).map { audioTrack($0, lossless: device.losslessSound) }
         tracks += streams.filter { $0.kind == .subtitle && ($0.isText || device.bitmapSubtitles && bitmapCodecs.contains($0.codec)) }
-            .prefix(16).map { Track(stream: $0) }
+            .prefix(subtitleLimit).map { Track(stream: $0) }
         let bounds = segmentBounds(keyframes: keyframes, start: start, duration: duration, copied: tracks[0].mode == .copy)
         var plan = RemuxPlan(tracks: tracks, bounds: bounds, size: size)
         plan.keyAligned = startsAtKeyframes(keyframes: keyframes, start: start, duration: duration)
