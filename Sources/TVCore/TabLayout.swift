@@ -58,6 +58,14 @@ import Observation
         save(order: ids.map { Self.key(scope, $0) } + rest)
     }
 
+    /// Saves a new order of `ids`, the items there now, among `all`, the whole row as it stands: an item that isn't there
+    /// now keeps its place for when it comes back (a library tile with nothing in it yet, #9428).
+    public func saveOrder(scope: String, ids: [String], among all: [String]) {
+        let there = Set(ids).intersection(all)
+        var next = ids.filter(there.contains).makeIterator()
+        saveOrder(scope: scope, ids: all.map { there.contains($0) ? next.next() ?? $0 : $0 })
+    }
+
     /// Moves `id` one visible place earlier (`by: -1`) or later (`by: 1`). `current` is the row as
     /// it stands, hidden chips included; `visible` is what the row shows, so a move never swaps
     /// with a hidden chip and appears to do nothing.
@@ -80,6 +88,12 @@ import Observation
     /// Shows every chip of the row again.
     public func showAll(scope: String) {
         save(hidden: hiddenKeys.filter { Self.split($0)?.scope != scope })
+    }
+
+    /// Forgets the row's order and hidden chips, so it stands as it came.
+    public func reset(scope: String) {
+        save(order: orderKeys.filter { Self.split($0)?.scope != scope })
+        showAll(scope: scope)
     }
 
     /// Keys saved under a subscription's old address, moved to its new one, as in PinnedTabs.
