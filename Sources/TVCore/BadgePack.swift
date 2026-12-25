@@ -16,6 +16,21 @@ public struct BadgePack: Sendable {
     /// The pack used until one is chosen; an empty address turns packs off. Its file and pictures come through the
     /// metadata relay (MetadataProxy), as its host doesn't load on networks in China.
     public static let defaultAddress = "https://streambridge-studio-markers.vercel.app/badges-noframe.json"
+    /// The packs kept to switch between (#6386): their addresses, one per line. Nothing until the viewer saves one.
+    public static let savedKey = "player.tags.savedBadgePacks"
+    public static func saved(_ stored: String) -> [String] {
+        var seen = Set<String>()
+        return stored.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+    /// `stored` with `address` kept too, or as it was when that is no web address or the default pack, always offered.
+    public static func saving(_ address: String, in stored: String) -> String {
+        let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard address != defaultAddress, let url = URL(string: address), url.scheme?.hasPrefix("http") == true else { return stored }
+        return saved(stored + "\n" + address).joined(separator: "\n")
+    }
+    public static func removing(_ address: String, from stored: String) -> String {
+        saved(stored).filter { $0 != address }.joined(separator: "\n")
+    }
     /// More than this crowds the seek bar; the pack's first ones win.
     public static let limit = 8
 

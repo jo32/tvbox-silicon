@@ -138,3 +138,17 @@ private let pack = """
     let svgOnly = #"{"filters": [{"id": "r4", "pattern": "4K", "imageURL": "https://example.com/4K.SVG"}]}"#
     #expect(try BadgePack(data: Data(svgOnly.utf8)).count == 0)
 }
+
+/// Packs kept to switch between (#6386).
+@Test func badgePacksAreKeptOnceAndForgottenAlone() {
+    let one = "https://one.example/pack.json", two = "https://two.example/pack.json"
+    var stored = BadgePack.saving(" \(one)\n", in: "")
+    #expect(BadgePack.saved(stored) == [one])
+    // Kept already, the default pack, and what isn't a web address add nothing.
+    #expect(BadgePack.saving(one, in: stored) == stored)
+    #expect(BadgePack.saving(BadgePack.defaultAddress, in: stored) == stored)
+    #expect(BadgePack.saving("pack.json", in: stored) == stored)
+    stored = BadgePack.saving(two, in: stored)
+    #expect(BadgePack.saved(stored) == [one, two])
+    #expect(BadgePack.saved(BadgePack.removing(one, from: stored)) == [two])
+}
