@@ -477,6 +477,9 @@ private struct MusicFilterMenus: View {
 
     var body: some View {
         let filter = search.filter
+        if search.kind == .albums {
+            menu("order", L10n.text("Sort By"), search.albumOrder, MusicAlbumOrder.allCases, \.title, none: L10n.text("Default")) { search.setAlbumOrder($0) }
+        }
         ForEach(MusicSearchFilter.facets(for: search.kind), id: \.self) { facet in
             switch facet {
             case .decade: menu("decade", L10n.text("Year"), filter.decade, MusicDecade.allCases, \.name) { $0.decade = $1 }
@@ -512,9 +515,15 @@ private struct MusicFilterMenus: View {
 
     private func menu<Value: Hashable>(_ id: String, _ title: String, _ current: Value?, _ values: [Value], _ name: @escaping (Value) -> String,
                                        set: @escaping (inout MusicSearchFilter, Value?) -> Void) -> some View {
-        let choose = { (value: Value?) in var next = search.filter; set(&next, value); search.setFilter(next) }
-        return Menu {
-            Button { choose(nil) } label: { checked(L10n.text("Any"), current == nil) }
+        menu(id, title, current, values, name, none: L10n.text("Any")) { value in
+            var next = search.filter; set(&next, value); search.setFilter(next)
+        }
+    }
+
+    private func menu<Value: Hashable>(_ id: String, _ title: String, _ current: Value?, _ values: [Value], _ name: @escaping (Value) -> String,
+                                       none: String, choose: @escaping (Value?) -> Void) -> some View {
+        Menu {
+            Button { choose(nil) } label: { checked(none, current == nil) }
             ForEach(values, id: \.self) { value in Button { choose(value) } label: { checked(name(value), current == value) } }
         } label: {
             #if os(tvOS)

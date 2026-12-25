@@ -1,6 +1,21 @@
 import Foundation
 import Observation
 
+/// How album results are ordered by release year (#2559). An album whose catalog gives no year comes last either way,
+/// and albums of one year keep the search's order.
+public enum MusicAlbumOrder: String, CaseIterable, Sendable {
+    case newest, oldest
+    public var title: String { L10n.text(self == .newest ? "Newest First" : "Oldest First") }
+
+    public func sorted(_ albums: [MusicCollection]) -> [MusicCollection] {
+        let years = albums.map { $0.year.flatMap { Int($0.prefix(4)) } }
+        return albums.indices.sorted { a, b in
+            guard let x = years[a], let y = years[b] else { return years[a] == nil && years[b] == nil ? a < b : years[a] != nil }
+            return x == y ? a < b : self == .newest ? x > y : x < y
+        }.map { albums[$0] }
+    }
+}
+
 /// Music search across the catalogs, for songs, albums or playlists. Typing waits 350 ms before
 /// searching; each catalog answers on its own, and results show as they arrive, merged and
 /// ranked. A newer query cancels the older one, and a late answer never replaces newer results.
@@ -14,7 +29,9 @@ import Observation
     public private(set) var collections: [MusicCollection] = []
     /// Everything the catalogs answered, before the filter.
     @ObservationIgnored private var allResults: [MusicTrack] = [] { didSet { results = allResults.filter(filter.admits); notePlatforms() } }
-    @ObservationIgnored private var allCollections: [MusicCollection] = [] { didSet { collections = allCollections.filter(filter.admits); notePlatforms() } }
+    @ObservationIgnored private var allCollections: [MusicCollection] = [] { didSet { showCollections(); notePlatforms() } }
+    /// The order an album search shows in; nil is the search's own, best match first (#2559).
+    public private(set) var albumOrder: MusicAlbumOrder?
     /// The platforms the answers come from, before the filter: what the platform filter offers (#4067).
     public private(set) var platforms: [MusicPlatform] = []
     public private(set) var busy = false
@@ -145,9 +162,21 @@ import Observation
         guard newFilter != filter else { return }
         let wasDeep = Self.searchesDeep(kind, filter)
         filter = newFilter
-        results = allResults.filter(filter.admits); collections = allCollections.filter(filter.admits)
+        results = allResults.filter(filter.admits); showCollections()
         if !query.isEmpty, !wasDeep, Self.searchesDeep(kind, filter) { search(query, immediately: true) }
         else if kind == .songs || kind == .top { directHit = busy || !failures.isEmpty ? nil : MusicMatching.directHit(results, query: query) }
+    }
+
+    public func setAlbumOrder(_ order: MusicAlbumOrder?) {
+        guard order != albumOrder else { return }
+        albumOrder = order
+        showCollections()
+    }
+
+    /// The collections that pass the filter, albums in the order chosen. Top Results keeps the best match first.
+    private func showCollections() {
+        let admitted = allCollections.filter(filter.admits)
+        collections = kind == .albums ? albumOrder?.sorted(admitted) ?? admitted : admitted
     }
 
     /// Songs come two pages per catalog for an artist, and while a filter narrows them.
