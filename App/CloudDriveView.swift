@@ -589,7 +589,12 @@ enum CloudProvider: String, Identifiable, CaseIterable {
     @MainActor static func shown(_ store: Store) -> [CloudProvider] {
         let shown: [CloudProvider] = store.extrasUnlocked ? allCases : [.quark, .uc, .pan115, .baidu, .tianyi, .pan123, .guangya, .yun139]
         #if os(tvOS)
-        return shown.filter { $0 != .yun139 }
+        // China Mobile Cloud signs in only on its web page, which Apple TV has no browser
+        // for — but a sign-in transferred from another device already browses and plays
+        // here (#5972), so its row shows once signed in (state and sign-out), and stays
+        // hidden while signed out rather than offering a sign-in that cannot run.
+        let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+        return shown.filter { $0 != .yun139 || $0.isSignedIn(accounts) }
         #else
         return shown
         #endif

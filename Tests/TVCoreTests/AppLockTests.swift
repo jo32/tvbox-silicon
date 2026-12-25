@@ -126,6 +126,30 @@ import Testing
     guard case .missing = sandbox.keychain.load() else { Issue.record("passcode kept"); return }
 }
 
+/// Cloud Files' lock keeps the passcode while it needs it, and never outlives it (#2442).
+@Test @MainActor func cloudFilesLockNeedsAPasscodeAndGoesWithIt() async throws {
+    let sandbox = LockSandbox()
+    defer { sandbox.clean() }
+    let settings = sandbox.settings()
+    settings.setCloudFilesLocked(true)
+    #expect(!settings.isCloudFilesLocked, "no passcode yet")
+    #expect(await settings.setPasscode("1234"))
+    settings.setAppLock(true)
+    settings.setCloudFilesLocked(true)
+    // It is no lock on the app or a profile.
+    settings.setAppLock(false)
+    #expect(settings.hasPasscode && settings.isCloudFilesLocked && !settings.guards(.main))
+    #expect(sandbox.settings().isCloudFilesLocked)
+    // With the passcode gone from the Keychain, the drives open again.
+    let passcode = sandbox.keychain.load()
+    sandbox.keychain.save(nil)
+    #expect(!sandbox.settings().isCloudFilesLocked)
+    guard case .found(let saved) = passcode else { Issue.record("no passcode saved"); return }
+    sandbox.keychain.save(saved)
+    settings.setCloudFilesLocked(false)
+    #expect(!settings.hasPasscode)
+}
+
 @Test @MainActor func wrongPasscodesAreCountedAndOutlastTheApp() async throws {
     let sandbox = LockSandbox()
     defer { sandbox.clean() }

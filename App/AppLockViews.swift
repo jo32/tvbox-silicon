@@ -99,7 +99,7 @@ struct PasscodeScreen: View {
     /// Under the title: what went wrong, how long to wait, or what to do.
     private var message: (text: String, warning: Bool) {
         if let waitUntil {
-            return (L10n.text("Too many wrong tries. Try again at %@.", waitUntil.formatted(date: .omitted, time: .shortened)), true)
+            return (L10n.text("Too many wrong tries. Try again at %@.", waitUntil.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale))), true)
         }
         switch note {
         case .wrong: return (L10n.text("Wrong passcode. Try again."), true)
