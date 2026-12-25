@@ -424,8 +424,11 @@ import TVCore
         list.append(flag("picture_in_picture", PictureInPicturePreference.key, "Picture in Picture", page: controls, standard: true,
                          anchor: "playback", keywords: ["pip", "画中画"]))
         #if os(iOS)
-        list.append(flag("pip_return_full_screen", PictureInPicturePreference.returnsFullScreenKey, "Return to Full Screen", page: controls, standard: false,
-                         anchor: "playback", keywords: ["pip", "full screen", "画中画", "全屏", "返回"]))
+        var returnsFullScreen = flag("pip_return_full_screen", PictureInPicturePreference.returnsFullScreenKey, "Return to Full Screen", page: controls,
+                                     standard: false, anchor: "playback", keywords: ["pip", "full screen", "画中画", "全屏", "返回"])
+        // On Settings' Playback page, as the rows of `playbackPage` below are.
+        returnsFullScreen.subpage = { AnyView(PlaybackSettingsView()) }
+        list.append(returnsFullScreen)
         #endif
         list.append(texts("lock_button_side", LockButtonSide.key, "Lock Button", page: controls, standard: LockButtonSide.left.rawValue,
                           choices: { [("left", L10n.text("Left")), ("right", L10n.text("Right"))] }, anchor: "playback"))
@@ -636,7 +639,7 @@ import TVCore
         #if os(iOS)
         // On iPhone and iPad these rows are on Settings' Playback and Privacy pages, not its main list.
         let playbackPage: Set<String> = ["return_to_page_at_end", "show_danmaku", "online_skip_markers", "show_video_info", "show_video_tags", "skip_ads",
-                                         "picture_in_picture", "pip_return_full_screen", "keep_controls_visible", "lock_button_side", "touch_and_hold_speed",
+                                         "picture_in_picture", "keep_controls_visible", "lock_button_side", "touch_and_hold_speed",
                                          "skip_interval", "double_tap", "brightness_and_volume", "slide_switches_episodes", "watch_page_auto_play",
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
                                          "play_sound_in_background", "airplay_button", "picture_size_button", "picture_aspect_button", "danmaku_button",
