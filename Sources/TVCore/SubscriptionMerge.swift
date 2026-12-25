@@ -46,6 +46,22 @@ extension Site {
 }
 
 extension Subscription {
+    /// The source a watched title came from. History keeps the subscription address of the device
+    /// that played it (#2064): another device can reach the same subscription at another address,
+    /// and a refresh can redirect this one (#8399). The exact address and key win; otherwise the
+    /// one remaining source with that key, so Continue Playing still opens the saved episode
+    /// instead of searching the title again (#9821). Two sources that share a key stay apart
+    /// unless only one of them still has the saved name.
+    public func site(forHistory context: PlaybackHistoryContext) -> Site? {
+        if let exact = sites.first(where: { $0.origin(or: origin) == context.origin && $0.sourceKey == context.sourceKey }) {
+            return exact
+        }
+        let sameKey = sites.filter { $0.sourceKey == context.sourceKey }
+        if sameKey.count == 1 { return sameKey[0] }
+        let named = sameKey.filter { $0.name == context.sourceName || $0.ownName == context.sourceName }
+        return named.count == 1 ? named[0] : nil
+    }
+
     /// This subscription with its sources and/or live playlists held out of the merge
     /// (#5790), origin and raw kept so provenance and spider resolution are unchanged.
     public func filtered(sites: Bool, live: Bool) -> Subscription {

@@ -579,6 +579,40 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(history.entries.map(\.context.videoID) == ["w"])
 }
 
+/// #9821: Continue Playing looks the source up again. A line synced from another device can keep
+/// that device's subscription address while this device has the same source under its own.
+@Test func historyFindsTheSourceWhenTheSubscriptionAddressDiffers() throws {
+    let here = URL(string: "https://example.com/sub.json")!
+    let there = URL(string: "http://192.168.31.6:8899/sub.json")!
+    let document: [String: Any] = ["sites": [
+        ["key": "hongguo", "name": "红果短剧", "type": 3, "api": "https://hongguo.example/api"],
+        ["key": "other", "name": "Other", "type": 1, "api": "https://other.example/api"],
+    ]]
+    let local = try Subscription.parse(JSONSerialization.data(withJSONObject: document), origin: here)
+    let merged = try #require(Subscription.merge([local]))
+    func context(origin: URL, source: String, name: String) -> PlaybackHistoryContext {
+        PlaybackHistoryContext(origin: origin, sourceKey: source, sourceName: name, videoID: "show", videoName: "Show",
+                               episodeID: "75", episodeName: "第75集", episodeFlag: "line")
+    }
+    #expect(merged.site(forHistory: context(origin: here, source: "hongguo", name: "红果短剧"))?.sourceKey == "hongguo")
+    #expect(merged.site(forHistory: context(origin: there, source: "hongguo", name: "红果短剧"))?.origin(or: merged.origin) == here)
+    #expect(merged.site(forHistory: context(origin: there, source: "missing", name: "红果短剧")) == nil)
+
+    // Two subscriptions still offer the same key under different names: the saved name picks one.
+    let first = URL(string: "https://one.example/a.json")!
+    let second = URL(string: "https://two.example/b.json")!
+    let a = try Subscription.parse(JSONSerialization.data(withJSONObject: ["sites": [
+        ["key": "vod", "name": "Alpha", "type": 1, "api": "https://alpha.example/api"],
+    ]]), origin: first)
+    let b = try Subscription.parse(JSONSerialization.data(withJSONObject: ["sites": [
+        ["key": "vod", "name": "Beta", "type": 1, "api": "https://beta.example/api"],
+    ]]), origin: second)
+    let both = try #require(Subscription.merge([a, b]))
+    #expect(both.sites.map(\.sourceKey) == ["vod", "vod"])
+    #expect(both.site(forHistory: context(origin: there, source: "vod", name: "Beta"))?.name == "Beta")
+    #expect(both.site(forHistory: context(origin: there, source: "vod", name: "Gone")) == nil)
+}
+
 @Test @MainActor func markingAnEpisodeWatchedFinishesItWhereTheTitleIs() async throws {
     let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
     defer { try? FileManager.default.removeItem(at: file) }
