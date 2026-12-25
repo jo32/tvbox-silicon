@@ -4952,3 +4952,10 @@
 "Live Sources" = "Live Sources";
 "That source didn't load. The list is unchanged." = "That source didn't load. The list is unchanged.";
 "Live Rooms" = "Live Rooms";
+"Cloud Files Is Locked" = "Cloud Files Is Locked";
+"Enter the app passcode to browse your cloud drives." = "Enter the app passcode to browse your cloud drives.";
+"Unlock" = "Unlock";
+"Open Cloud Files" = "Open Cloud Files";
+"Require Passcode for Cloud Files" = "Require Passcode for Cloud Files";
+"Turn Off Cloud Files Passcode" = "Turn Off Cloud Files Passcode";
+"Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive." = "Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive.";

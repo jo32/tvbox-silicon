@@ -4950,3 +4950,10 @@
 "Live Sources" = "直播源";
 "That source didn't load. The list is unchanged." = "該直播源載入失敗，列表未改變。";
 "Live Rooms" = "直播間";
+"Cloud Files Is Locked" = "網盤檔案已鎖定";
+"Enter the app passcode to browse your cloud drives." = "輸入 App 密碼後即可瀏覽你的網盤。";
+"Unlock" = "解鎖";
+"Open Cloud Files" = "打開網盤檔案";
+"Require Passcode for Cloud Files" = "網盤檔案需要密碼";
+"Turn Off Cloud Files Passcode" = "關閉網盤檔案密碼";
+"Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive." = "打開網盤檔案和隨選來源中的網盤頁面前需要 App 密碼。立即觀看、搜尋、收藏、播放記錄、漫畫和音樂仍可能顯示網盤裡的檔案。";

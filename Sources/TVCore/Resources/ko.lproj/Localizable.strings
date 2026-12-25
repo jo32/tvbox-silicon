@@ -4952,3 +4952,10 @@
 "Live Sources" = "라이브 소스";
 "That source didn't load. The list is unchanged." = "이 소스를 불러오지 못했습니다. 목록은 그대로입니다.";
 "Live Rooms" = "라이브 방";
+"Cloud Files Is Locked" = "클라우드 파일이 잠겨 있습니다";
+"Enter the app passcode to browse your cloud drives." = "클라우드 드라이브를 보려면 앱 암호를 입력하세요.";
+"Unlock" = "잠금 해제";
+"Open Cloud Files" = "클라우드 파일 열기";
+"Require Passcode for Cloud Files" = "클라우드 파일에 암호 요구";
+"Turn Off Cloud Files Passcode" = "클라우드 파일 암호 끄기";
+"Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive." = "클라우드 파일과 소스의 드라이브 페이지를 열기 전에 앱 암호를 요구합니다. 지금 보기, 검색, 즐겨찾기, 기록, 만화, 음악에는 드라이브의 파일이 표시될 수 있습니다.";

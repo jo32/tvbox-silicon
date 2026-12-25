@@ -4952,3 +4952,10 @@
 "Live Sources" = "ライブソース";
 "That source didn't load. The list is unchanged." = "このソースを読み込めませんでした。リストは変わっていません。";
 "Live Rooms" = "ライブルーム";
+"Cloud Files Is Locked" = "クラウドファイルはロックされています";
+"Enter the app passcode to browse your cloud drives." = "クラウドドライブを見るには、アプリのパスコードを入力してください。";
+"Unlock" = "ロックを解除";
+"Open Cloud Files" = "クラウドファイルを開く";
+"Require Passcode for Cloud Files" = "クラウドファイルにパスコードを要求";
+"Turn Off Cloud Files Passcode" = "クラウドファイルのパスコードをオフにする";
+"Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive." = "クラウドファイルと配信ソース内のドライブのページを開く前にアプリのパスコードを求めます。今すぐ観る、検索、お気に入り、履歴、漫画、音楽にはドライブのファイルが表示されることがあります。";

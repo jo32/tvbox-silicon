@@ -2609,6 +2609,10 @@ private struct SiteContentView: View {
     }
 
     var body: some View {
+        if site.isCloudFiles { CloudFilesGuard { page } } else { page }
+    }
+
+    @ViewBuilder private var page: some View {
         if let musicSource {
             MusicSourcePage(source: musicSource)
         } else {

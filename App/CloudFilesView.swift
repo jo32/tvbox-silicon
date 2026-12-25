@@ -5,11 +5,6 @@ import TVCore
 /// servers, WebDAV shares, Emby or Jellyfin servers, and the 极影视 media server on ZSpace NAS devices. Open folders
 /// and play their videos; the rest of the folder plays after the one chosen.
 struct CloudFilesView: View {
-    /// Whether Cloud Files asks for the app passcode before showing the drives (#2442), and
-    /// whether it has been given this launch. The drives stay reachable from search and history;
-    /// this guards the Cloud Files page itself, as asked.
-    @StoredSetting("cloudFiles.requiresPasscode") private var requiresPasscode = false
-    @State private var unlocked = false
     @State private var drives: [CloudFilesDrive] = []
     /// The server being added (a blank one) or edited.
     @State private var editing: AListServer?
@@ -23,20 +18,7 @@ struct CloudFilesView: View {
     private var fileServers: [AListServer] { servers.filter { !$0.isMediaLibrary } }
 
     var body: some View {
-        if requiresPasscode, !unlocked {
-            FilesMessage(symbol: "lock.fill", title: L10n.text("Cloud Files Is Locked"),
-                         message: L10n.text("Enter the app passcode to browse your cloud drives.")) {
-                Button(L10n.text("Unlock")) {
-                    Task { unlocked = await AppLock.shared.confirmOwner(L10n.text("Open Cloud Files")) }
-                }
-                .controlButton(prominent: true)
-                .accessibilityIdentifier("files.unlock")
-            }
-            .screenBackdrop()
-            .tabTitle(L10n.text("Cloud Files"))
-        } else {
-            filesPage
-        }
+        CloudFilesGuard { filesPage }
     }
 
     private var filesPage: some View {
@@ -71,11 +53,24 @@ struct CloudFilesView: View {
                 .glassRow()
                 .accessibilityIdentifier("files.addServer")
             }
-            FilesSection(title: nil, footer: L10n.text("Ask for the app passcode before showing Cloud Files. Search results and playback history are not covered.")) {
-                Toggle(isOn: Binding(get: { requiresPasscode }, set: { setRequiresPasscode($0) })) {
-                    FileRowLabel(symbol: "lock.fill", tint: .indigo, title: L10n.text("Require Passcode for Cloud Files"))
+            FilesSection(title: nil, footer: L10n.text("Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive.")) {
+                let on = AppLock.shared.settings.isCloudFilesLocked, title = L10n.text("Require Passcode for Cloud Files")
+                #if os(tvOS)
+                Button { Task { await AppLock.shared.setCloudFilesLock(!on) } } label: {
+                    FileRowLabel(symbol: "lock.fill", tint: .indigo, title: title, subtitle: L10n.text(on ? "On" : "Off"))
                 }
+                .glassRow()
                 .accessibilityIdentifier("files.requirePasscode")
+                #else
+                Toggle(isOn: Binding(get: { on }, set: { value in Task { await AppLock.shared.setCloudFilesLock(value) } })) {
+                    FileRowLabel(symbol: "lock.fill", tint: .indigo, title: title)
+                }
+                .toggleStyle(.switch).settingsSwitch()
+                #if os(macOS)
+                .padding(.trailing, 10)
+                #endif
+                .accessibilityIdentifier("files.requirePasscode")
+                #endif
             }
             if let error { StatusNotice(text: error) }
         }
@@ -86,22 +81,6 @@ struct CloudFilesView: View {
     }
 
     private func reload() { drives = CloudFiles.drives() }
-
-    /// Turning the lock on sets a passcode first when there is none; turning it off asks for it.
-    private func setRequiresPasscode(_ on: Bool) {
-        Task { @MainActor in
-            if on {
-                if !AppLock.shared.settings.hasPasscode {
-                    guard await AppLock.shared.createPasscode() else { return }
-                }
-                requiresPasscode = true
-                unlocked = true
-            } else {
-                guard await AppLock.shared.confirmOwner(L10n.text("Turn Off Cloud Files Passcode")) else { return }
-                requiresPasscode = false
-            }
-        }
-    }
 
     private func serverRow(_ server: AListServer) -> some View {
         FolderLink(drive: .alist(server), folder: server.root, name: server.name) {
@@ -127,6 +106,25 @@ struct CloudFilesView: View {
                 removing = nil
                 reload()
             }
+        }
+    }
+}
+
+/// A page of a drive's files, behind the passcode while Require Passcode for Cloud Files is on (#2442).
+struct CloudFilesGuard<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        if AppLock.shared.hidesCloudFiles {
+            FilesMessage(symbol: "lock.fill", title: L10n.text("Cloud Files Is Locked"),
+                         message: L10n.text("Enter the app passcode to browse your cloud drives.")) {
+                Button(L10n.text("Unlock")) { Task { await AppLock.shared.unlockCloudFiles() } }
+                    .controlButton(prominent: true)
+                    .accessibilityIdentifier("files.unlock")
+            }
+            .screenBackdrop()
+            .tabTitle(L10n.text("Cloud Files"))
+        } else {
+            content()
         }
     }
 }
@@ -170,11 +168,13 @@ struct CloudFolderView: View {
     #endif
 
     var body: some View {
-        // An Emby or Jellyfin server opens on its libraries as tiles, as the server's own apps do (#7237).
-        if case .alist(let server) = drive, server.isEmby, folder == "/" {
-            MediaServerHome(server: server)
-        } else {
-            folderPage
+        CloudFilesGuard {
+            // An Emby or Jellyfin server opens on its libraries as tiles, as the server's own apps do (#7237).
+            if case .alist(let server) = drive, server.isEmby, folder == "/" {
+                MediaServerHome(server: server)
+            } else {
+                folderPage
+            }
         }
     }
 
