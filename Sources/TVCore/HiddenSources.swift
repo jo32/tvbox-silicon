@@ -50,6 +50,11 @@ import Observation
         !lookup.isEmpty && lookup.contains(key(site, origin: origin))
     }
 
+    /// Whether there are `sites` and every one of them is hidden.
+    public func containsAll(_ sites: [Site], origin: URL) -> Bool {
+        !sites.isEmpty && sites.allSatisfy { contains($0, origin: origin) }
+    }
+
     public func contains(_ context: PlaybackHistoryContext) -> Bool {
         guard !lookup.isEmpty else { return false }
         if lookup.contains(key(origin: context.origin, sourceKey: context.sourceKey)) { return true }

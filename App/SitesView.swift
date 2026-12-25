@@ -77,8 +77,8 @@ struct SitesView: View {
     /// (#4631, #4632, #4405). Covered, the page leaves when it shows again instead.
     @State private var covered = false
     @State private var choosingHidden = false
-    /// Offered when hiding a source leaves every source in the shown subscription hidden (#5616).
-    @State private var promptRemoveHiddenSubscription: SubscriptionEntry?
+    /// The subscription whose last shown source was just hidden here, offered for removal (#5616).
+    @State private var offeredRemoval: SubscriptionEntry?
     /// Picking: the sources hidden when the page opened. One shown again from the card at the end of the list (#704)
     /// is offered at once, not only after the page is opened again (#3051): `pickable` is the list from before.
     @State private var hiddenWhenOpened: Set<String>?
@@ -164,10 +164,6 @@ struct SitesView: View {
                 #endif
                 let sites = store.orderedSites(config)
                 let visibleGroups = shown(groups)
-                let subscriptionAllHidden = pick == nil && only != nil
-                    && store.subscriptions.first(where: { $0.address == only })?.enabled == true
-                    && eligible.isEmpty
-                    && hiddenCount > 0
                 ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: Layout.cardSpacing) {
@@ -177,7 +173,19 @@ struct SitesView: View {
                                 .glassRow()
                                 .tvFocusSection()
                                 .accessibilityIdentifier("sources.subscription.settings")
-                        } else if only == nil, pick == nil, query.isEmpty && sites.count > 1 {
+                        }
+                        // In the page, not an alert: over a pushed page an alert never settles on Apple TV (#272).
+                        if let entry = offeredRemoval, hidesEverySource(of: entry) {
+                            VStack(alignment: .leading, spacing: Layout.cardSpacing) {
+                                Text(removalMessage(entry)).foregroundStyle(.secondary)
+                                Button { store.removeSubscription(entry) } label: { TVSettingsRowLabel(title: L10n.text("Remove “%@”", entry.title)) }
+                                    .glassRow()
+                                    .accessibilityIdentifier("sources.subscription.allHidden.remove")
+                                Button { offeredRemoval = nil } label: { TVSettingsRowLabel(title: L10n.text("Not Now")) }
+                                    .glassRow()
+                            }.tvFocusSection()
+                        }
+                        if only == nil, pick == nil, query.isEmpty && sites.count > 1 {
                             VStack(alignment: .leading, spacing: Layout.cardSpacing) {
                                 SourceOrderCard(sites: sites) { arranging = true }
                                 HideSourcesCard(hidden: hiddenCount) { choosingHidden = true }
@@ -286,23 +294,15 @@ struct SitesView: View {
                 .sheet(isPresented: $arranging) { SourceOrderEditor(sites: sites, automatic: store.automaticSites(config)) }
                 .navigationDestination(item: $openedSubscription) { $0.build() }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
-                .onChange(of: subscriptionAllHidden) { wasHidden, nowHidden in
-                    if !wasHidden, nowHidden, let entry = store.subscriptions.first(where: { $0.address == only }) {
-                        promptRemoveHiddenSubscription = entry
-                    }
-                }
-                .alert(L10n.text("Remove “%@”", promptRemoveHiddenSubscription?.title ?? ""),
-                       isPresented: Binding(get: { promptRemoveHiddenSubscription != nil },
-                                            set: { if !$0 { promptRemoveHiddenSubscription = nil } }),
-                       presenting: promptRemoveHiddenSubscription) { entry in
-                    Button(L10n.text("Remove"), role: .destructive) {
-                        store.removeSubscription(entry)
-                        dismiss()
-                    }
+                #if !os(tvOS)
+                // Removing it closes the page through `noteSubscriptionChange`.
+                .alert(L10n.text("Remove “%@”", offeredRemoval?.title ?? ""),
+                       isPresented: Binding(get: { offeredRemoval != nil }, set: { if !$0 { offeredRemoval = nil } }),
+                       presenting: offeredRemoval) { entry in
+                    Button(L10n.text("Remove"), role: .destructive) { store.removeSubscription(entry) }
                     Button(L10n.text("Cancel"), role: .cancel) {}
-                } message: { _ in
-                    Text(L10n.text("All sources in this subscription are hidden. Remove this subscription?"))
-                }
+                } message: { Text(removalMessage($0)) }
+                #endif
                 .tvFullScreen(isPresented: $choosingSearched) { SearchSourcesEditor() }
                 #if !os(tvOS)
                 .sheet(item: $addingToFolder) { SourceFolderPicker(folder: $0) }
@@ -541,6 +541,23 @@ struct SitesView: View {
         #endif
     }
 
+    /// After the viewer hid sources on a subscription's own page: with none of its sources left showing, offer to remove
+    /// it (#5616). A source only pinned or filed in a group still shows, so moving the last one away never asks.
+    private func offerRemoval() {
+        guard pick == nil, let entry = onlySubscription, entry.enabled, hidesEverySource(of: entry) else { return }
+        offeredRemoval = entry
+    }
+    private func hidesEverySource(of entry: SubscriptionEntry) -> Bool {
+        guard let config = store.subscription else { return false }
+        return store.hiddenSources.containsAll(config.sites.filter { store.subscriptionEntry(of: $0)?.address == entry.address },
+                                               origin: config.origin)
+    }
+    private func removalMessage(_ entry: SubscriptionEntry) -> String {
+        let question = L10n.text("All sources in this subscription are hidden. Remove this subscription?")
+        guard store.documents[entry.address]?.lives.isEmpty == false else { return question }
+        return question + "\n\n" + L10n.text("Its live playlists are removed with it.")
+    }
+
     /// The subscription this page shows alone, if it shows one.
     private var onlySubscription: SubscriptionEntry? {
         guard let only else { return nil }
@@ -725,7 +742,7 @@ struct SitesView: View {
                     // the others in the viewer's own order. Both sets in one menu read as "Move to Top" twice.
                     if group.kind == .pinned { MovePinnedSourceButton(site: site, origin: config.origin) }
                     WatchNowRowButton(site: site, origin: config.origin)
-                    HideSourceButton(site: site, origin: config.origin)
+                    HideSourceButton(site: site, origin: config.origin) { offerRemoval() }
                     HideHistorySourceButton(site: site, origin: config.origin)
                     #if !os(tvOS)
                     SourceAliasButton(site: site) { naming = $0 }
@@ -814,6 +831,7 @@ struct SitesView: View {
                 guard let origin = config?.origin else { return }
                 store.hiddenSources.setHidden(sites, origin: origin, hidden: !allHidden)
                 withAnimation(.smooth(duration: 0.25)) { chosenSources = nil }
+                if !allHidden { offerRemoval() }
             },
             .init(title: L10n.text("Add to Group"), identifier: "sources.selected.group") {
                 pendingGroupSites = sites
@@ -1855,9 +1873,14 @@ struct HideSourceButton: View {
     @Environment(Store.self) private var store
     let site: Site
     let origin: URL
+    /// Told once this button hid the source.
+    var onHide: (() -> Void)?
     var body: some View {
         let hidden = store.hiddenSources.contains(site, origin: origin)
-        Button { store.hiddenSources.toggle(site, origin: origin) } label: {
+        Button {
+            store.hiddenSources.toggle(site, origin: origin)
+            if !hidden { onHide?() }
+        } label: {
             Label(L10n.text(hidden ? "Unhide Source" : "Hide Source"), systemImage: hidden ? "eye" : "eye.slash")
         }.accessibilityIdentifier("source.hide." + site.key)
     }
