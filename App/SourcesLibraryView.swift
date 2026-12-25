@@ -588,10 +588,10 @@ struct SourcesLibraryView: View {
 
     /// The pages the overview has a row for, in its order; a part with nothing in it has none, as it had no section.
     private var shownPages: [SourcesPage] {
-        var pages: [SourcesPage] = [.subscriptions]
-        // The subscriptions the viewer switched off, gathered to turn back on (#6443).
+        var pages: [SourcesPage] = [.subscriptions, .drives, .local]
+        // The subscriptions the viewer switched off, gathered to turn back on (#6443), after the drives rather
+        // than beside Subscriptions as if it were a kind of its own (#6871), as the filter chips already order it.
         if store.subscriptions.contains(where: { !$0.enabled }) { pages.append(.off) }
-        pages += [.drives, .local]
         if !platformAccounts.isEmpty { pages.append(.accounts) }
         if hasLive { pages.append(.live) }
         if showsMusic { pages.append(.music) }
