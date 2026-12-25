@@ -995,6 +995,8 @@ struct MobilePlayerView: View {
             let start = clock.currentPosition
             swipeStart = start
             swipeMoved = 0
+            // The same soft tap as taking hold of the seek bar's handle (#4838).
+            skipHaptic += 1
             clock.scrub(to: start)
             // The position on a progress bar, not only as numbers (#4272): the controls' own seek bar when they are up
             // (the buttons around it make way, as for a drag on it), otherwise a slim one at the bottom (`swipeLabel`).
@@ -1043,10 +1045,17 @@ struct MobilePlayerView: View {
                 // with the current speed jumped back toward the start as a fast flick slowed down (#2580).
                 let span = PictureSeek.span(for: velocity.width, base: slideSeekSpan), step = moved.width - swipeMoved
                 swipeMoved = moved.width
-                clock.scrub(to: PictureSeek.target(from: clock.scrubbing ?? swipeStart, moved: step, width: size.width, duration: clock.duration, span: span),
+                let from = clock.scrubbing ?? swipeStart
+                let target = PictureSeek.target(from: from, moved: step, width: size.width, duration: clock.duration, span: span)
+                // Chapters and either end tick, as they do under the seek bar's handle (#4838).
+                if ScrubPreview.ticks(from: from, to: target, marks: session.chapters.map(\.start), duration: clock.duration) { UISelectionFeedbackGenerator().selectionChanged() }
+                clock.scrub(to: target,
                             secondsPerPoint: PictureSeek.secondsPerPoint(width: size.width, duration: clock.duration, span: span))
             } else if leveling, var level {
+                let old = level.value
                 level.value = PictureLevel.value(from: level.start, moved: moved.height, height: size.height)
+                // One tick as the volume or the brightness reaches either end.
+                if old != level.value, level.value <= 0 || level.value >= 1 { UISelectionFeedbackGenerator().selectionChanged() }
                 self.level = level
                 // Sliding the volume asks for sound, as the keyboard's volume keys do: a muted video unmutes (#8716).
                 if level.volume { systemVolume.set(level.value); session.player.isMuted = false } else { screen?.brightness = CGFloat(level.value); PlayerBrightness.choose(level.value) }
