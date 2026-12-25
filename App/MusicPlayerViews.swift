@@ -1415,6 +1415,9 @@ struct MusicSheet<Content: View>: View {
             content
         }
         .frame(minWidth: 480, minHeight: 420)
+        // Opened from the Standard player, which writes in white: a sheet takes its presenter's text colour, and its labels
+        // were white on the sheet's own light background (#8407).
+        .foregroundStyle(Color.primary)
         #else
         NavigationStack {
             content
