@@ -11,11 +11,12 @@ enum MusicLibraryFold: String {
 /// podcasts, music videos, cached songs, their servers and local folder.
 struct MusicLibraryItem: Identifiable {
     enum Kind: Hashable {
-        case liked, collections, artists, playlists, podcasts, audiobooks, videos, cached, server(String), local
+        case recent, liked, collections, artists, playlists, podcasts, audiobooks, videos, cached, server(String), local
 
         /// The Kubai still each one leads with, by its SF Symbol (`KubaiSymbols`), on the chips and tiles alike.
         var symbol: String {
             switch self {
+            case .recent: "clock.arrow.circlepath"
             case .liked: "heart.fill"
             case .collections: "square.stack.fill"
             case .artists: "music.mic"
@@ -32,6 +33,7 @@ struct MusicLibraryItem: Identifiable {
         /// Picks each one's own colour from `KubaiSymbols.tinted`, so the eight read apart at a glance.
         var tint: Color {
             switch self {
+            case .recent: .indigo
             case .liked: .red
             case .collections: .orange
             case .artists: .teal
@@ -47,6 +49,7 @@ struct MusicLibraryItem: Identifiable {
         /// The identifiers the rows had before they were grouped, kept for UI tests.
         var identifier: String {
             switch self {
+            case .recent: "music.recentlyPlayed"
             case .liked: "music.liked"
             case .collections: "music.likedCollections"
             case .artists: "music.likedArtists"
@@ -62,6 +65,7 @@ struct MusicLibraryItem: Identifiable {
 
         @MainActor @ViewBuilder var destination: some View {
             switch self {
+            case .recent: MusicRecentlyPlayedView()
             case .liked: MusicLikedView()
             case .collections: MusicLikedCollectionsView()
             case .artists: MusicLikedArtistsView()
@@ -106,6 +110,12 @@ struct MusicLibraryItem: Identifiable {
         let own = MusicOwnModel.shared
         let downloads = MusicDownloadLibrary.shared
         var items: [MusicLibraryItem] = []
+        // Recently Played at the top of My Library (#6865): its shelf sits under every browse shelf, so
+        // finding what played last meant scrolling the whole page. The shelf itself stays where it was.
+        let recent = store.music.library.history.count
+        if recent > 0 {
+            items.append(.init(kind: .recent, title: L10n.text("Recently Played"), short: L10n.text("Recent"), count: recent))
+        }
         let liked = store.favorites.musicTracks.count
         if liked > 0 { items.append(.init(kind: .liked, title: MusicLikedView.title, short: L10n.text("Liked"), count: liked)) }
         let collections = store.favorites.musicCollections.count
