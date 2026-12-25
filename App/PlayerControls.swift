@@ -41,6 +41,8 @@ struct PlayerControlsState: Equatable {
     var showsTags = false
     var bottom = Bottom.none
     var seek = SeekBarView.State()
+    /// The time stands at the seek bar's ends (`TimeBesideBar`), also while there is no timeline yet, so nothing jumps.
+    var timeBeside = false
     var next: Next?
     var episodes = false, channels = false, guide = false, backToLive = false, live = false
     var danmaku: Bool?, subtitles: Bool?
@@ -933,7 +935,9 @@ final class PlayerControlsController: UIViewController {
     }
 
     private func layoutBottom(_ area: CGRect) {
-        let s = state, gap: CGFloat = 8, row: CGFloat = 36, bar = SeekBar<EmptyView>.height
+        let s = state, gap: CGFloat = 8, row: CGFloat = 36
+        // The time's row goes where the buttons don't use it either.
+        let bar = s.timeBeside && s.ownRow ? SeekBarView.barRow : SeekBar<EmptyView>.height
         fitWords(room: area.width)
         var top = area.maxY
         func buttons(middle: CGFloat, from left: CGFloat) {

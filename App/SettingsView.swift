@@ -2681,6 +2681,8 @@ private extension FormSettingsView {
             keywords: ["controls", "hide", "delay", "timer", "控制", "隐藏", "延迟"])
         add(.playbackRow("miniProgress"), title: L10n.text("Mini Progress Bar"), section: secPlayback,
             keywords: ["progress", "bar", "line", "进度", "进度条", "迷你"])
+        add(.playbackRow("timeBesideBar"), title: L10n.text("Time Beside the Progress Bar"), section: secPlayback,
+            keywords: ["progress", "bar", "time", "remaining", "进度条", "时间", "剩余"])
         add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
             keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
         add(.playbackRow("subtitleStyle"), title: L10n.text("Subtitle Style"), section: secPlayback,
@@ -2985,6 +2987,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
     #if os(iOS)
     @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
+    @StoredSetting(TimeBesideBar.key) private var timeBesideBar = false
     #endif
     @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     @StoredSetting(PlayerButtons.audioKey) private var showsAudioButton = false
@@ -3303,6 +3306,14 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.miniProgress")
                 .settingsAnchor(.playbackRow("miniProgress"))
+                Toggle(isOn: $timeBesideBar) {
+                    FormLabel(symbol: "timer", tint: .teal, title: L10n.text("Time Beside the Progress Bar"),
+                              subtitle: L10n.text("In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls."))
+                }
+                .settingsSwitch()
+                .disabled(!newPlayerControls)
+                .accessibilityIdentifier("settings.timeBesideBar")
+                .settingsAnchor(.playbackRow("timeBesideBar"))
                 #endif
                 // Hides recognized fast lines when another line remains (#4447).
                 Toggle(isOn: $hideFastLines) {

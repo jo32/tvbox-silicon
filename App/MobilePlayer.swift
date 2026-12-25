@@ -231,6 +231,7 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     @StoredSetting(PlayerButtons.audioKey) private var showsAudioButton = false
     @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
+    @StoredSetting(TimeBesideBar.key) private var timeBesideBar = false
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
@@ -1807,10 +1808,12 @@ struct MobilePlayerView: View {
         if showsTransport || (playingOn == nil && session.loading && !session.hasTimeline) {
             state.bottom = session.isBroadcast ? .live : session.hasTimeline ? .timeline : session.replayProgressDuration.map { .replay($0) } ?? .connecting
         }
+        state.timeBeside = timeBesideBar && !inline
         if state.bottom == .timeline {
             state.seek = SeekBarView.State(visible: state.visible, playing: !session.paused, marks: session.chapters.map(\.start), skipMarks: skipMarks,
                                            sliding: swipeOnBar, slideStart: swipeOnBar ? swipeStart : nil,
-                                           previewLength: inline ? SlideScrubBar.compactPreview : 160, classic: state.classic)
+                                           previewLength: inline ? SlideScrubBar.compactPreview : 160, classic: state.classic,
+                                           timeBeside: state.timeBeside)
         }
         // On a watch page the episodes are listed under the picture, so only Speed and Full Screen show.
         if !inline {

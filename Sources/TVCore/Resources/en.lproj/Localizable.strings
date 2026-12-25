@@ -4942,6 +4942,8 @@
 "Turn Off %lld Book Sources?" = "Turn Off %lld Book Sources?";
 "They stay in their lists, where they can be turned on again." = "They stay in their lists, where they can be turned on again.";
 "Mini Progress Bar" = "Mini Progress Bar";
+"Time Beside the Progress Bar" = "Time Beside the Progress Bar";
+"In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls.";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "A thin line along the bottom shows how far the video is while the controls are hidden.";
 "Turn Holidays off to hide all of it." = "Turn Holidays off to hide all of it.";
 "Return to Video Page at End" = "Return to Video Page at End";
