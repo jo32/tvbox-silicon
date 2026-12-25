@@ -459,7 +459,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     @ObservationIgnored private var visibleFavoritesCache: (stamp: VisibleStamp, items: [FavoriteItem])?
     /// The subscription's sources as `origin|sourceKey`, with the revision they were read at: the history entries and
     /// favorites that name a source are looked up in it, instead of walking every source for each of them.
-    @ObservationIgnored private var presentSources: (revision: Int, keys: Set<String>)?
+    @ObservationIgnored private var presentSources: (revision: Int, keys: Set<String>, named: [String: Int])?
     /// What a cached `visibleHistory` or `visibleFavorites` was worked out from. Both lists share one stamp, so a change
     /// to either's inputs rebuilds both: cheap next to what they cost to work out.
     private struct VisibleStamp: Equatable {
@@ -488,7 +488,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if let cached = presentSources, cached.revision == subscriptionRevision { return cached.keys }
         guard let config = subscription else { return [] }
         let keys = Set(config.sites.map { "\($0.origin(or: config.origin).absoluteString)|\($0.sourceKey)" })
-        presentSources = (subscriptionRevision, keys)
+        presentSources = (subscriptionRevision, keys, config.sourcesByKeyAndName)
         return keys
     }
     /// Playback history whose source is not hidden.
@@ -505,13 +505,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Whether a history line's source is on this device: a title shows under the address this device's subscription
     /// has, when it is watched under two (#2064), and a show watched on two sources under the one that's here (#5069).
     private var historyLineOpens: (PlaybackHistoryContext) -> Bool {
-        let present = presentSourceKeys
+        let present = presentSourceKeys, named = presentSources?.named ?? [:]
         return { context in
             guard context.sourceKey != CloudFiles.sourceKey else { return true }
             if context.origin.scheme == "tvbox-offline" { return true }
             if present.contains("\(context.origin.absoluteString)|\(context.sourceKey)") { return true }
             // The line can still open when this device has the same source under another address (#9821).
-            return subscription?.site(forHistory: context) != nil
+            return named[Subscription.historySource(key: context.sourceKey, name: context.sourceName)] == 1
         }
     }
     /// Bumped when Sources in History's merge switch changes, so the lists read from it are drawn again.
@@ -3233,7 +3233,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
 
     /// The source a watched title came from. Any enabled subscription can hold it: it is found by its own origin
-    /// and original key, or by that key alone when this device reaches the subscription at another address
+    /// and original key, or by that key and its name when this device reaches the subscription at another address
     /// (#2064, #9821). Nil for Cloud Files, and once the source is gone.
     func historyClient(_ entry: PlaybackHistoryEntry) -> CatalogClient? {
         guard entry.context.sourceKey != CloudFiles.sourceKey else { return nil }

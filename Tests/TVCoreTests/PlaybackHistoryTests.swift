@@ -597,6 +597,9 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(merged.site(forHistory: context(origin: here, source: "hongguo", name: "红果短剧"))?.sourceKey == "hongguo")
     #expect(merged.site(forHistory: context(origin: there, source: "hongguo", name: "红果短剧"))?.origin(or: merged.origin) == here)
     #expect(merged.site(forHistory: context(origin: there, source: "missing", name: "红果短剧")) == nil)
+    // Another subscription's source that happens to use the key isn't it.
+    #expect(merged.site(forHistory: context(origin: there, source: "hongguo", name: "Something Else")) == nil)
+    #expect(merged.sourcesByKeyAndName[Subscription.historySource(key: "hongguo", name: "红果短剧")] == 1)
 
     // Two subscriptions still offer the same key under different names: the saved name picks one.
     let first = URL(string: "https://one.example/a.json")!
