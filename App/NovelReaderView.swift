@@ -1321,18 +1321,21 @@ struct NovelReaderView: View {
                         .frame(width: frame.textWidth, alignment: .trailing)
                         .position(x: frame.midX, y: frame.headY)
                 }
-                if store.showsPageCount {
-                HStack(spacing: 12) {
-                    Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: model.remainingChapters(after: place.chapter), hasPrevious: model.previous(place.chapter) != nil))
-                    Spacer(minLength: 8)
-                    if model.fetching != nil { ProgressView().appControlSize(.mini) }
-                    Text("\(spread + 1) / \(pages.spreadCount)")
-                }
-                .font(.system(size: chromeFont, weight: chromeWeight).monospacedDigit())
-                .lineLimit(1)
-                .opacity(chrome ? 0 : chromeOpacity)
-                .frame(width: frame.textWidth)
-                .position(x: frame.midX, y: frame.footY)
+                // The next chapter's spinner stays with the page count hidden: it is what a turn is waiting for.
+                if store.showsPageCount || model.fetching != nil {
+                    HStack(spacing: 12) {
+                        if store.showsPageCount {
+                            Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: model.remainingChapters(after: place.chapter), hasPrevious: model.previous(place.chapter) != nil))
+                        }
+                        Spacer(minLength: 8)
+                        if model.fetching != nil { ProgressView().appControlSize(.mini) }
+                        if store.showsPageCount { Text("\(spread + 1) / \(pages.spreadCount)") }
+                    }
+                    .font(.system(size: chromeFont, weight: chromeWeight).monospacedDigit())
+                    .lineLimit(1)
+                    .opacity(chrome ? 0 : chromeOpacity)
+                    .frame(width: frame.textWidth)
+                    .position(x: frame.midX, y: frame.footY)
                 }
             } else if let failure = model.missing[place.chapter] {
                 VStack(spacing: 14) {
@@ -2674,16 +2677,18 @@ struct NovelReaderView: View {
                 }
             }
             #endif
-            // #9002: the running head and the foot, each hidable for a bare page.
-            HStack(spacing: 12) {
-                settingLabel(L10n.text("Show Chapter Title"))
-                Toggle(L10n.text("Show Chapter Title"), isOn: $store.showsChapterTitle).labelsHidden()
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 12) {
-                settingLabel(L10n.text("Show Page Count"))
-                Toggle(L10n.text("Show Page Count"), isOn: $store.showsPageCount).labelsHidden()
-                Spacer(minLength: 0)
+            // #9002: the running head and the foot, each hidable for a bare page; the scrolling column has neither.
+            if store.pageTurn == .pages {
+                HStack(spacing: 12) {
+                    settingLabel(L10n.text("Show Chapter Title"))
+                    Toggle(L10n.text("Show Chapter Title"), isOn: $store.showsChapterTitle).labelsHidden()
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 12) {
+                    settingLabel(L10n.text("Show Page Count"))
+                    Toggle(L10n.text("Show Page Count"), isOn: $store.showsPageCount).labelsHidden()
+                    Spacer(minLength: 0)
+                }
             }
             // Chosen with no custom font on this device, the text is in the system font.
             let chosen = store.font == .custom && !fonts.hasCustomFont ? NovelFontChoice.system : store.font
