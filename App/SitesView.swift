@@ -7602,6 +7602,15 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             hold()
+            if #available(iOS 26, *) { hideBarLeftShown() }
+        }
+
+        /// A page opened while the one before it was still shrinking (going back from one source's copy and at once opening
+        /// another) finds the bar `showBarAsPageShrinks` brought in. To SwiftUI the bar never came back, so it doesn't hide
+        /// it for this page, and it stayed over the picture in Full Screen (#9970).
+        @available(iOS 26, *) private func hideBarLeftShown() {
+            guard !usesPresentingTabBar, let tabs = tabBarController, !tabs.isTabBarHidden else { return }
+            tabs.setTabBarHidden(true, animated: false)
         }
 
         override func viewDidLayoutSubviews() {
