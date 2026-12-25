@@ -304,6 +304,9 @@ final class SeekBarView: UIView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    /// How much of the row over the bar the time takes.
+    var timeWidth: CGFloat { time.sizeThatFits(bounds.size).width }
+
     func apply(_ next: State) {
         guard next != state || !watching else { return }
         let appearing = next.visible && !state.visible

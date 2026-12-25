@@ -992,7 +992,14 @@ final class PlayerControlsController: UIViewController {
         for key in ["logo", "tags"] {
             guard let view = hosts[key]?.view else { continue }
             let size = PlayerButtonGroup.size(of: view)
-            put(view, size, x: key == "logo" ? area.minX : area.maxX - size.width, middle: top - 2 - size.height / 2)
+            var middle = top - 2 - size.height / 2
+            // With the buttons on a row of their own, the time's row is empty beside it: the tags go there when they fit,
+            // near the bar as they are sideways, instead of a row further up over the picture (#8899). 130 points hold
+            // the longest time, hours on both sides, which may not be known yet.
+            if key == "tags", s.ownRow, !s.timeBeside, s.bottom == .timeline, size.width <= area.width - max(130, seekBar.timeWidth) - 12 {
+                middle = top + SeekBar<EmptyView>.timeRow / 2
+            }
+            put(view, size, x: key == "logo" ? area.minX : area.maxX - size.width, middle: middle)
         }
     }
 }
