@@ -492,6 +492,14 @@ struct MusicPlaylistView: View {
                         }
                         .disabled(tracks.isEmpty)
                         Button { store.playlistPrompt = MusicPlaylistPrompt(.rename(id)) } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
+                        // Imported from a share link: import it again to pick up new songs (#6234). The import
+                        // review's destination can be this playlist, which takes only the songs it doesn't have.
+                        if let link = store.playlists.playlists.first(where: { $0.id == id })?.importedFrom {
+                            Button { Task { try? await AgentNavigator.push(Route { AnyView(MusicPlaylistImportView(initialText: link)) }, in: .music, store: store) } } label: {
+                                Label(L10n.text("Sync from Link Again"), menuIcon: "arrow.triangle.2.circlepath")
+                            }
+                            .accessibilityIdentifier("music.playlist.syncAgain")
+                        }
                         // A link to the playlist's web page, which imports it into Yingxia (#7590).
                         MusicPlaylistShareItem(id: id).disabled(tracks.isEmpty)
                         #if !os(tvOS)
