@@ -5071,7 +5071,6 @@
 "Novels and Comics" = "小説とマンガ";
 "Opens With" = "最初に表示";
 "Choose" = "選ぶ";
-"None Chosen" = "未選択";
 "%lld of %lld chosen. They appear in the order you tap them." = "%2$lld件中%1$lld件を選択。タップした順に表示されます。";
 "Create Page" = "ページを作成";
 "Update and View" = "更新して表示";

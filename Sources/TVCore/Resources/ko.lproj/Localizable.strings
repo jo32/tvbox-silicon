@@ -5071,7 +5071,6 @@
 "Novels and Comics" = "소설과 만화";
 "Opens With" = "먼저 표시";
 "Choose" = "선택";
-"None Chosen" = "선택 안 함";
 "%lld of %lld chosen. They appear in the order you tap them." = "%2$lld개 중 %1$lld개 선택됨. 탭한 순서대로 표시됩니다.";
 "Create Page" = "페이지 만들기";
 "Update and View" = "업데이트 후 보기";
