@@ -5078,3 +5078,7 @@
 "Its link stops working for everyone within a few minutes." = "几分钟内，所有人都无法再打开它的链接。";
 "Couldn't open the page." = "无法打开页面。";
 "Episodes Watched" = "集";
+
+/* Watch Now manga and novel favorites (#7014) */
+"Favorite Comics" = "收藏的漫画";
+"Favorite Novels" = "收藏的小说";

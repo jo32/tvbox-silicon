@@ -5080,3 +5080,7 @@
 "Its link stops working for everyone within a few minutes." = "数分以内にリンクは誰も開けなくなります。";
 "Couldn't open the page." = "ページを開けませんでした。";
 "Episodes Watched" = "話";
+
+/* Watch Now manga and novel favorites (#7014) */
+"Favorite Comics" = "お気に入りのコミック";
+"Favorite Novels" = "お気に入りの小説";
