@@ -17,4 +17,16 @@ public enum LiveUserAgent {
         guard let agent = typed.flatMap(value), !headers.keys.contains(where: { $0.lowercased() == "user-agent" }) else { return headers }
         return headers.merging(["User-Agent": agent]) { own, _ in own }
     }
+
+    /// The channels of a parsed playlist and their other lines, each filled in on its own: by now every header the list, an
+    /// entry or an address itself names is in, whatever its case (`url|user-agent=…`).
+    static func fill(_ channels: inout [Channel], typed: String? = UserDefaults.standard.string(forKey: key)) {
+        guard typed.flatMap(value) != nil else { return }
+        for index in channels.indices {
+            channels[index].headers = filled(channels[index].headers, typed: typed)
+            for line in channels[index].alternates.indices {
+                channels[index].alternates[line].headers = filled(channels[index].alternates[line].headers, typed: typed)
+            }
+        }
+    }
 }

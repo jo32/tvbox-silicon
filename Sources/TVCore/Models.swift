@@ -460,7 +460,7 @@ extension Subscription {
 /// Another address of a live channel, with the request headers it needs (#679).
 public struct ChannelLine: Codable, Hashable, Sendable {
     public let url: URL
-    public let headers: [String: String]
+    public internal(set) var headers: [String: String]
     public var catchup: ChannelCatchup?
     public init(url: URL, headers: [String: String] = [:], catchup: ChannelCatchup? = nil) {
         self.url = url; self.headers = headers; self.catchup = catchup
@@ -472,7 +472,7 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
     public let group: String
     public let url: URL
     public let logo: URL?
-    public let headers: [String: String]
+    public internal(set) var headers: [String: String]
     /// Present for catalog videos; live channels never share episode-skip preferences.
     public let skipScope: String?
     public let historyContext: PlaybackHistoryContext?
