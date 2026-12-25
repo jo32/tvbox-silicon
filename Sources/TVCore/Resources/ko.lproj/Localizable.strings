@@ -2125,8 +2125,6 @@
 "Bangumi" = "Bangumi";
 "Douban Season %@" = "Douban 시즌 %@";
 "System Language" = "시스템 언어";
-"Restart Now" = "지금 재시작";
-"Restart Yingxia to use the new language." = "새 언어를 사용하려면 Yingxia를 재시작하세요.";
 "Show Source Text in the App's Script" = "소스 텍스트를 앱의 문자로 표시";
 "Already included while Show Source Text in the App's Script is on." = "‘소스 텍스트를 앱의 문자로 표시’가 켜져 있는 동안 이미 포함되어 있습니다.";
 "Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "소스의 제목, 줄거리 등 텍스트를 앱 언어에 맞게 중국어 간체와 번체 사이에서 변환합니다.";
@@ -3636,7 +3634,6 @@
 "Not checked yet" = "아직 검사하지 않음";
 "No answer in %lld seconds" = "%lld초 동안 응답 없음";
 "Respond Within" = "응답 제한 시간";
-"Close Yingxia and open it again to use the new language." = "새 언어를 사용하려면 Yingxia를 닫았다가 다시 여세요.";
 
 /* Plex sign-in with a link code (#3658) */
 "Sign In with Plex" = "Plex로 로그인";
@@ -4772,6 +4769,9 @@
 "Cloud Comic Libraries" = "클라우드 만화 라이브러리";
 "Add as Comic Library" = "만화 라이브러리로 추가";
 "Remove Comic Library" = "만화 라이브러리 제거";
+"Show on Source Home" = "소스 홈에 표시";
+"Remove from Source Home" = "소스 홈에서 제거";
+"The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again." = "이 소스 홈으로 선택한 폴더 '%@'을(를) 열 수 없습니다. 이동되었거나 삭제되었을 수 있습니다. 클라우드 파일에서 폴더를 길게 눌러 다른 폴더를 선택하거나, 거기서 제거해 전체 드라이브를 다시 탐색하세요.";
 "No Comics in This Folder" = "이 폴더에 만화가 없습니다";
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "만화 압축 파일이나 그림 폴더를 이 폴더에 넣으면 첫 페이지를 표지로 여기에 표시됩니다.";
 "Smooth Mosaic Blocks" = "모자이크 부드럽게";
@@ -4972,3 +4972,16 @@
 "All Copies" = "모든 버전";
 "Best Copy Only" = "최고 화질만";
 "The badges show when the style in Video Tag Style is Badges." = "‘동영상 태그 스타일’의 스타일이 ‘배지’일 때 표시됩니다.";
+"Live Sources" = "라이브 소스";
+"That source didn't load. The list is unchanged." = "이 소스를 불러오지 못했습니다. 목록은 그대로입니다.";
+"Live Rooms" = "라이브 방";
+"Cloud Files Is Locked" = "클라우드 파일이 잠겨 있습니다";
+"Enter the app passcode to browse your cloud drives." = "클라우드 드라이브를 보려면 앱 암호를 입력하세요.";
+"Unlock" = "잠금 해제";
+"Open Cloud Files" = "클라우드 파일 열기";
+"Require Passcode for Cloud Files" = "클라우드 파일에 암호 요구";
+"Turn Off Cloud Files Passcode" = "클라우드 파일 암호 끄기";
+"Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive." = "클라우드 파일과 소스의 드라이브 페이지를 열기 전에 앱 암호를 요구합니다. 지금 보기, 검색, 즐겨찾기, 기록, 만화, 음악에는 드라이브의 파일이 표시될 수 있습니다.";
+"Restart Now" = "지금 재시작";
+"The menu bar and system buttons change after a restart." = "메뉴 막대와 시스템 버튼은 재시작하면 바뀝니다.";
+"Some system buttons change the next time Yingxia opens." = "일부 시스템 버튼은 다음에 Yingxia를 열 때 바뀝니다.";

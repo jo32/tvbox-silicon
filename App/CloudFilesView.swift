@@ -18,6 +18,10 @@ struct CloudFilesView: View {
     private var fileServers: [AListServer] { servers.filter { !$0.isMediaLibrary } }
 
     var body: some View {
+        CloudFilesGuard { filesPage }
+    }
+
+    private var filesPage: some View {
         FilesList {
             FilesSection(title: L10n.text("Cloud Drives"),
                          footer: signedIn.count < 4 ? L10n.text("Sign in to Quark, UC, 115 or Baidu Netdisk under Cloud Drive Accounts to browse their files here.") : nil) {
@@ -48,6 +52,25 @@ struct CloudFilesView: View {
                 }
                 .glassRow()
                 .accessibilityIdentifier("files.addServer")
+            }
+            FilesSection(title: nil, footer: L10n.text("Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive.")) {
+                let on = AppLock.shared.settings.isCloudFilesLocked, title = L10n.text("Require Passcode for Cloud Files")
+                #if os(tvOS)
+                Button { Task { await AppLock.shared.setCloudFilesLock(!on) } } label: {
+                    FileRowLabel(symbol: "lock.fill", tint: .indigo, title: title, subtitle: L10n.text(on ? "On" : "Off"))
+                }
+                .glassRow()
+                .accessibilityIdentifier("files.requirePasscode")
+                #else
+                Toggle(isOn: Binding(get: { on }, set: { value in Task { await AppLock.shared.setCloudFilesLock(value) } })) {
+                    FileRowLabel(symbol: "lock.fill", tint: .indigo, title: title)
+                }
+                .toggleStyle(.switch).settingsSwitch()
+                #if os(macOS)
+                .padding(.trailing, 10)
+                #endif
+                .accessibilityIdentifier("files.requirePasscode")
+                #endif
             }
             if let error { StatusNotice(text: error) }
         }
@@ -87,10 +110,30 @@ struct CloudFilesView: View {
     }
 }
 
+/// A page of a drive's files, behind the passcode while Require Passcode for Cloud Files is on (#2442).
+struct CloudFilesGuard<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        if AppLock.shared.hidesCloudFiles {
+            FilesMessage(symbol: "lock.fill", title: L10n.text("Cloud Files Is Locked"),
+                         message: L10n.text("Enter the app passcode to browse your cloud drives.")) {
+                Button(L10n.text("Unlock")) { Task { await AppLock.shared.unlockCloudFiles() } }
+                    .controlButton(prominent: true)
+                    .accessibilityIdentifier("files.unlock")
+            }
+            .screenBackdrop()
+            .tabTitle(L10n.text("Cloud Files"))
+        } else {
+            content()
+        }
+    }
+}
+
 /// One folder of a drive: its folders, then its files. Videos and songs play; the others are listed
 /// so the folder reads as it does on the drive.
 struct CloudFolderView: View {
     @Environment(Store.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
     #if os(tvOS)
     @Environment(\.dismiss) private var dismiss
     #endif
@@ -102,6 +145,9 @@ struct CloudFolderView: View {
     /// Opened from a poster layout: shows posters too, until the viewer picks the list here (#880).
     var inheritsPosters = false
     @State private var files: [CloudFile]?
+    /// When this folder last listed successfully, so a page left open overnight refreshes itself (#6592).
+    @State private var loadedAt: Date?
+    @State private var loading = false
     @State private var failure: Error?
     @State private var posters: Bool?
     #if !os(tvOS)
@@ -122,11 +168,13 @@ struct CloudFolderView: View {
     #endif
 
     var body: some View {
-        // An Emby or Jellyfin server opens on its libraries as tiles, as the server's own apps do (#7237).
-        if case .alist(let server) = drive, server.isEmby, folder == "/" {
-            MediaServerHome(server: server)
-        } else {
-            folderPage
+        CloudFilesGuard {
+            // An Emby or Jellyfin server opens on its libraries as tiles, as the server's own apps do (#7237).
+            if case .alist(let server) = drive, server.isEmby, folder == "/" {
+                MediaServerHome(server: server)
+            } else {
+                folderPage
+            }
         }
     }
 
@@ -241,6 +289,12 @@ struct CloudFolderView: View {
         }
         #endif
         .task { if files == nil { await load() } }
+        // Coming back to a folder listed hours ago (transferred to yesterday, opened today) shows
+        // what is there now, without a manual pull-to-refresh (#6592). A quick return from a
+        // subfolder keeps its list and scroll position.
+        .onAppear(perform: refreshIfOld)
+        // Left on screen while the app was away: nothing appears again then.
+        .onChange(of: scenePhase) { _, phase in if phase == .active { refreshIfOld() } }
         .cloudComicReader($comicRequest)
         #if !os(tvOS)
         .alert(L10n.text("Folder Password"), isPresented: $asksPassword) {
@@ -328,6 +382,7 @@ struct CloudFolderView: View {
                                 if file.isFolder {
                                     FavoriteMenuButton(item: favorite(file), name: file.name)
                                     comicLibraryButton(file)
+                                    homeFolderButton(file)
                                 }
                             }
                         }
@@ -348,6 +403,18 @@ struct CloudFolderView: View {
         return Button(L10n.text(libraries.contains(drive: drive, folder: file.id)
                          ? "Remove Comic Library" : "Add as Comic Library"), menuIcon: "books.vertical") {
             libraries.toggle(drive: drive, folder: file.id, name: file.name)
+        }
+    }
+
+    /// Chooses this folder for its drive source's home page, or takes it off (#8450, #5070), as a comic
+    /// library is chosen above. A drive with no source of its own (a folder on this device) gets no button.
+    @ViewBuilder private func homeFolderButton(_ file: CloudFile) -> some View {
+        if drive.searches {
+            let defaults = Profiles.shared.currentDefaults
+            Button(L10n.text(CloudHomeFolders.contains(drive: drive, folder: file.id, defaults: defaults)
+                             ? "Remove from Source Home" : "Show on Source Home"), menuIcon: "rectangle.tophalf.inset.filled") {
+                CloudHomeFolders.toggle(drive: drive, folder: file.id, name: file.name, defaults: defaults)
+            }
         }
     }
 
@@ -383,6 +450,7 @@ struct CloudFolderView: View {
                             comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
                         }
                         comicLibraryButton(file)
+                        homeFolderButton(file)
                         // The folder's audio files, listed when a playlist is picked (#7896).
                         MusicPlaylistMenu(tracks: [], load: { [drive] in
                             (try? await MusicCloudFiles.tracks(inFolder: file.id, of: drive)) ?? []
@@ -637,8 +705,8 @@ struct CloudFolderView: View {
     /// "2 days ago" for the last week, the date before that.
     private func dateText(_ date: Date?) -> String {
         guard let date else { return "" }
-        if abs(date.timeIntervalSinceNow) < 7 * 86_400 { return date.formatted(.relative(presentation: .named)) }
-        return date.formatted(date: .abbreviated, time: .omitted)
+        if abs(date.timeIntervalSinceNow) < 7 * 86_400 { return date.formatted(.relative(presentation: .named).locale(L10n.locale)) }
+        return date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale))
     }
     #endif
 
@@ -649,7 +717,7 @@ struct CloudFolderView: View {
     private func subtitle(_ file: CloudFile) -> String {
         var parts: [String] = []
         if !file.isFolder, file.size > 0 { parts.append(ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file)) }
-        if let modified = file.modified { parts.append(modified.formatted(date: .abbreviated, time: .omitted)) }
+        if let modified = file.modified { parts.append(modified.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale))) }
         return parts.joined(separator: " · ")
     }
 
@@ -663,11 +731,21 @@ struct CloudFolderView: View {
                                                   subtitles: file.kind == .video ? CloudFiles.subtitles(files, in: drive) : []))
     }
 
+    private func refreshIfOld() {
+        guard files != nil, failure == nil, let loadedAt, Date().timeIntervalSince(loadedAt) > 6 * 3600 else { return }
+        Task { await load() }
+    }
+
     private func load(password: String? = nil, drive: CloudFilesDrive? = nil) async {
+        // A password just typed, or a server just edited, is never dropped for a listing still under way.
+        guard !loading || password != nil || drive != nil else { return }
+        loading = true
+        defer { loading = false }
         let drive = drive ?? self.drive
         do {
             files = try await CloudFiles.list(drive, folder: folder, password: password)
             failure = nil
+            loadedAt = Date()
             #if DEBUG
             // `-qaReadComic <name>` opens that archive or subfolder of the folder in the comic reader; "." the folder itself.
             // `-qaMangaMode vertical|leftToRight|rightToLeft` picks the reader's mode first.

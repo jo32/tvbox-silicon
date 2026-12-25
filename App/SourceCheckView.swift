@@ -350,7 +350,7 @@ struct SourceCheckView: View {
         }
         guard let date = check.finishedAt else { return L10n.text("Not checked yet") }
         if let partial = check.partialStatus { return partial }
-        return L10n.text("Last checked %@", date.formatted(date: .omitted, time: .shortened))
+        return L10n.text("Last checked %@", date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)))
     }
 
     private func counts(_ check: SourceCheck) -> String {

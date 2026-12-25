@@ -2128,8 +2128,6 @@
 "Bangumi" = "Bangumi";
 "Douban Season %@" = "Douban Season %@";
 "System Language" = "System Language";
-"Restart Now" = "Restart Now";
-"Restart Yingxia to use the new language." = "Restart Yingxia to use the new language.";
 "Show Source Text in the App's Script" = "Show Source Text in the App's Script";
 "Already included while Show Source Text in the App's Script is on." = "Already included while Show Source Text in the App's Script is on.";
 "Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language.";
@@ -3636,7 +3634,6 @@
 "Not checked yet" = "Not checked yet";
 "No answer in %lld seconds" = "No answer in %lld seconds";
 "Respond Within" = "Respond Within";
-"Close Yingxia and open it again to use the new language." = "Close Yingxia and open it again to use the new language.";
 
 /* Plex sign-in with a link code (#3658) */
 "Sign In with Plex" = "Sign In with Plex";
@@ -4772,6 +4769,9 @@
 "Cloud Comic Libraries" = "Cloud Comic Libraries";
 "Add as Comic Library" = "Add as Comic Library";
 "Remove Comic Library" = "Remove Comic Library";
+"Show on Source Home" = "Show on Source Home";
+"Remove from Source Home" = "Remove from Source Home";
+"The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again." = "The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again.";
 "No Comics in This Folder" = "No Comics in This Folder";
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "Put comic archives or folders of pictures in this folder and they show here, covered by their first page.";
 "Smooth Mosaic Blocks" = "Smooth Mosaic Blocks";
@@ -4972,3 +4972,16 @@
 "All Copies" = "All Copies";
 "Best Copy Only" = "Best Copy Only";
 "The badges show when the style in Video Tag Style is Badges." = "The badges show when the style in Video Tag Style is Badges.";
+"Live Sources" = "Live Sources";
+"That source didn't load. The list is unchanged." = "That source didn't load. The list is unchanged.";
+"Live Rooms" = "Live Rooms";
+"Cloud Files Is Locked" = "Cloud Files Is Locked";
+"Enter the app passcode to browse your cloud drives." = "Enter the app passcode to browse your cloud drives.";
+"Unlock" = "Unlock";
+"Open Cloud Files" = "Open Cloud Files";
+"Require Passcode for Cloud Files" = "Require Passcode for Cloud Files";
+"Turn Off Cloud Files Passcode" = "Turn Off Cloud Files Passcode";
+"Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive." = "Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive.";
+"Restart Now" = "Restart Now";
+"The menu bar and system buttons change after a restart." = "The menu bar and system buttons change after a restart.";
+"Some system buttons change the next time Yingxia opens." = "Some system buttons change the next time Yingxia opens.";

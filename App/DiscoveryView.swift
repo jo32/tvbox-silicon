@@ -1407,7 +1407,7 @@ struct GlobalSearchView: View {
         guard let until = store.subscription.flatMap({ SourceHealth.shared.pausedUntil(site, origin: $0.origin) }) else {
             return L10n.text("Skipped after repeated failures")
         }
-        return L10n.text("Skipped after repeated failures; back in search at %@", until.formatted(date: .omitted, time: .shortened))
+        return L10n.text("Skipped after repeated failures; back in search at %@", until.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)))
     }
 
     private var failureDetails: some View {
