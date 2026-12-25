@@ -39,6 +39,9 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     /// Only validated public official pages are retained, never signed stream addresses.
     public var officialPage: URL?
     public var posterHeaders: [String: String]?
+    /// How many episodes the line had when this one was played (#4391); nil where the list doesn't say
+    /// (`episodeTotal(of:on:)`). Shown only, never part of the title's identity.
+    public var episodeTotal: Int?
     public var id: String { EpisodeSkipSettings.scope(origin: origin, source: sourceKey, video: videoID) }
     /// The title as the viewer sees it (#2064): the source's key and the video's ID and name, whatever subscription
     /// address it was watched under. A subscription whose address changed here (`moveOrigin`), or that another device
@@ -87,7 +90,7 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case origin, sourceKey, sourceName, videoID, videoName, poster, episodeID, episodeName, episodeFlag, year, officialPage,
-             posterHeaders
+             posterHeaders, episodeTotal
     }
 
     /// As saved, except a media server's token in the poster's address (Emby's `api_key`, kept by history saved before
@@ -106,6 +109,7 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         year = try saved.decodeIfPresent(String.self, forKey: .year)
         officialPage = try saved.decodeIfPresent(URL.self, forKey: .officialPage)
         posterHeaders = try saved.decodeIfPresent([String: String].self, forKey: .posterHeaders)
+        episodeTotal = try saved.decodeIfPresent(Int.self, forKey: .episodeTotal)
     }
 
     public init(origin: URL, site: Site, video: Video, episode: Episode) {
@@ -122,7 +126,19 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         var context = PlaybackHistoryContext(origin: origin, sourceKey: sourceKey, sourceName: sourceName, videoID: videoID, videoName: videoName,
                                              poster: poster, episodeID: episodeID, episodeName: episodeName, episodeFlag: episodeFlag)
         context.year = year; context.officialPage = officialPage; context.posterHeaders = posterHeaders
+        context.episodeTotal = episodeTotal
         return context
+    }
+
+    /// The episodes on `flag`'s line, when they plainly run 1, 2, 3… to the last: the count and the highest number
+    /// agree. A film's qualities, extras among the episodes, or a second season's 13–24 give nil rather than a wrong
+    /// total. Only the two ends are read, so a long list costs nothing.
+    public static func episodeTotal(of episodes: [Episode], on flag: String) -> Int? {
+        let line = episodes.filter { $0.flag == flag }
+        guard line.count > 1, let first = line.first, let last = line.last,
+              let start = TMDBMatch.episodeNumber(first.name), let end = TMDBMatch.episodeNumber(last.name),
+              min(start, end) == 1, max(start, end) == line.count else { return nil }
+        return line.count
     }
 
     /// Names survive list reordering. Never silently resume a different episode

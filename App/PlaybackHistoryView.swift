@@ -579,6 +579,13 @@ struct HistoryCard: View {
         EpisodeLabels.historyLabel(entry.context.episodeName, showsDetails: showsFileDetails)
     }
 
+    /// How many episodes the title has, when known (#4391), and the source it plays from (#9927). A line of its own:
+    /// after the episode's name it was cut off on the History page, and Continue Watching didn't show it.
+    private var sourceLine: String {
+        [entry.context.episodeTotal.map { L10n.text("%@ Episodes", String($0)) } ?? "",
+         SourceLabel(entry.context.sourceName).text].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     private var cardLabel: some View {
         VStack(alignment: centredCaptions ? .center : .leading, spacing: 8) {
             Color.clear.aspectRatio(posterAspectRatio, contentMode: .fit)
@@ -654,15 +661,15 @@ struct HistoryCard: View {
                 .zoomCover(cornerRadius: 10)
             Text(cloudWork?.name ?? entry.context.displayVideoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                 .cardCaption()
+            // The poster already says how far; the line names the episode, and the next its source.
+            Text(episodeLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
+            if !sourceLine.isEmpty {
+                Text(sourceLine).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
+            }
             if details {
-                Text("\(episodeLabel) · \(SourceLabel(entry.context.sourceName).text)")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
                 Text(HistoryFormat.watched(entry)).font(.caption).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1)
                     .cardCaption()
                     .accessibilityLabel(HistoryFormat.status(entry))
-            } else {
-                // The poster already says how far; the line names the episode.
-                Text(episodeLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
             }
         }
         .frame(width: details ? nil : cardWidth)
