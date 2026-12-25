@@ -206,6 +206,12 @@ public enum CloudStreams {
         Task { await stream.setDuration(seconds) }
     }
 
+    /// Lets go of the chunks behind the player, and any it jumped away from, in every open stream. Those ahead stay.
+    /// For a paused video in an app that has left the screen, which iOS ends sooner the more memory it holds.
+    public static func releasePlayed() async {
+        for stream in CloudStreamStore.shared.all { await stream.releasePlayed() }
+    }
+
     public static func stop(_ url: URL) {
         copies.withLock { _ = $0.removeValue(forKey: url) }
         CloudPlaylists.shared.remove(url)
@@ -382,6 +388,8 @@ private final class CloudStreamStore: @unchecked Sendable {
             return stream
         }
     }
+
+    var all: [CloudByteStream] { lock.withLock { Array(streams.values) } }
 
     /// A new preview address for the stream at `url`, nil when there is none.
     func preview(of url: URL) -> URL? {
@@ -669,6 +677,27 @@ actor CloudByteStream {
         let limit = disk == nil ? cacheLimit : min(cacheLimit, Self.diskBackedChunks)
         while recent.count > limit { cache[recent.removeFirst()] = nil }
     }
+
+    /// Drops the chunks in memory no reader is on or coming to. The two behind each reader stay, as do the file's first
+    /// chunk and its index, which the player may ask for again.
+    func releasePlayed() {
+        guard !readers.isEmpty else { return }
+        // A step back leaves `readers` where they were: the last read says where the player is then.
+        let places = readers + (lastReadEnd.map { [$0 / Self.chunkSize] } ?? [])
+        let index = indexBytes.map { $0.lowerBound / Self.chunkSize...max($0.lowerBound, $0.upperBound - 1) / Self.chunkSize }
+        let kept = recent.filter { chunk in
+            chunk == 0 || chunk == chunks - 1 || index?.contains(chunk) == true || waiting[chunk] != nil
+                || places.contains { chunk >= $0 - 2 && chunk <= $0 + readAheadChunks + 1 }
+        }
+        guard kept.count < recent.count else { return }
+        Diagnostics.shared.record(.info, "cloud.stream", "released \(recent.count - kept.count) of \(recent.count) chunks in the background")
+        let keep = Set(kept)
+        cache = cache.filter { keep.contains($0.key) }
+        recent = kept
+    }
+
+    /// The chunks in memory, for tests.
+    var chunksInMemory: Set<Int> { Set(cache.keys) }
 
     /// Chunks kept in memory beside a disk window: the one each reader (video, audio) is on and the next.
     static let diskBackedChunks = 6
