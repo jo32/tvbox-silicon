@@ -857,7 +857,10 @@ public final class CloudDriveBridge implements AutoCloseable {
         return ext.toString();
     }
 
-    public String rewriteAddress(String address) {
+    public String rewriteAddress(String address) { return rewriteAddress(address, 0); }
+
+    private String rewriteAddress(String address, int depth) {
+        if (depth > 4) return address;
         // FongMi's player turns proxy://<query> into its local /proxy?<query> server; the aowu Bili spiders
         // (合集, 歌曲, 教育...) answer with these. Give it the loopback form the rules below already route.
         if (address.startsWith("proxy://")) address = "http://127.0.0.1:9978/proxy?" + address.substring("proxy://".length());
@@ -868,7 +871,19 @@ public final class CloudDriveBridge implements AutoCloseable {
         // Preserve Bili's dedicated progressive-MP4 resolver and plain HLS unwrapping.
         if (address.contains("do=bili") || address.contains("do=m3u8")) return address;
         if (address.matches("^http://(127\\.0\\.0\\.1|localhost)(:-?\\d+)?/proxy\\?.*")) {
-            return base() + "media?" + address.substring(address.indexOf('?') + 1);
+            String query = address.substring(address.indexOf('?') + 1);
+            // Aowu's drive lines wrap their CDN link in the plugin's own Go multi-thread proxy:
+            // /proxy?url=<encoded link>&thread=16&remove=true, with no `do`. That binary is an Android ELF
+            // and never listens here, and the plugin's Proxy needs `do=`, so the wrapper only ever answers
+            // 502. Its `thread` config is a switch: 1 or less already returns the bare link; above 1 the
+            // link is still right there in `url`, so hand that to the player instead of the dead wrapper.
+            Map<String,String> parameters = queryParameters(query);
+            if (!parameters.containsKey("do") && parameters.containsKey("url")) {
+                String inner = parameters.get("url").trim();
+                if ((inner.startsWith("http://") || inner.startsWith("https://")) && !inner.equals(address))
+                    return rewriteAddress(inner, depth + 1);
+            }
+            return base() + "media?" + query;
         }
         return address;
     }

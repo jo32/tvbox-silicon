@@ -1,6 +1,78 @@
 import SwiftUI
 import TVCore
 
+/// Discover's series shelf and its week page read the same public calendar. Work belongs to a region, language
+/// and server, not to the current profile's selection. A previous request can finish without changing another
+/// region's shelf; per-key sharing also avoids asking twice when the user picks a region in the week page.
+@MainActor @Observable final class DiscoverSeriesCalendars {
+    static let shared = DiscoverSeriesCalendars()
+    private var weeks: [String: TMDBCalendar.Week] = [:]
+    @ObservationIgnored private var reading: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var running: [String: Task<TMDBCalendar.Week?, Never>] = [:]
+
+    private func key(_ region: TMDBCalendar.Region, language: String) -> String {
+        AnswerCache.discoverKey(region.discoverCacheList, language: language)
+    }
+
+    func week(_ region: TMDBCalendar.Region, language: String = TMDBMatch.language) -> TMDBCalendar.Week? {
+        weeks[key(region, language: language)]
+    }
+
+    /// Read the selected region's kept answer without using the network, including at app preload.
+    func restore(_ region: TMDBCalendar.Region, language: String = TMDBMatch.language) async {
+        await restore(key(region, language: language))
+    }
+
+    private func restore(_ key: String) async {
+        guard weeks[key] == nil else { return }
+        if let existing = reading[key] { return await existing.value }
+        let task = Task {
+            let kept = await Task.detached(priority: .userInitiated) {
+                AnswerCache.shared.kept(TMDBCalendar.Week.self, for: key)?.value
+            }.value
+            // Another caller may already have refreshed this exact cache key.
+            if weeks[key] == nil, let kept, kept.current() { weeks[key] = kept }
+            reading[key] = nil
+        }
+        reading[key] = task
+        await task.value
+    }
+
+    @discardableResult func load(_ region: TMDBCalendar.Region, refresh: Bool = false, freshFor: TimeInterval = 5 * 60,
+                                language: String = TMDBMatch.language) async -> TMDBCalendar.Week? {
+        let cacheKey = key(region, language: language)
+        if let existing = running[cacheKey] {
+            let value = await existing.value
+            guard refresh else { return value }
+            if let next = running[cacheKey] { return await next.value }
+        }
+        let task = Task {
+            await restore(cacheKey)
+            let current = weeks[cacheKey]?.current() ?? false
+            let outcome = await AnswerCache.shared.refresh(cacheKey, freshFor: current ? freshFor : 0, force: refresh) {
+                try await TMDBCalendar.week(.tv, region: region, language: language, reload: refresh)
+            }
+            // A request's identity is immutable, even when the viewer changes region/profile/language while waiting.
+            if case .fetched(let week) = outcome { weeks[cacheKey] = week }
+            running[cacheKey] = nil
+            return weeks[cacheKey]
+        }
+        running[cacheKey] = task
+        return await task.value
+    }
+}
+
+/// The same local choice is available in Edit Layout even when that region has no titles airing today.
+struct DiscoverSeriesRegionPicker: View {
+    @StoredSetting(TMDBCalendar.Region.preferenceKey, store: Profiles.shared.currentDefaults) private var region = TMDBCalendar.Region.all
+    var body: some View {
+        Picker(L10n.text("Region"), selection: $region) {
+            ForEach(TMDBCalendar.Region.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .accessibilityIdentifier("discover.layout.airingSeriesRegion")
+    }
+}
+
 /// The week page behind Discover's Airing Today shelves (TMDBCalendar): anime, or series by region, one day at a
 /// time, as Discover's own poster grid with the air time and episode under each cover. On the TV it is laid out as
 /// the See All pages there are, with the filters as menu chips.
@@ -8,7 +80,8 @@ struct DiscoverCalendarView: View {
     @State private var weeks: [String: TMDBCalendar.Week]
     @State private var failed = Set<String>()
     @State private var kind: TMDBCalendar.Kind
-    @State private var region = TMDBCalendar.Region.all
+    @StoredSetting(TMDBCalendar.Region.preferenceKey, store: Profiles.shared.currentDefaults) private var region = TMDBCalendar.Region.all
+    @State private var seriesCalendars = DiscoverSeriesCalendars.shared
     /// The day picked, by date; today until the viewer picks another.
     @State private var picked: [String: String] = [:]
     #if !os(tvOS)
@@ -20,14 +93,13 @@ struct DiscoverCalendarView: View {
     init(initial: [TMDBCalendar.Kind: TMDBCalendar.Week] = [:], kind: TMDBCalendar.Kind = .anime) {
         var weeks: [String: TMDBCalendar.Week] = [:]
         if let anime = initial[.anime] { weeks[Self.key(.anime, .preferred)] = anime }
-        if let series = initial[.tv] { weeks[Self.key(.tv, .all)] = series }
         _weeks = State(initialValue: weeks)
         _kind = State(initialValue: kind)
     }
 
-    private static func key(_ kind: TMDBCalendar.Kind, _ region: TMDBCalendar.Region) -> String { kind == .anime ? "anime" : "tv|\(region.rawValue)" }
+    private static func key(_ kind: TMDBCalendar.Kind, _ region: TMDBCalendar.Region) -> String { kind == .anime ? "anime" : "tv|\(region.rawValue)|\(TMDBMatch.language)" }
     private var key: String { Self.key(kind, region) }
-    private var week: TMDBCalendar.Week? { weeks[key] }
+    private var week: TMDBCalendar.Week? { kind == .tv ? seriesCalendars.week(region) : weeks[key] }
     private var date: String? {
         // A pick from last week is not in the fresh week's days; fall back to today rather than show nothing.
         let chosen = picked[key]
@@ -50,7 +122,7 @@ struct DiscoverCalendarView: View {
             .background { DiscoverCanvas(poster: day?.items.first?.cover) }
             .foregroundStyle(.white).preferredColorScheme(.dark)
             .task(id: key + staleMark) {
-                if let week = weeks[key], week.current() { return }
+                if let week, week.current() { return }
                 await load()
             }
     }
@@ -202,6 +274,12 @@ struct DiscoverCalendarView: View {
     private func load() async {
         let (key, kind, region) = (key, kind, region)
         failed.remove(key)
+        if kind == .tv {
+            let week = await seriesCalendars.load(region, freshFor: 0)
+            guard !Task.isCancelled else { return }
+            if week == nil { failed.insert(key) }
+            return
+        }
         do { weeks[key] = try await TMDBCalendar.week(kind, region: region) } catch {
             guard !(error is CancellationError) else { return }
             Diagnostics.shared.record(.warning, "calendar", "calendar=\(key) failed=\(String(reflecting: error))")
@@ -324,6 +402,7 @@ struct DiscoverAiringTile: View {
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 .overlay(alignment: .topLeading) { badge.padding(6) }
                 .overlay(alignment: .bottomLeading) { audience(20).padding(6) }
+                .zoomCover(cornerRadius: 12)
             VStack(alignment: .leading, spacing: 1) {
                 Text(ContentText.display(item.title)).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 caption.lineLimit(1)
