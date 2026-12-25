@@ -596,6 +596,10 @@
 "1 episode" = "1 episode";
 "%lld episodes" = "%lld episodes";
 "Play %@" = "Play %@";
+"Select Range…" = "Select Range…";
+"First episode, such as 1" = "First episode, such as 1";
+"How many episodes, such as 20" = "How many episodes, such as 20";
+"The names here don't give sure episode numbers, so this counts down the list: 1 is the first one shown." = "The names here don't give sure episode numbers, so this counts down the list: 1 is the first one shown.";
 "Cache Episodes" = "Cache Episodes";
 "Select All" = "Select All";
 "Expand All" = "Expand All";
