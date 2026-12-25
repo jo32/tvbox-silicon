@@ -885,7 +885,7 @@ public actor NovelBooks {
     /// A chapter's text, saved once read. `chapters` is the table of contents it belongs to (for the next chapter's
     /// address, which some sources' paging needs). When the network answers nothing, a copy already saved (#1816)
     /// is read instead: a downloaded book still turns its pages offline.
-    public func content(_ book: NovelBook, chapters: [NovelChapter], index: Int, refresh: Bool = false) async throws -> NovelContent {
+    public func content(_ book: NovelBook, chapters: [NovelChapter], index: Int, refresh: Bool = false, pooled: Bool = false) async throws -> NovelContent {
         guard chapters.indices.contains(index) else { throw TVError.unsupported(L10n.text("This chapter is not in the table of contents.")) }
         let chapter = chapters[index]
         let file = Self.contentFile(book, chapter)
@@ -903,7 +903,9 @@ public actor NovelBooks {
         let task = Task { () throws -> NovelContent in
             do {
                 let source = try await Self.source(book.sourceKey)
-                var content = try await NovelRuntime.shared.content(source, book: book, chapter: chapter, next: next)
+                var content = pooled
+                    ? try await NovelRuntime.shared.downloadContent(source, book: book, chapter: chapter, next: next)
+                    : try await NovelRuntime.shared.content(source, book: book, chapter: chapter, next: next)
                 if content.title.isEmpty { content.title = chapter.title }
                 guard !content.paragraphs.isEmpty else { throw TVError.unsupported(L10n.text("The source returned an empty chapter.")) }
                 try? FileManager.default.createDirectory(at: Self.folder(book), withIntermediateDirectories: true)
@@ -922,19 +924,42 @@ public actor NovelBooks {
         return content
     }
 
+    /// Chapters fetched at once by a whole-book download. Four, as comic pages are fetched
+    /// (`ComicDownloads.pagesAtOnce`): each chapter is a script call against one site, and more lanes
+    /// buy little once the site is the limit, while looking like scraping to it.
+    static let downloadLanes = 4
+
     /// Saves the chapters in `indexes` (skipping the already-on-disk ones) so the book reads with no network (#1816).
     /// A quiet read, like `prefetch`: failures on one chapter do not stop the rest. Returns how many it saved.
-    public func downloadChapters(_ book: NovelBook, chapters: [NovelChapter], _ indexes: [Int]) async -> Int {
-        var saved = 0
-        for index in indexes where chapters.indices.contains(index) {
-            guard !chapters[index].isVolume else { continue }
-            if hasContent(book, chapters[index]) { continue }
-            do {
-                let text = try await content(book, chapters: chapters, index: index)
-                if let images = text.images { await NovelLibrary.fetchImages(book, images) }
-                saved += 1
-            } catch {
-                continue
+    /// Chapters are fetched `downloadLanes` at a time through the pooled runtimes: one at a time through
+    /// the reading runtime, a whole book was a chapter's round trip multiplied by its length.
+    /// `progress` is told how many of the chapters it set out to fetch are settled (saved or failed)
+    /// and how many that is in all, as each one finishes, so the caller can show it.
+    public func downloadChapters(_ book: NovelBook, chapters: [NovelChapter], _ indexes: [Int],
+                                 progress: (@MainActor @Sendable (Int, Int) -> Void)? = nil) async -> Int {
+        var seen = Set<Int>()
+        let wanted = indexes.filter { chapters.indices.contains($0) && !chapters[$0].isVolume && !hasContent(book, chapters[$0]) && seen.insert($0).inserted }
+        await progress?(0, wanted.count)
+        var saved = 0, settled = 0
+        await withTaskGroup(of: Bool.self) { group in
+            var next = wanted.makeIterator()
+            func add(_ index: Int) {
+                group.addTask {
+                    do {
+                        let text = try await self.content(book, chapters: chapters, index: index, pooled: true)
+                        if let images = text.images { await NovelLibrary.fetchImages(book, images) }
+                        return true
+                    } catch {
+                        return false
+                    }
+                }
+            }
+            for _ in 0..<Self.downloadLanes { if let index = next.next() { add(index) } }
+            while let done = await group.next() {
+                if done { saved += 1 }
+                settled += 1
+                await progress?(settled, wanted.count)
+                if let index = next.next() { add(index) }
             }
         }
         return saved

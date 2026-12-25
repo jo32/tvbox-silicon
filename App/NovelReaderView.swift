@@ -3719,8 +3719,8 @@ private struct NovelReaderContents: View {
                 let book = model.book, displayChapters = model.displayChapters
                 NovelChapterList(book: book, chapters: displayChapters, current: model.currentChapter,
                                  colors: NovelListColors(background: colors.background, text: colors.text, accent: Brand.accent)) { open($0, 0) }
-                    download: { indexes in
-                        _ = await NovelBooks.shared.downloadChapters(book, chapters: displayChapters, indexes)
+                    download: { indexes, progress in
+                        _ = await NovelBooks.shared.downloadChapters(book, chapters: displayChapters, indexes, progress: progress)
                     }
             }
         }

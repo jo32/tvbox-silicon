@@ -3537,6 +3537,7 @@
 "Select Chapters" = "챕터 선택";
 "Select to Here" = "여기까지 선택";
 "Cache All" = "모두 캐시";
+"Cache Whole Book" = "책 전체 캐시";
 "Cache Unread" = "읽지 않은 챕터 캐시";
 "Cache Next Unread" = "다음 읽지 않은 챕터 캐시";
 "1 Chapter" = "1개 챕터";

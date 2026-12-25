@@ -3537,6 +3537,7 @@
 "Select Chapters" = "話を選択";
 "Select to Here" = "ここまで選択";
 "Cache All" = "すべてキャッシュ";
+"Cache Whole Book" = "本全体をキャッシュ";
 "Cache Unread" = "未読の話をキャッシュ";
 "Cache Next Unread" = "次の未読をキャッシュ";
 "1 Chapter" = "1 話";
