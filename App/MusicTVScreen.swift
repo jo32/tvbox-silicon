@@ -155,11 +155,11 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             // How songs are picked, then whether the list starts over (#7890): Repeat One left the repeat choices for
             // the play order, beside In Order and Shuffle.
             let orders = MusicPlayOrder.allCases.filter { $0 != .shuffle || queue.tracks.count > 1 }.map { order in
-                UIAction(title: order.label, image: MenuIcon.uiImage(order.symbol), state: music.playOrder == order ? .on : .off) { _ in
+                UIAction(title: order.label, image: MenuIcon.uiImage(order.menuSymbol), state: music.playOrder == order ? .on : .off) { _ in
                     music.setPlayOrder(order)
                 } as UIMenuElement
             }
-            items.append(UIMenu(title: music.playOrder.label, image: MenuIcon.uiImage(music.playOrder.symbol), children: orders))
+            items.append(UIMenu(title: music.playOrder.label, image: MenuIcon.uiImage(music.playOrder.menuSymbol), children: orders))
             items.append(UIAction(title: L10n.text("Repeat All"), image: MenuIcon.uiImage("repeat"), state: music.activeListRepeat ? .on : .off) { _ in
                 music.toggleListRepeat()
             })

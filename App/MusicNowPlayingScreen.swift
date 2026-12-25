@@ -653,10 +653,10 @@ struct MusicRepeatPicker: View {
     var body: some View {
         Picker(selection: Binding(get: { music.playOrder }, set: { music.setPlayOrder($0) })) {
             ForEach(MusicPlayOrder.allCases.filter { $0 != .shuffle || (music.queue?.tracks.count ?? 0) > 1 }, id: \.self) {
-                Label($0.label, menuIcon: $0.symbol).tag($0)
+                Label($0.label, menuIcon: $0.menuSymbol).tag($0)
             }
         } label: {
-            Label(L10n.text("Play Order"), menuIcon: music.playOrder.symbol)
+            Label(L10n.text("Play Order"), menuIcon: music.playOrder.menuSymbol)
         }
         .pickerStyle(.menu)
         Toggle(isOn: Binding(get: { music.activeListRepeat }, set: { if $0 != music.activeListRepeat { music.toggleListRepeat() } })) {
