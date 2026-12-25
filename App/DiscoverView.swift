@@ -270,33 +270,33 @@ import TVCore
         if !Task.isCancelled { following = kept.merging(fresh) { _, new in new } }
     }
 
-    func loadDouban(refresh: Bool = false, freshFor: TimeInterval = DiscoverModel.freshFor) async {
-        await share("douban", again: refresh) { await self.fetchDouban(refresh: refresh, freshFor: freshFor) }
-    }
-
-    private func fetchDouban(refresh: Bool, freshFor: TimeInterval) async {
-        await restore()
-        let answers = answers
-        let pending = DoubanCatalog.Feed.allCases.map { feed in (feed, key(List.douban(feed)), douban[feed] == nil ? 0 : freshFor) }
-        await withTaskGroup(of: (DoubanCatalog.Feed, AnswerCache.Outcome<[DoubanCatalog.Item]>).self) { group in
-            for (feed, key, freshFor) in pending {
+    func loadDouban(_ feeds: [DoubanCatalog.Feed], refresh: Bool = false, freshFor: TimeInterval = DiscoverModel.freshFor) async {
+        await withTaskGroup(of: Void.self) { group in
+            for feed in feeds {
+                // A feed already on its way is shared, but turning another category on needn't wait for it.
                 group.addTask {
-                    (feed, await answers.refresh(key, freshFor: freshFor, force: refresh) {
-                        do {
-                            let items = try await DoubanCatalog.items(feed, reload: refresh)
-                            // An empty list is no answer: the shelf keeps what it had.
-                            guard !items.isEmpty else { throw URLError(.zeroByteResource) }
-                            return items
-                        } catch {
-                            if !(error is CancellationError) { Diagnostics.shared.record(.warning, "douban", "list=\(feed.rawValue) failed=\(String(reflecting: error))") }
-                            throw error
-                        }
-                    })
+                    guard !Task.isCancelled else { return }
+                    await self.loadDoubanFeed(feed, refresh: refresh, freshFor: freshFor)
                 }
             }
-            for await (feed, outcome) in group {
-                if case .fetched(let items) = outcome { douban[feed] = items }
+        }
+    }
+
+    private func loadDoubanFeed(_ feed: DoubanCatalog.Feed, refresh: Bool, freshFor: TimeInterval) async {
+        await share(List.douban(feed), again: refresh) {
+            await self.restore()
+            let outcome = await self.answers.refresh(self.key(List.douban(feed)), freshFor: self.douban[feed] == nil ? 0 : freshFor, force: refresh) {
+                do {
+                    let items = try await DoubanCatalog.items(feed, reload: refresh)
+                    // An empty list is no answer: the shelf keeps what it had.
+                    guard !items.isEmpty else { throw URLError(.zeroByteResource) }
+                    return items
+                } catch {
+                    if !(error is CancellationError) { Diagnostics.shared.record(.warning, "douban", "list=\(feed.rawValue) failed=\(String(reflecting: error))") }
+                    throw error
+                }
             }
+            if case .fetched(let items) = outcome { self.douban[feed] = items }
         }
     }
 }
@@ -340,6 +340,23 @@ struct DiscoverView: View {
     @StoredSetting("discover.sectionOrder") private var sectionOrder = ""
     /// Douban's lists are in Chinese: shown by default only when the app is.
     @StoredSetting("discover.doubanShown") private var doubanShown = TMDBMatch.language.hasPrefix("zh")
+    @StoredSetting("discover.doubanMoviesShown") private var doubanMoviesShown = true
+    @StoredSetting("discover.doubanSeriesShown") private var doubanSeriesShown = true
+    @StoredSetting("discover.doubanVarietyShown") private var doubanVarietyShown = true
+
+    /// Keep the master switch (and its language-dependent default), independently of saved feed choices.
+    private var activeDoubanFeeds: [DoubanCatalog.Feed] {
+        DoubanCatalog.Feed.visible(master: doubanShown, movies: doubanMoviesShown,
+                                   series: doubanSeriesShown, variety: doubanVarietyShown)
+    }
+
+    private func doubanFeedShown(_ feed: DoubanCatalog.Feed) -> Binding<Bool> {
+        switch feed {
+        case .movies: $doubanMoviesShown
+        case .television: $doubanSeriesShown
+        case .variety: $doubanVarietyShown
+        }
+    }
     /// IMDb's and Douban's charts of the day (#631), or this week's TMDB trending titles when those didn't load.
     /// Not trending while they still may: the carousel would change under the viewer.
     private var featured: [TMDBCatalog.Item] {
@@ -389,7 +406,7 @@ struct DiscoverView: View {
                     DiscoverBackdrop(paint: nil, width: proxy.size.width, heroHeight: heroHeight, scrollY: 0, trailer: nil, playsTrailer: false, plainFollowsScheme: true)
                 }
                 ScrollView {
-                    let sections = DiscoverSection.ordered(sectionOrder).filter(visible)
+                    let sections = DiscoverSection.ordered(sectionOrder).filter { visible($0) && ($0 != .douban || !activeDoubanFeeds.isEmpty) }
                     let heroFirst = sections.first == .hero
                     VStack(alignment: .leading, spacing: 30) {
                         // Nothing before the kept lists were read (a moment, only when the app opens on this page): the
@@ -472,8 +489,9 @@ struct DiscoverView: View {
                 .modifier(DiscoverQAAnchor())
                 #endif
                 .refreshable {
-                    if doubanShown {
-                        async let douban: Void = model.loadDouban(refresh: true)
+                    let feeds = activeDoubanFeeds
+                    if !feeds.isEmpty {
+                        async let douban: Void = model.loadDouban(feeds, refresh: true)
                         await model.load(refresh: true)
                         await douban
                     } else { await model.load(refresh: true) }
@@ -581,12 +599,12 @@ struct DiscoverView: View {
             guard phase == .active, onScreen else { return }
             Task {
                 await model.load(freshFor: DiscoverModel.foregroundFreshFor)
-                if doubanShown { await model.loadDouban(freshFor: DiscoverModel.foregroundFreshFor) }
+                await model.loadDouban(activeDoubanFeeds, freshFor: DiscoverModel.foregroundFreshFor)
             }
         }
         .task(id: store.visibleHistory.isEmpty) { if !store.visibleHistory.isEmpty, visible(.popular) { await model.loadPopular() } }
         .task(id: store.visibleHistory.isEmpty) { if !store.visibleHistory.isEmpty, visible(.commented) { await model.loadCommented() } }
-        .task(id: doubanShown) { if doubanShown { await model.loadDouban() } }
+        .task(id: activeDoubanFeeds) { await model.loadDouban(activeDoubanFeeds) }
         #if DEBUG
         // `-qaPage douban-list:<movie_hot_gaia|tv_hot|show_hot>` opens that list's See All once it has loaded.
         .task(id: model.douban.count) {
@@ -604,7 +622,7 @@ struct DiscoverView: View {
         #endif
         .sheet(isPresented: $editing) {
             NavigationStack {
-                DiscoverLayoutEditor(order: $sectionOrder, shown: shown)
+                DiscoverLayoutEditor(order: $sectionOrder, shown: shown, doubanFeedShown: doubanFeedShown)
                     .navigationTitle(L10n.text("Edit Layout"))
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { editing = false } } }
             }.preferredColorScheme(.dark).discoverSheetSize(width: 420, height: 620)
@@ -648,8 +666,9 @@ struct DiscoverView: View {
         guard !refreshingCovers else { return }
         refreshingCovers = true
         Task {
-            if doubanShown {
-                async let douban: Void = model.loadDouban(refresh: true)
+            let feeds = activeDoubanFeeds
+            if !feeds.isEmpty {
+                async let douban: Void = model.loadDouban(feeds, refresh: true)
                 await model.load(refresh: true)
                 await douban
             } else {
@@ -1084,7 +1103,7 @@ struct DiscoverView: View {
     /// Douban's hot lists, captioned with Douban's score. A title opens as the TMDB one it matches.
     private var doubanShelves: some View {
         VStack(alignment: .leading, spacing: 30) {
-            ForEach(DoubanCatalog.Feed.allCases, id: \.self) { feed in
+            ForEach(activeDoubanFeeds, id: \.self) { feed in
                 let items = model.douban[feed] ?? []
                 if !items.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
@@ -2598,6 +2617,17 @@ struct DiscoverGridSizeMenu: View {
 // MARK: Douban
 
 extension DoubanCatalog.Feed {
+    static func visible(master: Bool, movies: Bool, series: Bool, variety: Bool) -> [DoubanCatalog.Feed] {
+        guard master else { return [] }
+        return allCases.filter { feed in
+            switch feed {
+            case .movies: movies
+            case .television: series
+            case .variety: variety
+            }
+        }
+    }
+
     var title: String {
         switch self {
         case .movies: L10n.text("Douban Hot Movies")
@@ -2827,6 +2857,7 @@ private struct DoubanTitleView: View {
 private struct DiscoverLayoutEditor: View {
     @Binding var order: String
     let shown: (DiscoverSection) -> Binding<Bool>
+    let doubanFeedShown: (DoubanCatalog.Feed) -> Binding<Bool>
     /// Whether the hero and a title's page play their trailer by themselves (#6905).
     @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
     /// Whether a title's page searches the viewer's sources by itself when it opens (#6742).
@@ -2882,6 +2913,18 @@ private struct DiscoverLayoutEditor: View {
                 #else
                 Text(L10n.text("Drag a shelf to move it."))
                 #endif
+            }
+            Section {
+                ForEach(DoubanCatalog.Feed.allCases, id: \.self) { feed in
+                    Toggle(feed.title, isOn: doubanFeedShown(feed))
+                        #if !os(tvOS)
+                        .settingsSwitch()
+                        #endif
+                        .accessibilityIdentifier("discover.layout.douban." + feed.rawValue)
+                }
+                .disabled(!shown(.douban).wrappedValue)
+            } header: {
+                Text(DiscoverSection.douban.title)
             }
         }
         #if os(iOS)

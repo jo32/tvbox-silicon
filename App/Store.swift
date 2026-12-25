@@ -2037,6 +2037,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
         // Discover's Edit Layout (#6890)
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
+        "discover.doubanMoviesShown": .bool, "discover.doubanSeriesShown": .bool, "discover.doubanVarietyShown": .bool,
         "discover.autoplayTrailers": .bool, "discover.autoSearchSources": .bool, "favorites.discoverMovies": .bool,
         // Playback
         "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
@@ -2111,6 +2112,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Show Favorite Movies in Favorites (#6854). Each is taken only as on or off.
     static let discoverLayoutSwitches: Set<String> = [
         "discover.doubanShown", "discover.autoplayTrailers", "discover.autoSearchSources", "favorites.discoverMovies",
+        "discover.doubanMoviesShown", "discover.doubanSeriesShown", "discover.doubanVarietyShown",
     ]
 
     private static func validSections(_ text: String, excluding fixed: DiscoverSection) -> Bool {
