@@ -5110,3 +5110,7 @@
 "Refresh Subscriptions" = "刷新订阅";
 "Fetches every subscription again, so a music source that stopped working picks up its new address." = "重新拉取全部订阅，让失效的音乐源拿到新地址。";
 "Sync from Link Again" = "从链接再次同步";
+
+/* Watch Now manga and novel favorites (#7014) */
+"Favorite Comics" = "收藏的漫画";
+"Favorite Novels" = "收藏的小说";

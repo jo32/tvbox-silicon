@@ -5112,3 +5112,7 @@
 "Refresh Subscriptions" = "Refresh Subscriptions";
 "Fetches every subscription again, so a music source that stopped working picks up its new address." = "Fetches every subscription again, so a music source that stopped working picks up its new address.";
 "Sync from Link Again" = "Sync from Link Again";
+
+/* Watch Now manga and novel favorites (#7014) */
+"Favorite Comics" = "Favorite Comics";
+"Favorite Novels" = "Favorite Novels";
