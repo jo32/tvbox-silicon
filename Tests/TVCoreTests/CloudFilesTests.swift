@@ -231,9 +231,9 @@ import Testing
         }
         let drive = CloudFilesDrive.alist(AListServer(name: "NAS", address: "http://nas:5005", kind: .webdav)), now = Date()
         _ = try await listings.list(drive, folder: "/", now: now)
-        _ = try await listings.list(drive, folder: "/", now: now + 200)
+        _ = try await listings.list(drive, folder: "/", now: now + ShareListings.keeps - 1)
         #expect(await asked.all == ["/"])
-        _ = try await listings.list(drive, folder: "/", now: now + 301)
+        _ = try await listings.list(drive, folder: "/", now: now + ShareListings.keeps + 1)
         _ = try? await listings.list(drive, folder: "/bad", now: now)
         _ = try? await listings.list(drive, folder: "/bad", now: now)
         #expect(await asked.all == ["/", "/", "/bad", "/bad"])
@@ -358,6 +358,56 @@ import Testing
         #expect(deep.files.isEmpty)
     }
 
+    /// Punctuation in a share's names is not part of the title, and an episode file named only by
+    /// its number is found with the name of the folder that holds it (#2328).
+    @Test func aShareSearchFoldsPunctuationAndReadsThePath() async throws {
+        let tree: [String: [CloudFile]] = [
+            "/dav": [CloudFile(id: "/dav/Iron.Man.2008", name: "Iron.Man.2008", isFolder: true),
+                     CloudFile(id: "/dav/Spider Man.mkv", name: "Spider Man.mkv", isFolder: false)],
+            "/dav/Iron.Man.2008": [CloudFile(id: "/dav/Iron.Man.2008/S01E01.mkv", name: "S01E01.mkv", isFolder: false)],
+        ]
+        let iron = try await CloudFilesSource.walkSearch("Iron Man", root: "/dav", page: 1,
+                                                        plays: { $0.name.hasSuffix(".mkv") }) { tree[$0] ?? [] }
+        #expect(iron.files.map(\.name) == ["Iron.Man.2008"])
+        let episode = try await CloudFilesSource.walkSearch("iron man S01E01", root: "/dav", page: 1,
+                                                           plays: { $0.name.hasSuffix(".mkv") }) { tree[$0] ?? [] }
+        #expect(episode.files.map(\.name) == ["S01E01.mkv"])
+        // The share's own name isn't about any of its files.
+        for query in ["dav", "dav S01E01", "dav spider"] {
+            let none = try await CloudFilesSource.walkSearch(query, root: "/dav", page: 1,
+                                                            plays: { $0.name.hasSuffix(".mkv") }) { tree[$0] ?? [] }
+            #expect(none.files.isEmpty)
+        }
+        let spider = try await CloudFilesSource.walkSearch("Spider-Man", root: "/dav", page: 1,
+                                                          plays: { $0.name.hasSuffix(".mkv") }) { tree[$0] ?? [] }
+        #expect(spider.files.map(\.name) == ["Spider Man.mkv"])
+    }
+
+    /// A library larger than one search's bounds: the next search goes on where the last one stopped (#9544).
+    @Test func aShareSearchGoesFurtherEachTime() async throws {
+        let many = CloudFilesSource.searchListings, drive = CloudFilesDrive.alist(AListServer(name: "NAS", address: "http://nas:5005", kind: .webdav))
+        let asked = Listings()
+        let share = ShareListings { _, folder in
+            await asked.add(folder)
+            if folder == "/" { return (0..<many + 50).map { CloudFile(id: "/\($0)", name: "day \($0)", isFolder: true) } }
+            if folder == "/\(many + 40)" { return [CloudFile(id: folder + "/film", name: "铁拳教育", isFolder: true)] }
+            return []
+        }
+        @Sendable func search(_ page: Int) async throws -> [String] {
+            try await CloudFilesSource.walkSearch("铁拳教育", root: "/", page: page, plays: { _ in true },
+                                                  kept: { await share.kept(drive, folder: $0) }) { try await share.list(drive, folder: $0) }.files.map(\.id)
+        }
+        #expect(try await search(1).isEmpty)
+        #expect(await asked.all.count == many)
+        // A later page of the same answer asks for nothing more.
+        #expect(try await search(2).isEmpty)
+        #expect(await asked.all.count == many)
+        #expect(try await search(1) == ["/\(many + 40)/film"])
+        // No folder was asked for twice.
+        let all = await asked.all
+        #expect(Set(all).count == all.count && all.count == many + 52)
+    }
+
     @Test func aDriveSourceNamesFilesAndFoldersByTheirIDs() throws {
         let file = CloudFile(id: "/Local/剧集/S01E01 #1|a%b.mp4", name: "S01E01 #1|a%b.mp4", isFolder: false, size: 2048)
         let entry = CloudFilesSource.Entry(file)
@@ -402,6 +452,35 @@ import Testing
             let site = CloudFilesSource.site(drive)
             #expect(site.isCloudFiles && !site.searchable && site.canBrowse(jarURL: nil))
         }
+    }
+
+    /// A folder chosen for a drive source's home page stays chosen across launches, is told apart from
+    /// the same folder of another drive, and toggling it again takes it off (#8450, #5070). The kept
+    /// record holds only the drive key, folder id and name — no sign-in or cookie.
+    @Test func chosenHomeFoldersKeepAndToggle() throws {
+        let defaults = UserDefaults(suiteName: "cloud-home-folders-tests")!
+        defaults.removePersistentDomain(forName: "cloud-home-folders-tests")
+        defer { defaults.removePersistentDomain(forName: "cloud-home-folders-tests") }
+        #expect(CloudHomeFolders.folders(drive: .quark, defaults: defaults).isEmpty)
+        #expect(CloudFilesSource.home([]) == .root)
+
+        CloudHomeFolders.toggle(drive: .quark, folder: "folder-1", name: "Films", defaults: defaults)
+        CloudHomeFolders.toggle(drive: .uc, folder: "folder-1", name: "Films", defaults: defaults)
+        CloudHomeFolders.toggle(drive: .quark, folder: "folder-2", name: "Shows", defaults: defaults)
+        let films = CloudHomeFolder(drive: "quark", folder: "folder-1", name: "Films")
+        let shows = CloudHomeFolder(drive: "quark", folder: "folder-2", name: "Shows")
+        #expect(CloudHomeFolders.folders(drive: .quark, defaults: defaults) == [films, shows])
+        #expect(CloudHomeFolders.contains(drive: .uc, folder: "folder-1", defaults: defaults))
+        #expect(CloudFilesSource.home([films, shows]) == .folders([films, shows]))
+
+        let raw = try #require(defaults.data(forKey: CloudHomeFolders.key))
+        let records = try #require(JSONSerialization.jsonObject(with: raw) as? [[String: Any]])
+        #expect(records.allSatisfy { Set($0.keys) == ["drive", "folder", "name"] })
+
+        CloudHomeFolders.toggle(drive: .quark, folder: "folder-2", name: "Shows", defaults: defaults)
+        #expect(CloudFilesSource.home(CloudHomeFolders.folders(drive: .quark, defaults: defaults)) == .folder(films))
+        CloudHomeFolders.toggle(drive: .quark, folder: "folder-1", name: "Films", defaults: defaults)
+        #expect(CloudFilesSource.home(CloudHomeFolders.folders(drive: .quark, defaults: defaults)) == .root)
     }
 
     /// A real AList or OpenList server, for example Scripts' local one: TVBOX_ALIST_URL plus

@@ -64,6 +64,9 @@ struct MangaView: View {
                         } else if !store.sources.isEmpty {
                             if let source = store.currentSource {
                                 MangaSourceBrowse(source: source.key, revision: source.revision)
+                            } else {
+                                EmptyResults(symbol: "eye.slash", title: L10n.text("No Comic Sources"),
+                                             message: L10n.text("Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources."))
                             }
                         }
                     }
@@ -131,7 +134,7 @@ private struct MangaSourcePickerTV: View {
         TVSettingsListPage(symbol: "books.vertical", title: L10n.text("Switch Source"),
                           subtitle: store.currentSource.map { ContentText.display($0.name) }) {
             TVSettingsSection(title: L10n.text("Comic Sources")) {
-                TVSettingsColumns { ForEach(store.sources) { source in
+                TVSettingsColumns { ForEach(store.visibleSources) { source in
                     let chosen = source.key == store.currentSource?.key
                     TVSettingsAction(title: ContentText.display(source.name), value: chosen ? "✓" : nil) {
                         store.selectedSource = source.key
@@ -846,6 +849,12 @@ struct MangaSearchView: View {
     private var searchID: String { "\(submitted)|\(attempt)" }
     private var allFailed: Bool { total > 0 && searched >= total && comics.isEmpty && failures.count == total }
 
+    /// `asked`: words to search for as it opens (a book on someone's profile).
+    init(asked: String = "") {
+        _query = State(initialValue: asked)
+        _submitted = State(initialValue: asked)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: searchSpacing) {
@@ -869,7 +878,7 @@ struct MangaSearchView: View {
                         submit(force: true)
                     }
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Comics"),
-                                 message: L10n.text("Searches all %d installed sources.", store.sources.count))
+                                 message: L10n.text("Searches all %d installed sources.", store.visibleSources.count))
                 } else if store.sources.isEmpty {
                     EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                  message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
@@ -943,7 +952,7 @@ struct MangaSearchView: View {
             #endif
             guard !submitted.isEmpty, !store.sources.isEmpty, loadedID != searchID else { return }
             loadedID = searchID
-            comics = []; failures = []; searched = 0; total = store.sources.count; loading = true
+            comics = []; failures = []; searched = 0; total = store.visibleSources.count; loading = true
             // The replaced search is cancelled now, but not drained: generations share one
             // `SearchWidths` lane (`MangaSearchLane`), so the two groups together never hold more
             // runtimes than the width allows (#8116), and each place an old source frees goes to the
@@ -1009,7 +1018,7 @@ struct MangaSearchView: View {
     /// twenty deep, as on the video, music and live pages. Incognito searches are not noted (#3021);
     /// the tvOS settle timer submits without `force`, so half-typed words are not noted either.
     private func remember(_ text: String) {
-        guard Incognito.remembers else { return }
+        guard Incognito.remembers(.manga) else { return }
         historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 
@@ -1044,7 +1053,7 @@ struct MangaSearchView: View {
     /// source. The shared lane bounds both operations across replacement searches.
     private func search(keyword: String, mine: Int) async {
         guard !Task.isCancelled, generation == mine else { return }
-        let sources = store.sources
+        let sources = store.visibleSources
         defer { if generation == mine { loading = false } }
         let width = SearchWidths.width(.javascript)
         await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>)?.self) { group in
@@ -1135,7 +1144,7 @@ struct MangaSourceSearchView: View {
     /// The same past searches as the all-sources page (one history for comic searching), noted the
     /// same way: Return or a picked word, never in incognito (#3021).
     private func remember(_ text: String) {
-        guard Incognito.remembers else { return }
+        guard Incognito.remembers(.manga) else { return }
         historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 
@@ -1390,7 +1399,7 @@ private struct MangaSourceSwitch: View {
     var body: some View {
         Menu {
             Picker(L10n.text("Comic Sources"), selection: Binding(get: { store.currentSource?.key ?? "" }, set: { store.selectedSource = $0 })) {
-                ForEach(store.sources) { Text(ContentText.display($0.name)).tag($0.key) }
+                ForEach(store.visibleSources) { Text(ContentText.display($0.name)).tag($0.key) }
             }
             .pickerStyle(.inline)
         } label: {
