@@ -48,6 +48,8 @@ struct MobilePlayerView: View {
     @State private var decidedCacheOrientation = false
     /// The system volume last seen, so a hardware volume press can be told from the first reading (#7062).
     @State private var lastOutputVolume: Float?
+    /// Where the sound went at that reading: headphones and speakers each keep their own volume.
+    @State private var lastOutputRoute: [String] = []
     @State private var clock = PlayerClock()
     private var tracks: MediaTracks { session.mediaTracks }
     @State private var importsSubtitleFile = false
@@ -573,8 +575,11 @@ struct MobilePlayerView: View {
         // The hardware volume buttons ask for sound, as sliding on the picture does: a muted video unmutes
         // (#7062, #8716). The first reading is only remembered, so Start Muted still starts muted.
         .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume)) { volume in
-            if let last = lastOutputVolume, last != volume, session.muted { session.player.isMuted = false }
+            // Plugging in headphones changes the reading too, without a button pressed: only the same route's counts.
+            let route = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.uid)
+            if let last = lastOutputVolume, last != volume, route == lastOutputRoute, session.muted { session.player.isMuted = false }
             lastOutputVolume = volume
+            lastOutputRoute = route
         }
         .onChange(of: nowPlayingArtwork, initial: true) { _, artwork in nowPlaying.show(artwork, session: session) }
         .sensoryFeedback(trigger: episodeSlide?.ready) { _, ready in ready == true ? .selection : nil }
