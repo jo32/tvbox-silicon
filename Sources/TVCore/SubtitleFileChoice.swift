@@ -24,6 +24,22 @@ public enum SubtitleFileChoiceStore {
         return entries(defaults)[key]?.candidate
     }
 
+    /// The most recent pick for another episode of `scope` (#8637): the source and language the viewer
+    /// settled on for this show, so the next episode can ask that source again instead of starting the
+    /// search over. A pick keyed by the title alone (before episodes were kept apart) does not count:
+    /// which episode it was for is not known.
+    public static func latestChoice(for scope: String?, excluding episode: String?,
+                                    _ defaults: UserDefaults = .standard) -> SubtitleCandidate? {
+        guard let scope, !scope.isEmpty else { return nil }
+        return entries(defaults)
+            .filter { key, _ in
+                guard let parts = try? JSONDecoder().decode([String].self, from: Data(key.utf8)),
+                      parts.count == 2, parts[0] == scope else { return false }
+                return parts[1] != episode
+            }
+            .max(by: { $0.value.at < $1.value.at })?.value.candidate
+    }
+
     /// Keeps `candidate` for `episode` of `scope`, or forgets the one kept when it is nil. `scope` is the title's
     /// own, the one its skip times are kept under; `episode` tells the files of a folder or the episodes of a show
     /// apart.
