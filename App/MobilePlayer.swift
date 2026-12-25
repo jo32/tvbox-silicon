@@ -1880,7 +1880,7 @@ struct MobilePlayerView: View {
                                            timeBeside: state.timeBeside)
         }
         // On a watch page the episodes are listed under the picture, so only Speed and Full Screen show.
-        // A live room in the small player keeps them, as the classic controls do (#6022).
+        // A live video keeps Next and the lists in the small player too (#6022).
         if !inline || session.isLive {
             if let next = store.step(back: false, from: channel, session: session) { state.next = .init(title: next.title(back: false), busy: next.busy) }
             state.episodes = PlayerEpisodesSheet.offered(for: channel, in: store)
@@ -1902,6 +1902,8 @@ struct MobilePlayerView: View {
             // A kept boost is the speed playing, so the button says that (#4622).
             state.speed = .init(chosen: speed, playing: session.boost ?? PlaybackSpeed.playable(speed, limit: session.speedLimit), boosted: session.boost != nil, limit: session.speedLimit)
         }
+        }
+        if !inline {
         state.rotated = rotates ? verticalSizeClass == .compact : nil
         state.fullScreen = toggleFullScreen == nil ? nil : layout == .pageFullScreen
         return state
@@ -2117,9 +2119,8 @@ struct MobilePlayerView: View {
     /// (#1217, #1222). On a watch page the episodes are listed under the picture, so only Speed and Full Screen show.
     /// Beside the time while there is room; on an iPhone held upright, a row of their own under the seek bar.
     @ViewBuilder private var stepButtons: some View {
-        // A live room in the small player keeps its lists and its next step: there is no page under it listing
-        // them, so without these the only way on was back out to the tab (#6022). A watch page's video keeps
-        // them on the page itself, as before.
+        // A live video keeps Next and the lists in the small player too (#6022): switching channels took going to full
+        // screen first. Any other video's episodes are on the page under it.
         let listsHere = !inline || session.isLive
         let next = listsHere ? store.step(back: false, from: channel, session: session) : nil
         let episodes = listsHere && showsEpisodesButton && PlayerEpisodesSheet.offered(for: channel, in: store)
