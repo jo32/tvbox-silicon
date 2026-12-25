@@ -282,6 +282,8 @@ struct MoreView: View {
     @State private var musicServerCount = 0
     /// Whether the Favorites page shows the movies starred on Discover, and so counts them (#6854).
     @StoredSetting("favorites.discoverMovies") private var showsDiscoverMovies = false
+    /// The followed shows the same way (#8574).
+    @StoredSetting("favorites.followedShows") private var showsFollowedShows = false
     static let layoutKey = "more.layout"
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -476,6 +478,7 @@ struct MoreView: View {
         case .history: store.visibleHistory.count
         // The starred Discover movies count too while they show on the Favorites page (#6854).
         case .favorites: store.visibleFavorites.count + (showsDiscoverMovies ? store.followedTitles.titles.count : 0)
+            + (showsFollowedShows ? store.followedShows.shows.count : 0)
         case .downloads:
             // The Offline Cache page counts videos, songs and comic chapters together. The More tile used to
             // show only videos, so a cache holding just one downloaded song read as 0 (#6195).

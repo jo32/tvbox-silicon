@@ -3000,6 +3000,8 @@ private struct DiscoverLayoutEditor: View {
     @StoredSetting("discover.autoSearchSources") private var autoSearchesSources = true
     /// Whether the movies starred here also show on the Favorites page (#6854); off by default.
     @StoredSetting("favorites.discoverMovies") private var moviesInFavorites = false
+    /// Whether the shows followed here also show on the Favorites page (#8574); off by default.
+    @StoredSetting("favorites.followedShows") private var showsInFavorites = false
     var body: some View {
         let shelves = DiscoverSection.ordered(order).filter { $0 != .hero }
         let save: ([String]) -> Void = { order = $0.joined(separator: ",") }
@@ -3034,6 +3036,15 @@ private struct DiscoverLayoutEditor: View {
                     .accessibilityIdentifier("discover.layout.moviesInFavorites")
             } footer: {
                 Text(L10n.text("Movies starred on Discover also appear on the Favorites page."))
+            }
+            Section {
+                Toggle(L10n.text("Show Followed Shows in Favorites"), isOn: $showsInFavorites)
+                    #if !os(tvOS)
+                    .settingsSwitch()
+                    #endif
+                    .accessibilityIdentifier("discover.layout.showsInFavorites")
+            } footer: {
+                Text(L10n.text("Shows followed on Discover, finished ones included, also appear on the Favorites page."))
             }
             Section {
                 ForEach(shelves) { section in
