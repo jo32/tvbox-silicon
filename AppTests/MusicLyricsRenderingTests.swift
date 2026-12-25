@@ -432,3 +432,15 @@ final class MusicLyricsRenderingTests: XCTestCase {
         try data.write(to: url)
     }
 }
+
+/// Novels stays in More while a subscription offers book source lists to add, even when it unlocks
+/// no extras and none is added yet (#6089, #6090); with nothing at all it stays hidden as before.
+final class NovelsSectionVisibilityTests: XCTestCase {
+    func testOffersKeepNovelsFindable() {
+        XCTAssertTrue(Store.novelsHidden(extrasUnlocked: false, lists: 0, shelf: 0, offers: 0))
+        XCTAssertFalse(Store.novelsHidden(extrasUnlocked: false, lists: 0, shelf: 0, offers: 1))
+        XCTAssertFalse(Store.novelsHidden(extrasUnlocked: false, lists: 1, shelf: 0, offers: 0))
+        XCTAssertFalse(Store.novelsHidden(extrasUnlocked: false, lists: 0, shelf: 1, offers: 0))
+        XCTAssertFalse(Store.novelsHidden(extrasUnlocked: true, lists: 0, shelf: 0, offers: 0))
+    }
+}

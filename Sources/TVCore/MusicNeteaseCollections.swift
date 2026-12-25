@@ -58,7 +58,7 @@ extension NeteaseMusicCatalog: MusicCollectionSource {
     /// An album as search results and new releases list it.
     static func album(_ album: JSONValue) -> MusicCollection? {
         guard let id = album["id"]?.string, let name = album["name"]?.string else { return nil }
-        let year = album["publishTime"]?.double.map { Date(timeIntervalSince1970: $0 / 1000).formatted(.dateTime.year()) }
+        let year = album["publishTime"]?.double.map { Date(timeIntervalSince1970: $0 / 1000).formatted(.dateTime.year().locale(L10n.locale)) }
         return MusicCollection(kind: .album, platform: .netease, collectionID: id, title: name,
                                subtitle: album[path: "artist", "name"]?.string,
                                artwork: album["picUrl"]?.string.flatMap { URL(string: $0 + "?param=300y300") },
