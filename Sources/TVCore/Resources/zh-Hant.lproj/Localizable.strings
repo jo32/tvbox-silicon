@@ -1335,6 +1335,7 @@
 "Xifan" = "西飯短劇";
 "Hema" = "河馬短劇";
 "%@ Episodes" = "共 %@ 集";
+"%@ Episodes Listed" = "已有 %@ 集";
 "%@ of %@ episodes free" = "免費 %@/%@ 集";
 "%@ returned incomplete data. Please refresh and try again." = "%@傳回的資料不完整，請重新整理後重試。";
 "This episode isn't free on %@." = "%@的這一集需要付費。";

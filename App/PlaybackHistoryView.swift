@@ -579,10 +579,10 @@ struct HistoryCard: View {
         EpisodeLabels.historyLabel(entry.context.episodeName, showsDetails: showsFileDetails)
     }
 
-    /// How many episodes the title has, when known (#4391), and the source it plays from (#9927). A line of its own:
+    /// How many episodes its line listed, when known (#4391; a series still coming out has fewer than it will), and the source it plays from (#9927). A line of its own:
     /// after the episode's name it was cut off on the History page, and Continue Watching didn't show it.
     private var sourceLine: String {
-        [entry.context.episodeTotal.map { L10n.text("%@ Episodes", String($0)) } ?? "",
+        [entry.context.episodeTotal.map { L10n.text("%@ Episodes Listed", String($0)) } ?? "",
          SourceLabel(entry.context.sourceName).text].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 

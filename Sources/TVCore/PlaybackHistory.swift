@@ -40,7 +40,7 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     public var officialPage: URL?
     public var posterHeaders: [String: String]?
     /// How many episodes the line had when this one was played (#4391); nil where the list doesn't say
-    /// (`episodeTotal(of:on:)`). Shown only, never part of the title's identity.
+    /// (`episodeTotal(of:on:)`). What the source had listed so far, not the length of the season. Shown only, never part of the title's identity.
     public var episodeTotal: Int?
     public var id: String { EpisodeSkipSettings.scope(origin: origin, source: sourceKey, video: videoID) }
     /// The title as the viewer sees it (#2064): the source's key and the video's ID and name, whatever subscription
@@ -132,7 +132,7 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
 
     /// The episodes on `flag`'s line, when their numbers are exactly 1, 2, 3… to the last, first to last or last to
     /// first. A film's qualities, an extra or a repeat among the episodes, a missing one, or a second season's 13–24
-    /// give nil rather than a wrong total.
+    /// give nil rather than a wrong count.
     public static func episodeTotal(of episodes: [Episode], on flag: String) -> Int? {
         let line = episodes.filter { $0.flag == flag }
         guard line.count > 1, let first = line.first, let start = TMDBMatch.episodeNumber(first.name),
