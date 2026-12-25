@@ -15,6 +15,11 @@ struct MusicMacBar: View {
     @State private var showsSkip = false
     /// The song the bar still shows while it leaves.
     @State private var lastTrack: MusicTrack?
+    /// The width the page gives the bar. Every button needs 530 pt: beside the assistant in a smaller window the page has
+    /// less, and the bar's own width pushed the assistant past the window's edge (#9624). There it keeps the buttons
+    /// used most; the others are in Now Playing, a click on the song away.
+    @State private var width: CGFloat = 720
+    private var narrow: Bool { width < 530 }
     #if DEBUG
     private static var qaOpened = false
     #endif
@@ -23,7 +28,9 @@ struct MusicMacBar: View {
         let music = store.music
         HStack(spacing: 8) {
             HStack(spacing: 0) {
+                if !narrow {
                 MusicMacButton(symbol: music.playOrder.symbol, label: music.playOrder.label, size: 11, on: music.playOrder != .inOrder) { music.cyclePlayOrder() }
+                }
                 // A podcast skips within the episode (#7406).
                 if music.isPodcast {
                     MusicMacButton(symbol: "gobackward.15", label: "Back 15 Seconds", size: 14, prominent: true) { music.skip(by: -15) }
@@ -36,24 +43,31 @@ struct MusicMacBar: View {
                 } else {
                     MusicMacButton(symbol: "forward.fill", label: "Next", size: 14, prominent: true) { music.next() }.disabled(!music.canAdvance)
                 }
+                if !narrow {
                 MusicMacButton(symbol: "repeat", label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), size: 11, on: music.activeListRepeat) { music.toggleListRepeat() }
                     .disabled(!music.offersRepeat)
+                }
             }
             song(music)
             HStack(spacing: 0) {
                 MusicMacMenu(showsChannels: $showsChannels, showsSongInfo: $showsSongInfo, showsSkip: $showsSkip, showsLyricsPicker: $showsLyricsPicker)
+                if !narrow {
                 MusicMacButton(symbol: "quote.bubble", label: "Lyrics", size: 13) { open(.lyrics) }
                 MusicMacButton(symbol: "list.bullet", label: "Up Next", size: 13) { open(.queue) }
                 MusicMacRoutePicker(player: music.player).frame(width: 30, height: 30).help(L10n.text("AirPlay"))
+                }
                 MusicMacVolumeButton()
+                if !narrow {
                 MusicMacButton(symbol: "pip.enter", label: "Mini Player", size: 13) { openWindow(id: MusicMacMiniPlayer.windowID) }
+                }
             }
         }
         .padding(.horizontal, 10)
         .frame(height: 54)
         .glassSurface(.regular, in: Capsule())
         .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
-        .frame(maxWidth: 720)
+        .frame(minWidth: 0, maxWidth: 720)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.horizontal, Layout.gutter).padding(.bottom, 12)
         .sheet(isPresented: $showsChannels) { MusicAudioSourceView() }
         #if DEBUG
@@ -115,7 +129,7 @@ struct MusicMacBar: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .frame(minWidth: 160, maxWidth: 360)
+        .frame(minWidth: narrow ? 60 : 160, maxWidth: 360)
         .help(L10n.text("Now Playing"))
         .accessibilityLabel(L10n.text("Now Playing"))
         .onChange(of: music.track, initial: true) { _, track in if let track { lastTrack = track } }
