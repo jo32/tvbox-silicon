@@ -4467,8 +4467,11 @@ extension PlaybackSession {
                 return prepared
             }
             try Task.checkCancellation()
-            prepared.matroska = true
-            return prepared
+            // An MPEG-TS file that couldn't be repackaged isn't an MKV to say so of: AVPlayer reports what is wrong with it.
+            if await !CloudStreams.isTransportStream(address) {
+                prepared.matroska = true
+                return prepared
+            }
         }
         // A downloaded episode plays from disk: its file, or its HLS through a loopback server.
         if address.scheme == DownloadLibrary.scheme {
