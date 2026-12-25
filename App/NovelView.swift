@@ -10,7 +10,9 @@ struct NovelView: View {
     @Environment(\.openRoute) private var openRoute
     #if !os(tvOS)
     @State private var importing = false
+    @State private var addingByURL = false
     @State private var importMessage: String?
+    @State private var addedMessage: String?
     @State private var showingSettings = false
     #endif
 
@@ -74,6 +76,9 @@ struct NovelView: View {
                 Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
                     .accessibilityLabel(L10n.text("Import Books"))
                     .accessibilityIdentifier("novel.import")
+                Button { addingByURL = true } label: { Image(systemName: "link") }
+                    .accessibilityLabel(L10n.text("Add by URL"))
+                    .accessibilityIdentifier("novel.addByURL")
                 if !store.searchable.isEmpty {
                     RouteLink { NovelSearchView() } label: { Image(systemName: "magnifyingglass") }
                         .accessibilityLabel(L10n.text("Search"))
@@ -82,6 +87,11 @@ struct NovelView: View {
             }
         }
         .sheet(isPresented: $showingSettings) { NovelReaderSettingsSheet() }
+        .sheet(isPresented: $addingByURL) {
+            NovelAddByURLSheet { book in
+                addedMessage = L10n.text("Added “%@” to the Bookshelf.", book.name)
+            }
+        }
         .copyingFileImporter(isPresented: $importing, allowedContentTypes: NovelImportTypes.all, allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls) where !urls.isEmpty:
@@ -101,6 +111,14 @@ struct NovelView: View {
             Button(L10n.text("OK"), role: .cancel) { importMessage = nil }
         } message: {
             Text(importMessage ?? "")
+        }
+        .alert(L10n.text("Add by URL"), isPresented: Binding(
+            get: { addedMessage != nil },
+            set: { if !$0 { addedMessage = nil } }
+        )) {
+            Button(L10n.text("OK"), role: .cancel) { addedMessage = nil }
+        } message: {
+            Text(addedMessage ?? "")
         }
         #endif
         #if DEBUG
@@ -125,6 +143,66 @@ struct NovelView: View {
 }
 
 #if !os(tvOS)
+/// Adding a book by its page or contents address (#7640): paste the address, the switched-on
+/// source for that site reads it, and the book joins the shelf — for a book search can't find.
+/// A refusal (no source for the site, no title on the page) is said here, and nothing is added.
+private struct NovelAddByURLSheet: View {
+    let added: (NovelBook) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var store = NovelStore.shared
+    @State private var address = ""
+    @State private var adding = false
+    @State private var failure: String?
+
+    var body: some View {
+        MusicSheet(title: L10n.text("Add by URL"), symbol: "link") {
+            Form {
+                Section {
+                    TextField(L10n.text("Book Page or Contents Address"), text: $address)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        #endif
+                        .submitLabel(.go)
+                        .onSubmit { add() }
+                        .accessibilityIdentifier("novel.addByURL.address")
+                    if let failure {
+                        Text(failure).font(.footnote).foregroundStyle(.red)
+                    }
+                } footer: {
+                    Text(L10n.text("Paste a book's page or table-of-contents address. The switched-on book source for that site reads it and the book joins the Bookshelf."))
+                }
+                Section {
+                    Button(adding ? L10n.text("Adding…") : L10n.text("Add to Bookshelf")) { add() }
+                        .disabled(adding || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("novel.addByURL.add")
+                }
+            }
+            #if os(macOS)
+            .formStyle(.grouped)
+            #endif
+        }
+    }
+
+    private func add() {
+        guard !adding else { return }
+        adding = true
+        failure = nil
+        Task {
+            do {
+                let book = try await store.addToShelf(urlText: address)
+                adding = false
+                dismiss()
+                added(book)
+            } catch {
+                adding = false
+                failure = error.novelMessage
+            }
+        }
+    }
+}
+
 /// File types the local-book importer accepts. EPUB's type is not in `UTType`'s standard set on all SDKs.
 private enum NovelImportTypes {
     static let all: [UTType] = {

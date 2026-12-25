@@ -2224,6 +2224,13 @@
 "%lld sources didn't answer" = "소스 %lld개가 응답하지 않음";
 "%lld sources have this book" = "소스 %lld개에 이 책이 있음";
 "Add to Bookshelf" = "책장에 추가";
+"Add by URL" = "URL로 추가";
+"Book Page or Contents Address" = "책 페이지 또는 목차 주소";
+"Paste a book's page or table-of-contents address. The switched-on book source for that site reads it and the book joins the Bookshelf." = "책 페이지나 목차 주소를 붙여넣으세요. 해당 사이트의 켜진 책 소스가 읽어 책장에 추가합니다.";
+"Added “%@” to the Bookshelf." = "“%@”을(를) 책장에 추가했습니다.";
+"That address carries a sign-in token. Paste the book's plain page address instead; tokens aren't kept." = "그 주소에는 로그인 토큰이 들어 있습니다. 토큰은 저장되지 않으니 책의 일반 페이지 주소를 붙여넣으세요.";
+"No switched-on book source matches %@. Turn on a source for that site under Book Sources first." = "%@와(과) 일치하는 켜진 책 소스가 없습니다. 먼저 책 소스에서 해당 사이트의 소스를 켜세요.";
+"That page gave no book title, so nothing was added to the Bookshelf. Check the address, or try the book's contents page." = "그 페이지에서 책 제목을 읽지 못해 책장에 추가하지 않았습니다. 주소를 확인하거나 책의 목차 페이지를 시도하세요.";
 "Added a Legado book source list (%lld sources). Search and read in Novels." = "Legado 책 소스 목록(소스 %lld개)을 추가했습니다. ‘소설’에서 검색하고 읽을 수 있습니다.";
 "Book Sources" = "책 소스";
 "Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "화면 가장자리에서 드래그하세요. 본문 영역의 가로 스와이프는 페이지 넘김, 세로 드래그는 스크롤로 유지됩니다.";

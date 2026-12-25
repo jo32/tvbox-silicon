@@ -2224,6 +2224,13 @@
 "%lld sources didn't answer" = "%lld 件のソースが応答しませんでした";
 "%lld sources have this book" = "%lld 件のソースにこの本があります";
 "Add to Bookshelf" = "本棚に追加";
+"Add by URL" = "URLで追加";
+"Book Page or Contents Address" = "本のページまたは目次のアドレス";
+"Paste a book's page or table-of-contents address. The switched-on book source for that site reads it and the book joins the Bookshelf." = "本のページまたは目次のアドレスを貼り付けてください。そのサイトの有効なブックソースが読み取り、本棚に追加されます。";
+"Added “%@” to the Bookshelf." = "「%@」を本棚に追加しました。";
+"That address carries a sign-in token. Paste the book's plain page address instead; tokens aren't kept." = "そのアドレスにはサインイントークンが含まれています。トークンは保存されません。本の通常のページアドレスを貼り付けてください。";
+"No switched-on book source matches %@. Turn on a source for that site under Book Sources first." = "%@ に一致する有効なブックソースがありません。先にブックソースでそのサイトのソースを有効にしてください。";
+"That page gave no book title, so nothing was added to the Bookshelf. Check the address, or try the book's contents page." = "そのページから書名が読み取れなかったため、本棚には追加されませんでした。アドレスを確認するか、本の目次ページを試してください。";
 "Added a Legado book source list (%lld sources). Search and read in Novels." = "Legado のブックソースリスト（%lld 件）を追加しました。「小説」で検索して読めます。";
 "Book Sources" = "ブックソース";
 "Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "画面の端からドラッグしてください。本文内での横スワイプはページ送り、縦スワイプはスクロールのままです。";

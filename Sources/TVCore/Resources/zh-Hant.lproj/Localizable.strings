@@ -2224,6 +2224,13 @@
 "%lld sources didn't answer" = "%lld 個書源未回應";
 "%lld sources have this book" = "%lld 個書源有這本書";
 "Add to Bookshelf" = "加入書架";
+"Add by URL" = "透過網址加入";
+"Book Page or Contents Address" = "書籍頁面或目錄網址";
+"Paste a book's page or table-of-contents address. The switched-on book source for that site reads it and the book joins the Bookshelf." = "貼上書籍頁面或目錄的網址。已開啟的該站書源會讀取它，書籍隨即加入書架。";
+"Added “%@” to the Bookshelf." = "已將《%@》加入書架。";
+"That address carries a sign-in token. Paste the book's plain page address instead; tokens aren't kept." = "該網址帶有登入權杖。請貼上書籍的一般頁面網址；權杖不會被保存。";
+"No switched-on book source matches %@. Turn on a source for that site under Book Sources first." = "沒有已開啟的書源與 %@ 相符。請先在書源中開啟該站的書源。";
+"That page gave no book title, so nothing was added to the Bookshelf. Check the address, or try the book's contents page." = "該頁面沒有讀出書名，未加入書架。請檢查網址，或試試書籍的目錄頁。";
 "Added a Legado book source list (%lld sources). Search and read in Novels." = "已加入閱讀書源列表（%lld 個書源）。在「小說」中搜尋並閱讀。";
 "Book Sources" = "書源";
 "Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "從螢幕邊緣內開始滑動。在本文區域滑動仍會翻頁，縱向滑動仍會捲動章節。";

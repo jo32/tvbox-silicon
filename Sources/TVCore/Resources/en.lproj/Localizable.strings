@@ -2227,6 +2227,13 @@
 "%lld sources didn't answer" = "%lld sources didn't answer";
 "%lld sources have this book" = "%lld sources have this book";
 "Add to Bookshelf" = "Add to Bookshelf";
+"Add by URL" = "Add by URL";
+"Book Page or Contents Address" = "Book Page or Contents Address";
+"Paste a book's page or table-of-contents address. The switched-on book source for that site reads it and the book joins the Bookshelf." = "Paste a book's page or table-of-contents address. The switched-on book source for that site reads it and the book joins the Bookshelf.";
+"Added “%@” to the Bookshelf." = "Added “%@” to the Bookshelf.";
+"That address carries a sign-in token. Paste the book's plain page address instead; tokens aren't kept." = "That address carries a sign-in token. Paste the book's plain page address instead; tokens aren't kept.";
+"No switched-on book source matches %@. Turn on a source for that site under Book Sources first." = "No switched-on book source matches %@. Turn on a source for that site under Book Sources first.";
+"That page gave no book title, so nothing was added to the Bookshelf. Check the address, or try the book's contents page." = "That page gave no book title, so nothing was added to the Bookshelf. Check the address, or try the book's contents page.";
 "Added a Legado book source list (%lld sources). Search and read in Novels." = "Added a Legado book source list (%lld sources). Search and read in Novels.";
 "Book Sources" = "Book Sources";
 "Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls.";

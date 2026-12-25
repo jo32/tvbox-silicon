@@ -384,6 +384,57 @@ import TVCore
         }
         saveShelf()
     }
+    /// Adds a book by its page or table-of-contents address (#7640), for a book search can't find:
+    /// the switched-on source for that site reads it the way a search result is read, and only a
+    /// book with a title and chapters joins the shelf. A book already there stays there.
+    func addToShelf(urlText: String) async throws -> NovelBook {
+        let address = try NovelURLImport.sanitized(urlText)
+        // A few same-site sources at most: each try is a page and a contents read on that site.
+        let candidates = Array(NovelURLImport.sources(for: address, in: enabledSources).prefix(5))
+        guard !candidates.isEmpty else {
+            let host = URLComponents(string: address)?.host ?? address
+            throw TVError.unsupported(L10n.text("No switched-on book source matches %@. Turn on a source for that site under Book Sources first.", host))
+        }
+        var failure: Error?
+        for source in candidates {
+            do { return try await addToShelf(address: address, source: source) }
+            catch { failure = error }
+        }
+        throw failure ?? TVError.unsupported(L10n.text("The source listed no chapters for this book."))
+    }
+
+    private func addToShelf(address: String, source: NovelSource) async throws -> NovelBook {
+        let seed = NovelBook(sourceKey: source.key, url: address, name: "", isAudio: source.isAudio)
+        var book = seed
+        var detailFailure: Error?
+        do { book = try await NovelBooks.shared.details(seed) }
+        catch { detailFailure = error }
+        book.name = book.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // What the shelf keeps is a plain address, the pasted one included: a source answering with
+        // a signed or credentialed address doesn't get it stored.
+        book.url = (try? NovelURLImport.sanitized(book.url)) ?? address
+        if !book.tocURL.isEmpty { book.tocURL = (try? NovelURLImport.sanitized(book.tocURL)) ?? "" }
+        var chapters: [NovelChapter] = []
+        var chapterFailure: Error?
+        do { chapters = try await NovelBooks.shared.chapters(book) }
+        catch {
+            chapterFailure = error
+            // The pasted address may be the contents page itself, which the details rules read
+            // nothing from: ask for the chapters at the address as pasted before giving up.
+            if book.url != address || !book.tocURL.isEmpty {
+                var contents = seed
+                contents.tocURL = address
+                chapters = (try? await NovelBooks.shared.chapters(contents)) ?? []
+            }
+        }
+        guard !book.name.isEmpty else {
+            throw TVError.unsupported(L10n.text("That page gave no book title, so nothing was added to the Bookshelf. Check the address, or try the book's contents page."))
+        }
+        guard !chapters.isEmpty else { throw chapterFailure ?? detailFailure ?? TVError.unsupported(L10n.text("The source listed no chapters for this book.")) }
+        if !isOnShelf(book) { toggleShelf(book, count: chapters.count) }
+        return book
+    }
+
     func remove(_ entry: NovelLibrary.ShelfBook) {
         shelf.removeAll { $0.id == entry.id }
         saveShelf()
