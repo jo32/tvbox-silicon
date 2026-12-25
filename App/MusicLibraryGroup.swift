@@ -136,10 +136,13 @@ struct MusicLibraryItem: Identifiable {
         let shows = store.podcasts.shows.count
         items.append(.init(kind: .podcasts, title: PodcastsView.title, short: PodcastsView.title, count: shows,
                            detail: shows == 0 ? L10n.text("Find shows and subscribe") : nil))
-        // Radio stations the listener added by stream address (#9083); always, so the first can be added.
-        let stations = RadioStation.load()
-        items.append(.init(kind: .radio, title: L10n.text("Radio"), short: L10n.text("Radio"), count: stations.count,
-                           detail: stations.isEmpty ? L10n.text("Add a station by its stream address") : nil))
+        #if !os(tvOS)
+        // Radio stations the listener added by stream address (#9083); always, so the first can be added. Not on Apple TV,
+        // where there is no way to add one yet.
+        let stations = RadioStations.shared.all.count
+        items.append(.init(kind: .radio, title: L10n.text("Radio"), short: L10n.text("Radio"), count: stations,
+                           detail: stations == 0 ? L10n.text("Add a station by its stream address") : nil))
+        #endif
         // The audiobooks on the bookshelf (#8044), once there are any.
         let audiobooks = NovelLibrary.shown(NovelStore.shared.shelf).filter(\.book.isAudio).count
         if audiobooks > 0 {

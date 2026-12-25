@@ -527,7 +527,19 @@ func liveApplePodcastsLinksAndFallback() async throws {
     #expect(RadioStation.adding(station, to: once).count == 1)
     #expect(station.track.source?.isRadio == true)
     #expect(station.track.source?.address == "https://radio.example.com/live.mp3")
-    #expect(station.track.title == "News")
+    #expect(station.track.title == "News" && station.track.artists == [L10n.text("Radio")])
+}
+
+@MainActor @Test func radioStationsAreKept() throws {
+    let suite = "Radio-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let station = try #require(RadioStation.make(name: "News", address: "https://radio.example.com/live.mp3"))
+    let stations = RadioStations(defaults: defaults)
+    stations.add(station); stations.add(station)
+    #expect(RadioStations(defaults: defaults).all == [station])
+    stations.remove(station)
+    #expect(RadioStations(defaults: defaults).all.isEmpty)
 }
 
 /// "Play a podcast" (#8377) starts the newest episode not yet played, and nothing when caught up.

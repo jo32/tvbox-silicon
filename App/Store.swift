@@ -1095,7 +1095,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // A radio station plays its live stream, from now (#9083).
         if source.isRadio {
             guard let url = URL(string: source.address) else { throw TVError.invalidConfiguration }
-            return Channel(name: context.displayName, group: L10n.text("Radio"), url: url, skipScope: context.id, historyContext: context)
+            // No history context: nothing is written to Continue Watching, wherever it plays.
+            return Channel(name: context.videoName, group: L10n.text("Radio"), url: url)
         }
         // A podcast episode plays its file, from where listening stopped (#7406).
         if let key = source.podcastKey {

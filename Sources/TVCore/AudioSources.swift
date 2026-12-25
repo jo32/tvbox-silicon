@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// An episode of a TVBox source that plays in the music player (#289): a chapter of an audiobook, a radio
 /// show, a song. Its stream comes from the source, as a video's does, not from a music channel.
@@ -57,7 +58,9 @@ public struct RadioStation: Codable, Hashable, Sendable, Identifiable {
         let context = PlaybackHistoryContext(origin: stream, sourceKey: Self.sourceKey, sourceName: "Radio",
                                              videoID: stream.absoluteString, videoName: name, poster: nil,
                                              episodeID: stream.absoluteString, episodeName: name, episodeFlag: "")
-        return MusicTrack(source: context, address: stream.absoluteString)
+        var track = MusicTrack(source: context, address: stream.absoluteString)
+        track.artists = [L10n.text("Radio")]
+        return track
     }
     public static let sourceKey = "yingxia.radio"
     /// Where the stations are kept, as JSON in the defaults.
@@ -73,6 +76,23 @@ public struct RadioStation: Codable, Hashable, Sendable, Identifiable {
     /// The stations with `station` added, or as they were when its stream is already there.
     public static func adding(_ station: RadioStation, to stations: [RadioStation]) -> [RadioStation] {
         stations.contains { $0.stream == station.stream } ? stations : stations + [station]
+    }
+}
+
+/// The listener's stations, for the Radio page and its count in Music's library.
+@MainActor @Observable public final class RadioStations {
+    public static let shared = RadioStations()
+    public private(set) var all: [RadioStation]
+    @ObservationIgnored private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) { self.defaults = defaults; all = RadioStation.load(from: defaults) }
+
+    public func add(_ station: RadioStation) { keep(RadioStation.adding(station, to: all)) }
+    public func remove(_ station: RadioStation) { keep(all.filter { $0.stream != station.stream }) }
+    private func keep(_ stations: [RadioStation]) {
+        guard stations != all else { return }
+        all = stations
+        RadioStation.save(stations, to: defaults)
     }
 }
 

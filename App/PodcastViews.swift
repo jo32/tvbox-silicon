@@ -929,7 +929,7 @@ struct PodcastNewEpisodesView: View {
 /// A station is a name and a stream; there are no episodes, no places and nothing to mark played.
 struct RadioView: View {
     @Environment(Store.self) private var store
-    @State private var stations = RadioStation.load()
+    private var stations: [RadioStation] { RadioStations.shared.all }
     @State private var name = ""
     @State private var address = ""
     @State private var refused = false
@@ -1011,8 +1011,7 @@ struct RadioView: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button(L10n.text("Remove Station"), menuIcon: "trash", role: .destructive) {
-                stations.removeAll { $0.stream == station.stream }
-                RadioStation.save(stations)
+                RadioStations.shared.remove(station)
             }
         }
         .accessibilityIdentifier("radio.station")
@@ -1021,8 +1020,7 @@ struct RadioView: View {
     private func add() {
         guard let candidate else { refused = true; return }
         refused = false
-        stations = RadioStation.adding(candidate, to: stations)
-        RadioStation.save(stations)
+        RadioStations.shared.add(candidate)
         name = ""
         address = ""
     }
