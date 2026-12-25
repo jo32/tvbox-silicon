@@ -1166,6 +1166,7 @@
 "Folders First" = "폴더 먼저";
 "Cloud Drives" = "클라우드 드라이브";
 "Sign in to %@ to browse its files." = "%@에 로그인하여 파일을 탐색하세요.";
+"%@ wouldn't send this file (HTTP %lld). Its sign-in may have expired: sign out of it in Cloud Files, sign in again, then try once more." = "%@에서 이 파일의 전송을 거부했습니다(HTTP %lld). 로그인이 만료되었을 수 있습니다. 클라우드 파일에서 로그아웃한 뒤 다시 로그인하고 다시 시도하세요.";
 "This folder is protected by a password." = "이 폴더는 암호로 보호되어 있습니다.";
 "Apple devices can't play %@ files." = "Apple 기기에서는 %@ 파일을 재생할 수 없습니다.";
 "This file's drive is no longer in Cloud Files." = "이 파일이 있는 드라이브가 더 이상 클라우드 파일에 없습니다.";

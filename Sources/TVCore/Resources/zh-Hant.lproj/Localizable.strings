@@ -1165,6 +1165,7 @@
 "Folders First" = "資料夾優先";
 "Cloud Drives" = "網盤";
 "Sign in to %@ to browse its files." = "登入%@後即可瀏覽其中的檔案。";
+"%@ wouldn't send this file (HTTP %lld). Its sign-in may have expired: sign out of it in Cloud Files, sign in again, then try once more." = "%@拒絕提供這個檔案（HTTP %lld）。登入可能已失效：請在網盤檔案中登出後重新登入，再試一次。";
 "This folder is protected by a password." = "此檔案夾受密碼保護。";
 "Apple devices can't play %@ files." = "Apple 裝置無法播放 %@ 檔案。";
 "This file's drive is no longer in Cloud Files." = "此檔案所在的網盤已不在網盤檔案中。";
