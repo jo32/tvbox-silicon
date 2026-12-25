@@ -198,6 +198,7 @@ public final class MemoryAppPasscodeStore: AppPasscodeStore, @unchecked Sendable
     nonisolated static let enabledKey = "appLock.enabled"
     nonisolated static let delayKey = "appLock.delay"
     nonisolated static let profilesKey = "appLock.profiles"
+    nonisolated static let cloudFilesKey = "appLock.cloudFiles"
     nonisolated static let lengthKey = "appLock.length"
     nonisolated static let attemptsKey = "appLock.attempts"
 
@@ -208,6 +209,8 @@ public final class MemoryAppPasscodeStore: AppPasscodeStore, @unchecked Sendable
     }
     /// The ids of the profiles that ask before they open.
     public private(set) var lockedProfiles: Set<String>
+    /// Cloud Files asks before it shows the drives (#2442).
+    public private(set) var isCloudFilesLocked: Bool
     /// The passcode's number of digits; nil while there is none.
     public private(set) var passcodeLength: Int?
     public private(set) var attempts: PasscodeAttempts
@@ -218,6 +221,7 @@ public final class MemoryAppPasscodeStore: AppPasscodeStore, @unchecked Sendable
     public init(defaults: UserDefaults = .standard, store: AppPasscodeStore = KeychainAppPasscodeStore()) {
         self.defaults = defaults; self.store = store
         isAppLockOn = defaults.bool(forKey: Self.enabledKey)
+        isCloudFilesLocked = defaults.bool(forKey: Self.cloudFilesKey)
         delay = AppLockDelay(rawValue: defaults.integer(forKey: Self.delayKey)) ?? .immediately
         lockedProfiles = Set(defaults.stringArray(forKey: Self.profilesKey) ?? [])
         attempts = defaults.data(forKey: Self.attemptsKey).flatMap { try? JSONDecoder().decode(PasscodeAttempts.self, from: $0) } ?? PasscodeAttempts()
@@ -239,8 +243,8 @@ public final class MemoryAppPasscodeStore: AppPasscodeStore, @unchecked Sendable
     }
 
     public var hasPasscode: Bool { passcodeLength != nil }
-    /// Whether anything asks for the passcode: the app, or one profile or more.
-    public var guardsAnything: Bool { isAppLockOn || !lockedProfiles.isEmpty }
+    /// Whether anything asks for the passcode: the app, one profile or more, or Cloud Files.
+    public var guardsAnything: Bool { isAppLockOn || !lockedProfiles.isEmpty || isCloudFilesLocked }
     public func isLocked(_ profile: Profile) -> Bool { lockedProfiles.contains(profile.id) }
     /// Whether coming back to the app with this profile open asks first.
     public func guards(_ profile: Profile) -> Bool { isAppLockOn || isLocked(profile) }
@@ -311,8 +315,17 @@ public final class MemoryAppPasscodeStore: AppPasscodeStore, @unchecked Sendable
         if !guardsAnything { forgetPasscode() }
     }
 
+    public func setCloudFilesLocked(_ locked: Bool) {
+        guard !locked || hasPasscode else { return }
+        isCloudFilesLocked = locked
+        defaults.set(locked, forKey: Self.cloudFilesKey)
+        if !guardsAnything { forgetPasscode() }
+    }
+
     private func turnOffEverything() {
         isAppLockOn = false
+        isCloudFilesLocked = false
+        defaults.removeObject(forKey: Self.cloudFilesKey)
         lockedProfiles = []
         defaults.removeObject(forKey: Self.enabledKey)
         defaults.removeObject(forKey: Self.profilesKey)

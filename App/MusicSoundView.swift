@@ -31,6 +31,13 @@ enum MusicSoundText {
     static var levellingNote: String {
         L10n.text("Plays every song at about the same loudness. Songs are measured as they play, and downloaded songs before they start; a song heard for the first time settles within its first seconds.")
     }
+    static var mixNote: String {
+        L10n.text("Music keeps playing when another app plays sound, and starting music doesn't stop the other app.")
+    }
+    /// Apple: only an app whose audio session doesn't mix becomes the Now Playing app (WWDC22, session 110338).
+    static var mixControlsNote: String {
+        L10n.text("While this is on, the Lock Screen, Control Center and headphone buttons may not control music.")
+    }
     static var crossfadeNote: String {
         L10n.text("Fades each song into the next. Never between tracks of an album played in order, and not with Repeat One.")
     }
@@ -211,6 +218,18 @@ struct MusicSoundForm: View {
             } footer: {
                 Text(MusicSoundText.crossfadeNote)
             }
+            #if !os(macOS)
+            // No audio session to mix on the Mac: apps already play alongside each other there (#8266).
+            Section {
+                Toggle(L10n.text("Play Alongside Other Apps"), isOn: binding(\.mixWithOthers)).settingsSwitch()
+                    .accessibilityIdentifier("music.sound.mixWithOthers")
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(MusicSoundText.mixNote)
+                    Text(MusicSoundText.mixControlsNote)
+                }
+            }
+            #endif
             if sound.unreachable {
                 Section {
                     Label(MusicSoundText.unreachableNote, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Brand.amber)
@@ -341,6 +360,9 @@ struct MusicSoundTVPage: View {
                     MusicSoundStepper(title: L10n.text("Length"), value: binding(\.crossfadeSeconds), range: MusicSoundSettings.crossfadeRange, step: 1,
                                       text: MusicSoundText.seconds)
                 }
+            }
+            TVSettingsSection(footer: MusicSoundText.mixNote) {
+                TVSettingsToggle(title: L10n.text("Play Alongside Other Apps"), isOn: binding(\.mixWithOthers))
             }
             if sound.unreachable {
                 TVSettingsSection(footer: MusicSoundText.unreachableNote) { EmptyView() }

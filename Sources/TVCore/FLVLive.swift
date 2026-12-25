@@ -22,11 +22,14 @@ public enum FLVLive {
 
     /// Starts reading the stream and returns the address of its HLS master playlist once its first run is
     /// repackaged. Throws when the stream answers with an error, isn't FLV (`NotFLV`), or carries no H.264/HEVC picture.
-    /// `trusting` accepts the server's certificate whatever it is (`PlaybackRescue`). With `renew`, a stream whose
+    /// `onlyBroadcast` renews nothing that may be a file (`Pace`). `trusting` accepts the server's certificate whatever it
+    /// is (`PlaybackRescue`). With `renew`, a stream whose
     /// connection ends after it played (a platform's address stops working after a while; Huya's after about two
     /// minutes, #488) goes on from a fresh address in the same playlist, so the player keeps its item.
-    public static func open(_ url: URL, headers: [String: String], trusting: Bool = false, renew: Renew? = nil) async throws -> URL {
-        let session = FLVLiveSession(url: url, headers: headers, device: RemuxSession.device(), trusting: trusting, renew: renew)
+    public static func open(_ url: URL, headers: [String: String], trusting: Bool = false, renew: Renew? = nil,
+                            onlyBroadcast: Bool = false) async throws -> URL {
+        let session = FLVLiveSession(url: url, headers: headers, device: RemuxSession.device(), trusting: trusting, renew: renew,
+                                     onlyBroadcast: onlyBroadcast)
         RemuxStore.shared.add(session)
         do {
             try await session.start()
@@ -239,6 +242,23 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
         var output: HLSRemux.Output
     }
 
+    /// How a connection delivered, which tells a broadcast from a recording: a recording states its length, or comes
+    /// faster than it plays. Reading one again would play it from the start.
+    struct Pace {
+        var began = Date()
+        var hasLength = false
+        /// Seconds of picture cut from the connection.
+        var media = 0.0
+        /// A connection shorter than this proves nothing.
+        static let shortest: TimeInterval = 20
+        /// What a server may send ahead when a viewer joins.
+        static let backlog = 30.0
+        func isBroadcast(at now: Date) -> Bool {
+            let elapsed = now.timeIntervalSince(began)
+            return !hasLength && elapsed >= Self.shortest && media <= elapsed + Self.backlog
+        }
+    }
+
     /// Segments listed in the playlist; a few more are kept for a player that is behind.
     static let listed = 6, kept = 10
     /// Closed when AVPlayer hasn't asked for the playlist this long (the player went away).
@@ -265,6 +285,9 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     /// file read without a length (`PlaybackRescue`'s `rescue-ts`) ends that way when it is done, and reading it
     /// again would play it from the start over and over.
     private let renewsAtEnd: Bool
+    /// Whether only what came as a broadcast does is renewed: an address from a live playlist can be a recording.
+    private let onlyBroadcast: Bool
+    private var pace = Pace()
     private var renewals = 0
     static let renewalsInARow = 3
     private var segments: [Segment] = []
@@ -302,9 +325,9 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     private var watchdog: Task<Void, Never>?
 
     init(url: URL, headers: [String: String], device: RemuxPlan.Device, cutter: any LiveCutter = FLVCutter(), trusting: Bool = false,
-         renew: FLVLive.Renew? = nil, renewsAtEnd: Bool = true) {
+         renew: FLVLive.Renew? = nil, renewsAtEnd: Bool = true, onlyBroadcast: Bool = false) {
         self.url = url; self.headers = headers; self.device = device
-        self.cutter = cutter; kind = cutter.name; self.trusting = trusting; self.renew = renew; self.renewsAtEnd = renewsAtEnd
+        self.cutter = cutter; kind = cutter.name; self.trusting = trusting; self.renew = renew; self.renewsAtEnd = renewsAtEnd; self.onlyBroadcast = onlyBroadcast
     }
 
     /// Connects, then waits for the first run's repackaging, which describes the master playlist.
@@ -366,9 +389,12 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
         }
     }
 
-    /// Fewer segments than a live start wants (three, or ten seconds of them) while more are coming. Lock held.
+    /// Fewer segments than a live start wants while more are coming: three, or two of six seconds together, or ten
+    /// seconds in one. Lock held. With a keyframe every four seconds and no backlog, the third segment cost four more
+    /// seconds and nothing else: AVPlayer plays on from two without a stall, but stalls after one (#9484).
     private var openingShort: Bool {
-        segments.count < 3 && segments.reduce(0, { $0 + $1.duration }) < 10 && (!finished || processing != nil)
+        let ready = segments.reduce(0) { $0 + $1.duration }
+        return segments.count < 3 && ready < (segments.count == 2 ? 6 : 10) && (!finished || processing != nil)
     }
 
     /// Waits here, before the master playlist goes to AVPlayer, for the segments it starts from, so its first media
@@ -416,6 +442,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
             waiting?.resume(throwing: error)
             return
         }
+        lock.withLock { pace = Pace(hasLength: response.expectedContentLength > 0) }
         completionHandler(.allow)
         waiting?.resume()
     }
@@ -426,7 +453,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
             runs = try lock.withLock { () throws -> [FLVSegmenter.Run] in
                 received += Int64(data.count)
                 let runs = try cutter.feed(data)
-                if !runs.isEmpty { renewals = 0 }
+                if !runs.isEmpty { renewals = 0; pace.media += runs.reduce(0) { $0 + $1.duration } }
                 return runs
             }
         } catch {
@@ -471,6 +498,8 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
             } else if error == nil, !renewsAtEnd {
                 return (nil, nil) // The server finished the response: a file that ended, not a dropped stream.
             }
+            // A refused try (`ended`) had no stream to judge: the one before it was a broadcast.
+            if onlyBroadcast, ended == nil, !pace.isBroadcast(at: Date()) { return (nil, nil) }
             renewals += 1; ended = nil
             return (renewals, cutter.resume())
         }
@@ -667,7 +696,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
         }
     }
 
-    /// A track's live playlist: the newest segments. The first answer waits for three, or ten seconds' worth when
+    /// A track's live playlist: the newest segments. The first answer waits for enough of them (`openingShort`), more when
     /// keyframes are far apart (NetEase CC's 8 s), so playback starts with room to spare instead of stalling at once.
     func playlist(_ track: Int) async -> String? {
         lock.withLock { asked = Date() }
