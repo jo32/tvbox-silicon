@@ -542,7 +542,7 @@ public struct MusicResolver: Sendable {
         }) {
             lookedFirst = true
             let timeout = min(6, deadline.timeIntervalSinceNow - 1.5)
-            if timeout >= 0.5, let more = await companions.find(track, timeout: timeout), more.ids.count > track.ids.count {
+            if timeout >= 0.5, let more = await companions.find(track, timeout: timeout, byName: true), more.ids.count > track.ids.count {
                 current = more
                 (queue, cooling) = await pending(for: more, asked: excluding)
             }
@@ -690,6 +690,18 @@ public struct MusicResolver: Sendable {
         }
         let usable = Self.usable(found, for: preference)
         guard let best = usable.min(by: { Self.better($0, than: $1, preference: preference) }) else {
+            // A song only its own source lists, which had no stream for it, and with nothing but its title and artist to
+            // find it by: another source's copy of that name plays rather than the next song (#9543).
+            if found.isEmpty, current.matchesOnlyByName, let companions, !Task.isCancelled,
+               let more = await companions.find(current, byName: true), more.ids.count > current.ids.count {
+                var rest = self
+                rest.budget = max(8, deadline.timeIntervalSinceNow)
+                if var choice = try? await rest.select(more, preference: preference, excluding: asked.union(attempts.map(\.candidate.id)),
+                                                       cache: cache, hedgeSlowLX: hedgeSlowLX) {
+                    choice.attempts = attempts + choice.attempts
+                    return choice
+                }
+            }
             onAttempts?(attempts)
             if !found.isEmpty { throw MusicProviderError.notLossless }
             let failures = attempts.compactMap { attempt -> MusicProviderError? in
@@ -908,8 +920,11 @@ public struct MusicCompanionFinder: Sendable {
     let catalogs: [any MusicCatalogSource]
     public init(catalogs: [any MusicCatalogSource]) { self.catalogs = catalogs }
 
-    public func find(_ track: MusicTrack, timeout: TimeInterval = 6) async -> MusicTrack? {
-        let missing = catalogs.filter { track.ids[$0.platform] == nil }
+    /// `byName`: a song with neither length nor album (`matchesOnlyByName`) takes the first entry of the same title,
+    /// artist and version. Only for one its own source couldn't play (#9543): any other lookup, for a cover or lyrics too,
+    /// leaves such a song alone rather than guess, and asks no catalog that could only guess.
+    public func find(_ track: MusicTrack, timeout: TimeInterval = 6, byName: Bool = false) async -> MusicTrack? {
+        let missing = catalogs.filter { track.ids[$0.platform] == nil && (byName || !track.matchesOnlyByName || $0.platform == .spider) }
         guard !missing.isEmpty, timeout > 0.5 else { return nil }
         let query = ([track.title] + track.artists.prefix(1)).joined(separator: " ")
         let answers = await withTaskGroup(of: (Int, [MusicTrack]?).self) { group in
@@ -929,6 +944,13 @@ public struct MusicCompanionFinder: Sendable {
                 guard let match = results.first(where: { MusicMatching.sameSong(wider, $0) }), let id = match.ids[.spider] else { continue }
                 wider.ids[.spider] = id
                 Diagnostics.shared.record(.info, "music", "companion spider found by title and artist")
+                continue
+            }
+            if byName, wider.matchesOnlyByName, let match = results.first(where: { MusicMatching.sameSong(wider, $0) }) {
+                // The catalogs after this one have to agree with its length or album.
+                wider.duration = match.duration; wider.album = match.album; wider.artwork = wider.artwork ?? match.artwork
+                wider.ids.merge(match.ids) { old, _ in old }
+                Diagnostics.shared.record(.info, "music", "companion \(catalog.platform.rawValue) found by title and artist")
                 continue
             }
             guard let match = results.first(where: { MusicMatching.sameRecording(wider, $0) != nil }) else { continue }
