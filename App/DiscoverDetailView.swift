@@ -52,12 +52,10 @@ struct DiscoverDetailView: View {
     #endif
     /// Whether the page searches the viewer's sources by itself when it opens (#6742).
     @StoredSetting("discover.autoSearchSources") private var autoSearchesSources = true
-    /// The top button's name follows what tapping it does (#9717): with automatic search on, or once a manual
-    /// search has started, the page is already searching its sources and the button opens Global Search instead;
-    /// with automatic search off and no search yet, it starts that search here, so it stays Search Sources.
+    /// The top button is always Global Search (#9717): it opens the search page, while the Search Sources
+    /// button in the episodes area searches this page's sources. Two buttons, two jobs, names that never change.
     private var findSourcesTitle: String {
-        if store.subscription == nil { return "Add Subscription" }
-        return !autoSearchesSources && sources == nil ? "Search Sources" : "Global Search"
+        store.subscription == nil ? "Add Subscription" : "Global Search"
     }
     #if !os(tvOS)
     /// The Copy Title button hides until the title is tapped, then fades away by itself.
@@ -709,10 +707,7 @@ struct DiscoverDetailView: View {
     private var searchButton: some View {
         Button {
             episode = nil
-            if store.subscription == nil { store.section = .settings }
-            // With automatic search off, the first tap starts the search on this page, where its results show (#6742).
-            else if !autoSearchesSources, sources == nil { startSources(manual: true) }
-            else { store.searchVideos(searchName) }
+            if store.subscription == nil { store.section = .settings } else { store.searchVideos(searchName) }
         } label: {
             // One line in every language: the round buttons beside it leave it room; shrinking a little is the last resort.
             Label(L10n.text(findSourcesTitle), systemImage: "magnifyingglass")
@@ -2489,10 +2484,7 @@ extension DiscoverDetailView {
 
     private func tvFindSources() {
         episode = nil
-        if store.subscription == nil { store.section = .settings }
-        // With automatic search off, the first press starts the search on this page, where its results show (#6742).
-        else if !autoSearchesSources, sources == nil { startSources(manual: true) }
-        else { store.searchVideos(searchName) }
+        if store.subscription == nil { store.section = .settings } else { store.searchVideos(searchName) }
     }
 
     func tvEpisodeScreen(_ value: TMDBMatch.EpisodeInfo) -> some View {
