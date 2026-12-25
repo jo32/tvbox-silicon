@@ -1266,7 +1266,7 @@ struct TMDBEpisodeTile: View {
             // so the episode is still found by its file name.
             // The number leads the line where nothing else on the tile says it (#5087).
             let number = TMDBMatch.tileNumber(info?.number, name: shownName, titled: episodeTitle != nil)
-            let primary = [number.map { L10n.text("Episode %@", String($0)) }, episodeTitle ?? shownName].compactMap { $0 }.joined(separator: " · ")
+            let primary = [number.map { L10n.text("Episode %1$@", String($0)) }, episodeTitle ?? shownName].compactMap { $0 }.joined(separator: " · ")
             let resourceName: String? = episodeTitle == nil ? nil : shownName
             if oneLine {
                 HStack(spacing: 4) {
