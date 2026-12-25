@@ -2823,15 +2823,15 @@ private struct DoubanListView: View {
             Button {
                 setRatingSort(false)
             } label: {
-                Label(L10n.text("Default"), systemImage: sortsByRating ? "line.3.horizontal" : "checkmark")
+                Label(L10n.text("Default"), menuIcon: sortsByRating ? "list.bullet" : "checkmark")
             }
             Button {
                 setRatingSort(true)
             } label: {
-                Label(L10n.text("Rating ↓"), systemImage: sortsByRating ? "checkmark" : "arrow.down")
+                Label(L10n.text("Rating ↓"), menuIcon: sortsByRating ? "checkmark" : "arrow.down")
             }
         } label: {
-            Label(L10n.text(sortsByRating ? "Rating ↓" : "Sort By"), systemImage: "arrow.up.arrow.down")
+            Label(L10n.text(sortsByRating ? "Rating ↓" : "Sort By"), menuIcon: "arrow.up.arrow.down")
                 #if !os(tvOS)
                 .labelStyle(.iconOnly)
                 #endif
