@@ -75,6 +75,7 @@ struct PlayerPanel: View {
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
+    @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
 
     init(channel: Channel, session: PlaybackSession, inline: Bool, docked: Bool, start: PlayerPanelPage?,
@@ -495,6 +496,8 @@ struct PlayerPanel: View {
                     Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsStatus)
                     Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
+                        .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
+                    Toggle(isOn: $statusOnTopLeft) { Label(L10n.text("Show on Top Left"), menuIcon: "rectangle.inset.topleft.filled") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
                 }
             }

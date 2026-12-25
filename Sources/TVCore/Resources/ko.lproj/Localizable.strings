@@ -2759,6 +2759,7 @@
 "Battery Percentage" = "배터리 퍼센트";
 "Always Show" = "항상 표시";
 "Transparent Background" = "투명 배경";
+"Show on Top Left" = "왼쪽 상단에 표시";
 "Show Time and Battery in Full Screen" = "전체 화면에서 시간 및 배터리 표시";
 "Cache More" = "추가 캐싱";
 "Watched to %@" = "%@까지 시청함";
