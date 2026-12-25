@@ -90,6 +90,17 @@ struct BaiduQualityGroup: View {
     var body: some View {
         SettingsGroup(title: L10n.text("Baidu Playback Quality"),
                       footer: L10n.text("The sharpest copy Baidu streams. Automatic takes the best your account allows; a lower quality starts sooner on a slow connection. An SVIP account still plays the original file.")) {
+            #if os(tvOS)
+            // This page's rows are buttons on Apple TV: each press takes the next quality.
+            SettingsRow(symbol: "play.rectangle.fill", tint: .blue, title: L10n.text("Quality")) {
+                Button(cap.isEmpty ? L10n.text("Automatic") : cap + "p") {
+                    let all = [""] + BaiduQuality.heights
+                    cap = all[((all.firstIndex(of: cap) ?? 0) + 1) % all.count]
+                }
+                .settingsButton()
+                .accessibilityIdentifier("baidu.quality")
+            }
+            #else
             Picker(selection: $cap) {
                 Text(L10n.text("Automatic")).tag("")
                 ForEach(BaiduQuality.heights, id: \.self) { Text(verbatim: $0 + "p").tag($0) }
@@ -97,6 +108,7 @@ struct BaiduQualityGroup: View {
                 FormLabel(symbol: "play.rectangle.fill", tint: .blue, title: L10n.text("Quality"))
             }
             .accessibilityIdentifier("baidu.quality")
+            #endif
         }
     }
 }
