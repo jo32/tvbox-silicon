@@ -272,7 +272,7 @@ struct MoreView: View {
             VStack(spacing: 12) {
                 if layout == .list {
                     // One list of rows: name, state, chevron — for those who find the tiles' two columns hard to scan (#2849).
-                    LazyVStack(spacing: 2) {
+                    LazyVStack(spacing: 12) {
                         ForEach(tabs.more) { section in
                             MoreRow(section: section, count: count(section), badge: badge(section))
                         }
@@ -351,6 +351,7 @@ struct MoreView: View {
                     .accessibilityAddTraits(.isToggle)
                     .accessibilityValue(L10n.text(on ? "On" : "Off"))
                     .accessibilityIdentifier("more.incognito")
+                    .contextMenu { IncognitoScopeToggles() }
             } else {
                 NavigationLink(value: section) { row(on: nil) }
                     .buttonStyle(LiftButtonStyle())
@@ -457,6 +458,7 @@ private struct MoreTile: View {
                 .accessibilityAddTraits(.isToggle)
                 .accessibilityValue(L10n.text(on ? "On" : "Off"))
                 .accessibilityIdentifier("more.incognito")
+                .contextMenu { IncognitoScopeToggles() }
         } else {
             NavigationLink(value: section) { tile(switchedOn: nil) }
                 .buttonStyle(LiftButtonStyle())
