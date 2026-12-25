@@ -5926,37 +5926,46 @@ struct VideoDetailView: View {
         return lead.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// Facts under the title, with the source name tappable to browse that source's catalog (#9111).
+    /// Facts under the title, with the source name tappable to browse that source's catalog (#9111). Facts too long for
+    /// one line keep their two, with the source under them.
     @ViewBuilder private var watchFactsRow: some View {
         let lead = watchFactsLead
-        let sourceName = SourceLabel(client.site.name).text
-        let canOpen = client.site.canBrowse(jarURL: client.jarURL) && !sourceName.isEmpty
-        if !lead.isEmpty || !sourceName.isEmpty {
-            HStack(spacing: 4) {
-                if !lead.isEmpty {
-                    Text(lead).lineLimit(1)
+        let source = SourceLabel(client.site.name).text
+        if !lead.isEmpty || !source.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    if !lead.isEmpty { Text(lead).lineLimit(1) }
+                    if !lead.isEmpty, !source.isEmpty { Text(verbatim: "·") }
+                    if !source.isEmpty { watchSourceName(source) }
                 }
-                if !lead.isEmpty && !sourceName.isEmpty {
-                    Text("·")
-                }
-                if canOpen {
-                    RouteLink { SiteView(site: client.site, origin: client.origin, jarURL: client.jarURL) } label: {
-                        HStack(spacing: 2) {
-                            Text(sourceName).lineLimit(1)
-                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-                        }
-                        .foregroundStyle(.secondary)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("detail.source")
-                } else if !sourceName.isEmpty {
-                    Text(sourceName).lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    if !lead.isEmpty { Text(lead).lineLimit(2) }
+                    if !source.isEmpty { watchSourceName(source) }
                 }
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
             .contentTransition(.opacity)
+        }
+    }
+
+    @ViewBuilder private func watchSourceName(_ name: String) -> some View {
+        if !client.site.hidden, client.site.canBrowse(jarURL: client.jarURL) {
+            RouteLink { SiteView(site: client.site, origin: client.origin, jarURL: client.jarURL) } label: {
+                HStack(spacing: 2) {
+                    Text(name).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                }
+                .foregroundStyle(.secondary)
+                // A finger's room around the small line, without moving what is beside it.
+                .padding(.vertical, 12).padding(.horizontal, 8)
+                .contentShape(.rect)
+                .padding(.vertical, -12).padding(.horizontal, -8)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("detail.source")
+        } else {
+            Text(name).lineLimit(1)
         }
     }
 
