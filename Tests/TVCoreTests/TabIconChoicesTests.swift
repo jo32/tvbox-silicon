@@ -181,5 +181,6 @@ private func strings(in text: Substring, pattern: String = #""([^"]+)""#) -> [St
     #expect(!more.contains("GlyphTile(symbol: section.kubai"))
     #expect(more.components(separatedBy: "GlyphTile(symbol: section.tileGlyph(in:").count - 1 >= 3)
     // Edit Tab Bar opens the icons; the picks are their own setting, not part of the tab order.
-    #expect(more.contains("TabIconsSheet(sections: tabs.bar + tabs.more)"))
+    // The More tab, which isn't part of that order, has its own row there (#9955).
+    #expect(more.contains("TabIconsSheet(sections: tabs.bar + tabs.more + moreTab)"))
 }
