@@ -41,7 +41,10 @@ export default defineConfig({
           input: {
             main: resolve(import.meta.dirname, "index.html"),
             intro: resolve(import.meta.dirname, "intro/index.html"),
+            // The Pro year recap's film: the Worker's /y/ pages load it by this fixed name.
+            recap: resolve(import.meta.dirname, "src/recap/main.ts"),
           },
+          output: { entryFileNames: (chunk) => (chunk.name === "recap" ? "share/recap.js" : "assets/[name]-[hash].js") },
         },
       },
     },

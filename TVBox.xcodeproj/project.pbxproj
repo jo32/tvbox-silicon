@@ -535,6 +535,7 @@
 		7DC28D4DD5D34BF4EFDF3AD4 /* WidgetMusicViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472BF3B7C1D64F4F9C37DDE4 /* WidgetMusicViews.swift */; };
 		7DCDDEB6A7774CAF5C85D539 /* DetailAurora.swift in Sources */ = {isa = PBXBuildFile; fileRef = A920E1FB27BD2A7B4B5E7EAE /* DetailAurora.swift */; };
 		7E01798F392A21C413011284 /* MusicRemoteControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58E59EDBC7BE62078557E781 /* MusicRemoteControl.swift */; };
+		7E75FE57F5588037C8C562B9 /* ActivityPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9878FC903D69428BBD17AC97 /* ActivityPage.swift */; };
 		7EF594A9192339C8A03FB054 /* MusicTVPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF5733BA144503E76421BCFD /* MusicTVPlayer.swift */; };
 		7F112C76E52B3E20D230DADF /* MusicPlayerSkins.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDC605C3E99B9827F48540C3 /* MusicPlayerSkins.swift */; };
 		7F158AD3489E1BB89D76262F /* AetherLibzvbi.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = EB394FB4E0E9A481F11EF655 /* AetherLibzvbi.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -578,6 +579,7 @@
 		89013899E96D3E9D9580846D /* turntable-walnut.glb in Resources */ = {isa = PBXBuildFile; fileRef = 7729755AD38DD49AD151E07E /* turntable-walnut.glb */; };
 		894AC5741A91B1259ACBCB2B /* SleepTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BCE231D3EA9E4C6167CC1A /* SleepTimer.swift */; };
 		89EA89CACC1EBC474149A674 /* DiscoverTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB5C18C0AD23DAA272DA9412 /* DiscoverTools.swift */; };
+		8A2EF61E007F3346411C1ED4 /* ActivityPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9878FC903D69428BBD17AC97 /* ActivityPage.swift */; };
 		8A34ADEA0D29A41F0AC418B4 /* TurntableStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05175603723415426F66E595 /* TurntableStage.swift */; };
 		8A685170BCEDE3AE50C538DA /* Announcements.swift in Sources */ = {isa = PBXBuildFile; fileRef = F43A8E3DBB135075D0CF9D44 /* Announcements.swift */; };
 		8AFFB462BC88E65B341DA130 /* AetherLibswscale.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B8F542F2E18EC0C522085C92 /* AetherLibswscale.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -824,6 +826,7 @@
 		C80E00324967BCF305015D73 /* MusicChannelsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78A0CA832D7024E3E3ECF93C /* MusicChannelsPage.swift */; };
 		C882D6507605A78EBF93D058 /* NovelTurnEffect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3474A521121A5AB582A5ACEC /* NovelTurnEffect.swift */; };
 		C8A1EF9EDC781FABEC873213 /* TraktAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99D353DE6936BBA25B42F575 /* TraktAccountView.swift */; };
+		C8EA1DEAEB9C27907267F5AF /* ActivityPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9878FC903D69428BBD17AC97 /* ActivityPage.swift */; };
 		C8FF9AAC3D77145A907102ED /* MusicDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F678BCB59DDEA3AD1329B11 /* MusicDownloadsView.swift */; };
 		C90EAA5F54B74CA794D0B8D0 /* AssistantPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D1178301B3BA34F765CA1E4 /* AssistantPanel.swift */; };
 		C98ACE97C4F35B526BF82541 /* YXAether.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E8BA0184C3E836A927DB76CF /* YXAether.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -1363,6 +1366,7 @@
 		97516C250FF8950483AC0830 /* WatchAudience.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchAudience.swift; sourceTree = "<group>"; };
 		97614F6DEE735F804381BB39 /* AetherEngineLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AetherEngineLoader.swift; sourceTree = "<group>"; };
 		986586832C0B08AE1663EDAD /* SourcesLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourcesLibraryView.swift; sourceTree = "<group>"; };
+		9878FC903D69428BBD17AC97 /* ActivityPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityPage.swift; sourceTree = "<group>"; };
 		994C4728439BDA70B59404A5 /* PlayerSources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerSources.swift; sourceTree = "<group>"; };
 		995F5F0DB35FE66B4F90B4FF /* unidbg.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = unidbg.txt; sourceTree = "<group>"; };
 		99D353DE6936BBA25B42F575 /* TraktAccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraktAccountView.swift; sourceTree = "<group>"; };
@@ -1624,6 +1628,7 @@
 			children = (
 				B787E6C42D1275FDCA1CB951 /* AccountStore.swift */,
 				2A16B4FE6CB6B1946969D5BE /* AccountView.swift */,
+				9878FC903D69428BBD17AC97 /* ActivityPage.swift */,
 				B0439B24DBA4075C24290986 /* AetherBridging.swift */,
 				97614F6DEE735F804381BB39 /* AetherEngineLoader.swift */,
 				C4485F92C6B41867CE0DE257 /* AIUpscaling.swift */,
@@ -2686,6 +2691,7 @@
 				2B6724563AE33600CA5A6BE6 /* AIUpscaling.swift in Sources */,
 				691EBFFF79A0F9406352E007 /* AccountStore.swift in Sources */,
 				745C19C244FE3751F1D68087 /* AccountView.swift in Sources */,
+				8A2EF61E007F3346411C1ED4 /* ActivityPage.swift in Sources */,
 				995C83CBC13C28A9FA844A94 /* AetherBridging.swift in Sources */,
 				ADCB011D8E5A96BD426F6B03 /* AetherEngineLoader.swift in Sources */,
 				F7E92EE20908289310205498 /* AgentNavigation.swift in Sources */,
@@ -3020,6 +3026,7 @@
 				F404F20DCCE3B61548743FA2 /* AIUpscaling.swift in Sources */,
 				9D69B5E8A8694A2F7584D30F /* AccountStore.swift in Sources */,
 				542A434783119B1B927D6490 /* AccountView.swift in Sources */,
+				C8EA1DEAEB9C27907267F5AF /* ActivityPage.swift in Sources */,
 				236C49A25CE2174BAB1282D3 /* AetherBridging.swift in Sources */,
 				75B55EB47C5B51A2739C020C /* AetherEngineLoader.swift in Sources */,
 				E1CF944F141F4AE970FFB4D7 /* AgentNavigation.swift in Sources */,
@@ -3313,6 +3320,7 @@
 				CFCAB2412027C41C2E9E2078 /* AIUpscaling.swift in Sources */,
 				07F6CDD2F0D735A729ED4E0F /* AccountStore.swift in Sources */,
 				3EB6FA7B5433D71F572D0C16 /* AccountView.swift in Sources */,
+				7E75FE57F5588037C8C562B9 /* ActivityPage.swift in Sources */,
 				86AFEC36DEF6011C415602F8 /* AetherBridging.swift in Sources */,
 				C7C43F36AD7E2312B4E10199 /* AetherEngineLoader.swift in Sources */,
 				A5E63AF1F7827350BD216E64 /* AgentNavigation.swift in Sources */,
