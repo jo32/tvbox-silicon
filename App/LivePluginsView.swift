@@ -22,7 +22,6 @@ struct LivePluginsView: View {
     // Only this visit's checks, one plugin at a time. The results are not stored or synced.
     @State private var loginChecks: [String: LoginCheck] = [:]
     @State private var loginTask: Task<Void, Never>?
-    @State private var expiryTask: Task<Void, Never>?
     @State private var loginRequest: UUID?
     @State private var checkingPlugin: String?
 
@@ -35,7 +34,6 @@ struct LivePluginsView: View {
         let scope: LoginScope
         let plugin: LivePlugins.Installed
         let revision: UInt64
-        let checkedAt: ContinuousClock.Instant
         let evidence: LivePluginSignInEvidence
     }
 
@@ -70,7 +68,7 @@ struct LivePluginsView: View {
             .onReceive(NotificationCenter.default.publisher(for: LivePluginAccounts.changed).receive(on: RunLoop.main)) { _ in
                 clearLoginChecks()
             }
-            .onDisappear { clearLoginChecks() }
+            .onDisappear { loginTask?.cancel(); loginTask = nil; loginRequest = nil; checkingPlugin = nil }
             #endif
     }
 
@@ -127,7 +125,8 @@ struct LivePluginsView: View {
                                               highlighted: failure != nil || updates[plugin.pluginId] != nil,
                                               checkedLabel: status?.label, checkedTint: status?.tint)
                             }
-                            if plugin.requiresLogin {
+                            // Asks the platform whether the saved sign-in still counts.
+                            if plugin.requiresLogin, LivePluginAccounts.isSignedIn(plugin.id) {
                                 Button(L10n.text("Check")) { checkLogin(plugin) }
                                     .buttonStyle(.borderless)
                                     .disabled(checkingPlugin != nil)
@@ -208,8 +207,10 @@ struct LivePluginsView: View {
         guard plugin.requiresLogin else { return nil }
         if checkingPlugin == plugin.id { return (L10n.text("Checking…"), .secondary) }
         guard let checked = loginChecks[plugin.id], checked.scope == loginScope, checked.plugin == plugin,
-              checked.revision == LivePluginAccounts.revision(plugin.id),
-              ContinuousClock.now - checked.checkedAt < .seconds(300) else { return (L10n.text("Not Checked"), .secondary) }
+              checked.revision == LivePluginAccounts.revision(plugin.id) else {
+            // Seen at a glance, without a check: whether a sign-in is saved here (#4586). Nil leaves "Sign-In Needed".
+            return LivePluginAccounts.isSignedIn(plugin.id) ? (L10n.text("Signed In"), .green) : nil
+        }
         switch checked.evidence {
         case .missing: return (L10n.text("Not Signed In"), .secondary)
         case .valid: return (L10n.text("Signed In"), .green)
@@ -229,26 +230,12 @@ struct LivePluginsView: View {
             defer { checkingPlugin = nil; loginRequest = nil; loginTask = nil }
             guard scope == loginScope, LivePluginAccounts.revision(plugin.id) == revision,
                   LivePlugins.shared.installed(plugin.id) == plugin else { return }
-            loginChecks[plugin.id] = LoginCheck(scope: scope, plugin: plugin, revision: revision, checkedAt: ContinuousClock.now, evidence: evidence)
-            scheduleLoginExpiry()
-        }
-    }
-
-    /// The label reports a recent check, not a promise that the remote account will stay signed in.
-    private func scheduleLoginExpiry() {
-        expiryTask?.cancel()
-        guard let earliest = loginChecks.values.map(\.checkedAt).min() else { return }
-        expiryTask = Task {
-            try? await ContinuousClock().sleep(until: earliest.advanced(by: .seconds(300)))
-            guard !Task.isCancelled else { return }
-            loginChecks = loginChecks.filter { ContinuousClock.now - $0.value.checkedAt < .seconds(300) }
-            scheduleLoginExpiry()
+            loginChecks[plugin.id] = LoginCheck(scope: scope, plugin: plugin, revision: revision, evidence: evidence)
         }
     }
 
     private func clearLoginChecks() {
         loginTask?.cancel(); loginTask = nil
-        expiryTask?.cancel(); expiryTask = nil
         loginRequest = nil; checkingPlugin = nil
         loginChecks.removeAll()
     }
