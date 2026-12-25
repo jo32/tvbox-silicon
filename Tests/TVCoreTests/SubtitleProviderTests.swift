@@ -494,6 +494,30 @@ private func temporaryCache() -> SubtitleResourceCache {
         #expect(SubtitleFileChoiceStore.latestChoice(for: "show", excluding: "ep2", defaults) == first)
         #expect(SubtitleFileChoiceStore.latestChoice(for: "other", excluding: "ep3", defaults) == nil)
         #expect(SubtitleFileChoiceStore.latestChoice(for: nil, excluding: "ep3", defaults) == nil)
+
+        // Off in the third episode: no earlier pick comes back there or in the next, until the next pick.
+        SubtitleFileChoiceStore.remember(nil, for: "show", episode: "ep3", defaults)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep3", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.latestChoice(for: "show", excluding: "ep3", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.latestChoice(for: "show", excluding: "ep4", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.choice(for: "show", episode: "ep2", defaults) == second)
+        SubtitleFileChoiceStore.remember(first, for: "show", episode: "ep4", defaults)
+        #expect(SubtitleFileChoiceStore.latestChoice(for: "show", excluding: "ep5", defaults) == first)
+    }
+
+    @Test func aReusedSourceNeedsAFileOfThisEpisode() {
+        let previous = candidate("s", "old", title: "Show.S01E03")
+        let hint = SubtitleHint(title: "Show", season: 1, episode: 4)
+        func match(_ found: SubtitleCandidate...) -> String? {
+            SubtitleFileChoiceStore.match(in: found, continuing: previous, hint: hint)?.key
+        }
+        #expect(match(candidate("s", "unnamed", title: "Show"), candidate("s", "ep3", title: "Show.S01E03"),
+                      candidate("s", "ep4", title: "Show.S01E04")) == "ep4")
+        #expect(match(candidate("s", "said", title: "Show", episode: 4)) == "said")
+        #expect(match(candidate("s", "season2", title: "Show.S02E04")) == nil)
+        #expect(match(candidate("s", "english", title: "Show.S01E04", language: "en")) == nil)
+        #expect(match(candidate("s", "forced", title: "Show.S01E04", forced: true)) == nil)
+        #expect(match(candidate("other", "ep4", title: "Show.S01E04")) == nil)
     }
 }
 

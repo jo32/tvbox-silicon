@@ -14,6 +14,8 @@ public enum SubtitleFileChoiceStore {
         var candidate: SubtitleCandidate
         /// When it was picked, so the oldest go first.
         var at: Date
+        /// The viewer went back to the video's own subtitles, or to none, after `candidate`: nothing to bring back.
+        var off: Bool?
     }
 
     /// The file picked for `episode` of `scope` last, if one was. A pick saved before episodes were kept apart is
@@ -21,26 +23,49 @@ public enum SubtitleFileChoiceStore {
     /// known, and bringing it back on every episode was the fault this key fixes.
     public static func choice(for scope: String?, episode: String? = nil, _ defaults: UserDefaults = .standard) -> SubtitleCandidate? {
         guard let key = entryKey(scope, episode: episode) else { return nil }
-        return entries(defaults)[key]?.candidate
+        guard let entry = entries(defaults)[key], entry.off != true else { return nil }
+        return entry.candidate
     }
 
     /// The most recent pick for another episode of `scope` (#8637): the source and language the viewer
     /// settled on for this show, so the next episode can ask that source again instead of starting the
     /// search over. A pick keyed by the title alone (before episodes were kept apart) does not count:
-    /// which episode it was for is not known.
+    /// which episode it was for is not known. Nil once the viewer turned the show's file off, in this episode or
+    /// after the last pick.
     public static func latestChoice(for scope: String?, excluding episode: String?,
                                     _ defaults: UserDefaults = .standard) -> SubtitleCandidate? {
         guard let scope, !scope.isEmpty else { return nil }
-        return entries(defaults)
-            .filter { key, _ in
-                guard let parts = try? JSONDecoder().decode([String].self, from: Data(key.utf8)),
-                      parts.count == 2, parts[0] == scope else { return false }
-                return parts[1] != episode
-            }
-            .max(by: { $0.value.at < $1.value.at })?.value.candidate
+        let kept = entries(defaults)
+        if let own = entryKey(scope, episode: episode), kept[own]?.off == true { return nil }
+        guard let latest = latest(in: kept, scope: scope, excluding: episode), latest.off != true else { return nil }
+        return latest.candidate
     }
 
-    /// Keeps `candidate` for `episode` of `scope`, or forgets the one kept when it is nil. `scope` is the title's
+    private static func latest(in kept: [String: Entry], scope: String, excluding episode: String?) -> Entry? {
+        kept.filter { key, _ in
+            guard let parts = try? JSONDecoder().decode([String].self, from: Data(key.utf8)),
+                  parts.count == 2, parts[0] == scope else { return false }
+            return parts[1] != episode
+        }
+        .max(by: { $0.value.at < $1.value.at })?.value
+    }
+
+    /// The file among a source's results that carries `previous` on to the episode `hint` asks for (#8637): one that
+    /// says it is this episode, in the language picked before. A result that names no episode could be any.
+    public static func match(in candidates: [SubtitleCandidate], continuing previous: SubtitleCandidate, hint: SubtitleHint) -> SubtitleCandidate? {
+        guard let wanted = hint.episode else { return nil }
+        return candidates.first { candidate in
+            let named = SubtitleMatch.episode(candidate.title)
+            let season = candidate.season ?? named?.season
+            return candidate.provider == previous.provider && !candidate.forced
+                && (candidate.episode ?? named?.number) == wanted
+                && (season == nil || hint.season == nil || season == hint.season)
+                && (previous.language.isEmpty || candidate.language.isEmpty || TrackLanguage.related(candidate.language, previous.language))
+        }
+    }
+
+    /// Keeps `candidate` for `episode` of `scope`, or forgets the one kept when it is nil: a show with picks then
+    /// notes that this episode's is off, so an earlier episode's doesn't come back (`latestChoice`). `scope` is the title's
     /// own, the one its skip times are kept under; `episode` tells the files of a folder or the episodes of a show
     /// apart.
     public static func remember(_ candidate: SubtitleCandidate?, for scope: String?, episode: String? = nil,
@@ -50,7 +75,11 @@ public enum SubtitleFileChoiceStore {
         if let candidate {
             kept[key] = Entry(candidate: candidate, at: Date())
         } else {
-            guard kept.removeValue(forKey: key) != nil else { return }
+            let own = kept.removeValue(forKey: key)
+            if let scope, let episode, !episode.isEmpty,
+               let last = own ?? latest(in: kept, scope: scope, excluding: episode) {
+                kept[key] = Entry(candidate: last.candidate, at: Date(), off: true)
+            } else if own == nil { return }
         }
         // The oldest go first: a viewer picking one per episode for months keeps the recent ones.
         if kept.count > limit {
