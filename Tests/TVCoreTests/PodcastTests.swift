@@ -529,3 +529,16 @@ func liveApplePodcastsLinksAndFallback() async throws {
     #expect(station.track.source?.address == "https://radio.example.com/live.mp3")
     #expect(station.track.title == "News")
 }
+
+/// "Play a podcast" (#8377) starts the newest episode not yet played, and nothing when caught up.
+@MainActor @Test func podcastNextToPlaySkipsPlayed() async {
+    let library = PodcastLibrary(store: nil)
+    let episodes = [episode("b", daysAgo: 1), episode("a", daysAgo: 8)]
+    library.subscribe(PodcastShow(feed: feedURL, title: "Show"), episodes: episodes)
+    await library.reloadRecent()
+    #expect(library.nextToPlay?.guid == "b")
+    library.setPlayed(true, [episodes[0]])
+    #expect(library.nextToPlay?.guid == "a")
+    library.setPlayed(true, [episodes[1]])
+    #expect(library.nextToPlay == nil)
+}
