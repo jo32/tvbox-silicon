@@ -1124,11 +1124,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     private func resolveDownload(_ item: DownloadItem) async throws -> Channel {
         let client = try downloadClient(for: item)
         let plan = try await client.preparePlayback(item.source.episode, forDownload: true)
-        // The quality playback would pick without asking (#6438): the one remembered for this source, else
-        // Settings' Default Quality. Caching always took the source's first, so a viewer who plays the
-        // smaller proxy quality still cached the original. Asking has no one to ask here, so it caches first.
-        RememberedQuality.noteChoices(in: plan, for: item.source.siteKey)
-        let choice = RememberedQuality.automaticChoice(in: plan, for: item.source.siteKey) ?? plan.choices[0]
+        let choice = DownloadLibrary.shared.quality(for: item, in: plan) ?? plan.choices[0]
         let channel = try await client.resolvePlayback(plan, choice: choice)
         // A cloud-drive file downloads straight from its CDN, as it plays: through the plugin's
         // proxy every part costs the embedded runtime download threads and interpreted TLS.

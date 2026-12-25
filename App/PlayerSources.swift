@@ -113,7 +113,7 @@ struct SourceMatchesSheet: View {
                     ToolbarItem(placement: .automatic) {
                         Menu {
                             Picker(L10n.text("Sort By"), selection: Binding(get: { sort }, set: { value in withAnimation(ContinuousMotion.rows) { sort = value } })) {
-                                Label(L10n.text("Best Match"), menuIcon: "checkmark.seal").tag("ranked")
+                                Label(L10n.text("Best Match"), menuIcon: "text.magnifyingglass").tag("ranked")
                                 Label(L10n.text("Largest File"), menuIcon: "internaldrive").tag("largest")
                                 Label(L10n.text("Sharpest Picture"), menuIcon: "sparkles").tag("sharpest")
                             }

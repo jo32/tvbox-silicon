@@ -144,6 +144,8 @@ enum MenuIcon {
         "square.and.pencil": "square-pen",
         "square.grid.2x2": "layout-grid",
         "square.grid.3x3": "grid-3x3",
+        "square.grid.4x3.fill": "grid-3x3",
+        "rectangle.grid.1x2": "rectangle-horizontal",
         "square.stack": "layers",
         "square.stack.3d.down.right": "layers",
         "star.slash": "star-off",

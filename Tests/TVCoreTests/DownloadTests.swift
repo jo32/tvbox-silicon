@@ -606,3 +606,32 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(left() == 0)
     #expect(files.fileExists(atPath: root.appending(path: "e2/0.ts").path))
 }
+
+/// #6438: a new download takes the quality playback would pick; one that has begun keeps its own, whatever is picked since.
+@MainActor @Test func downloadsFollowThePickedQualityAndKeepIt() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let suite = "downloadQuality." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let site = Site(key: "s", name: "S", type: 3, api: "csp_Test", raw: [:])
+    let items = [DownloadItem.Kind?.none, .file].enumerated().map { index, kind in
+        let episode = Episode(id: "\(index)", name: "\(index)", address: "https://example.com/\(index).mp4", flag: "line")
+        return DownloadItem(id: "q\(index)", title: "Show", episode: episode.name, poster: nil, posterHeaders: [:],
+                            source: DownloadSource(site: site, videoID: "v", episode: episode), created: Date(), status: .paused, kind: kind)
+    }
+    try JSONEncoder().encode(items).write(to: root.appending(path: "downloads.json"))
+    let library = DownloadLibrary(root: root, defaults: defaults)
+    let plan = PlaybackPlan(choices: [PlaybackChoice(id: 0, name: "4K", address: "a"), PlaybackChoice(id: 1, name: "1080P", address: "b")],
+                            headers: [:], group: "", requiresWebDetection: false)
+    RememberedQuality.remember("1080P", for: "s", defaults: defaults)
+    #expect(library.quality(for: items[0], in: plan)?.name == "1080P")
+    RememberedQuality.remember("4K", for: "s", defaults: defaults)
+    #expect(library.quality(for: items[0], in: plan)?.name == "1080P")
+    // Begun before the choice was kept: the source's first, as it was then.
+    RememberedQuality.remember("1080P", for: "s", defaults: defaults)
+    #expect(library.quality(for: items[1], in: plan)?.name == "4K")
+    // Kept across launches.
+    #expect(DownloadLibrary(root: root, defaults: defaults).items.first { $0.id == "q0" }?.choice == "1080P")
+}
