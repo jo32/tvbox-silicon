@@ -254,6 +254,38 @@ public enum VideoQualityHint {
             .sorted { $0.size != $1.size ? $0.size > $1.size : $0.offset < $1.offset }.map(\.item)
     }
 
+    /// The picture's or the whole file's bitrate a copy's title or note names ("25Mbps", "码率 8.5M"), in bits a second;
+    /// nil when it names none. A sound track's own ("AAC 320kbps", "音频码率 640K", "1509kbps DTS") says nothing of the
+    /// picture, and neither does a bare rate too low to be one.
+    public static func bitrate(_ text: String) -> Double? {
+        let whole = text as NSString
+        for pattern in bitratePatterns {
+            for match in pattern.matches(in: text, range: NSRange(location: 0, length: whole.length)) {
+                guard let amount = Double(whole.substring(with: match.range(at: 1))) else { continue }
+                let inKilobits = whole.substring(with: match.range(at: 2)).lowercased().hasPrefix("k")
+                let rate = amount * (inKilobits ? 1_000 : 1_000_000)
+                let before = whole.substring(to: match.range.location), after = whole.substring(from: NSMaxRange(match.range))
+                guard rate >= 500_000, before.range(of: soundBefore, options: .regularExpression) == nil,
+                      // In megabits the codec that follows starts the next thing the name says ("25Mbps DDP5.1").
+                      !inKilobits || after.range(of: soundAfter, options: .regularExpression) == nil else { continue }
+                return rate
+            }
+        }
+        return nil
+    }
+    private static let sound = #"(?:aac|e-?ac-?3|ac-?3|dd[p+]?|dts(?:-?(?:hd|x))?(?:[ .-]?ma)?|true-?hd|atmos|flac|opus|mp3|l?pcm|audio|音频|音頻|音轨|音軌|伴音)"#
+    /// With its channels or the word itself after it, as in "DDP5.1 768kbps" and "Audio bitrate: 768kbps".
+    private static let soundBefore = "(?i)" + sound + #"[ ._:：@-]*(?:[1-9]\.[0-9])?[ ._:：@-]*(?:bit[ -]?rate|码率|碼率|比特率)?[ ._:：@-]*$"#
+    private static let soundAfter = #"(?i)^[ ._@-]*"# + sound + #"(?![a-z])"#
+    private static let bitratePatterns = [#"(?i)([0-9]+(?:\.[0-9]+)?)\s*([km]bps)(?![a-z])"#, #"(?i)(?:码率|碼率|比特率)\s*[:：]?\s*([0-9]+(?:\.[0-9]+)?)\s*([km])"#]
+        .map { try! NSRegularExpression(pattern: $0) }
+
+    /// `items` by the bitrate their words name, highest first; the ones that name none follow, largest file first (#5707).
+    public static func highestBitrateFirst<Item>(_ items: [Item], text: (Item) -> String) -> [Item] {
+        largestFirst(items, text: text).enumerated().map { (item: $1, rate: bitrate(text($1)) ?? 0, offset: $0) }
+            .sorted { $0.rate != $1.rate ? $0.rate > $1.rate : $0.offset < $1.offset }.map(\.item)
+    }
+
     /// "4K", "4K HDR", "1080P", "HDR"; nil when the text says nothing of the picture (or only SD).
     public static func label(_ text: String) -> String? {
         let range = NSRange(text.startIndex..., in: text)
