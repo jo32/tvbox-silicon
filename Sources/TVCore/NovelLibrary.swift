@@ -640,11 +640,81 @@ public actor NovelBooks {
 
     // MARK: Explore
 
+    /// A source's explore lists and each list's first page, kept on disk (#2121): the Novels home
+    /// shows at once instead of waiting on the source every time. A fresh copy (half an hour) is
+    /// shown while a newer one is fetched behind it for next time; an older copy is fetched over,
+    /// and shown rather than an error when the source cannot answer. Keyed by the source's
+    /// revision, so an updated source list never shows the old one's lists. Incognito neither
+    /// reads nor writes it.
+    private struct ExploreCache<Value: Codable>: Codable {
+        var revision: String
+        var saved: Date
+        var value: Value
+    }
+    private static let exploreFreshFor: TimeInterval = 30 * 60
+
+    private func exploreFile(_ name: String) -> URL {
+        NovelLibrary.root.appendingPathComponent("explore-" + PluginChecksum.sha256(Data(name.utf8)).prefix(16) + ".json")
+    }
+    private func keptExplore<Value: Codable>(_ name: String, revision: String) -> (value: Value, fresh: Bool)? {
+        guard Incognito.remembers,
+              let data = try? Data(contentsOf: exploreFile(name)),
+              let kept = try? JSONDecoder().decode(ExploreCache<Value>.self, from: data),
+              kept.revision == revision else { return nil }
+        return (kept.value, Date().timeIntervalSince(kept.saved) < Self.exploreFreshFor)
+    }
+    private func keepExplore<Value: Codable>(_ value: Value, _ name: String, revision: String) {
+        guard Incognito.remembers else { return }
+        let kept = ExploreCache(revision: revision, saved: Date(), value: value)
+        guard let data = try? JSONEncoder().encode(kept) else { return }
+        try? FileManager.default.createDirectory(at: NovelLibrary.root, withIntermediateDirectories: true)
+        try? data.write(to: exploreFile(name), options: .atomic)
+    }
+
     public func exploreKinds(_ sourceKey: String) async throws -> [NovelExploreKind] {
-        try await NovelRuntime.shared.exploreKinds(Self.source(sourceKey))
+        let source = try await Self.source(sourceKey)
+        let name = "kinds\n" + sourceKey
+        if let kept: (value: [NovelExploreKind], fresh: Bool) = keptExplore(name, revision: source.revision) {
+            if kept.fresh {
+                Task { [source] in
+                    if let loaded = try? await NovelRuntime.shared.exploreKinds(source) {
+                        await self.keepExplore(loaded, name, revision: source.revision)
+                    }
+                }
+                return kept.value
+            }
+            do {
+                let loaded = try await NovelRuntime.shared.exploreKinds(source)
+                keepExplore(loaded, name, revision: source.revision)
+                return loaded
+            } catch { return kept.value }
+        }
+        let loaded = try await NovelRuntime.shared.exploreKinds(source)
+        keepExplore(loaded, name, revision: source.revision)
+        return loaded
     }
     public func explore(_ sourceKey: String, url: String, page: Int) async throws -> [NovelBook] {
-        try await NovelRuntime.shared.explore(Self.source(sourceKey), url: url, page: page)
+        let source = try await Self.source(sourceKey)
+        guard page == 1 else { return try await NovelRuntime.shared.explore(source, url: url, page: page) }
+        let name = "list\n" + sourceKey + "\n" + url
+        if let kept: (value: [NovelBook], fresh: Bool) = keptExplore(name, revision: source.revision) {
+            if kept.fresh {
+                Task { [source] in
+                    if let loaded = try? await NovelRuntime.shared.explore(source, url: url, page: 1) {
+                        await self.keepExplore(loaded, name, revision: source.revision)
+                    }
+                }
+                return kept.value
+            }
+            do {
+                let loaded = try await NovelRuntime.shared.explore(source, url: url, page: page)
+                keepExplore(loaded, name, revision: source.revision)
+                return loaded
+            } catch { return kept.value }
+        }
+        let loaded = try await NovelRuntime.shared.explore(source, url: url, page: page)
+        keepExplore(loaded, name, revision: source.revision)
+        return loaded
     }
 
     // MARK: Local books
