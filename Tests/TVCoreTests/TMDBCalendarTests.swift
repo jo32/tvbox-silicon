@@ -47,3 +47,22 @@ import Testing
     #expect(AnswerCache.discoverKey(Region.us.discoverCacheList, language: "en")
             != AnswerCache.discoverKey(Region.hktw.discoverCacheList, language: "en"))
 }
+
+@Test func calendarDayFiltersByItsOwnPlatforms() throws {
+    let json = """
+    {"date":"2026-12-26","weekday":6,"items":[
+      {"title":"A","originalTitle":"A","network":"Youku","links":[]},
+      {"title":"B","originalTitle":"B","network":"Tencent Video","links":[]},
+      {"title":"C","originalTitle":"C","network":" ","links":[{"site":"bilibili","name":"Bilibili","url":"https://www.bilibili.com"}]},
+      {"title":"D","originalTitle":"D","network":"Tencent Video","links":[]},
+      {"title":"E","originalTitle":"E","links":[]}]}
+    """
+    let day = try JSONDecoder().decode(TMDBCalendar.Day.self, from: Data(json.utf8))
+    // The most titles first, then by name; a title that names no platform adds none.
+    #expect(day.platforms == ["Tencent Video", "Bilibili", "Youku"])
+    #expect(day.items(on: "Tencent Video").map(\.title) == ["B", "D"])
+    #expect(day.items(on: "Bilibili").map(\.title) == ["C"])
+    #expect(day.items(on: nil).count == 5)
+    // A platform picked on another day doesn't empty this one.
+    #expect(day.items(on: "Netflix").count == 5)
+}

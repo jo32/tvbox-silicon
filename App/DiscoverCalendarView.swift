@@ -84,6 +84,8 @@ struct DiscoverCalendarView: View {
     @State private var seriesCalendars = DiscoverSeriesCalendars.shared
     /// The day picked, by date; today until the viewer picks another.
     @State private var picked: [String: String] = [:]
+    /// Only this platform's titles (#5840); nil shows them all. Kept while the page is open, so another day keeps it.
+    @State private var platform: String?
     #if !os(tvOS)
     /// How big the day's covers are drawn, the same choice every See All page of Discover keeps (#3915). Two across
     /// was the only size this page had (#5484).
@@ -107,6 +109,11 @@ struct DiscoverCalendarView: View {
         return week?.today()?.date ?? week?.days.first?.date
     }
     private var day: TMDBCalendar.Day? { week?.days.first { $0.date == date } }
+    /// The day's titles under the platform picked; a day without that platform shows all of its own.
+    private var shownItems: [TMDBCalendar.Item] { day?.items(on: platform) ?? [] }
+    private var platforms: [String] { day?.platforms ?? [] }
+    /// The platform the day is filtered by: nil too when this day doesn't have the one picked.
+    private var shownPlatform: String? { platform.flatMap { platforms.contains($0) ? $0 : nil } }
     private var isToday: Bool { day != nil && day?.date == week?.today()?.date }
     private var next: String? { isToday ? day.flatMap { DiscoverAiring.next($0.items) } : nil }
     private var dateBinding: Binding<String> { Binding(get: { date ?? "" }, set: { picked[key] = $0 }) }
@@ -143,11 +150,16 @@ struct DiscoverCalendarView: View {
                     if let week {
                         chip(L10n.text("Day"), value: dateBinding, options: week.days.map(\.date)) { DiscoverAiring.dayName($0, in: week) }
                     }
+                    if platforms.count > 1 {
+                        chip(L10n.text("Platform"), value: Binding(get: { shownPlatform }, set: { platform = $0 }), options: [nil] + platforms.map(Optional.some)) {
+                            $0 ?? L10n.text("All")
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 56).focusSection()
-                if let day, !day.items.isEmpty {
+                if !shownItems.isEmpty {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(224), spacing: 51, alignment: .top), count: 6), spacing: 66) {
-                        ForEach(day.items) { item in
+                        ForEach(shownItems) { item in
                             DiscoverAiringLink(item: item) {
                                 DiscoverAiringTile(item: item, next: item.id == next, width: 224, source: week?.source, onDark: true)
                             }
@@ -214,9 +226,22 @@ struct DiscoverCalendarView: View {
                         }.padding(.horizontal, DiscoverLayout.gutter)
                     }.scrollIndicators(.hidden)
                 }
-                if let day, !day.items.isEmpty {
+                // The day's own platforms, when it has several (#5840).
+                if platforms.count > 1 {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            DiscoverChip(title: L10n.text("All"), selected: shownPlatform == nil) { platform = nil }
+                                .accessibilityIdentifier("calendar.platform.all")
+                            ForEach(platforms, id: \.self) { value in
+                                DiscoverChip(title: value, selected: shownPlatform == value) { platform = value }
+                                    .accessibilityIdentifier("calendar.platform.\(value)")
+                            }
+                        }.padding(.horizontal, DiscoverLayout.gutter)
+                    }.scrollIndicators(.hidden)
+                }
+                if !shownItems.isEmpty {
                     LazyVGrid(columns: gridSize.columns, alignment: .leading, spacing: gridSize.rowSpacing) {
-                        ForEach(day.items) { item in
+                        ForEach(shownItems) { item in
                             DiscoverAiringLink(item: item) {
                                 DiscoverAiringTile(item: item, next: item.id == next, source: week?.source, onDark: true)
                             }
