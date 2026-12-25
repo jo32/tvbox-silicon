@@ -84,6 +84,10 @@ struct MobilePlayerView: View {
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     /// The time and battery kept on the picture while the controls are hidden (#3061, #2089).
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    /// A full hour has just begun, with Show on the Hour on (#7925).
+    @State private var onTheHour = false
+    /// The corner has the time and battery while the controls are hidden: always, or for a moment on the hour.
+    private var cornerStatus: Bool { alwaysShowsStatus || onTheHour }
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
     @StoredSetting(PlayerStatusBadge.compactKey) private var compactStatus = false
     @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
@@ -463,7 +467,7 @@ struct MobilePlayerView: View {
                     .padding(inline ? 8 : 16)
                     // Under the time and battery when Always Show keeps them in the top-right corner.
                     .padding(.top, inline ? 0 : chromeVisible && !locked ? topRowHeight + 12
-                             : showsStatus && alwaysShowsStatus && !statusOnTopLeft ? 40 : 0)
+                             : showsStatus && cornerStatus && !statusOnTopLeft ? 40 : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .animation(.smooth(duration: 0.25), value: chromeVisible)
             }
@@ -555,6 +559,7 @@ struct MobilePlayerView: View {
         .onChange(of: session.mpv.map(ObjectIdentifier.init)) { _, _ in
             if let mpv = session.mpv { clock.attach(mpv) } else { clock.attach(session.player) }
         }
+        .hourlyClock($onTheHour)
         .onAppear { loadTitlePicture() }
         .onChange(of: channel.skipScope) { _, _ in loadTitlePicture() }
         .onChange(of: globalVideoFill) { _, _ in syncGlobalPicture() }
@@ -1499,7 +1504,7 @@ struct MobilePlayerView: View {
     /// With Always Show on, the time and battery stay in the top corner while the controls are hidden (#3061, #2089).
     /// While the controls show, their own readout has it, so there are never two.
     @ViewBuilder private var statusCorner: some View {
-        if showsStatus && alwaysShowsStatus && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
+        if showsStatus && cornerStatus && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
             PlayerStatusCorner(speed: compactCorner ? session : nil)
                 .padding(.horizontal, 16).padding(.top, 10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: statusOnTopLeft ? .topLeading : .topTrailing)
@@ -3488,6 +3493,32 @@ private struct BatteryGauge: View {
         .accessibilityValue(Text(level, format: .percent.precision(.fractionLength(0))))
     }
 
+}
+
+/// Keeps `shown` on for a moment at each full hour while the player is up and the switch is on (#7925).
+private struct HourlyClockModifier: ViewModifier {
+    @Binding var shown: Bool
+    @StoredSetting(HourlyClock.key) private var enabled = false
+
+    func body(content: Content) -> some View {
+        content.task(id: enabled) {
+            shown = false
+            while enabled, !Task.isCancelled {
+                if let left = HourlyClock.remaining(at: Date()) {
+                    withAnimation(.easeOut(duration: 0.2)) { shown = true }
+                    try? await Task.sleep(for: .seconds(left))
+                    withAnimation(.easeOut(duration: 0.2)) { shown = false }
+                } else {
+                    // A little past the hour, so a timer that comes a moment early doesn't miss it.
+                    try? await Task.sleep(for: .seconds(HourlyClock.untilNextHour(from: Date()) + 0.05))
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    func hourlyClock(_ shown: Binding<Bool>) -> some View { modifier(HourlyClockModifier(shown: shown)) }
 }
 
 /// The time and battery kept over the picture while the controls are hidden, with Always Show on (#3061, #2089,

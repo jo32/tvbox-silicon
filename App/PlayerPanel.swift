@@ -77,6 +77,7 @@ struct PlayerPanel: View {
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @StoredSetting(HourlyClock.key) private var showsOnTheHour = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
     @StoredSetting(PlayerStatusBadge.compactKey) private var compactStatus = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
@@ -521,13 +522,16 @@ struct PlayerPanel: View {
                         .settingsSwitch().disabled(!showsStatus)
                     Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsStatus)
+                    // For a moment at each full hour, for those who don't want it on the picture all the time (#7925).
+                    Toggle(isOn: $showsOnTheHour) { Label(L10n.text("Show on the Hour"), menuIcon: "clock") }
+                        .settingsSwitch().disabled(!showsStatus || alwaysShowsStatus)
                     Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
-                        .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
+                        .settingsSwitch().disabled(!showsStatus || !(alwaysShowsStatus || showsOnTheHour))
                     // One dimmed line with the network speed, when both stay on the picture (#7551).
                     Toggle(isOn: $compactStatus) { Label(L10n.text("Compact Corner Readout"), menuIcon: "rectangle.fill") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus || !showsNetworkSpeed || !alwaysShowsNetworkSpeed)
                     Toggle(isOn: $statusOnTopLeft) { Label(L10n.text("Show on Top Left"), menuIcon: "rectangle.tophalf.inset.filled") }
-                        .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
+                        .settingsSwitch().disabled(!showsStatus || !(alwaysShowsStatus || showsOnTheHour))
                 }
             }
         }
