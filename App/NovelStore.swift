@@ -414,10 +414,10 @@ import TVCore
     /// A book not on the shelf yet is put there, as reading it would.
     func setCoverOverride(_ cover: String?, for book: NovelBook) {
         if let index = shelfIndex(book) {
-            shelf[index].coverOverride = cover
+            shelf[index].chooseCover(cover)
         } else {
             var entry = NovelLibrary.ShelfBook(book: book)
-            entry.coverOverride = cover
+            entry.chooseCover(cover)
             shelf.insert(entry, at: 0)
         }
         saveShelf()

@@ -80,7 +80,19 @@ public enum NovelLibrary {
         public var newSince: Date?
         /// A cover the reader picked from another source's copy of this book (#2046), in the
         /// source's own cover form (`url,{"headers":…}`); nil reads the book's own cover.
-        public var coverOverride: String?
+        public private(set) var coverOverride: String?
+        /// When the cover was picked or put back, so the later choice wins between devices: with the cover alone, one
+        /// put back on this device came back from another.
+        public private(set) var coverChosen: Date?
+        public mutating func chooseCover(_ cover: String?, at date: Date = Date()) {
+            coverOverride = cover?.isEmpty == true ? nil : cover
+            coverChosen = date
+        }
+        private mutating func takeCover(of other: ShelfBook) {
+            guard (other.coverChosen ?? .distantPast) > (coverChosen ?? .distantPast) else { return }
+            coverOverride = other.coverOverride
+            coverChosen = other.coverChosen
+        }
         /// One shelf entry per title and author, whichever source it is read from.
         public var id: String { book.match }
         public init(book: NovelBook, added: Date = Date(), chapterIndex: Int = 0, chapterTitle: String = "", chapterCount: Int = 0, position: Double = 0,
@@ -105,6 +117,7 @@ public enum NovelLibrary {
             chapterCountAtRead = try? c.decodeIfPresent(Int.self, forKey: .chapterCountAtRead)
             newSince = (try? c.decodeIfPresent(Date.self, forKey: .newSince)) ?? nil
             coverOverride = (try? c.decodeIfPresent(String.self, forKey: .coverOverride)) ?? nil
+            coverChosen = (try? c.decodeIfPresent(Date.self, forKey: .coverChosen)) ?? nil
         }
         /// The book as shown: with the picked cover over its source's own (#2046).
         public var displayBook: NovelBook {
@@ -162,6 +175,7 @@ public enum NovelLibrary {
                 // Sync carries no contents. Match the bookmarks when the reader has the new source's chapters.
                 var entry = recent
                 entry.bookmarks = bookmarks
+                entry.takeCover(of: self)
                 return entry
             }
             var entry = self
@@ -177,7 +191,7 @@ public enum NovelLibrary {
             entry.newChapters = Self.unreadNew(max(newChapters, recent.newChapters), count: entry.chapterCount,
                                                chapterIndex: entry.chapterIndex)
             entry.newSince = entry.newChapters > 0 ? [newSince, recent.newSince].compactMap { $0 }.max() : nil
-            entry.coverOverride = recent.coverOverride ?? coverOverride
+            entry.takeCover(of: recent)
             return entry
         }
 
