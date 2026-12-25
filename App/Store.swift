@@ -1010,8 +1010,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         music.renewAudiobook = { [weak self] source, position in self?.renewAudiobook(source, at: position) ?? false }
         music.handOffSource = { [weak self] stream, position, picture, covered in
-            guard let self, let context = stream.historyContext else { return }
-            if picture { AudioSourceVerdicts(defaults: self.playbackDefaults).recordVideo(context) }
+            guard let self else { return }
+            // A book's chapter has no history context: Open in Video Player closed this player and opened nothing (#9669).
+            let context = stream.historyContext
+            if picture, let context { AudioSourceVerdicts(defaults: self.playbackDefaults).recordVideo(context) }
             let channel = Channel(name: stream.name, group: stream.group, url: stream.url, logo: stream.logo, headers: stream.headers,
                                   skipScope: stream.skipScope, historyContext: context, resumePosition: position > 1 ? position : nil,
                                   subtitles: stream.subtitles)
@@ -1066,7 +1068,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             guard let self, self.music.queue?.current?.source == source else { return }
             guard let chapters, let index = NovelListening.renewed(item.chapter, in: chapters) else {
                 Diagnostics.shared.record(.info, "music", "audiobook source gave no new address")
-                self.music.stop()
+                self.music.chapterFailed("no new address")
                 return
             }
             self.music.play(NovelListening.queue(book: item.book, chapters: chapters, from: index), at: position > 1 ? position : nil)

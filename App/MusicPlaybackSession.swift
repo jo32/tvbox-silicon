@@ -922,7 +922,9 @@ typealias MusicTrack = TVCore.MusicTrack
 
     func retry() {
         consecutiveFailures = 0
-        loadCurrent(at: currentSeconds > 1 ? currentSeconds : nil)
+        // A chapter that failed has left the player empty: it goes on from where it was (`chapterFailed`).
+        let at = currentSeconds > 1 || track?.source == nil ? currentSeconds : position
+        loadCurrent(at: at > 1 ? at : nil)
     }
 
     func toggle() {
@@ -1542,7 +1544,10 @@ typealias MusicTrack = TVCore.MusicTrack
                            metadata: track, at: seconds, run: run)
         Diagnostics.shared.record(.info, "music", "start source host=\(stream.url.host() ?? "-")")
         // A stream with a picture belongs in the video player. AVPlayer gives the picture's size once it has one:
-        // at once for a file, and for HLS when a variant with video loads; a song's cover art has none.
+        // at once for a file, and for HLS when a variant with video loads; a song's cover art has none. Not a book's
+        // chapter (`NovelListening.channel`, no history context): its sound is what was asked for, and handing it over
+        // closed this player as it opened (#9669).
+        guard stream.historyContext != nil else { return }
         pictureObservation = item.observe(\.presentationSize, options: [.initial, .new]) { [weak self] item, _ in
             let size = item.presentationSize
             guard size.width > 0, size.height > 0 else { return }
@@ -1858,6 +1863,8 @@ typealias MusicTrack = TVCore.MusicTrack
                 phase = .resolving
                 return
             }
+            // Nor for one that failed again: the player closed with nothing said (#9669). It stays, with Retry.
+            if stream.historyContext == nil { chapterFailed(reason); return }
             handOff(stream, reason: reason, picture: false); return
         }
         guard generation == run, let selection, let track else { return }
@@ -1904,6 +1911,15 @@ typealias MusicTrack = TVCore.MusicTrack
         selection.candidate = candidate
         self.selection = selection
         playbackFailed(reason, run: run)
+    }
+
+    /// An audiobook's chapter can't play, from its source as it is now: the player stays open and says so.
+    func chapterFailed(_ reason: String) {
+        let at = currentSeconds > 1 ? currentSeconds : position
+        startWatch?.cancel(); tearDownItem(); sourceStream = nil
+        position = at
+        failureDetail = reason
+        fail(MusicProviderError.invalidResponse(reason), message: L10n.text("This chapter didn't play. Try again, or change the book's source."))
     }
 
     private func fail(_ error: MusicProviderError, message: String? = nil) {
