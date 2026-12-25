@@ -60,6 +60,10 @@ struct MangaSourcesView: View {
                 if canUpdate {
                     TVSettingsAction(title: L10n.text("Refresh All"), busy: working, action: updateAll).disabled(working)
                 }
+                if !store.sources.isEmpty {
+                    TVSettingsLink(title: L10n.text("Check Comic Sources"),
+                                   value: MangaSourceCheck.shared.summary(store.sources)) { MangaSourceCheckView() }
+                }
                 TVSettingsColumns { ForEach(store.sources) { source in
                     let failure = failures.failure(.comicSource, source.key)
                     RouteLink { MangaSourceSettingsView(key: source.key) } label: {
@@ -134,6 +138,13 @@ struct MangaSourcesView: View {
                 if canUpdate {
                     SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Refresh All"), busy: working, action: updateAll)
                         .disabled(working)
+                }
+                if !store.sources.isEmpty {
+                    RouteLink { MangaSourceCheckView() } label: {
+                        FormLabel(symbol: "checklist", tint: .purple, title: L10n.text("Check Comic Sources"),
+                                  subtitle: MangaSourceCheck.shared.summary(store.sources))
+                    }
+                    .accessibilityIdentifier("mangaSources.check")
                 }
                 if store.sources.isEmpty {
                     Text(L10n.text("No comic sources yet. Open a comic source list in Subscriptions and install the sources you want.")).foregroundStyle(.secondary)
