@@ -313,3 +313,17 @@ import Testing
     #expect(PictureShift.clamped(0.4) == 0.1)
     #expect(PictureShift.clamped(-0.4) == -0.1)
 }
+
+@Test func aMovedPictureShowsItsFootAndNeverAGap() throws {
+    let wide = CGSize(width: 1920, height: 1080), phone = CGSize(width: 874, height: 402)
+    let up = try #require(PictureShift.zoom(-0.05, picture: wide, in: phone))
+    #expect(up.scale == PictureZoom.fillScale(picture: wide, in: phone) && abs(up.offset.height + 20.1) < 0.01 && up.offset.width == 0)
+    // A picture hardly taller than the player moves only as far as its own edge.
+    let near = CGSize(width: 800, height: 402), edge = try #require(PictureShift.zoom(-0.1, picture: near, in: phone))
+    let shown = edge.rect(of: CGRect(origin: .zero, size: PictureZoom.fitted(near, in: phone)), in: phone)
+    #expect(abs(shown.maxY - phone.height) < 0.01)
+    // Centred, cropped at the sides instead, or of no known size: as Fill always was.
+    #expect(PictureShift.zoom(0, picture: wide, in: phone) == nil)
+    #expect(PictureShift.zoom(-0.1, picture: wide, in: CGSize(width: 402, height: 874)) == nil)
+    #expect(PictureShift.zoom(-0.1, picture: .zero, in: phone) == nil)
+}

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Taps on the picture: one waits `interval` for a second before showing or hiding the controls, so a double tap
@@ -102,14 +103,24 @@ public enum VideoFill: String, CaseIterable, Codable, Sendable {
     public static let key = "player.videoFill"
 }
 
-/// The picture moved up or down a little (#5120): a source with subtitles burned into its foot can be lifted
-/// so the player's own controls and subtitles stop covering them, at the cost of a strip at the other edge.
-/// A share of the player's height, chosen in the player panel; centred unless chosen.
+/// The filled picture moved up or down a little (#5120): Fill crops the top and the bottom alike, and a source with
+/// subtitles burned into its foot loses them. Moved up, the foot shows and more of the top is cropped. A share of the
+/// player's height, chosen in the player panel; centred unless chosen.
 public enum PictureShift {
     public static let key = "player.pictureShift"
     public static let choices: [Double] = [-0.1, -0.05, 0, 0.05, 0.1]
     public static func clamped(_ value: Double) -> Double {
         choices.min { abs($0 - value) < abs($1 - value) } ?? 0
+    }
+
+    /// Fill with the picture moved, never past its own edge. Nil when nothing moves: centred, the picture's size not
+    /// known yet, or no more picture above and below than the player shows.
+    public static func zoom(_ value: Double, picture: CGSize, in area: CGSize) -> PictureZoom? {
+        let share = clamped(value)
+        guard share != 0, picture.width > 0, picture.height > 0, area.width > 0, area.height > 0 else { return nil }
+        let zoom = PictureZoom(scale: PictureZoom.fillScale(picture: picture, in: area), offset: CGSize(width: 0, height: area.height * share))
+            .clamped(picture: picture, in: area)
+        return abs(zoom.offset.height) < 0.5 ? nil : zoom
     }
 }
 

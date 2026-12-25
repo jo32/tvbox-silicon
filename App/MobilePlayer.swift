@@ -282,16 +282,30 @@ struct MobilePlayerView: View {
     @State private var askedEpisode = ""
 
     @StoredSetting(PictureShift.key) private var pictureShift = 0.0
-    private var presentation: PicturePresentation { PicturePresentation(fill: videoFill, aspect: pictureAspect, shift: pictureShift) }
+    private var presentation: PicturePresentation { PicturePresentation(fill: videoFill, aspect: pictureAspect) }
+    /// How the picture is drawn: as pinched, else moved up or down at Fill (#5120), which is the state a pinch to Fill
+    /// and a slide reach, so the subtitles follow it and no gap shows past the picture's edges.
+    private var shownZoom: PictureZoom? {
+        if let zoom { return zoom }
+        guard videoFill == .fill, !inline, !pip.active, playingOn == nil else { return nil }
+        return PictureShift.zoom(pictureShift, picture: zoomPictureSize, in: pictureArea)
+    }
+    /// Where the picture rests at `fill`, as a zoom: a pinch starts and ends there.
+    private func restingZoom(_ fill: VideoFill) -> PictureZoom {
+        guard fill == .fill else { return PictureZoom() }
+        return (inline ? nil : PictureShift.zoom(pictureShift, picture: zoomPictureSize, in: pictureArea)) ?? PictureZoom(scale: fillScale)
+    }
 
-    private var playbackView: some View {
-        let picture = zoom == nil ? presentation : PicturePresentation(fill: .fit, aspect: pictureAspect, shift: pictureShift)
+    /// The picture and what is drawn over it; `playbackView` adds the rest. In one expression the compiler gave up on them.
+    private var pictureView: some View {
+        let resting = shownZoom
+        let picture = resting == nil ? presentation : PicturePresentation(fill: .fit, aspect: pictureAspect)
         // Boxed: unoptimized, each modifier below kept its own copy of the whole ZStack on the stack (512 KB), and with
         // the controls under it a Debug build ran past the iPhone main thread's 1 MB as playback started (12-02).
         return AnyView(ZStack {
             PlayerLayerView(player: session.player, gravity: picture.gravity, pip: pip) { session.setDisplayReady($0) }
                 .pictureFrame(picture)
-                .pictureZoom(zoom).playerBleed(!inline)
+                .pictureZoom(resting).playerBleed(!inline)
                 // Picture in Picture shows only the player's layer, so AVPlayer draws the subtitles there and the
                 // ML enhancer steps aside while PiP runs.
                 .onChange(of: pip.active) { _, active in session.subtitles.native = active }
@@ -337,7 +351,7 @@ struct MobilePlayerView: View {
             if let mpv = session.mpv {
                 MPVSurface(playback: mpv, gravity: picture.gravity)
                     .pictureFrame(picture)
-                    .pictureZoom(zoom).playerBleed(!inline)
+                    .pictureZoom(resting).playerBleed(!inline)
                     .allowsHitTesting(false)
             }
             // The enhanced picture covers the layer's own, under everything else.
@@ -345,7 +359,7 @@ struct MobilePlayerView: View {
             EnhancedVideoSurface(enhancer: session.enhancer, fills: picture.gravity == .resizeAspectFill,
                                  stretches: picture.gravity == .resize, bleeds: false)
                 .pictureFrame(picture)
-                .pictureZoom(zoom).playerBleed(!inline)
+                .pictureZoom(resting).playerBleed(!inline)
             if showsDanmaku {
                 // In a view of its own, the only one that reads the comments: a live room's chat adds some every moment,
                 // and read here they ran this whole body again each time, which rebuilt an open options menu — it jumped
@@ -356,7 +370,7 @@ struct MobilePlayerView: View {
             }
             // Fill and zoom keep Fit's text size and use the visible part of the picture for placement (#4187).
             SubtitleOverlay(cues: session.subtitles, fills: videoFill == .fill, stretches: presentation.stretchesToScreen,
-                            keepsFitSize: true, zoom: zoom, aspectRatio: pictureAspect.ratio)
+                            keepsFitSize: true, zoom: resting, aspectRatio: pictureAspect.ratio)
                 .playerBleed(!inline)
             if pip.supported {
                 PictureInPictureFeedChoice(session: session, pip: pip, showsDanmaku: showsDanmaku)
@@ -572,6 +586,10 @@ struct MobilePlayerView: View {
             nowPlaying.release(session, keepsPlaying: FloatingPlayback.shared.holds(session))
             tvBrowser.stop(); CastController.shared.detach()
             // After the cast detach above, which restores the idle timer it saved (#7481).
+    }
+
+    private var playbackView: some View {
+        pictureView
             UIApplication.shared.isIdleTimerDisabled = false
             if let brightnessBefore { screen?.brightness = brightnessBefore }
         }
@@ -889,7 +907,7 @@ struct MobilePlayerView: View {
             // between Fit and Fill, as before.
             guard !presentation.stretchesToScreen, picture.width > 0, picture.height > 0, !pip.active, playingOn == nil else { pinchStart = nil; return }
             // From Fill, the same picture over Fit's gravity, so the pinch can take it either way.
-            let start = zoom ?? PictureZoom(scale: videoFill == .fill ? fillScale : 1)
+            let start = zoom ?? restingZoom(videoFill)
             zoom = start
             pinchStart = (start, at)
         case .changed(let scale, let at):
@@ -915,7 +933,7 @@ struct MobilePlayerView: View {
     /// Eases the zoomed picture to `fill`'s (the Picture Size's when nil), then hands it back to the layer's gravity.
     private func unzoom(to fill: VideoFill? = nil) {
         let target = fill ?? videoFill
-        let end = PictureZoom(scale: target == .fill ? fillScale : 1)
+        let end = restingZoom(target)
         withAnimation(.snappy(duration: 0.25)) { zoom = end } completion: {
             // Unless another pinch took it meanwhile.
             guard zoom == end, pinchStart == nil else { return }
