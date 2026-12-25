@@ -42,6 +42,18 @@ private func storedArchive(name: String, contents: Data) -> Data {
     #expect(ZipArchive.entries(in: padded[3...], where: { $0.hasSuffix(".dex") }) == [dex])
 }
 
+@Test func spiderClassesAreReadAcrossPiecesOfAnyLength() throws {
+    let long = String(repeating: "n", count: 128), tooLong = String(repeating: "m", count: 129)
+    let prefix = "Lcom/github/catvod/spider/"
+    let dex = Data("dex\n\(prefix)First;\(prefix)First$Inner;\(prefix)sub/Other;\(prefix)\(tooLong);\(prefix)\(long);xx\(prefix)Last;\(prefix)Cut".utf8)
+    let stored = storedArchive(name: "classes.dex", contents: dex)
+    let packed = try fixture("plugin-classes", "jar")
+    for piece in [1, 2, 7, 25, 26, 27, 64, 129, 155, 1 << 18] {
+        #expect(PluginLocator.spiderClasses(inArchive: stored, piece: piece) == ["First", long, "Last"], "stored, \(piece)")
+        #expect(PluginLocator.spiderClasses(inArchive: packed, piece: piece) == ["XBPQ", "AppGet"], "deflated, \(piece)")
+    }
+}
+
 @Test func missingSpiderClassIsNamedFromTheHostError() {
     #expect(PluginClassMissing.className(in: "java.lang.ClassNotFoundException: com.github.catvod.spider.XBPQ\n\tat x") == "XBPQ")
     #expect(PluginClassMissing.className(in: "java.lang.ClassNotFoundException: okhttp3.Call") == nil)

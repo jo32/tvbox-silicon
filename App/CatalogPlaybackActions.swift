@@ -92,10 +92,12 @@ struct CatalogPlaybackItems<Middle: View>: View {
                 Toggle(isOn: Binding(get: { store.autoPlayNext }, set: { store.autoPlayNext = $0 })) {
                     Label(L10n.text("Auto-play next episode"), menuIcon: "forward.end")
                 }
+                .settingsSwitch()
                 if store.autoPlayNext {
                     Toggle(isOn: Binding(get: { store.precacheNext }, set: { store.precacheNext = $0 })) {
                         Label(L10n.text("Precache next episode"), menuIcon: "arrow.down.circle")
                     }
+                    .settingsSwitch()
                     // Submenus with their titles and the current choice: inline, a menu showed only "50 MB" and
                     // "50%" rows with nothing saying what they were (12-02).
                     if store.precacheNext && list {
