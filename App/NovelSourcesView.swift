@@ -1,5 +1,8 @@
 import SwiftUI
 import TVCore
+#if os(macOS)
+import AppKit
+#endif
 #if !os(tvOS)
 import CryptoKit
 import WebKit
@@ -198,6 +201,9 @@ struct NovelListView: View {
     @State private var store = NovelStore.shared
     @State private var filter = ""
     @State private var working = false
+    /// A verification-code picture the source's script is waiting on (#5384), and what was typed for it.
+    @State private var captcha: String?
+    @State private var captchaCode = ""
     @State private var message: String?
     /// The Name field's text, saved when it's submitted or the page closes rather than per keystroke.
     @State private var name: String
@@ -377,6 +383,7 @@ struct NovelSignInView: View {
             else { ProgressView() }
         }
         .task { await load() }
+        .sheet(isPresented: captchaShown) { captchaSheet }
         #else
         List {
             if let form { formSections(form) }
@@ -388,6 +395,7 @@ struct NovelSignInView: View {
         }
         .screenTitle(source.name)
         .task { await load() }
+        .sheet(isPresented: captchaShown) { captchaSheet }
         .sheet(item: $website) { page in
             NovelWebSignIn(source: source, page: page.url) { outcome in
                 if let changed = outcome.values { values.merge(changed) { $1 } }
@@ -533,6 +541,55 @@ struct NovelSignInView: View {
         if let shown = try? await NovelRuntime.shared.signInForm(source) { form = shown }
     }
 
+    private var captchaShown: Binding<Bool> {
+        Binding(get: { captcha != nil }, set: { if !$0 { captcha = nil } })
+    }
+
+    /// The picture the source asked about, and a field for its code; sending it lets the script go on.
+    private var captchaSheet: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if let captcha, let image = Self.captchaImage(captcha) { image.resizable().scaledToFit().frame(maxHeight: 120) }
+                    TextField(L10n.text("Verification Code"), text: $captchaCode)
+                        .autocorrectionDisabled()
+                        #if !os(macOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                } footer: {
+                    Text(L10n.text("Type the code in the picture to finish signing in to this source."))
+                }
+            }
+            .navigationTitle(L10n.text("Verification Code"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.text("Cancel")) { captcha = nil }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Continue")) {
+                        let code = captchaCode
+                        captcha = nil; captchaCode = ""
+                        run(submitted: true) { try await NovelRuntime.shared.verificationCode(source, code: code) }
+                    }
+                    .disabled(captchaCode.trimmingCharacters(in: .whitespaces).isEmpty || working)
+                }
+            }
+        }
+        #if !os(tvOS)
+        .presentationDetents([.medium])
+        #endif
+    }
+
+    private static func captchaImage(_ dataAddress: String) -> Image? {
+        guard let comma = dataAddress.firstIndex(of: ","),
+              let data = Data(base64Encoded: String(dataAddress[dataAddress.index(after: comma)...])) else { return nil }
+        #if os(macOS)
+        return NSImage(data: data).map { Image(nsImage: $0) }
+        #else
+        return UIImage(data: data).map { Image(uiImage: $0) }
+        #endif
+    }
+
     private func signIn() {
         let typed = values
         run(submitted: true) { try await NovelRuntime.shared.signIn(source, values: typed) }
@@ -566,6 +623,11 @@ struct NovelSignInView: View {
                 let outcome = try await work()
                 if let changed = outcome.values { values.merge(changed) { $1 } }
                 if submitted { sourceChanged(); await refresh() }
+                if let picture = outcome.captcha {
+                    captchaCode = ""
+                    captcha = picture
+                    return
+                }
                 if let address = outcome.browser, let url = URL(string: address) {
                     #if os(tvOS)
                     message = L10n.text("This source signs in on its website, which Apple TV can't open.")

@@ -230,12 +230,15 @@ public struct NovelSignInOutcome: Codable, Hashable, Sendable {
     public var open: String?
     /// A login page to present in the app so its cookies can be saved.
     public var browser: String?
+    /// A verification-code picture to show and ask about (`java.getVerificationCode`, #5384), as a data address.
+    public var captcha: String?
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         said = ((try? c.decodeIfPresent([String].self, forKey: .said)) ?? nil) ?? []
         values = (try? c.decodeIfPresent([String: String].self, forKey: .values)) ?? nil
         open = (try? c.decodeIfPresent(String.self, forKey: .open)) ?? nil
         browser = (try? c.decodeIfPresent(String.self, forKey: .browser)) ?? nil
+        captcha = (try? c.decodeIfPresent(String.self, forKey: .captcha)) ?? nil
     }
 }
 
