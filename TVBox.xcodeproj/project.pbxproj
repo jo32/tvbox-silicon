@@ -96,6 +96,7 @@
 		185C4F28BB0484473EF26F0F /* ComicDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEFC9BA758DEFDA07B383382 /* ComicDownloadsView.swift */; };
 		18822589F98AE357666DE91C /* MPVPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10A9BDBB5F2ADC03DBEE5891 /* MPVPlayback.swift */; };
 		18D203962D146EB0399A7A47 /* SubtitleLanguagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E61EE5F249A4FE5591639415 /* SubtitleLanguagesView.swift */; };
+		18D5A8D93E1BBF28DB246439 /* LanguageWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9873D412C90B6B664B22FD4 /* LanguageWatch.swift */; };
 		18DC18B6DF5088F4A7F65A41 /* MusicMacPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C9A2A4F2D8A180EBDF8C8E /* MusicMacPlayer.swift */; };
 		1903E9CDD9B2628A63C19FF3 /* CacheSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4EB0D74F8DB73E33CC129F8 /* CacheSettingsView.swift */; };
 		194CB663804B761422CC724F /* WidgetEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 862792D7ACDC8220C09EC487 /* WidgetEntry.swift */; };
@@ -599,6 +600,7 @@
 		8EB7EB5EBBC543C38958F165 /* ScriptHost in Resources */ = {isa = PBXBuildFile; fileRef = BB24E05B7991A6EC8248BB34 /* ScriptHost */; };
 		8ECE5CEDC3B3B048B9F05572 /* YingxiaWidgets-macOS.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C8664043685926E7CAEDD2E1 /* YingxiaWidgets-macOS.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		8EE42FD3B732D9EAD862BED4 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D74BB5E54AB0CEC04E377FB3 /* Localizable.strings */; };
+		8F4531FA4C3CD587B6F27503 /* LanguageWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9873D412C90B6B664B22FD4 /* LanguageWatch.swift */; };
 		8F4B0507F9177E6C444CA351 /* MusicServerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE8CE1D260A8DD7C140C919E /* MusicServerViews.swift */; };
 		8F4F2FD39BFE5DCC2C9C4224 /* WidgetMusicViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472BF3B7C1D64F4F9C37DDE4 /* WidgetMusicViews.swift */; };
 		8F64ACD8353C8B57C8A5427C /* MusicIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24C3A21F10F41307AF2937E /* MusicIntents.swift */; };
@@ -927,6 +929,7 @@
 		E32672384DC50DC085B9FD81 /* FestivalDecor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A78090AE0654236337EAE98E /* FestivalDecor.swift */; };
 		E396161068C32EE42A43AC02 /* PointsLeaderboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6504E4C3D92287FE27A43C1 /* PointsLeaderboardView.swift */; };
 		E42A1DCDAF46B89D70966CC7 /* AetherLibswresample.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 2F84F8E2244AD4DBC8CE2C52 /* AetherLibswresample.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		E49B22C11400277EC77EB8D8 /* LanguageWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9873D412C90B6B664B22FD4 /* LanguageWatch.swift */; };
 		E530E2A041F5CDEF8E8B263B /* WidgetEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 862792D7ACDC8220C09EC487 /* WidgetEntry.swift */; };
 		E53FB492B56A64BB34B1F593 /* RecommendationShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C899A511017C2ADF63B0A3E /* RecommendationShare.swift */; };
 		E544904685430783F94E506B /* PlaybackTagStyleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8066E0565164016BE842122 /* PlaybackTagStyleView.swift */; };
@@ -1479,6 +1482,7 @@
 		E8AA0C1F98271E6C894B95F6 /* WidgetListViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetListViews.swift; sourceTree = "<group>"; };
 		E8BA0184C3E836A927DB76CF /* YXAether.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = YXAether.xcframework; path = Vendor/Aether/Frameworks/YXAether.xcframework; sourceTree = "<group>"; };
 		E9129983B00A1F634A9D91FA /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		E9873D412C90B6B664B22FD4 /* LanguageWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageWatch.swift; sourceTree = "<group>"; };
 		E98A015784E934A3CA8E1BB2 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		E98CB2995EAD5C41DF54D91B /* WidgetGalleryQA.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetGalleryQA.swift; sourceTree = "<group>"; };
 		EAD3549C5D178AA00074C299 /* SourceCheckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceCheckView.swift; sourceTree = "<group>"; };
@@ -1711,6 +1715,7 @@
 				567BB0CA96FADA52EFF8223F /* ImportConflictDialog.swift */,
 				300033CEF326C4654411FF58 /* IncognitoViews.swift */,
 				1FA522F6B4A42DB4D1BBBF67 /* LANAddView.swift */,
+				E9873D412C90B6B664B22FD4 /* LanguageWatch.swift */,
 				57DA6C890B4A75A737E52C3F /* LayerMotion.swift */,
 				4DA6127E66C51D85A4A29AE3 /* LiquidGlass.metal */,
 				3F42791CA8181C80E90544BA /* LiquidGlass.swift */,
@@ -2789,6 +2794,7 @@
 				761FB67C6C85C7FF6E1A0CEA /* ImportConflictDialog.swift in Sources */,
 				70A835B3027D81B56F84AFB0 /* IncognitoViews.swift in Sources */,
 				11E14EAC67A05C17BAEFCB64 /* LANAddView.swift in Sources */,
+				E49B22C11400277EC77EB8D8 /* LanguageWatch.swift in Sources */,
 				DCBE8382F728C3612D0998D9 /* LayerMotion.swift in Sources */,
 				681294486ABCC5B8DE208916 /* LibraryTools.swift in Sources */,
 				A9FC2AD70FDD142DB7101234 /* LiquidGlass.metal in Sources */,
@@ -3122,6 +3128,7 @@
 				ED3A1632DCE07D7314FF894F /* ImportConflictDialog.swift in Sources */,
 				69C3CB2AA41013E98ABC4E70 /* IncognitoViews.swift in Sources */,
 				E94461294D321288D6A646CE /* LANAddView.swift in Sources */,
+				18D5A8D93E1BBF28DB246439 /* LanguageWatch.swift in Sources */,
 				96000CD70B87A9356F5831D9 /* LayerMotion.swift in Sources */,
 				82723219F951399A8607E408 /* LibraryTools.swift in Sources */,
 				3450505C519DEBB2F284EA40 /* LiquidGlass.metal in Sources */,
@@ -3418,6 +3425,7 @@
 				AE1A094589C4037901BE7531 /* ImportConflictDialog.swift in Sources */,
 				D73DD7F6028BBD00E155F953 /* IncognitoViews.swift in Sources */,
 				5BEE74D894C2F889A6A7949E /* LANAddView.swift in Sources */,
+				8F4531FA4C3CD587B6F27503 /* LanguageWatch.swift in Sources */,
 				636E25D183A6BF68C19A2996 /* LayerMotion.swift in Sources */,
 				EC3F1D531CADC187093B86A5 /* LibraryTools.swift in Sources */,
 				BC4B2C79F93126486A5DFE2C /* LiquidGlass.metal in Sources */,
