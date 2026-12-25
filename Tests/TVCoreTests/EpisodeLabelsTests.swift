@@ -204,3 +204,18 @@ private func labels(_ names: [String], language: String = "zh-Hans") -> [String]
     // Seasons on some names only are not one sequence.
     #expect(line(["S01E02.mkv", "E01.mkv", "S01E01.mkv"]) == ["S01E02.mkv", "E01.mkv", "S01E01.mkv"])
 }
+
+/// #9968: a film's file name ending in "H.265.mkv" read 第265集 in the player's title.
+@Test func aCodecIsNoEpisode() {
+    let film = "复.联.4.(2019).Encore.2160p.Disney+.WEB-DL.DD5.1.Atmos.DV.HDR.H.265.mkv【F 复C----者联M5 (2026)/妇-连-1-4部/妇-连 4】"
+    for name in [film, "Movie.2025.1080p.WEB-DL.H.264.mkv", "Movie.2025.1080p.x 265.mp4", "Movie.2025.1080p.H-265.mkv"] {
+        #expect(EpisodeLabels.historyLabel(name, language: "zh-Hans") == name)
+    }
+    // Two copies that differ in the codec alone are no two episodes.
+    #expect(EpisodeLabels.labels(names: ["Movie.2025.1080p.H.264.mkv", "Movie.2025.1080p.H.265.mkv"], language: "zh-Hans") == nil)
+    #expect(TMDBMatch.episodeNumber("Movie.2025.1080p.WEB-DL.H.265.mkv") == nil)
+    // A real episode of that number, and one beside the codec, still read.
+    #expect(EpisodeLabels.historyLabel("Some.Long.Show.4K.265.mkv", language: "zh-Hans") == "第265集")
+    #expect(EpisodeLabels.historyLabel("Some.Show.S01E05.2160p.H.265.mkv", language: "zh-Hans") == "第5集")
+    #expect(TMDBMatch.episodeNumber("265") == 265)
+}
