@@ -500,3 +500,40 @@ public actor DriveAccess {
     }
     #endif
 }
+
+/// How a subscription's video sources obtain cloud drive sign-ins (#9204).
+public enum SubscriptionAuthMode: Equatable, Sendable {
+    /// Python and JavaScript sources read Yingxia's unified cloud drive sign-ins and Source Variables (`ENV`).
+    case unified
+    /// CatPawOpen sources, or JAR sources that come with one, manage drive sign-ins through their own Config Center.
+    case configCenter
+    /// The subscription contains both `ENV`-based sources and Config Center sources.
+    case mixed
+
+    /// Classifies a subscription's non-built-in sources, or nil when none use script/plugin drive sign-ins.
+    public static func mode(for sites: [Site]) -> Self? {
+        var hasUnified = false
+        var hasConfigCenter = false
+        // Most JAR sources have no drives and no Config Center: only one that is listed says where to sign in.
+        let listsConfigCenter = configCenterSite(in: sites) != nil
+        for site in sites where !site.isBuiltIn {
+            if site.isCatPawOpen || (site.runtime == .jar && listsConfigCenter) {
+                hasConfigCenter = true
+            } else if DriveAccess.applies(to: site) {
+                hasUnified = true
+            }
+            if hasUnified && hasConfigCenter { return .mixed }
+        }
+        if hasUnified { return .unified }
+        if hasConfigCenter { return .configCenter }
+        return nil
+    }
+
+    /// The subscription's dedicated Config Center source when it lists one explicitly (e.g. `catpaw_config` or a
+    /// JAR/CatPawOpen entry named for 配置中心), so the UI can jump straight to it (#9204).
+    public static func configCenterSite(in sites: [Site]) -> Site? {
+        let candidates = sites.filter { !$0.isBuiltIn && ($0.isCatPawOpen || $0.runtime == .jar) }
+        if let catPaw = candidates.first(where: { $0.key == "catpaw_config" }) { return catPaw }
+        return candidates.first(where: { $0.name.contains("配置") })
+    }
+}

@@ -4,6 +4,35 @@ import TVCore
 import UniformTypeIdentifiers
 #endif
 
+/// Comic Sources › Manga Page: which rows of the reader's own comics the page shows (#9804, #6857).
+private struct MangaPageRowsGroup: View {
+    @StoredSetting(MangaPageRows.historyKey) private var showsHistory = true
+    @StoredSetting(MangaPageRows.favoritesKey) private var showsFavorites = true
+    private static var footer: String { L10n.text("Hiding a row here only takes it off the Manga page. Reading history and favorites are kept, and favorites stay on the Favorites page.") }
+
+    var body: some View {
+        #if os(tvOS)
+        SettingsGroup(title: L10n.text("Manga Page"), footer: Self.footer) {
+            TVSettingsToggle(title: L10n.text("Continue Reading"), isOn: $showsHistory)
+            TVSettingsToggle(title: L10n.text("Favorites"), isOn: $showsFavorites)
+        }
+        #else
+        Section {
+            Toggle(isOn: $showsHistory) {
+                FormLabel(symbol: "book.fill", tint: Brand.amber, title: L10n.text("Continue Reading"))
+            }
+            .settingsSwitch()
+            .accessibilityIdentifier("mangaSources.showsHistory")
+            Toggle(isOn: $showsFavorites) {
+                FormLabel(symbol: "heart.fill", tint: Brand.rose, title: L10n.text("Favorites"))
+            }
+            .settingsSwitch()
+            .accessibilityIdentifier("mangaSources.showsFavorites")
+        } header: { Text(L10n.text("Manga Page")) } footer: { Text(Self.footer) }
+        #endif
+    }
+}
+
 /// Installed comic sources, the source lists they come from, and adding one by its address.
 struct MangaSourcesView: View {
     @State private var store = MangaStore.shared
@@ -107,6 +136,7 @@ struct MangaSourcesView: View {
                 TVSettingsAction(title: L10n.text("Add"), busy: working, action: addKomga)
                     .disabled(komgaAddress.trimmingCharacters(in: .whitespaces).isEmpty || working)
             }
+            MangaPageRowsGroup()
             // The reader on the TV has no menu of its own. Split Wide Pages isn't here: a TV is never a portrait screen.
             SettingsGroup(title: L10n.text("Comic Reader"), footer: L10n.text("Crops the blank paper around each page so the picture fills the screen.")
                            + (MangaPageUpscaling.available ? " " + L10n.text("Upscale Pages sharpens pages smaller than the screen with Anime4K or Waifu2x.") : "")) {
@@ -219,6 +249,8 @@ struct MangaSourcesView: View {
                 if filter.isEmpty, store.sources.count > 1 { Text(L10n.text("Drag to reorder. Search lists sources in this order.")) }
                 #endif
             }
+
+            if filter.isEmpty { MangaPageRowsGroup() }
 
             if !shownRepositories.isEmpty {
                 Section {

@@ -1636,6 +1636,10 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
         var moving = false
         /// The page that move is heading for: where a released swipe will come to rest, or the dot's page.
         var heading: Int?
+        /// Where the swipe began, and whether it pulled on past the last page: then, once the pages are back in place,
+        /// the first one follows as if its dot was tapped (`HeroLoop`).
+        private var dragStart: CGFloat = 0
+        private var goesRound = false
         init(_ parent: DiscoverNativeHeroPager) { self.parent = parent }
         var selectedIndex: Int { parent.selection.flatMap { key in parent.items.firstIndex { $0.key == key } } ?? 0 }
         func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { parent.items.count }
@@ -1655,10 +1659,15 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
             }.margins(.all, 0)
             return cell
         }
-        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { moving = true; heading = nil; parent.dragging(true) }
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            moving = true; heading = nil; goesRound = false; dragStart = scrollView.contentOffset.x
+            parent.dragging(true)
+        }
         func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
             guard scrollView.bounds.width > 0 else { return }
             heading = Int((targetContentOffset.pointee.x / scrollView.bounds.width).rounded())
+            goesRound = HeroLoop.goesRound(from: Double(dragStart), released: Double(scrollView.contentOffset.x),
+                                           end: Double(scrollView.contentSize.width - scrollView.bounds.width))
         }
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             guard scrollView.bounds.width > 0 else { return }
@@ -1674,6 +1683,10 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
             parent.selection = parent.items[index].key
             parent.dragging(false)
             if needsReload, let view = scrollView as? UICollectionView { needsReload = false; view.reloadData() }
+            if goesRound {
+                goesRound = false
+                withAnimation(.easeInOut(duration: 0.35)) { parent.selection = parent.items[0].key }
+            }
         }
         /// Ends a move the pager can no longer end by itself. When the pager leaves the window partway through a swipe
         /// or a page dot's animation (another tab chosen, a title opened), UIKit stops the motion where it is and sends
@@ -1683,6 +1696,7 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
             guard view.bounds.width > 0, !parent.items.isEmpty, !view.isTracking else { return }
             let page = view.contentOffset.x / view.bounds.width
             guard moving || view.isDecelerating || abs(page - page.rounded()) > 0.001 else { return }
+            goesRound = false
             let index = min(max(heading ?? Int(page.rounded()), 0), parent.items.count - 1)
             let x = CGFloat(index) * view.bounds.width
             // Setting the offset without animation also stops a deceleration that is still running.
@@ -2443,6 +2457,9 @@ private struct DiscoverListView: View {
         .background { DiscoverCanvas(poster: items.first?.poster) }
         .foregroundStyle(.white).preferredColorScheme(.dark)
         .navigationTitle(feed.title)
+        #if os(macOS)
+        .darkToolbarTitle()
+        #endif
         #if os(iOS)
         // This page is painted dark whatever the system setting. Without a dark toolbar scheme the title and
         // back button use the system's light-mode ink, invisible against the dark canvas (#7392), as on the
@@ -2833,6 +2850,9 @@ private struct DoubanListView: View {
         .toolbar(.hidden, for: .navigationBar)
         #else
         .navigationTitle(feed.title)
+        #if os(macOS)
+        .darkToolbarTitle()
+        #endif
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 sortMenu

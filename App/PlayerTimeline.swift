@@ -261,8 +261,12 @@ final class SeekBarView: UIView {
         var slideStart: Double?
         var previewLength: CGFloat = 160
         var classic = false
+        /// The time played and the time left stand at the bar's ends (`TimeBesideBar`).
+        var timeBeside = false
     }
-    private static let timeRow = SeekBar<EmptyView>.timeRow, gap: CGFloat = 6, barRow: CGFloat = 32
+    private static let timeRow = SeekBar<EmptyView>.timeRow, gap: CGFloat = 6
+    /// The bar's own row, all there is of it where the time stands beside it and the buttons have their own row.
+    static let barRow: CGFloat = 32
 
     var hold: (Bool) -> Void = { _ in }
     var sought: () -> Void = {}
@@ -270,6 +274,9 @@ final class SeekBarView: UIView {
     private let watch = ClockWatch()
     private let track = TimelineTrack(thickness: (4, 6), knob: (14, 24), rail: 0.25)
     private let time = TimeCapsule(style: .footnote, weight: .medium, inset: CGSize(width: 10, height: 5), backed: false, dimmed: 0.75)
+    /// At the bar's ends, with `State.timeBeside`: played, and left.
+    private let played = TimeCapsule(style: .footnote, weight: .medium, inset: CGSize(width: 8, height: 5), backed: false, dimmed: 0.75)
+    private let left = TimeCapsule(style: .footnote, weight: .medium, inset: CGSize(width: 8, height: 5), backed: false, dimmed: 0.75)
     private let frameView = ScrubFrame(corner: 8)
     private var state = State()
     private var watching = false
@@ -285,7 +292,7 @@ final class SeekBarView: UIView {
         self.clock = clock
         super.init(frame: .zero)
         backgroundColor = .clear
-        for view in [time, track, frameView] as [UIView] { addSubview(view) }
+        for view in [time, played, left, track, frameView] as [UIView] { addSubview(view) }
         let press = UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:)))
         press.minimumPressDuration = 0
         press.allowableMovement = .greatestFiniteMagnitude
@@ -300,8 +307,9 @@ final class SeekBarView: UIView {
     func apply(_ next: State) {
         guard next != state || !watching else { return }
         let appearing = next.visible && !state.visible
+        if next.timeBeside != state.timeBeside { setNeedsLayout() }
         state = next
-        time.setClassic(next.classic)
+        for view in [time, played, left] { view.setClassic(next.classic) }
         updateWatch()
         refresh(glides: !appearing)
     }
@@ -351,6 +359,14 @@ final class SeekBarView: UIView {
         if state.sliding, let start = state.slideStart { parts.append(Self.moved(value - start)) }
         if let speed = SeekBar<EmptyView>.fineLabel(fineness) { parts.append(speed) }
         time.show(parts)
+        if state.timeBeside {
+            played.show([SeekBar<EmptyView>.format(value)])
+            left.show(["\u{2212}" + SeekBar<EmptyView>.format(max(0, duration - value))])
+        }
+        // Beside the bar, the row above comes back while scrubbing: how far, and how finely.
+        time.isHidden = state.timeBeside && !held
+        played.isHidden = !state.timeBeside
+        left.isHidden = !state.timeBeside
         frameView.show(held ? clock.preview : nil)
         if held { setNeedsLayout() }
     }
@@ -360,13 +376,23 @@ final class SeekBarView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let size = time.sizeThatFits(bounds.size)
-        time.frame = CGRect(x: 0, y: (Self.timeRow - size.height) / 2, width: size.width, height: size.height)
-        track.frame = CGRect(x: 0, y: Self.timeRow + Self.gap, width: bounds.width, height: Self.barRow)
+        // With no row for the time (`barRow` tall), it goes over the bar while scrubbing.
+        let bar = bounds.height - Self.barRow, row = bar - Self.gap - Self.timeRow
+        time.frame = CGRect(x: 0, y: row + (Self.timeRow - size.height) / 2, width: size.width, height: size.height)
+        var ends: CGFloat = 0
+        if state.timeBeside {
+            let start = played.sizeThatFits(bounds.size), end = left.sizeThatFits(bounds.size)
+            // As wide at both ends, so the bar is centred; its width only changes with another digit.
+            ends = max(start.width, end.width) + 12
+            played.frame = CGRect(x: 0, y: bar + (Self.barRow - start.height) / 2, width: start.width, height: start.height)
+            left.frame = CGRect(x: bounds.width - end.width, y: bar + (Self.barRow - end.height) / 2, width: end.width, height: end.height)
+        }
+        track.frame = CGRect(x: ends, y: bar, width: max(0, bounds.width - ends * 2), height: Self.barRow)
         // The frame at the finger, above the time, centred on the handle and kept on screen.
         if let image = frameView.image {
             let size = SeekBar<EmptyView>.previewSize(width: image.width, height: image.height, length: state.previewLength)
-            let x = clock.duration > 0 ? bounds.width * shownPosition / clock.duration : 0
-            frameView.frame = CGRect(x: min(max(0, x - size.width / 2), max(0, bounds.width - size.width)), y: -size.height - 8, width: size.width, height: size.height)
+            let x = track.frame.minX + (clock.duration > 0 ? track.frame.width * shownPosition / clock.duration : 0)
+            frameView.frame = CGRect(x: min(max(0, x - size.width / 2), max(0, bounds.width - size.width)), y: row - size.height - 8, width: size.width, height: size.height)
         }
     }
 
@@ -389,7 +415,7 @@ final class SeekBarView: UIView {
     }
 
     private func begin(at location: CGPoint) {
-        guard clock.duration > 0, bounds.width > 0 else { return }
+        guard clock.duration > 0, track.frame.width > 0 else { return }
         // From where the video is, wherever the finger lands; a tap that doesn't slide jumps (`finish`).
         let value = min(max(0, clock.scrubbing ?? clock.currentPosition), clock.duration)
         drag = (value, location)
@@ -399,14 +425,14 @@ final class SeekBarView: UIView {
         selection.prepare()
         hold(true)
         updateWatch()
-        clock.scrub(to: value, secondsPerPoint: clock.duration / bounds.width)
+        clock.scrub(to: value, secondsPerPoint: clock.duration / track.frame.width)
         refresh(glides: false)
     }
 
     private func follow(_ location: CGPoint) {
         guard let begin = drag else { return }
         let duration = clock.duration
-        guard duration > 0, bounds.width > 0 else { return }
+        guard duration > 0, track.frame.width > 0 else { return }
         let away = abs(location.y - touched.y)
         let wanted = away > 150 ? 0.1 : away > 100 ? 0.25 : away > 50 ? 0.5 : 1
         if wanted != fineness {
@@ -417,17 +443,17 @@ final class SeekBarView: UIView {
             return refresh(glides: false)
         }
         let old = clock.scrubbing ?? begin.position
-        let target = min(max(0, begin.position + (location.x - begin.location.x) / bounds.width * duration * fineness), duration)
+        let target = min(max(0, begin.position + (location.x - begin.location.x) / track.frame.width * duration * fineness), duration)
         guard target != old else { return }
         if ScrubPreview.ticks(from: old, to: target, marks: state.marks, duration: duration) { selection.selectionChanged() }
-        clock.scrub(to: target, secondsPerPoint: duration / bounds.width * fineness)
+        clock.scrub(to: target, secondsPerPoint: duration / track.frame.width * fineness)
         refresh(glides: false)
     }
 
     private func finish(tapped: Bool) {
         guard drag != nil else { return }
-        if tapped, bounds.width > 0, clock.duration > 0 {
-            clock.scrub(to: clock.duration * min(max(0, touched.x / bounds.width), 1), secondsPerPoint: clock.duration / bounds.width)
+        if tapped, track.frame.width > 0, clock.duration > 0 {
+            clock.scrub(to: clock.duration * min(max(0, (touched.x - track.frame.minX) / track.frame.width), 1), secondsPerPoint: clock.duration / track.frame.width)
         }
         drag = nil
         fineness = 1

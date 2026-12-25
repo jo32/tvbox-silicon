@@ -34,6 +34,41 @@ export const WISH = {
   wish: { en: "May {year} bring you good films, good songs and good books", ja: "{year}年も、いい映画と音楽と本に出会えますように", ko: "{year}년에도 좋은 영화와 음악, 책과 함께하세요", "zh-Hant": "願 {year} 年有好片、好歌和好書相伴", "zh-Hans": "愿 {year} 年有好片、好歌和好书相伴" },
 };
 
+// A personal recap (kind "profile"): not one year, but what someone wants to show of themselves. Says these in place of S.
+export const P = {
+  subtitle: { en: "On Yingxia", ja: "映匣にて", ko: "Yingxia에서", "zh-Hant": "在映匣", "zh-Hans": "在映匣" },
+  recommended: { en: "You should watch", ja: "これ、観てほしい", ko: "꼭 봐야 할 작품", "zh-Hant": "推薦你看", "zh-Hans": "推荐你看" },
+  wall: { en: "On my wall", ja: "わたしのポスター", ko: "나의 포스터", "zh-Hant": "我的海報牆", "zh-Hans": "我的海报墙" },
+  books: { en: "On my shelf", ja: "わたしの本棚", ko: "나의 책장", "zh-Hant": "我的書架", "zh-Hans": "我的书架" },
+  months: { en: "{year}, month by month", ja: "{year}年、月ごとの記録", ko: "{year}년 월별 기록", "zh-Hant": "{year} 年的每個月", "zh-Hans": "{year} 年的每个月" },
+  closing: { en: "Watch with me", ja: "いっしょに観よう", ko: "같이 봐요", "zh-Hant": "一起看吧", "zh-Hans": "一起看吧" },
+  end: { en: "Films, songs and books on Yingxia", ja: "映画も音楽も本も、映匣で", ko: "영화, 음악, 책을 Yingxia에서", "zh-Hant": "看片、聽歌、讀書，都在映匣", "zh-Hans": "看片、听歌、读书，都在映匣" },
+} satisfies Record<string, Record<RecapLang, string>>;
+
+// How wide text is in heavy type, in ems, near enough to pick a size before the page is drawn.
+export const ems = (text: string) => [...text].reduce((sum, c) => sum + (/[\u2e80-\u9fff\uf900-\uffef]/.test(c) ? 1.02 : /[\uac00-\ud7af]/.test(c) ? 0.94 : /[ijlI.,'!|:;]/.test(c) ? 0.32 : /[mwMW@]/.test(c) ? 0.95 : c === " " ? 0.24 : /[A-Z0-9]/.test(c) ? 0.71 : /[a-z]/.test(c) ? 0.6 : 1.1), 0);
+// What may not be parted: words, and each Chinese or Japanese letter with the mark after it.
+export const pieces = (text: string) => text.match(/[\u2e80-\u9fff\uf900-\ufaff\uff66-\uff9f][\u3001\u3002\u30fc\uff01\uff0c\uff1f\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087]*\s*|[^\s\u2e80-\u9fff\uf900-\ufaff\uff66-\uff9f]+\s*/g) ?? [text];
+// The lines that let `text` be largest in a box `across` by `high`, and the size it then has, in the box's units.
+export function fit(text: string, across: number, high: number, leading = 1, most = 5, wide = ems): { lines: string[]; size: number } {
+  const parts = pieces(text), widest = Math.max(...parts.map((part) => wide(part.trim())));
+  let best = { lines: [text], size: 0 };
+  const total = wide(text);
+  for (let n = 1; n <= Math.min(most, parts.length); n++) {
+    // The narrowest measure that needs only n lines, so they come out even.
+    let low = Math.max(widest, total / n), lines: string[] = [];
+    for (; ; low *= 1.03) {
+      lines = [""];
+      for (const part of parts) { if (lines[lines.length - 1] && wide((lines[lines.length - 1] + part).trimEnd()) > low + 0.001) lines.push(part); else lines[lines.length - 1] += part; }
+      if (lines.length <= n) break;
+    }
+    lines = lines.map((one) => one.trim());
+    const size = Math.min(across / Math.max(...lines.map(wide)), high / (lines.length * leading));
+    if (size > best.size * 1.04) best = { lines, size };
+  }
+  return best;
+}
+
 // The up, down, left and right buttons; the arrow keys do the same.
 export const TURN = {
   up: { en: "Previous section", ja: "前のセクション", ko: "이전 섹션", "zh-Hant": "上一節", "zh-Hans": "上一节" },

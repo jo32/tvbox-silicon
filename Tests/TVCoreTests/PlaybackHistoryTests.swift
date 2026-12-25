@@ -579,6 +579,43 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(history.entries.map(\.context.videoID) == ["w"])
 }
 
+/// #9821: Continue Playing looks the source up again. A line synced from another device can keep
+/// that device's subscription address while this device has the same source under its own.
+@Test func historyFindsTheSourceWhenTheSubscriptionAddressDiffers() throws {
+    let here = URL(string: "https://example.com/sub.json")!
+    let there = URL(string: "http://192.168.31.6:8899/sub.json")!
+    let document: [String: Any] = ["sites": [
+        ["key": "hongguo", "name": "红果短剧", "type": 3, "api": "https://hongguo.example/api"],
+        ["key": "other", "name": "Other", "type": 1, "api": "https://other.example/api"],
+    ]]
+    let local = try Subscription.parse(JSONSerialization.data(withJSONObject: document), origin: here)
+    let merged = try #require(Subscription.merge([local]))
+    func context(origin: URL, source: String, name: String) -> PlaybackHistoryContext {
+        PlaybackHistoryContext(origin: origin, sourceKey: source, sourceName: name, videoID: "show", videoName: "Show",
+                               episodeID: "75", episodeName: "第75集", episodeFlag: "line")
+    }
+    #expect(merged.site(forHistory: context(origin: here, source: "hongguo", name: "红果短剧"))?.sourceKey == "hongguo")
+    #expect(merged.site(forHistory: context(origin: there, source: "hongguo", name: "红果短剧"))?.origin(or: merged.origin) == here)
+    #expect(merged.site(forHistory: context(origin: there, source: "missing", name: "红果短剧")) == nil)
+    // Another subscription's source that happens to use the key isn't it.
+    #expect(merged.site(forHistory: context(origin: there, source: "hongguo", name: "Something Else")) == nil)
+    #expect(merged.sourcesByKeyAndName[Subscription.historySource(key: "hongguo", name: "红果短剧")] == 1)
+
+    // Two subscriptions still offer the same key under different names: the saved name picks one.
+    let first = URL(string: "https://one.example/a.json")!
+    let second = URL(string: "https://two.example/b.json")!
+    let a = try Subscription.parse(JSONSerialization.data(withJSONObject: ["sites": [
+        ["key": "vod", "name": "Alpha", "type": 1, "api": "https://alpha.example/api"],
+    ]]), origin: first)
+    let b = try Subscription.parse(JSONSerialization.data(withJSONObject: ["sites": [
+        ["key": "vod", "name": "Beta", "type": 1, "api": "https://beta.example/api"],
+    ]]), origin: second)
+    let both = try #require(Subscription.merge([a, b]))
+    #expect(both.sites.map(\.sourceKey) == ["vod", "vod"])
+    #expect(both.site(forHistory: context(origin: there, source: "vod", name: "Beta"))?.name == "Beta")
+    #expect(both.site(forHistory: context(origin: there, source: "vod", name: "Gone")) == nil)
+}
+
 @Test @MainActor func markingAnEpisodeWatchedFinishesItWhereTheTitleIs() async throws {
     let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
     defer { try? FileManager.default.removeItem(at: file) }
@@ -745,4 +782,26 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     let mac = HistoryPosterSize.allCases.map { perRow($0, page: 1240, gutter: 24, gap: 18, standard: 174) }
     #expect(mac == [4, 6, 8])
     #expect(HistoryPosterSize(rawValue: "huge") == nil)
+}
+
+@Test @MainActor func aFailedHistorySaveIsLoggedOnceWithoutPathOrTitle() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "history-log-" + UUID().uuidString)
+    let logs = FileManager.default.temporaryDirectory.appending(path: "history-logs-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory); try? FileManager.default.removeItem(at: logs) }
+    let log = Diagnostics(directory: logs)
+    // A file where the history's folder should be: nothing can be saved in it.
+    try Data("x".utf8).write(to: directory)
+    let history = PlaybackHistory(file: directory.appending(path: "history.json"), log: log)
+    let source = "log-" + UUID().uuidString
+    history.record(historyContext(source: source), position: 10, duration: 100)
+    #expect(await history.flushPersistence() == false)
+    history.record(historyContext(source: source), position: 20, duration: 100)
+    #expect(await history.flushPersistence() == false)
+    try FileManager.default.removeItem(at: directory)
+    #expect(await history.flushPersistence())
+    let lines = await log.snapshot().entries.filter { $0.category == "history" }
+    #expect(lines.filter { $0.level == .error }.count == 1)
+    #expect(lines.contains { $0.message.hasPrefix("save failed to=file entries=1: ") })
+    #expect(lines.contains { $0.message == "saved again entries=1" })
+    #expect(!lines.contains { $0.message.contains(directory.lastPathComponent) || $0.message.contains("Series") || $0.message.contains(source) })
 }

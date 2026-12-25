@@ -77,6 +77,23 @@ enum FollowNotifications {
 
     #endif
 
+    // MARK: While the app is open
+
+    #if os(iOS) || os(macOS)
+    /// Shows the alerts while the app is in front, when most checks run: the system drops a notification that comes
+    /// then unless the app says to show it, so what a check found at opening was never seen (#9801). Called at launch.
+    static func showWhileOpen() { UNUserNotificationCenter.current().delegate = OpenAppAlerts.shared }
+
+    private final class OpenAppAlerts: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+        static let shared = OpenAppAlerts()
+        /// Without the sound: something may be playing.
+        func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+            completionHandler([.banner, .list])
+        }
+    }
+    #endif
+
     // MARK: Permission
 
     /// Asks for permission to notify, once, while the viewer's intent is plainest: just after they follow a

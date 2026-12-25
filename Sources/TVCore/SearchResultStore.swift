@@ -2,7 +2,7 @@ import Foundation
 
 /// Search answers on disk (`Database`, in Caches): every source's first page as it arrives, and the later pages of
 /// sources whose cards no longer fit in memory (`SearchModel`'s window). A search is one run; each `SearchModel`
-/// keeps its last few complete runs for five minutes, so searching the same words again answers from here, and
+/// keeps its last few complete runs for ten minutes (#4226), so searching the same words again answers from here, and
 /// deletes its older runs when it starts a new search. Everything is deleted at launch.
 ///
 /// Writes are queued (`append`, `finish`) and run off the caller's thread in order; reads wait for them.
@@ -68,7 +68,7 @@ public final class SearchResultStore: @unchecked Sendable {
 
     /// Starts a run for `owner` (one `SearchModel`) and deletes that owner's runs a repeated search can no longer
     /// use: older than `keepFor`, or past the newest `keeping`. Then makes the file fit `fileLimit`.
-    public func begin(owner: String, keyword: String, identity: String, keeping: Int = 5, keepFor: TimeInterval = 300,
+    public func begin(owner: String, keyword: String, identity: String, keeping: Int = 5, keepFor: TimeInterval = 600,
                       now: Date = Date()) -> Int? {
         let run = try? database.write { db -> Int in
             try db.execute("""
@@ -145,7 +145,7 @@ public final class SearchResultStore: @unchecked Sendable {
     }
 
     /// The owner's newest complete run for these words within `within` seconds, with its answers in arrival order.
-    public func reusable(owner: String, keyword: String, identity: String, within: TimeInterval = 300,
+    public func reusable(owner: String, keyword: String, identity: String, within: TimeInterval = 600,
                          now: Date = Date()) -> (run: Int, answers: [Answer])? {
         try? database.read { db -> (run: Int, answers: [Answer])? in
             guard let run = try db.scalar("""

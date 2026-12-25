@@ -376,11 +376,12 @@ struct MusicNowPlayingScreen: View {
         LinearGradient(colors: [tint.blend(with: .black, by: 0.2), tint.blend(with: .black, by: 0.62)], startPoint: .top, endPoint: .bottom)
     }
 
-    /// An iPhone on iOS 26 and later shows Now Playing over the whole screen, as Music does (`musicNowPlaying`).
+    /// An iPhone on iOS 18 and later shows Now Playing over the whole screen, as Music does (`musicNowPlaying`); before
+    /// #9791 only from iOS 26. iOS 17 has no zoom, which also closes it with a swipe down, so it keeps the sheet.
     /// As a sheet there, the page behind showed around its corners: a light edge at the bottom ones (#797), and light
     /// wedges beside the top ones in the light appearance (#1153).
     static let phoneCoversScreen: Bool = {
-        if #available(iOS 26, *) { UIDevice.current.userInterfaceIdiom == .phone } else { false }
+        if #available(iOS 18, *) { UIDevice.current.userInterfaceIdiom == .phone } else { false }
     }()
     static let zoomSource = "music.nowPlaying"
 
@@ -450,6 +451,12 @@ struct MusicNowPlayingScreen: View {
                 if panel != .lyrics, let format = MusicSkinParts.format(music) {
                     audioFormat(format, music: music, belowScrubber: false)
                         .padding(.top, 2)
+                }
+                // Its row is kept while the channel is still being looked for, so the title and the cover don't move up
+                // once the sound starts (#9896).
+                if panel != .lyrics, music.track != nil, MusicSkinParts.format(music) == nil {
+                    Text(" ").font(.caption2.weight(.semibold)).lineLimit(1).padding(.vertical, 2).padding(.top, 2)
+                        .accessibilityHidden(true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -967,11 +974,11 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// An iPhone on iOS 26 still zooms out of the mini player. On iPad Turntable opens full screen (#5167),
+    /// An iPhone on iOS 18 and later zooms out of the mini player. On iPad Turntable opens full screen (#5167),
     /// while other styles keep their page-sized sheet. The two iPad presentations are attached throughout:
     /// changing style inside one doesn't dismiss it or present the other until the next opening.
     @ViewBuilder func musicNowPlaying(isPresented: Binding<Bool>, zoom: Namespace.ID, store: Store) -> some View {
-        if #available(iOS 26, *), MusicNowPlayingScreen.phoneCoversScreen {
+        if #available(iOS 18, *), MusicNowPlayingScreen.phoneCoversScreen {
             fullScreenCover(isPresented: isPresented) {
                 MusicNowPlayingStack()
                     .environment(\.nowPlayingCoversScreen, true)

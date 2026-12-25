@@ -267,15 +267,20 @@ public struct BackupServer: Codable, Sendable, Equatable {
     public var root: String
     public var username: String
     public var kind: AListServer.Kind?
+    /// Its other address (#2552); nil in backups from before servers had one.
+    public var backupAddress: String?
 
     public init(_ server: AListServer) {
         name = server.name; address = BackupScrubber.withoutAccount(server.address); root = server.root
         username = server.username; kind = server.kind
+        backupAddress = server.backupAddress.map(BackupScrubber.withoutAccount)
     }
 
     /// The server to save: its passwords are asked for again when it is opened.
     public var server: AListServer {
-        AListServer(name: name, address: address, root: root, username: username, kind: kind)
+        var server = AListServer(name: name, address: address, root: root, username: username, kind: kind)
+        server.backupAddress = backupAddress
+        return server
     }
 }
 

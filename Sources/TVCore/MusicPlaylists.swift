@@ -68,14 +68,17 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     /// Made on another device whose songs were too many to send through iCloud (`MusicPlaylistSync`): only the name came,
     /// and the songs added here stay on this device. False for every playlist made here.
     public var songsElsewhere: Bool
+    /// The share link it was imported from (#6234), so it can be imported again to pick up new songs. Nil for a
+    /// playlist made here or imported from a file or a pasted list.
+    public var importedFrom: String?
 
     public init(id: String = UUID().uuidString, name: String, tracks: [MusicTrack] = [], created: Date = Date(), songsElsewhere: Bool = false,
-                added: [String: Date] = [:]) {
+                added: [String: Date] = [:], importedFrom: String? = nil) {
         self.id = id; self.name = name; self.tracks = tracks; self.created = created; self.songsElsewhere = songsElsewhere
-        self.added = added
+        self.added = added; self.importedFrom = importedFrom
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, tracks, created, songsElsewhere, added }
+    private enum CodingKeys: String, CodingKey { case id, name, tracks, created, songsElsewhere, added, importedFrom }
 
     /// Playlists saved (or backed up) before `songsElsewhere` was kept decode as made here.
     public init(from decoder: any Decoder) throws {
@@ -87,6 +90,8 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         songsElsewhere = try container.decodeIfPresent(Bool.self, forKey: .songsElsewhere) ?? false
         // Playlists saved before dates were kept: every song undated.
         added = try container.decodeIfPresent([String: Date].self, forKey: .added) ?? [:]
+        // Playlists imported before the link was kept have none to sync from.
+        importedFrom = try container.decodeIfPresent(String.self, forKey: .importedFrom)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -97,6 +102,7 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         try container.encode(created, forKey: .created)
         if songsElsewhere { try container.encode(true, forKey: .songsElsewhere) }
         if !added.isEmpty { try container.encode(added, forKey: .added) }
+        if let importedFrom { try container.encode(importedFrom, forKey: .importedFrom) }
     }
 
     /// The songs as the page lists and plays them in `order`. Date Added puts the songs added last first; songs added
@@ -159,14 +165,16 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     }
 
     /// A new playlist at the top. A blank name becomes `fallback`, numbered when that name is taken.
-    @discardableResult public func create(name: String, fallback: String, tracks: [MusicTrack] = [], at date: Date = Date()) -> MusicPlaylist {
+    @discardableResult public func create(name: String, fallback: String, tracks: [MusicTrack] = [], at date: Date = Date(),
+                                          importedFrom: String? = nil) -> MusicPlaylist {
         let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         // A set, not a scan: an imported playlist may bring thousands.
         var seen = Set<String>()
         let unique = tracks.filter { seen.insert($0.id).inserted }
         let stamp = Self.stamp(date)
         let playlist = MusicPlaylist(name: typed.isEmpty ? unused(fallback) : typed, tracks: unique,
-                                     added: Dictionary(unique.map { ($0.id, stamp) }, uniquingKeysWith: { first, _ in first }))
+                                     added: Dictionary(unique.map { ($0.id, stamp) }, uniquingKeysWith: { first, _ in first }),
+                                     importedFrom: importedFrom)
         playlists.insert(playlist, at: 0)
         changed()
         return playlist
@@ -326,9 +334,11 @@ public struct MusicPlaylistSync: Codable, Equatable, Sendable {
     public var tracks: [MusicTrack]?
     /// When the songs were added (#6236), with `tracks`. Absent from devices before dates were kept, which ignore it.
     public var added: [String: Date]?
+    /// The link it was imported from (#6234). Absent from devices before links were kept, which ignore it.
+    public var importedFrom: String?
 
-    public init(name: String, created: Date, tracks: [MusicTrack]?, added: [String: Date]? = nil) {
-        self.name = name; self.created = created; self.tracks = tracks; self.added = added
+    public init(name: String, created: Date, tracks: [MusicTrack]?, added: [String: Date]? = nil, importedFrom: String? = nil) {
+        self.name = name; self.created = created; self.tracks = tracks; self.added = added; self.importedFrom = importedFrom
     }
 
     /// How many bytes of songs (as JSON, before iCloud sync compresses them) all playlists may carry together. iCloud
@@ -363,7 +373,8 @@ extension MusicPlaylists {
                 let size = ((try? encoder.encode(copies).count) ?? Int.max) + (dates.map { (try? encoder.encode($0).count) ?? 0 } ?? 0)
                 if size <= left { tracks = copies; added = dates; left -= size }
             }
-            values[playlist.id] = MusicPlaylistSync(name: playlist.name, created: playlist.created, tracks: tracks, added: added)
+            values[playlist.id] = MusicPlaylistSync(name: playlist.name, created: playlist.created, tracks: tracks, added: added,
+                                                     importedFrom: playlist.importedFrom)
         }
         return values
     }
@@ -376,10 +387,11 @@ extension MusicPlaylists {
             let value = item.value
             guard var playlist = local[item.id] else {
                 return MusicPlaylist(id: item.id, name: value.name, tracks: value.tracks ?? [], created: value.created,
-                                     songsElsewhere: value.tracks == nil, added: value.tracks == nil ? [:] : value.added ?? [:])
+                                     songsElsewhere: value.tracks == nil, added: value.tracks == nil ? [:] : value.added ?? [:], importedFrom: value.importedFrom)
             }
             playlist.name = value.name
             playlist.created = value.created
+            playlist.importedFrom = value.importedFrom ?? playlist.importedFrom
             if let tracks = value.tracks {
                 // The dates that came, over the ones kept here (a device before dates sends none), for the songs it holds.
                 let ids = Set(tracks.map(\.id))

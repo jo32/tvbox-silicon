@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Taps on the picture: one waits `interval` for a second before showing or hiding the controls, so a double tap
@@ -102,6 +103,27 @@ public enum VideoFill: String, CaseIterable, Codable, Sendable {
     public static let key = "player.videoFill"
 }
 
+/// The filled picture moved up or down a little (#5120): Fill crops the top and the bottom alike, and a source with
+/// subtitles burned into its foot loses them. Moved up, the foot shows and more of the top is cropped. A share of the
+/// player's height, chosen in the player panel; centred unless chosen.
+public enum PictureShift {
+    public static let key = "player.pictureShift"
+    public static let choices: [Double] = [-0.1, -0.05, 0, 0.05, 0.1]
+    public static func clamped(_ value: Double) -> Double {
+        choices.min { abs($0 - value) < abs($1 - value) } ?? 0
+    }
+
+    /// Fill with the picture moved, never past its own edge. Nil when nothing moves: centred, the picture's size not
+    /// known yet, or no more picture above and below than the player shows.
+    public static func zoom(_ value: Double, picture: CGSize, in area: CGSize) -> PictureZoom? {
+        let share = clamped(value)
+        guard share != 0, picture.width > 0, picture.height > 0, area.width > 0, area.height > 0 else { return nil }
+        let zoom = PictureZoom(scale: PictureZoom.fillScale(picture: picture, in: area), offset: CGSize(width: 0, height: area.height * share))
+            .clamped(picture: picture, in: area)
+        return abs(zoom.offset.height) < 0.5 ? nil : zoom
+    }
+}
+
 /// The shape of the picture before it is sized to the screen.
 public enum PictureAspect: String, CaseIterable, Codable, Sendable {
     case original, widescreen, standard, fiveFour, sixteenTen, eighteenNine
@@ -160,6 +182,12 @@ public enum MiniProgress {
     public static let key = "player.miniProgress"
 }
 
+/// The time played and the time left at the two ends of the seek bar instead of in a row above it (#8273), with the
+/// new player controls on iPhone and iPad. Off unless turned on.
+public enum TimeBesideBar {
+    public static let key = "player.timeBesideBar"
+}
+
 public enum PlayerButtons {
     public static let airPlayKey = "player.button.airPlay"
     public static let pictureSizeKey = "player.button.pictureSize"
@@ -176,8 +204,14 @@ public enum PlayerButtons {
     /// A direct entry to setting intro/outro times for eligible videos (#8933, #8719). Off unless turned on, as
     /// the other pinned buttons are: the options have it anyway.
     public static let skipKey = "player.button.skip"
+    /// Change Source in one tap (#5262), for a video that stalls. Off unless turned on, as the others are.
+    public static let sourceKey = "player.button.source"
     /// The Audio page in one tap while a video has several tracks (#8974). Off unless turned on, as the others are.
     public static let audioKey = "player.button.audio"
+    /// Speed and Episodes, beside the seek bar on iPhone and iPad (#5025). On unless turned off: hidden, holding the
+    /// picture still plays faster.
+    public static let speedKey = "player.button.speed"
+    public static let episodesKey = "player.button.episodes"
 
     public static func offersSkipSettings(enabled: Bool, canSkip: Bool, isLive: Bool) -> Bool {
         enabled && canSkip && !isLive
@@ -206,6 +240,9 @@ public enum LockButtonSide: String, CaseIterable, Sendable {
 /// video plays doesn't start it.
 public enum PictureInPicturePreference {
     public static let key = "player.pictureInPicture"
+    /// Return to Full Screen (#5028), off unless chosen: a video that was full screen when its window opened comes back
+    /// to full screen, not to its page.
+    public static let returnsFullScreenKey = "player.pictureInPictureReturnsFullScreen"
 
     public static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: key) == nil || defaults.bool(forKey: key)
@@ -260,6 +297,9 @@ public enum PlaybackTags {
     public static let key = "player.showsTags"
     /// The tags stay in the corner while the controls are hidden, as the time and battery can (#6850). Off by default.
     public static let alwaysKey = "player.tagsAlways"
+    /// The always-shown tags sit in the bottom-left corner instead of the bottom-right (#5991), for pictures
+    /// whose own marks sit bottom-right. Off by default: the corner they have always had.
+    public static let bottomLeftKey = "player.tagsBottomLeft"
 }
 
 /// The battery in the player's status as a number instead of the gauge (#1743). iOS tells apps the level in steps of
@@ -274,19 +314,27 @@ public enum BatteryPercentage {
     }
 }
 
-/// Sliding sideways across the picture moves through the video (Bilibili, Tencent Video): the picture's width is up
-/// to three minutes, or the whole video when it is shorter.
+/// Sliding sideways across the picture moves through the video (Bilibili, Tencent Video): the picture's width is
+/// the selected span, or the whole video when it is shorter.
 public enum PictureSeek {
+    public static let spanKey = "player.slideSeekSpan"
     public static let span = 180.0
+    public static let spanChoices: [Double] = [60, 180, 300, 600]
+
+    /// An absent or unsupported saved choice reads as the original three-minute span.
+    public static func normalizedSpan(_ stored: Double) -> Double {
+        spanChoices.contains(stored) ? stored : span
+    }
 
     /// How fast the finger moves, in points per second, before the span starts stretching.
     public static let spanVelocity = 600.0
 
-    /// A slow slide keeps the three-minute span for fine control; a fast flick stretches it, so one swipe can
+    /// A slow slide keeps the selected span for fine control; a fast flick stretches it, so one swipe can
     /// cross more of a long video (#2580).
-    public static func span(for velocity: Double) -> Double {
-        guard velocity.isFinite else { return span }
-        return span * max(1, abs(velocity) / spanVelocity)
+    public static func span(for velocity: Double, base: Double = span) -> Double {
+        let chosen = normalizedSpan(base)
+        guard velocity.isFinite else { return chosen }
+        return chosen * max(1, abs(velocity) / spanVelocity)
     }
 
     public static func target(from start: Double, moved x: Double, width: Double, duration: Double, span: Double = span) -> Double {

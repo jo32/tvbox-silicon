@@ -1,5 +1,6 @@
-// The opening: a spark in the dark, then the year slams in as sharp pieces. Scrolling throws the pieces apart and the
+// The opening: a spark in the dark, then the year (or a personal recap's name) slams in as sharp pieces. Scrolling throws the pieces apart and the
 // cinema (hall.ts) shows behind them. Drawn on a flat canvas over the 3D one.
+import { ems, fit } from "../../worker/recap-text";
 import { clamp, ease, seeded, smooth } from "./util";
 
 const INK = "#ff4a1c", LIGHT = "#fff3dc";
@@ -25,58 +26,89 @@ export class Title {
   private sheen = document.createElement("canvas");
   private shards: Shard[] = [];
   private box = { x: 0, y: 0, w: 0, h: 0 };
+  // How much lower than a year's figures the words end, in CSS pixels: the lines under them move up by it.
+  rise = 0;
 
   constructor(private canvas: HTMLCanvasElement, private text: string) {}
 
   resize(width: number, height: number, ratio: number) {
     this.canvas.width = Math.round(width * ratio);
     this.canvas.height = Math.round(height * ratio);
-    const w = Math.round(Math.min(width * 0.94, height * 1.45, 1250) * ratio), h = Math.round(w * 0.42);
+    const w = Math.round(Math.min(width * 0.94, height * 1.45, 1250) * ratio), year = /^\d{4}$/.test(this.text);
+    // Words may take several lines, more of them on a tall screen.
+    const tall = height > width, set = year ? null : fit(this.text, w, w * (tall ? 0.8 : 0.36), 0.95, tall ? (ems(this.text) <= 3.7 ? 1 : 4) : 2);
+    const h = Math.round(w * 0.42 * (set && tall ? Math.max(1, Math.min(2.1, 0.8 * set.lines.length)) : 1));
     this.box = { x: (this.canvas.width - w) / 2, y: this.canvas.height * 0.45 - h / 2, w, h };
-    this.letters(this.ink, INK);
-    this.letters(this.light, LIGHT);
+    this.rise = 0;
+    for (const [out, color] of [[this.ink, INK], [this.light, LIGHT]] as const) if (!set) this.letters(out, color); else this.words(out, color, set.lines, ratio);
     this.sheen.width = w;
     this.sheen.height = h;
     this.cut();
   }
 
-  // The year in heavy type, bent into an arch whose outer figures grow and lean away, with a few slashes cut through.
+  // The year in heavy type, bent into an arch whose outer figures grow and lean away. Every edge is drawn in its bent
+  // place, so it stays sharp at any size.
   private letters(out: HTMLCanvasElement, color: string) {
-    const { w, h } = this.box;
-    const flat = document.createElement("canvas");
-    flat.width = w;
-    flat.height = h;
-    const f = flat.getContext("2d")!;
-    const figures = [...this.text].map((figure) => FIGURES[figure] ?? FIGURES["0"]), step = 113;
-    f.setTransform(w / (figures.length * step + 20), 0, 0, h / 140, 0, 0);
-    f.fillStyle = color;
-    figures.forEach((outlines, i) => {
-      f.beginPath();
-      for (const outline of outlines) {
-        outline.forEach(([px, py], n) => (n ? f.lineTo(px + 14 + i * step, py) : f.moveTo(px + 14 + i * step, py)));
-        f.closePath();
-      }
-      f.fill("evenodd");
-    });
+    const { w, h } = this.box, step = 125, wide = this.text.length * step + 4;
+    const bend = (px: number, py: number) => {
+      const flat = (px / wide) * 2 - 1, u = Math.sign(flat) * Math.pow(Math.abs(flat), 1 / 0.86), far = Math.abs(u);
+      return [((u + 1) / 2) * w, h * (0.02 + 0.2 * u * u) + (py / 140) * h * (0.56 + 0.22 * Math.pow(far, 2.4))] as const;
+    };
     out.width = w;
     out.height = h;
     const c = out.getContext("2d")!;
-    for (let x = 0; x < w; x++) {
-      const u = (x / w) * 2 - 1, bent = Math.sign(u) * Math.pow(Math.abs(u), 0.86);
-      const top = h * (0.02 + 0.2 * u * u), tallHere = h * (0.56 + 0.22 * Math.pow(Math.abs(u), 2.4));
-      c.drawImage(flat, clamp(((bent + 1) / 2) * w, 0, w - 1), 0, 1, h, x, top, 1.6, tallHere);
-    }
-    c.globalCompositeOperation = "destination-out";
-    c.lineCap = "butt";
-    const random = seeded(7);
-    for (let i = 0; i < 6; i++) {
-      const x = w * (0.1 + 0.16 * i + random() * 0.05), y = h * (0.14 + random() * 0.5), long = h * (0.16 + random() * 0.2);
-      const lean = (x / w - 0.5) * 1.5;
+    c.fillStyle = color;
+    [...this.text].forEach((figure, i) => {
       c.beginPath();
-      c.moveTo(x - lean * long * 0.5, y - long / 2);
-      c.lineTo(x + lean * long * 0.5 + h * 0.018, y + long / 2);
-      c.lineTo(x + lean * long * 0.5 - h * 0.006, y + long / 2);
-      c.fill();
+      for (const outline of FIGURES[figure] ?? FIGURES["0"]) {
+        outline.forEach(([ax, ay], n) => {
+          const [bx, by] = outline[(n + 1) % outline.length];
+          for (let k = 0; k < 24; k++) {
+            const [x, y] = bend(12 + i * step + ax + ((bx - ax) * k) / 24, ay + ((by - ay) * k) / 24);
+            if (n || k) c.lineTo(x, y); else c.moveTo(x, y);
+          }
+        });
+        c.closePath();
+      }
+      c.fill("evenodd");
+    });
+  }
+
+  // Anything else: set in heavy type, then bent into the same arch column by column. Long words get lower, short ones
+  // don't fill the width.
+  private words(out: HTMLCanvasElement, color: string, lines: string[], ratio: number) {
+    const { w, h } = this.box, size = Math.round((h * 0.95) / lines.length), han = /[\u2e80-\u9fff\uac00-\ud7af]/.test(this.text);
+    const flat = document.createElement("canvas"), c = flat.getContext("2d")!, font = `900 ${size}px Inter, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Noto Sans CJK SC", sans-serif`;
+    c.font = font;
+    c.letterSpacing = `${han ? 0 : -size * 0.05}px`;
+    const inks = lines.map((line) => c.measureText(line)), fat = han ? size * 0.035 : 0, leading = size * (han ? 1.06 : 0.92), last = inks[inks.length - 1];
+    const high = inks[0].actualBoundingBoxAscent + leading * (lines.length - 1) + last.actualBoundingBoxDescent + fat * 2, long = Math.max(...inks.map((ink) => ink.actualBoundingBoxRight + ink.actualBoundingBoxLeft)) + fat * 2;
+    // A long line is set smaller, or its picture would be too wide to keep.
+    const k = Math.min(1, 6000 / long);
+    flat.width = Math.ceil(long * k);
+    flat.height = Math.ceil(high * k);
+    c.scale(k, k);
+    c.font = font;
+    c.letterSpacing = `${han ? 0 : -size * 0.05}px`;
+    c.fillStyle = c.strokeStyle = color;
+    c.lineJoin = "round";
+    c.lineWidth = fat * 2;
+    lines.forEach((line, i) => {
+      const x = (long - inks[i].actualBoundingBoxRight + inks[i].actualBoundingBoxLeft) / 2, y = inks[0].actualBoundingBoxAscent + fat + leading * i;
+      c.fillText(line, x, y);
+      // Chinese, Japanese and Korean system type is lighter than Inter's: thickened to match.
+      if (fat) c.strokeText(line, x, y);
+    });
+    const shape = long / high, wide = Math.min(w, h * 0.72 * shape * 1.3), low = Math.min(1, ((w / shape) * 1.9) / (h * 0.62));
+    this.rise = (w * 0.21 - (h / 2) * low) / ratio;
+    out.width = w;
+    out.height = h;
+    const o = out.getContext("2d")!;
+    o.imageSmoothingQuality = "high";
+    const from = (w - wide) / 2, step = flat.width / wide;
+    for (let x = Math.floor(from); x < from + wide; x++) {
+      const u = ((x + 0.5) / w) * 2 - 1, far = Math.abs(u), top = h * (0.02 + 0.2 * u * u), tall = h * (0.56 + 0.22 * Math.pow(far, 2.4)), at = clamp((x - from) * step, 0, flat.width - step);
+      o.drawImage(flat, at, 0, step, flat.height, x, h / 2 + (top - h / 2) * low, 1, tall * low);
     }
   }
 
@@ -92,11 +124,12 @@ export class Title {
       const left = edge[i], right = edge[i + 1], split = 0.26 + random() * 0.3, tilt = (random() - 0.5) * 0.16;
       const at = (side: { a: number; b: number }, v: number) => side.a + (side.b - side.a) * v;
       for (const [v0l, v0r, v1l, v1r] of [[0, 0, split - tilt, split + tilt], [split - tilt, split + tilt, 1, 1]]) {
-        const path = new Path2D();
-        path.moveTo(at(left, v0l) * w, v0l * h);
-        path.lineTo(at(right, v0r) * w, v0r * h);
-        path.lineTo(at(right, v1r) * w, v1r * h);
-        path.lineTo(at(left, v1l) * w, v1l * h);
+        // Each a little over its neighbours, or a hairline shows where they meet.
+        const path = new Path2D(), over = 1.5;
+        path.moveTo(at(left, v0l) * w - over, v0l * h - over);
+        path.lineTo(at(right, v0r) * w + over, v0r * h - over);
+        path.lineTo(at(right, v1r) * w + over, v1r * h + over);
+        path.lineTo(at(left, v1l) * w - over, v1l * h + over);
         path.closePath();
         const cx = (at(left, 0.5) + at(right, 0.5)) / 2, cy = (v0l + v1r) / 2, side = cx - 0.5;
         this.shards.push({
@@ -133,7 +166,9 @@ export class Title {
     if (out >= 1) return;
     const home = { x: x + w / 2, y: y - h * 0.1 };
     const born = smooth(0.1, 0.55, time), settled = smooth(0.7, 1.15, time);
-    for (const shard of this.shards) {
+    // Whole, it is one picture.
+    if (time > 2 && !out) c.drawImage(this.ink, x, y);
+    else for (const shard of this.shards) {
       const p = ease((time - 0.62 - shard.delay * 0.55) / 0.62);
       if (p <= 0) continue;
       const away = 1 - p, o = Math.pow(clamp(out * 1.35 - shard.delay * 0.35, 0, 1), 1.7);

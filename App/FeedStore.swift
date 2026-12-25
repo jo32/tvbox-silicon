@@ -28,6 +28,21 @@ import TVCore
     private(set) var limit = FeedStore.listLimit
     /// Read state changed since a list was read, by article id, for every list that shows the article.
     private var readChanges: [String: Bool] = [:]
+    /// The starred articles' ids (#6881), for the stars in every list. `FeedLibrary` keeps the articles themselves.
+    private var starredIDs = FeedLibrary.shared.starredIDs
+    /// The starred articles, starred last first; empty until Starred Only first shows them.
+    private(set) var starred: [FeedArticle] = []
+    /// Only the unread articles are listed (#6881); remembered across visits.
+    var unreadOnly: Bool {
+        didSet {
+            guard unreadOnly != oldValue else { return }
+            UserDefaults.standard.set(unreadOnly, forKey: "feed.unreadOnly")
+            if showing { Task { await loadArticles() } }
+        }
+    }
+    /// Read since the list was, so they stay in it under Unread Only: a row going away as its article opens would lose
+    /// the viewer's place.
+    private var justRead: Set<String> = []
     /// The list is being read.
     private(set) var loading = false
     /// Feeds being fetched now, so their rows can say so and a second fetch of one is dropped.
@@ -65,6 +80,7 @@ import TVCore
     private init() {
         let size = UserDefaults.standard.double(forKey: "feed.fontSize")
         fontSize = Self.fontRange.contains(size) ? size : Self.defaultFont
+        unreadOnly = UserDefaults.standard.bool(forKey: "feed.unreadOnly")
         titles = Self.titles(of: feeds)
         NotificationCenter.default.addObserver(forName: FeedLibrary.changedNotification, object: nil, queue: .main) { note in
             let articles = note.userInfo?["articles"] as? Bool ?? true
@@ -92,21 +108,22 @@ import TVCore
     }
 
     private func loadArticles() async {
-        let feed = shownFeed, among = shownAmong, excludingOff = shownExcludesOff, limit = limit
+        let feed = shownFeed, among = shownAmong, excludingOff = shownExcludesOff, limit = limit, unreadOnly = unreadOnly
         loading = true
         let loaded = await Task.detached(priority: .userInitiated) {
-            if let feed { return FeedLibrary.shared.articles(in: feed) }
+            if let feed { return FeedArticleFilter.shown(FeedLibrary.shared.articles(in: feed), unreadOnly: unreadOnly, isRead: \.read) }
             // Read the on/off state as it is now, not as it was when the filter was picked: a feed
             // turned off since leaves All Feeds at the next reload.
             var addresses = among ?? Set(FeedLibrary.shared.subscriptions.map(\.address))
             if excludingOff {
                 addresses.formIntersection(FeedLibrary.shared.subscriptions.filter(\.isEnabled).map(\.address))
             }
-            return FeedLibrary.shared.newestArticles(limit: limit, among: addresses)
+            return FeedLibrary.shared.newestArticles(limit: limit, among: addresses, unreadOnly: unreadOnly)
         }.value
         // Another feed or filter was chosen meanwhile: that one decides.
-        guard feed == shownFeed, among == shownAmong, excludingOff == shownExcludesOff else { return }
+        guard feed == shownFeed, among == shownAmong, excludingOff == shownExcludesOff, unreadOnly == self.unreadOnly else { return }
         articles = loaded
+        justRead = []
         loading = false
     }
 
@@ -130,6 +147,8 @@ import TVCore
             titles = Self.titles(of: feeds)
             let reread = articlesChanged
             articlesChanged = false
+            starredIDs = FeedLibrary.shared.starredIDs
+            if reread, !starred.isEmpty { await loadStarred() }
             if reread, showing { await loadArticles() }
         }
     }
@@ -204,8 +223,22 @@ import TVCore
 
     func isRead(_ article: FeedArticle) -> Bool { readChanges[article.id] ?? article.read }
 
+    /// Whether a list shows it: every article, or under Unread Only the unread and the just read.
+    func lists(_ article: FeedArticle) -> Bool { !unreadOnly || !isRead(article) || justRead.contains(article.id) }
+
+    func isStarred(_ article: FeedArticle) -> Bool { starredIDs.contains(article.id) }
+    func setStarred(_ on: Bool, article: FeedArticle) {
+        starred.removeAll { $0.id == article.id }
+        if on { starredIDs.insert(article.id); starred.insert(article, at: 0) } else { starredIDs.remove(article.id) }
+        Task.detached(priority: .userInitiated) { FeedLibrary.shared.setStarred(on, article) }
+    }
+    func loadStarred() async {
+        starred = await Task.detached(priority: .userInitiated) { FeedLibrary.shared.starredArticles() }.value
+    }
+
     func setRead(_ read: Bool, article: FeedArticle) {
         readChanges[article.id] = read
+        if read { justRead.insert(article.id) }
         if let index = articles.firstIndex(where: { $0.id == article.id }) { articles[index].read = read }
         let feed = article.feed, item = article.item.id
         Task.detached(priority: .userInitiated) { FeedLibrary.shared.setRead(read, feed: feed, item: item) }
@@ -215,6 +248,7 @@ import TVCore
     /// on when `among` is nil too, as All Feeds shows them). `listed` are a script's articles on screen that aren't saved.
     func markAllRead(in feed: URL?, among: Set<URL>? = nil, listed: [FeedArticle] = []) {
         let scoped = among ?? Set(feeds.filter(\.isEnabled).map(\.address))
+        justRead = []
         for index in articles.indices where feed.map({ articles[index].feed == $0 }) ?? scoped.contains(articles[index].feed) {
             articles[index].read = true
             readChanges[articles[index].id] = nil
