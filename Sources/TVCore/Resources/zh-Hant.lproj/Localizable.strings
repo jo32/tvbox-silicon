@@ -4118,7 +4118,6 @@
 "Show History on My Profile" = "在個人檔案中顯示觀看紀錄";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "別人打開你的個人檔案時能看到你看過的作品。關閉後就看不到了，但你仍會出現在各作品的觀眾裡。";
 "Show Songs and Books on My Profile" = "在個人檔案顯示歌曲和書";
-"3D Drawn by the App" = "由 App 繪製 3D";
 "%@ keeps their watch history private." = "%@ 未公開觀看紀錄。";
 "Badge Pack" = "徽章包";
 "Badge Pack URL" = "徽章包網址";
@@ -5126,7 +5125,6 @@
 "Novels and Comics" = "小說和漫畫";
 "Opens With" = "開場內容";
 "Choose" = "挑選";
-"None Chosen" = "未選擇";
 "%lld of %lld chosen. They appear in the order you tap them." = "已選 %lld/%lld，按點按順序顯示。";
 "Create Page" = "產生頁面";
 "Update and View" = "更新並查看";
@@ -5136,6 +5134,21 @@
 "Its link stops working for everyone within a few minutes." = "幾分鐘內，所有人都無法再打開它的連結。";
 "Couldn't open the page." = "無法打開頁面。";
 "Episodes Watched" = "集";
+"Store" = "商店";
+"T-shirts and Pro" = "T 恤與 Pro";
+"T-Shirt" = "T 恤";
+"T-Shirt + Pro" = "T 恤 + Pro";
+"Worldwide shipping included" = "全球免運費";
+"Every Pro feature, for life. After paying on ifdian, enter the order number in Settings › Account." = "永久解鎖全部 Pro 功能。在愛發電付款後，到「設定 › 帳號」輸入訂單號。";
+"Buy Now" = "立即購買";
+"You Have Pro" = "你已擁有 Pro";
+"On Sale Soon" = "即將開賣";
+"Save %@, worldwide shipping included" = "現省 %@，全球免運費";
+"Pull it, or swipe to see the next one" = "拉一拉它，或滑動看下一件";
+"Show Back" = "看背面";
+"Show Front" = "看正面";
+"Look Closer" = "靠近看";
+"Step Back" = "退遠看";
 "Recent" = "最近";
 "Unread Only" = "只看未讀";
 "No Unread Articles" = "沒有未讀文章";

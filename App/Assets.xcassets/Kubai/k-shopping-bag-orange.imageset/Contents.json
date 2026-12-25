@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "k-shopping-bag-orange.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

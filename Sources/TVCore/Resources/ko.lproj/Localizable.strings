@@ -4112,7 +4112,6 @@
 "Show History on My Profile" = "프로필에 시청 기록 표시";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "다른 사람이 내 프로필을 열면 내가 본 작품을 볼 수 있습니다. 끄면 보이지 않지만, 각 작품의 시청자에는 계속 표시됩니다.";
 "Show Songs and Books on My Profile" = "내 프로필에 노래와 책 표시";
-"3D Drawn by the App" = "앱에서 3D 그리기";
 "%@ keeps their watch history private." = "%@ 님은 시청 기록을 비공개로 설정했습니다.";
 "Badge Pack" = "배지 팩";
 "Badge Pack URL" = "배지 팩 URL";
@@ -5128,7 +5127,6 @@
 "Novels and Comics" = "소설과 만화";
 "Opens With" = "먼저 표시";
 "Choose" = "선택";
-"None Chosen" = "선택 안 함";
 "%lld of %lld chosen. They appear in the order you tap them." = "%2$lld개 중 %1$lld개 선택됨. 탭한 순서대로 표시됩니다.";
 "Create Page" = "페이지 만들기";
 "Update and View" = "업데이트 후 보기";
@@ -5138,6 +5136,21 @@
 "Its link stops working for everyone within a few minutes." = "몇 분 안에 누구도 링크를 열 수 없게 됩니다.";
 "Couldn't open the page." = "페이지를 열 수 없습니다.";
 "Episodes Watched" = "화";
+"Store" = "스토어";
+"T-shirts and Pro" = "티셔츠와 Pro";
+"T-Shirt" = "티셔츠";
+"T-Shirt + Pro" = "티셔츠 + Pro";
+"Worldwide shipping included" = "전 세계 무료 배송";
+"Every Pro feature, for life. After paying on ifdian, enter the order number in Settings › Account." = "모든 Pro 기능을 평생 사용하세요. ifdian에서 결제한 뒤 설정 › 계정에 주문 번호를 입력하세요.";
+"Buy Now" = "지금 구매";
+"You Have Pro" = "Pro 보유 중";
+"On Sale Soon" = "곧 판매 시작";
+"Save %@, worldwide shipping included" = "%@ 절약, 전 세계 무료 배송";
+"Pull it, or swipe to see the next one" = "당겨 보거나 밀어서 다음 상품 보기";
+"Show Back" = "뒷면 보기";
+"Show Front" = "앞면 보기";
+"Look Closer" = "가까이 보기";
+"Step Back" = "멀리서 보기";
 "Recent" = "최근";
 "Unread Only" = "읽지 않음만";
 "No Unread Articles" = "읽지 않은 기사가 없습니다";

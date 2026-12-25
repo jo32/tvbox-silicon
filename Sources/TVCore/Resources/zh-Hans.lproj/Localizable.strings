@@ -4118,7 +4118,6 @@
 "Show History on My Profile" = "在个人资料中显示观看记录";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "别人打开你的个人资料时能看到你看过的作品。关闭后就看不到了，但你仍会出现在各作品的观众里。";
 "Show Songs and Books on My Profile" = "在个人资料显示歌曲和书";
-"3D Drawn by the App" = "由 App 绘制 3D";
 "%@ keeps their watch history private." = "%@ 未公开观看记录。";
 "Badge Pack" = "徽章包";
 "Badge Pack URL" = "徽章包地址";
@@ -5126,7 +5125,6 @@
 "Novels and Comics" = "小说和漫画";
 "Opens With" = "开场内容";
 "Choose" = "挑选";
-"None Chosen" = "未选择";
 "%lld of %lld chosen. They appear in the order you tap them." = "已选 %lld/%lld，按点按顺序显示。";
 "Create Page" = "生成页面";
 "Update and View" = "更新并查看";
@@ -5136,6 +5134,21 @@
 "Its link stops working for everyone within a few minutes." = "几分钟内，所有人都无法再打开它的链接。";
 "Couldn't open the page." = "无法打开页面。";
 "Episodes Watched" = "集";
+"Store" = "商店";
+"T-shirts and Pro" = "T 恤与 Pro";
+"T-Shirt" = "T 恤";
+"T-Shirt + Pro" = "T 恤 + Pro";
+"Worldwide shipping included" = "全球包邮";
+"Every Pro feature, for life. After paying on ifdian, enter the order number in Settings › Account." = "永久解锁全部 Pro 功能。在爱发电付款后，到“设置 › 账号”输入订单号。";
+"Buy Now" = "立即购买";
+"You Have Pro" = "你已拥有 Pro";
+"On Sale Soon" = "即将开售";
+"Save %@, worldwide shipping included" = "立省 %@，全球包邮";
+"Pull it, or swipe to see the next one" = "拉一拉它，或滑动看下一件";
+"Show Back" = "看背面";
+"Show Front" = "看正面";
+"Look Closer" = "靠近看";
+"Step Back" = "退远看";
 "Recent" = "最近";
 "Unread Only" = "只看未读";
 "No Unread Articles" = "没有未读文章";

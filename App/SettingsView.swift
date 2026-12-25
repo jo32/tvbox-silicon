@@ -734,6 +734,8 @@ enum KubaiSymbols {
         // Rows that came in after the table was made (Start Muted, Play Series Automatically, Show Source Text, Note, music source pages).
         // Rows that came in after that (Points Leaderboard, Picture Aspect Ratio, Check Sources' Stop, a novel source's Save).
         "trophy.fill": "k-trophy-amber",
+        // The store (App/StoreView.swift).
+        "bag.fill": "k-shopping-bag-orange",
         // The Music page's My Library chips and tiles (#7951): Liked Albums & Playlists, Liked Artists.
         "square.stack.fill": "k-library-orange",
         "music.mic": "k-users-teal",
@@ -1650,6 +1652,8 @@ struct FormSettingsView: View {
                 AccountSettingsRow().settingsAnchor(.account)
                 // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
                 if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
+                SettingsLinkRow(symbol: "bag.fill", tint: .orange, title: L10n.text("Store"), subtitle: L10n.text("T-shirts and Pro")) { StoreView() }
+                    .settingsAnchor(.store)
             }
             // Subscriptions, their live plugins and music, comic and book lists, cloud drives and platform sign-ins are
             // added and managed on the Sources tab; this row takes you there.
@@ -2286,6 +2290,12 @@ struct FormSettingsView: View {
             // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
             if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
         }
+        Section {
+            StoreBanner()
+                .buttonStyle(SettingsCardButtonStyle())
+                .settingsCardRow()
+                .settingsAnchor(.store)
+        }
         if let title = updates.availableTitle {
             Section {
                 Button(action: updates.show) {
@@ -2416,6 +2426,7 @@ struct FormSettingsView: View {
 
 enum SettingsSearchTarget: Hashable, Sendable {
     case account
+    case store
     case appLock
     case feedback
     case telegram
@@ -2583,7 +2594,7 @@ extension SettingsSearchTarget {
 enum SettingsRowAnchor {
     private static var targets: [SettingsSearchTarget] {
         [
-            .account, .appLock, .feedback, .telegram, .sources, .profiles, .backup,
+            .account, .store, .appLock, .feedback, .telegram, .sources, .profiles, .backup,
             .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
@@ -2829,6 +2840,8 @@ private extension FormSettingsView {
 
         add(.account, title: L10n.text("Sign In"), section: secAccounts, subtitle: L10n.text("Feedback points and Pro codes"),
             keywords: ["account", "pro", "points", "login", "账号", "登录", "积分", "会员"])
+        add(.store, title: L10n.text("Store"), section: secGeneral, subtitle: L10n.text("T-shirts and Pro"),
+            keywords: ["store", "shop", "buy", "t-shirt", "tshirt", "merch", "pro", "商店", "购买", "T恤", "周边"])
         add(.feedback, title: L10n.text("Send Feedback"), section: secGeneral, subtitle: L10n.text("Report a problem or share an idea"),
             keywords: ["feedback", "bug", "issue", "report", "反馈", "建议"])
         add(.telegram, title: L10n.text("Telegram Group"), section: secGeneral, subtitle: L10n.text("Chat with the developer and other users"),
@@ -5407,6 +5420,7 @@ struct TVSettingsView: View {
                 AccountSettingsRow()
                 // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
                 if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
+                TVSettingsLink(title: L10n.text("Store"), value: L10n.text("T-shirts and Pro")) { StoreView() }
             }
             // First in the list, beside the app: a problem or an idea is one press away.
             TVSettingsSection {

@@ -4112,7 +4112,6 @@
 "Show History on My Profile" = "プロフィールに視聴履歴を表示";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "あなたのプロフィールを開いた人は、あなたが視聴した作品を見られます。オフにすると見られなくなりますが、各作品の視聴者には引き続き表示されます。";
 "Show Songs and Books on My Profile" = "プロフィールに曲と本を表示";
-"3D Drawn by the App" = "アプリで3Dを描画";
 "%@ keeps their watch history private." = "%@ さんは視聴履歴を非公開にしています。";
 "Badge Pack" = "バッジパック";
 "Badge Pack URL" = "バッジパックの URL";
@@ -5128,7 +5127,6 @@
 "Novels and Comics" = "小説とマンガ";
 "Opens With" = "最初に表示";
 "Choose" = "選ぶ";
-"None Chosen" = "未選択";
 "%lld of %lld chosen. They appear in the order you tap them." = "%2$lld件中%1$lld件を選択。タップした順に表示されます。";
 "Create Page" = "ページを作成";
 "Update and View" = "更新して表示";
@@ -5138,6 +5136,21 @@
 "Its link stops working for everyone within a few minutes." = "数分以内にリンクは誰も開けなくなります。";
 "Couldn't open the page." = "ページを開けませんでした。";
 "Episodes Watched" = "話";
+"Store" = "ストア";
+"T-shirts and Pro" = "Tシャツと Pro";
+"T-Shirt" = "Tシャツ";
+"T-Shirt + Pro" = "Tシャツ + Pro";
+"Worldwide shipping included" = "全世界送料込み";
+"Every Pro feature, for life. After paying on ifdian, enter the order number in Settings › Account." = "すべての Pro 機能を永久に。ifdian でお支払い後、「設定 › アカウント」に注文番号を入力してください。";
+"Buy Now" = "今すぐ購入";
+"You Have Pro" = "Pro をお持ちです";
+"On Sale Soon" = "近日発売";
+"Save %@, worldwide shipping included" = "%@ お得、全世界送料込み";
+"Pull it, or swipe to see the next one" = "引っぱったり、スワイプで次を見たりできます";
+"Show Back" = "背面を見る";
+"Show Front" = "正面を見る";
+"Look Closer" = "近くで見る";
+"Step Back" = "離れて見る";
 "Recent" = "最近";
 "Unread Only" = "未読のみ";
 "No Unread Articles" = "未読の記事はありません";

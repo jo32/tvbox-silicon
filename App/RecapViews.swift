@@ -5,9 +5,11 @@ import WebKit
 
 // MARK: Recaps
 // A web page of what the viewer watched, played and read (Recap.swift): their year, in December and January, and a
-// personal recap at any time. Both start on their own profile. They choose what it shows, and nothing leaves the device
-// until they make the page. Every year plays as a film; a personal recap does for Pro members, and is a set of printed
-// sheets for everyone else. Not on Apple TV, which can neither open nor share a web page.
+// personal recap at any time. Both start on their own profile, and the year in a tab too while festivals.json has one.
+// The year's page is made and shown the first time they open it, and they choose what it shows after that; a personal
+// recap leaves the device only once they make its page. Every year plays as a film; a
+// personal recap does for Pro members, and is a set of printed sheets for everyone else. Not on Apple TV, which can
+// neither open nor share a web page.
 
 @MainActor @Observable final class RecapStore {
     static let shared = RecapStore()
@@ -22,6 +24,9 @@ import WebKit
         let year = calendar.component(.year, from: date)
         return switch calendar.component(.month, from: date) { case 12: year; case 1: year - 1; default: nil }
     }
+
+    /// The year of the website's tab, which the feed alone turns on and off.
+    static var tabYear: Int { season() ?? Calendar.current.component(.year, from: Date()) }
 
     func page(_ kind: Recap.Kind, year: Int?) -> Recap.Page? { pages.first { $0.kind == kind && (kind == .profile || $0.year == year) } }
     func loadPages() async { if let found = try? await AccountStore.shared.recaps() { pages = found } }
@@ -52,6 +57,10 @@ import WebKit
         try await AccountStore.shared.removeRecap(page.id)
         pages.removeAll { $0.id == page.id }
     }
+
+    /// Whether this device has shown a year's page.
+    static func wasSeen(_ year: Int?) -> Bool { UserDefaults.standard.integer(forKey: "recapYearSeen") >= year ?? 0 }
+    static func markSeen(_ year: Int?) { UserDefaults.standard.set(year ?? 0, forKey: "recapYearSeen") }
 
     // The person's choices, kept between visits.
     private static func key(_ kind: Recap.Kind) -> String { "recapDraft-\(kind.rawValue)" }
@@ -138,17 +147,28 @@ struct RecapCards: View {
 
 struct RecapEditor: View {
     let request: RecapRequest
+    /// The title of the tab it is the page of (ActivityPage.swift); nil in a sheet.
+    private let tab: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.openRoute) private var openRoute
     @State private var draft: Recap.Draft
     @State private var working = false
     @State private var error: String?
     @State private var confirmsStop = false
     @State private var shown: Recap.Page?
+    /// The first visit to a year goes straight to its page, made with the app's own choices; these controls come after it.
+    @State private var first: Bool
 
-    init(request: RecapRequest) {
+    init(request: RecapRequest, tab: String? = nil) {
         self.request = request
+        self.tab = tab
         _draft = State(initialValue: RecapStore.draft(request.kind))
+        #if os(iOS)
+        _first = State(initialValue: request.kind == .year && !RecapStore.wasSeen(request.year))
+        #else
+        _first = State(initialValue: false)  // It would open a browser unasked.
+        #endif
     }
 
     private var kind: Recap.Kind { request.kind }
@@ -161,83 +181,119 @@ struct RecapEditor: View {
     private var heading: String { L10n.text(kind == .year ? "Year in Review" : "My Recap") }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let material {
-                    if material.isEmpty {
-                        ContentUnavailableView(L10n.text("Nothing to Show Yet"), systemImage: "sparkles.tv",
-                                               description: Text(L10n.text("Watch, listen or read something, and it appears here.")))
-                    } else {
-                        form(material)
-                    }
-                } else {
-                    VStack(spacing: 14) {
-                        ProgressView()
-                        Text(L10n.text("Looking back…")).foregroundStyle(.secondary)
-                    }
+        Group {
+            if let tab {
+                content.scrollContentBackground(.hidden)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .screenBackdrop()
+                    .musicPlayerInset()
+                    .screenTitle(tab)
+            } else {
+                NavigationStack {
+                    content
+                        .navigationTitle(heading)
+                        #if os(iOS)
+                        .navigationBarTitleDisplayMode(.inline)
+                        #endif
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Close")) { dismiss() }.disabled(working) } }
                 }
+                .tint(RecapInk.red)  // The profile under it tints everything white.
+                .discoverSheetSize(width: 560, height: 780)
+                .interactiveDismissDisabled(working)
             }
-            .navigationTitle(heading)
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Close")) { dismiss() }.disabled(working) } }
         }
-        .tint(RecapInk.red)  // The profile under it tints everything white.
-        .discoverSheetSize(width: 560, height: 780)
-        .interactiveDismissDisabled(working)
         .task {
+            async let pages: Void = store.loadPages()
             await store.load(kind, year: request.year)
+            await pages
+            // Again on the way back from signing in.
+            if first, !working, shown == nil, AccountStore.shared.account != nil, let material, !Recap.body(kind, material, draft: draft).isEmpty { make(material) }
             #if DEBUG
             // QA: `-qaRecapMake 1` makes the page as soon as there is something to show.
             if UserDefaults.standard.bool(forKey: "qaRecapMake"), let material { make(material) }
             #endif
         }
-        .task { await store.loadPages() }
         .onChange(of: draft) { _, draft in RecapStore.keep(draft, kind) }
         #if os(iOS)
-        .fullScreenCover(item: $shown) { RecapPageView(page: $0) }
+        .fullScreenCover(item: $shown, onDismiss: { first = false }) { page in
+            RecapPageView(page: page).task {
+                // Once it covers them.
+                try? await Task.sleep(for: .seconds(1))
+                first = false
+            }
+        }
         #endif
     }
 
-    private func form(_ material: Recap.Material) -> some View {
-        Form {
-            Section {
-                RecapStage(film: film, title: opening, posters: stagePosters(material), numbers: numbers(material))
-                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-            }
-            if kind == .profile {
-                Section {
-                    TextField(L10n.text("Opening Words"), text: limited(\.title, Recap.Draft.titleLimit), prompt: Text(name))
-                        .accessibilityIdentifier("recap.title")
-                    TextField(L10n.text("Closing Words"), text: limited(\.message, Recap.Draft.messageLimit), prompt: Text(L10n.text("Watch with me")))
-                        .accessibilityIdentifier("recap.message")
-                } header: {
-                    Text(L10n.text("In Your Words"))
-                } footer: {
-                    Text(L10n.text("The big words your recap opens and ends with."))
+    private var content: some View {
+        Group {
+            if let material, !(first && AccountStore.shared.account != nil && !Recap.body(kind, material, draft: draft).isEmpty) {
+                if material.isEmpty {
+                    ContentUnavailableView(L10n.text("Nothing to Show Yet"), systemImage: "sparkles.tv",
+                                           description: Text(L10n.text("Watch, listen or read something, and it appears here.")))
+                } else {
+                    form(material)
                 }
-            }
-            Section {
-                ForEach(Recap.Section.allCases.filter { offers($0, material) }) { section in row(section, material) }
-            } header: {
-                Text(L10n.text("What It Shows"))
-            }
-            if let page {
-                Section {
-                    Button(L10n.text("Delete Page"), role: .destructive) { confirmsStop = true }
-                        .disabled(working)
-                        .confirmationDialog(L10n.text("Delete this page?"), isPresented: $confirmsStop, titleVisibility: .visible) {
-                            Button(L10n.text("Delete Page"), role: .destructive) { run { try await store.remove(page) } }
-                        } message: {
-                            Text(L10n.text("Its link stops working for everyone within a few minutes."))
-                        }
+            } else {
+                VStack(spacing: 14) {
+                    ProgressView()
+                    Text(L10n.text("Looking back…")).foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .formStyle(.grouped)
+    }
+
+    private func form(_ material: Recap.Material) -> some View {
+        let offered = Recap.Section.allCases.filter { offers($0, material) }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                RecapStage(film: film, title: opening, posters: stagePosters(material), numbers: numbers(material))
+                if kind == .profile {
+                    header("In Your Words")
+                    VStack(spacing: 0) {
+                        TextField(L10n.text("Opening Words"), text: limited(\.title, Recap.Draft.titleLimit), prompt: Text(name))
+                            .accessibilityIdentifier("recap.title").padding(.vertical, 14)
+                        Divider()
+                        TextField(L10n.text("Closing Words"), text: limited(\.message, Recap.Draft.messageLimit), prompt: Text(L10n.text("Watch with me")))
+                            .accessibilityIdentifier("recap.message").padding(.vertical, 14)
+                    }
+                    .textFieldStyle(.plain)
+                    .padding(.horizontal, 16).recapCard()
+                    Text(L10n.text("The big words your recap opens and ends with.")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+                }
+                header("What It Shows")
+                // What there is to choose from has a card each; the rest are plain switches, together.
+                ForEach(offered.filter { $0.limit != nil }) { section in card(section, material) }
+                let plain = offered.filter { $0.limit == nil }
+                VStack(spacing: 0) {
+                    ForEach(plain) { section in
+                        if section != plain.first { Divider().padding(.leading, 54) }
+                        toggle(section).padding(.vertical, 11)
+                    }
+                }
+                .padding(.horizontal, 16).recapCard()
+                if let page {
+                    Button(role: .destructive) { confirmsStop = true } label: {
+                        Text(L10n.text("Delete Page")).font(.subheadline.weight(.medium)).foregroundStyle(.red).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(working)
+                    .confirmationDialog(L10n.text("Delete this page?"), isPresented: $confirmsStop, titleVisibility: .visible) {
+                        Button(L10n.text("Delete Page"), role: .destructive) { run { try await store.remove(page) } }
+                    } message: {
+                        Text(L10n.text("Its link stops working for everyone within a few minutes."))
+                    }
+                }
+            }
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 20)
+            .frame(maxWidth: 600).frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) { actions(material) }
+    }
+    private func header(_ words: String) -> some View {
+        Text(L10n.text(words)).font(.title3.bold()).padding(.horizontal, 4).padding(.top, 14).accessibilityAddTraits(.isHeader)
     }
 
     private func limited(_ path: WritableKeyPath<Recap.Draft, String>, _ most: Int) -> Binding<String> {
@@ -268,26 +324,41 @@ struct RecapEditor: View {
         }
     }
 
-    @ViewBuilder private func row(_ section: Recap.Section, _ material: Recap.Material) -> some View {
-        let look = look(section), on = !draft.hidden.contains(section)
-        Toggle(isOn: Binding { on } set: { show in withAnimation { if show { draft.hidden.remove(section) } else { draft.hidden.insert(section) } } }) {
-            Label { Text(look.title) } icon: { SettingsIcon(symbol: look.symbol, tint: look.tint) }
+    private func toggle(_ section: Recap.Section) -> some View {
+        let look = look(section)
+        return Toggle(isOn: Binding { !draft.hidden.contains(section) } set: { show in withAnimation(.snappy) { if show { draft.hidden.remove(section) } else { draft.hidden.insert(section) } } }) {
+            HStack(spacing: 12) {
+                SettingsIcon(symbol: look.symbol, tint: look.tint)
+                Text(look.title).font(.body.weight(.semibold))
+                Spacer(minLength: 0)
+            }
         }
+        .toggleStyle(.switch)
         .accessibilityIdentifier("recap.show.\(section.rawValue)")
-        if on, section == .top, kind == .profile, !material.recommended.isEmpty, !material.titles.isEmpty {
-            Picker(L10n.text("Opens With"), selection: Binding { draft.opensWithRecommended } set: { draft.opensWithRecommended = $0; draft[picked: .top] = nil }) {
-                Text(L10n.text("Most Watched")).tag(false)
-                Text(L10n.text("Recommended by Me")).tag(true)
+    }
+
+    private func card(_ section: Recap.Section, _ material: Recap.Material) -> some View {
+        let look = look(section)
+        return VStack(alignment: .leading, spacing: 14) {
+            toggle(section)
+            if !draft.hidden.contains(section) {
+                if section == .top, kind == .profile, !material.recommended.isEmpty, !material.titles.isEmpty {
+                    Picker(L10n.text("Opens With"), selection: Binding { draft.opensWithRecommended } set: { draft.opensWithRecommended = $0; draft[picked: .top] = nil }) {
+                        Text(L10n.text("Most Watched")).tag(false)
+                        Text(L10n.text("Recommended by Me")).tag(true)
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
+                }
+                let picker = RecapPicker(section: section, title: look.title, tiles: tiles(section, material), draft: $draft)
+                let strip = RecapStrip(tiles: chosen(section, material), square: section == .songs)
+                // A tab's stack only takes routes; the sheet has a stack of its own.
+                Group { if tab != nil { RouteLink { picker } label: { strip } } else { NavigationLink { picker } label: { strip } } }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.text("Choose") + " " + look.title)
+                    .accessibilityIdentifier("recap.choose.\(section.rawValue)")
             }
-            .pickerStyle(.segmented).labelsHidden()
         }
-        if on, section.limit != nil {
-            NavigationLink { RecapPicker(section: section, title: look.title, tiles: tiles(section, material), draft: $draft) } label: {
-                RecapStrip(tiles: chosen(section, material), square: section == .songs)
-            }
-            .accessibilityLabel(L10n.text("Choose") + " " + look.title)
-            .accessibilityIdentifier("recap.choose.\(section.rawValue)")
-        }
+        .padding(16).recapCard()
     }
 
     private func tiles(_ section: Recap.Section, _ material: Recap.Material) -> [RecapTile] {
@@ -328,10 +399,12 @@ struct RecapEditor: View {
         return VStack(spacing: 10) {
             if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
             HStack(spacing: 10) {
-                Button { make(material) } label: {
+                // Only the tab shows to someone signed out: a page belongs to an account.
+                let signedOut = AccountStore.shared.account == nil
+                Button { if signedOut { openRoute?(Route { AnyView(AccountView()) }) } else { make(material) } } label: {
                     HStack(spacing: 8) {
                         if working { ProgressView().controlSize(.small) }
-                        Text(L10n.text(page == nil ? "Create Page" : "Update and View")).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(L10n.text(signedOut ? "Sign In" : page == nil ? "Create Page" : "Update and View")).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -358,6 +431,7 @@ struct RecapEditor: View {
         run {
             let made = try await store.share(Recap.body(kind, material, draft: draft))
             #if os(iOS)
+            if kind == .year { RecapStore.markSeen(request.year) }
             shown = made
             #else
             openURL(made.freshURL)
@@ -367,7 +441,7 @@ struct RecapEditor: View {
     private func run(_ work: @escaping () async throws -> Void) {
         error = nil; working = true
         Task {
-            do { try await work() } catch { self.error = error.localizedDescription }
+            do { try await work() } catch { self.error = error.localizedDescription; first = false }
             working = false
         }
     }
@@ -447,20 +521,34 @@ private struct RecapCover: View {
     }
 }
 
-/// What a section will show, as a row of small covers.
+private extension View {
+    func recapCard() -> some View { background(Color.primary.opacity(0.075), in: RoundedRectangle(cornerRadius: 22, style: .continuous)) }
+}
+
+/// What a section will show: four places across, the last of them the way to change it.
 private struct RecapStrip: View {
     let tiles: [RecapTile]
     let square: Bool
+    private static let across = 4
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(tiles.prefix(tiles.count > 5 ? 4 : 5)) { RecapCover(tile: $0, radius: 6).frame(width: 36, height: square ? 36 : 54) }
-            if tiles.count > 5 { Text("+\(tiles.count - 4)").font(.subheadline.weight(.medium)).foregroundStyle(.secondary).monospacedDigit().padding(.leading, 4) }
-            if tiles.isEmpty { Text(L10n.text("None Chosen")).foregroundStyle(.secondary) }
-            Spacer(minLength: 8)
-            Text(L10n.text("Choose")).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+        let whole = tiles.count < Self.across ? tiles.count : Self.across - 1
+        HStack(spacing: 10) {
+            ForEach(tiles.prefix(whole)) { place(RecapCover(tile: $0, radius: 10)) }
+            if tiles.count > whole {
+                place(RecapCover(tile: tiles[whole], radius: 10).overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.black.opacity(0.6))
+                    Group { if tiles.count > Self.across { Text("+\(tiles.count - whole)").monospacedDigit() } else { Image(systemName: "pencil") } }
+                        .font(.title3.bold()).foregroundStyle(.white)
+                })
+            } else {
+                place(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.07))
+                    .overlay { Image(systemName: tiles.isEmpty ? "plus" : "pencil").font(.title3.bold()).foregroundStyle(.secondary) })
+                ForEach(0 ..< max(0, Self.across - whole - 1), id: \.self) { _ in place(Color.clear) }
+            }
         }
-        .padding(.vertical, 2)
+        .contentShape(.rect)
     }
+    private func place(_ cover: some View) -> some View { cover.aspectRatio(square ? 1 : 2 / 3, contentMode: .fit).frame(maxWidth: .infinity) }
 }
 
 /// Every film, song or book there is; the ones tapped are shown, in that order.
@@ -541,15 +629,20 @@ struct RecapPageView: View {
     @State private var loading = true
     @State private var failure: String?
     @State private var attempt = 0
-    /// The film's scenes drawn by the app (App/RecapFilm.swift) instead of the page. On trial, so off until chosen.
-    @AppStorage("recapFilmInApp") private var inApp = false
-    @State private var hasFilm = false
+    /// The app draws a film's scenes (App/RecapFilm.swift); where it can't, the page draws them itself.
+    private var drawsFilm: Bool {
+        #if DEBUG
+        // QA: `-qaRecapWeb 1` leaves them to the page.
+        if UserDefaults.standard.bool(forKey: "qaRecapWeb") { return false }
+        #endif
+        return RecapFilmView.isAvailable
+    }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            RecapWebView(address: page.freshURL, film: inApp && RecapFilmView.isAvailable, loading: $loading, failure: $failure, hasFilm: $hasFilm) { openURL($0) }
-                .id("\(attempt) \(inApp)").opacity(loading || failure != nil ? 0 : 1).ignoresSafeArea()
+            RecapWebView(address: page.freshURL, film: drawsFilm, loading: $loading, failure: $failure) { openURL($0) }
+                .id(attempt).opacity(loading || failure != nil ? 0 : 1).ignoresSafeArea()
             if let failure {
                 ContentUnavailableView { Label(L10n.text("Couldn't open the page."), systemImage: "wifi.exclamationmark") } description: { Text(failure) } actions: {
                     Button(L10n.text("Try Again")) { self.failure = nil; loading = true; attempt += 1 }.buttonStyle(.bordered)
@@ -561,10 +654,6 @@ struct RecapPageView: View {
         .environment(\.colorScheme, .dark)
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 10) {
-                if hasFilm, RecapFilmView.isAvailable {
-                    Button { loading = true; inApp.toggle() } label: { icon(inApp ? "cube.fill" : "cube") }
-                        .accessibilityLabel(L10n.text("3D Drawn by the App")).accessibilityAddTraits(inApp ? .isSelected : []).accessibilityIdentifier("recap.film")
-                }
                 ShareLink(item: page.url) { icon("square.and.arrow.up") }.accessibilityLabel(L10n.text("Share Link"))
                 Button { dismiss() } label: { icon("xmark") }.accessibilityLabel(L10n.text("Close")).accessibilityIdentifier("recap.close")
             }

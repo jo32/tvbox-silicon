@@ -4112,7 +4112,6 @@
 "Show History on My Profile" = "Show History on My Profile";
 "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience." = "People who open your profile see the titles you watched. With this off they don't, though you still show in each title's audience.";
 "Show Songs and Books on My Profile" = "Show Songs and Books on My Profile";
-"3D Drawn by the App" = "3D Drawn by the App";
 "%@ keeps their watch history private." = "%@ keeps their watch history private.";
 "Badge Pack" = "Badge Pack";
 "Badge Pack URL" = "Badge Pack URL";
@@ -5128,7 +5127,6 @@
 "Novels and Comics" = "Novels and Comics";
 "Opens With" = "Opens With";
 "Choose" = "Choose";
-"None Chosen" = "None Chosen";
 "%lld of %lld chosen. They appear in the order you tap them." = "%lld of %lld chosen. They appear in the order you tap them.";
 "Create Page" = "Create Page";
 "Update and View" = "Update and View";
@@ -5138,6 +5136,21 @@
 "Its link stops working for everyone within a few minutes." = "Its link stops working for everyone within a few minutes.";
 "Couldn't open the page." = "Couldn't open the page.";
 "Episodes Watched" = "Episodes";
+"Store" = "Store";
+"T-shirts and Pro" = "T-shirts and Pro";
+"T-Shirt" = "T-Shirt";
+"T-Shirt + Pro" = "T-Shirt + Pro";
+"Worldwide shipping included" = "Worldwide shipping included";
+"Every Pro feature, for life. After paying on ifdian, enter the order number in Settings › Account." = "Every Pro feature, for life. After paying on ifdian, enter the order number in Settings › Account.";
+"Buy Now" = "Buy Now";
+"You Have Pro" = "You Have Pro";
+"On Sale Soon" = "Coming Soon";
+"Save %@, worldwide shipping included" = "Save %@, worldwide shipping included";
+"Pull it, or swipe to see the next one" = "Pull it, or swipe to see the next one";
+"Show Back" = "Show Back";
+"Show Front" = "Show Front";
+"Look Closer" = "Look Closer";
+"Step Back" = "Step Back";
 "Recent" = "Recent";
 "Unread Only" = "Unread Only";
 "No Unread Articles" = "No Unread Articles";
