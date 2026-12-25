@@ -147,10 +147,16 @@ public actor NovelRuntime {
         try await signInStep(source, "keepCookies", [page, cookies])
     }
 
+    /// The verification code the viewer typed for a script waiting in `java.getVerificationCode` (#5384):
+    /// the rest of that script.
+    public func verificationCode(_ source: NovelSource, code: String) async throws -> NovelSignInOutcome {
+        try await signInStep(source, "verificationCode", [code])
+    }
+
     /// A script that opened a page waits for it in its runtime: that one stays while the viewer signs in there.
     private func signInStep(_ source: NovelSource, _ function: String, _ arguments: [Any]) async throws -> NovelSignInOutcome {
         let outcome = try decode(NovelSignInOutcome.self, try await readingCall(source, function, arguments, budget: 60))
-        if outcome.browser != nil { signingIn = source.key } else if signingIn == source.key { signingIn = nil }
+        if outcome.browser != nil || outcome.captcha != nil { signingIn = source.key } else if signingIn == source.key { signingIn = nil }
         return outcome
     }
 
