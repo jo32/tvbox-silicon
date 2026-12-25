@@ -1204,7 +1204,7 @@ struct MusicSettingsView: View {
                                                                              set: { music.preferences[slot] = $0 }))
                     }
                 } footer: {
-                    Text(Self.qualityNote)
+                    Text(Self.qualityNote).formNote()
                 }
                 // Equalizer, effects, volume levelling and crossfade (#1861, #4396, #4407, #4480); all off until turned on.
                 Section {
@@ -1219,7 +1219,7 @@ struct MusicSettingsView: View {
                     Toggle(L10n.text("Previous Always Goes to Previous Song"), isOn: $previousAlwaysTrack).settingsSwitch()
                         .accessibilityIdentifier("music.previousAlwaysTrack")
                 } footer: {
-                    Text(L10n.text("Previous goes to the song before however far into this one you are, instead of restarting it once a few seconds have played."))
+                    Text(L10n.text("Previous goes to the song before however far into this one you are, instead of restarting it once a few seconds have played.")).formNote()
                 }
                 // The order music sources are asked in (owner 12-16), also from the Audio Source sheet.
                 Section {
@@ -1262,7 +1262,7 @@ struct MusicSettingsView: View {
                 } header: {
                     Text(L10n.text("Lyrics"))
                 } footer: {
-                    Text(L10n.text("Font, size, colors, line spacing, the next line and floating lyrics."))
+                    Text(L10n.text("Font, size, colors, line spacing, the next line and floating lyrics.")).formNote()
                 }
                 #if os(iOS)
                 // #9276: the line being sung without opening the lyrics. Off unless switched on.
@@ -1310,7 +1310,7 @@ struct MusicSettingsView: View {
                     .accessibilityIdentifier("music.settings.sources")
                     .id("music.settings.sources")
                 } footer: {
-                    Text(Self.sourcesNote)
+                    Text(Self.sourcesNote).formNote()
                 }
             }
             #if os(macOS)
@@ -1429,6 +1429,18 @@ struct MusicSheet<Content: View>: View {
                 }
                 #endif
         }
+        #endif
+    }
+}
+
+extension View {
+    /// A note under a form's section. The Mac's grouped form puts it at the trailing edge, each line pushed to the right
+    /// (#5734): here it starts at the section's leading edge, as on iPhone.
+    @ViewBuilder func formNote() -> some View {
+        #if os(macOS)
+        multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+        #else
+        self
         #endif
     }
 }

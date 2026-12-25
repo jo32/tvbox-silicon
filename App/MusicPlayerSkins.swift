@@ -356,6 +356,7 @@ struct MusicPlayerStyleSection: View {
                 }
                 if !AccountStore.shared.isPro { Text(MusicSkinAccess.shared.note) }
             }
+            .formNote()
         }
     }
 
