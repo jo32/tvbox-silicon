@@ -47,26 +47,6 @@ enum FollowNotifications {
         #endif
     }
 
-    /// A shelf book gained chapters since its last check (#8139): one notification per state of
-    /// the book, so a later check finding the same chapters replaces rather than repeats. The
-    /// alerts switch and the system permission are the followed series' own; nothing asks here.
-    @MainActor static func notifyShelfUpdate(id: String, title: String, newChapters: Int, chapterCount: Int) {
-        #if os(iOS) || os(macOS)
-        guard alertsEnabled, newChapters > 0 else { return }
-        Task {
-            let center = UNUserNotificationCenter.current()
-            let settings = await center.notificationSettings()
-            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = L10n.text("%lld new chapters", newChapters)
-            content.sound = .default
-            try? await center.add(UNNotificationRequest(identifier: "novel-\(id)-\(chapterCount)",
-                                                         content: content, trigger: nil))
-        }
-        #endif
-    }
-
     #if os(iOS) || os(macOS)
     private static func deliver(_ updates: [FollowUpdate], shows: [FollowedShow], today: String) async {
         let center = UNUserNotificationCenter.current()
@@ -147,6 +127,8 @@ enum FollowNotifications {
             await checkNow(store: Store.shared)
             // Podcasts' new episodes ride the same run, after the series (#8219): one task, one schedule.
             await PodcastNotifications.checkNow(store: Store.shared)
+            // And the Bookshelf's and favorite comics' new chapters (#8139).
+            await ShelfNotifications.checkNow()
             finish(success: true)
         }
     }
@@ -260,6 +242,114 @@ enum FollowNotifications {
             try? await center.add(UNNotificationRequest(identifier: "podcast-\(PodcastUpdates.key(update.id))-\(PodcastUpdates.key(first.guid))",
                                                          content: content, trigger: nil))
         }
+    }
+    #endif
+}
+
+/// Telling the reader when a book on the Bookshelf or a favorite comic gets new chapters (#8139): off until turned on in
+/// Settings › Watch Now. It runs at the follow check's moments, as `PodcastNotifications` does: when the app comes to the
+/// front, and on iOS inside the follow check's background refresh. What the Novels and Comics pages find while they're
+/// open shows on their covers and isn't announced as well.
+@MainActor enum ShelfNotifications {
+    static let alertsEnabledKey = "shelfUpdateAlertsEnabled"
+    static var alertsEnabled: Bool { UserDefaults.standard.bool(forKey: alertsEnabledKey) }
+
+    private static let lastCheckKey = "shelfUpdateLastCheck"
+    private static let nextBookKey = "shelfUpdateNextBook"
+    private static let checkInterval: TimeInterval = 6 * 3600
+    /// Books asked about in one check, three at a time; a longer shelf takes turns.
+    private static let booksPerCheck = 40
+    /// This many get a notification of their own in one check; the rest share one.
+    private static let ownAlerts = 5
+
+    private static var running = false
+    private static var announced = 0
+    private static var sending: [Task<Void, Never>] = []
+
+    /// The switch, already saved: asks for permission as it's turned on.
+    static func changed(_ enabled: Bool) {
+        guard enabled else { return }
+        FollowNotifications.requestAuthorizationIfNeeded()
+    }
+
+    static func checkNow() async {
+        #if os(iOS) || os(macOS)
+        guard alertsEnabled, !running, !Task.isCancelled else { return }
+        let defaults = UserDefaults.standard
+        if let last = defaults.object(forKey: lastCheckKey) as? Date, Date().timeIntervalSince(last) < checkInterval { return }
+        running = true
+        defer { running = false }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+        announced = 0
+        sending = []
+        // Side by side, so a slow book source doesn't use up the comics' share of a background run.
+        async let books: Void = checkBooks()
+        async let comics: Void = checkComics()
+        _ = await (books, comics)
+        if !Task.isCancelled { defaults.set(Date(), forKey: lastCheckKey) }
+        if announced > ownAlerts {
+            let content = UNMutableNotificationContent()
+            content.title = L10n.text("New Chapters")
+            content.body = L10n.text("%@ more books and comics have new chapters", String(announced - ownAlerts))
+            content.sound = .default
+            send(content, id: "shelf-summary-\(Int(Date().timeIntervalSince1970 / 3600))")
+        }
+        for task in sending { await task.value }
+        sending = []
+        #endif
+    }
+
+    #if os(iOS) || os(macOS)
+    private static func checkBooks() async {
+        guard Incognito.remembers(.novels) else { return }
+        let store = NovelStore.shared, defaults = UserDefaults.standard
+        let books = store.shelf.map(\.book).filter { !NovelLibrary.isLocal($0) }
+        guard !books.isEmpty else { return }
+        let start = defaults.integer(forKey: nextBookKey) % books.count
+        var queue = (0..<min(booksPerCheck, books.count)).map { books[(start + $0) % books.count] }[...]
+        var answered = 0
+        await withTaskGroup(of: (NovelBook, [NovelChapter]).self) { group in
+            func next() {
+                guard !Task.isCancelled, let book = queue.popFirst() else { return }
+                group.addTask { (book, (try? await NovelBooks.shared.checkChapters(book)) ?? []) }
+            }
+            for _ in 0..<3 { next() }
+            for await (book, chapters) in group {
+                guard !Task.isCancelled else { break }
+                answered += 1
+                if let entry = store.syncChapters(chapters, for: book) {
+                    announce("novel-\(entry.id)-\(entry.chapterCount)", title: entry.book.name, newChapters: entry.newChapters)
+                }
+                next()
+            }
+            group.cancelAll()
+        }
+        defaults.set((start + answered) % books.count, forKey: nextBookKey)
+    }
+
+    private static func checkComics() async {
+        guard Incognito.remembers(.manga) else { return }
+        await MangaStore.shared.checkUpdatesForAlerts { comic, newChapters, count in
+            announce("manga-\(comic.identity)-\(count)", title: comic.title, newChapters: newChapters)
+        }
+    }
+
+    /// At once, not at the end: a background run can be cut short, and what it found is no longer news to the next.
+    private static func announce(_ id: String, title: String, newChapters: Int) {
+        guard alertsEnabled else { return }
+        announced += 1
+        guard announced <= ownAlerts else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = L10n.text("%lld new chapters", newChapters)
+        content.sound = .default
+        send(content, id: id)
+    }
+
+    private static func send(_ content: UNMutableNotificationContent, id: String) {
+        let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
+        sending.append(Task { try? await UNUserNotificationCenter.current().add(request) })
     }
     #endif
 }

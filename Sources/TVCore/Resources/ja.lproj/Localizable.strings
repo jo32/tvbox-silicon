@@ -4984,3 +4984,7 @@
 "Couldn't cache %lld chapters" = "%lld 章をキャッシュできませんでした";
 "Video, Music and Searches" = "ビデオ、音楽、検索";
 "Not saved to history: %@" = "履歴に保存しない項目：%@";
+"New Chapters" = "新しい話";
+"New Chapter Alerts" = "新しい話の通知";
+"When a book on your Bookshelf or a favorite comic gets new chapters." = "本棚の本やお気に入りの漫画に新しい話が追加されたときに通知します。";
+"%@ more books and comics have new chapters" = "ほか%@作品に新しい話があります";

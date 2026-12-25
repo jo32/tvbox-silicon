@@ -291,6 +291,9 @@ import TVCore
         list.append(flag("new_episode_alerts", FollowNotifications.alertsEnabledKey, "New Episode Alerts", page: following, standard: true,
                          anchor: "followAlerts", keywords: ["notification", "follow", "new episode", "通知", "追剧", "更新提醒"],
                          changed: { _, on in if on { FollowNotifications.requestAuthorizationIfNeeded() } }))
+        list.append(flag("new_chapter_alerts", ShelfNotifications.alertsEnabledKey, "New Chapter Alerts", page: following, standard: false,
+                         anchor: "followAlerts", keywords: ["notification", "new chapter", "novel", "comic", "通知", "追更", "章节"],
+                         changed: { _, on in ShelfNotifications.changed(on) }))
         #endif
 
         // Playback

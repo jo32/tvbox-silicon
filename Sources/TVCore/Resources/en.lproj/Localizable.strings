@@ -4984,3 +4984,7 @@
 "Couldn't cache %lld chapters" = "Couldn't cache %lld chapters";
 "Video, Music and Searches" = "Video, Music and Searches";
 "Not saved to history: %@" = "Not saved to history: %@";
+"New Chapters" = "New Chapters";
+"New Chapter Alerts" = "New Chapter Alerts";
+"When a book on your Bookshelf or a favorite comic gets new chapters." = "When a book on your Bookshelf or a favorite comic gets new chapters.";
+"%@ more books and comics have new chapters" = "%@ more books and comics have new chapters";

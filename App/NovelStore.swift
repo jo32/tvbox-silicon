@@ -580,19 +580,15 @@ import TVCore
     }
 
     /// Apply the result to the current place, never to a removed book or another source's copy.
-    func syncChapters(_ chapters: [NovelChapter], for book: NovelBook) {
+    /// The entry when it now has more new chapters than before, for `ShelfNotifications` (#8139).
+    @discardableResult
+    func syncChapters(_ chapters: [NovelChapter], for book: NovelBook) -> NovelLibrary.ShelfBook? {
         guard !chapters.isEmpty, let index = shelf.firstIndex(where: { $0.book.id == book.id }),
-              shelf[index].chapterCount != chapters.count else { return }
+              shelf[index].chapterCount != chapters.count else { return nil }
         let before = shelf[index].newChapters
         shelf[index].found(chapters: chapters)
         saveShelf(deferDiskWrite: true)
-        // The badge is only seen on the shelf; a book that grew since the last check also gets
-        // the word out (#8139), under the same switch and permission as followed series.
-        if shelf[index].newChapters > before {
-            FollowNotifications.notifyShelfUpdate(id: shelf[index].id, title: book.name,
-                                                  newChapters: shelf[index].newChapters,
-                                                  chapterCount: shelf[index].chapterCount)
-        }
+        return shelf[index].newChapters > before ? shelf[index] : nil
     }
 
     /// Reads the shelf's book from another source from now on, keeping the place and the bookmarks by chapter title.

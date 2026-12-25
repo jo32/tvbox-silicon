@@ -4984,3 +4984,7 @@
 "Couldn't cache %lld chapters" = "%lld개 장을 캐시하지 못했습니다";
 "Video, Music and Searches" = "비디오, 음악 및 검색";
 "Not saved to history: %@" = "기록에 저장하지 않음: %@";
+"New Chapters" = "새 회차";
+"New Chapter Alerts" = "새 회차 알림";
+"When a book on your Bookshelf or a favorite comic gets new chapters." = "책장의 책이나 즐겨찾는 만화에 새 회차가 올라오면 알려 줍니다.";
+"%@ more books and comics have new chapters" = "그 밖에 책과 만화 %@편에 새 회차가 있습니다";

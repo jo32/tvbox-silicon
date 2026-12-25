@@ -404,11 +404,20 @@ import TVCore
         shelfStore.save(updates: updates)
     }
 
+    /// The same check for `ShelfNotifications`, waited for, and stopped when the caller is.
+    func checkUpdatesForAlerts(grew: @escaping (MangaComic, _ newChapters: Int, _ count: Int) -> Void) async {
+        guard !checkingUpdates else { return }
+        checkUpdates(grew: grew)
+        guard checkingUpdates, let task = updateTask else { return }
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+    }
+
     /// Asks each favorite's source for its chapters, one comic after another, at most every six hours. Started when
     /// the Manga page shows; it carries on if the viewer leaves, so a check that began isn't wasted.
     /// `force`: the viewer asked (the Favorites page's refresh), so the six-hour wait doesn't apply and
     /// every favorite is asked, not one rotating batch of forty.
-    func checkUpdates(force: Bool = false) {
+    /// `grew` hears of each comic with chapters neither the last check nor the viewer had seen.
+    func checkUpdates(force: Bool = false, grew: @escaping (MangaComic, _ newChapters: Int, _ count: Int) -> Void = { _, _, _ in }) {
         guard !checkingUpdates, force || updates.due(), !favorites.isEmpty else { return }
         if let throttledUntil, throttledUntil > Date() { return }
         checkingUpdates = true
@@ -420,20 +429,26 @@ import TVCore
         let comics = force ? all : (0..<min(40, all.count)).map { all[(start + $0) % all.count] }
         let started = generation
         updateTask = Task(priority: .utility) {
+            var asked = 0
             let answered = await MangaUpdates.check(comics, current: { generation == started }) { comic in
-                try await MangaRuntime.shared.onlineDetails(comic.sourceKey, id: comic.id, fresh: true).chapters.count
+                asked += 1
+                return try await MangaRuntime.shared.onlineDetails(comic.sourceKey, id: comic.id, fresh: true).chapters.count
             } found: { comic, count in
                 // Chapters beyond both what the last check found and what the viewer has seen
                 // are new since then (#8139); a first count is not news (`MangaUpdates.found`).
                 let known = max(updates.latest[comic.identity] ?? 0, updates.seen[comic.identity] ?? 0)
                 let seen = updates.seen[comic.identity]
                 updates.found(count, for: comic.identity)
-                if let seen, count > known {
-                    FollowNotifications.notifyShelfUpdate(id: comic.identity, title: comic.title,
-                                                          newChapters: count - seen, chapterCount: count)
-                }
+                if let seen, count > known { grew(comic, count - seen, count) }
             }
-            guard !Task.isCancelled, generation == started else { return }
+            guard generation == started else { return }
+            if Task.isCancelled {
+                // A background check the system cut short: what it found stays, and the next goes on from there.
+                updates.nextCheck = start + max(0, asked - 1)
+                shelfStore.save(updates: updates)
+                checkingUpdates = false
+                return
+            }
             // A round where nothing answered (offline, sources down) is not a check: recording it
             // suppressed the retry for six hours.
             if answered > 0 {

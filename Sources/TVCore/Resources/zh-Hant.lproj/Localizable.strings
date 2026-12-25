@@ -4982,3 +4982,7 @@
 "Couldn't cache %lld chapters" = "%lld 章未能快取";
 "Video, Music and Searches" = "影片、音樂和搜尋";
 "Not saved to history: %@" = "不記入歷史：%@";
+"New Chapters" = "新章節";
+"New Chapter Alerts" = "新章節提醒";
+"When a book on your Bookshelf or a favorite comic gets new chapters." = "書架上的書或收藏的漫畫更新章節時通知你。";
+"%@ more books and comics have new chapters" = "還有 %@ 部書和漫畫有新章節";
