@@ -55,10 +55,12 @@ public enum PlaybackLineFilter {
 
     /// Which line a picker should select: `current` when it is shown, else the first shown line (nil when the list
     /// is empty).
-    public static func preferredFlag(_ flags: [String], current: String?, hideFast: Bool) -> String? {
+    public static func preferredFlag(_ flags: [String], current: String?, hideFast: Bool,
+                                     cloud: PreferredCloudLine = .automatic) -> String? {
         let shown = visible(flags, hideFast: hideFast)
         if let current, shown.contains(current) { return current }
-        return shown.first
+        guard cloud != .automatic else { return shown.first }
+        return cloud.initialFlag(shown, hideFast: false) ?? shown.first
     }
 
     /// Whether the switch is on in `defaults` (off when nothing is stored).
@@ -69,5 +71,64 @@ public enum PlaybackLineFilter {
     /// Turns the switch on or off in `defaults`.
     public static func setHideFast(_ on: Bool, defaults: UserDefaults = .standard) {
         defaults.set(on, forKey: hideFastKey)
+    }
+}
+
+/// A viewer's optional first choice for a new video's cloud line (#1707). This recognizes only labels; it neither
+/// changes the source's addresses nor promises that a particular provider can play without signing in.
+public enum PreferredCloudLine: String, CaseIterable, Sendable {
+    case automatic, quark, baidu, aliyun, uc, xunlei, pan115
+
+    public static let key = "player.preferredCloudLine"
+    public static let standard = PreferredCloudLine.automatic
+
+    public static func current(defaults: UserDefaults = .standard) -> Self {
+        defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? standard
+    }
+
+    public var title: String {
+        switch self {
+        case .automatic: L10n.text("Automatic")
+        case .quark: L10n.text("Quark")
+        case .baidu: L10n.text("Baidu Netdisk")
+        case .aliyun: L10n.text("Aliyun Drive")
+        case .uc: "UC"
+        case .xunlei: L10n.text("Xunlei")
+        case .pan115: L10n.text("115 Cloud")
+        }
+    }
+
+    public static var note: String {
+        L10n.text("On a new video, prefer a visible line labeled with this drive. Keep the last watched line and season choices. A line that may need signing in waits for Play.")
+    }
+
+    /// Explicit drive names and established aliases; a label mentioning several drives is ambiguous. ASCII aliases
+    /// need a word boundary (so “music” or “ucinema” cannot match UC). Unknown names leave the normal choice alone.
+    private static func provider(of flag: String) -> Self? {
+        guard flag.utf8.count <= 512 else { return nil }
+        let name = flag.folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        func word(_ value: String) -> Bool {
+            name.range(of: "(?<![a-z0-9])" + value + "(?![a-z0-9])", options: .regularExpression) != nil
+        }
+        func contains(_ values: [String]) -> Bool { values.contains { name.contains($0) } }
+        var matches: [Self] = []
+        if contains(["夸克", "夸父"]) || word("quark") { matches.append(.quark) }
+        if contains(["百度", "度盘", "度盤", "嘟嘟"]) || word("baidu") { matches.append(.baidu) }
+        if contains(["阿里云", "阿里雲", "阿里盘", "阿里盤", "阿狸"]) || word("aliyun") { matches.append(.aliyun) }
+        if contains(["优汐", "優汐"]) || word("uc") { matches.append(.uc) }
+        if contains(["迅雷"]) || word("xunlei") { matches.append(.xunlei) }
+        if name.trimmingCharacters(in: .whitespacesAndNewlines) == "115" || contains(["115网盘", "115網盤", "115云盘", "115雲盤", "115原画", "115原畫"]) || word("pan115") {
+            matches.append(.pan115)
+        }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    /// Keep the current selection whenever it exists; otherwise choose the first matching visible line, or nil to
+    /// let the caller keep its existing selection policy. Do not make a hidden line visible to satisfy a preference.
+    public func initialFlag(_ flags: [String], current: String? = nil, hideFast: Bool) -> String? {
+        let visible = PlaybackLineFilter.visible(flags, hideFast: hideFast)
+        if let current, visible.contains(current) { return current }
+        guard self != .automatic else { return nil }
+        return visible.first { Self.provider(of: $0) == self }
     }
 }

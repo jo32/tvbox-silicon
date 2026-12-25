@@ -403,6 +403,11 @@ import TVCore
         list.append(flag("hide_fast_lines", PlaybackLineFilter.hideFastKey, "Hide Fast Lines", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.hideFastLines" : "playback",
                          keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"]))
+        list.append(texts("preferred_cloud_line", PreferredCloudLine.key, "Preferred Cloud Line", page: playback,
+                          standard: PreferredCloudLine.standard.rawValue,
+                          choices: { PreferredCloudLine.allCases.map { ($0.rawValue, $0.title) } },
+                          anchor: AppTools.platform == "macOS" ? "playback.preferredCloudLine" : "playback",
+                          keywords: ["cloud", "drive", "line", "preferred", "网盘", "线路", "首选"]))
         list.append(flag("keep_controls_visible", PlayerControlsVisibility.key, "Keep Controls Visible", page: controls,
                          standard: false, anchor: AppTools.platform == "macOS" ? "playback.keepControls" : "playback"))
         #if !os(tvOS)
@@ -640,7 +645,7 @@ import TVCore
                                     page: danmaku, standard: true))
         #if os(iOS)
         // On iPhone and iPad these rows are on Settings' Playback and Privacy pages, not its main list.
-        let playbackPage: Set<String> = ["return_to_page_at_end", "show_danmaku", "online_skip_markers", "show_video_info", "show_video_tags", "skip_ads",
+        let playbackPage: Set<String> = ["preferred_cloud_line", "return_to_page_at_end", "show_danmaku", "online_skip_markers", "show_video_info", "show_video_tags", "skip_ads",
                                          "picture_in_picture", "keep_controls_visible", "lock_button_side", "touch_and_hold_speed",
                                          "skip_interval", "double_tap", "brightness_and_volume", "slide_switches_episodes", "watch_page_auto_play",
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",

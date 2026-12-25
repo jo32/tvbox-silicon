@@ -2142,7 +2142,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
         "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, LiveChannelZap.selectKey: .bool, "live.mergePlaylists": .bool,
         "videoSDRToHDRStrength": .string, "player.networkSpeed": .bool, "player.infoHideAfter": .double,
-        "player.bufferAhead": .int,
+        "player.bufferAhead": .int, PreferredCloudLine.key: .string,
         // Return to Video Page at End (#1827).
         PlaybackEndReturn.key: .bool,
         PlayerButtons.sourceKey: .bool,

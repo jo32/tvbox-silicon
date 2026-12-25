@@ -71,6 +71,7 @@ struct PlayerEpisodesSheet: View {
     @AppStorage("episodesShowCovers") private var showsEpisodeCovers = false
     /// Settings › Playback: leave the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     /// This sheet and the watch page's All sheet share a compact, image-free layout choice (#2071).
     @StoredSetting(EpisodeSheetLayoutButton.key, store: Profiles.shared.currentDefaults) private var listOnly = false
     /// The viewer chose an episode here: the sheet closes once it plays.
@@ -173,7 +174,8 @@ struct PlayerEpisodesSheet: View {
         var seen = Set<String>()
         let allFlags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
         let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
-        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.source.flag, hideFast: hideFastLines) ?? ""
+        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.source.flag, hideFast: hideFastLines,
+                                                    cloud: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard) ?? ""
         let items = allItems.filter { $0.source.flag == flag }
         let pages = EpisodePages.pages(count: items.count)
         let index = current.flatMap { current in items.firstIndex { $0.id == current.id } }
@@ -332,7 +334,8 @@ struct PlayerEpisodesSheet: View {
         let allFlags = episodes.map(\.flag).filter { seen.insert($0).inserted }
         let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
         let current = playing.historyContext?.episode(in: episodes)
-        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines) ?? ""
+        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines,
+                                                    cloud: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard) ?? ""
         let items = episodes.filter { $0.flag == flag }
         let marks = watchMarks(items)
         // A long series in pages of 50 or 100, opening at the one with the episode playing (#1464).

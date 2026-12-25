@@ -1191,6 +1191,7 @@ struct FormSettingsView: View {
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
     // Hides recognized fast lines when another line remains (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     /// The language picked here, "" for the system's; choosing one shows at once (#9171).
@@ -1603,6 +1604,14 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.hideFastLines")
                 .settingsAnchor(.playbackRow("hideFastLines"))
+                Picker(selection: Binding(get: { PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard },
+                                          set: { preferredCloudLine = $0.rawValue })) {
+                    ForEach(PreferredCloudLine.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "cloud.fill", tint: .blue, title: L10n.text("Preferred Cloud Line"), subtitle: PreferredCloudLine.note)
+                }
+                .accessibilityIdentifier("settings.preferredCloudLine")
+                .settingsAnchor(.playbackRow("preferredCloudLine"))
                 Toggle(isOn: $showsSkipButton) {
                     FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Skip intro / outro"))
                 }
@@ -2687,6 +2696,8 @@ private extension FormSettingsView {
             keywords: ["progress", "bar", "time", "remaining", "进度条", "时间", "剩余"])
         add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
             keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
+        add(.playbackRow("preferredCloudLine"), title: L10n.text("Preferred Cloud Line"), section: secPlayback,
+            subtitle: PreferredCloudLine.note, keywords: ["cloud", "drive", "line", "preferred", "网盘", "线路", "首选"])
         add(.playbackRow("subtitleStyle"), title: L10n.text("Subtitle Style"), section: secPlayback,
             keywords: ["subtitle", "style", "font", "字幕", "样式"])
         add(.playbackRow("subtitleSources"), title: L10n.text("Subtitle Sources"), section: secPlayback,
@@ -2808,6 +2819,8 @@ private extension FormSettingsView {
             keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏", "延迟"])
         add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
             keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
+        add(.playbackRow("preferredCloudLine"), title: L10n.text("Preferred Cloud Line"), section: secPlayback,
+            subtitle: PreferredCloudLine.note, keywords: ["cloud", "drive", "line", "preferred", "网盘", "线路", "首选"])
         add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
             keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"])
         add(.playbackRow("skipInterval"), title: L10n.text("Skip Interval"), section: secPlayback,
@@ -3005,6 +3018,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
     // Hides recognized fast lines when another line remains (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
@@ -3330,6 +3344,14 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.hideFastLines")
                 .settingsAnchor(.playbackRow("hideFastLines"))
+                Picker(selection: Binding(get: { PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard },
+                                          set: { preferredCloudLine = $0.rawValue })) {
+                    ForEach(PreferredCloudLine.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "cloud.fill", tint: .blue, title: L10n.text("Preferred Cloud Line"), subtitle: PreferredCloudLine.note)
+                }
+                .accessibilityIdentifier("settings.preferredCloudLine")
+                .settingsAnchor(.playbackRow("preferredCloudLine"))
             }
             // Which buttons the player shows (#3358), and one more to save the frame across from the lock (#2182).
             // Picture in Picture's button goes with its switch above.
@@ -4842,6 +4864,7 @@ struct TVSettingsView: View {
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     // Leaves the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
 
     var body: some View {
         TVSettingsLayout {
@@ -4940,6 +4963,14 @@ struct TVSettingsView: View {
                     .accessibilityIdentifier("settings.hideFastLines")
                 TVSettingsLink(title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
+            }
+            TVSettingsSection(footer: PreferredCloudLine.note) {
+                let mode = PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard
+                TVSettingsAction(title: L10n.text("Preferred Cloud Line"), value: mode.title) {
+                    let all = PreferredCloudLine.allCases
+                    preferredCloudLine = all[((all.firstIndex(of: mode) ?? 0) + 1) % all.count].rawValue
+                }
+                .accessibilityIdentifier("settings.preferredCloudLine")
             }
             // A video's page plays by itself (#6671), as on iPhone and iPad; off unless turned on here. The series switch
             // shows only with Play Automatically on: a switch that can't be changed can't take focus either.

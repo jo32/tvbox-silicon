@@ -4183,6 +4183,10 @@ struct VideoDetailView: View {
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     /// Settings › Playback: leave the fast lines (极速/流畅…) out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    /// The line the optional preference picked on this visit; a plug-in may still need its own sign-in (#1707).
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @State private var preferenceChosenFlag: String?
+    @State private var preferenceNeedsManualPlay = false
     @State private var error: String?
     @State private var busy = false
     @State private var pendingPlan: PlaybackPlan?
@@ -4370,7 +4374,8 @@ struct VideoDetailView: View {
             // Play Automatically, once the source has answered with something to play. Not for a page left while its
             // details were still coming (it would play behind the viewer's back), nor under a list the viewer opened
             // meanwhile (Change Source, Cache, a quality): the viewer is choosing, so the page waits for Play.
-            let startsByItself = allowsAutomaticPlayback && !Task.isCancelled && !choosingOverPage
+            let preferenceNeedsPlay = preferenceChosenFlag == activeFlag && preferenceNeedsManualPlay
+            let startsByItself = allowsAutomaticPlayback && !Task.isCancelled && !choosingOverPage && !preferenceNeedsPlay
                 && PageAutoPlay.starts(episodes: activeEpisodes.count, autoPlays: autoPlays, series: autoPlaysSeries)
             #if os(iOS)
             // A video of one episode then plays by itself, from where the viewer stopped if watched before. One of
@@ -4672,7 +4677,7 @@ struct VideoDetailView: View {
                         // film. Not for sign-in failures: another line of the same drive needs the same sign-in.
                         if issue.signIn == nil, issue.ownSignIn == nil, let next = nextLineEpisode(after: issue.episode) {
                             Button(L10n.text("Try Another Line")) {
-                                selectedFlag = next.flag
+                                preferenceChosenFlag = nil; selectedFlag = next.flag
                                 startRequest { await play(next) }
                             }
                             .settingsButton()
@@ -4772,7 +4777,15 @@ struct VideoDetailView: View {
             // Start on the line watched last (#362), else on the season the title names when the lines are
             // seasons (#5329), else on one that can play: not one from a drive the viewer has no
             // way to sign in to.
-            if selectedFlag == nil { selectedFlag = watchedFlag ?? seasonFlag ?? CloudDrive.preferredFlag(flags) }
+            if selectedFlag == nil {
+                if let existing = watchedFlag ?? seasonFlag { selectedFlag = existing }
+                else {
+                    let preference = PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard
+                    preferenceChosenFlag = preference.initialFlag(allFlags, hideFast: hideFastLines)
+                    if preferenceChosenFlag != nil { preferenceNeedsManualPlay = !CloudDrive.canAutoPlayPreferred(preference) }
+                    selectedFlag = preferenceChosenFlag ?? CloudDrive.preferredFlag(flags)
+                }
+            }
             #if os(tvOS)
             Task { try? await Task.sleep(for: .milliseconds(100)); playFocused = true }
             #endif
@@ -5373,12 +5386,12 @@ struct VideoDetailView: View {
             ChipRow {
                 HStack(spacing: 8) {
                     ForEach(flags, id: \.self) { flag in
-                        Chip(title: flag.isEmpty ? L10n.text("Play") : ContentText.display(flag), selected: flag == activeFlag) { selectedFlag = flag }
+                        Chip(title: flag.isEmpty ? L10n.text("Play") : ContentText.display(flag), selected: flag == activeFlag) { preferenceChosenFlag = nil; selectedFlag = flag }
                     }
                 }
             }.tvFocusSection()
             #else
-            SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: activeFlag) { selectedFlag = $0 }
+            SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: activeFlag) { preferenceChosenFlag = nil; selectedFlag = $0 }
             #endif
         }
     }
@@ -6514,7 +6527,7 @@ extension VideoDetailView {
     @ViewBuilder private var watchLines: some View {
         if flags.count > 1 {
             SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: activeFlag) { flag in
-                selectedFlag = flag; episodePage = nil
+                preferenceChosenFlag = nil; selectedFlag = flag; episodePage = nil
                 guard playingHere != nil, let episodes = detail?.episodes else { return }
                 let playing = episodes.first { $0.id == currentEpisodeID }
                 // Seasons are not mirror lines: switching seasons restarts at the first episode (#5715).
@@ -7547,6 +7560,16 @@ enum CloudDrive {
         let loaded = accounts ?? (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         let cookie = drive == .quark ? loaded.quarkCookie : loaded.ucCookie
         return !cookie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    /// For a line picked by an explicit default, only start playback automatically when the ordinary checks can
+    /// determine that it doesn't need a sign-in. Plugin-owned accounts (Baidu / Aliyun / 115 / Xunlei) remain manual.
+    static func canAutoPlayPreferred(_ preferred: PreferredCloudLine) -> Bool {
+        switch preferred {
+        case .baidu, .aliyun, .pan115, .xunlei: false
+        case .quark: canAutoPlay("夸克")
+        case .uc: canAutoPlay("UC")
+        case .automatic: true
+        }
     }
     /// The first line that can play now: not from a drive without a sign-in, nor one without the app's sign-in.
     /// Those lines still play when chosen: their plugin asks for the account with its own code.
@@ -8775,7 +8798,11 @@ private struct MergedSeasonsView: View {
             }
             var flags: [String] = []
             for episode in detail.episodes where !flags.contains(episode.flag) { flags.append(episode.flag) }
-            let flag = CloudDrive.preferredFlag(flags) ?? flags.first ?? ""
+            // Every season is a new title; its picker is a manual choice, so the preferred visible line can
+            // be offered here too. Without a matching preference, leave the existing policy untouched.
+            let preference = PreferredCloudLine.current()
+            let flag = preference.initialFlag(flags, hideFast: PlaybackLineFilter.isHideFast())
+                ?? CloudDrive.preferredFlag(flags) ?? flags.first ?? ""
             // The details may answer under another id than the season was found by; history keeps the found one,
             // as a season's own page keeps the id it was opened with.
             groups.append(SeasonGroup(season: item.season, video: detail.opened(as: item.video.id),
