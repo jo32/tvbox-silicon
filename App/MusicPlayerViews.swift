@@ -1083,6 +1083,7 @@ struct MusicSettingsView: View {
     @StoredSetting(MusicRemoteControl.lyricLineKey) private var lyricsInNowPlaying = false
     @StoredSetting(MusicRemoteControl.lyricModeKey) private var lyricMode = "full"
     @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
+    @StoredSetting(MusicCoverLyrics.key) private var lyricsUnderCover = false
     #endif
 
     private static var qualityNote: String {
@@ -1241,6 +1242,13 @@ struct MusicSettingsView: View {
                     Text(L10n.text("Font, size, colors, line spacing, the next line and floating lyrics."))
                 }
                 #if os(iOS)
+                // #9276: the line being sung without opening the lyrics. Off unless switched on.
+                Section {
+                    Toggle(L10n.text("Lyrics Under the Cover"), isOn: $lyricsUnderCover).settingsSwitch()
+                        .accessibilityIdentifier("music.lyricsUnderCover")
+                } footer: {
+                    Text(L10n.text("In the Standard player held upright, shows the line being sung and the next ones under the song's title when its lyrics are timed. Tap them to open the lyrics."))
+                }
                 // #8165: the lyrics left alone while a song plays. Off unless switched on.
                 Section {
                     Toggle(L10n.text("Auto-Hide Controls in Lyrics"), isOn: $lyricsAutoHide).settingsSwitch()

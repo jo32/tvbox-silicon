@@ -19,6 +19,7 @@ struct MusicNowPlayingScreen: View {
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     /// Music Settings › Auto-Hide Controls in Lyrics (#8165): off unless switched on.
     @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
+    @StoredSetting(MusicCoverLyrics.key) private var lyricsUnderCover = false
     @AppStorage(MusicLyricTranslation.key) private var showsTranslation = true
     /// Full-height lyrics: the title's and controls' measured heights, and the safe area the lines run into.
     @State private var lyricsHeader: CGFloat = 0
@@ -163,7 +164,9 @@ struct MusicNowPlayingScreen: View {
                         coverPlace(music)
                         Spacer(minLength: 12)
                         header(music, compact: false)
-                        lyricPreview(music)
+                        if lyricsUnderCover {
+                            MusicCoverLyrics { withAnimation(ContinuousMotion.nowPlaying) { panel = .lyrics } }
+                        }
                     }
                     VStack(spacing: 0) { controls(music) }.modifier(MusicChromeFade(hidden: lyricsAlone))
                 }
@@ -264,36 +267,6 @@ struct MusicNowPlayingScreen: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-        }
-    }
-
-    /// The line being sung and the two after it, under the cover and title (#9276), so following the words
-    /// needs no trip into the lyrics panel and back. Only timed lyrics can say which line that is; tapping
-    /// the lines opens the panel, as tapping the cover does.
-    @ViewBuilder private func lyricPreview(_ music: MusicPlaybackSession) -> some View {
-        if let lyrics = music.lyrics, lyrics.synced, !lyrics.lines.isEmpty {
-            let first = min(max(music.currentLyric ?? 0, 0), lyrics.lines.count - 1)
-            let shown = Array(first..<min(first + 3, lyrics.lines.count))
-            Button {
-                withAnimation(ContinuousMotion.nowPlaying) { panel = .lyrics }
-            } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(shown, id: \.self) { index in
-                        Text(lyrics.lines[index].text)
-                            .font(.subheadline.weight(index == music.currentLyric ? .semibold : .regular))
-                            .foregroundStyle(.white.opacity(index == music.currentLyric ? 1 : 0.55))
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .frame(height: 62, alignment: .top)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 12)
-            .accessibilityLabel(L10n.text("Lyrics"))
-            .accessibilityIdentifier("music.lyricPreview")
-            .animation(.easeInOut(duration: 0.25), value: music.currentLyric)
         }
     }
 
@@ -1285,6 +1258,47 @@ private extension View {
             self
         }
     }
+}
+
+/// The line being sung and the ones after it, under the cover and title (#9276), so following the words needs no trip into
+/// the lyrics and back; a tap opens them. Only timed lyrics can say which line that is. A view of its own: the line
+/// follows the song's clock, four times a second, which would redraw the whole page and its open menus.
+struct MusicCoverLyrics: View {
+    /// Music Settings › Lyrics Under the Cover; off unless switched on.
+    static let key = "musicLyricsUnderCover"
+    let open: () -> Void
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let music = store.music
+        if let lyrics = music.lyrics, lyrics.synced, !lyrics.lines.isEmpty {
+            let look = MusicLyricsLook.shared, current = music.currentLyric, count = Self.count
+            let size = 15 * min(look.scale, 1.3), spacing = 4 * look.lineSpacing
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: spacing) {
+                    ForEach(MusicLyrics.window(current: current, count: count, total: lyrics.lines.count, before: 0, showsNext: false), id: \.self) { index in
+                        let text = lyrics.lines[index].text.trimmingCharacters(in: .whitespaces)
+                        Text(text.isEmpty ? "♪" : text)
+                            .font(look.font(size: size, weight: index == current ? .semibold : .regular))
+                            .foregroundStyle(index == current ? look.sung(.white) : look.upcoming(.white.opacity(0.55)))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, minHeight: size * 1.3, maxHeight: size * 1.3, alignment: .leading)
+                    }
+                }
+                // As high for a last line or two as for all of them, so the controls don't move.
+                .frame(height: CGFloat(count) * size * 1.3 + CGFloat(count - 1) * spacing, alignment: .top)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 10)
+            .accessibilityLabel(L10n.text("Lyrics"))
+            .accessibilityIdentifier("music.coverLyrics")
+            .animation(.easeInOut(duration: 0.25), value: current)
+        }
+    }
+
+    /// A small iPhone (SE) has room for two under a cover still worth looking at.
+    private static var count: Int { UIScreen.main.bounds.height < 700 ? 2 : 3 }
 }
 
 /// Whether the title, scrubber and buttons fade over the lyrics while a song plays (#8165). Off by default: the
