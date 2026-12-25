@@ -109,6 +109,20 @@ import Observation
 
     /// The saved keys, in order, as iCloud sync compares them.
     public var savedKeys: [String] { keys }
+
+    /// Merges `saved` into another profile's saved list (#5614): keys that profile already hid
+    /// stay, duplicates are dropped, and nothing it hid on its own is unhidden. Returns how many
+    /// keys were added.
+    @discardableResult
+    public static func mergeSavedKeys(_ saved: [String], into defaults: UserDefaults) -> Int {
+        let existing = defaults.stringArray(forKey: storageKey) ?? []
+        var seen = Set(existing)
+        let added = saved.filter { seen.insert($0).inserted }
+        guard !added.isEmpty else { return 0 }
+        defaults.set(existing + added, forKey: storageKey)
+        return added.count
+    }
+
     /// The list merged with other devices'.
     public func adopt(_ keys: [String]) {
         guard keys != self.keys else { return }
