@@ -2628,9 +2628,16 @@ struct SeekBar<Accessory: View>: View {
         if drag == nil {
             // From where the video is, wherever the finger lands (YouTube, Telegram): a touch away from the handle used
             // to jump there first, and the picture lurched. A tap that doesn't slide still jumps (see `ended`).
-            drag = (value, gesture.startLocation)
+            var start = value
+            #if os(macOS)
+            // A pointer lands where it means to, as in QuickTime Player and on YouTube's page: a press away from the
+            // handle goes there at once, and the drag carries on from under the pointer (#6102). On the handle it stays.
+            let pressed = Double(min(max(0, gesture.startLocation.x / width), 1))
+            if abs(pressed - value / duration) * Double(width) > 12 { start = duration * pressed }
+            #endif
+            drag = (start, gesture.startLocation)
             hold(true)
-            clock.scrub(to: value, secondsPerPoint: duration / Double(width))
+            clock.scrub(to: start, secondsPerPoint: duration / Double(width))
         }
         guard let begin = drag else { return }
         let away = abs(gesture.location.y - begin.location.y)
