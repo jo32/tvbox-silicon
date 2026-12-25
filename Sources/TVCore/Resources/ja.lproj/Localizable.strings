@@ -4876,6 +4876,8 @@
 "Text to remove from every chapter" = "全章から削除するテキスト";
 "Use This Cover" = "この表紙を使う";
 "Use Source Cover" = "ソースの表紙を使う";
+"Show Chapter Title" = "章のタイトルを表示";
+"Show Page Count" = "ページ数を表示";
 "Search the Other %lld Sources" = "残りの %lld 件のソースを検索";
 "Video Playlist" = "再生リスト";
 "Add to Video Playlist" = "再生リストに追加";

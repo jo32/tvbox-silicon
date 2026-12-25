@@ -4876,6 +4876,8 @@
 "Text to remove from every chapter" = "모든 챕터에서 제거할 텍스트";
 "Use This Cover" = "이 표지 사용";
 "Use Source Cover" = "소스 표지 사용";
+"Show Chapter Title" = "챕터 제목 표시";
+"Show Page Count" = "페이지 수 표시";
 "Search the Other %lld Sources" = "나머지 소스 %lld개 검색";
 "Video Playlist" = "재생목록";
 "Add to Video Playlist" = "재생목록에 추가";

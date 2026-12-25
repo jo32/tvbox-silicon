@@ -117,6 +117,10 @@ import TVCore
     /// Text removed from every chapter as it is shown (#3221, #8868): a site's ad lines and
     /// footers. Literal text, kept across books, since the wrapping is the site's, not the book's.
     var purifyRules: [String] { didSet { UserDefaults.standard.set(purifyRules, forKey: "novel.purifyRules") } }
+    /// The running head (the chapter's title over the page) and the foot (pages left and the page
+    /// count), each the reader's to hide for a bare page (#9002). Both show until turned off.
+    var showsChapterTitle: Bool { didSet { UserDefaults.standard.set(showsChapterTitle, forKey: "novel.showsChapterTitle") } }
+    var showsPageCount: Bool { didSet { UserDefaults.standard.set(showsPageCount, forKey: "novel.showsPageCount") } }
     /// The picture behind the page, decoded off the main thread when the reader first opens; nil when none is set.
     private(set) var backgroundImage: CGImage?
     @ObservationIgnored private var backgroundLoaded = false
@@ -204,6 +208,8 @@ import TVCore
         swipeBack = reader.swipeBack
         swipeUpBack = reader.swipeUpBack
         longPressReadAloud = reader.longPressReadAloud
+        showsChapterTitle = reader.showsChapterTitle
+        showsPageCount = reader.showsPageCount
         removeBackground()
     }
 
@@ -239,6 +245,8 @@ import TVCore
         swipeUpBack = reader.swipeUpBack
         longPressReadAloud = reader.longPressReadAloud
         purifyRules = defaults.stringArray(forKey: "novel.purifyRules") ?? []
+        showsChapterTitle = reader.showsChapterTitle
+        showsPageCount = reader.showsPageCount
         recompute()
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NovelStore.shared.reloadSources() }
@@ -1073,7 +1081,8 @@ private struct NovelReaderSettings {
                        "novel.paragraphSpacing", "novel.verticalMargin", "novel.curl", "novel.turnStyle", "novel.tapToTurn", "novel.tapTurnMode",
                        "novel.script", "novel.backgroundOpacity", "novel.textColor", "novel.pageColor",
                        "novel.darkTextColor", "novel.darkPageColor",
-                       "novel.swipeBack", "novel.swipeUpBack", "novel.longPressReadAloud"]
+                       "novel.swipeBack", "novel.swipeUpBack", "novel.longPressReadAloud",
+                       "novel.showsChapterTitle", "novel.showsPageCount"]
     var fontSize: Double
     var lineHeight: Double
     var autoAdvancePagesPerMinute: Double
@@ -1099,6 +1108,8 @@ private struct NovelReaderSettings {
     var swipeBack: Bool
     var swipeUpBack: Bool
     var longPressReadAloud: Bool
+    var showsChapterTitle: Bool
+    var showsPageCount: Bool
 
     @MainActor init(_ defaults: UserDefaults) {
         let size = defaults.double(forKey: "novel.fontSize")
@@ -1140,5 +1151,7 @@ private struct NovelReaderSettings {
         swipeUpBack = defaults.object(forKey: "novel.swipeUpBack") as? Bool ?? false
         // On unless turned off: the press has always started Read Aloud, so only a reader who asks loses it.
         longPressReadAloud = defaults.object(forKey: "novel.longPressReadAloud") as? Bool ?? true
+        showsChapterTitle = defaults.object(forKey: "novel.showsChapterTitle") as? Bool ?? true
+        showsPageCount = defaults.object(forKey: "novel.showsPageCount") as? Bool ?? true
     }
 }

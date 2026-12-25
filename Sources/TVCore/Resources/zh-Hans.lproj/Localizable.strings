@@ -4874,6 +4874,8 @@
 "Text to remove from every chapter" = "要从每章移除的文本";
 "Use This Cover" = "使用这张封面";
 "Use Source Cover" = "使用源封面";
+"Show Chapter Title" = "显示章节标题";
+"Show Page Count" = "显示页码";
 "Search the Other %lld Sources" = "搜索其余 %lld 个源";
 "Video Playlist" = "播放列表";
 "Add to Video Playlist" = "添加到播放列表";

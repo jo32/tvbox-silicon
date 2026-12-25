@@ -1286,24 +1286,25 @@ struct NovelReaderView: View {
                             .offset(x: frame.leading + CGFloat(column) * (frame.columnWidth + frame.gap), y: frame.top)
                     }
                 }
-                // Running head: chapter title stays off a chapter's first page (where it is printed large),
-                // and the time/battery badge sits cleanly at the trailing edge (#7956, #8153).
-                if spread > 0 || store.showTimeAndBattery {
-                    HStack(spacing: 8) {
-                        if spread > 0 {
-                            Text(model.title(of: place.chapter))
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        if store.showTimeAndBattery {
-                            NovelReaderStatusStrip()
-                        }
-                    }
-                    .font(.system(size: chromeFont, weight: chromeWeight).monospacedDigit())
-                    .opacity(chrome ? 0 : chromeOpacity)
-                    .frame(width: frame.textWidth)
-                    .position(x: frame.midX, y: frame.headY)
+                // Running head: the title stays off a chapter's first page (where it is printed large) and off when
+                // hidden (#9002); time and battery sit at the trailing edge and never move the title (#7956, #8153).
+                if spread > 0, store.showsChapterTitle {
+                    Text(model.title(of: place.chapter))
+                        .font(.system(size: chromeFont, weight: chromeWeight))
+                        .lineLimit(1)
+                        .padding(.horizontal, store.showTimeAndBattery ? chromeFont * 7 : 0)
+                        .opacity(chrome ? 0 : chromeOpacity)
+                        .frame(width: frame.textWidth)
+                        .position(x: frame.midX, y: frame.headY)
                 }
+                if store.showTimeAndBattery {
+                    NovelReaderStatusStrip()
+                        .font(.system(size: chromeFont, weight: chromeWeight).monospacedDigit())
+                        .opacity(chrome ? 0 : chromeOpacity)
+                        .frame(width: frame.textWidth, alignment: .trailing)
+                        .position(x: frame.midX, y: frame.headY)
+                }
+                if store.showsPageCount {
                 HStack(spacing: 12) {
                     Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: model.remainingChapters(after: place.chapter), hasPrevious: model.previous(place.chapter) != nil))
                     Spacer(minLength: 8)
@@ -1315,6 +1316,7 @@ struct NovelReaderView: View {
                 .opacity(chrome ? 0 : chromeOpacity)
                 .frame(width: frame.textWidth)
                 .position(x: frame.midX, y: frame.footY)
+                }
             } else if let failure = model.missing[place.chapter] {
                 VStack(spacing: 14) {
                     Text(failure).font(.footnote).multilineTextAlignment(.center).opacity(0.7)
@@ -2640,6 +2642,17 @@ struct NovelReaderView: View {
                 }
             }
             #endif
+            // #9002: the running head and the foot, each hidable for a bare page.
+            HStack(spacing: 12) {
+                settingLabel(L10n.text("Show Chapter Title"))
+                Toggle(L10n.text("Show Chapter Title"), isOn: $store.showsChapterTitle).labelsHidden()
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 12) {
+                settingLabel(L10n.text("Show Page Count"))
+                Toggle(L10n.text("Show Page Count"), isOn: $store.showsPageCount).labelsHidden()
+                Spacer(minLength: 0)
+            }
             // Chosen with no custom font on this device, the text is in the system font.
             let chosen = store.font == .custom && !fonts.hasCustomFont ? NovelFontChoice.system : store.font
             #if os(tvOS)
