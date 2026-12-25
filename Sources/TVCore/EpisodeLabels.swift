@@ -149,6 +149,7 @@ public enum EpisodeLabels {
         try! NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
     }
     private static let sizeTag = regex(#"^\s*\[([\d.]+\s*[kmgt]?b)\]\s*"#)
+    private static let trailingSizeTag = regex(#"\s*\[[\d.]+\s*[kmgt]?b\]\s*$"#)
     /// 2160p, 4K, 8K, 1080p: the picture's resolution, wherever it stands in a name.
     private static let resolutionDetail = regex(#"(?<![a-z0-9])(4k|8k|2160p|1080p|720p|480p)(?![a-z0-9])"#)
     private static let fileExtension = regex(#"\.(?:mkv|mp4|m4v|ts|avi|rmvb|flv|mov|wmv|iso|webm|m2ts)$"#)
@@ -182,6 +183,9 @@ public enum EpisodeLabels {
     static func clean(_ name: String) -> String {
         replacing(fileExtension, in: replacing(shareTag, in: replacing(sizeTag, in: name))).trimmingCharacters(in: .whitespaces)
     }
+    /// A file's name without its extension and without its size, whichever end the source put that at:
+    /// "X.mp4 [16.39GB]" as "[16.39GB] X.mp4" (#9524).
+    static func fileTitle(_ name: String) -> String { clean(replacing(trailingSizeTag, in: name)) }
     static func isFileName(_ name: String) -> Bool {
         groups(fileExtension, in: replacing(shareTag, in: name)) != nil || clean(name).count > 12
     }

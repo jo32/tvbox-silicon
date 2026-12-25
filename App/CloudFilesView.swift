@@ -156,6 +156,9 @@ struct CloudFolderView: View {
     #endif
     /// The AList server being edited from the folder failure screen (#3426).
     @State private var editingServer: AListServer?
+    /// The card being matched by hand, and how often each was, so its card looks again (#6232).
+    @State private var matching: CloudPosterMatch?
+    @State private var matches: [String: Int] = [:]
     /// A comic archive or folder of pictures being opened in the comic reader.
     @State private var comicRequest: CloudComicRequest?
     /// The book being imported from this folder (#3428), and what the last import said: an alert, on Apple TV the
@@ -382,7 +385,8 @@ struct CloudFolderView: View {
                             .cardButton()
                             .accessibilityIdentifier("files.poster." + file.name)
                         } else {
-                            CloudPosterLink(file: file, client: client, parent: parent, play: file.isFolder ? nil : { play(file, in: files) }, localFolderID: localFolderID) {
+                            CloudPosterLink(file: file, client: client, parent: parent, play: file.isFolder ? nil : { play(file, in: files) }, localFolderID: localFolderID,
+                                            matches: matches[file.id, default: 0]) {
                                 CloudFolderView(drive: drive, folder: file.id, name: file.name, parentTitle: parent, inheritsPosters: true)
                             }
                             .contextMenu {
@@ -391,6 +395,11 @@ struct CloudFolderView: View {
                                     comicLibraryButton(file)
                                     homeFolderButton(file)
                                 }
+                                #if !os(tvOS)
+                                if let match = CloudPosterMatch(file, client: client) {
+                                    Button { matching = match } label: { Label(L10n.text("Match This Title…"), menuIcon: "magnifyingglass") }
+                                }
+                                #endif
                             }
                         }
                     }
@@ -400,6 +409,11 @@ struct CloudFolderView: View {
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
             .padding(.horizontal, Layout.gutter).padding(.vertical, 16)
         }
+        #if !os(tvOS)
+        .sheet(item: $matching) { match in
+            CloudPosterMatchSheet(match: match) { matches[match.file.id, default: 0] += 1 }
+        }
+        #endif
         #if os(iOS)
         .refreshable { await load() }
         #endif
@@ -931,6 +945,9 @@ struct AListServerForm: View {
 
     /// The server a Plex link code found, saved like any other.
     private func linked(_ found: AListServer) {
+        var found = found
+        // Signing in again keeps the server's other address (#2552).
+        if !isNew, found.backupAddress == nil { found.backupAddress = AListServers.load().first { $0.id == found.id }?.backupAddress }
         do {
             if isNew { try AListServers.add([found]) } else { try AListServers.update(found) }
             saved()
@@ -1005,6 +1022,17 @@ struct AListServerForm: View {
                     .accessibilityLabel(L10n.text("Paste"))
             }
             #endif
+        }
+        // The same server at another address (#2552): asked when the first doesn't answer. An SMB share has none.
+        if SMB.address(address.trimmingCharacters(in: .whitespaces)) == nil {
+            TextField(L10n.text("Backup Address (Optional)"), text: Binding(
+                get: { server.backupAddress ?? "" },
+                set: { server.backupAddress = $0.isEmpty ? nil : $0 }), prompt: Text(verbatim: "http://192.168.1.10:8096"))
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .keyboardType(.URL).textInputAutocapitalization(.never)
+                #endif
+                .accessibilityIdentifier("alist.backupAddress")
         }
         TextField(L10n.text("Path (Optional)"), text: $path, prompt: Text(verbatim: "/comics"))
             .autocorrectionDisabled()
@@ -1118,6 +1146,12 @@ struct AListServerForm: View {
                 found.username = username
                 found.password = server.password
                 found.folderPassword = server.folderPassword
+                let backup = server.backupAddress?.trimmingCharacters(in: .whitespaces) ?? ""
+                if !backup.isEmpty, !found.isSMB {
+                    var other = try WebAddress.server(typed: backup).absoluteString
+                    while other.hasSuffix("/") { other.removeLast() }
+                    found.backupAddress = other
+                }
                 if found.isPlex, found.password.isEmpty {
                     error = L10n.text("A Plex server doesn't take a password. Enter its access token instead.")
                     return

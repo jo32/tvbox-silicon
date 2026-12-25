@@ -80,8 +80,11 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     // Smooth Motion draws 60 frames a second (#519).
     info.smoothedFrameRate = 60
     #expect(info.badges.last == "30→60FPS")
+    // The info panel says the same, so it doesn't read as if Smooth Motion did nothing (#8563).
+    #expect(info.video?.contains("29.97→60 fps") == true)
     info.frameRate = 60
     #expect(info.badges.last == "60FPS")
+    #expect(info.video?.contains("60 fps") == true && info.video?.contains("→") != true)
     info.videoCodec = code("avc1"); info.hardwareDecoding = nil; info.transferFunction = nil
     info.width = 2560; info.height = 1440; info.frameRate = nil
     #expect(info.badges == ["H264", "2K"])
@@ -266,4 +269,10 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     #expect(NetworkSpeedReadout.shows(shown: true, always: false, controls: true))
     #expect(!NetworkSpeedReadout.shows(shown: true, always: false, controls: false))
     #expect(NetworkSpeedReadout.alwaysStandard)
+}
+
+@Test func tvPlayerClockAlwaysShow() {
+    #expect(TVPlayerClock.shows(always: false, controls: true))
+    #expect(!TVPlayerClock.shows(always: false, controls: false))
+    #expect(TVPlayerClock.shows(always: true, controls: false))
 }

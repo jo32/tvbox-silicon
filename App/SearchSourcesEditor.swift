@@ -63,6 +63,15 @@ struct SearchSourcesEditor: View {
         guard let origin else { return }
         scope.setMode(mode, sites: unique(groups), origin: origin)
     }
+    /// The viewer's own drives and media servers, for searching just them (#6859).
+    private func driveSites(_ groups: [SourceGroup]) -> [Site] {
+        // By the source, not the group: one kept in a group of the viewer's own is still a drive.
+        unique(groups).filter(\.isCloudFiles)
+    }
+    private func onlyDrives(_ groups: [SourceGroup]) {
+        guard let origin else { return }
+        scope.only(driveSites(groups), origin: origin)
+    }
 
     private func title(_ mode: SearchSources.Mode) -> String {
         L10n.text(mode == .except ? "Leave Out Unticked" : "Only Ticked")
@@ -121,7 +130,7 @@ struct SearchSourcesEditor: View {
         let all = unique(groups)
         return ScrollView {
           VStack(alignment: .leading, spacing: 48) {
-            tvSummary(on: all.count(where: included), total: all.count)
+            tvSummary(on: all.count(where: included), total: all.count, groups: groups)
             TVSettingsColumns {
                 ForEach(SearchSources.Mode.allCases, id: \.self) { mode in
                     Button { setMode(mode, groups) } label: {
@@ -150,7 +159,7 @@ struct SearchSourcesEditor: View {
         .onAppear { if returnsToWidths { Task { @MainActor in tvFocus = .widths; returnsToWidths = false } } }
     }
 
-    private func tvSummary(on: Int, total: Int) -> some View {
+    private func tvSummary(on: Int, total: Int, groups: [SourceGroup]) -> some View {
         HStack(alignment: .center, spacing: 28) {
             Image(systemName: "checklist").font(.system(size: 46, weight: .medium)).foregroundStyle(.secondary)
                 .frame(width: 104, height: 104)
@@ -165,6 +174,12 @@ struct SearchSourcesEditor: View {
             VStack(alignment: .trailing, spacing: 14) {
                 Text(L10n.text("Searching %@ of %@ sources", "\(on)", "\(total)"))
                     .font(.system(size: 29, weight: .semibold)).monospacedDigit().lineLimit(1)
+                if !driveSites(groups).isEmpty {
+                    Button(L10n.text("Only My Drives")) { onlyDrives(groups) }
+                        .font(.system(size: 25, weight: .medium))
+                        .glassPill()
+                        .accessibilityIdentifier("search.sources.onlyDrives")
+                }
                 if scope.isLimited {
                     Button(L10n.text("Search Every Source")) { scope.reset() }
                         .font(.system(size: 25, weight: .medium))
@@ -227,7 +242,7 @@ struct SearchSourcesEditor: View {
                         .padding(.bottom, 22)
                     modeCard(groups)
                         .padding(.bottom, 22)
-                    summaryRow(all: all, on: onCount)
+                    summaryRow(all: all, on: onCount, groups: groups)
                         .padding(.bottom, 10)
                     filterField
                         .padding(.bottom, 14)
@@ -427,7 +442,7 @@ struct SearchSourcesEditor: View {
     }
 
     /// How many sources a search asks, and the two ticks for all of them in a small menu beside it.
-    private func summaryRow(all: [Site], on: Int) -> some View {
+    private func summaryRow(all: [Site], on: Int, groups: [SourceGroup]) -> some View {
         HStack(spacing: 8) {
             Text(L10n.text("Searching %@ of %@ sources", "\(on)", "\(all.count)"))
                 .font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1)
@@ -439,6 +454,10 @@ struct SearchSourcesEditor: View {
                 Button { set(all, false) } label: { Label(L10n.text("Deselect All"), menuIcon: "circle") }
                     .disabled(on == 0)
                     .accessibilityIdentifier("search.sources.none")
+                if !driveSites(groups).isEmpty {
+                    Button { onlyDrives(groups) } label: { Label(L10n.text("Only My Drives"), menuIcon: "internaldrive") }
+                        .accessibilityIdentifier("search.sources.onlyDrives")
+                }
             } label: {
                 HStack(spacing: 4) {
                     MenuIcon.image("checklist").font(.footnote.weight(.semibold))

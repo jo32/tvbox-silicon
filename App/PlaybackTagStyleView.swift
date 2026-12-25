@@ -16,6 +16,9 @@ struct PlaybackTagStyleView: View {
     @State private var packStatus = ""
     /// The pack's badges for the preview's tags.
     @State private var packBadges: [BadgePack.Badge] = []
+    /// Bumped by Refresh Badge Pack (#6386): the pack is fetched again without leaving the page, for a pack
+    /// whose pictures failed to load or whose file changed at the same address.
+    @State private var packRefresh = 0
 
     private var packFooter: String {
         let about = L10n.text("A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges.")
@@ -72,6 +75,13 @@ struct PlaybackTagStyleView: View {
         }
     }
 
+    /// Fetches the pack and its pictures again: the ones already drawn are kept in memory by address, and a picture that
+    /// changed there would stay the old one until the app restarts.
+    private func refreshPack() {
+        PlaybackBadgeRow.forget(packBadges.map(\.image))
+        packRefresh += 1
+    }
+
     /// Shows `pack` in the preview: its badge count, and its badges for the sample tags.
     private func show(_ pack: BadgePack) async {
         guard !Task.isCancelled else { return }
@@ -101,7 +111,7 @@ struct PlaybackTagStyleView: View {
 
     /// The pack is fetched only in the badges look, so a look switch must
     /// rerun (and cancel) the fetch task just as an address change does.
-    private var packTaskID: String { "\(style.look.rawValue)\n\(badgePack)" }
+    private var packTaskID: String { "\(style.look.rawValue)\n\(badgePack)\n\(packRefresh)" }
 
     /// Picking a look saves it; the badge pack's address stays for when badges are picked again (#6001).
     private var lookBinding: Binding<String> {
@@ -143,6 +153,8 @@ struct PlaybackTagStyleView: View {
                     .disabled(style.look != .badges)
                 TVSettingsToggle(title: L10n.text("Badge Background"), isOn: badgeBackgroundBinding)
                     .disabled(style.look != .badges)
+                TVSettingsAction(title: L10n.text("Refresh Badge Pack"), action: refreshPack)
+                    .disabled(style.look != .badges || badgePack.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .task(id: packTaskID) { await checkPack() }
@@ -199,6 +211,11 @@ struct PlaybackTagStyleView: View {
                 .settingsSwitch()
                 .disabled(style.look != .badges)
                 .accessibilityIdentifier("settings.tagStyle.badgeBackground")
+                Button(action: refreshPack) {
+                    FormLabel(symbol: "arrow.clockwise", tint: .teal, title: L10n.text("Refresh Badge Pack"))
+                }
+                .disabled(style.look != .badges || badgePack.trimmingCharacters(in: .whitespaces).isEmpty)
+                .accessibilityIdentifier("settings.tagStyle.badgePackRefresh")
             }
         }
         .task(id: packTaskID) { await checkPack() }

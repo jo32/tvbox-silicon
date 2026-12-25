@@ -512,3 +512,45 @@ func liveApplePodcastsLinksAndFallback() async throws {
     library.setPlayed(true, [episodes[13]])
     #expect(library.latestUnplayed(episodes).map(\.guid) == (4...13).reversed().map { "e\($0)" })
 }
+
+/// Radio stations (#9083) are made only from web stream addresses, an unnamed one takes its host,
+/// adding the same stream twice keeps one, and the track carries the radio source key the player
+/// resolves and records by.
+@Test func radioStationMakeAddAndTrack() {
+    #expect(RadioStation.make(name: "News", address: "https://radio.example.com/live.mp3")?.name == "News")
+    #expect(RadioStation.make(name: "  ", address: " http://radio.example.com/live ")?.name == "radio.example.com")
+    #expect(RadioStation.make(name: "News", address: "radio.example.com/live") == nil)
+    #expect(RadioStation.make(name: "News", address: "ftp://radio.example.com/live") == nil)
+    #expect(RadioStation.make(name: "News", address: "") == nil)
+    let station = RadioStation.make(name: "News", address: "https://radio.example.com/live.mp3")!
+    let once = RadioStation.adding(station, to: [])
+    #expect(RadioStation.adding(station, to: once).count == 1)
+    #expect(station.track.source?.isRadio == true)
+    #expect(station.track.source?.address == "https://radio.example.com/live.mp3")
+    #expect(station.track.title == "News" && station.track.artists == [L10n.text("Radio")])
+}
+
+@MainActor @Test func radioStationsAreKept() throws {
+    let suite = "Radio-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let station = try #require(RadioStation.make(name: "News", address: "https://radio.example.com/live.mp3"))
+    let stations = RadioStations(defaults: defaults)
+    stations.add(station); stations.add(station)
+    #expect(RadioStations(defaults: defaults).all == [station])
+    stations.remove(station)
+    #expect(RadioStations(defaults: defaults).all.isEmpty)
+}
+
+/// "Play a podcast" (#8377) starts the newest episode not yet played, and nothing when caught up.
+@MainActor @Test func podcastNextToPlaySkipsPlayed() async {
+    let library = PodcastLibrary(store: nil)
+    let episodes = [episode("b", daysAgo: 1), episode("a", daysAgo: 8)]
+    library.subscribe(PodcastShow(feed: feedURL, title: "Show"), episodes: episodes)
+    await library.reloadRecent()
+    #expect(library.nextToPlay?.guid == "b")
+    library.setPlayed(true, [episodes[0]])
+    #expect(library.nextToPlay?.guid == "a")
+    library.setPlayed(true, [episodes[1]])
+    #expect(library.nextToPlay == nil)
+}
