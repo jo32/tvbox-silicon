@@ -66,25 +66,29 @@ struct CloudPosterLink<Folder: View>: View {
         return (work?.year ?? name.year).map(String.init) ?? ""
     }
 
+    /// One write, once everything was asked: a lookup the card has since replaced (another file, a match made by hand)
+    /// was cancelled, and leaves the poster alone.
     private func lookUp() async {
-        let name = name
         guard name.isTitle else { return }
+        let found = await foundWork()
+        if !Task.isCancelled { work = found }
+    }
+
+    private func foundWork() async -> CloudPosters.Work? {
+        let name = name
         // What the viewer chose, here or on the title's page, comes first, then what that page found.
         let key = CloudPosterMatch.key(file, client: client)
         let kept = await TMDBMatchStore.shared.kept(for: key)?.details
         if let choice = await TMDBMatchStore.shared.choice(for: key) {
-            guard case .work(let type, let id, let season) = choice else { work = nil; return }
-            var chosen = kept.flatMap { $0.mediaType == type && $0.id == id ? CloudPosters.Work($0) : nil }
-            if chosen == nil { chosen = await CloudPosters.shared.work(chosen: type, id: id, season: season) }
-            if !Task.isCancelled { work = chosen }
-            return
+            guard case .work(let type, let id, let season) = choice else { return nil }
+            if let kept, kept.mediaType == type, kept.id == id { return CloudPosters.Work(kept) }
+            return await CloudPosters.shared.work(chosen: type, id: id, season: season)
         }
-        if let kept { work = CloudPosters.Work(kept); return }
-        if case .some(let kept) = await CloudPosters.shared.kept(name) { work = kept; return }
+        if let kept { return CloudPosters.Work(kept) }
+        if case .some(let kept) = await CloudPosters.shared.kept(name) { return kept }
         // An Emby or Jellyfin server's items come with their own artwork.
-        guard file.artwork == nil else { return }
-        let found = await CloudPosters.shared.work(for: name)
-        if !Task.isCancelled { work = found }
+        guard file.artwork == nil else { return nil }
+        return await CloudPosters.shared.work(for: name)
     }
 
     /// The name looked up: a season folder's or an episode file's is the title of the folder holding it.
