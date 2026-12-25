@@ -27,7 +27,7 @@ struct CloudPosterLink<Folder: View>: View {
     }
 
     private var thumbnailRequest: LocalVideoThumbnails.Request? {
-        guard !Incognito.shared.isOn, work?.poster == nil else { return nil }
+        guard !Incognito.shared.covers(.video), work?.poster == nil else { return nil }
         return LocalVideoThumbnails.Request(profileID: store.profile.id, folderID: localFolderID, file: file)
     }
 

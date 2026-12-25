@@ -73,6 +73,9 @@ public struct MusicSoundSettings: Codable, Equatable, Sendable {
     public var width = 1.0
     public var levelling = false
     public var crossfade = false
+    /// Music plays alongside other apps instead of interrupting them (and being interrupted) (#8266).
+    /// Not a sound process: it changes the audio session, not the song, so `processes` leaves it out.
+    public var mixWithOthers = false
     public var crossfadeSeconds = 6.0
 
     public init() {}
@@ -97,6 +100,7 @@ public struct MusicSoundSettings: Codable, Equatable, Sendable {
         width = min(2, max(0, try values.decodeIfPresent(Double.self, forKey: .width) ?? 1))
         levelling = try values.decodeIfPresent(Bool.self, forKey: .levelling) ?? false
         crossfade = try values.decodeIfPresent(Bool.self, forKey: .crossfade) ?? false
+        mixWithOthers = try values.decodeIfPresent(Bool.self, forKey: .mixWithOthers) ?? false
         crossfadeSeconds = min(Self.crossfadeRange.upperBound, max(Self.crossfadeRange.lowerBound,
                                try values.decodeIfPresent(Double.self, forKey: .crossfadeSeconds) ?? 6))
     }

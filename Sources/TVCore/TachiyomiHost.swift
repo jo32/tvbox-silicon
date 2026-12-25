@@ -55,7 +55,7 @@ enum TachiyomiHost {
         let started = ContinuousClock.now
         do {
             let op = params["op"] ?? "", search = op == "search" || forSearch
-            let result = if search || op == "info" || op == "headers" {
+            let result = if search || op == "info" || op == "headers" || op == "image" {
                 try await PluginQueue.retrying { try await EmbeddedJarHost.shared.request(input: input, search: search) }
             } else { try await EmbeddedJarHost.shared.request(input: input, search: false) }
             guard let value = (try? JSONSerialization.jsonObject(with: Data(result.utf8))) as? [String: Any] else {
@@ -75,7 +75,7 @@ enum TachiyomiHost {
     /// a list or a chapter list is one site request, a chapter's pages may be several.
     private static func deadline(_ op: String) -> Double {
         switch op {
-        case "headers", "preferences": 30
+        case "headers", "image", "preferences": 30
         case "info": 60
         case "explore", "search": 90
         default: 120

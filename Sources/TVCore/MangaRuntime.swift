@@ -866,6 +866,8 @@ extension MangaRuntime {
         var onResponse: Bool
         var modifyImage: Bool
         var onLoadFailed: Bool
+        /// A page whose Mihon extension handles the loaded picture itself (`TachiyomiPage`), by its address.
+        var extensionPage: String?
     }
 
     /// The source's runtime stays open until `release(_:config:)`: the config lives there, and the page's onResponse,
@@ -898,7 +900,8 @@ extension MangaRuntime {
             var request = MangaHTTP.Request(url: target)
             let value = try await TachiyomiHost.request(key: key, params: ["op": "headers", "url": url])
             request.headers = TachiyomiSource.headers(value)
-            return ImageConfig(id: 0, request: request, onResponse: false, modifyImage: false, onLoadFailed: false)
+            return ImageConfig(id: 0, request: request, onResponse: false, modifyImage: false, onLoadFailed: false,
+                               extensionPage: value["handlesImages"] as? Bool == true ? url : nil)
         }
         shelf.hold(key)
         var kept = false
