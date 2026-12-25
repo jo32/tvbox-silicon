@@ -33,9 +33,9 @@ export class Hall {
   private tints: Color[];
   private look = new Vector3();
   readonly trailers: Trailers;
-  private turn = { x: 0, y: 0, sx: 0, sy: 0 };
+  readonly turn = { x: 0, y: 0, sx: 0, sy: 0 };
 
-  constructor(private film: Film, over: HTMLElement) {
+  constructor(private film: Film, over: HTMLElement, laid = false) {
     const { scene } = this, rest = 2.2 + film.top.length * 0.85;
     this.screens = rest + 1.7;
     this.down = (rest * 0.24 + 1.7) / this.screens;
@@ -155,7 +155,7 @@ export class Hall {
     screen.position.set(0, 4.75, FRONT);
     scene.add(screen);
 
-    this.trailers = new Trailers(film.top.map((title) => title.trailer), Math.min(innerWidth, innerHeight) < 600, over);
+    this.trailers = new Trailers(film.top.map((title) => title.trailer), Math.min(innerWidth, innerHeight) < 600, over, laid);
     this.textures = film.top.map(() => null);
     this.tints = film.top.map(() => new Color(0.6, 0.6, 0.6));
     film.top.forEach((title, i) => picture(title.picture, () => label(title.name, i, 1280, 720), (texture) => {

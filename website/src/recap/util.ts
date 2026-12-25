@@ -18,6 +18,8 @@ export const ease = (value: number) => { const t = clamp(value, 0, 1); return t 
 export const wrap = (value: number, length: number) => ((((value + length / 2) % length) + length) % length) - length / 2;
 export const seeded = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return (seed & 0xffffff) / 0x1000000; };
 
+// Off where the page only works out what moves and the app draws it.
+export const pictures = { off: false };
 const loader = new TextureLoader().setCrossOrigin("anonymous");
 
 // A picture for a shape; `fallback` draws one where there is none, or its host won't let a page draw with it.
@@ -29,6 +31,7 @@ export function picture(url: string, fallback: () => HTMLCanvasElement, ready: (
     texture.anisotropy = 8;
     ready(texture);
   };
+  if (pictures.off) return;
   if (url) loader.load(url, set, undefined, () => set(new CanvasTexture(fallback())));
   else set(new CanvasTexture(fallback()));
 }
@@ -58,12 +61,15 @@ export function label(text: string, index: number, width: number, height: number
 export class Spring {
   at = 0;
   speed = 0;
+  led = false; // moved from outside: `at` is given
   constructor(private pull: number, private drag: number) {}
   follow(to: number, passed: number) {
+    if (this.led) return;
     if (passed > 0) this.speed += ((to - this.at) / passed - this.speed) * 0.35;
     this.at = to;
   }
   settle(goal: number, passed: number) {
+    if (this.led) return;
     for (let i = 0; i < 4; i++) {
       this.speed += ((goal - this.at) * this.pull - this.speed * this.drag) * (passed / 4);
       this.at += this.speed * (passed / 4);
@@ -75,10 +81,11 @@ export class Spring {
   thrown(brake: number, most: number) { this.speed = clamp(this.speed, -most, most); return this.at + this.speed / brake; }
   throwTo(goal: number) { this.ease = clamp(Math.abs(this.speed) / Math.max(1e-6, Math.abs(goal - this.at)), 2, 9); }
   glide(goal: number, passed: number) {
+    if (this.led) return;
     // The exact course of a spring that just doesn't overshoot.
     const away = this.at - goal, push = this.speed + this.ease * away, less = Math.exp(-this.ease * passed);
     this.at = goal + (away + push * passed) * less;
     this.speed = (this.speed - this.ease * push * passed) * less;
   }
-  rest(at: number) { this.at = at; this.speed = 0; }
+  rest(at: number) { if (this.led) return; this.at = at; this.speed = 0; }
 }

@@ -541,12 +541,15 @@ struct RecapPageView: View {
     @State private var loading = true
     @State private var failure: String?
     @State private var attempt = 0
+    /// The film's scenes drawn by the app (App/RecapFilm.swift) instead of the page. On trial, so off until chosen.
+    @AppStorage("recapFilmInApp") private var inApp = false
+    @State private var hasFilm = false
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            RecapWebView(address: page.freshURL, loading: $loading, failure: $failure) { openURL($0) }
-                .id(attempt).opacity(loading || failure != nil ? 0 : 1).ignoresSafeArea()
+            RecapWebView(address: page.freshURL, film: inApp && RecapFilmView.isAvailable, loading: $loading, failure: $failure, hasFilm: $hasFilm) { openURL($0) }
+                .id("\(attempt) \(inApp)").opacity(loading || failure != nil ? 0 : 1).ignoresSafeArea()
             if let failure {
                 ContentUnavailableView { Label(L10n.text("Couldn't open the page."), systemImage: "wifi.exclamationmark") } description: { Text(failure) } actions: {
                     Button(L10n.text("Try Again")) { self.failure = nil; loading = true; attempt += 1 }.buttonStyle(.bordered)
@@ -558,6 +561,10 @@ struct RecapPageView: View {
         .environment(\.colorScheme, .dark)
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 10) {
+                if hasFilm, RecapFilmView.isAvailable {
+                    Button { loading = true; inApp.toggle() } label: { icon(inApp ? "cube.fill" : "cube") }
+                        .accessibilityLabel(L10n.text("3D Drawn by the App")).accessibilityAddTraits(inApp ? .isSelected : []).accessibilityIdentifier("recap.film")
+                }
                 ShareLink(item: page.url) { icon("square.and.arrow.up") }.accessibilityLabel(L10n.text("Share Link"))
                 Button { dismiss() } label: { icon("xmark") }.accessibilityLabel(L10n.text("Close")).accessibilityIdentifier("recap.close")
             }
@@ -568,53 +575,6 @@ struct RecapPageView: View {
     private func icon(_ symbol: String) -> some View {
         Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
             .frame(width: 44, height: 44).background(.black.opacity(0.55), in: Circle()).contentShape(Circle())
-    }
-}
-
-private struct RecapWebView: UIViewRepresentable {
-    let address: URL
-    @Binding var loading: Bool
-    @Binding var failure: String?
-    let open: (URL) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-    func makeUIView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.allowsInlineMediaPlayback = true
-        // The page leaves out its own bar and its invitation to get the app where it finds this.
-        configuration.userContentController.addUserScript(WKUserScript(source: "window.yingxia = Object.freeze({});", injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        let view = WKWebView(frame: .zero, configuration: configuration)
-        view.navigationDelegate = context.coordinator
-        view.uiDelegate = context.coordinator
-        view.scrollView.contentInsetAdjustmentBehavior = .never
-        view.isOpaque = false
-        view.backgroundColor = .black
-        #if DEBUG
-        view.isInspectable = true
-        #endif
-        view.load(URLRequest(url: address))
-        return view
-    }
-    func updateUIView(_ view: WKWebView, context: Context) { context.coordinator.parent = self }
-    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) { view.stopLoading() }
-
-    @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
-        var parent: RecapWebView
-        init(_ parent: RecapWebView) { self.parent = parent }
-
-        /// Titles on the page link to TMDB; those open in the browser, and the recap stays.
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
-            guard action.targetFrame?.isMainFrame != false, let url = action.request.url, action.targetFrame == nil || url.host() != parent.address.host() else { return decisionHandler(.allow) }
-            if url.scheme == "https", action.navigationType == .linkActivated { parent.open(url) }
-            decisionHandler(.cancel)
-        }
-        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { parent.loading = false }
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            guard (error as NSError).code != NSURLErrorCancelled else { return }
-            parent.loading = false
-            parent.failure = error.localizedDescription
-        }
-        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
     }
 }
 #endif
