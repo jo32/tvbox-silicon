@@ -125,6 +125,22 @@ struct LivePluginPlatformTests {
         #expect(await !plugins.offersSignIn("huya"))
     }
 
+    /// A room's FLV stream goes on only from the same quality, still FLV: another one can't join the same playlist.
+    @Test func aRoomsStreamGoesOnFromTheSameQuality() throws {
+        let options = LivePluginCatalog.options(try #require(JSONValue.parse(#"""
+        [{"cdn":"a","qualitys":[
+            {"title":"HD","url":"https://example.com/hd.flv?sign=2","liveCodeType":"flv","headers":{"Referer":"https://example.com/"}},
+            {"title":"SD","url":"https://example.com/sd.m3u8","liveCodeType":"m3u8"}
+        ]}]
+        """#)))
+        try #require(options.map(\.flv) == [true, false])
+        let fresh = LivePluginCatalog.renewed(options[0], option: 0)
+        #expect(fresh?.url.absoluteString == "https://example.com/hd.flv?sign=2")
+        #expect(fresh?.headers["Referer"] == "https://example.com/")
+        #expect(LivePluginCatalog.renewed(options[0], option: 1) == nil)
+        #expect(LivePluginCatalog.renewed(options[1], option: 1) == nil)
+    }
+
     /// A plugin keeping a whole channel list in `Host.storage` (an M3U of over 1 MB) stopped the Apple TV app, whose
     /// preferences may not pass about 1 MB (#8059, #8064): long values go to files, short ones stay in the preferences.
     @Test func longPluginStorageValuesStayOutOfThePreferences() throws {
@@ -191,4 +207,30 @@ struct LivePluginPlatformTests {
         #expect(note.contains("in all; list=2"))
         #expect(note.contains("small=") && !note.contains("secret"))
     }
+}
+
+
+@Test func pluginSignInEvidenceRequiresAnExplicitAnswer() {
+    #expect(LivePluginSignInEvidence.interpret(["valid": .bool(true)]) == .valid)
+    #expect(LivePluginSignInEvidence.interpret(["loggedIn": .bool(false)]) == .expired)
+    #expect(LivePluginSignInEvidence.interpret(["state": .string("valid")]) == .valid)
+    #expect(LivePluginSignInEvidence.interpret(["status": .string("expired")]) == .expired)
+    #expect(LivePluginSignInEvidence.interpret(["status": .string("timeout")]) == .unknown)
+    #expect(LivePluginSignInEvidence.interpret(["status": .string("future_status")]) == .unknown)
+    #expect(LivePluginSignInEvidence.interpret(["status": .string("ok"), "ok": .bool(true)]) == .unknown)
+    #expect(LivePluginSignInEvidence.interpret(["valid": .bool(true), "state": .string("invalid")]) == .unknown)
+    #expect(LivePluginSignInEvidence.interpret([:]) == .unknown)
+}
+
+@Test func pluginSignInEvidenceRevisionInvalidatesOnlyItsPlugin() {
+    let first = UUID().uuidString, second = UUID().uuidString
+    let old = LivePluginAccounts.revision(first)
+    let other = LivePluginAccounts.revision(second)
+    LivePluginAccounts.invalidate(first)
+    #expect(LivePluginAccounts.revision(first) != old)
+    #expect(LivePluginAccounts.revision(second) == other)
+    let changed = LivePluginAccounts.revision(first)
+    LivePluginAccounts.invalidate(first)
+    #expect(LivePluginAccounts.revision(first) != changed)
+    #expect(LivePluginAccounts.revision(first) != old)
 }

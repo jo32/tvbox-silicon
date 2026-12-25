@@ -22,6 +22,12 @@ import TVCore
         if let failure { all.append(failure) }
     }
 
+    /// The viewer has seen this one and doesn't want it hanging over the Sources page (#9661): drop it until the
+    /// next update checks it again and, if it still fails, reports it afresh.
+    func dismiss(_ failure: SourceRefresh.Failure) {
+        all.removeAll { $0.kind == failure.kind && $0.item == failure.item }
+    }
+
     /// Another profile has its own sources.
     func reset() { all = [] }
 }
@@ -73,20 +79,52 @@ struct RefreshFailuresPage: View {
     }
 }
 
-/// A failed item: its name, then why in amber, as a failed row reads elsewhere in Settings.
+/// A failed item: its name, then why in amber, as a failed row reads elsewhere in Settings. Tapping it goes to
+/// where that item lives, so it can be fixed or removed without hunting through its library (#9661); swiping
+/// dismisses the warning until the next update checks it again.
 private struct RefreshFailureRow: View {
     let failure: SourceRefresh.Failure
+    private let failures = RefreshFailures.shared
     var body: some View {
         #if os(tvOS)
-        // A button only so the remote can move down a long list; there is nothing to open.
+        // A button only so the remote can move down a long list; holding it dismisses the warning.
         Button {} label: { TVSettingsRowLabel(title: failure.name, value: failure.reason, warning: true) }
             .buttonStyle(TVReadingRowStyle())
+            .contextMenu {
+                Button(L10n.text("Dismiss"), menuIcon: "xmark") { failures.dismiss(failure) }
+            }
         #else
-        VStack(alignment: .leading, spacing: 2) {
-            Text(failure.name)
-            Text(failure.reason).font(.caption).foregroundStyle(Brand.amber).lineLimit(3)
+        RouteLink { destination } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(failure.name)
+                Text(failure.reason).font(.caption).foregroundStyle(Brand.amber).lineLimit(3)
+            }
+            .accessibilityElement(children: .combine)
         }
-        .accessibilityElement(children: .combine)
+        .swipeActions {
+            Button(L10n.text("Dismiss"), systemImage: "xmark") { failures.dismiss(failure) }
+        }
+        .contextMenu {
+            Button(L10n.text("Dismiss"), menuIcon: "xmark") { failures.dismiss(failure) }
+        }
         #endif
+    }
+
+    /// Where this item lives: its own page when it has one, else its library's page.
+    @ViewBuilder private var destination: some View {
+        switch failure.kind {
+        case .subscription:
+            SourcesLibraryView(page: .subscriptions)
+        case .bookSourceList:
+            if let url = URL(string: failure.item) { NovelListView(url: url) } else { NovelSourcesView() }
+        case .lxSource:
+            MusicSourcesPage(kind: .lx)
+        case .musicExtension:
+            MusicSourcesPage(kind: .extensions)
+        case .comicSource, .comicSourceList:
+            MangaSourcesView()
+        case .livePlugin, .livePluginSource:
+            LivePluginsView()
+        }
     }
 }

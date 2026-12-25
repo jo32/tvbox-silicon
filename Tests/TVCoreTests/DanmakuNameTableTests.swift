@@ -69,6 +69,10 @@ enum DanmakuNameTable {
         .init(video: "什么意思夫妇", episode: "高清", work: "16", track: "16-1"),
         .init(video: "第二个信号", episode: "第4集", work: "17", track: "17-4"),
         .init(video: "泥面人", episode: "[11.7GB]Clayface.2026.2160p.AMZN.WEB-DL.H265.DDP5.1.mkv【泥面人】", work: "15", track: "15-1"),
+        // #9654: a release group's files.
+        .init(video: "谷雨", episode: "[Group][Rain Name S1][17][1080P][BDRip][HEVC-10bit][FLAC]", work: "2", track: "2-17"),
+        .init(video: "谷雨", episode: "[Group] Rain Name - 18 [1280x720 x264 AAC].mp4", work: "2", track: "2-18"),
+        .init(video: "庆余年", episode: "[Group][Joy Name S2][03v2][1080P].mkv", work: "7", track: "7-3"),
         // More spellings of the same episodes.
         .init(video: "长安二十四计", episode: "E17", work: "1", track: "1-17"),
         .init(video: "长安二十四计", episode: "EP17", work: "1", track: "1-17"),
@@ -83,6 +87,8 @@ enum DanmakuNameTable {
         .init(video: "测试剧", episode: "花絮 01", work: nil, track: nil),
         .init(video: "测试剧", episode: "[1.2GB]1080P.mkv", work: nil, track: nil, hint: .init(title: "测试剧", isMovie: false, season: 1, year: nil)),
         .init(video: "庆余年", episode: "第99集", work: nil, track: nil),
+        .init(video: "测试剧", episode: "[Group][Test Name S2][03][1080P].mkv", work: nil, track: nil),
+        .init(video: "测试剧", episode: "[Group][Test Name][03][04][1080P].mkv", work: nil, track: nil),
     ]
 
     /// The episode the old path (names sent as they are) finds, as "work/track", or nil.
@@ -134,6 +140,12 @@ enum DanmakuNameTable {
         ("E17", nil, 17, false), ("第十七集", nil, 17, false), ("[477MB]01.mp4", nil, 1, false), ("15. 小山主动找徐子淇取样", nil, 15, false),
         ("【6】五月的证人", nil, 6, false), ("Season 2 Episode 3", 2, 3, false),
         ("[11.7GB]Clayface.2026.2160p.AMZN.WEB-DL.H265.DDP5.1.mkv【泥面人】", nil, nil, true), ("正片", nil, nil, true), ("高清", nil, nil, true),
+        // A release group's files (#9654).
+        ("[Group][Name Returns S1][17][1080P][BDRip][HEVC-10bit][FLAC]", 1, 17, false), ("[Group][Name R_2][01][GB].mp4", nil, 1, false),
+        ("[Group] Name R - 17 [1280x720 x264 AAC Sub(Cht,Jap)].mp4", nil, 17, false), ("[Group][Name][08v2][1080P].mkv", nil, 8, false),
+        ("[Group] Name 2nd Season - 05 (1080p).mkv", 2, 5, false), ("【Group】【Name】【12】【1080P】.mkv", nil, 12, false),
+        ("[Group][Name][01][02][1080P]", nil, nil, false), ("[Group][Name][1080P][BDRip]", nil, nil, false), ("[Group][Name][2026][1080P]", nil, nil, false),
+        ("[Group][Name][NCOP][01][1080P]", nil, nil, false), ("[Group][Name][SP][01][1080P]", nil, nil, false),
         // No episode, no guess: quality, sizes, years, extras.
         ("1080P", nil, nil, false), ("2026", nil, nil, false), ("预告", nil, nil, false), ("SP1", nil, nil, false),
     ]
