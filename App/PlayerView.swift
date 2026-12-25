@@ -5730,6 +5730,8 @@ private extension View {
         step = nil
         if let jumps { NotificationCenter.default.removeObserver(jumps) }
         jumps = nil
+        // Closed from the app, music may hear of it first and have its song back there already: leave that.
+        guard MusicRemoteControl.shared?.active != true else { return }
         let center = MPNowPlayingInfoCenter.default()
         center.nowPlayingInfo = nil
         if #available(macOS 10.15, *) { center.playbackState = .stopped }
