@@ -59,9 +59,18 @@ import Observation
         prompt = nil
     }
 
+    /// When a source last asked for a sign-in that hasn't been completed.
+    public private(set) var unansweredSince: Date?
+
     private func show(_ value: Prompt) {
+        unansweredSince = Date()
         guard !dismissed.contains(value.id), value.expires > Date() else { return }
         prompt = value
+    }
+
+    private func answered(_ file: URL) {
+        unansweredSince = nil
+        finish(file)
     }
 
     private func finish(_ file: URL) {
@@ -103,7 +112,7 @@ import Observation
                         // The account becomes the app's, so other sources don't ask again.
                         Diagnostics.shared.record(.info, "cloud.signin", "source=\(source) signed in")
                         if let notice = try? JSONSerialization.jsonObject(with: data) as? [String: Any] { CloudDriveAccounts.adopt(notice) }
-                        await PluginSignIn.shared.finish(file)
+                        await PluginSignIn.shared.answered(file)
                     }
                 }
                 try? await Task.sleep(for: .milliseconds(400))

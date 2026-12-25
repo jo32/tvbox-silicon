@@ -217,6 +217,17 @@ public enum ContainerRescue {
         }
     }
 
+    /// The MIME type to open a sound address with once AVPlayer refused it, from its first bytes; nil when they are
+    /// nothing it plays as it is, or can't be read.
+    public static func containerType(of url: URL, headers: [String: String]) async -> String? {
+        await containerType(of: url, headers: headers, session: CloudByteStream.session)
+    }
+
+    static func containerType(of url: URL, headers: [String: String], session: URLSession) async -> String? {
+        guard let head = try? await Head.fetch(url, headers: headers, session: session), (200..<300).contains(head.status) else { return nil }
+        return MediaSniff.kind(head.bytes).mimeType
+    }
+
     /// The local HLS master for a link that names a DASH manifest (`.mpd`), which AVPlayer would refuse; nil when it
     /// isn't one this reads (`DashManifest`).
     public static func dashManifest(_ url: URL, headers: [String: String]) async -> URL? {

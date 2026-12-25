@@ -165,7 +165,7 @@ public final class InProcessHost {
         gate.readLock().lock();
         try {
             java.util.List<Object> hosts;
-            synchronized (InProcessHost.class) { hosts = runtimes.values().stream().map(Runtime::host).toList(); }
+            synchronized (InProcessHost.class) { hosts = serving().stream().map(Runtime::host).toList(); }
             for (Object host : hosts) {
                 try { host.getClass().getMethod("recoverListeners").invoke(host); }
                 catch (InvocationTargetException error) {
@@ -177,11 +177,18 @@ public final class InProcessHost {
         } finally { gate.readLock().unlock(); }
     }
 
+    /** Open runtimes, then retired ones whose proxy still serves the episode being watched. Guarded by the class lock. */
+    private static java.util.List<Runtime> serving() {
+        var all = new java.util.ArrayList<>(runtimes.values());
+        for (Runtime runtime : retired) if (streamingQuietly(runtime)) all.add(runtime);
+        return all;
+    }
+
     private static String recoverProxy(String address) throws Exception {
         gate.readLock().lock();
         try {
             synchronized (InProcessHost.class) {
-                for (Runtime runtime : runtimes.values()) {
+                for (Runtime runtime : serving()) {
                     String recovered = (String)runtime.host().getClass().getMethod("recoverProxy", String.class).invoke(runtime.host(), address);
                     if (recovered != null) return new JSONObject().put("result", recovered).toString();
                 }
@@ -195,7 +202,7 @@ public final class InProcessHost {
         gate.readLock().lock();
         try {
             java.util.List<Object> hosts;
-            synchronized (InProcessHost.class) { hosts = runtimes.values().stream().map(Runtime::host).toList(); }
+            synchronized (InProcessHost.class) { hosts = serving().stream().map(Runtime::host).toList(); }
             for (Object host : hosts) {
                 Object media = host.getClass().getMethod("directMedia", String.class).invoke(host, address);
                 if (media != null) return new JSONObject().put("result", new JSONObject((String) media)).toString();
@@ -262,8 +269,10 @@ public final class InProcessHost {
                         if (cause instanceof OpeningGate.Stuck && attempt == 1) { retire(id, runtime); continue; }
                         // The plugin's own sign-in completed, but only a fresh spider reads the saved account.
                         if (attempt == 1 && signedIn(cause)) { retire(id, runtime); OpeningGate.freshDeadline(input); continue; }
+                        if (codeUnanswered(runtime)) retire(id, runtime);
                         return runtimeFailure(runtime, error);
                     }
+                    if (unplayable(input, result) && codeUnanswered(runtime)) retire(id, runtime);
                     return new JSONObject().put("result", result).toString();
                 } finally { Thread.currentThread().setContextClassLoader(previous); }
             } finally { release(runtime); }
@@ -297,6 +306,25 @@ public final class InProcessHost {
     /** HttpDiagnostics.SignedIn from the runtime's own class loader. */
     static boolean signedIn(Throwable cause) {
         return cause != null && cause.getClass().getName().equals("tvbox.runtime.HttpDiagnostics$SignedIn");
+    }
+
+    /**
+     * Whether the source's request that just ended here waited for a sign-in code nobody scanned. A guarded plugin
+     * then answers every play with "the code ran out, leave and come back" until the app is restarted, so Retry never
+     * showed a code again (#9633): its next request opens a fresh runtime, as leaving and coming back would.
+     */
+    private static boolean codeUnanswered(Runtime runtime) {
+        if (runtime.shared()) return false;
+        try { return (Boolean) runtime.loader().loadClass("tvbox.runtime.HttpDiagnostics").getMethod("codeUnanswered").invoke(null); }
+        catch (Exception unavailable) { return false; }
+    }
+
+    /** Whether a play request was answered without an address, such as with only the plugin's message. */
+    private static boolean unplayable(JSONObject input, Object result) {
+        var params = input.optJSONObject("params");
+        if (params == null || !params.has("play")) return false;
+        try { return new JSONObject(String.valueOf(result)).optString("url").isBlank(); }
+        catch (org.json.JSONException unreadable) { return true; }
     }
 
     private static boolean streamingQuietly(Runtime runtime) {
@@ -345,6 +373,7 @@ public final class InProcessHost {
      * Guarded by the class lock; only an opener calls it.
      */
     private static void makeRoom(JSONObject input) throws Exception {
+        closeRetired();
         if (!runtimes.isEmpty() && HeapBudget.low()) trimLocked("opening another plugin", false);
         while (runtimes.size() >= 2) {
             var iterator = runtimes.entrySet().iterator();
@@ -380,6 +409,21 @@ public final class InProcessHost {
         }
     }
 
+    /**
+     * Closes retired runtimes whose last request has returned but which were still streaming then; returns how many.
+     * Guarded by the class lock.
+     */
+    private static int closeRetired() {
+        int closed = 0;
+        for (var stale = retired.iterator(); stale.hasNext(); ) {
+            Runtime runtime = stale.next();
+            if (busy.containsKey(runtime) || streamingQuietly(runtime)) continue;
+            stale.remove(); closed++;
+            try { close(runtime); } catch (Exception error) { error.printStackTrace(System.err); }
+        }
+        return closed;
+    }
+
     private static synchronized String trim(String reason, boolean everything) {
         return trimLocked(reason, everything);
     }
@@ -412,13 +456,7 @@ public final class InProcessHost {
             } catch (Exception error) { error.printStackTrace(System.err); }
             needed = everything || HeapBudget.low();
         }
-        // Retired runtimes whose stuck request has returned but which were still streaming then.
-        for (var stale = retired.iterator(); stale.hasNext(); ) {
-            Runtime runtime = stale.next();
-            if (busy.containsKey(runtime) || streamingQuietly(runtime)) continue;
-            stale.remove(); closed++;
-            try { close(runtime); } catch (Exception error) { error.printStackTrace(System.err); }
-        }
+        closed += closeRetired();
         // Collected heap is also returned to the OS (MaxHeapFreeRatio), which memory pressure needs.
         if (everything) System.gc();
         String summary = "released " + sources + " sources and " + closed + " runtimes (" + reason + "): " + before + " -> " + HeapBudget.describe();
