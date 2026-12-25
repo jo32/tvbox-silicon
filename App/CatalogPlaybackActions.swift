@@ -206,9 +206,17 @@ struct PlayerQualityItems: View {
     /// On the player panel's page (`PlayerPanel`) each picker is a list of its own, with no divider between.
     var list = false
     @Environment(Store.self) private var store
+    @AppStorage(BaiduQuality.key) private var baiduQuality = ""
 
     static func offered(_ channel: Channel, _ session: PlaybackSession) -> Bool {
-        channel.qualities.count > 1 || session.qualities.count > 1
+        channel.qualities.count > 1 || session.qualities.count > 1 || offersBaidu(channel, session)
+    }
+
+    /// Baidu Netdisk's copy of a Cloud Files video comes in several heights (#1527). Not for the original file, which
+    /// an SVIP account plays: that has the one. Kept while the copy picked loads.
+    private static func offersBaidu(_ channel: Channel, _ session: PlaybackSession) -> Bool {
+        guard CloudFiles.isFile(channel.url), channel.historyContext?.episodeFlag == CloudFilesDrive.baidu.key else { return false }
+        return session.playsDriveCopy || session.loading
     }
 
     var body: some View {
@@ -220,8 +228,17 @@ struct PlayerQualityItems: View {
             .pickerStyle(.inline)
             .accessibilityIdentifier("player.sourceQuality")
         }
+        if Self.offersBaidu(channel, session) {
+            Picker(L10n.text("Baidu Playback Quality"), selection: Binding(get: { baiduQuality },
+                                                                           set: { store.switchBaiduQuality(to: $0, from: channel, session: session) })) {
+                Text(L10n.text("Automatic")).tag("")
+                ForEach(BaiduQuality.heights, id: \.self) { Text(verbatim: $0 + "p").tag($0) }
+            }
+            .pickerStyle(.inline)
+            .accessibilityIdentifier("player.baiduQuality")
+        }
         if session.qualities.count > 1 {
-            if channel.qualities.count > 1 && !list { Divider() }
+            if (channel.qualities.count > 1 || Self.offersBaidu(channel, session)) && !list { Divider() }
             QualityPicker(session: session)
         }
     }
