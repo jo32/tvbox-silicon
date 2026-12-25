@@ -19,6 +19,13 @@ actor BaiduFiles {
     static let pageSize = 1000
     /// The qualities of the drive's HLS copy, best first; an account gets those its membership allows.
     static let qualities = ["M3U8_AUTO_1080", "M3U8_AUTO_720", "M3U8_AUTO_480"]
+    /// The viewer's cap on that copy (#1527), in standard defaults: "1080", "720" or "480"; absent is the best
+    /// the account allows, as before. A slower connection, or a smaller screen, needn't take the sharpest copy.
+    public static let qualityKey = "baiduPlaybackQuality"
+    static func qualities(cap: String?) -> [String] {
+        guard let cap, let index = qualities.firstIndex(where: { $0.hasSuffix("_" + cap) }) else { return qualities }
+        return Array(qualities[index...])
+    }
     /// The longest an account without a membership is asked to wait before the copy plays (`adTime`).
     static let longestWait = 30
     /// How long an account's membership is trusted before it's asked again.
@@ -132,7 +139,7 @@ actor BaiduFiles {
     private func bestCopy(_ path: String) async throws -> URL {
         var token: String?
         var last: Error = TVError.unsupported(L10n.text("%@ hasn't prepared a version of this video that Apple devices can play.", name))
-        for quality in Self.qualities {
+        for quality in Self.qualities(cap: UserDefaults.standard.string(forKey: Self.qualityKey)) {
             for _ in 0..<2 {
                 var query = [("path", path), ("type", quality)]
                 if let token { query.append(("adToken", token)) }

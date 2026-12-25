@@ -5091,3 +5091,5 @@
 "Its link stops working for everyone within a few minutes." = "几分钟内，所有人都无法再打开它的链接。";
 "Couldn't open the page." = "无法打开页面。";
 "Episodes Watched" = "集";
+"Baidu Playback Quality" = "百度播放画质";
+"The sharpest copy Baidu streams. Automatic takes the best your account allows; a lower quality starts sooner on a slow connection. An SVIP account still plays the original file." = "百度转码副本的最高画质。自动取账号允许的最高画质；调低后慢速网络起播更快。SVIP 账号仍播放原文件。";
