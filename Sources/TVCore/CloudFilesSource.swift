@@ -354,15 +354,22 @@ public enum CloudFilesSource {
             }
             return fields
         }
-        let files = try await CloudFiles.list(drive, folder: entry.id)
+        let (files, versions) = try await folder(entry.id, in: drive)
         // Every subfolder is a line of its own: looking into only the first 20 silently hid the
         // rest of a folder of films (#4619). Listings run a few at a time, in folder order.
         let subfolders = files.filter(\.isFolder)
-        let inside = await listings(of: subfolders, in: drive)
-        let lines = playlist(entry.name, files, subfolders: zip(subfolders, inside).map { (name: $0.name, files: $1) }, drive: drive)
+        let inside = await batched(subfolders, width: subfolderWidth) { file -> Folder in
+            (try? await folder(file.id, in: drive)) ?? (files: [], versions: [])
+        }
+        func named(_ name: String, _ versions: [(label: String, files: [CloudFile])]) -> [(name: String, files: [CloudFile])] {
+            versions.map { (name: name + " · " + $0.label, files: $0.files) }
+        }
+        let lines = playlist(entry.name, files, subfolders: named(entry.name, versions) + zip(subfolders, inside).flatMap { folder, listing in
+            [(name: folder.name, files: listing.files)] + named(folder.name, listing.versions)
+        }, drive: drive)
         guard !lines.isEmpty else {
             // The kinds of file it held, so a report says why nothing plays.
-            let types = Dictionary(grouping: (files + inside.joined()).filter { !$0.isFolder }) { ($0.name as NSString).pathExtension.lowercased() }
+            let types = Dictionary(grouping: (files + inside.flatMap(\.files)).filter { !$0.isFolder }) { ($0.name as NSString).pathExtension.lowercased() }
                 .map { "\($0.key.isEmpty ? "-" : $0.key)×\($0.value.count)" }.sorted().joined(separator: " ")
             Diagnostics.shared.record(.warning, "files", "nothing plays folders=\(subfolders.count) files=\(types.isEmpty ? "none" : types)")
             throw TVError.unsupported(L10n.text("This folder has no videos Apple devices can play."))
@@ -379,9 +386,14 @@ public enum CloudFilesSource {
             .filter { !$0.files.isEmpty }
     }
 
-    /// Each subfolder's listing, in folder order; one that fails to list counts as empty.
-    static func listings(of subfolders: [CloudFile], in drive: CloudFilesDrive) async -> [[CloudFile]] {
-        await batched(subfolders, width: subfolderWidth) { (try? await CloudFiles.list(drive, folder: $0.id)) ?? [] }
+    private typealias Folder = (files: [CloudFile], versions: [(label: String, files: [CloudFile])])
+    /// A folder's files, and the lines its episodes' versions make on an Emby or Jellyfin server (#9643).
+    private static func folder(_ id: String, in drive: CloudFilesDrive) async throws -> Folder {
+        if case .alist(let server) = drive, server.isEmby {
+            let found = try await Emby.shared.folder(server, id: id)
+            return (CloudFile.arranged(found.files), found.versions.map { (label: $0.label, files: CloudFile.arranged($0.files)) })
+        }
+        return (try await CloudFiles.list(drive, folder: id), [])
     }
 
     /// `work` over every item, at most `width` at a time, answers in item order.

@@ -22,6 +22,16 @@ extension Store {
         false
         #endif
     }
+    #if !os(macOS)
+    /// The video on screen's playback, or the one in its floating window.
+    var videoSession: PlaybackSession? {
+        #if os(iOS)
+        FloatingPlayback.shared.parked?.session ?? PlaybackSession.current
+        #else
+        TVFloatingPlayback.shared.parked?.session ?? PlaybackSession.current
+        #endif
+    }
+    #endif
 }
 
 struct PicturePresentation: Equatable {
@@ -2574,6 +2584,8 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     static let shared = PlayerWindowController()
     private var window: PlaybackWindow?
     private let session = PlaybackSession()
+    // PiP hides the view without closing the playback window. Keep its remote alive until close.
+    private let remote = MacNowPlaying()
     /// Owned here so hiding the window for Picture in Picture never stops it (#2533, #2318, #1847).
     private let pip = DesktopPictureInPicture()
     private var pipWindow = MacPiPWindowState()
@@ -2637,10 +2649,14 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
             target.seekHUD.show(from: start, to: end, duration: duration)
         }
         // The next episode updates the view in place: a new one would rebuild the player view, a flash between episodes.
-        let root = DesktopPlaybackRoot(channel: channel, session: session, pip: pip, window: target, store: store)
+        let root = DesktopPlaybackRoot(channel: channel, session: session, pip: pip, window: target, store: store, remote: remote)
         if let host = target.contentView as? DesktopHostingView<DesktopPlaybackRoot> { host.rootView = root }
         else { target.contentView = DesktopHostingView(rootView: root) }
         startCatalogPlayback(session, channel: channel, store: store)
+        remote.step = { [weak store, session] back in
+            store?.step(back: back, from: channel, session: session)
+        }
+        remote.start(session, title: channel.name)
         let continuing = isContinuing(channel, after: previous, store: store)
         switch pipWindow.willPresent(continuing: continuing) {
         case .restoreWindow:
@@ -2718,6 +2734,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
 
     func windowWillClose(_ notification: Notification) {
         presented = nil
+        remote.stop()
         pipWindow.windowClosed()
         pip.reset()
         session.stop()
@@ -3328,10 +3345,15 @@ private struct DesktopPlaybackRoot: View {
     let pip: DesktopPictureInPicture
     let window: PlaybackWindow
     let store: Store
+    let remote: MacNowPlaying
     var body: some View {
         DesktopPlaybackView(channel: channel, session: session, pip: pip, window: window).environment(store)
             // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
             .playerControlsStyle()
+            .onChange(of: session.paused) { _, _ in remote.refresh(session, title: nil) }
+            .onChange(of: session.chosenSpeed) { _, _ in remote.refresh(session, title: nil) }
+            .onChange(of: session.boost) { _, _ in remote.refresh(session, title: nil) }
+            .onChange(of: session.hasTimeline) { _, _ in remote.refresh(session, title: nil) }
     }
 }
 
@@ -5634,7 +5656,11 @@ private extension View {
     var step: ((_ back: Bool) -> PlayerStep?)?
 
     func start(_ session: PlaybackSession, title: String) {
-        guard targets.isEmpty else { return }
+        guard targets.isEmpty else {
+            // The desktop window reuses its session for subsequent episodes.
+            refresh(session, title: title)
+            return
+        }
         let commands = MPRemoteCommandCenter.shared()
         func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor (PlaybackSession) -> Void) {
             command.isEnabled = true
@@ -5649,7 +5675,7 @@ private extension View {
             targets.append((command, target))
         }
         on(commands.playCommand) { if $0.paused { $0.togglePlayback() } }
-        on(commands.pauseCommand) { $0.player.pause() }
+        on(commands.pauseCommand) { $0.pausePlayback() }
         on(commands.togglePlayPauseCommand) { $0.togglePlayback() }
         commands.skipForwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
         commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
@@ -5683,7 +5709,7 @@ private extension View {
     func refresh(_ session: PlaybackSession, title: String?) {
         guard !targets.isEmpty else { return }
         let center = MPNowPlayingInfoCenter.default()
-        var info = center.nowPlayingInfo ?? [:]
+        var info: [String: Any] = title == nil ? (center.nowPlayingInfo ?? [:]) : [:]
         if let title { info[MPMediaItemPropertyTitle] = title }
         info[MPNowPlayingInfoPropertyPlaybackRate] = session.paused ? 0.0 : Double(session.boost ?? (session.mpv == nil ? session.player.rate : session.chosenSpeed))
         let commands = MPRemoteCommandCenter.shared()
@@ -5701,8 +5727,11 @@ private extension View {
     func stop() {
         for (command, target) in targets { command.removeTarget(target) }
         targets = []
+        step = nil
         if let jumps { NotificationCenter.default.removeObserver(jumps) }
         jumps = nil
+        // Closed from the app, music may hear of it first and have its song back there already: leave that.
+        guard MusicRemoteControl.shared?.active != true else { return }
         let center = MPNowPlayingInfoCenter.default()
         center.nowPlayingInfo = nil
         if #available(macOS 10.15, *) { center.playbackState = .stopped }

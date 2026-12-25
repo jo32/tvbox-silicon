@@ -282,9 +282,7 @@ import TVCore
                     #if !os(macOS)
                     if phase == .background { DownloadsLifecycle.enteredBackground() }
                     if phase == .active { DownloadsLifecycle.becameActive() }
-                    if phase == .background {
-                        BackgroundMemory.enteredBackground(playing: store.playing != nil || store.videoFloats || store.music.isPlaying)
-                    }
+                    if phase == .background { BackgroundMemory.enteredBackground(store) }
                     if phase == .active { BackgroundMemory.becameActive() }
                     #endif
                     #if os(iOS)
@@ -801,34 +799,69 @@ struct MacPlaybackMenu: View {
 /// suspended apps when it needs memory, the largest first, and a suspended app hears no memory warning to free
 /// anything: 680 such exits on 249 installs of build 93 in three days (MetricKit, d86271715134), with a few hundred MB
 /// of idle Java heap after a Global Search over plugin sources. Not while something plays: a listening source's next
-/// episode, or a video's, still needs its plugin. A quick switch to another app and back keeps them open.
+/// episode, or a video's, still needs its plugin. A video left paused, or sound that stops while the app is away, plays
+/// nothing: iOS suspends the app then as well. A quick switch to another app and back keeps them open.
 @MainActor enum BackgroundMemory {
     static let delay: Duration = .seconds(10)
     private static var task: UIBackgroundTaskIdentifier = .invalid
     private static var pending: Task<Void, Never>?
+    /// Counts up each time the app leaves or comes back, so a change seen for an earlier visit does nothing.
+    private static var visit = 0
     /// Left with nothing playing, so iOS may have suspended the app and taken its listening sockets.
     private static var mayHaveSlept = false
 
-    static func enteredBackground(playing: Bool) {
-        mayHaveSlept = !playing
-        guard !playing, task == .invalid, EmbeddedJarHost.available || EmbeddedNodeHost.available || EmbeddedPythonHost.available else { return }
+    static func enteredBackground(_ store: Store) {
+        mayHaveSlept = store.playing == nil && !store.videoFloats && !store.music.isPlaying
+        visit += 1
+        releaseOnceQuiet(store, visit: visit)
+    }
+
+    /// Whether sound or picture goes on with the app away, here or on a TV that fetches it through this device.
+    private static func playsOn(_ store: Store) -> Bool {
+        if store.music.isPlaying { return true }
+        guard store.playing != nil || store.videoFloats else { return false }
+        #if os(iOS)
+        if CastController.shared.device != nil { return true }
+        #endif
+        guard let session = store.videoSession else { return true }
+        return !session.paused || session.player.isExternalPlaybackActive
+    }
+
+    /// Releases it all after `delay` without playback, and looks again whenever playback stops or starts meanwhile.
+    private static func releaseOnceQuiet(_ store: Store, visit: Int) {
+        guard visit == self.visit else { return }
+        let plays = withObservationTracking { playsOn(store) } onChange: {
+            // Told just before the change: read it after.
+            Task { @MainActor in releaseOnceQuiet(store, visit: visit) }
+        }
+        guard !plays, task == .invalid else { return }
         let id = UIApplication.shared.beginBackgroundTask(withName: "Release plugin memory") { end(nil) }
         guard id != .invalid else { return }
         task = id
         pending = Task {
             try? await Task.sleep(for: delay)
-            if !Task.isCancelled { await Task.detached(priority: .utility) { EmbeddedJarHost.releaseIdle() }.value }
-            // CatPawOpen bundles: each runs in a worker with its own heap, and devices of 5 GB or more keep any number.
-            if !Task.isCancelled { await EmbeddedNodeHost.shared.releaseIdle() }
-            // Comic sources: a QuickJS runtime each, on its own large-stack thread (#8116).
-            if !Task.isCancelled { await MangaRuntime.shared.releaseIdle() }
-            // Python sources: one interpreter, where each source keeps its spider and the last response its proxy sent.
-            if !Task.isCancelled { await EmbeddedPythonHost.shared.releaseIdle() }
+            if !Task.isCancelled, !playsOn(store) { await release(store) }
             end(id)
         }
     }
 
+    private static func release(_ store: Store) async {
+        // A paused video that comes through a plugin's own server needs that plugin again on Play.
+        let video = store.playing != nil || store.videoFloats ? store.videoSession : nil
+        let needsPlugin = await video?.playsThroughPlugin() ?? false
+        // A paused cloud video's chunks behind the player: up to 320 MB are kept, and only those ahead are read next.
+        await CloudStreams.releasePlayed()
+        if !Task.isCancelled, !needsPlugin { await Task.detached(priority: .utility) { EmbeddedJarHost.releaseIdle() }.value }
+        // CatPawOpen bundles: each runs in a worker with its own heap, and devices of 5 GB or more keep any number.
+        if !Task.isCancelled, !needsPlugin { await EmbeddedNodeHost.shared.releaseIdle() }
+        // Comic sources: a QuickJS runtime each, on its own large-stack thread (#8116).
+        if !Task.isCancelled { await MangaRuntime.shared.releaseIdle() }
+        // Python sources: one interpreter, where each source keeps its spider and the last response its proxy sent.
+        if !Task.isCancelled, !needsPlugin { await EmbeddedPythonHost.shared.releaseIdle() }
+    }
+
     static func becameActive() {
+        visit += 1
         pending?.cancel(); pending = nil
         end(nil)
         // Not after Control Center or a video that played on: a proxy busy with four streams fails the health check,

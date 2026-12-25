@@ -113,6 +113,8 @@ struct PlayerPanel: View {
         }
         .animation(.smooth(duration: 0.3), value: page)
         .environment(\.colorScheme, .dark)
+        // A container of its own: without it the name went onto the header's buttons over theirs, Close's among them.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.panel")
     }
 

@@ -82,6 +82,8 @@ struct SitesView: View {
     /// Picking: the sources hidden when the page opened. One shown again from the card at the end of the list (#704)
     /// is offered at once, not only after the page is opened again (#3051): `pickable` is the list from before.
     @State private var hiddenWhenOpened: Set<String>?
+    /// The current choice has been on screen, so opening on it can stop asking (#9625, #5051).
+    @State private var pickedShown = false
     /// `SearchSourcesEditor`, beside the hidden sources (#1552).
     @State private var choosingSearched = false
     @State private var addingSubscription = false
@@ -152,7 +154,7 @@ struct SitesView: View {
                     // Sources still hidden stay out of a picker, as before.
                     .filter { pick == nil || $0.kind != .hidden }
                     .filter { only == nil || $0.id == only }
-                let found = eligible.filtered(by: query)
+                let found = eligible.filtered(by: query, groupText: store.subscriptionNotes)
                 #if !os(tvOS)
                 // The available kinds come from every eligible source, not the current group or search.
                 // A search without matches must not hide the filter that the viewer can clear.
@@ -164,6 +166,8 @@ struct SitesView: View {
                 #endif
                 let sites = store.orderedSites(config)
                 let visibleGroups = shown(groups)
+                let pickerTarget = pick == nil || !query.isEmpty ? nil
+                    : SourcePickerScroll.target(picked: picked, visibleKeys: visibleGroups.flatMap(\.sites).map(\.key))
                 ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: Layout.cardSpacing) {
@@ -281,10 +285,19 @@ struct SitesView: View {
                 .defaultFocus($focusedSite, picked)
                 .onAppear {
                     if pick != nil, hiddenWhenOpened == nil { hiddenWhenOpened = Set(hiddenGroup?.sites.map(\.key) ?? []) }
-                    // A choice among the first few shows without scrolling: centered before the page was laid out, a short
-                    // list opened with its first rows under the search field (#6675).
-                    if pick != nil, let picked, !visibleGroups.flatMap(\.sites).prefix(5).contains(where: { $0.key == picked }) {
-                        proxy.scrollTo(picked, anchor: .center)
+                }
+                // Opening on the current choice (#9625, #5051): one `scrollTo` from `onAppear` came before the
+                // lazy list was laid out and was dropped, leaving the picker at the first source — the same
+                // failure the episode sheet (#1173) and the chapter list (#3997) already work around. Ask
+                // again, a tenth of a second apart, until the choice has been on screen (about a second at most).
+                .task(id: pickerTarget) {
+                    // Once shown, clearing a search or changing group leaves the list where it is (#2920).
+                    guard let pickerTarget, !pickedShown else { return }
+                    for _ in 0..<12 {
+                        await Task.yield()
+                        proxy.scrollTo(pickerTarget, anchor: .center)
+                        try? await Task.sleep(for: .milliseconds(100))
+                        if pickedShown || Task.isCancelled { return }
                     }
                 }
                 #if os(iOS)
@@ -743,6 +756,7 @@ struct SitesView: View {
                 .accessibilityAddTraits(site.key == picked ? .isSelected : [])
                 .focused($focusedSite, equals: site.key)
                 .id(site.key)
+                .onAppear { if site.key == picked { pickedShown = true } }
         } else if let chosen = chosenSourcesOrNil {
             let selected = chosen.contains(site.key)
             Button {
@@ -806,7 +820,7 @@ struct SitesView: View {
 
     /// The sources the page shows now: the ones Select All chooses.
     private var selectableSites: [Site] {
-        let groups = shown(store.sourceGroups(includeHidden: false).filtered(by: query).filter { only == nil || $0.id == only })
+        let groups = shown(store.sourceGroups(includeHidden: false).filtered(by: query, groupText: store.subscriptionNotes).filter { only == nil || $0.id == only })
         var seen = Set<String>()
         return groups.flatMap { group in
             group.sites.filter { site in
@@ -1287,7 +1301,7 @@ struct SourceSearchMatches: View {
     #endif
 
     var body: some View {
-        let groups = store.sourceGroups(includeHidden: false).filtered(by: query)
+        let groups = store.sourceGroups(includeHidden: false).filtered(by: query, groupText: store.subscriptionNotes)
         VStack(alignment: .leading, spacing: Layout.cardSpacing) {
             SearchVideosRow(query: query)
             if groups.isEmpty {
@@ -1404,10 +1418,15 @@ private extension Array where Element == SourceGroup {
     }
 
     /// Sites the query finds by name, pinyin or initials (`SourceNameMatch`, #4801); groups left empty drop out.
-    func filtered(by query: String) -> [SourceGroup] { matching(query) }
+    func filtered(by query: String, groupText: [String: String] = [:]) -> [SourceGroup] { matching(query, groupText: groupText) }
 }
 
 extension Store {
+    /// Each subscription's note by its address, for finding its sources by that tag (#6468).
+    var subscriptionNotes: [String: String] {
+        Dictionary(subscriptions.map { ($0.address, $0.note) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// The switched-on subscription a source came from; nil for the built-in ones. A Telegram channel's source reads
     /// as built in but was added as a subscription of its own, so it names that one (#6652). A source two
     /// subscriptions share is the first one's, as on the Sources page.
@@ -5400,7 +5419,7 @@ struct VideoDetailView: View {
     /// The small button beside 倒序 that turns the episode lists into picture tiles (选集封面), for a source
     /// TMDB has no stills for: its own cover on every tile, the episode's number over it.
     /// Not while TMDB's own pictures are the tiles, or may still come: it would change nothing.
-    private func offersEpisodeCovers(_ items: [Episode]) -> Bool { !tmdbPending && tmdb.episodeTiles(items).isEmpty }
+    private func offersEpisodeCovers(_ items: [Episode]) -> Bool { !tmdbPending && tmdb.episodeTiles(items, among: detail?.episodes ?? []).isEmpty }
     private var episodeCoverButton: some View {
         Button { showsEpisodeCovers.toggle() } label: {
             Image(systemName: showsEpisodeCovers ? "photo.fill" : "photo")
@@ -5443,8 +5462,8 @@ struct VideoDetailView: View {
         // TMDB's stills, when it lined up any of the episodes and has pictures (`episodeTiles`, #6537);
         // without pictures the small chips read better than empty tiles. While TMDB is still looking, tiles with the
         // episode numbers, so its stills fade into the same tiles instead of chips turning into tiles.
-        let stills = tmdb.episodes(items)
-        let showsStills = items.count > 1 && (showsEpisodeCovers || !tmdb.episodeTiles(items).isEmpty || (tmdbPending && items.count <= 60))
+        let stills = tmdb.episodes(items, among: detail?.episodes ?? [])
+        let showsStills = items.count > 1 && (showsEpisodeCovers || !tmdb.episodeTiles(items, among: detail?.episodes ?? []).isEmpty || (tmdbPending && items.count <= 60))
         let columns = showsStills ? [GridItem(.adaptive(minimum: splitsPage ? 140 : TMDBMetrics.episodeTile), spacing: TMDBMetrics.spacing, alignment: .top)]
             : longNames ? rowColumns : [GridItem(.adaptive(minimum: episodeMin), spacing: 8)]
         // The episode playing, else the one watched last, so it reads as the current one in the grid (#2572).
@@ -6524,7 +6543,7 @@ extension VideoDetailView {
     /// cards. With 选集封面 on, every episode TMDB lined up counts, still or not (`episodes`, as on Discover's
     /// title page): the tiles stand on the source's cover where TMDB has no picture.
     private func watchStills(_ items: [Episode]) -> [Episode.ID: TMDBMatch.EpisodeInfo] {
-        embed == nil && !showsEpisodeCovers ? tmdb.episodeTiles(items) : tmdb.episodes(items)
+        embed == nil && !showsEpisodeCovers ? tmdb.episodeTiles(items, among: detail?.episodes ?? []) : tmdb.episodes(items, among: detail?.episodes ?? [])
     }
 
     /// The width of the small tiles when every name is short (第1集, 01, 4K国语), or nil for two-line cards. The tiles
@@ -6898,7 +6917,7 @@ extension VideoDetailView {
     #if os(tvOS)
     private func tvEmbeddedEpisodes(_ embed: DetailEmbed) -> some View {
         let items = activeEpisodes
-        let metadata = tmdb.episodes(items)
+        let metadata = tmdb.episodes(items, among: detail?.episodes ?? [])
         // A movie has no season for `embeddedTMDB` to load, so no stills: its tiles take the work's own landscape
         // backdrop, which the page already shows, instead of a bare plate.
         let backdrops = tmdb.episodeBackdrops.isEmpty ? [embed.work.backdrop].compactMap { $0 } : tmdb.episodeBackdrops

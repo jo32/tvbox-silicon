@@ -1321,6 +1321,8 @@ struct SourcesLibraryView: View {
                     }
                     .tileButton()
                     .contextMenu {
+                        // Liked, it opens from Favorites as a folder inside a drive does (#4375).
+                        FavoriteMenuButton(item: Self.favorite(folder), name: folder.name)
                         if folder.bookmark != nil {
                             Button(L10n.text("Remove Folder"), menuIcon: "trash", role: .destructive) { removingFolder = folder }
                         }
@@ -1331,7 +1333,11 @@ struct SourcesLibraryView: View {
                                                              set: { if !$0 { removingFolder = nil } }),
                                         titleVisibility: .visible) {
                         Button(L10n.text("Remove Folder"), role: .destructive) {
-                            do { try LocalFolders.remove(folder.id); localError = nil } catch { localError = error.localizedDescription }
+                            do {
+                                try LocalFolders.remove(folder.id)
+                                store.favorites.remove([Self.favorite(folder)])
+                                localError = nil
+                            } catch { localError = error.localizedDescription }
                             reload()
                         }
                         Button(L10n.text("Cancel"), role: .cancel) {}
@@ -1356,6 +1362,13 @@ struct SourcesLibraryView: View {
                 PhotosVideoTile(failure: $localError)
             }
         }
+    }
+
+    /// The whole folder as a favorite, under Cloud Files with the other folders (#4375).
+    private static func favorite(_ folder: LocalFolder) -> FavoriteItem {
+        let drive = CloudFilesDrive.local(folder)
+        return .cloud(FavoriteCloudFile(driveKey: drive.key, folderID: drive.root, folderName: folder.name,
+                                        fileID: drive.root, fileName: folder.name, size: 0, isFolder: true))
     }
 
     private static var localFooter: String {
@@ -3838,10 +3851,14 @@ struct AddSourceSheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
+    @FocusState private var naming: Bool
     @State private var text = ""
     @State private var choosesFile = false
     @State private var server: AListServer?
     @State private var failure: String?
+    /// A picked file that couldn't be added is said in an alert: the line above Add is easy to miss, and can be
+    /// scrolled away from Add from File below it (#9785).
+    @State private var fileFailed = false
     @State private var adding = false
     /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
     @State private var conflictPresenter = UUID()
@@ -3873,6 +3890,7 @@ struct AddSourceSheet: View {
                         // Naming the subscription at add time: it would otherwise go in as its host
                         // name, renamable only afterwards one list at a time (#3809).
                         TextField(L10n.text("Name (Optional)"), text: $customName)
+                            .focused($naming)
                             .textFieldStyle(.plain)
                             .font(LibraryFont.body)
                             .autocorrectionDisabled()
@@ -3886,7 +3904,7 @@ struct AddSourceSheet: View {
                     groupChoice
                     checkChoice
                     if let failure {
-                        Label(failure, systemImage: "exclamationmark.triangle").font(LibraryFont.footnote).foregroundStyle(.secondary)
+                        Label(failure, systemImage: "exclamationmark.triangle").font(LibraryFont.footnote).foregroundStyle(Brand.amber)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     addButton
@@ -3904,6 +3922,13 @@ struct AddSourceSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+                #if os(iOS)
+                // Return makes a new line in the box, so the keyboard needs a way out (#9786).
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(L10n.text("Done")) { focused = false; naming = false }
+                }
+                #endif
             }
         }
         #if os(iOS)
@@ -3934,11 +3959,16 @@ struct AddSourceSheet: View {
                 // Cancelling the picker or the question about a clashing name keeps the sheet open as it was (#1682).
                 switch await store.importSubscriptionFiles(result, group: chosenGroup, presenter: conflictPresenter) {
                 case .imported: dismiss()
-                case .failed: failure = store.importError
+                case .failed:
+                    failure = store.importError
+                    fileFailed = failure != nil
                 case .cancelled: break
                 }
             }
         }
+        .alert(L10n.text("Couldn't Add the File"), isPresented: $fileFailed) {
+            Button(L10n.text("OK"), role: .cancel) {}
+        } message: { Text(failure ?? "") }
         .sheet(item: $server) { AListServerForm(server: $0, saved: {}) }
         // The check the viewer asked for found failing sources or live playlists (#3216): they pick what to import, one
         // held subscription after another. Links that failed to load stay in the box; the sheet closes when none did.
