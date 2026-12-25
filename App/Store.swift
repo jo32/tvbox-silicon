@@ -256,6 +256,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// The episode whose beginning was last fetched ahead, when, and how far the one playing had got then.
     @ObservationIgnored private var precacheTask: Task<Void, Never>?
     @ObservationIgnored private var precacheFor: (episode: Episode, at: Date, position: Double, early: Bool)?
+    /// The channel whose next episode can't be fetched ahead: its source asked for a sign-in nobody completed (#9633).
+    @ObservationIgnored private var precacheNeedsSignIn: Channel?
     /// UI ownership, independent of the stream URL (the same address can belong to different profiles).
     private struct PrecacheProgressOwner {
         let id: UUID
@@ -800,7 +802,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         playing = nil
         cancelEpisodeSelection(); cancelResume()
         nextAheadTask?.task.cancel(); nextAheadTask = nil; nextAhead = nil
-        precacheTask?.cancel(); precacheTask = nil; precacheFor = nil; precacheProgressOwner = nil
+        precacheTask?.cancel(); precacheTask = nil; precacheFor = nil; precacheNeedsSignIn = nil; precacheProgressOwner = nil
         liveLineup = nil; liveGuide = nil; playbackCatalog = nil; filesFolder = nil; watchPageScopes = []; fullScreenPlayers = 0; episodeError = nil
         // The main profile's last changes go up before iCloud stops listening to it.
         if profile.isMain { cloudSync?.flushPending() }
@@ -2799,7 +2801,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Short episodes also warm the first seconds for manual Next, even with auto-play off. Once the full
     /// prefix is due it takes priority, so a single check never starts two fetches.
     func precacheNextAhead(after channel: Channel, position: Double, duration: Double, skip: EpisodeSkipSettings, bytesPerSecond: Double? = nil) {
-        guard precacheNext, playing == channel, duration > 0, position.isFinite else { return }
+        // Not again while this episode plays: each try would put its sign-in code over the picture.
+        guard precacheNext, playing == channel, precacheNeedsSignIn != channel, duration > 0, position.isFinite else { return }
         let full = autoPlayNext && StreamPrecache.shouldWarmNext(position: position, duration: duration, skip: skip, progressPercent: precacheProgress)
         let early = !full && duration <= Self.nextAheadLength && MusicNetworkPath.shared.allowsEarlyPrecache
         guard full || early,
@@ -2821,6 +2824,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             await previous?.value
             guard let self, !Task.isCancelled, playing == channel, precacheNext,
                   !early || MusicNetworkPath.shared.allowsEarlyPrecache else { return }
+            let started = Date()
             do {
                 let resolved: Channel
                 if let ahead = nextAhead, ahead.episode == next, Date().timeIntervalSince(ahead.at) < Self.nextAheadLifetime {
@@ -2846,6 +2850,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 // `precacheFor` stays: a source that fails the next episode is asked again after `nextAheadLifetime` and
                 // another minute played, as a resolved one is, not on every 5-second tick, which sent it 12 requests a
                 // minute for the rest of the episode. Next and the end of the episode ask the source again anyway.
+                if let asked = PluginSignIn.shared.unansweredSince, asked >= started { precacheNeedsSignIn = channel }
                 if !(error is CancellationError) { Diagnostics.shared.record(.warning, "catalog", "next episode not precached \(Diagnostics.describe(error))") }
             }
         }
@@ -3017,7 +3022,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
                 // The next episode resolved ahead is in the quality before: it is resolved again, in this one.
                 self.nextAheadTask?.task.cancel(); self.nextAheadTask = nil; self.nextAhead = nil
-                self.precacheTask?.cancel(); self.precacheTask = nil; self.precacheFor = nil; self.precacheProgressOwner = nil
+                self.precacheTask?.cancel(); self.precacheTask = nil; self.precacheFor = nil; self.precacheNeedsSignIn = nil; self.precacheProgressOwner = nil
                 let fresh = self.catalogChannel(resolved, video: catalog.video, episode: episode, client: catalog.client, resumePosition: resume)
                 self.playing = fresh
                 // Kept for the source once its picture shows: a source can hand over an address that then doesn't play,
