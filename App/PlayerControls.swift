@@ -24,7 +24,7 @@ struct PlayerControlsState: Equatable {
     /// The seek bar is held: what stands around the frame above it makes way.
     var scrubbing = false
     var video = Channel.ID?.none
-    var title = ""
+    var title = PlayerTitleText()
     var showsStatus = false
     /// Devices to play on were found: their menu stands where AirPlay's button does.
     var devices = false, airPlay = true
@@ -66,6 +66,8 @@ struct PlayerControlsState: Equatable {
     var guide = {}, backToLive = {}, danmaku = {}, danmakuPanel = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}, unmute = {}
     var skipSettings = {}, audio = {}
     var pickAspect: (PictureAspect) -> Void = { _ in }
+    /// Turn to one named orientation (#4728), from the rotate button's held menu.
+    var rotateTo: (Bool) -> Void = { _ in }
     var skip: (Double) -> Void = { _ in }
     var hold: (Bool) -> Void = { _ in }
     /// A system picker (AirPlay) is presenting (true) or done (false): hold the controls as a sheet does.
@@ -543,6 +545,15 @@ final class PlayerControlsController: UIViewController {
         for button in [speed, aspect] {
             button.addAction(UIAction { [weak self] _ in self?.actions.keep() }, for: .menuActionTriggered)
         }
+        // Held, the rotate button names both orientations (#4728): a tap still turns to the other one, but
+        // going straight to the one wanted no longer means turning twice. The current one is checked.
+        rotate.menu = menu { [weak self] in
+            [UIAction(title: L10n.text("Rotate to Landscape"), image: UIImage(systemName: "rectangle.landscape.rotate"),
+                      state: self?.state.rotated == true ? .on : .off) { _ in self?.actions.rotateTo(true) },
+             UIAction(title: L10n.text("Rotate to Portrait"), image: UIImage(systemName: "rectangle.portrait.rotate"),
+                      state: self?.state.rotated == false ? .on : .off) { _ in self?.actions.rotateTo(false) }]
+        }
+        rotate.addAction(UIAction { [weak self] _ in self?.actions.keep() }, for: .menuActionTriggered)
         // Held, the panel opens on its Danmaku page; the button's own tap is called off.
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(danmakuHeld(_:)))
         hold.minimumPressDuration = 0.45
@@ -642,9 +653,9 @@ final class PlayerControlsController: UIViewController {
         for button in [back, play, backward, forward, fullScreen, saveFrame] { button.set(classic: s.classic) }
         lock.set(classic: s.classic, backed: s.locked)
 
-        titleView.apply(name: s.title, shown: s.visible, still: UIAccessibility.isReduceMotionEnabled,
+        titleView.apply(title: s.title, shown: s.visible, still: UIAccessibility.isReduceMotionEnabled,
                         rightToLeft: view.effectiveUserInterfaceLayoutDirection == .rightToLeft)
-        titleView.accessibilityLabel = s.title
+        titleView.accessibilityLabel = s.title.whole
         back.set(symbol: s.stops ? "xmark" : "chevron.backward"); back.accessibilityLabel = L10n.text(s.stops ? "Stop" : "Back")
         titleView.isHidden = s.inline
 
@@ -1014,6 +1025,7 @@ extension PlayerControlsController {
 /// Reduce Motion the name stays still, cut at its end as before. Core Animation moves it: nothing is drawn per frame.
 final class PlayerTitleView: UIView {
     private let label = UILabel()
+    private var title = PlayerTitleText()
     private var shown = false, still = false, rightToLeft = false
     private var scroll: TitleScroll?
     /// Seconds of rounds run while the controls showed before, and when the present showing started.
@@ -1027,21 +1039,31 @@ final class PlayerTitleView: UIView {
         clipsToBounds = true
         label.textColor = .white
         label.lineBreakMode = .byTruncatingTail
-        label.adjustsFontForContentSizeCategory = true
-        label.font = .preferredFont(forTextStyle: .headline)
         addSubview(label)
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: PlayerTitleView, _) in view.measure() }
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: PlayerTitleView, _) in view.style(); view.measure() }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func apply(name: String, shown: Bool, still: Bool, rightToLeft: Bool) {
+    func apply(title: PlayerTitleText, shown: Bool, still: Bool, rightToLeft: Bool) {
         self.shown = shown; self.still = still; self.rightToLeft = rightToLeft
-        if name != label.text {
-            label.text = name
+        if title != self.title {
+            self.title = title
+            style()
             restart()
             measure()
         }
         update()
+    }
+
+    /// The episode or file name after the video's name, smaller and gray, so the video's name leads (#9446, #9621).
+    private func style() {
+        let text = NSMutableAttributedString(string: title.name, attributes: [
+            .font: UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection), .foregroundColor: UIColor.white])
+        text.append(NSAttributedString(string: title.tail, attributes: [
+            .font: UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection),
+            .foregroundColor: UIColor.white.withAlphaComponent(0.65)]))
+        label.attributedText = text
+        label.lineBreakMode = .byTruncatingTail
     }
 
     private func measure() {
