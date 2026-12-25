@@ -1884,6 +1884,7 @@
 "This is the last episode" = "已經是最後一集";
 "Video Page" = "影片詳情頁";
 "Play Series Automatically" = "劇集自動播放";
+"Episodes Right Under the Title" = "選集緊接在片名下方";
 "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "開啟「劇集自動播放」後，多集影片也在打開詳情頁時立即開始播放，從上次停下的那一集或第一集開始。";
 "Play Automatically" = "自動播放";
 "Start in Full Screen" = "開始播放時全螢幕";

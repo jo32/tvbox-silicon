@@ -1884,6 +1884,7 @@
 "This is the last episode" = "마지막 회차입니다";
 "Video Page" = "비디오 페이지";
 "Play Series Automatically" = "시리즈도 자동 재생";
+"Episodes Right Under the Title" = "제목 바로 아래에 회차 표시";
 "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "‘시리즈도 자동 재생’을 켜면 회차가 여러 개인 비디오도 페이지를 열자마자, 멈췄던 회차나 첫 회차부터 재생됩니다.";
 "Play Automatically" = "자동 재생";
 "Start in Full Screen" = "전체 화면으로 시작";

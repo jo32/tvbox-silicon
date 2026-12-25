@@ -3039,6 +3039,8 @@ private extension FormSettingsView {
             keywords: ["auto", "play", "next", "自动", "播放", "下一集"])
         add(.playbackRow("autoPlaySeries"), title: L10n.text("Play Series Automatically"), section: secPlayback,
             keywords: ["auto", "play", "series", "episode", "自动", "播放", "剧集", "选集"])
+        add(.playbackRow("episodesFirst"), title: L10n.text("Episodes Right Under the Title"), section: secPlayback,
+            keywords: ["episodes", "top", "first", "video page", "选集", "上面", "详情页"])
         add(.playbackRow("fullScreen"), title: L10n.text("Start in Full Screen"), section: secPlayback,
             keywords: ["full", "screen", "全屏", "启动"])
         add(.playbackRow("returnsAtEnd"), title: L10n.text("Return to Video Page at End"), section: secPlayback,
@@ -3467,6 +3469,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(CloudflareCheckWindows.key) private var showsCloudflareChecks = true
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
+    @StoredSetting(WatchPage.episodesFirstKey) private var episodesFirst = false
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
     @StoredSetting(PlaybackEndReturn.key) private var returnsToPageAtEnd = PlaybackEndReturn.standard
     @StoredSetting(DownloadPortraitPlayback.key) private var portraitOfflinePlayback = false
@@ -3677,6 +3680,12 @@ struct PlaybackSettingsView: View {
                     .disabled(!autoPlays)
                     .accessibilityIdentifier("settings.watchAutoPlaySeries")
                     .settingsAnchor(.playbackRow("autoPlaySeries"))
+                    Toggle(isOn: $episodesFirst) {
+                        FormLabel(symbol: "list.bullet", tint: .blue, title: L10n.text("Episodes Right Under the Title"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.watchEpisodesFirst")
+                    .settingsAnchor(.playbackRow("episodesFirst"))
                     Toggle(isOn: $startsFullScreen) {
                         FormLabel(symbol: "arrow.up.left.and.arrow.down.right", tint: .indigo, title: L10n.text("Start in Full Screen"))
                     }
