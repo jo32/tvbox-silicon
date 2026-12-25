@@ -4958,3 +4958,5 @@
 "Show Unchecked Sources" = "未検証のソースを表示";
 "Its live playlists are removed with it." = "ライブ再生リストも一緒に削除されます。";
 
+"This subscription's sources are turned off." = "このサブスクリプションのソースはオフになっています。";
+"This subscription's live playlists are turned off." = "このサブスクリプションのライブ再生リストはオフになっています。";

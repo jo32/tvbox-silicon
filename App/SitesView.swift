@@ -575,7 +575,7 @@ struct SitesView: View {
             }
             .disabled(store.importing)
             .accessibilityIdentifier("sources.subscription.off")
-        } else if let document = store.documents[entry.address], !document.lives.isEmpty {
+        } else if let document = store.documents[entry.address], entry.liveEnabled, !document.lives.isEmpty {
             VStack(alignment: .leading, spacing: Layout.cardSpacing) {
                 HStack(spacing: 8) {
                     Text(L10n.text("Live Playlists")).font(.headline).lineLimit(1)
@@ -602,6 +602,14 @@ struct SitesView: View {
                 // The sources are still missing for a reason worth saying; a live-only subscription has none to miss.
                 if let error = store.subscriptionErrors[entry.address] {
                     Text(error).font(.subheadline).foregroundStyle(.secondary)
+                } else if !document.sites.isEmpty, !entry.sitesEnabled {
+                    Text(L10n.text("This subscription's sources are turned off.")).font(.subheadline).foregroundStyle(.secondary)
+                    Button { store.setSubscriptionPart(entry, sites: true) } label: {
+                        Label(L10n.text("Turn On"), systemImage: "play.circle").padding(.horizontal, 8)
+                    }
+                    .controlButton()
+                    .disabled(store.importing)
+                    .accessibilityIdentifier("sources.subscription.sites.on")
                 } else if !document.sites.isEmpty {
                     Text(L10n.text("Its sources haven't loaded, or they're all in your groups or hidden."))
                         .font(.subheadline).foregroundStyle(.secondary)
@@ -616,6 +624,18 @@ struct SitesView: View {
             .frame(maxWidth: Layout.maxWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("sources.subscription.live")
+        } else if let document = store.documents[entry.address], !document.sites.isEmpty, !entry.sitesEnabled {
+            EmptyResults(symbol: "pause.circle", title: L10n.text("Turned Off"),
+                         message: L10n.text("This subscription's sources are turned off."),
+                         action: L10n.text("Turn On"), actionSymbol: "play.circle") { store.setSubscriptionPart(entry, sites: true) }
+                .disabled(store.importing)
+                .accessibilityIdentifier("sources.subscription.sites.off")
+        } else if let document = store.documents[entry.address], document.sites.isEmpty, !document.lives.isEmpty, !entry.liveEnabled {
+            EmptyResults(symbol: "pause.circle", title: L10n.text("Turned Off"),
+                         message: L10n.text("This subscription's live playlists are turned off."),
+                         action: L10n.text("Turn On"), actionSymbol: "play.circle") { store.setSubscriptionPart(entry, live: true) }
+                .disabled(store.importing)
+                .accessibilityIdentifier("sources.subscription.live.off")
         } else {
             EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"),
                          message: store.subscriptionErrors[entry.address]

@@ -154,3 +154,19 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
     #expect(!round.sitesEnabled)
     #expect(round.liveEnabled)
 }
+
+@Test func aSubscriptionLendsOnlyThePartsLeftOn() throws {
+    let a = try subscription(["spider": "./a.jar", "sites": [site("vod", "A", type: 1, api: "./api.php")],
+                              "lives": [["name": "L", "url": "https://live.example/a.m3u"]]], origin: first)
+    let b = try subscription(["sites": [site("other", "B", type: 1, api: "./api.php")],
+                              "lives": [["name": "M", "url": "https://live.example/b.m3u"]]], origin: second)
+    let noSites = try #require(Subscription.merge([a.filtered(sites: false, live: true), b]))
+    #expect(noSites.sites.map { $0.sourceKey } == ["other"])
+    #expect(noSites.sites[0].origin(or: noSites.origin) == second)
+    #expect(noSites.lives.map(\.name) == ["L", "M"])
+    let noLives = try #require(Subscription.merge([a.filtered(sites: true, live: false), b]))
+    #expect(noLives.sites.map { $0.sourceKey } == ["vod", "other"])
+    #expect(noLives.lives.map(\.name) == ["M"])
+    #expect(noLives.spiderURL == a.spiderURL)
+    #expect(a.filtered(sites: true, live: true) == a)
+}

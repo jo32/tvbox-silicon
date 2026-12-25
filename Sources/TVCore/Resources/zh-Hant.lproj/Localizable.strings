@@ -4956,3 +4956,5 @@
 "Show Unchecked Sources" = "顯示未檢測的源";
 "Its live playlists are removed with it." = "它的直播清單也會一併移除。";
 
+"This subscription's sources are turned off." = "此訂閱的點播源已關閉。";
+"This subscription's live playlists are turned off." = "此訂閱的直播清單已關閉。";

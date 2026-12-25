@@ -46,13 +46,6 @@ extension Site {
 }
 
 extension Subscription {
-    /// Several subscriptions shown as one, in the order given.
-    ///
-    /// Each source keeps its own subscription (`provenance`), so it resolves and runs as it did
-    /// alone. A source an earlier subscription already offers, the same once resolved, appears
-    /// once; repeats inside one subscription stay, as they always have. Unrelated sources often
-    /// share a key across subscriptions, so a later one gets its subscription's tag on the key and
-    /// keeps the original as `sourceKey`. Live playlists and parse services are joined without repeats.
     /// This subscription with its sources and/or live playlists held out of the merge
     /// (#5790), origin and raw kept so provenance and spider resolution are unchanged.
     public func filtered(sites: Bool, live: Bool) -> Subscription {
@@ -61,6 +54,13 @@ extension Subscription {
                             sites: sites ? self.sites : [], lives: live ? lives : [], raw: raw)
     }
 
+    /// Several subscriptions shown as one, in the order given.
+    ///
+    /// Each source keeps its own subscription (`provenance`), so it resolves and runs as it did
+    /// alone. A source an earlier subscription already offers, the same once resolved, appears
+    /// once; repeats inside one subscription stay, as they always have. Unrelated sources often
+    /// share a key across subscriptions, so a later one gets its subscription's tag on the key and
+    /// keeps the original as `sourceKey`. Live playlists and parse services are joined without repeats.
     public static func merge(_ parts: [Subscription]) -> Subscription? {
         guard let first = parts.first else { return nil }
         var sites: [Site] = [], keys = Set<String>(), offered = Set<String>()
