@@ -1697,9 +1697,19 @@ struct MobilePlayerView: View {
             // Aspect Ratio menu (#5305, #6923). Both are in the panel's tiles and Picture page too.
             if !inline { AnyView(Group {
                 if showsPictureSizeButton {
-                    Button { pickVideoFill(videoFill.nextSize) } label: {
+                    // A menu of the sizes, as Picture Aspect Ratio beside it (#9155): cycling one tap at a
+                    // time meant tapping past the size wanted and around again.
+                    Menu {
+                        Picker(L10n.text("Picture Size"), selection: videoFillBinding) {
+                            ForEach(VideoFill.allCases, id: \.self) { fill in
+                                Text(fill.title).tag(fill)
+                            }
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
                         Image(systemName: videoFill.symbol).font(.playerGlyph).frame(width: 24, height: 24)
                     }
+                    .menuOrder(.fixed)
                     .chromeButton()
                     .accessibilityLabel(L10n.text("Picture Size"))
                     .accessibilityValue(videoFill.title)
