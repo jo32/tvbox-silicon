@@ -156,3 +156,30 @@ public enum NovelBackgroundImage {
 
     public static func remove() { try? FileManager.default.removeItem(at: file) }
 }
+
+/// Text set apart from the theme, kept readable on the page set beside it (#5016): black text on a
+/// black page (or white on white, grey on grey) left the chapter and its contents invisible, with
+/// the settings that caused it on the page nobody could read. A pair under 3:1 — large text's
+/// floor, and these are book-sized letters — reads in whichever of black or white stands further
+/// from the page; the saved choices themselves are left alone, so picking a readable page brings
+/// the chosen text colour back.
+public enum NovelContrast {
+    public static func luminance(_ hex: UInt32) -> Double {
+        func channel(_ shift: UInt32) -> Double {
+            let value = Double((hex >> shift) & 0xFF) / 255
+            return value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+    }
+
+    public static func ratio(_ first: UInt32, _ second: UInt32) -> Double {
+        let (high, low) = (max(luminance(first), luminance(second)), min(luminance(first), luminance(second)))
+        return (high + 0.05) / (low + 0.05)
+    }
+
+    /// The text colour to draw: `text` itself while it can be read on `page`, else black or white.
+    public static func readableText(page: UInt32, text: UInt32) -> UInt32 {
+        guard ratio(page, text) < 3 else { return text }
+        return ratio(page, 0x1A1A1A) >= ratio(page, 0xF2F2F2) ? 0x1A1A1A : 0xF2F2F2
+    }
+}

@@ -295,6 +295,9 @@ import TVCore
         list.append(flag("new_episode_alerts", FollowNotifications.alertsEnabledKey, "New Episode Alerts", page: following, standard: true,
                          anchor: "followAlerts", keywords: ["notification", "follow", "new episode", "通知", "追剧", "更新提醒"],
                          changed: { _, on in if on { FollowNotifications.requestAuthorizationIfNeeded() } }))
+        list.append(flag("new_chapter_alerts", ShelfNotifications.alertsEnabledKey, "New Chapter Alerts", page: following, standard: false,
+                         anchor: "followAlerts", keywords: ["notification", "new chapter", "novel", "comic", "通知", "追更", "章节"],
+                         changed: { _, on in ShelfNotifications.changed(on) }))
         #endif
 
         // Playback
@@ -436,6 +439,8 @@ import TVCore
         #if os(iOS)
         list.append(flag("pause_when_locked", LockPause.key, "Pause When Locked", page: controls, standard: false,
                          anchor: "playback", keywords: ["lock", "lock screen", "pause", "锁屏", "锁定", "暂停"]))
+        list.append(flag("pause_while_settings_open", "player.pauseOnSettings", "Pause While Settings Open", page: controls, standard: false,
+                         anchor: "playback", keywords: ["settings panel", "pause", "设置面板", "暂停"]))
         #endif
         list.append(flag("start_muted", PlayerStartMuted.key, "Start Muted", page: playback, standard: false, anchor: "playback",
                          keywords: ["mute", "muted", "silent", "sound off", "静音", "无声", "声音"]))
@@ -665,6 +670,9 @@ import TVCore
                               keywords: ["jar", "python", "runtime"], anchor: "jarRuntime", available: extras),
             AgentSettingsLink(id: "page_watch_now", title: { L10n.text("Watch Now") }, page: general,
                               keywords: ["home", "首页"], anchor: "watchNow"),
+            AgentSettingsLink(id: "page_launch_recommendation", title: { L10n.text("Recommendation Source") }, page: general,
+                              keywords: ["launch", "startup", "watch now", "source", "启动", "推荐源"], anchor: "launchPage",
+                              available: { $0.openingSection == .home && $0.subscription != nil }),
             AgentSettingsLink(id: "page_color_theme", title: { L10n.text("Color Theme") }, page: general,
                               keywords: ["theme", "主题"], anchor: "colorTheme"),
             AgentSettingsLink(id: "page_subtitle_sources", title: { L10n.text("Subtitles") }, page: playback,

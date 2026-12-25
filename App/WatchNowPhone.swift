@@ -324,6 +324,7 @@ private struct WatchNowPhoneHero: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var cover = CoverZoom()
     #else
     @State private var hovering = false
     #endif
@@ -380,6 +381,8 @@ private struct WatchNowPhoneHero: View {
             }))
             .scrollIndicators(.hidden)
             .modifier(WatchNowHeroScrollFeed(width: width, state: state))
+            // The whole banner, as Discover's: its picture is the page's backdrop.
+            .zoomCover(cornerRadius: 0).environment(\.coverZoom, cover)
             #endif
             if entries.count > 1 { dots.padding(.bottom, 8) }
         }
@@ -465,7 +468,7 @@ private struct WatchNowPhoneHero: View {
         if WatchPage.applies(horizontalSizeClass, verticalSizeClass), let openRoute, let client = store.historyClient(entry),
            !store.resumesInMusicPlayer(entry, client: client) {
             let video = entry.listVideo
-            openRoute(Route { AnyView(VideoDetailView(video: video, client: client, resume: entry)) })
+            openRoute(Route(cover: cover) { AnyView(VideoDetailView(video: video, client: client, resume: entry)) })
         } else {
             store.resume(entry)
         }

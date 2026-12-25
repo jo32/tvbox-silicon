@@ -741,7 +741,7 @@ struct CatalogDanmakuSettingsView: View {
         selectedAnime = nil; episodes = []; animes = []; searched = true
         let address = searchServer, source = source
         perform {
-            let results = try await CatalogDanmakuClient(address: address).search(query, source: source)
+            let results = try await CatalogDanmakuClient(address: address).search(typed: query, source: source)
             try Task.checkCancellation(); animes = results
         }
     }
