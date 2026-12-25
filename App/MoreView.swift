@@ -276,6 +276,12 @@ struct MoreView: View {
                         ForEach(tabs.more) { section in
                             MoreRow(section: section, count: count(section), badge: badge(section))
                         }
+                        // Podcasts and Audiobooks have pages of their own but no section (#9218, #5201, #2945):
+                        // they were reachable only through Music's library, so More lists them beside the sections.
+                        MoreListeningRow(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
+                                         tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
+                        MoreListeningRow(title: L10n.text("Audiobooks"), symbol: "headphones",
+                                         tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
                     }
                     .padding(.horizontal, 2)
                 } else {
@@ -290,6 +296,13 @@ struct MoreView: View {
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
+                    HStack(spacing: 12) {
+                        MoreListeningTile(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
+                                          tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
+                        MoreListeningTile(title: L10n.text("Audiobooks"), symbol: "headphones",
+                                          tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .pageContainer()
@@ -386,6 +399,11 @@ struct MoreView: View {
 
         @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
         @AppStorage(TabIconChoices.key) private var storedIcons = ""
+    }
+
+    /// The audiobooks on the bookshelf, as Music's Audiobooks tile counts them (#8044).
+    private var audiobookCount: Int {
+        NovelLibrary.shown(NovelStore.shared.shelf).filter(\.book.isAudio).count
     }
 
     private func badge(_ section: AppSection) -> Bool {
@@ -510,6 +528,70 @@ private struct MoreTile: View {
         }
         .contentPanel(cornerRadius: 22)
         .contentShape(.rect(cornerRadius: 22))
+    }
+}
+
+/// A listening page with no section of its own (Podcasts, Audiobooks), as a More tile (#9218).
+private struct MoreListeningTile<Destination: View>: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+    let count: Int
+    @ViewBuilder let destination: () -> Destination
+    var body: some View {
+        RouteLink(destination: { destination() }) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 8) {
+                    GlyphTile(symbol: symbol, tint: tint, size: 42)
+                    Spacer(minLength: 0)
+                    Text(count, format: count < 10_000 ? .number : .number.notation(.compactName))
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .monospacedDigit().lineLimit(1)
+                        .foregroundStyle(.primary)
+                        .contentTransition(.numericText())
+                }
+                Spacer(minLength: 0)
+                Text(title)
+                    .font(.body.weight(.semibold)).foregroundStyle(.primary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(LinearGradient(colors: [tint.opacity(0.24), tint.opacity(0.03)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+            .contentPanel(cornerRadius: 22)
+            .contentShape(.rect(cornerRadius: 22))
+        }
+        .buttonStyle(LiftButtonStyle())
+    }
+}
+
+/// The same listening page as a More list row (#9218).
+private struct MoreListeningRow<Destination: View>: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+    let count: Int
+    @ViewBuilder let destination: () -> Destination
+    var body: some View {
+        RouteLink(destination: { destination() }) {
+            HStack(spacing: 12) {
+                GlyphTile(symbol: symbol, tint: tint, size: 30)
+                Text(title).font(.body.weight(.medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(count, format: .number).font(.subheadline).monospacedDigit()
+                    .foregroundStyle(.secondary).lineLimit(1)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 14).frame(height: 52)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.06)) }
+            .contentShape(.rect(cornerRadius: 14))
+        }
+        .buttonStyle(LiftButtonStyle())
     }
 }
 
