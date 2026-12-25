@@ -3290,6 +3290,7 @@
 "Short Dramas" = "短剧";
 "By Type" = "按类型";
 "Exact Titles" = "精确匹配";
+"Hide Trailers & Extras" = "隐藏预告和花絮";
 "Fuzzy Match" = "模糊匹配";
 "No Exact Matches" = "没有精确匹配";
 "No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "没有标题与“%@”完全一致的结果。开启精确匹配时，别名和其他语言的标题会被隐藏。";

@@ -92,6 +92,23 @@ public enum SearchTitleGroups {
         }
     }
 
+    private static let extraWords = ["花絮", "预告", "預告", "采访", "採訪", "专访", "專訪", "特辑", "特輯", "trailer", "teaser", "featurette", "bloopers", "behind the scenes"]
+
+    /// Whether a title names a trailer, a behind-the-scenes clip or an interview rather than the work (#9316). The word
+    /// has to end the title or a part of it: "预告犯" and "Trailer Park Boys" are works. A search for such a word
+    /// itself ("流浪地球 花絮") asks for them, so then none counts.
+    public static func isExtra(title: String, keyword: String) -> Bool {
+        func names(_ text: String) -> Bool {
+            let text = text.lowercased()
+            // Cheap first: nearly every title has none of the words, and a search checks them all.
+            guard extraWords.contains(where: { text.contains($0) }) else { return false }
+            // The range, not \p{Han}: that takes 】 in too, so "【预告】…" passed for a work.
+            return text.contains(/(花絮|预告|預告|采访|採訪|专访|專訪|(幕后|幕後|制作|製作)(特辑|特輯))片?(合集|集锦|集錦)?(?![\u{4E00}-\u{9FFF}])/)
+                || text.contains(/\b(trailer|teaser|featurette|bloopers|behind the scenes)\s*\d*\s*([\]\)】）|｜]|$)/)
+        }
+        return names(title) && !extraWords.contains { keyword.lowercased().contains($0) }
+    }
+
     /// Whether a title is exactly what was searched for, for exact-match search: the same work key as the
     /// keyword, once both are normalized as grouping normalizes them (bracketed notes, case, width, script and
     /// punctuation set aside, a set-off year and quality/language tags dropped). A season past the first on

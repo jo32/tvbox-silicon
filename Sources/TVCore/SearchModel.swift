@@ -54,6 +54,9 @@ import Observation
     /// Exact titles only: results whose title is exactly the keyword (`SearchTitleGroups.isExact`), for sources
     /// that answer a search with loosely related titles. Off (fuzzy) is every result, as before.
     public static let exactKey = "searchExactTitles"
+    /// Trailers, behind-the-scenes clips and interviews (`SearchTitleGroups.isExtra`) wait with the other results
+    /// (#9316). Off, they show like any title, as before.
+    public static let hidesExtrasKey = "searchHidesExtras"
     /// When the current run began and how many sources were already done, for a time estimate.
     public private(set) var runStart: (date: Date, completed: Int)?
     /// How long the search had run when the viewer left it, and what was done when it began: its clock goes on from there

@@ -213,6 +213,8 @@ struct GlobalSearchView: View {
     /// Revealing those others is for that keyword only (`othersShownFor`): it must not turn this off, or the
     /// next search is fuzzy again although the viewer left exact on (#7032).
     @AppStorage(SearchModel.exactKey) private var exactTitles = false
+    /// Trailers, behind-the-scenes clips and interviews wait behind "Show Other Results" (#9316); off by default.
+    @AppStorage(SearchModel.hidesExtrasKey) private var hidesExtras = false
     #if os(tvOS)
     /// The source chip the remote is on (`chipItems`).
     @FocusState private var focusedChip: String?
@@ -284,8 +286,13 @@ struct GlobalSearchView: View {
     private var listing: (posters: [SearchPoster], others: Int) {
         // One chosen source shows all its cards, also those waiting on disk once the memory window filled (#4932).
         let matches = model.selectedSource.map { id in model.matches.filter { $0.id == id }.map(model.complete) } ?? model.matches
-        return Self.resultsList(matches: matches, batches: model.batches, selectedSource: model.selectedSource,
+        let list = Self.resultsList(matches: matches, batches: model.batches, selectedSource: model.selectedSource,
                          keyword: model.keyword, showsOthers: showsOthers, exactTitles: exactTitles, memo: cardCache.titles)
+        guard hidesExtras, !showsOthers else { return list }
+        let works = list.posters.filter { !SearchTitleGroups.isExtra(title: $0.video.name, keyword: model.keyword) }
+        // Never fold everything away: with nothing but extras found, they are the answer.
+        guard !works.isEmpty else { return list }
+        return (works, list.others + list.posters.count - works.count)
     }
 
     /// The same, as a function of the model's state alone. `memo` keeps which titles matched the keyword between
@@ -327,7 +334,7 @@ struct GlobalSearchView: View {
     /// batch of answers (`SearchModel`): the cache's memos keep what each title came to, so a rebuild reads only the
     /// titles that are new since the last one (#3993).
     private var displayed: (cards: [SearchCard], others: Int) {
-        let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
+        let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(exactTitles)", "\(hidesExtras)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
                    "\(showsOthers)", "\(sortsByQuality)", "\(bestCopyOnly)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
         let listing = listing
@@ -468,7 +475,7 @@ struct GlobalSearchView: View {
                 endPaging = .automatic
                 model.scrollID = displayed.cards.first?.id
             }
-            .onChange(of: [model.keyword, String(bySource), String(exactTitles), String(showsOthers)]) { _, _ in endPaging = .automatic })
+            .onChange(of: [model.keyword, String(bySource), String(exactTitles), String(hidesExtras), String(showsOthers)]) { _, _ in endPaging = .automatic })
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { searchPageWidth = $0 }
             // A hard edge: the summary, the activity and the source chips are a tall bar, and results showed through it.
             .topBar(hardEdge: true) {
@@ -1184,6 +1191,9 @@ struct GlobalSearchView: View {
         Button { exactTitles.toggle() } label: { searchActionLabel(L10n.text("Exact Titles"), symbol: "text.magnifyingglass") }
             .searchAction(selected: exactTitles)
             .accessibilityAddTraits(exactTitles ? .isSelected : [])
+        Button { hidesExtras.toggle() } label: { searchActionLabel(L10n.text("Hide Trailers & Extras"), symbol: "film.stack") }
+            .searchAction(selected: hidesExtras)
+            .accessibilityAddTraits(hidesExtras ? .isSelected : [])
         Button { sortsByQuality.toggle() } label: { searchActionLabel(L10n.text("Sort by Quality"), symbol: "arrow.up.arrow.down") }
             .searchAction(selected: sortsByQuality)
             .accessibilityAddTraits(sortsByQuality ? .isSelected : [])
@@ -1266,6 +1276,8 @@ struct GlobalSearchView: View {
                 Label(L10n.text("Exact Titles"), menuIcon: "equal.circle").tag(true)
             } label: { EmptyView() }
             .pickerStyle(.inline)
+            Toggle(isOn: $hidesExtras) { Label(L10n.text("Hide Trailers & Extras"), menuIcon: "film.stack") }
+                .accessibilityIdentifier("search.hidesExtras")
             // A submenu that shows the order in use, as Sort By does in Files.
             Picker(selection: $sortsByQuality) {
                 Label(L10n.text("Default"), menuIcon: "list.number").tag(false)
