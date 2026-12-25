@@ -1021,16 +1021,23 @@ private struct MacSidebarWidthObserver: NSViewRepresentable {
         }
 
         @objc private func resized(_ notification: Notification) {
-            // AppKit explicitly documents these didResizeSubviewsNotification userInfo keys. Only a user's drag of
-            // the leading divider has both values; initial layout and ordinary window resizing do not. A user drag that
-            // collapses the sidebar is also rejected by the visible-pane check below.
-            guard notification.userInfo?["NSSplitViewUserResizeKey"] as? Int == 1,
-                  notification.userInfo?["NSSplitViewDividerIndex"] as? Int == 0,
-                  let split = notification.object as? NSSplitView, split === enclosingSplit else { return }
+            // Only a drag of this divider counts: the button is down with the pointer on the pane's edge. Layout, window
+            // resizing and the sidebar button move it too, with the pointer elsewhere or no button down.
+            guard let split = notification.object as? NSSplitView, split === enclosingSplit, dragsDivider(of: split) else { return }
             timer?.invalidate(); timer = nil
             pending = sample(in: split)
             pendingSplit = pending == nil ? nil : split
             if pending != nil { schedule() }
+        }
+
+        private func dragsDivider(of split: NSSplitView) -> Bool {
+            guard NSEvent.pressedMouseButtons & 1 != 0, let window, let pane = split.arrangedSubviews.first else { return false }
+            let pointer = split.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            // At the narrowest and widest the pointer runs on ahead of the divider.
+            let edge = pane.frame.maxX, width = pane.frame.width
+            if width <= MacSidebarWidthPreference.minimum + 0.5 { return pointer.x < edge + 12 }
+            if width >= MacSidebarWidthPreference.maximum - 0.5 { return pointer.x > edge - 12 }
+            return abs(pointer.x - edge) < 12
         }
 
         private func schedule() {
