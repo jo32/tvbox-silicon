@@ -20,11 +20,11 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
     }
     @MainActor private static var writers: [URL: WeakWriter] = [:]
     /// The writer for `file`, shared by every history on it; the first one opened decides its `database`.
-    @MainActor static func writer(for file: URL, database: URL? = nil) -> PlaybackHistoryPersistence {
+    @MainActor static func writer(for file: URL, database: URL? = nil, log: Diagnostics = .shared) -> PlaybackHistoryPersistence {
         let key = file.standardizedFileURL
         if let writer = writers[key]?.value { return writer }
         writers = writers.filter { $0.value.value != nil }
-        let writer = PlaybackHistoryPersistence(file: key, database: database.flatMap(UserDatabase.open))
+        let writer = PlaybackHistoryPersistence(file: key, database: database.flatMap(UserDatabase.open), log: log)
         writers[key] = WeakWriter(writer)
         return writer
     }
@@ -48,7 +48,10 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
     private var written: [String: PlaybackHistoryEntry]?
     /// The highest `seq` given, which orders rows saved at the same time. Only on `queue`.
     private var sequence = 0
-    private init(file: URL, database: Database?) { self.file = file; self.database = database }
+    /// The last save failed, and the log says so. Only on `queue`.
+    private var failing = false
+    private let log: Diagnostics
+    private init(file: URL, database: Database?, log: Diagnostics) { self.file = file; self.database = database; self.log = log }
 
     /// An instance opened during an asynchronous save must see the newest in-process state.
     var latestEntries: [PlaybackHistoryEntry]? { lock.withLock { latest?.entries } }
@@ -61,26 +64,48 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
             guard let database else { return nil }
             do {
                 let rows = try database.write { db in
-                    try UserDatabase.importOnce("history", db) { try Self.importFile(file, db) }
-                    return try Self.rows(db)
+                    try UserDatabase.importOnce("history", db) { try Self.importFile(file, db, log) }
+                    return try Self.rows(db, log)
                 }
                 written = Dictionary(rows.map { ($0.entry.id, $0.entry) }, uniquingKeysWith: { first, _ in first })
                 sequence = rows.map(\.seq).max() ?? 0
                 return rows.map(\.entry)
             } catch {
                 // The JSON file again, for reading and saving: its copy is older, but nothing is lost from now on.
-                Diagnostics.shared.record(.error, "history", "database read failed, saving to the file: \(error)")
+                log.record(.error, "history", "database read failed, saving to the file: \(Self.describe(error))")
                 self.database = nil
                 return nil
             }
         }
     }
 
-    /// The JSON file's entries as the history opened them (newest first, once each, no more than the limit).
-    private static func importFile(_ file: URL, _ db: Database.Connection) throws {
-        guard let data = try? Data(contentsOf: file), data.count <= 2 * 1024 * 1024,
-              let decoded = try? JSONDecoder().decode([PlaybackHistoryEntry].self, from: data) else { return }
-        let entries = PlaybackHistory.normalized(decoded)
+    /// What went wrong, for the diagnostic log: no path (it can hold the user's name) and nothing of what was watched.
+    private static func describe(_ error: Error) -> String {
+        if let failure = error as? Database.Failure { return failure.description }
+        let error = error as NSError, underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        return "\(error.domain) \(error.code)" + (underlying.map { " underlying=\($0.domain) \($0.code)" } ?? "")
+    }
+
+    /// The JSON file's entries, newest first, once each, no more than the limit; nil without the file, or when it can't
+    /// be read, which the log says.
+    static func entries(inFile file: URL, log: Diagnostics) -> [PlaybackHistoryEntry]? {
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        do {
+            let data = try Data(contentsOf: file)
+            guard data.count <= 2 * 1024 * 1024 else {
+                log.record(.error, "history", "file too large to read bytes=\(data.count)")
+                return nil
+            }
+            return PlaybackHistory.normalized(try JSONDecoder().decode([PlaybackHistoryEntry].self, from: data))
+        } catch {
+            log.record(.error, "history", "file read failed: \(describe(error))")
+            return nil
+        }
+    }
+
+    /// The JSON file's entries as the history opened them.
+    private static func importFile(_ file: URL, _ db: Database.Connection, _ log: Diagnostics) throws {
+        guard let entries = Self.entries(inFile: file, log: log) else { return }
         let encoder = JSONEncoder()
         for (index, entry) in entries.enumerated() {
             try db.execute("INSERT OR REPLACE INTO history(id, updated, seq, entry) VALUES (?, ?, ?, ?)",
@@ -90,11 +115,16 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
     }
 
     /// Every row, newest first; a row this build can't read is left out (and goes at the next save).
-    private static func rows(_ db: Database.Connection) throws -> [(entry: PlaybackHistoryEntry, seq: Int)] {
+    private static func rows(_ db: Database.Connection, _ log: Diagnostics) throws -> [(entry: PlaybackHistoryEntry, seq: Int)] {
         let decoder = JSONDecoder()
-        return try db.query("SELECT entry, seq FROM history ORDER BY updated DESC, seq DESC") { row in
+        let all = try db.query("SELECT entry, seq FROM history ORDER BY updated DESC, seq DESC") { row in
             row.data(0).flatMap { try? decoder.decode(PlaybackHistoryEntry.self, from: $0) }.map { ($0, row.int(1)) }
-        }.compactMap { $0 }
+        }
+        let rows = all.compactMap { $0 }
+        if rows.count < all.count {
+            log.record(.error, "history", "unreadable rows left out: \(all.count - rows.count) of \(all.count)")
+        }
+        return rows
     }
 
     func prioritize(_ entries: [PlaybackHistoryEntry], cache: MediaCache) {
@@ -169,7 +199,18 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
                     try data.write(to: file, options: .atomic)
                 }
                 outcome = Result(revision: save.revision, error: nil)
-            } catch { outcome = Result(revision: save.revision, error: error.localizedDescription) }
+            } catch {
+                outcome = Result(revision: save.revision, error: error.localizedDescription)
+                // Playing saves every few seconds: the first failure of a run is logged, and the save that ends it.
+                if !failing {
+                    failing = true
+                    log.record(.error, "history", "save failed to=\(database == nil ? "file" : "database") entries=\(save.entries.count): \(Self.describe(error))")
+                }
+            }
+            if failing, outcome.error == nil {
+                failing = false
+                log.record(.info, "history", "saved again entries=\(save.entries.count)")
+            }
             lock.withLock { result = outcome }
             save.completed(outcome)
         }
@@ -189,7 +230,7 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
                     // After a failed save: what the file holds now. Rows not in `entries` go, those this build can't
                     // read too.
                     try db.execute("DELETE FROM history WHERE id NOT IN (SELECT value FROM json_each(?))", [.text(Self.json(Array(next.keys)))])
-                    rows = Dictionary(try Self.rows(db).map { ($0.entry.id, $0.entry) }, uniquingKeysWith: { first, _ in first })
+                    rows = Dictionary(try Self.rows(db, log).map { ($0.entry.id, $0.entry) }, uniquingKeysWith: { first, _ in first })
                     sequence = try db.scalar("SELECT MAX(seq) FROM history") ?? 0
                 }
                 for id in rows.keys where next[id] == nil {

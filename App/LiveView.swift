@@ -1,6 +1,10 @@
 import SwiftUI
 import TVCore
 
+private enum FavoriteChannelShortcuts {
+    static let key = "live.showsFavoriteChannels"
+}
+
 struct LiveView: View {
     @Environment(Store.self) private var store
     @State private var query = ""
@@ -14,6 +18,7 @@ struct LiveView: View {
     @AppStorage("liveSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     /// Play Last Channel (#3985): Live TV opens on the channel watched last.
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
+    @StoredSetting(FavoriteChannelShortcuts.key) private var showsFavoriteChannels = false
     /// Play Last Channel ran when the tab first showed; coming back from a playlist or the player doesn't run it again.
     @State private var resumedOnAppear = false
     @State private var resuming = false
@@ -36,6 +41,9 @@ struct LiveView: View {
                                     query = item; remember(item); searchFocused = false
                                 }
                                 LiveSourceGrid(sources: sources, grouped: true)
+                                if showsFavoriteChannels, !store.visibleFavorites(.live).isEmpty {
+                                    favoriteChannels
+                                }
                                 #if os(tvOS)
                                 // No toolbar on Apple TV: the way to hide a platform or bring one back is where the list ends.
                                 RouteLink { LiveSourcesEditor(presented: false) } label: {
@@ -121,6 +129,22 @@ struct LiveView: View {
 }
 
 extension LiveView {
+    /// Only the current profile's existing favorites, using the same lineup as the Favorites page.
+    private var favoriteChannels: some View {
+        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            SectionHeader(title: L10n.text("Favorite Channels"))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
+                ForEach(store.visibleFavorites(.live)) { item in
+                    if case .live(let channel) = item {
+                        ChannelCard(channel: channel, shortcut: true) { store.watchFavorite($0) }
+                    }
+                }
+            }
+        }
+        .tvFocusSection()
+        .accessibilityIdentifier("live.favoriteChannels")
+    }
+
     /// Plays the channel watched last, from its playlist as it loads now, so Previous/Next Channel and the channel list
     /// work as if it had been picked there (#3985). Nothing when the switch is off, something already plays, the
     /// playlist is gone or hidden, or the playlist no longer lists the channel. A playlist that can't be loaded right now
@@ -1570,6 +1594,8 @@ private struct FavoriteCloudRow: View {
 struct ChannelLogo: View {
     let channel: Channel
     var size: CGFloat = 50
+    /// Shortcuts can show an already cached logo but never load an uncached one.
+    var cachedOnly = false
     private static let palette: [[Color]] = [
         [Brand.cyan, Color(red: 0.05, green: 0.36, blue: 0.75)], [Brand.indigo, Color(red: 0.20, green: 0.22, blue: 0.62)],
         [Brand.teal, Color(red: 0.04, green: 0.42, blue: 0.55)], [Color(red: 0.62, green: 0.50, blue: 1.0), Color(red: 0.32, green: 0.18, blue: 0.62)],
@@ -1600,7 +1626,7 @@ struct ChannelLogo: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
         .task(id: channel.logo) {
-            guard let url = channel.logo, art == nil else { return }
+            guard !cachedOnly, let url = channel.logo, art == nil else { return }
             loaded = await ChannelLogoArt.load(url)
         }
     }
@@ -1638,6 +1664,8 @@ struct ChannelCard: View {
     let channel: Channel
     /// Whether the card shows if the channel is on the air: the Favorites page does, where a room can be off.
     var showsStatus = false
+    /// The live home shortcuts are a local list, without background response, guide or preview requests.
+    var shortcut = false
     /// How the card plays its channel, when it is one of a list to switch through (#1010).
     var play: ((Channel) -> Void)? = nil
     var body: some View {
@@ -1648,28 +1676,34 @@ struct ChannelCard: View {
                 if let play { play(channel) } else { store.playing = channel }
             } label: {
                 HStack(spacing: 14) {
-                    ChannelLogo(channel: channel)
+                    ChannelLogo(channel: channel, cachedOnly: shortcut)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 8) {
                             Text(channel.displayName).font(.headline).foregroundStyle(.primary).lineLimit(1)
                             // How quickly it answers, with Response Times on (#3843).
-                            ChannelResponseBadge(channel: channel).font(.caption2).foregroundStyle(.secondary)
+                            if !shortcut { ChannelResponseBadge(channel: channel).font(.caption2).foregroundStyle(.secondary) }
                         }
                         HStack(spacing: 0) {
                             // On the air or not, for a live room on the Favorites page.
-                            if showsStatus, LiveStatusProbe.probes(channel) { LiveStatusBadge(channel: channel) }
-                            // What's on now, when the playlist has a guide (#802).
-                            NowOnText(channel: channel, otherwise: channel.displayGroup).lineLimit(1)
+                            if shortcut {
+                                Text(channel.displayGroup).lineLimit(1)
+                            } else {
+                                if showsStatus, LiveStatusProbe.probes(channel) { LiveStatusBadge(channel: channel) }
+                                // What's on now, when the playlist has a guide (#802).
+                                NowOnText(channel: channel, otherwise: channel.displayGroup).lineLimit(1)
+                            }
                         }
                         .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
             }.rowCardButton()
-            ProgrammeCatchupButton(channel: channel) { replay in
-                if let play { play(replay) } else { store.playing = replay }
+            if !shortcut {
+                ProgrammeCatchupButton(channel: channel) { replay in
+                    if let play { play(replay) } else { store.playing = replay }
+                }
+                .labelStyle(.iconOnly).buttonStyle(.plain).frame(width: 44, height: 44)
             }
-            .labelStyle(.iconOnly).buttonStyle(.plain).frame(width: 44, height: 44)
             Button { if drag?.active != true { store.toggleFavorite(channel) } } label: {
                 Image(systemName: favorite ? "heart.fill" : "heart")
                     .font(.title3).foregroundStyle(favorite ? Brand.rose : .secondary)
@@ -1683,7 +1717,7 @@ struct ChannelCard: View {
         .contentPanel()
         #if os(iOS)
         // Not in a strip that reorders by dragging: there a long press starts a drag.
-        .modifier(ChannelPreviewMenu(channel: channel, enabled: drag == nil) {
+        .modifier(ChannelPreviewMenu(channel: channel, enabled: drag == nil && !shortcut) {
             if let play { play(channel) } else { store.playing = channel }
         })
         #elseif os(macOS)
@@ -1702,6 +1736,7 @@ struct ChannelCard: View {
 struct LiveSourcesEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @StoredSetting(FavoriteChannelShortcuts.key) private var showsFavoriteChannels = false
     /// False when the page is pushed, as from the Sources tab: a NavigationStack of its own inside a pushed page drew
     /// only a yellow warning sign, and the tab's stack then pushed blank pages until the app was quit (#3689). Pushed,
     /// it leaves Done out too, as Back takes the viewer out. No default, so every caller says which it is.
@@ -1736,6 +1771,10 @@ struct LiveSourcesEditor: View {
         #if os(tvOS)
         TVSettingsSubpage(symbol: "eye.slash", title: L10n.text("Hide or Show Live TV"),
                           subtitle: L10n.text("Ticked platforms and playlists show in Live TV and Watch Now.")) {
+            TVSettingsSection(title: L10n.text("Live TV")) {
+                TVSettingsToggle(title: L10n.text("Favorite Channels"), isOn: $showsFavoriteChannels)
+                    .accessibilityIdentifier("live.edit.favoriteChannels")
+            }
             ForEach(sections, id: \.id) { section in
                 TVSettingsSection(title: section.title) {
                     ForEach(section.sources) { source in
@@ -1783,6 +1822,10 @@ struct LiveSourcesEditor: View {
                     #endif
             } footer: {
                 Text(L10n.text("Built-in platforms and a subscription's playlists can't be deleted, only hidden. A playlist added as its own subscription can be removed here."))
+            }
+            Section(L10n.text("Live TV")) {
+                Toggle(L10n.text("Favorite Channels"), isOn: $showsFavoriteChannels)
+                    .accessibilityIdentifier("live.edit.favoriteChannels")
             }
             ForEach(sections, id: \.id) { section in
                 let hidden = section.sources.filter { !shown($0) }
