@@ -125,26 +125,83 @@ extension SettingsRow where Trailing == EmptyView {
     }
 }
 
-/// A row that opens a subpage.
-/// A settings row's press highlight (#6192): the glass row background replaced the list's own selection
-/// colour, so a tapped row gave no sign it was pressed. The label itself tints while the finger is down;
-/// the drag is simultaneous, so scrolling and the link's own tap are untouched.
+#if os(iOS)
+/// A settings row's press highlight (#6192): the glass row background replaced the list's own selection colour, so a
+/// tapped row gave no sign it was pressed. The label tints while a finger rests on the row.
 private struct SettingsPressHighlight: ViewModifier {
     @State private var pressed = false
     func body(content: Content) -> some View {
-        content
-            .background {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(Brand.accent.opacity(pressed ? 0.18 : 0))
-                    .padding(.vertical, -6)
-            }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in if !pressed { pressed = true } }
-                    .onEnded { _ in pressed = false }
-            )
+        content.background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Brand.accent.opacity(pressed ? 0.18 : 0))
+                .padding(.horizontal, -8).padding(.vertical, -6)
+                .allowsHitTesting(false)
+                .animation(.easeOut(duration: pressed ? 0.08 : 0.25), value: pressed)
+            RowPressWatcher { pressed = $0 }
+        }
     }
 }
+
+/// Says when a finger rests on the list row this is in. It only watches: a SwiftUI drag that starts at once competes with
+/// the list's scrolling and the row's own tap, and is never told when the list takes the touch over.
+private struct RowPressWatcher: UIViewRepresentable {
+    let changed: (Bool) -> Void
+
+    func makeUIView(context: Context) -> Marker { Marker() }
+    func updateUIView(_ marker: Marker, context: Context) { marker.changed = changed }
+    static func dismantleUIView(_ marker: Marker, coordinator: ()) { marker.detach() }
+
+    final class Marker: UIView, UIGestureRecognizerDelegate {
+        var changed: (Bool) -> Void = { _ in }
+        private var press: UILongPressGestureRecognizer?
+        private var start = CGPoint.zero
+        private var shown = false
+
+        /// Only marks the row; touches go to it.
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            detach()
+            guard window != nil else { return }
+            var view = superview
+            while let current = view, !(current is UICollectionViewCell) { view = current.superview }
+            guard let cell = view else { return }
+            let press = UILongPressGestureRecognizer(target: self, action: #selector(pressed))
+            // Long enough that a scroll that starts on the row doesn't light it.
+            press.minimumPressDuration = 0.08
+            press.cancelsTouchesInView = false
+            press.delaysTouchesEnded = false
+            press.delegate = self
+            cell.addGestureRecognizer(press)
+            self.press = press
+        }
+
+        func detach() {
+            if let press { press.view?.removeGestureRecognizer(press) }
+            press = nil
+            show(false)
+        }
+
+        @objc private func pressed(_ press: UILongPressGestureRecognizer) {
+            let point = press.location(in: window)
+            switch press.state {
+            case .began: start = point; show(true)
+            case .changed: if hypot(point.x - start.x, point.y - start.y) > 10 { show(false) }
+            default: show(false)
+            }
+        }
+
+        private func show(_ on: Bool) {
+            guard shown != on else { return }
+            shown = on
+            changed(on)
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+}
+#endif
 
 extension View {
     @ViewBuilder func settingsPressHighlight() -> some View {
@@ -156,6 +213,7 @@ extension View {
     }
 }
 
+/// A row that opens a subpage.
 struct SettingsLinkRow<Destination: View>: View {
     let symbol: String
     var tint: Color = .gray
