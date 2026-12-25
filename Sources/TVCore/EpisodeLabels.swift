@@ -34,11 +34,11 @@ public enum EpisodeLabels {
         var found: [Int: Mark] = [:]
         for (index, name) in cleaned.enumerated() { if let mark = marked(name) { found[index] = mark } }
         if !enough(found.count, of: names.count) {
-            var merged = byDifference(cleaned).mapValues { Mark(season: nil, episode: $0) }
+            var merged = byDifference(cleaned.map(withoutCodec)).mapValues { Mark(season: nil, episode: $0) }
             merged.merge(found) { $1 }
             guard enough(merged.count, of: names.count) else {
                 if let shown = ranges(cleaned, language: language) { return shown }
-                guard names.count == 1, let episode = trailingEpisode(cleaned[0]) else { return nil }
+                guard names.count == 1, let episode = trailingEpisode(withoutCodec(cleaned[0])) else { return nil }
                 return [L10n.text("Episode %1$@", String(episode), language: language)]
             }
             found = merged
@@ -167,6 +167,8 @@ public enum EpisodeLabels {
     private static let leadingNumber = regex(#"^(\d{1,3})(?=[ ._~-])"#)
     /// A version at the end, "AAC2.0" or "DDP5.1", not an episode.
     private static let versionNumber = regex(#"[0-9]\.[0-9]$"#)
+    /// H.265, H 264, x265: the codec, whose number read as episode 265 where a film's name ends with it (#9968).
+    private static let codecNumber = regex(#"(?<![a-z0-9])([hx][ ._]?)26[3-6](?![0-9])"#)
     /// A date at the end, "2026.01.02", not an episode.
     private static let dateStamp = regex(#"(?:19|20)[0-9]{2}[._-][0-9]{1,2}[._-][0-9]{1,2}$"#)
     private static let qualityTag = regex(#"^(?:2160p|1080p|720p|480p|4k|8k|hdr\d*|dv|dovi|hevc|h26[45]|x26[45]|60fps|国语|粤语|英语|中字|双语)$"#)
@@ -182,6 +184,10 @@ public enum EpisodeLabels {
     /// The name without its size tag ("[1.18GB] "), the share's tag after it ("【太阳鱼】") and file extension.
     static func clean(_ name: String) -> String {
         replacing(fileExtension, in: replacing(shareTag, in: replacing(sizeTag, in: name))).trimmingCharacters(in: .whitespaces)
+    }
+    /// The name with its codec's number gone, for reading an episode from what is left.
+    private static func withoutCodec(_ name: String) -> String {
+        codecNumber.stringByReplacingMatches(in: name, range: NSRange(name.startIndex..., in: name), withTemplate: "$1")
     }
     /// A file's name without its extension and without its size, whichever end the source put that at:
     /// "X.mp4 [16.39GB]" as "[16.39GB] X.mp4" (#9524).
