@@ -190,7 +190,7 @@ private func context(_ episode: String = "1") -> PlaybackHistoryContext {
 
     let file = FileManager.default.temporaryDirectory.appending(path: "history-\(UUID().uuidString).json")
     defer { try? FileManager.default.removeItem(at: file) }
-    let history = PlaybackHistory(url: file)
+    let history = PlaybackHistory(file: file)
     history.incognito = incognito
     let music = MusicLibrary(file: nil)
     music.incognito = incognito

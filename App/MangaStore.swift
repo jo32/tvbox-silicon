@@ -140,11 +140,12 @@ import TVCore
     private init() {
         selectedSource = UserDefaults.standard.string(forKey: "manga.source")
         #if os(tvOS)
-        readerMode = MangaReaderMode(rawValue: UserDefaults.standard.string(forKey: "manga.readerMode") ?? "") ?? .rightToLeft
+        let mode = MangaReaderMode(rawValue: UserDefaults.standard.string(forKey: "manga.readerMode") ?? "") ?? .rightToLeft
         #else
-        readerMode = MangaReaderMode(rawValue: UserDefaults.standard.string(forKey: "manga.readerMode") ?? "") ?? .vertical
+        let mode = MangaReaderMode(rawValue: UserDefaults.standard.string(forKey: "manga.readerMode") ?? "") ?? .vertical
         #endif
-        scrollsRightToLeft = UserDefaults.standard.object(forKey: "manga.scrollsRightToLeft") as? Bool ?? (readerMode == .rightToLeft)
+        readerMode = mode
+        scrollsRightToLeft = UserDefaults.standard.object(forKey: "manga.scrollsRightToLeft") as? Bool ?? (mode == .rightToLeft)
         turnStyle = MangaTurnStyle(rawValue: UserDefaults.standard.string(forKey: "manga.turnStyle") ?? "") ?? .slide
         let shelf = shelfStore.load()
         favorites = shelf.favorites; history = shelf.history; bookmarks = shelf.bookmarks; readChapters = shelf.read; updates = shelf.updates
