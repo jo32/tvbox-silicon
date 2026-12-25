@@ -145,7 +145,7 @@ struct FeedReaderView: View {
         var parts = [feedTitle]
         if let author = article.item.author, !author.isEmpty { parts.append(author) }
         if let date = article.item.published ?? article.item.updated {
-            parts.append(date.formatted(date: .abbreviated, time: .shortened))
+            parts.append(date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))
         }
         return parts.joined(separator: " · ")
     }
