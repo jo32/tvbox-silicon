@@ -60,6 +60,8 @@ struct SitesView: View {
     /// Choosing a group for the batch-selected sources (#9248).
     @State private var choosingGroupForSelected = false
     @State private var pendingGroupSites: [Site] = []
+    /// Suppresses the group/kind scroll-to-top reset while jumping back to `picked` (#9625).
+    @State private var locatingPicked = false
     /// The source whose name and note are being edited (#7202).
     @State private var naming: Site?
     /// How tall the health summary above the list is, and for which group (`KeepsScrollPosition`, #5440).
@@ -252,8 +254,8 @@ struct SitesView: View {
                 // Another group starts at its top (#2920). Kept where the last one was scrolled to, a short group
                 // drew nothing: the lazy stack stayed pages tall and the scroll view still far down it, below its
                 // few sources. Removing the subscription being shown did the same, falling back to the first group.
-                .onChange(of: current(groups)) { proxy.scrollTo(Self.pageTop, anchor: .top) }
-                .onChange(of: activeKind) { proxy.scrollTo(Self.pageTop, anchor: .top) }
+                .onChange(of: current(groups)) { if !locatingPicked { proxy.scrollTo(Self.pageTop, anchor: .top) } }
+                .onChange(of: activeKind) { if !locatingPicked { proxy.scrollTo(Self.pageTop, anchor: .top) } }
                 .onChange(of: kinds) { _, new in
                     // A removed or disabled source can take the last member of a kind away.
                     if let kindFilter, !new.contains(kindFilter) { self.kindFilter = nil }
@@ -286,6 +288,13 @@ struct SitesView: View {
                     if pick != nil, let picked, !visibleGroups.flatMap(\.sites).prefix(5).contains(where: { $0.key == picked }) {
                         proxy.scrollTo(picked, anchor: .center)
                     }
+                }
+                .task(id: picked) {
+                    guard pick != nil, let picked else { return }
+                    await Task.yield()
+                    guard !Task.isCancelled,
+                          !visibleGroups.flatMap(\.sites).prefix(5).contains(where: { $0.key == picked }) else { return }
+                    proxy.scrollTo(picked, anchor: .center)
                 }
                 #if os(iOS)
                 .sensoryFeedback(.selection, trigger: swipes)
