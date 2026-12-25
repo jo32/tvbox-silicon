@@ -4951,3 +4951,34 @@
 "Clear plugin sign-ins & data" = "Clear plugin sign-ins & data";
 "Clear plugin sign-ins & data?" = "Clear plugin sign-ins & data?";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone.";
+
+/* Recaps */
+"Year in Review" = "Year in Review";
+"My Recap" = "My Recap";
+"Nothing to Show Yet" = "Nothing to Show Yet";
+"Watch, listen or read something, and it appears here." = "Watch, listen or read something, and it appears here.";
+"Looking back…" = "Looking back…";
+"In Your Words" = "In Your Words";
+"Opening Words" = "Opening Words";
+"Closing Words" = "Closing Words";
+"Watch with me" = "Watch with me";
+"The big words your recap opens and ends with." = "The big words your recap opens and ends with.";
+"What It Shows" = "What It Shows";
+"Numbers" = "Numbers";
+"Most Watched" = "Most Watched";
+"Recommended by Me" = "Recommended by Me";
+"Poster Wall" = "Poster Wall";
+"Month by Month" = "Month by Month";
+"Novels and Comics" = "Novels and Comics";
+"Opens With" = "Opens With";
+"Choose" = "Choose";
+"None Chosen" = "None Chosen";
+"%lld of %lld chosen. They appear in the order you tap them." = "%lld of %lld chosen. They appear in the order you tap them.";
+"Create Page" = "Create Page";
+"Update and View" = "Update and View";
+"Makes a web page with only what you chose here. Anyone with its link can open it." = "Makes a web page with only what you chose here. Anyone with its link can open it.";
+"Delete Page" = "Delete Page";
+"Delete this page?" = "Delete this page?";
+"Its link stops working for everyone within a few minutes." = "Its link stops working for everyone within a few minutes.";
+"Couldn't open the page." = "Couldn't open the page.";
+"Episodes Watched" = "Episodes";

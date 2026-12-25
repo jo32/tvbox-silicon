@@ -62,6 +62,12 @@ struct AccountView: View {
                 if accounts.proAvailable, account.supporter?.paid == true { supporterSection(account) }
                 if accounts.proAvailable, let leaderboard = account.leaderboard { leaderboardSection(leaderboard) }
                 if let social = account.social { sharingSection(social) }
+                #if !os(tvOS)
+                // On the profile while there is one.
+                if account.social?.sharing != true {
+                    Section { RecapCards(name: Audience.Person.me?.shownName ?? account.name).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+                }
+                #endif
                 if accounts.telegramLogin != nil { telegramSection } else if accounts.appleWebLogin != nil { appleWebSection } else { methodsSection(account) }
                 endSection
             } else {

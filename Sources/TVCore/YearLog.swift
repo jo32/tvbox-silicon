@@ -16,6 +16,8 @@ public struct YearLog: Codable, Equatable, Sendable {
         /// A film's or show's year, a song's artists, a book's author.
         public var detail: String?
         public var artwork: URL?
+        /// A film's or show's `TMDBMatchStore` key, to find the TMDB work it is.
+        public var match: String?
         public var first: Date
         public var last: Date
         /// How much in each month (1-12): new episodes, plays, or new chapters.
@@ -34,7 +36,7 @@ public struct YearLog: Codable, Equatable, Sendable {
 
     /// `parts` done at `date`; those counted before don't count again. A song has none: every call is a play.
     public mutating func add(_ kind: Kind, key: String, title: String, detail: String? = nil, artwork: URL? = nil,
-                             parts: some Sequence<String>, at date: Date, calendar: Calendar = .current) {
+                             match: String? = nil, parts: some Sequence<String>, at date: Date, calendar: Calendar = .current) {
         guard calendar.component(.year, from: date) == year else { return }
         var item = items[key] ?? Item(kind: kind, title: title, first: date, last: date)
         let new = Set(parts).subtracting(item.parts)
@@ -45,6 +47,7 @@ public struct YearLog: Codable, Equatable, Sendable {
         if date >= item.last { item.title = title; item.last = date }
         item.detail = detail ?? item.detail
         item.artwork = artwork ?? item.artwork
+        item.match = match ?? item.match
         items[key] = item
     }
 
@@ -52,6 +55,25 @@ public struct YearLog: Codable, Equatable, Sendable {
     public mutating func removeAll(_ kind: Kind) { items = items.filter { $0.value.kind != kind } }
 
     // MARK: For the recap
+
+    /// Several years as one, for a recap that isn't of a year. Its months are of no use.
+    public static func merged(_ logs: [YearLog]) -> YearLog {
+        let logs = logs.sorted { $0.year < $1.year }
+        guard var all = logs.last else { return YearLog(year: 0) }
+        for log in logs.dropLast() {
+            all.items.merge(log.items) { newer, older in
+                var item = newer
+                item.first = min(older.first, newer.first)
+                item.months.merge(older.months, uniquingKeysWith: +)
+                item.parts.formUnion(older.parts)
+                item.detail = newer.detail ?? older.detail
+                item.artwork = newer.artwork ?? older.artwork
+                item.match = newer.match ?? older.match
+                return item
+            }
+        }
+        return all
+    }
 
     public struct Summary: Equatable, Sendable {
         public var videos: [Item], songs: [Item], novels: [Item], comics: [Item]
@@ -166,7 +188,7 @@ public struct YearLog: Codable, Equatable, Sendable {
         if let item = log(year).items[key], item.parts.isSuperset(of: parts), calendar.isDate(item.last, inSameDayAs: entry.updatedAt) { return }
         change(year) {
             $0.add(.video, key: key, title: context.displayVideoName, detail: context.year, artwork: ReadingCommunity.shareable(context.poster),
-                   parts: parts, at: entry.updatedAt, calendar: calendar)
+                   match: TMDBMatchStore.key(source: context.sourceKey, video: context.videoID), parts: parts, at: entry.updatedAt, calendar: calendar)
         }
     }
 

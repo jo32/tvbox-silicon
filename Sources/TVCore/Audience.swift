@@ -184,7 +184,13 @@ public enum Audience {
     // The website renders a person's profile (`/u/<id>`: what they watched and recommend) and one recommendation with
     // its note (`/r/<id>`) from the accounts server, so links open in any browser and unfurl in chat apps.
 
-    public static let website = URL(string: "https://yingxia.getmegaportal.com")!
+    public static var website: URL {
+        #if DEBUG
+        // QA: `-qaWebsite <url>`, a preview of the website.
+        if let url = UserDefaults.standard.string(forKey: "qaWebsite").flatMap(URL.init(string:)) { return url }
+        #endif
+        return URL(string: "https://yingxia.getmegaportal.com")!
+    }
 
     /// A person's public page; `person` is their profile ID (`Account.Social.id`, `Audience.Person.id`).
     public static func shareURL(person: String) -> URL { website.appending(path: "u/\(person)") }

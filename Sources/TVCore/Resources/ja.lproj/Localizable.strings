@@ -4951,3 +4951,34 @@
 "Clear plugin sign-ins & data" = "プラグインのサインインとデータを消去";
 "Clear plugin sign-ins & data?" = "プラグインのサインインとデータを消去しますか？";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "すべてのプラグインのサインインと設定は、次回アプリを開いたときに削除され、もう一度サインインが必要になります。音楽ソースは残ります。削除後は元に戻せません。";
+
+/* Recaps */
+"Year in Review" = "年間まとめ";
+"My Recap" = "わたしのまとめ";
+"Nothing to Show Yet" = "まだ表示できるものがありません";
+"Watch, listen or read something, and it appears here." = "観たもの、聴いたもの、読んだものがここに表示されます。";
+"Looking back…" = "振り返っています…";
+"In Your Words" = "あなたのことば";
+"Opening Words" = "最初のことば";
+"Closing Words" = "最後のことば";
+"Watch with me" = "いっしょに観よう";
+"The big words your recap opens and ends with." = "まとめの最初と最後に大きく表示されます。";
+"What It Shows" = "表示する内容";
+"Numbers" = "数字";
+"Most Watched" = "よく観た作品";
+"Recommended by Me" = "おすすめした作品";
+"Poster Wall" = "ポスター";
+"Month by Month" = "月ごとの記録";
+"Novels and Comics" = "小説とマンガ";
+"Opens With" = "最初に表示";
+"Choose" = "選ぶ";
+"None Chosen" = "未選択";
+"%lld of %lld chosen. They appear in the order you tap them." = "%2$lld件中%1$lld件を選択。タップした順に表示されます。";
+"Create Page" = "ページを作成";
+"Update and View" = "更新して表示";
+"Makes a web page with only what you chose here. Anyone with its link can open it." = "ここで選んだ内容だけのWebページを作成します。リンクを知っている人は誰でも開けます。";
+"Delete Page" = "ページを削除";
+"Delete this page?" = "このページを削除しますか？";
+"Its link stops working for everyone within a few minutes." = "数分以内にリンクは誰も開けなくなります。";
+"Couldn't open the page." = "ページを開けませんでした。";
+"Episodes Watched" = "話";

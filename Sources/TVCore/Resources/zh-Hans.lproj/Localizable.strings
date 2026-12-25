@@ -4949,3 +4949,34 @@
 "Clear plugin sign-ins & data" = "清除插件登录状态与数据";
 "Clear plugin sign-ins & data?" = "清除插件登录状态与数据？";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "所有插件的登录状态和设置会在下次打开 App 时删除，之后需要重新登录。音乐源会保留。删除后无法恢复。";
+
+/* Recaps */
+"Year in Review" = "年度回顾";
+"My Recap" = "我的回顾";
+"Nothing to Show Yet" = "暂时没有内容";
+"Watch, listen or read something, and it appears here." = "看过、听过或读过的内容会出现在这里。";
+"Looking back…" = "正在回顾…";
+"In Your Words" = "你想说的话";
+"Opening Words" = "开场文字";
+"Closing Words" = "结尾文字";
+"Watch with me" = "一起看吧";
+"The big words your recap opens and ends with." = "回顾开头和结尾显示的大字。";
+"What It Shows" = "显示内容";
+"Numbers" = "数字统计";
+"Most Watched" = "看得最多";
+"Recommended by Me" = "我的推荐";
+"Poster Wall" = "海报墙";
+"Month by Month" = "每月统计";
+"Novels and Comics" = "小说和漫画";
+"Opens With" = "开场内容";
+"Choose" = "挑选";
+"None Chosen" = "未选择";
+"%lld of %lld chosen. They appear in the order you tap them." = "已选 %lld/%lld，按点按顺序显示。";
+"Create Page" = "生成页面";
+"Update and View" = "更新并查看";
+"Makes a web page with only what you chose here. Anyone with its link can open it." = "生成的网页只包含你在这里选择的内容，拿到链接的人都能打开。";
+"Delete Page" = "删除页面";
+"Delete this page?" = "删除这个页面？";
+"Its link stops working for everyone within a few minutes." = "几分钟内，所有人都无法再打开它的链接。";
+"Couldn't open the page." = "无法打开页面。";
+"Episodes Watched" = "集";
