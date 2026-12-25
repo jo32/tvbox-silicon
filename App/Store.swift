@@ -1078,7 +1078,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             guard let self, self.music.queue?.current?.source == source else { return }
             guard let chapters, let index = NovelListening.renewed(item.chapter, in: chapters) else {
                 Diagnostics.shared.record(.info, "music", "audiobook source gave no new address")
-                self.music.stop()
+                self.music.chapterFailed("no new address")
                 return
             }
             self.music.play(NovelListening.queue(book: item.book, chapters: chapters, from: index), at: position > 1 ? position : nil)
