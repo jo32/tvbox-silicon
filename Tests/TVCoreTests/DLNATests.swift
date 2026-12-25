@@ -566,3 +566,26 @@ func castRelayDoesNotIssuePlaylistRoutesAcrossReset(declaredPlaylist: Bool) asyn
     #expect((partial as? HTTPURLResponse)?.statusCode == 206)
     #expect(part == segment[100..<1100])
 }
+
+/// The listener iOS took back can still say it is ready: a cast started then was given an address that refuses
+/// (#9470), as the repackaged-stream server was.
+@Test func aNewCastIsNotGivenAPortThatRefuses() async throws {
+    let dead = CastDeadPort()
+    let relay = CastRelay(refuses: { url in dead.port == url.port })
+    let source = URL(string: "https://cdn.example/v/movie.mp4")!
+    let first = try await relay.address(for: source, headers: [:], playlist: false, towards: nil)
+    #expect(try await relay.address(for: source, headers: [:], playlist: false, towards: nil).port == first.port)
+    dead.port = first.port
+    async let one = relay.address(for: source, headers: [:], playlist: false, towards: nil)
+    async let two = relay.address(for: source, headers: [:], playlist: false, towards: nil)
+    let (a, b) = try await (one, two)
+    #expect(a.port != first.port && a.port == b.port)
+    #expect(try await relay.address(for: source, headers: [:], playlist: false, towards: nil).port == a.port)
+    await relay.stop()
+}
+
+private final class CastDeadPort: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Int?
+    var port: Int? { get { lock.withLock { value } } set { lock.withLock { value = newValue } } }
+}

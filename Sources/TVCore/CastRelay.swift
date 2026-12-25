@@ -30,6 +30,11 @@ public actor CastRelay {
     private struct Ticket: Codable { let url: URL; let headers: String; let playlist: Bool }
     private var listener: NWListener?
     private var port: UInt16?
+    private var starting: Task<UInt16, Error>?
+    /// Whether nothing listens at an address any more.
+    private let refuses: @Sendable (URL) async -> Bool
+
+    init(refuses: @escaping @Sendable (URL) async -> Bool = { await PlaybackFailure.loopbackPortRefuses($0) }) { self.refuses = refuses }
     private var connections: [UUID: NWConnection] = [:]
     private var transfers: [UUID: Task<Void, Never>] = [:]
     private var headerDeadlines: [UUID: Task<Void, Never>] = [:]
@@ -84,7 +89,22 @@ public actor CastRelay {
     }
 
     private func start() async throws -> UInt16 {
-        if let port, listener?.state == .ready { return port }
+        // iOS takes back a suspended app's listening sockets, and the listener may still say it is ready while its port
+        // refuses: a cast started after a pause in the background was given the dead address (#9470). The TV stalling
+        // while the app is suspended (above) is separate: this is the address handed out once it is open again.
+        if let port, let current = listener, current.state == .ready {
+            guard await refuses(URL(string: "http://127.0.0.1:\(port)/")!) else { return port }
+            // Another caller may have replaced it meanwhile.
+            guard listener === current else { return try await start() }
+        }
+        if let starting { return try await starting.value }
+        let task = Task { try await self.listen() }
+        starting = task
+        defer { starting = nil }
+        return try await task.value
+    }
+
+    private func listen() async throws -> UInt16 {
         listener?.cancel(); listener = nil; port = nil
         let listener = try NWListener(using: .tcp)
         self.listener = listener

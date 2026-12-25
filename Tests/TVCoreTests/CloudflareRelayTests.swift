@@ -149,6 +149,28 @@ import Testing
         #expect(solver.presents == [false, true])  // refused: not asked again yet
     }
 
+    /// The listener iOS took back can still say it is ready: Python was given an address that refuses (#9470), as
+    /// the repackaged-stream server was.
+    @Test func pythonIsNotGivenAPortThatRefuses() async throws {
+        CloudflareRelay.install(HangingSolver())
+        defer { CloudflareRelay.install(nil) }
+        let dead = RelayDeadPort()
+        let relay = CloudflareRelay(file: FileManager.default.temporaryDirectory.appendingPathComponent("dead-\(UUID().uuidString).json"),
+                                    refuses: { url in dead.port == url.port })
+        func port() async -> Int? {
+            guard case .object(let settings) = await relay.settings(), case .number(let number)? = settings["port"] else { return nil }
+            return Int(number)
+        }
+        let first = try #require(await port())
+        #expect(await port() == first)
+        dead.port = first
+        async let one = port()
+        async let two = port()
+        let (a, b) = await (one, two)
+        #expect(a != nil && a != first && a == b)
+        #expect(await port() == a)
+    }
+
     @Test func withoutASolverPythonIsGivenNoRelay() async {
         CloudflareRelay.install(nil)
         #expect(await CloudflareRelay(file: FileManager.default.temporaryDirectory.appendingPathComponent("none.json")).settings() == .null)
@@ -208,4 +230,10 @@ private final class SiteStub: @unchecked Sendable {
     }
 
     func stop() { listener.cancel() }
+}
+
+private final class RelayDeadPort: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Int?
+    var port: Int? { get { lock.withLock { value } } set { lock.withLock { value = newValue } } }
 }

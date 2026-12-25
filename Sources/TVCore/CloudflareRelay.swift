@@ -55,6 +55,8 @@ public actor CloudflareRelay {
 
     private let queue = DispatchQueue(label: "com.tvbox.yingxia.cloudflare-relay")
     private let token = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    /// Whether nothing listens at an address any more.
+    private let refuses: @Sendable (URL) async -> Bool
     private var listener: NWListener?
     private var starting: Task<UInt16?, Never>?
     private var port: UInt16?
@@ -77,7 +79,10 @@ public actor CloudflareRelay {
     }()
     private let file: URL
 
-    init(file: URL = CloudflareRelay.defaultFile) { self.file = file }
+    init(file: URL = CloudflareRelay.defaultFile,
+         refuses: @escaping @Sendable (URL) async -> Bool = { await PlaybackFailure.loopbackPortRefuses($0) }) {
+        self.file = file; self.refuses = refuses
+    }
 
     static let defaultFile: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("com.tvbox.yingxia/cloudflare-clearances.json")
@@ -261,7 +266,13 @@ public actor CloudflareRelay {
     // MARK: Loopback server
 
     private func start() async -> UInt16? {
-        if let port, listener?.state == .ready { return port }
+        // iOS takes back a suspended app's listening sockets, and the listener may still say it is ready while its port
+        // refuses: Python was given the dead address after a pause in the background (#9470).
+        if let port, let current = listener, current.state == .ready {
+            guard await refuses(URL(string: "http://127.0.0.1:\(port)/")!) else { return port }
+            // Another caller may have replaced it meanwhile.
+            guard listener === current else { return await start() }
+        }
         if let starting { return await starting.value }
         let task = Task { await self.listen() }
         starting = task
