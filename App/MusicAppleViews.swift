@@ -84,7 +84,7 @@ struct MusicAppleAlbumAbout: View {
     /// Apple's `2003-07-31` as the viewer writes dates; a year alone stays a year.
     static func date(_ text: String) -> String {
         guard let date = try? Date(text, strategy: Date.ISO8601FormatStyle().year().month().day()) else { return text }
-        return date.formatted(date: .long, time: .omitted)
+        return date.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: L10n.locale))
     }
 }
 
