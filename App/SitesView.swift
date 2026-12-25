@@ -2691,8 +2691,6 @@ private struct SiteContentView: View {
     #if !os(tvOS)
     /// The source whose name and note are being edited (#7202).
     @State private var naming: Site?
-    /// Whether source categories wrap across multiple rows instead of scrolling horizontally (#1937).
-    @StoredSetting("site.categories.wrap") private var wrapCategories = false
     #endif
     /// The source as the subscription shows it now: renamed on this page, it keeps its key and takes the new name.
     private var shownSite: Site { store.subscription?.sites.first { $0.key == site.key } ?? site }
@@ -3079,13 +3077,51 @@ private struct SiteContentView: View {
         if !browser.categories.isEmpty || (initialLoading && folder == nil) {
             Group {
                 if browser.categories.isEmpty { ChipSkeletonRow() }
-                else { categoryBar(onSelect: onSelect) }
+                else {
+                    HStack(spacing: 8) {
+                        categoryBar(onSelect: onSelect)
+                        if orderedCategories.count > 4 { allCategoriesMenu(onSelect: onSelect) }
+                    }
+                }
             }
             .padding(.horizontal, Layout.gutter)
             .padding(.vertical, 8)
             .frame(maxWidth: Layout.maxWidth)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    /// Every category at once, for a source with more than the row shows (#1937): it opens from the row's end, as the
+    /// groups' does on Switch Source.
+    private func allCategoriesMenu(onSelect: @escaping () -> Void) -> some View {
+        // Nothing is ticked while a search shows; "" is the source's home, as in `browser.category`.
+        let chosen = Binding<String?>(get: { browser.query.isEmpty ? browser.category : nil }, set: { id in
+            guard let id else { return }
+            onSelect()
+            query = ""
+            if let item = orderedCategories.first(where: { $0.id == id }) {
+                let filters = CategoryFilter.initialChoices(item.filters)
+                startRequest { await browser.load(.list(category: id, query: "", page: 1, filters: filters), client: client) }
+            } else {
+                startRequest { await home() }
+            }
+        })
+        return Menu {
+            Picker(L10n.text("Categories"), selection: chosen) {
+                if browser.hasRecommendations { Text(L10n.text("Recommendations")).tag(String?.some("")) }
+                ForEach(orderedCategories) { item in Text(verbatim: ContentText.display(item.name)).tag(String?.some(item.id)) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
+                .glassSurface(.regular.interactive(), in: Circle())
+                .contentShape(Circle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(L10n.text("Categories"))
+        .accessibilityIdentifier("site.categories.all")
     }
     #endif
 
@@ -3097,110 +3133,57 @@ private struct SiteContentView: View {
         let orderedCategories = all.filter { !store.tabLayout.isHidden(scope: scope, id: $0.id) }
         let visibleIDs = orderedCategories.map(\.id)
         let hiddenCategories = all.filter { store.tabLayout.isHidden(scope: scope, id: $0.id) }
-        #if os(tvOS)
         return ChipRow(scrollTo: browser.query.isEmpty ? browser.category : nil) {
             GlassGroup(spacing: 8) {
                 HStack(spacing: 8) {
-                    categoryChips(orderedCategories: orderedCategories, hiddenCategories: hiddenCategories,
-                                  scope: scope, allIDs: allIDs, visibleIDs: visibleIDs, onSelect: onSelect)
+                    if browser.hasRecommendations {
+                        Chip(title: L10n.text("Recommendations"), selected: browser.query.isEmpty && browser.category.isEmpty) {
+                            onSelect()
+                            query = ""
+                            startRequest { await home() }
+                        }
+                    }
+                    // The source's own "推荐" category beside the chip above would be a second chip with the same name
+                    // (#2209). Without home videos there is no chip above, and the source's category stays: the page
+                    // opens on it.
+                    ForEach(Array(orderedCategories.enumerated()), id: \.element.id) { index, item in
+                        let pinned = store.pinnedTabs.contains(scope: scope, id: item.id)
+                        Chip(title: ContentText.display(item.name), selected: browser.query.isEmpty && browser.category == item.id, symbol: pinned ? "pin.fill" : nil) {
+                            onSelect()
+                            query = ""
+                            let filters = CategoryFilter.initialChoices(item.filters)
+                            startRequest { await browser.load(.list(category: item.id, query: "", page: 1, filters: filters), client: client) }
+                        }
+                        .id(item.id)
+                        .tabLayoutMenu(pinned: pinned, canMoveLeft: index > 0, canMoveRight: index < orderedCategories.count - 1, pin: {
+                            store.pinnedTabs.toggle(scope: scope, id: item.id)
+                            // In an arranged row the pin also takes the front place, as it does unarranged.
+                            if !pinned, store.tabLayout.hasOrder(scope: scope) {
+                                store.tabLayout.saveOrder(scope: scope, ids: [item.id] + allIDs.filter { $0 != item.id })
+                            }
+                            // Pinning selects the tab too: the strip scrolls its new front spot into view.
+                            if !pinned {
+                                onSelect()
+                                query = ""
+                                let filters = CategoryFilter.initialChoices(item.filters)
+                                startRequest { await browser.load(.list(category: item.id, query: "", page: 1, filters: filters), client: client) }
+                            }
+                        }, move: { offset in
+                            store.tabLayout.move(scope: scope, id: item.id, by: offset, current: allIDs, visible: visibleIDs)
+                        }, hide: {
+                            store.tabLayout.setHidden(scope: scope, id: item.id, true, current: allIDs)
+                            // Hiding the open category leaves its list under no chip: go home instead.
+                            if browser.category == item.id {
+                                onSelect()
+                                query = ""
+                                startRequest { await home() }
+                            }
+                        })
+                    }
+                    if !hiddenCategories.isEmpty { hiddenCategoryMenu(hiddenCategories, scope: scope, current: allIDs) }
                 }
             }.padding(.vertical, 4)
         }
-        #else
-        let totalChips = orderedCategories.count + (browser.hasRecommendations ? 1 : 0) + (hiddenCategories.isEmpty ? 0 : 1)
-        let canWrap = totalChips > 4
-        let wrapped = canWrap && wrapCategories
-        let toggleLabel = wrapped ? L10n.text("Single-Row Categories") : L10n.text("Multi-Row Categories")
-        return HStack(alignment: .top, spacing: 6) {
-            if wrapped {
-                GlassGroup(spacing: 8) {
-                    ChipFlowLayout(spacing: 8, rowSpacing: 8) {
-                        categoryChips(orderedCategories: orderedCategories, hiddenCategories: hiddenCategories,
-                                      scope: scope, allIDs: allIDs, visibleIDs: visibleIDs, onSelect: onSelect)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.vertical, 4)
-            } else {
-                ChipRow(scrollTo: browser.query.isEmpty ? browser.category : nil) {
-                    GlassGroup(spacing: 8) {
-                        HStack(spacing: 8) {
-                            categoryChips(orderedCategories: orderedCategories, hiddenCategories: hiddenCategories,
-                                          scope: scope, allIDs: allIDs, visibleIDs: visibleIDs, onSelect: onSelect)
-                        }
-                    }.padding(.vertical, 4)
-                }
-            }
-            if canWrap {
-                Button {
-                    withAnimation(.snappy(duration: 0.25)) { wrapCategories.toggle() }
-                } label: {
-                    Image(systemName: wrapped ? "chevron.up" : "chevron.down")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 30, height: 32)
-                        .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .padding(.vertical, 4)
-                .accessibilityLabel(toggleLabel)
-                #if os(macOS)
-                .help(toggleLabel)
-                #endif
-            }
-        }
-        #endif
-    }
-
-    @ViewBuilder private func categoryChips(orderedCategories: [TVCore.Category], hiddenCategories: [TVCore.Category],
-                                            scope: String, allIDs: [String], visibleIDs: [String],
-                                            onSelect: @escaping () -> Void) -> some View {
-        if browser.hasRecommendations {
-            Chip(title: L10n.text("Recommendations"), selected: browser.query.isEmpty && browser.category.isEmpty) {
-                onSelect()
-                query = ""
-                startRequest { await home() }
-            }
-        }
-        // The source's own "推荐" category beside the chip above would be a second chip with the same name
-        // (#2209). Without home videos there is no chip above, and the source's category stays: the page
-        // opens on it.
-        ForEach(Array(orderedCategories.enumerated()), id: \.element.id) { index, item in
-            let pinned = store.pinnedTabs.contains(scope: scope, id: item.id)
-            Chip(title: ContentText.display(item.name), selected: browser.query.isEmpty && browser.category == item.id, symbol: pinned ? "pin.fill" : nil) {
-                onSelect()
-                query = ""
-                let filters = CategoryFilter.initialChoices(item.filters)
-                startRequest { await browser.load(.list(category: item.id, query: "", page: 1, filters: filters), client: client) }
-            }
-            .id(item.id)
-            .tabLayoutMenu(pinned: pinned, canMoveLeft: index > 0, canMoveRight: index < orderedCategories.count - 1, pin: {
-                store.pinnedTabs.toggle(scope: scope, id: item.id)
-                // In an arranged row the pin also takes the front place, as it does unarranged.
-                if !pinned, store.tabLayout.hasOrder(scope: scope) {
-                    store.tabLayout.saveOrder(scope: scope, ids: [item.id] + allIDs.filter { $0 != item.id })
-                }
-                // Pinning selects the tab too: the strip scrolls its new front spot into view.
-                if !pinned {
-                    onSelect()
-                    query = ""
-                    let filters = CategoryFilter.initialChoices(item.filters)
-                    startRequest { await browser.load(.list(category: item.id, query: "", page: 1, filters: filters), client: client) }
-                }
-            }, move: { offset in
-                store.tabLayout.move(scope: scope, id: item.id, by: offset, current: allIDs, visible: visibleIDs)
-            }, hide: {
-                store.tabLayout.setHidden(scope: scope, id: item.id, true, current: allIDs)
-                // Hiding the open category leaves its list under no chip: go home instead.
-                if browser.category == item.id {
-                    onSelect()
-                    query = ""
-                    startRequest { await home() }
-                }
-            })
-        }
-        if !hiddenCategories.isEmpty { hiddenCategoryMenu(hiddenCategories, scope: scope, current: allIDs) }
     }
 
     /// The row's hidden chips, to bring one (or all) back (#4157).
