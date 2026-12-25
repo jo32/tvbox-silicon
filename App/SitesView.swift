@@ -152,7 +152,7 @@ struct SitesView: View {
                     // Sources still hidden stay out of a picker, as before.
                     .filter { pick == nil || $0.kind != .hidden }
                     .filter { only == nil || $0.id == only }
-                let found = eligible.filtered(by: query)
+                let found = eligible.filtered(by: query, groupText: store.subscriptionNotes)
                 #if !os(tvOS)
                 // The available kinds come from every eligible source, not the current group or search.
                 // A search without matches must not hide the filter that the viewer can clear.
@@ -806,7 +806,7 @@ struct SitesView: View {
 
     /// The sources the page shows now: the ones Select All chooses.
     private var selectableSites: [Site] {
-        let groups = shown(store.sourceGroups(includeHidden: false).filtered(by: query).filter { only == nil || $0.id == only })
+        let groups = shown(store.sourceGroups(includeHidden: false).filtered(by: query, groupText: store.subscriptionNotes).filter { only == nil || $0.id == only })
         var seen = Set<String>()
         return groups.flatMap { group in
             group.sites.filter { site in
@@ -1287,7 +1287,7 @@ struct SourceSearchMatches: View {
     #endif
 
     var body: some View {
-        let groups = store.sourceGroups(includeHidden: false).filtered(by: query)
+        let groups = store.sourceGroups(includeHidden: false).filtered(by: query, groupText: store.subscriptionNotes)
         VStack(alignment: .leading, spacing: Layout.cardSpacing) {
             SearchVideosRow(query: query)
             if groups.isEmpty {
@@ -1404,10 +1404,15 @@ private extension Array where Element == SourceGroup {
     }
 
     /// Sites the query finds by name, pinyin or initials (`SourceNameMatch`, #4801); groups left empty drop out.
-    func filtered(by query: String) -> [SourceGroup] { matching(query) }
+    func filtered(by query: String, groupText: [String: String] = [:]) -> [SourceGroup] { matching(query, groupText: groupText) }
 }
 
 extension Store {
+    /// Each subscription's note by its address, for finding its sources by that tag (#6468).
+    var subscriptionNotes: [String: String] {
+        Dictionary(subscriptions.map { ($0.address, $0.note) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// The switched-on subscription a source came from; nil for the built-in ones. A Telegram channel's source reads
     /// as built in but was added as a subscription of its own, so it names that one (#6652). A source two
     /// subscriptions share is the first one's, as on the Sources page.

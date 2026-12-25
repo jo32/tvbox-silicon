@@ -94,3 +94,20 @@ private func finds(_ query: String, _ name: String) -> Bool { SourceNameMatch.ma
     #expect(found > 0)
     #expect(slowest < .milliseconds(16))
 }
+
+/// #6468: a subscription's note is its viewer's tag for it, so typing the tag (or the subscription's name) in Find a
+/// Source keeps that subscription's sources, instead of only sources whose names hold the word.
+@Test func aSubscriptionIsFoundByItsNameOrNote() {
+    func site(_ key: String, _ name: String) -> Site { Site(key: key, name: name, type: 3, api: "./x.js", raw: [:]) }
+    let tagged = SourceGroup(kind: .subscription("https://a.example/list.json"), title: "饭太硬",
+                             sites: [site("a", "玩偶"), site("b", "木偶")])
+    let other = SourceGroup(kind: .subscription("https://b.example/list.json"), title: "肥猫",
+                            sites: [site("c", "量子")])
+    let notes = ["https://a.example/list.json": "主力备份"]
+    #expect([tagged, other].matching("主力", groupText: notes).map(\.id) == [tagged.id])
+    #expect([tagged, other].matching("主力", groupText: notes).first?.sites.count == 2)
+    #expect([tagged, other].matching("饭太", groupText: notes).map(\.id) == [tagged.id])
+    // Without the note, and for a source's own name, filtering is as before.
+    #expect([tagged, other].matching("主力").isEmpty)
+    #expect([tagged, other].matching("量子", groupText: notes).first?.sites.map(\.key) == ["c"])
+}
