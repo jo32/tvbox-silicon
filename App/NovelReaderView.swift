@@ -878,6 +878,9 @@ struct NovelReaderView: View {
         let page = pageChoice.hex ?? pair.background, text = textChoice.hex ?? pair.text
         return (Color(novelHex: page), Color(novelHex: NovelContrast.readableText(page: page, text: text)))
     }
+    /// The controls, the panels and the lists over the page keep the theme's own pair: a text or page colour set apart
+    /// from it is for the book's page alone (#5110).
+    private var controlColors: (background: Color, text: Color) { activeTheme.colors(dark: dark) }
     private var style: NovelTypeStyle {
         NovelTypeStyle(fontSize: store.fontSize, lineHeight: store.lineHeight, font: store.font, text: colors.text, fontsReady: fonts.generation,
                        paragraphSpacing: store.paragraphSpacing, script: store.script,
@@ -922,12 +925,13 @@ struct NovelReaderView: View {
                     default: listenSidePanel
                     }
                 }
+                .foregroundStyle(controlColors.text)
                 .transition(.move(edge: .trailing))
             } else if chrome {
-                controls.transition(.opacity)
+                controls.foregroundStyle(controlColors.text).transition(.opacity)
             }
             #else
-            if chrome { controls.transition(.opacity) }
+            if chrome { controls.foregroundStyle(controlColors.text).transition(.opacity) }
             #endif
         }
         .foregroundStyle(colors.text)
@@ -987,7 +991,7 @@ struct NovelReaderView: View {
         }
         #endif
         .tvFullScreen(isPresented: $showContents) {
-            NovelReaderContents(model: model, colors: colors, dark: dark, showsBookmarks: $contentsShowsBookmarks, close: { showContents = false }) { index, position in
+            NovelReaderContents(model: model, colors: controlColors, dark: dark, showsBookmarks: $contentsShowsBookmarks, close: { showContents = false }) { index, position in
                 showContents = false
                 Task { await model.open(index, position: position) }
             }
@@ -1003,17 +1007,17 @@ struct NovelReaderView: View {
             #if os(macOS)
             .frame(minWidth: 460, minHeight: 520)
             #elseif !os(tvOS)
-            .presentationBackground(colors.background)
+            .presentationBackground(controlColors.background)
             #endif
         }
         .tvFullScreen(isPresented: $showDownload) {
             NovelDownloadSheet(model: model,
-                               colors: NovelListColors(background: colors.background, text: colors.text, accent: Brand.accent),
+                               colors: NovelListColors(background: controlColors.background, text: controlColors.text, accent: Brand.accent),
                                close: { showDownload = false })
             #if os(macOS)
             .frame(width: 500, height: 620)
             #elseif !os(tvOS)
-            .presentationBackground(colors.background)
+            .presentationBackground(controlColors.background)
             #endif
         }
         .onChange(of: store.pageTurn) { old, turn in model.switchLayout(from: old, to: turn) }
@@ -1874,8 +1878,8 @@ struct NovelReaderView: View {
             #endif
             // The page's own colour fades in behind the bar, so the text never runs under the buttons.
             .background {
-                LinearGradient(stops: [.init(color: colors.background, location: 0), .init(color: colors.background, location: 0.8),
-                                       .init(color: colors.background.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(stops: [.init(color: controlColors.background, location: 0), .init(color: controlColors.background, location: 0.8),
+                                       .init(color: controlColors.background.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea(edges: .top)
             }
             Spacer(minLength: 0)
@@ -1893,7 +1897,7 @@ struct NovelReaderView: View {
                 .focusSection()
                 #endif
                 .background(alignment: .bottom) {
-                    LinearGradient(colors: [colors.background.opacity(0), colors.background.opacity(0.9)], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(colors: [controlColors.background.opacity(0), controlColors.background.opacity(0.9)], startPoint: .top, endPoint: .bottom)
                         .padding(.top, -60)
                         .ignoresSafeArea(edges: .bottom)
                 }
@@ -1929,7 +1933,7 @@ struct NovelReaderView: View {
                 .scrollIndicators(.hidden)
                 #endif
                 .frame(maxHeight: panelMaxHeight)
-            case .listen: NovelReadAloudPanel(model: model, text: colors.text, start: startReading)
+            case .listen: NovelReadAloudPanel(model: model, text: controlColors.text, start: startReading)
             case nil: EmptyView()
             }
             if panel != nil { Divider().opacity(0.5) }
@@ -1980,7 +1984,7 @@ struct NovelReaderView: View {
     /// sliders, toggles or its own scrolling; a short pull springs back.
     private var panelGrabber: some View {
         Capsule()
-            .fill(colors.text.opacity(0.35))
+            .fill(controlColors.text.opacity(0.35))
             .frame(width: 40, height: 5)
             .frame(maxWidth: .infinity, minHeight: 24)
             .contentShape(Rectangle())
@@ -2179,7 +2183,7 @@ struct NovelReaderView: View {
                         guard !editing, let value = scrub else { return }
                         Task { await scrubbed(to: value) }
                     }
-                    .tint(colors.text.opacity(0.75))
+                    .tint(controlColors.text.opacity(0.75))
                 } else {
                     Spacer(minLength: 0)
                 }
@@ -2244,7 +2248,7 @@ struct NovelReaderView: View {
             .frame(maxWidth: .infinity, minHeight: 50)
             // Six controls share a phone's width: a long title at a large text size must shrink
             // inside its share, not push the row past the panel's edges (#5193).
-            .background(selected ? AnyShapeStyle(colors.text.opacity(0.12)) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(selected ? AnyShapeStyle(controlColors.text.opacity(0.12)) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -2501,7 +2505,7 @@ struct NovelReaderView: View {
         .frame(maxHeight: .infinity)
         .background {
             // Opaque: the page's lines showed through a nearly opaque panel and crossed its rows.
-            Rectangle().fill(colors.background)
+            Rectangle().fill(controlColors.background)
                 .shadow(color: .black.opacity(0.35), radius: 40)
                 .ignoresSafeArea()
         }
@@ -2736,11 +2740,11 @@ struct NovelReaderView: View {
                         }
                         .padding(.horizontal, 4)
                         .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(chosen == choice ? AnyShapeStyle(colors.text.opacity(0.14)) : AnyShapeStyle(colors.text.opacity(0.05)),
+                        .background(chosen == choice ? AnyShapeStyle(controlColors.text.opacity(0.14)) : AnyShapeStyle(controlColors.text.opacity(0.05)),
                                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(colors.text.opacity(chosen == choice ? 0.6 : 0), lineWidth: 1.5)
+                                .strokeBorder(controlColors.text.opacity(chosen == choice ? 0.6 : 0), lineWidth: 1.5)
                         }
                         #endif
                     }
@@ -2872,7 +2876,7 @@ struct NovelReaderView: View {
                             NovelDialogueHighlight.colors = palette
                             model.reconvert()
                         } label: {
-                            Image(systemName: "minus.circle").foregroundStyle(colors.text.opacity(0.7))
+                            Image(systemName: "minus.circle").foregroundStyle(controlColors.text.opacity(0.7))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(L10n.text("Remove")) \(L10n.text("Color")) \(index + 1)")
@@ -2886,7 +2890,7 @@ struct NovelReaderView: View {
                         model.reconvert()
                     } label: {
                         Label(L10n.text("Add Color"), systemImage: "plus.circle")
-                            .font(.caption).foregroundStyle(colors.text.opacity(0.8))
+                            .font(.caption).foregroundStyle(controlColors.text.opacity(0.8))
                     }
                     .buttonStyle(.plain)
                 }
@@ -2952,7 +2956,7 @@ struct NovelReaderView: View {
                         .frame(width: 34, height: 34)
                         .background(chip.background, in: Circle())
                         .overlay {
-                            Circle().strokeBorder(colors.text.opacity(chip.selected ? 0.9 : 0.2), lineWidth: chip.selected ? 2 : 1)
+                            Circle().strokeBorder(controlColors.text.opacity(chip.selected ? 0.9 : 0.2), lineWidth: chip.selected ? 2 : 1)
                         }
                 }
                 .buttonStyle(.plain)
@@ -3127,7 +3131,7 @@ struct NovelReaderView: View {
                     .background(swatch.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(selected ? colors.text : colors.text.opacity(0.15), lineWidth: selected ? 2 : 1)
+                            .strokeBorder(selected ? controlColors.text : controlColors.text.opacity(0.15), lineWidth: selected ? 2 : 1)
                     }
                 }
                 #if os(tvOS)
