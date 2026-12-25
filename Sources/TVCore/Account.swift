@@ -77,16 +77,18 @@ public struct Account: Codable, Sendable, Equatable {
             /// An easy (small) merged pull request instead, merged from 2026-12-06 on. The app never says where "easy"
             /// ends (the server's line count), so nobody aims just past it. A server from before sends none: standard.
             public var pullRequestSmall: Int
+            /// Someone opened the page of the person's year; once for each year.
+            public var recapOpened: Int
             /// The server's own (yingxia-accounts wrangler.jsonc), for explaining points before an account or a server
             /// has sent any.
             public static let standard = Rules(daily: 1, sent: 1, sentPerDay: 3, fixed: 50, adopted: 100, pullRequest: 500,
                                                pullRequestSmall: 100)
 
             public init(daily: Int, sent: Int, sentPerDay: Int, fixed: Int, adopted: Int, pullRequest: Int,
-                        pullRequestSmall: Int) {
+                        pullRequestSmall: Int, recapOpened: Int = 10) {
                 self.daily = daily; self.sent = sent; self.sentPerDay = sentPerDay
                 self.fixed = fixed; self.adopted = adopted; self.pullRequest = pullRequest
-                self.pullRequestSmall = pullRequestSmall
+                self.pullRequestSmall = pullRequestSmall; self.recapOpened = recapOpened
             }
 
             /// A server from before fixed bugs had their own rule paid them as adopted.
@@ -99,6 +101,7 @@ public struct Account: Codable, Sendable, Equatable {
                 fixed = try values.decodeIfPresent(Int.self, forKey: .fixed) ?? adopted
                 pullRequest = try values.decode(Int.self, forKey: .pullRequest)
                 pullRequestSmall = try values.decodeIfPresent(Int.self, forKey: .pullRequestSmall) ?? Self.standard.pullRequestSmall
+                recapOpened = try values.decodeIfPresent(Int.self, forKey: .recapOpened) ?? Self.standard.recapOpened
             }
         }
         public var total: Int
@@ -116,7 +119,27 @@ public struct Account: Codable, Sendable, Equatable {
         public var pullRequestsSmall: Int
         /// Added (or taken away) by the developer.
         public var adjusted: Int
+        /// For pages of the person's years that someone opened.
+        public var recaps: Int
         public var rules: Rules
+
+        private enum CodingKeys: String, CodingKey {
+            case total, days, sent, fixed, adopted, pullRequests, pullRequestsSmall, adjusted, recaps, rules
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var values = encoder.container(keyedBy: CodingKeys.self)
+            try values.encode(total, forKey: .total)
+            try values.encode(days, forKey: .days)
+            try values.encode(sent, forKey: .sent)
+            try values.encode(fixed, forKey: .fixed)
+            try values.encode(adopted, forKey: .adopted)
+            try values.encode(pullRequests, forKey: .pullRequests)
+            try values.encode(pullRequestsSmall, forKey: .pullRequestsSmall)
+            try values.encode(adjusted + recaps, forKey: .adjusted)  // As the server sends it: the account is kept and read again.
+            try values.encode(recaps, forKey: .recaps)
+            try values.encode(rules, forKey: .rules)
+        }
 
         public init(from decoder: any Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -127,7 +150,9 @@ public struct Account: Codable, Sendable, Equatable {
             adopted = try values.decode(Int.self, forKey: .adopted)
             pullRequests = try values.decode(Int.self, forKey: .pullRequests)
             pullRequestsSmall = try values.decodeIfPresent(Int.self, forKey: .pullRequestsSmall) ?? 0
-            adjusted = try values.decode(Int.self, forKey: .adjusted)
+            recaps = try values.decodeIfPresent(Int.self, forKey: .recaps) ?? 0
+            // The server counts them in `adjusted` too, for the apps from before.
+            adjusted = try values.decode(Int.self, forKey: .adjusted) - recaps
             rules = try values.decode(Rules.self, forKey: .rules)
         }
 

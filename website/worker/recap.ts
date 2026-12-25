@@ -36,6 +36,7 @@ export interface RecapKit {
   name: (name: string) => string;
   isCJK: (text: string) => boolean;
   cta: () => string;
+  opened: string; // where a visit is told (yingxia-accounts src/recap.ts)
 }
 
 
@@ -277,6 +278,12 @@ const count=e=>{const n=+e.dataset.n,f=new Intl.NumberFormat(d.documentElement.l
 const o=new IntersectionObserver(es=>es.forEach(x=>{if(!x.isIntersecting)return;o.unobserve(x.target);x.target.dataset.n?count(x.target):x.target.classList.add("seen")}),{threshold:.3});
 d.querySelectorAll("[data-n],.y-bars").forEach(e=>o.observe(e))})()`;
 
+// A year someone else opened earns its person points, once (yingxia-accounts src/recap.ts): said after three seconds on
+// screen, so a link's preview doesn't count, and never in the app, which shows people their own.
+const opened = (url: string) => `;(()=>{if(window.yingxia||navigator.webdriver||!navigator.sendBeacon)return;const d=document;let t;
+const go=()=>{clearTimeout(t);if(d.visibilityState==="visible")t=setTimeout(()=>{d.removeEventListener("visibilitychange",go);navigator.sendBeacon(${JSON.stringify(url)})},3000)};
+d.addEventListener("visibilitychange",go);go()})()`;
+
 // The cover's pictures take turns, six seconds each with a one-second cross-fade.
 const turn = (count: number) => {
   const slot = 100 / count, fade = slot / 6;
@@ -363,7 +370,7 @@ ${ranked.length > 1 ? `<ol class="y-rank" start="2">${ranked.slice(1).map(({ ite
   if (!premiere) {
     const wide = (d: Details) => kit.picture(d.backdrop, "w1280") || kit.picture(d.poster, "w780");
     return {
-      ...head, css: PRINT_CSS, script: PRINT_SCRIPT, bodyClass: "print", themeColor: "#ff4a1c", headScript: PRINT_HEAD, module: "",
+      ...head, css: PRINT_CSS, script: personal ? PRINT_SCRIPT : PRINT_SCRIPT + opened(kit.opened), bodyClass: "print", themeColor: "#ff4a1c", headScript: PRINT_HEAD, module: "",
       body: printPage({
         lang, year, hero: personal ? hero : "", message: personal ? recap.message || P.closing[lang] : "", say, name, person: kit.avatar(recap.person, 56), through: personal ? "" : fill(S.through[lang], { date: day(recap.until) }),
         totals: TOTALS.filter((key) => recap.totals[key]).map((key) => ({ label: S[key][lang], n: number.format(recap.totals[key]!) })),
@@ -408,7 +415,7 @@ ${ranked.length > 1 ? `<ol class="y-rank" start="2">${ranked.slice(1).map(({ ite
   return {
     ...head,
     css: CSS.replace("/*TURN*/", turn(Math.max(2, shots.length))),
-    script: SCRIPT,
+    script: personal ? SCRIPT : SCRIPT + opened(kit.opened),
     bodyClass: "premiere",
     themeColor: "#0b0b0d",
     headScript: DETECT,

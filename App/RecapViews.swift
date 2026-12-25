@@ -432,6 +432,9 @@ struct RecapEditor: View {
             if page == nil {
                 Text(L10n.text("Makes a web page with only what you chose here. Anyone with its link can open it."))
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            } else if kind == .year, let rules = AccountStore.shared.account?.points?.rules {
+                Text(L10n.text("Share the link: you get %lld points when someone opens it.", rules.recapOpened))
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
         }
         .padding(.horizontal, 20).padding(.vertical, 12)

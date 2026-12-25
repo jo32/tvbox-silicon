@@ -5205,3 +5205,7 @@
 "Up %lld%%" = "上移 %lld%%";
 "Down %lld%%" = "下移 %lld%%";
 "Video Tags on Bottom Left" = "视频标签在左下角";
+"Year in Review Shared" = "分享年度回顾";
+"+%lld a year, when someone opens your link" = "每年 +%lld，有人打开你的链接即可";
+"The first time someone opens the link to your Year in Review. Once for each year." = "有人第一次打开你的年度回顾链接时获得。每个年度只计一次。";
+"Share the link: you get %lld points when someone opens it." = "分享链接：有人打开就能获得 %lld 积分。";

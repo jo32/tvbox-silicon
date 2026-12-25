@@ -15,7 +15,7 @@ struct PointsGuideView: View {
     private var claim: String { "Yingxia account: \(accounts.account?.id ?? "u_…")" }
 
     private struct Rule: Identifiable {
-        enum Kind { case daily, feedback, fixed, adopted, pullRequest }
+        enum Kind { case daily, feedback, fixed, adopted, pullRequest, recap }
         let kind: Kind
         let symbol: String
         let tint: Color
@@ -43,6 +43,9 @@ struct PointsGuideView: View {
             Rule(kind: .pullRequest, symbol: "arrow.triangle.merge", tint: Color(red: 0.75, green: 0.5, blue: 1), artwork: "k-merge-purple", title: L10n.text("Merged Pull Requests"),
                  detail: L10n.text("Yingxia's code is on GitHub. Put this line in your pull request's description; each merged pull request counts once. Easy ones earn fewer points."),
                  points: rules.pullRequest),
+            Rule(kind: .recap, symbol: "square.and.arrow.up", tint: .blue, artwork: "k-share-blue", title: L10n.text("Year in Review Shared"),
+                 detail: L10n.text("The first time someone opens the link to your Year in Review. Once for each year."),
+                 points: rules.recapOpened),
         ]
     }
 

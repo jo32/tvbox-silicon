@@ -5207,3 +5207,7 @@
 "Up %lld%%" = "上へ %lld%%";
 "Down %lld%%" = "下へ %lld%%";
 "Video Tags on Bottom Left" = "ビデオタグを左下に";
+"Year in Review Shared" = "年間まとめの共有";
+"+%lld a year, when someone opens your link" = "年に +%lld、リンクが開かれたとき";
+"The first time someone opens the link to your Year in Review. Once for each year." = "年間まとめのリンクが初めて開かれたときにもらえます。各年につき1回です。";
+"Share the link: you get %lld points when someone opens it." = "リンクを共有しよう：誰かが開くと %lld ポイントもらえます。";

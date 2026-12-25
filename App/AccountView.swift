@@ -708,6 +708,11 @@ struct AccountView: View {
                     .buttonStyle(.plain)
                 }
             }
+            if points.recaps != 0 {
+                SettingsGroup {
+                    pointsRow(symbol: "square.and.arrow.up", tint: .blue, title: L10n.text("Year in Review Shared"), rule: L10n.text("+%lld a year, when someone opens your link", rules.recapOpened), earned: points.recaps)
+                }
+            }
             if points.adjusted != 0 {
                 SettingsGroup {
                     pointsRow(symbol: "slider.horizontal.3", tint: .gray, title: L10n.text("Set by the Developer"), rule: nil, earned: points.adjusted)
@@ -734,6 +739,9 @@ struct AccountView: View {
                 pointsRow(symbol: "arrow.triangle.merge", tint: .purple, title: L10n.text("Merged Pull Requests"),
                           rule: L10n.text("+%lld each, less for easy ones · %lld merged", rules.pullRequest, points.merged),
                           earned: points.pullRequestsEarned)
+                if points.recaps != 0 {
+                    pointsRow(symbol: "square.and.arrow.up", tint: .blue, title: L10n.text("Year in Review Shared"), rule: L10n.text("+%lld a year, when someone opens your link", rules.recapOpened), earned: points.recaps)
+                }
                 if points.adjusted != 0 {
                     pointsRow(symbol: "slider.horizontal.3", tint: .gray, title: L10n.text("Set by the Developer"), rule: nil, earned: points.adjusted)
                 }
