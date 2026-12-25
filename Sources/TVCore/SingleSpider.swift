@@ -287,6 +287,14 @@ public enum ImportedFiles {
         return "ext=\(ext.isEmpty ? "-" : String(ext)) looks=\(looks(data))"
     }
 
+    /// Whether the copy behind `address` is a script. One that isn't a whole source fails as a subscription's JSON, and
+    /// "the data isn't in the correct format" doesn't tell what to pick instead (#9785).
+    public static func isScriptCopy(_ address: String) -> Bool {
+        guard let url = URL(string: address), url.host()?.lowercased() == host, isScript(url), let file = file(for: url),
+              let data = try? Data(contentsOf: file) else { return false }
+        return ["script", "rule-script"].contains(looks(data))
+    }
+
     /// A coarse name for a file's content from its first bytes.
     static func looks(_ data: Data) -> String {
         let head = [UInt8](data.prefix(4096))
