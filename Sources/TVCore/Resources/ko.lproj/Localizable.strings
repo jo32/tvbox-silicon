@@ -4955,3 +4955,5 @@
 "Standard (33⅓ RPM)" = "표준(33⅓ RPM)";
 "Gentle (22 RPM)" = "부드럽게(22 RPM)";
 "Slow (16 RPM)" = "느리게(16 RPM)";
+"Show Lyrics Translation" = "가사 번역 표시";
+"Shows translated lyrics under each line when the song's lyrics include a translation." = "노래 가사에 번역이 포함된 경우 각 줄 아래에 번역을 표시합니다.";

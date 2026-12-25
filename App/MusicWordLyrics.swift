@@ -56,6 +56,7 @@ enum MusicLyricAlignment: Hashable {
 /// Pronunciation lines (romaji, pinyin) under the lyrics. They are read and kept with the lyrics, and shown only when
 /// this default is set: there is no switch for them yet, and until one is chosen the lyrics look as they did.
 enum MusicLyricRomanization { static let key = "musicShowsRomanization" }
+enum MusicLyricTranslation { static let key = "musicShowsTranslation" }
 
 /// Shared by Now Playing and Apple TV. Background voices keep their own timing and row.
 struct MusicLyricRow: View {
@@ -118,6 +119,7 @@ struct MusicLyricSheetRow: View {
     let synced: Bool
     let music: MusicPlaybackSession
     var alignment: MusicLyricAlignment = .leading
+    var showsTranslation = true
 
     var body: some View {
         let scale: CGFloat = line.isBackground == true ? 0.72 : 1
@@ -138,7 +140,7 @@ struct MusicLyricSheetRow: View {
             if showsRomanization, let romanization = line.romanization, !romanization.isEmpty {
                 Text(romanization).font(look.font(size: auxiliarySize * scale, weight: .regular)).foregroundStyle(quiet)
             }
-            if let translation = line.translation, !translation.isEmpty {
+            if showsTranslation, let translation = line.translation, !translation.isEmpty {
                 Text(translation).font(look.font(size: auxiliarySize * scale, weight: .regular)).foregroundStyle(quiet)
             }
         }

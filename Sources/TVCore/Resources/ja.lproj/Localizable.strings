@@ -4955,3 +4955,5 @@
 "Standard (33⅓ RPM)" = "標準（33⅓ RPM）";
 "Gentle (22 RPM)" = "ゆるやか（22 RPM）";
 "Slow (16 RPM)" = "低速（16 RPM）";
+"Show Lyrics Translation" = "歌詞の翻訳を表示";
+"Shows translated lyrics under each line when the song's lyrics include a translation." = "歌詞に翻訳が含まれている場合、各行の下に翻訳を表示します。";

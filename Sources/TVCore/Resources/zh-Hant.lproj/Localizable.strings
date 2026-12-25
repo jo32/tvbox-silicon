@@ -4953,3 +4953,5 @@
 "Standard (33⅓ RPM)" = "標準（33⅓ 轉/分）";
 "Gentle (22 RPM)" = "舒緩（22 轉/分）";
 "Slow (16 RPM)" = "慢速（16 轉/分）";
+"Show Lyrics Translation" = "顯示歌詞譯文";
+"Shows translated lyrics under each line when the song's lyrics include a translation." = "歌曲歌詞包含譯文時，在每行歌詞下方顯示譯文。";

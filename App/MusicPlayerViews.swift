@@ -487,6 +487,7 @@ struct MusicLyricsScriptPicker: View {
 struct MusicLyricLines: View {
     @Environment(Store.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(MusicLyricTranslation.key) private var showsTranslation = true
     let lyrics: MusicLyrics
     let current: Int?
     let size: CGFloat
@@ -508,10 +509,12 @@ struct MusicLyricLines: View {
                         #if os(tvOS)
                         // As Music on Apple TV: every line bold and white, the others faded.
                         MusicLyricRow(line: line, fontSize: size, auxiliarySize: translationSize, active: active,
-                                      synced: lyrics.synced, color: .white, music: store.music, alignment: alignment)
+                                      synced: lyrics.synced, color: .white, music: store.music, alignment: alignment,
+                                      showsTranslation: showsTranslation)
                         #else
                         MusicLyricSheetRow(line: line, fontSize: size, auxiliarySize: translationSize, active: active,
-                                           synced: lyrics.synced, music: store.music, alignment: alignment)
+                                           synced: lyrics.synced, music: store.music, alignment: alignment,
+                                           showsTranslation: showsTranslation)
                         #endif
                     }
                     .scaleEffect(reduceMotion ? 1 : (wordTimed ? (active ? 1 : 0.97) : (active ? 1.03 : 1)), anchor: alignment.anchor)
