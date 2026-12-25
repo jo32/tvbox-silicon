@@ -194,7 +194,7 @@ struct PointsLeaderboardView: View {
             lines.append(L10n.text("Sign in under Settings › Account to see your own rank."))
         }
         if let updated = board.updated {
-            lines.append(L10n.text("Updated %@", Date(timeIntervalSince1970: updated).formatted(date: .omitted, time: .shortened)))
+            lines.append(L10n.text("Updated %@", Date(timeIntervalSince1970: updated).formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale))))
         }
         return lines.joined(separator: "\n")
     }

@@ -44,8 +44,8 @@ struct LivePluginsView: View {
 
     struct Offer: Equatable { var address: URL; var name: String; var entries: [LivePlugins.Entry] }
 
-    static let note = L10n.text("Live plugins add platforms to Live TV, such as Huya, Douyu, Twitch and YouTube. They use the AngelLive plugin format: add a source by its address, its install link, or its short key.")
-    static let addNote = L10n.text("A plugin's scripts run inside Yingxia and reach only the internet. Add sources you trust.")
+    static var note: String { L10n.text("Live plugins add platforms to Live TV, such as Huya, Douyu, Twitch and YouTube. They use the AngelLive plugin format: add a source by its address, its install link, or its short key.") }
+    static var addNote: String { L10n.text("A plugin's scripts run inside Yingxia and reach only the internet. Add sources you trust.") }
 
     var body: some View {
         page

@@ -77,7 +77,7 @@ struct NovelSourcesView: View {
                         HStack {
                             let failure = listFailure(list)
                             FormLabel(symbol: "text.book.closed.fill", tint: .green, title: NovelSources.title(of: list),
-                                      subtitle: failure?.reason ?? L10n.text("Updated %@", list.updated.formatted(date: .abbreviated, time: .shortened)),
+                                      subtitle: failure?.reason ?? L10n.text("Updated %@", list.updated.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))),
                                       warning: failure != nil)
                                 .lineLimit(1)
                             Spacer()

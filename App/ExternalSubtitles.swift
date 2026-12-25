@@ -35,7 +35,7 @@ import UniformTypeIdentifiers
         }
         var title: String {
             let language = language
-            guard !language.isEmpty, let named = Locale.current.localizedString(forIdentifier: language) else { return name }
+            guard !language.isEmpty, let named = L10n.locale.localizedString(forIdentifier: language) else { return name }
             return "\(named) · \(name)"
         }
         var priority: SubtitlePriority.Descriptor?

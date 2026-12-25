@@ -294,7 +294,7 @@ private struct FeedbackComposer: View {
         guard let reading, let status = statuses[reading] else { return nil }
         guard let reply = status.replies.last else { return L10n.text("No replies yet. They'll appear here.") }
         let text = String(Feedback.reply(reply.text).characters)
-        return "\(L10n.text("Developer")) · \(reply.date.formatted(date: .abbreviated, time: .shortened))\n"
+        return "\(L10n.text("Developer")) · \(reply.date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))\n"
             + (text.count > 600 ? String(text.prefix(599)) + "…" : text)
     }
     #endif
@@ -1147,7 +1147,7 @@ private struct FeedbackHistory: View {
                         Text(item.title).font(compact ? .subheadline.weight(.medium) : .body.weight(.medium))
                             .lineLimit(expanded ? nil : 1)
                         HStack(spacing: 6) {
-                            Text(verbatim: "#\(item.number) · \(item.date.formatted(date: .abbreviated, time: .omitted))")
+                            Text(verbatim: "#\(item.number) · \(item.date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale)))")
                                 .font(.caption).foregroundStyle(.secondary)
                             if let tag { MemberTag(kind: tag).accessibilityLabel(tag.note) }
                         }
@@ -1180,7 +1180,7 @@ private struct FeedbackHistory: View {
             if let replies = status?.replies, !replies.isEmpty {
                 ForEach(replies, id: \.self) { reply in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: "\(L10n.text("Developer")) · \(reply.date.formatted(date: .abbreviated, time: .shortened))")
+                        Text(verbatim: "\(L10n.text("Developer")) · \(reply.date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))")
                             .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         Text(Feedback.reply(reply.text)).font(compact ? .callout : .body)
                             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -1195,7 +1195,7 @@ private struct FeedbackHistory: View {
             // What the viewer added later (Add Details), as it was posted.
             ForEach(status?.details ?? [], id: \.self) { detail in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: "\(L10n.text("You")) · \(detail.date.formatted(date: .abbreviated, time: .shortened))")
+                    Text(verbatim: "\(L10n.text("You")) · \(detail.date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))")
                         .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     Text(Feedback.reply(detail.text)).font(compact ? .callout : .body)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -1255,7 +1255,7 @@ private struct FeedbackElsewhere: View {
     }
 
     private func row(_ issue: Account.Feedback.Issue) -> some View {
-        let day = Date(timeIntervalSince1970: issue.sent).formatted(date: .abbreviated, time: .omitted)
+        let day = Date(timeIntervalSince1970: issue.sent).formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale))
         let tint = AccountView.statusTint(issue.status)
         return Button {
             if let url = URL(string: "https://github.com/jo32/tvbox-silicon/issues/\(issue.number)") { openURL(url) }

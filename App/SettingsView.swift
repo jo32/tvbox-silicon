@@ -459,7 +459,7 @@ struct LXSourcePage: View {
     private func detail(_ current: LXSource) -> String {
         let base = MusicLXSourcesModel.detail(current)
         guard let coolingUntil else { return base }
-        let status = L10n.text("Not answering lately, so other sources are asked first until %@.", coolingUntil.formatted(date: .omitted, time: .shortened))
+        let status = L10n.text("Not answering lately, so other sources are asked first until %@.", coolingUntil.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)))
         return base.isEmpty ? status : base + "\n" + status
     }
 
@@ -1864,7 +1864,7 @@ struct FormSettingsView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if Updates.channel != .none {
                         if let title = updates.availableTitle { Text(title) }
-                        else if let checked = updates.lastChecked { Text(L10n.text("Last checked %@", checked.formatted(date: .abbreviated, time: .shortened))) }
+                        else if let checked = updates.lastChecked { Text(L10n.text("Last checked %@", checked.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))) }
                     }
                     // The page ends on the copyright, centred, as the hero no longer carries it.
                     Text(Brand.copyright).font(.caption2).foregroundStyle(.tertiary)
@@ -1892,7 +1892,7 @@ struct FormSettingsView: View {
                         .disabled(updates.checking)
                     } label: {
                         FormLabel(symbol: "checkmark.circle.fill", tint: .green, title: L10n.text("Yingxia is up to date"),
-                                  subtitle: updates.lastChecked.map { L10n.text("Last checked %@", $0.formatted(date: .abbreviated, time: .shortened)) })
+                                  subtitle: updates.lastChecked.map { L10n.text("Last checked %@", $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))) })
                     }
                     .settingsAnchor(.softwareUpdate)
                 }
@@ -2435,6 +2435,15 @@ private extension FormSettingsView {
         .onChange(of: language) { _, code in AppLanguage.choose(code) }
         .accessibilityIdentifier("settings.language")
         .settingsAnchor(.language)
+        #if os(macOS)
+        if L10n.resolvedLanguage() != L10n.launchedLanguage {
+            HStack {
+                Text(L10n.text("The menu bar and system buttons change after a restart.")).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                Button(L10n.text("Restart Now")) { AppLanguage.relaunch() }
+            }
+        }
+        #endif
         if ContentText.offered { contentScriptToggle }
         if DetailScript.offered() { detailScriptToggle }
     }
@@ -3643,7 +3652,7 @@ struct AppearanceSettingsView: View {
                     .settingsAnchor(.ratingSources)
             }
             // Choosing a language shows at once (#9171): the page is rebuilt in it, as the rest of the app is.
-            SettingsGroup {
+            SettingsGroup(footer: L10n.resolvedLanguage() == L10n.launchedLanguage ? nil : L10n.text("Some system buttons change the next time Yingxia opens.")) {
                 Picker(selection: $language) {
                     Text(L10n.text("System Language")).tag("")
                     ForEach(AppLanguage.choices, id: \.code) { Text($0.name).tag($0.code) }
@@ -4754,7 +4763,7 @@ private struct DiagnosticDetail: View {
                 Spacer()
                 Button(L10n.text("OK")) { dismiss() }.controlButton()
             }
-            Text(entry.date.formatted(date: .abbreviated, time: .standard)).font(.caption).foregroundStyle(.secondary)
+            Text(entry.date.formatted(Date.FormatStyle(date: .abbreviated, time: .standard, locale: L10n.locale))).font(.caption).foregroundStyle(.secondary)
             ScrollView {
                 Text(entry.message).font(.system(.body, design: .monospaced)).selectable()
                     .frame(maxWidth: .infinity, alignment: .leading).padding(18)
@@ -5060,7 +5069,7 @@ struct TVSettingsView: View {
                 }.glassRow()
             } else {
                 TVSettingsAction(title: L10n.text("Check Now"),
-                                 value: updates.checking ? L10n.text("Checking…") : updates.lastChecked.map { L10n.text("Last checked %@", $0.formatted(date: .abbreviated, time: .shortened)) },
+                                 value: updates.checking ? L10n.text("Checking…") : updates.lastChecked.map { L10n.text("Last checked %@", $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))) },
                                  busy: updates.checking) { Task { await updates.check(manual: true) } }
                     .disabled(updates.checking)
             }
@@ -5973,6 +5982,18 @@ enum AppLanguage {
         if code.isEmpty { UserDefaults.standard.removeObject(forKey: key) } else { UserDefaults.standard.set([code], forKey: key) }
         LanguageWatch.shared.read()
     }
+
+    #if os(macOS)
+    /// Quits, and opens the app again once this copy has gone, so the two never run at once.
+    @MainActor static func relaunch() {
+        let reopen = Process()
+        reopen.executableURL = URL(fileURLWithPath: "/bin/sh")
+        reopen.arguments = ["-c", "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\"",
+                            Bundle.main.bundlePath, String(ProcessInfo.processInfo.processIdentifier)]
+        try? reopen.run()
+        NSApp.terminate(nil)
+    }
+    #endif
 }
 #endif
 

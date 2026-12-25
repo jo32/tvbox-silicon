@@ -705,8 +705,8 @@ struct CloudFolderView: View {
     /// "2 days ago" for the last week, the date before that.
     private func dateText(_ date: Date?) -> String {
         guard let date else { return "" }
-        if abs(date.timeIntervalSinceNow) < 7 * 86_400 { return date.formatted(.relative(presentation: .named)) }
-        return date.formatted(date: .abbreviated, time: .omitted)
+        if abs(date.timeIntervalSinceNow) < 7 * 86_400 { return date.formatted(.relative(presentation: .named).locale(L10n.locale)) }
+        return date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale))
     }
     #endif
 
@@ -717,7 +717,7 @@ struct CloudFolderView: View {
     private func subtitle(_ file: CloudFile) -> String {
         var parts: [String] = []
         if !file.isFolder, file.size > 0 { parts.append(ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file)) }
-        if let modified = file.modified { parts.append(modified.formatted(date: .abbreviated, time: .omitted)) }
+        if let modified = file.modified { parts.append(modified.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale))) }
         return parts.joined(separator: " · ")
     }
 

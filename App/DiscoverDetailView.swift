@@ -1082,7 +1082,7 @@ private struct DiscoverLoadFailure: View {
     private func message(_ resetsAt: Date?) -> String {
         if let resetsAt {
             return String(format: L10n.text("Too many title details were requested from your network today. They load again after %@."),
-                          resetsAt.formatted(date: .omitted, time: .shortened))
+                          resetsAt.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)))
         }
         if (error as? URLError)?.code == .notConnectedToInternet {
             return L10n.text("No internet connection. Check your network and try again.")

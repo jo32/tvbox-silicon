@@ -296,7 +296,7 @@ public enum AccountService {
                 case "current": L10n.text("This is already your Yingxia Pro address.")
                 case "too_soon":
                     L10n.text("Your address can be changed from %@.",
-                              Date(timeIntervalSince1970: changeFrom ?? 0).formatted(date: .abbreviated, time: .omitted))
+                              Date(timeIntervalSince1970: changeFrom ?? 0).formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale)))
                 case "taken": L10n.text("This address is already used by another Pro account.")
                 case "wait": L10n.text("A code was just sent. Wait a minute before asking for another.")
                 case "too_many": L10n.text("Too many codes today. Try again tomorrow.")

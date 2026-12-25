@@ -178,3 +178,11 @@ import Testing
     #expect(ContentText.display("這部電影講述了一個關於夢想與成長的故事。", language: "zh-Hans", enabled: false) == "這部電影講述了一個關於夢想與成長的故事。")
     #expect(ContentText.display("这部电影讲述了一个关于梦想与成长的故事。", language: "zh-Hant", enabled: false) == "这部电影讲述了一个关于梦想与成长的故事。")
 }
+
+/// A language chosen since the app opened names dates and languages in itself, and keeps the device's region (#9171).
+@Test func appLocaleTakesTheLanguageAndKeepsTheRegion() {
+    let locale = L10n.locale("zh-Hans", like: Locale(identifier: "en_JP"))
+    #expect(locale.language.languageCode?.identifier == "zh" && locale.region?.identifier == "JP")
+    #expect(locale.localizedString(forIdentifier: "ja") == "日语")
+    #expect(L10n.locale("en", like: Locale(identifier: "zh_CN")).localizedString(forIdentifier: "ja") == "Japanese")
+}

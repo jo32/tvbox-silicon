@@ -627,7 +627,7 @@ struct LiveRoomCard: View {
                     }
                     .coverOverlay(alignment: .bottomTrailing) {
                         if room.online > 0 {
-                            Label(room.online.formatted(.number.notation(.compactName)), systemImage: "person.2.fill")
+                            Label(room.online.formatted(.number.notation(.compactName).locale(L10n.locale)), systemImage: "person.2.fill")
                                 .font(.caption2.weight(.semibold)).foregroundStyle(.white).labelStyle(.titleAndIcon)
                                 .padding(.horizontal, 7).padding(.vertical, 3)
                                 .glassSurface(.regular.tint(.black.opacity(0.45)), in: Capsule()).padding(8)
@@ -773,7 +773,7 @@ struct LivePlatformCard: View {
                     // A phone's card has room for the audience only.
                     if !Self.compact || room.online == 0 { Text(ContentText.display(room.host.isEmpty ? room.title : room.host)).lineLimit(1) }
                     if room.online > 0 {
-                        Label(room.online.formatted(.number.notation(.compactName)), systemImage: "person.2.fill")
+                        Label(room.online.formatted(.number.notation(.compactName).locale(L10n.locale)), systemImage: "person.2.fill")
                             .labelStyle(.titleAndIcon).lineLimit(1).layoutPriority(1)
                     }
                 } else {

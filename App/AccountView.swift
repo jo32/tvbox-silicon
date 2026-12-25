@@ -824,7 +824,7 @@ struct AccountView: View {
     }
 
     @ViewBuilder private func issueRow(_ issue: Account.Feedback.Issue) -> some View {
-        let day = Date(timeIntervalSince1970: issue.sent).formatted(date: .abbreviated, time: .omitted)
+        let day = Date(timeIntervalSince1970: issue.sent).formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale))
         // No title yet (GitHub not asked): the number leads, so it isn't said twice.
         let label = SettingsRow(symbol: Self.statusSymbol(issue.status), tint: Self.statusTint(issue.status),
                                 title: issue.title.isEmpty ? L10n.text("Feedback #%lld", issue.number) : issue.title,

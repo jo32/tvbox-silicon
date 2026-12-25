@@ -23,6 +23,7 @@ import TVCore
     private var systemLanguage: NSObjectProtocol?
 
     init() {
+        _ = L10n.launchedLanguage
         // A Mac, or an iPhone with a second preferred language, can change the device's language under a running app;
         // this notification is the only word of it, and a page left open would otherwise keep the old words (#9171).
         systemLanguage = NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -45,5 +46,15 @@ import TVCore
         WidgetPublisher.shared.flush()
         #endif
         return true
+    }
+}
+
+/// The dates and counts SwiftUI formats itself, in the app's language.
+struct AppLocale: ViewModifier {
+    @State private var watch = LanguageWatch.shared
+    func body(content: Content) -> some View {
+        // Reading the language draws this again when it changes.
+        let _ = watch.language
+        content.environment(\.locale, L10n.locale)
     }
 }

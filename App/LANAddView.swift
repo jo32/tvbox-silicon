@@ -181,7 +181,7 @@ import TVCore
         case .starting: L10n.text("Starting…")
         case .listening:
             L10n.text("Stops at %@, or when you leave this page. Nothing listens in the background.",
-                      (deadline ?? .now).formatted(date: .omitted, time: .shortened))
+                      (deadline ?? .now).formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)))
         case .stopped(let reason): reason
         }
     }

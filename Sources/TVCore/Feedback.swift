@@ -85,7 +85,7 @@ public enum Feedback {
 
     /// A time later today, or a day and time.
     static func moment(_ date: Date) -> String {
-        Calendar.current.isDateInToday(date) ? date.formatted(date: .omitted, time: .shortened) : date.formatted(date: .abbreviated, time: .shortened)
+        Calendar.current.isDateInToday(date) ? date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)) : date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))
     }
 
     /// Characters kept; the server cuts there too.

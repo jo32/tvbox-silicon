@@ -4957,3 +4957,6 @@
 "Require Passcode for Cloud Files" = "网盘文件需要密码";
 "Turn Off Cloud Files Passcode" = "关闭网盘文件密码";
 "Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive." = "打开网盘文件和点播源中的网盘页面前需要应用密码。现在观看、搜索、收藏、播放记录、漫画和音乐仍可能显示网盘里的文件。";
+"Restart Now" = "立即重新启动";
+"The menu bar and system buttons change after a restart." = "菜单栏和系统按钮会在重新启动后更改语言。";
+"Some system buttons change the next time Yingxia opens." = "部分系统按钮会在下次打开映匣时更改语言。";

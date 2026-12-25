@@ -3082,7 +3082,7 @@ private struct SubscriptionCard: View {
 
     /// "8 sec. ago": the short form, so the end of the card stays narrow.
     nonisolated static func relative(_ date: Date) -> String {
-        date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+        date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(L10n.locale))
     }
 }
 

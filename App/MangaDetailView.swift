@@ -1402,7 +1402,8 @@ enum MangaChapterLayout {
     }()
 
     static func text(_ date: Date, now: Date = Date()) -> String {
-        let age = now.timeIntervalSince(date)
+        let age = now.timeIntervalSince(date), locale = L10n.locale
+        if relative.locale != locale { relative.locale = locale; day.locale = locale }
         if age >= 0, age < 7 * 86_400 { return relative.localizedString(for: date, relativeTo: now) }
         return day.string(from: date)
     }

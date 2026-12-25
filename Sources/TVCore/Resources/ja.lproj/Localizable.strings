@@ -4959,3 +4959,6 @@
 "Require Passcode for Cloud Files" = "クラウドファイルにパスコードを要求";
 "Turn Off Cloud Files Passcode" = "クラウドファイルのパスコードをオフにする";
 "Asks for the app passcode before showing Cloud Files and your drives' pages in Sources. Watch Now, search, favorites, history, comics and music can still show files from a drive." = "クラウドファイルと配信ソース内のドライブのページを開く前にアプリのパスコードを求めます。今すぐ観る、検索、お気に入り、履歴、漫画、音楽にはドライブのファイルが表示されることがあります。";
+"Restart Now" = "今すぐ再起動";
+"The menu bar and system buttons change after a restart." = "メニューバーとシステムのボタンは再起動後に切り替わります。";
+"Some system buttons change the next time Yingxia opens." = "一部のシステムのボタンは、次に映匣を開いたときに切り替わります。";

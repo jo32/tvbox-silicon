@@ -285,6 +285,7 @@ import TVCore
                 // Outside every modifier above, so the import and Douyin sheets get them too: on RootView alone, a
                 // yingxia://import link stopped the app ("No Observable object of type Store found", TestFlight 49-51).
                 .environment(store).environment(updates).environment(announcements).environment(assistant)
+                .modifier(AppLocale())
         }
         #if os(macOS)
         .defaultSize(width: 1240, height: 820)
@@ -323,7 +324,7 @@ import TVCore
         #if os(macOS)
         // The music mini player, floating over other apps at the bottom right; also in the Window menu.
         Window(L10n.text("Mini Player"), id: MusicMacMiniPlayer.windowID) {
-            MusicMacMiniPlayer().environment(store).modifier(ThemeTint())
+            MusicMacMiniPlayer().environment(store).modifier(ThemeTint()).modifier(AppLocale())
         }
         .windowStyle(.plain)
         .windowLevel(.floating)

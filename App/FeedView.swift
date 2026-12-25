@@ -791,7 +791,7 @@ private struct ArticleRow: View {
         var parts = [feedTitle]
         if let author = article.item.author, !author.isEmpty { parts.append(author) }
         if let date = article.item.published ?? article.item.updated {
-            parts.append(date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
+            parts.append(date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(L10n.locale)))
         }
         return parts.joined(separator: " · ")
     }

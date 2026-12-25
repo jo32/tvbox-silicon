@@ -48,9 +48,30 @@ public enum L10n {
     /// force now. Called when the language may have changed — Settings saving a choice, the app returning to the front,
     /// the system saying its language did (#9171) — before the new language is read.
     public static func languageChanged() {
+        // Known before anything can change it.
+        _ = launchedLanguage
         lock.lock()
         current = nil
         lock.unlock()
+    }
+
+    /// The language the app was opened in: what the system draws in the app (the Mac's menu bar, a search field's
+    /// Cancel) stays in it until the app is opened again.
+    public static let launchedLanguage = match(languagePreferences())
+
+    /// Dates, counts and the names of languages and countries, in the language the app is shown in. `Locale.current`
+    /// keeps the one the app was opened in, so a language chosen since takes its place there; the region and the
+    /// device's clock and calendar stay (#9171).
+    public static var locale: Locale {
+        let language = resolvedLanguage()
+        return language == launchedLanguage ? .autoupdatingCurrent : locale(language, like: .current)
+    }
+
+    static func locale(_ language: String, like current: Locale) -> Locale {
+        var components = Locale.Components(locale: current)
+        components.languageComponents = Locale.Language.Components(identifier: language)
+        components.languageComponents.region = current.region
+        return Locale(components: components)
     }
 
     /// One of `supportedLanguages` for a list of wanted languages: the first that matches, region names resolved
