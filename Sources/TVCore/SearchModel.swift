@@ -86,7 +86,7 @@ import Observation
 
     private let http: HTTPClient
     /// Every answer streams to disk as it arrives (#4932): first pages, so searching the same words again within
-    /// five minutes answers from there, and the cards that no longer fit the memory window (`payloadBudget`).
+    /// ten minutes answers from there, and the cards that no longer fit the memory window (`payloadBudget`).
     private let store: SearchResultStore?
     private let owner = UUID().uuidString
     /// This search's run in `store`.
