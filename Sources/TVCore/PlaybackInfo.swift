@@ -64,7 +64,16 @@ public struct PlaybackInfo: Equatable, Sendable {
         }
         if let codec { parts.append(codec) }
         if width > 0, height > 0 { parts.append("\(width)×\(height)") }
-        if let frameRate, frameRate.isFinite, frameRate > 0 { parts.append(Self.number(frameRate, digits: 2) + " fps") }
+        if let frameRate, frameRate.isFinite, frameRate > 0 {
+            // Smooth Motion's rate beside the file's own, as the tag over the seek bar writes it (#8563):
+            // the panel alone read as if nothing had changed.
+            if let smoothedFrameRate, smoothedFrameRate.isFinite,
+               Self.roundedRate(smoothedFrameRate) > Self.roundedRate(frameRate) {
+                parts.append(Self.number(frameRate, digits: 2) + "→" + Self.number(smoothedFrameRate, digits: 2) + " fps")
+            } else {
+                parts.append(Self.number(frameRate, digits: 2) + " fps")
+            }
+        }
         // Dolby Vision names itself; its base layer's transfer function would only repeat it.
         if codec?.hasPrefix("Dolby Vision") != true, let range = transferFunction.flatMap(Self.dynamicRange) { parts.append(range) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

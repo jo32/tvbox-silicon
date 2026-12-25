@@ -80,8 +80,11 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     // Smooth Motion draws 60 frames a second (#519).
     info.smoothedFrameRate = 60
     #expect(info.badges.last == "30→60FPS")
+    // The info panel says the same, so it doesn't read as if Smooth Motion did nothing (#8563).
+    #expect(info.video?.contains("29.97→60 fps") == true)
     info.frameRate = 60
     #expect(info.badges.last == "60FPS")
+    #expect(info.video?.contains("60 fps") == true && info.video?.contains("→") != true)
     info.videoCodec = code("avc1"); info.hardwareDecoding = nil; info.transferFunction = nil
     info.width = 2560; info.height = 1440; info.frameRate = nil
     #expect(info.badges == ["H264", "2K"])
@@ -207,6 +210,33 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     #expect(PlaybackTagStyle.look(stored: "capsules", badgeAddress: BadgePack.defaultAddress) == .capsules)
     #expect(PlaybackTagStyle.look(stored: "plain", badgeAddress: BadgePack.defaultAddress) == .plain)
     #expect(PlaybackTagStyle.look(stored: "badges", badgeAddress: "") == .badges)
+}
+
+/// #9123: finer badge sizes use the existing setting and preserve the three legacy presets.
+@Test func tagStyleSizeSliderPreservesSavedPresets() throws {
+    typealias Size = PlaybackTagStyle.Size
+    #expect(Size(rawValue: "small")?.scale == 0.85)
+    #expect(Size(rawValue: "standard")?.scale == 1)
+    #expect(Size(rawValue: "large")?.scale == 1.25)
+    #expect(Size.allCases.map(\.percentage) == Array(stride(from: 85.0, through: 150.0, by: 5.0)))
+    for value in Size.allCases {
+        #expect(Size.nearest(to: value.percentage) == value)
+        #expect(Size(rawValue: value.rawValue) == value)
+    }
+    #expect(Size.nearest(to: 139) == .p140)
+    #expect(Size.nearest(to: -100) == .small)
+    #expect(Size.nearest(to: 999) == .p150)
+    #expect(Size.nearest(to: .nan) == .standard)
+    let defaults = try #require(UserDefaults(suiteName: "tag-size-\(UUID().uuidString)"))
+    #expect(PlaybackTagStyle.load(defaults).size == .standard)
+    for value in Size.allCases {
+        defaults.set(value.rawValue, forKey: PlaybackTagStyle.sizeKey)
+        #expect(PlaybackTagStyle.load(defaults).size == value)
+    }
+    for invalid in ["invalid", "999", "nan", "137", "-1"] {
+        defaults.set(invalid, forKey: PlaybackTagStyle.sizeKey)
+        #expect(PlaybackTagStyle.load(defaults).size == .standard)
+    }
 }
 
 /// A stream that declares no frame rate is measured, and the measure wanders (#6130): the tag settles on the standard
