@@ -75,6 +75,13 @@ struct PlaybackTagStyleView: View {
         }
     }
 
+    /// Fetches the pack and its pictures again: the ones already drawn are kept in memory by address, and a picture that
+    /// changed there would stay the old one until the app restarts.
+    private func refreshPack() {
+        PlaybackBadgeRow.forget(packBadges.map(\.image))
+        packRefresh += 1
+    }
+
     /// Shows `pack` in the preview: its badge count, and its badges for the sample tags.
     private func show(_ pack: BadgePack) async {
         guard !Task.isCancelled else { return }
@@ -146,7 +153,7 @@ struct PlaybackTagStyleView: View {
                     .disabled(style.look != .badges)
                 TVSettingsToggle(title: L10n.text("Badge Background"), isOn: badgeBackgroundBinding)
                     .disabled(style.look != .badges)
-                TVSettingsAction(title: L10n.text("Refresh Badge Pack")) { packRefresh += 1 }
+                TVSettingsAction(title: L10n.text("Refresh Badge Pack"), action: refreshPack)
                     .disabled(style.look != .badges || badgePack.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
@@ -204,7 +211,7 @@ struct PlaybackTagStyleView: View {
                 .settingsSwitch()
                 .disabled(style.look != .badges)
                 .accessibilityIdentifier("settings.tagStyle.badgeBackground")
-                Button { packRefresh += 1 } label: {
+                Button(action: refreshPack) {
                     FormLabel(symbol: "arrow.clockwise", tint: .teal, title: L10n.text("Refresh Badge Pack"))
                 }
                 .disabled(style.look != .badges || badgePack.trimmingCharacters(in: .whitespaces).isEmpty)
