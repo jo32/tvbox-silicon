@@ -324,6 +324,7 @@ struct DiscoverAiringTile: View {
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 .overlay(alignment: .topLeading) { badge.padding(6) }
                 .overlay(alignment: .bottomLeading) { audience(20).padding(6) }
+                .zoomCover(cornerRadius: 12)
             VStack(alignment: .leading, spacing: 1) {
                 Text(ContentText.display(item.title)).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 caption.lineLimit(1)
