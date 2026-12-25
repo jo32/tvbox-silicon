@@ -151,6 +151,9 @@ struct EpisodeSkipSettingsView: View {
                 Section {
                     Button(L10n.text("Reset intro and outro"), role: .destructive) {
                         enabled = false; introStart = ""; intro = ""; outro = ""; outroEnd = ""; outroFromEnd = false
+                        // This episode's other parts too, and one half typed (#3223); other episodes keep theirs.
+                        parts.removeAll { $0.episode == session.skipEpisode }
+                        partStart = ""; partEnd = ""
                     }
                 }
             }
