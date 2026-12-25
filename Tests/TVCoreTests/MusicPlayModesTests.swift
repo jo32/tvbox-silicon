@@ -24,6 +24,8 @@ private func json(_ text: String) throws -> JSONValue { try JSONDecoder().decode
     #expect(MusicPlayOrder.shuffle.next(canShuffle: true, canRepeatOne: false) == .inOrder)
     #expect(MusicPlayOrder.inOrder.next(canShuffle: false, canRepeatOne: false) == .inOrder)
     #expect(MusicPlayOrder.repeatOne.symbol == "repeat.1" && MusicPlayOrder.shuffle.symbol == "shuffle")
+    // In a menu In Order must not draw Shuffle's arrows again (#9261).
+    #expect(Set(MusicPlayOrder.allCases.map(\.menuSymbol)).count == MusicPlayOrder.allCases.count)
 }
 
 @Test func repeatOneAndTheListRepeatAreSeparate() {
