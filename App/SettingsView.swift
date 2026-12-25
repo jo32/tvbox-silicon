@@ -394,7 +394,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
     /// The category that owns a search result's row, so a jump opens the right page straight away.
     static func `for`(_ target: SettingsSearchTarget) -> MacSettingsCategory {
         switch target {
-        case .feedback, .telegram, .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses:
+        case .feedback, .telegram, .softwareUpdate, .autoInstallUpdates, .releaseNotes, .website, .shareApp, .licenses:
             .about
         case .watchNow, .assistant, .followAlerts, .subtitleTranslation, .appIcon, .colorTheme,
              .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape,
@@ -1524,6 +1524,21 @@ struct FormSettingsView: View {
                 if !updates.history.isEmpty {
                     FormLink(symbol: "clock.arrow.circlepath", tint: .indigo, title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
                 }
+                // The official site where About readers look for it, and one tap to pass it on (#7572).
+                Link(destination: Brand.website) {
+                    FormLabel(symbol: "globe", tint: .blue, title: L10n.text("Official Website"), subtitle: "www.getmegaportal.com")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .formRowButton()
+                .accessibilityIdentifier("settings.website")
+                .settingsAnchor(.website)
+                ShareLink(item: Brand.website) {
+                    FormLabel(symbol: "square.and.arrow.up", tint: .green, title: L10n.text("Share Yingxia"))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .formRowButton()
+                .accessibilityIdentifier("settings.share")
+                .settingsAnchor(.shareApp)
                 FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
                 .settingsAnchor(.licenses)
             } header: {
@@ -2113,6 +2128,21 @@ struct FormSettingsView: View {
             if !updates.history.isEmpty {
                 FormLink(symbol: "clock.arrow.circlepath", tint: .indigo, title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
             }
+            // The official site where About readers look for it, and one tap to pass it on (#7572).
+            Link(destination: Brand.website) {
+                FormLabel(symbol: "globe", tint: .blue, title: L10n.text("Official Website"), subtitle: "www.getmegaportal.com")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .tint(.primary)
+            .accessibilityIdentifier("settings.website")
+            .settingsAnchor(.website)
+            ShareLink(item: Brand.website) {
+                FormLabel(symbol: "square.and.arrow.up", tint: .green, title: L10n.text("Share Yingxia"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .tint(.primary)
+            .accessibilityIdentifier("settings.share")
+            .settingsAnchor(.shareApp)
             FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
                 .settingsAnchor(.licenses)
         } header: {
@@ -2358,6 +2388,8 @@ enum SettingsSearchTarget: Hashable, Sendable {
     case softwareUpdate
     case autoInstallUpdates
     case releaseNotes
+    case website
+    case shareApp
     case licenses
     /// A row that lives on the Playback subpage on iPhone/iPad (#3098). The key is its stable identity.
     case playbackRow(String)
@@ -2441,7 +2473,7 @@ enum SettingsRowAnchor {
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .keepSourceIntro, .metadataProxy, .holdToQuit,
-            .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses,
+            .softwareUpdate, .autoInstallUpdates, .releaseNotes, .website, .shareApp, .licenses,
         ]
     }
 
@@ -3116,6 +3148,10 @@ private extension FormSettingsView {
             add(.releaseNotes, title: L10n.text("What's New in Version %@", updates.displayVersion), section: secAbout,
                 keywords: ["release", "notes", "changelog", "what's new", "更新日志"])
         }
+        add(.website, title: L10n.text("Official Website"), section: secAbout,
+            keywords: ["website", "site", "homepage", "官网", "网站"])
+        add(.shareApp, title: L10n.text("Share Yingxia"), section: secAbout,
+            keywords: ["share", "recommend", "分享", "推荐"])
         add(.licenses, title: L10n.text("Open Source Licenses"), section: secAbout,
             keywords: ["license", "open source", "third party", "开源", "协议", "许可"])
 
