@@ -3345,7 +3345,7 @@ enum IconStyle: String, CaseIterable, Identifiable {
         "languages": "character.bubble", "layers": "square.3.layers.3d", "library": "books.vertical.fill", "lightbulb": "lightbulb.fill",
         "link": "link", "list": "list.bullet", "lock": "lock.fill", "lock-open": "lock.open.fill",
         "log-out": "rectangle.portrait.and.arrow.right", "mail": "envelope.fill", "maximize": "arrow.up.left.and.arrow.down.right",
-        "megaphone": "megaphone.fill", "merge": "arrow.triangle.merge", "message-circle": "ellipsis.bubble.fill",
+        "megaphone": "megaphone.fill", "party-popper": "party.popper.fill", "merge": "arrow.triangle.merge", "message-circle": "ellipsis.bubble.fill",
         "message-square": "text.bubble.fill", "messages-square": "bubble.left.and.text.bubble.right.fill",
         "minimize": "arrow.down.right.and.arrow.up.left", "monitor": "display", "moon": "circle.lefthalf.filled",
         "move": "arrow.up.and.down", "music": "music.note", "package": "shippingbox.fill", "paintbrush": "paintbrush.fill",
