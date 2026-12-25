@@ -28,6 +28,13 @@ import TVCore
     private(set) var limit = FeedStore.listLimit
     /// Read state changed since a list was read, by article id, for every list that shows the article.
     private var readChanges: [String: Bool] = [:]
+    /// Starred articles by id (#6881), as NetNewsWire's starred feed keeps them; saved in the defaults.
+    private(set) var starred: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "feed.starred") ?? [])
+    func isStarred(_ article: FeedArticle) -> Bool { starred.contains(article.id) }
+    func setStarred(_ on: Bool, article: FeedArticle) {
+        if on { starred.insert(article.id) } else { starred.remove(article.id) }
+        UserDefaults.standard.set(Array(starred).sorted(), forKey: "feed.starred")
+    }
     /// The list is being read.
     private(set) var loading = false
     /// Feeds being fetched now, so their rows can say so and a second fetch of one is dropped.

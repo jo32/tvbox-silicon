@@ -5083,3 +5083,8 @@
 "Unread Only" = "未読のみ";
 "No Unread Articles" = "未読の記事はありません";
 "Everything here has been read. Turn off Unread Only in the More menu to see it all." = "ここにあるものはすべて読みました。すべて表示するには、その他メニューで「未読のみ」をオフにしてください。";
+"Starred Only" = "スター付きのみ";
+"No Starred Articles" = "スター付きの記事はありません";
+"Star an article from its long-press menu, and it shows here. Turn off Starred Only in the More menu to see everything." = "記事を長押ししてスターを付けるとここに表示されます。すべて表示するには、その他メニューで「スター付きのみ」をオフにしてください。";
+"Star" = "スターを付ける";
+"Unstar" = "スターを外す";

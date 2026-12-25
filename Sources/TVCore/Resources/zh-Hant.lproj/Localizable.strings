@@ -5081,3 +5081,8 @@
 "Unread Only" = "只看未讀";
 "No Unread Articles" = "沒有未讀文章";
 "Everything here has been read. Turn off Unread Only in the More menu to see it all." = "這裡的都讀過了。在更多選單裡關掉「只看未讀」即可全部顯示。";
+"Starred Only" = "只看星標";
+"No Starred Articles" = "沒有星標文章";
+"Star an article from its long-press menu, and it shows here. Turn off Starred Only in the More menu to see everything." = "長按文章加星標，就會顯示在這裡。在更多選單裡關掉「只看星標」即可全部顯示。";
+"Star" = "加星標";
+"Unstar" = "取消星標";
