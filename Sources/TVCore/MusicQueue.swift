@@ -114,6 +114,8 @@ public struct MusicQueue: Codable, Equatable, Sendable {
 
     /// "Previous" restarts the song once it has played a few seconds, as players do.
     public static let restartThreshold: Double = 3
+    /// Music Settings: Previous always goes to the song before, never restarts this one (#4895).
+    public static let previousAlwaysTrackKey = "musicPreviousAlwaysTrack"
 
     /// Whether "Previous" at `seconds` into the current item starts it again rather than going back one. A song restarts
     /// after `restartThreshold`; a book's chapter goes back to the chapter before (#3848): a chapter runs many minutes, and
