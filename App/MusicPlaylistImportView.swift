@@ -140,7 +140,7 @@ import UniformTypeIdentifiers
         case .starting: L10n.text("Starting…")
         case .listening:
             L10n.text("Stops at %@, or when you leave this page. Nothing listens in the background.",
-                      (deadline ?? .now).formatted(date: .omitted, time: .shortened))
+                      (deadline ?? .now).formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)))
         case .stopped(let reason): reason
         }
     }
@@ -151,6 +151,10 @@ struct MusicPlaylistImportView: View {
     var initialText = ""
     /// Shown in a sheet (#7152) rather than pushed as a page: adds a Done button to close it.
     var isSheet = false
+    /// Closes the sheet by clearing the presenter's binding (#9646): on the Mac the Done
+    /// button's `dismiss()` left the sheet up, with Esc and the backdrop doing nothing either,
+    /// so the only way out was quitting the app. Nil on a pushed page, where Done isn't shown.
+    var onClose: (() -> Void)?
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -187,7 +191,8 @@ struct MusicPlaylistImportView: View {
     /// The sheet's close button; the pushed page uses the stack's Back button instead (#7152).
     @ToolbarContentBuilder private var sheetDoneButton: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button(L10n.text("Done")) { dismiss() }
+            Button(L10n.text("Done")) { if let onClose { onClose() } else { dismiss() } }
+                .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("music.import.done")
         }
     }
@@ -930,6 +935,7 @@ struct MusicImportPlaylistLink: View {
 /// Import Playlist in a sheet (#7152): its own navigation stack gives it a title and a Done button, and a Mac sheet
 /// gets a sensible size like the app's other sheets.
 struct MusicPlaylistImportSheet: View {
+    @Binding var isPresented: Bool
     var initialText = ""
     /// The sheet's own stack path. Pages opened from the import page (Open Playlist, a matched song's choices) push
     /// here, inside the sheet: the Music tab's stack underneath would show them behind the sheet (#7152).
@@ -938,7 +944,7 @@ struct MusicPlaylistImportSheet: View {
     var body: some View {
         @Bindable var stack = self.stack
         NavigationStack(path: $stack.path) {
-            MusicPlaylistImportView(initialText: initialText, isSheet: true)
+            MusicPlaylistImportView(initialText: initialText, isSheet: true, onClose: { isPresented = false })
                 .routeDestinations()
         }
         .environment(\.openRoute, stack.opener)
@@ -955,7 +961,7 @@ extension View {
     #if !os(tvOS)
     /// Import Playlist as a sheet (#7152).
     func musicImportSheet(isPresented: Binding<Bool>, initialText: String = "") -> some View {
-        sheet(isPresented: isPresented) { MusicPlaylistImportSheet(initialText: initialText) }
+        sheet(isPresented: isPresented) { MusicPlaylistImportSheet(isPresented: isPresented, initialText: initialText) }
     }
     #endif
 

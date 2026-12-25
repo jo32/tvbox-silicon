@@ -8,6 +8,8 @@ import AVKit
 /// change; Show Next Line (#4848); and Floating Lyrics (#5169) on the Mac, iPhone and iPad. Every option left alone keeps
 /// each style's own look.
 struct MusicLyricsSettingsView: View {
+    @AppStorage(MusicLyricTranslation.key) private var showsTranslation = true
+
     var body: some View {
         @Bindable var look = MusicLyricsLook.shared
         #if os(tvOS)
@@ -28,6 +30,9 @@ struct MusicLyricsSettingsView: View {
             }
             TVSettingsSection(footer: Self.nextLineNote) {
                 TVSettingsToggle(title: L10n.text("Show Next Line"), isOn: $look.appearance.showsNextLine)
+            }
+            TVSettingsSection(footer: Self.translationNote) {
+                TVSettingsToggle(title: L10n.text("Show Lyrics Translation"), isOn: $showsTranslation)
             }
             if !look.appearance.isStandard {
                 TVSettingsSection {
@@ -94,6 +99,12 @@ struct MusicLyricsSettingsView: View {
                 } footer: {
                     Text(Self.nextLineNote)
                 }
+                Section {
+                    Toggle(L10n.text("Show Lyrics Translation"), isOn: $showsTranslation).settingsSwitch()
+                        .accessibilityIdentifier("music.lyricsLook.translation")
+                } footer: {
+                    Text(Self.translationNote)
+                }
                 MusicFloatingLyricsSection()
             }
             #if DEBUG
@@ -131,6 +142,9 @@ struct MusicLyricsSettingsView: View {
         #else
         L10n.text("Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung.")
         #endif
+    }
+    static var translationNote: String {
+        L10n.text("Shows translated lyrics under each line when the song's lyrics include a translation.")
     }
 
     /// The listed values, and the saved one if it isn't among them, so a picker never shows blank.
