@@ -195,10 +195,8 @@ struct SourcesLibraryView: View {
     private var subscriptionOrder: SubscriptionDisplaySort {
         SubscriptionDisplaySort(rawValue: subscriptionSort) ?? .custom
     }
-    @StoredSetting("sources.subscriptionFilter") private var subscriptionFilter = SubscriptionStatusFilter.all.rawValue
-    private var subscriptionStatus: SubscriptionStatusFilter {
-        SubscriptionStatusFilter(rawValue: subscriptionFilter) ?? .all
-    }
+    /// Not saved: a filter forgotten from last time would look like lost subscriptions.
+    @State private var subscriptionStatus = SubscriptionStatusFilter.all
     /// Signed-out drives take room on the page without ever holding anything (#4010).
     @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
     static let hideSignedOutKey = "cloud.hideSignedOut"
@@ -897,7 +895,7 @@ struct SourcesLibraryView: View {
         } else {
             // Selecting lists subscriptions alone: the cards the app makes itself aren't ones to turn off or remove.
             // Every subscription keeps its card: a source in one of the viewer's groups stays in its subscription too.
-            let items = (!off && !selecting ? collections.map(SubscriptionsItem.collection) : [])
+            let items = (!off && !selecting && subscriptionStatus == .all ? collections.map(SubscriptionsItem.collection) : [])
                 + subscriptions.map(SubscriptionsItem.subscription)
             LibraryLazyGrid(items: items, minimum: LibraryMetrics.cardMin, kind: subscriptionsKind) { item in
                 switch item {
@@ -999,14 +997,14 @@ struct SourcesLibraryView: View {
                 }
             }
             .pickerStyle(.inline)
-            Picker(L10n.text("Show"), selection: $subscriptionFilter) {
+            Picker(L10n.text("Show"), selection: $subscriptionStatus.animation(ContinuousMotion.rows)) {
                 ForEach(SubscriptionStatusFilter.allCases) { status in
-                    Text(status.title).tag(status.rawValue)
+                    Text(status.title).tag(status)
                 }
             }
             .pickerStyle(.inline)
         } label: {
-            Label(L10n.text("Sort By"), systemImage: "arrow.up.arrow.down")
+            Label(L10n.text("Sort By"), systemImage: subscriptionStatus == .all ? "arrow.up.arrow.down" : "line.3.horizontal.decrease")
                 .labelStyle(.iconOnly)
                 .font(LibraryFont.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
