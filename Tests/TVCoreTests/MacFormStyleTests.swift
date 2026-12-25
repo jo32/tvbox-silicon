@@ -25,3 +25,14 @@ import Testing
     }
     #expect(forms > 25, "too few forms found (\(forms)): did the scan break?")
 }
+
+/// Pages pushed from Settings on the Mac keep the toolbar's backing and fade under it (#9194, #9308): the
+/// section root's bandless toolbar doesn't reach them, and a grouped form takes no scroll edge style, so only
+/// the source shows whether each pushed page asks for the edge itself.
+@Test func settingsPagesAskForTheirToolbarEdge() throws {
+    let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    for file in ["App/SettingsView.swift", "App/FeedbackView.swift", "App/GlassKit.swift"] {
+        let text = try String(contentsOf: root.appending(path: file), encoding: .utf8)
+        #expect(text.contains("settingsToolbarEdge"), "\(file) no longer asks for the settings toolbar edge")
+    }
+}
