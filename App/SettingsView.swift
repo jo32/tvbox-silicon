@@ -547,11 +547,12 @@ enum SubscriptionExtra: Identifiable, Hashable {
         case .livePlugin: L10n.text("Live Plugins")
         }
     }
-    /// The value in its kind's section, where the kind goes without saying (#1261): a book list's size, or Off.
+    /// The value in its kind's section, where the kind goes without saying (#1261): how many sources a book list or a
+    /// music source holds (#1869), or Off.
     @MainActor var sectionValue: String? {
         switch self {
         case .novel(let url): NovelStore.shared.lists.first { $0.address == url }.map { L10n.text("%lld sources", $0.count) }
-        case .lxSource(let source): source.enabled ? nil : L10n.text("Off")
+        case .lxSource(let source): source.enabled ? (source.platforms.isEmpty ? nil : L10n.text("%lld sources", source.platforms.count)) : L10n.text("Off")
         case .manga, .livePlugin: nil
         }
     }
