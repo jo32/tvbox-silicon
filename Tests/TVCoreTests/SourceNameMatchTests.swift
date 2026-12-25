@@ -110,4 +110,8 @@ private func finds(_ query: String, _ name: String) -> Bool { SourceNameMatch.ma
     // Without the note, and for a source's own name, filtering is as before.
     #expect([tagged, other].matching("主力").isEmpty)
     #expect([tagged, other].matching("量子", groupText: notes).first?.sites.map(\.key) == ["c"])
+    // Sources that match by themselves come before the whole group; a built-in group's title finds nothing.
+    #expect([tagged].matching("玩偶", groupText: ["https://a.example/list.json": "玩偶"]).first?.sites.map(\.key) == ["a"])
+    let drives = SourceGroup(kind: .cloudFiles, title: "Drives & Servers", sites: [site("d", "量子")])
+    #expect([drives].matching("drives").isEmpty)
 }
