@@ -4964,3 +4964,5 @@
 "Show These Sources Everywhere" = "이 소스를 모든 곳에서 표시";
 "Copy Hidden Sources to Other Profiles" = "숨긴 소스를 다른 프로필에 복사";
 "Copied %lld hidden sources to the other profiles." = "숨긴 소스 %lld개를 다른 프로필에 복사했습니다.";
+"All Copies" = "모든 버전";
+"Best Copy Only" = "최고 화질만";

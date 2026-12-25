@@ -307,7 +307,7 @@ struct GlobalSearchView: View {
         let listing = listing
         var cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
         if sortsByQuality { cards = Self.byQuality(cards, tier: cardCache.tier) }
-        if bestCopyOnly { cards = cards.map { SearchCard(id: $0.id, posters: [$0.best], showsYear: $0.showsYear) } }
+        if bestCopyOnly, merged { cards = cards.map { SearchCard(id: $0.id, posters: [$0.best], showsYear: $0.showsYear) } }
         let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
         cardCache.key = key; cardCache.value = value
         return value
@@ -1053,9 +1053,11 @@ struct GlobalSearchView: View {
         Button { sortsByQuality.toggle() } label: { searchActionLabel(L10n.text("Sort by Quality"), symbol: "arrow.up.arrow.down") }
             .searchAction(selected: sortsByQuality)
             .accessibilityAddTraits(sortsByQuality ? .isSelected : [])
-        Button { bestCopyOnly.toggle() } label: { searchActionLabel(L10n.text("Best Copy Only"), symbol: "tv") }
-            .searchAction(selected: bestCopyOnly)
-            .accessibilityAddTraits(bestCopyOnly ? .isSelected : [])
+        if merged {
+            Button { bestCopyOnly.toggle() } label: { searchActionLabel(L10n.text("Best Copy Only"), symbol: "sparkles") }
+                .searchAction(selected: bestCopyOnly)
+                .accessibilityAddTraits(bestCopyOnly ? .isSelected : [])
+        }
         Button { editingSearchSources = true } label: { searchActionLabel(L10n.text("Sources to Search"), symbol: "checklist") }
             .searchAction(selected: store.searchSources.isLimited)
         #endif
@@ -1131,11 +1133,15 @@ struct GlobalSearchView: View {
             }
             .pickerStyle(.menu)
             .accessibilityIdentifier("search.sort")
-            Picker(selection: $bestCopyOnly) {
-                Label(L10n.text("All Copies"), menuIcon: "square.stack").tag(false)
-                Label(L10n.text("Best Copy Only"), menuIcon: "tv").tag(true)
-            } label: { EmptyView() }
-            .pickerStyle(.inline)
+            // One source's own results have no other copies to leave out.
+            if merged {
+                Picker(selection: $bestCopyOnly) {
+                    Label(L10n.text("All Copies"), menuIcon: "list.bullet.rectangle").tag(false)
+                    Label(L10n.text("Best Copy Only"), menuIcon: "sparkles").tag(true)
+                } label: { EmptyView() }
+                .pickerStyle(.inline)
+                .accessibilityIdentifier("search.copies")
+            }
             Divider()
             Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
                 .accessibilityIdentifier("search.sources.open")

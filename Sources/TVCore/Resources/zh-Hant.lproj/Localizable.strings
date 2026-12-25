@@ -4962,3 +4962,5 @@
 "Show These Sources Everywhere" = "在所有位置顯示這些源";
 "Copy Hidden Sources to Other Profiles" = "將已隱藏的源拷貝到其他使用者";
 "Copied %lld hidden sources to the other profiles." = "已將 %lld 個隱藏的源拷貝到其他使用者。";
+"All Copies" = "所有版本";
+"Best Copy Only" = "僅最佳版本";

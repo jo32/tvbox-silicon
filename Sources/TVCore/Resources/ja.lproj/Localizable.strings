@@ -4964,3 +4964,5 @@
 "Show These Sources Everywhere" = "これらのソースをすべての場所で表示";
 "Copy Hidden Sources to Other Profiles" = "非表示のソースをほかのプロフィールにコピー";
 "Copied %lld hidden sources to the other profiles." = "非表示のソース %lld 件をほかのプロフィールにコピーしました。";
+"All Copies" = "すべてのバージョン";
+"Best Copy Only" = "最高画質のみ";

@@ -4964,3 +4964,5 @@
 "Show These Sources Everywhere" = "Show These Sources Everywhere";
 "Copy Hidden Sources to Other Profiles" = "Copy Hidden Sources to Other Profiles";
 "Copied %lld hidden sources to the other profiles." = "Copied %lld hidden sources to the other profiles.";
+"All Copies" = "All Copies";
+"Best Copy Only" = "Best Copy Only";
