@@ -468,3 +468,59 @@ func liveApplePodcastsLinksAndFallback() async throws {
     #expect((200..<300).contains(http.statusCode))
     #expect(http.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("audio/") == true)
 }
+
+/// #8140: downloaded episodes play from their file, and go once they have been played, never while the player holds them.
+@MainActor @Test func downloadedEpisodesPlayFromTheirFileAndGoOncePlayed() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "podcast-downloads-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let episodes = (1...14).map {
+        PodcastEpisode(feed: feedURL, guid: "e\($0)", title: "Episode \($0)", published: Date(timeIntervalSince1970: Double($0) * 86_400),
+                       duration: 1000, audio: URL(string: "https://cdn.example.com/e\($0).mp3")!)
+    }
+    let saved = Date().addingTimeInterval(-60)
+    let items = episodes.prefix(2).map { MusicDownload(track: $0.track(show: "Show", cover: nil), created: saved, status: .completed, media: "audio.mp3") }
+    for item in items {
+        let folder = root.appending(path: item.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("ID3".utf8).write(to: folder.appending(path: "audio.mp3"))
+    }
+    try JSONEncoder().encode(items).write(to: root.appending(path: "music-downloads.json"))
+    let downloads = MusicDownloadLibrary(root: root)
+    #expect(downloads.episodeFile(episodes[0].id)?.isFileURL == true && downloads.episodeFile(episodes[2].id) == nil)
+
+    let library = PodcastLibrary(store: nil)
+    var played = 0
+    library.onPlayed = { played += 1 }
+    library.record(episodes[0].id, position: 500, duration: 1000)
+    #expect(played == 0 && library.playedDownloads(in: downloads.items, playing: nil).isEmpty)
+    // Half a minute from its end it counts as played, and is still playing.
+    library.record(episodes[0].id, position: 975, duration: 1000)
+    #expect(played == 1 && library.playedDownloads(in: downloads.items, playing: episodes[0].id).isEmpty)
+    // The player goes back to its start when it ends: still played.
+    library.record(episodes[0].id, position: 0, duration: 1000)
+    #expect(library.state(of: episodes[0]) == .played)
+    #expect(library.playedDownloads(in: downloads.items, playing: episodes[1].id) == [items[0].id])
+    // Heard again, it is in progress; saved again after it was played, it stays.
+    library.record(episodes[0].id, position: 40, duration: 1000)
+    #expect(library.state(of: episodes[0]) != .played)
+    library.setPlayed(true, [episodes[0]])
+    var again = items[0]
+    again.finished = Date().addingTimeInterval(60)
+    #expect(library.playedDownloads(in: [again], playing: nil).isEmpty)
+
+    // The bulk button takes the ten newest not played.
+    library.setPlayed(true, [episodes[13]])
+    #expect(library.latestUnplayed(episodes).map(\.guid) == (4...13).reversed().map { "e\($0)" })
+}
+
+/// Searching a show's episodes (#2150) keeps an episode when every word typed is in its title or
+/// show notes, whatever the case; an empty search keeps all.
+@Test func podcastEpisodeSearchMatchesTitleAndNotes() {
+    let episode = PodcastEpisode(feed: feedURL, guid: "1", title: "The Sleep Episode",
+                                 summary: "Why dreams matter", audio: URL(string: "https://example.com/1.mp3")!)
+    #expect(episode.matches(""))
+    #expect(episode.matches("sleep"))
+    #expect(episode.matches("SLEEP dreams"))
+    #expect(!episode.matches("sleep cooking"))
+    #expect(!episode.matches("cooking"))
+}

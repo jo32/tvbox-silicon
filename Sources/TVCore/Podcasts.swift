@@ -72,6 +72,17 @@ public struct PodcastEpisode: Codable, Hashable, Sendable, Identifiable {
     /// An episode's key in the progress table and iCloud: the feed and the item's key, so the same item in two feeds
     /// keeps two places.
     public static func key(feed: URL, guid: String) -> String { feed.absoluteString + "\n" + guid }
+
+    /// Whether every word typed is in the title or the show notes, ignoring case and width: what
+    /// searching a show's episodes keeps (#2150). A long-running show lists hundreds of episodes,
+    /// and finding the one about a topic was a scroll through all of them.
+    public func matches(_ text: String) -> Bool {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        let fields = [title, summary ?? ""]
+        return words.allSatisfy { word in
+            fields.contains { $0.range(of: word, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) != nil }
+        }
+    }
 }
 
 /// Why a podcast's episodes couldn't be read, in words for the listener instead of the XML parser's.
@@ -584,13 +595,45 @@ public final class PodcastStore: @unchecked Sendable {
 
     public func resumePosition(of episode: PodcastEpisode) -> Double? { progress[episode.id]?.resumePosition }
 
+    /// Whether a downloaded episode is deleted once it has been played (#8140).
+    public nonisolated static let deleteAfterPlayedKey = "podcast.deleteAfterPlayed"
+    public static var deleteAfterPlayed: Bool {
+        get { UserDefaults.standard.bool(forKey: deleteAfterPlayedKey) }
+        set { UserDefaults.standard.set(newValue, forKey: deleteAfterPlayedKey) }
+    }
+
+    /// An episode came to count as played, here or on another device.
+    @ObservationIgnored public var onPlayed: (@MainActor () -> Void)?
+
+    /// The saved episodes among `downloads` played since they were saved, without the one `playing`. One saved again after
+    /// it was played, to hear once more, stays until it has been.
+    public func playedDownloads(in downloads: [MusicDownload], playing: String?) -> [String] {
+        downloads.filter { item in
+            guard item.status == .completed, let key = item.track.source?.podcastKey, key != playing,
+                  let place = progress[key], place.played else { return false }
+            return place.updated > item.finished ?? item.created
+        }.map(\.id)
+    }
+
+    /// How many episodes Download Latest Unplayed Episodes takes at once.
+    public nonisolated static let bulkDownloads = 10
+    /// The newest episodes not played yet, for that button.
+    public func latestUnplayed(_ episodes: [PodcastEpisode]) -> [PodcastEpisode] {
+        Array(episodes.filter { state(of: $0) != .played }
+            .sorted { ($0.published ?? .distantPast) > ($1.published ?? .distantPast) }.prefix(Self.bulkDownloads))
+    }
+
     /// Where listening to an episode is, as the player reports it every few seconds.
     public func record(_ key: String, position: Double, duration: Double) {
         let value = PodcastProgress.listened(position: position, duration: duration)
+        let wasPlayed = progress[key]?.played ?? false
+        // Back at its start when it has ended, an episode is still played: until it is really heard again.
+        if wasPlayed, !value.played, value.position < PodcastProgress.resumeFloor { return }
         if let old = progress[key], old.played == value.played, abs(old.position - value.position) < 1, old.duration == value.duration { return }
         progress[key] = value
         store?.save(progress: [key: value])
         onProgressChange?()
+        if value.played && !wasPlayed { onPlayed?() }
     }
 
     public func setPlayed(_ played: Bool, _ episodes: [PodcastEpisode]) {
@@ -602,6 +645,7 @@ public final class PodcastStore: @unchecked Sendable {
         progress.merge(changed) { _, new in new }
         store?.save(progress: changed)
         onProgressChange?()
+        if played { onPlayed?() }
     }
 
     // MARK: iCloud sync
