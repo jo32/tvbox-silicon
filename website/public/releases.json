@@ -1,6 +1,191 @@
 {
   "releases": [
     {
+      "version": "1.8.66",
+      "build": 105,
+      "date": "2026-12-26",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "bag",
+          "title": {
+            "en": "The Yingxia Store",
+            "zh-Hans": "映匣商店",
+            "zh-Hant": "映匣商店",
+            "ja": "Yingxia ストア",
+            "ko": "Yingxia 스토어"
+          },
+          "detail": {
+            "en": "Settings now has a store. Pro is on sale there; the Yingxia T-shirt, and the T-shirt with Pro, are coming soon. On iPhone and iPad they hang on a line in 3D: pull the shirt, or swipe to see the next one.",
+            "zh-Hans": "“设置”里新增了商店。现在可以购买 Pro；映匣 T 恤以及 T 恤加 Pro 的套装即将开售。在 iPhone 和 iPad 上，它们以 3D 的形式挂在绳子上：可以拉一拉衣服，也可以左右滑动看下一件。",
+            "zh-Hant": "「設定」裡新增了商店。現在可以購買 Pro；映匣 T 恤以及 T 恤加 Pro 的套裝即將開售。在 iPhone 和 iPad 上，它們以 3D 的形式掛在繩子上：可以拉一拉衣服，也可以左右滑動看下一件。",
+            "ja": "「設定」にストアができました。Pro を購入できます。Yingxia の T シャツと、T シャツと Pro のセットは近日発売です。iPhone と iPad では 3D でロープに吊るされていて、シャツを引っ張ったり、スワイプして次の商品を見たりできます。",
+            "ko": "'설정'에 스토어가 생겼습니다. Pro를 구매할 수 있으며, Yingxia 티셔츠와 티셔츠 + Pro 세트는 곧 출시됩니다. iPhone과 iPad에서는 상품이 3D로 줄에 걸려 있어 셔츠를 당겨 보거나 쓸어 넘겨 다음 상품을 볼 수 있습니다."
+          }
+        },
+        {
+          "symbol": "sidebar.left",
+          "title": {
+            "en": "Mac Settings by Category",
+            "zh-Hans": "Mac 设置分类显示",
+            "zh-Hant": "Mac 設定分類顯示",
+            "ja": "Mac の設定をカテゴリ別に",
+            "ko": "카테고리별 Mac 설정"
+          },
+          "detail": {
+            "en": "Settings on the Mac now has a sidebar of categories, and its search finds every row. In the player you can turn the picture a quarter at a time, and AirPods play and pause the video again.",
+            "zh-Hans": "Mac 上的“设置”现在有了分类侧边栏，搜索可以找到每一项设置。播放器里可以每次将画面旋转 90 度，AirPods 也能重新控制视频的播放与暂停。",
+            "zh-Hant": "Mac 上的「設定」現在有了分類側邊欄，搜尋可以找到每一項設定。播放器裡可以每次將畫面旋轉 90 度，AirPods 也能重新控制影片的播放與暫停。",
+            "ja": "Mac の「設定」にカテゴリのサイドバーがつき、検索ですべての項目が見つかるようになりました。プレーヤーでは映像を 90 度ずつ回転でき、AirPods での動画の再生と一時停止も再び使えます。",
+            "ko": "Mac의 '설정'에 카테고리 사이드바가 생겼고, 검색으로 모든 항목을 찾을 수 있습니다. 플레이어에서 화면을 90도씩 돌릴 수 있으며, AirPods로 동영상을 재생하고 일시 정지하는 기능이 다시 작동합니다."
+          },
+          "platforms": [
+            "macos"
+          ]
+        },
+        {
+          "symbol": "play.rectangle",
+          "title": {
+            "en": "Watching",
+            "zh-Hans": "看视频",
+            "zh-Hant": "看影片",
+            "ja": "動画の視聴",
+            "ko": "동영상 시청"
+          },
+          "detail": {
+            "en": "Skip other parts of an episode, not only the intro and outro. The next episode looks for subtitles at the source you picked before. You can keep the time at the two ends of the progress bar, and long series are split into pages of episodes.",
+            "zh-Hans": "除了片头和片尾，还可以跳过一集里的其他片段。播放下一集时，会到你之前选过的字幕源查找字幕。时间可以显示在进度条两端，集数很多的剧会按区间分页。",
+            "zh-Hant": "除了片頭和片尾，還可以跳過一集裡的其他片段。播放下一集時，會到你之前選過的字幕來源尋找字幕。時間可以顯示在進度條兩端，集數很多的劇會按區間分頁。",
+            "ja": "オープニングとエンディングだけでなく、エピソードのほかの部分もスキップできます。次のエピソードでは、前に選んだ字幕ソースから字幕を探します。時間を進行状況バーの両端に表示でき、話数の多いシリーズは範囲ごとのページに分かれます。",
+            "ko": "오프닝과 엔딩뿐 아니라 회차의 다른 부분도 건너뛸 수 있습니다. 다음 회차에서는 이전에 고른 자막 소스에서 자막을 찾습니다. 시간을 진행 막대 양쪽 끝에 표시할 수 있고, 회차가 많은 시리즈는 구간별 페이지로 나뉩니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "book",
+          "title": {
+            "en": "Novels and Comics",
+            "zh-Hans": "小说和漫画",
+            "zh-Hant": "小說和漫畫",
+            "ja": "小説とマンガ",
+            "ko": "소설과 만화"
+          },
+          "detail": {
+            "en": "Turn on New Chapter Alerts to hear when a book or comic you follow has new chapters. Press and hold a word in a novel to look it up, remove unwanted text from every chapter, or save a whole book for offline. Comics can scroll sideways, and your favorite comics can be sorted and searched.",
+            "zh-Hans": "打开“新章节提醒”，追的书或漫画更新时会通知你。读小说时长按可以查词，可以从每一章里去掉不想看的文字，也可以把整本书缓存下来离线看。漫画可以横向连续滚动，收藏的漫画可以排序和搜索。",
+            "zh-Hant": "打開「新章節提醒」，追的書或漫畫更新時會通知你。讀小說時長按可以查詞，可以從每一章裡去掉不想看的文字，也可以把整本書快取下來離線看。漫畫可以橫向連續捲動，收藏的漫畫可以排序和搜尋。",
+            "ja": "「新しい話の通知」をオンにすると、追っている本やマンガに新しい話が追加されたときにお知らせします。小説では長押しで言葉を調べたり、不要な文字をすべての章から取り除いたり、1 冊まるごとオフライン用に保存したりできます。マンガは横方向にスクロールでき、お気に入りのマンガを並べ替えたり検索したりできます。",
+            "ko": "'새 회차 알림'을 켜면 보고 있는 책이나 만화에 새 회차가 올라올 때 알려 드립니다. 소설에서는 길게 눌러 단어를 찾고, 원하지 않는 글을 모든 장에서 지우고, 책 한 권을 통째로 저장해 오프라인으로 볼 수 있습니다. 만화는 가로로 스크롤할 수 있고, 즐겨찾기한 만화를 정렬하고 검색할 수 있습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "music.note",
+          "title": {
+            "en": "Music, Podcasts and Radio",
+            "zh-Hans": "音乐、播客和电台",
+            "zh-Hant": "音樂、播客和電台",
+            "ja": "ミュージック、ポッドキャスト、ラジオ",
+            "ko": "음악, 팟캐스트, 라디오"
+          },
+          "detail": {
+            "en": "Add radio stations by their stream address, and download podcast episodes for offline. Arrange or hide the sections of the Music page, sync an imported playlist from its link again, and let music play alongside other apps.",
+            "zh-Hans": "可以用流地址添加电台，也可以下载播客单集离线收听。音乐页面的栏目可以调整顺序或隐藏，导入的歌单可以从链接再次同步，音乐还可以和其他 App 同时播放。",
+            "zh-Hant": "可以用串流位址新增電台，也可以下載播客單集離線收聽。音樂頁面的欄目可以調整順序或隱藏，匯入的歌單可以從連結再次同步，音樂還可以和其他 App 同時播放。",
+            "ja": "ストリームのアドレスからラジオ局を追加でき、ポッドキャストのエピソードをダウンロードしてオフラインで聴けます。ミュージックのページの項目は並べ替えたり隠したりでき、読み込んだプレイリストはリンクから再同期できます。ほかのアプリと同時に音楽を再生することもできます。",
+            "ko": "스트림 주소로 라디오 방송국을 추가하고, 팟캐스트 에피소드를 다운로드해 오프라인으로 들을 수 있습니다. 음악 페이지의 항목 순서를 바꾸거나 숨기고, 가져온 플레이리스트를 링크에서 다시 동기화하고, 다른 앱과 함께 음악을 재생할 수도 있습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "square.stack.3d.up",
+          "title": {
+            "en": "Sources, Servers and Live TV",
+            "zh-Hans": "源、服务器与直播",
+            "zh-Hant": "來源、伺服器與直播",
+            "ja": "ソース、サーバー、ライブ",
+            "ko": "소스, 서버, 라이브"
+          },
+          "detail": {
+            "en": "Check Sources now covers music and comics too. A media server can have a backup address, used when the first doesn't answer. Choose the quality of videos played from Baidu Netdisk, and sort a live channel's lines by response time.",
+            "zh-Hans": "“检测源”现在也支持音乐源和漫画源。媒体服务器可以设置备用地址，第一个地址不通时自动使用。可以选择百度网盘视频的播放清晰度，直播频道的线路也可以按响应时间排序。",
+            "zh-Hant": "「檢測來源」現在也支援音樂源和漫畫源。媒體伺服器可以設定備用地址，第一個地址不通時自動使用。可以選擇百度網盤影片的播放畫質，直播頻道的線路也可以按回應時間排序。",
+            "ja": "「ソースをチェック」が音楽とマンガのソースにも対応しました。メディアサーバーには予備アドレスを設定でき、最初のアドレスが応答しないときに使われます。Baidu のクラウドから再生する動画の画質を選べ、ライブチャンネルの回線を応答時間の順に並べられます。",
+            "ko": "'소스 검사'가 이제 음악과 만화 소스도 확인합니다. 미디어 서버에 백업 주소를 설정하면 첫 주소가 응답하지 않을 때 사용됩니다. Baidu 클라우드에서 재생하는 동영상의 화질을 고를 수 있고, 라이브 채널의 회선을 응답 시간순으로 정렬할 수 있습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "person.2",
+          "title": {
+            "en": "Profiles and Privacy",
+            "zh-Hans": "用户与隐私",
+            "zh-Hant": "使用者與隱私",
+            "ja": "プロフィールとプライバシー",
+            "ko": "프로필과 개인정보 보호"
+          },
+          "detail": {
+            "en": "Each profile can keep its own color theme, and a profile can be duplicated. Cloud Files can ask for a passcode. A new app language shows at once, with no restart. Restore Default Settings puts your settings back as they were at first.",
+            "zh-Hans": "每个用户可以有自己的配色主题，也可以复制用户。“网盘文件”可以设置密码。切换应用语言后立即生效，无需重启。“恢复默认设置”可以把各项设置还原到最初的状态。",
+            "zh-Hant": "每個使用者可以有自己的配色主題，也可以複製使用者。「網盤檔案」可以設定密碼。切換 App 語言後立即生效，無需重新啟動。「恢復預設設定」可以把各項設定還原到最初的狀態。",
+            "ja": "プロフィールごとにカラーテーマを設定でき、プロフィールの複製もできます。「クラウドファイル」にパスコードをかけられます。アプリの言語を変えると、再起動なしですぐに切り替わります。「設定を初期状態に戻す」で、設定を最初の状態に戻せます。",
+            "ko": "프로필마다 색상 테마를 따로 정할 수 있고, 프로필을 복제할 수 있습니다. '클라우드 파일'에 암호를 걸 수 있습니다. 앱 언어를 바꾸면 다시 시작하지 않아도 바로 적용됩니다. '기본 설정으로 복원'으로 설정을 처음 상태로 되돌릴 수 있습니다."
+          }
+        },
+        {
+          "symbol": "appletv",
+          "title": {
+            "en": "Apple TV",
+            "zh-Hans": "Apple TV",
+            "zh-Hant": "Apple TV",
+            "ja": "Apple TV",
+            "ko": "Apple TV"
+          },
+          "detail": {
+            "en": "The player can always show the clock, and its info panel shows the file name. The remote reaches Retry when a page fails to load. Back from a source's videos returns to its categories first.",
+            "zh-Hans": "播放器可以始终显示时钟，信息面板会显示文件名。页面加载失败时，遥控器可以选中“重试”。在来源的影片列表里按返回键，会先回到分类。",
+            "zh-Hant": "播放器可以始終顯示時鐘，資訊面板會顯示檔案名稱。頁面載入失敗時，遙控器可以選取「重試」。在來源的影片列表裡按返回鍵，會先回到分類。",
+            "ja": "プレーヤーに時計を常に表示でき、情報パネルにファイル名が表示されます。ページの読み込みに失敗したとき、リモコンで「再試行」を選べます。ソースの動画一覧で戻ると、まずカテゴリに戻ります。",
+            "ko": "플레이어에 시계를 항상 표시할 수 있고, 정보 패널에 파일 이름이 표시됩니다. 페이지를 불러오지 못했을 때 리모컨으로 '다시 시도'를 선택할 수 있습니다. 소스의 동영상 목록에서 뒤로 가면 먼저 카테고리로 돌아갑니다."
+          },
+          "platforms": [
+            "tvos"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Fixes",
+            "zh-Hans": "修复",
+            "zh-Hant": "修正",
+            "ja": "修正",
+            "ko": "수정 사항"
+          },
+          "detail": {
+            "en": "A paused video no longer keeps idle plugins in memory after you leave the app, a common reason it was closed in the background. A plugin that shuts itself down no longer takes the app with it. Protected plugins load again after an interrupted start, and scrambled comic pages show correctly. New-episode alerts also appear while the app is open, and downloaded episodes resume at the exact second.",
+            "zh-Hans": "离开 App 后，暂停的视频不再让闲置的插件留在内存里，这是 App 在后台被关闭的常见原因。插件自行退出时，不会再连带 App 一起闪退。受保护的插件在启动被打断后可以重新加载，被打乱的漫画页面能正确显示。App 打开时也会显示更新提醒，已下载的剧集会从上次停止的那一秒继续播放。",
+            "zh-Hant": "離開 App 後，暫停的影片不再讓閒置的外掛留在記憶體裡，這是 App 在背景被關閉的常見原因。外掛自行結束時，不會再連帶 App 一起閃退。受保護的外掛在啟動被打斷後可以重新載入，被打亂的漫畫頁面能正確顯示。App 打開時也會顯示更新提醒，已下載的劇集會從上次停止的那一秒繼續播放。",
+            "ja": "アプリを離れたあと、一時停止中の動画が使っていないプラグインをメモリに残さなくなりました。これはバックグラウンドでアプリが終了する主な原因の 1 つでした。プラグインが自ら終了しても、アプリは終了しなくなりました。保護されたプラグインは起動が中断されたあとも読み込め、バラバラになっていたマンガのページも正しく表示されます。新しいエピソードの通知はアプリを開いている間も表示され、ダウンロードしたエピソードは止めた秒から再開します。",
+            "ko": "앱을 벗어난 뒤 일시 정지된 동영상이 쓰지 않는 플러그인을 메모리에 남겨 두지 않습니다. 이는 앱이 백그라운드에서 종료되는 흔한 원인이었습니다. 플러그인이 스스로 종료되어도 앱은 함께 종료되지 않습니다. 보호된 플러그인은 시작이 중단된 뒤에도 다시 불러올 수 있고, 뒤섞여 보이던 만화 페이지가 올바르게 표시됩니다. 새 회차 알림은 앱이 열려 있을 때도 표시되며, 다운로드한 회차는 멈춘 바로 그 초부터 이어서 재생됩니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.65",
       "build": 104,
       "date": "2026-12-24",
