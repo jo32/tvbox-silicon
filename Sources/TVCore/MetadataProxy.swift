@@ -18,6 +18,17 @@ public enum MetadataProxy {
 
     public static func route(_ url: URL?) -> URL? { url.map { route($0) } }
 
+    /// Returns once the setting is no longer `tried` (`enabled` as `url` was last asked for), so what failed one way can
+    /// be asked for the other. False for an address the setting doesn't touch, and when the task is cancelled.
+    public static func changed(from tried: Bool, for url: URL) async -> Bool {
+        guard relayed(url) != nil else { return false }
+        var changes = NotificationCenter.default.notifications(named: UserDefaults.didChangeNotification).map { _ in }.makeAsyncIterator()
+        while enabled == tried {
+            guard await changes.next() != nil else { return false }
+        }
+        return !Task.isCancelled
+    }
+
     /// `request` sent to `route(_:)`'s address, with its method, headers and body.
     public static func route(_ request: URLRequest) -> URLRequest {
         guard let url = request.url else { return request }

@@ -1912,20 +1912,26 @@ struct PosterImage: View {
             // A cover that failed once usually loads on a second try: the CDN hiccuped, or the card came on
             // screen before its source was ready. Ask again after a moment, once, instead of leaving the
             // placeholder until the viewer scrolls away and back (#1432).
-            for attempt in 0...1 {
-                if attempt > 0 {
-                    try? await Task.sleep(for: .seconds(2))
-                    if Task.isCancelled { return }
+            var relayed: Bool
+            repeat {
+                relayed = MetadataProxy.enabled
+                for attempt in 0...1 {
+                    if attempt > 0 {
+                        try? await Task.sleep(for: .seconds(2))
+                        if Task.isCancelled { return }
+                    }
+                    guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels, shape: shape, frame: request.fill?.size, trim: request.trim),
+                          !Task.isCancelled else { continue }
+                    bitmap = image
+                    kept.keep(image, for: request)
+                    aspect?.wrappedValue = image.aspect
+                    return
                 }
-                guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels, shape: shape, frame: request.fill?.size, trim: request.trim),
-                      !Task.isCancelled else { continue }
-                bitmap = image
-                kept.keep(image, for: request)
-                aspect?.wrappedValue = image.aspect
-                return
-            }
-            // Both tries failed: let a card with a fallback picture show it (#5042).
-            if !Task.isCancelled, let onFailure { await onFailure() }
+                // Both tries failed: let a card with a fallback picture show it (#5042).
+                if !Task.isCancelled, let onFailure { await onFailure() }
+                // Load Pictures and Info Through Yingxia turned on or off since: the cover goes another way now, so the cards
+                // left blank ask again instead of staying so until the page is opened anew (#9904).
+            } while await MetadataProxy.changed(from: relayed, for: resource.url)
         }
     }
 

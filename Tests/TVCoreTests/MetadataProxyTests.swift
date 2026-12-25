@@ -96,4 +96,21 @@ import Testing
         let video = URL(string: "https://imdb-video.media-imdb.com/vi1/1080p.mp4")!
         #expect(MetadataProxy.route(video) == video)
     }
+
+    /// A cover that failed one way is asked for again once the setting sends it the other way (#9904).
+    @Test func aSwitchedSettingIsNoticed() async {
+        let key = MetadataProxy.key
+        let before = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        let cover = URL(string: "https://image.tmdb.org/t/p/w500/abc.jpg")!
+        // Switched already while the cover was being asked for.
+        UserDefaults.standard.set(false, forKey: key)
+        #expect(await MetadataProxy.changed(from: true, for: cover))
+        // An address the setting doesn't touch has nothing to wait for.
+        #expect(await !MetadataProxy.changed(from: false, for: URL(string: "https://example.com/poster.jpg")!))
+        // A card gone from the screen stops waiting.
+        let waiting = Task { await MetadataProxy.changed(from: false, for: cover) }
+        waiting.cancel()
+        #expect(await !waiting.value)
+    }
 }
