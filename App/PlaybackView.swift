@@ -1329,10 +1329,10 @@ import CoreAudio
         rescueAttempt.tried = true
         detachItem(); observation = nil; loading = true
         Diagnostics.shared.record(.warning, "player", "rescue trouble=\(trouble.rawValue) host=\(url.host() ?? "-") \(failure.map(Self.describe) ?? "-")")
-        let began = ContinuousClock.now
+        let began = ContinuousClock.now, live = isLive
         preparation = Task { [weak self] in
             var rescued: PlaybackRescue.Rescued?
-            do { rescued = try await PlaybackRescue.open(source, headers: channel.headers, trouble: trouble) }
+            do { rescued = try await PlaybackRescue.open(source, headers: channel.headers, trouble: trouble, live: live) }
             catch { if !Task.isCancelled { Diagnostics.shared.record(.warning, "player", "rescue declined host=\(source.host() ?? "-") \(Self.describe(error))") } }
             guard let self, self.generation == active, !Task.isCancelled else {
                 if let rescued { PlaybackRescue.stop(rescued.url) }
@@ -1355,7 +1355,7 @@ import CoreAudio
         guard let kind = LiveStreamKinds.expected(channel.url) else { return nil }
         let began = ContinuousClock.now
         do {
-            let rescued = try await PlaybackRescue.open(channel.url, headers: channel.headers, trouble: .ignoredRange, expecting: kind)
+            let rescued = try await PlaybackRescue.open(channel.url, headers: channel.headers, trouble: .ignoredRange, expecting: kind, live: true)
             guard generation == active, !Task.isCancelled else { PlaybackRescue.stop(rescued.url); return nil }
             rescueAttempt.tried = true; rescueAttempt.address = rescued.url; rescueAttempt.rung = rescued.rung
             rescueAttempt.origin = channel.url; rescueAttempt.trouble = .ignoredRange; rescueAttempt.began = began
