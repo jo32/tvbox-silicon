@@ -47,6 +47,27 @@ enum FollowNotifications {
         #endif
     }
 
+    /// A followed comic gained chapters since its last check (#8139): one notification per state of
+    /// the comic, so a later check finding the same chapters replaces rather than repeats. The
+    /// alerts switch and the system permission are the followed series' own; nothing asks here.
+    /// (Podcasts already notify from `PodcastNotifications` below.)
+    @MainActor static func notifyComicUpdate(id: String, title: String, newChapters: Int, chapterCount: Int) {
+        #if os(iOS) || os(macOS)
+        guard alertsEnabled, newChapters > 0 else { return }
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let settings = await center.notificationSettings()
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = L10n.text("%lld new chapters", newChapters)
+            content.sound = .default
+            try? await center.add(UNNotificationRequest(identifier: "manga-\(id)-\(chapterCount)",
+                                                         content: content, trigger: nil))
+        }
+        #endif
+    }
+
     #if os(iOS) || os(macOS)
     private static func deliver(_ updates: [FollowUpdate], shows: [FollowedShow], today: String) async {
         let center = UNUserNotificationCenter.current()

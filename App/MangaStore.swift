@@ -402,7 +402,15 @@ import TVCore
             let answered = await MangaUpdates.check(comics, current: { generation == started }) { comic in
                 try await MangaRuntime.shared.onlineDetails(comic.sourceKey, id: comic.id, fresh: true).chapters.count
             } found: { comic, count in
+                // Chapters beyond both what the last check found and what the viewer has seen
+                // are new since then (#8139); a first count is not news (`MangaUpdates.found`).
+                let known = max(updates.latest[comic.identity] ?? 0, updates.seen[comic.identity] ?? 0)
+                let seen = updates.seen[comic.identity]
                 updates.found(count, for: comic.identity)
+                if let seen, count > known {
+                    FollowNotifications.notifyComicUpdate(id: comic.identity, title: comic.title,
+                                                          newChapters: count - seen, chapterCount: count)
+                }
             }
             guard !Task.isCancelled, generation == started else { return }
             // A round where nothing answered (offline, sources down) is not a check: recording it
