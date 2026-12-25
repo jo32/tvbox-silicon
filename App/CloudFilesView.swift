@@ -413,7 +413,7 @@ struct CloudFolderView: View {
         if drive.searches {
             let defaults = Profiles.shared.currentDefaults
             Button(L10n.text(CloudHomeFolders.contains(drive: drive, folder: file.id, defaults: defaults)
-                             ? "Remove from Source Home" : "Show on Source Home"), menuIcon: "house") {
+                             ? "Remove from Source Home" : "Show on Source Home"), menuIcon: "rectangle.tophalf.inset.filled") {
                 CloudHomeFolders.toggle(drive: drive, folder: file.id, name: file.name, defaults: defaults)
             }
         }
