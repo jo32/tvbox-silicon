@@ -373,6 +373,13 @@ struct SearchSourcesEditor: View {
             .accessibilityAddTraits(current ? [.isSelected, .isButton] : .isButton)
             .accessibilityIdentifier("search.sources.groups." + SourceLists.accessibilityID(group.id))
             Menu {
+                // With every source searched already there is nothing to add to.
+                if scope.isLimited, !current {
+                    Button { scope.add(group) } label: {
+                        Label(L10n.text("Search This Group Too"), menuIcon: "plus")
+                    }
+                    .accessibilityIdentifier("search.sources.groups.add")
+                }
                 Button { scope.updateGroup(group.id) } label: {
                     Label(L10n.text("Update to Current Ticks"), menuIcon: "arrow.clockwise")
                 }
