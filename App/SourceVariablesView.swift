@@ -13,6 +13,7 @@ struct SourceVariablesView: View {
     @State private var current: Set<String> = []
     @State private var deleting: String?
     @State private var sent: [String: Int] = [:]
+    @State private var configCenterSubs: [(entry: SubscriptionEntry, document: Subscription)] = []
     @State private var error: String?
 
     var body: some View {
@@ -54,6 +55,28 @@ struct SourceVariablesView: View {
                             } label: {
                                 Label(L10n.text("Delete All Values"), menuIcon: "trash")
                             }
+                        }
+                    }
+                }
+            }
+            if !configCenterSubs.isEmpty {
+                SettingsGroup(title: L10n.text("Uses Source Config Center"),
+                              footer: L10n.text("JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead.")) {
+                    ForEach(configCenterSubs, id: \.entry.address) { item in
+                        if let center = SubscriptionAuthMode.configCenterSite(in: item.document.sites) {
+                            RouteLink { SiteView(site: center, origin: item.document.origin, jarURL: item.document.spiderURL) } label: {
+                                SourceVariableRowLabel(symbol: "gearshape.fill", tint: .indigo, title: item.entry.title,
+                                                       subtitle: L10n.text("Source Config Center") + " · " + L10n.text("Open Config Center"))
+                            }
+                            .sourceVariableRow()
+                            .accessibilityIdentifier("sourceVariables.configCenter")
+                        } else {
+                            RouteLink { SitesView(only: item.entry.address) } label: {
+                                SourceVariableRowLabel(symbol: "gearshape.fill", tint: .indigo, title: item.entry.title,
+                                                       subtitle: L10n.text("Source Config Center") + " · " + L10n.text("Open sources to use Config Center"))
+                            }
+                            .sourceVariableRow()
+                            .accessibilityIdentifier("sourceVariables.configCenter")
                         }
                     }
                 }
@@ -111,6 +134,14 @@ struct SourceVariablesView: View {
         configs = found
         current = live
         sent = counts
+        let listed = Set(found)
+        configCenterSubs = store.subscriptions.compactMap { entry in
+            guard let document = store.documents[entry.address],
+                  SubscriptionAuthMode.mode(for: document.sites) == .configCenter,
+                  !listed.contains(entry.address),
+                  !listed.contains(document.origin.absoluteString) else { return nil }
+            return (entry: entry, document: document)
+        }
     }
 }
 

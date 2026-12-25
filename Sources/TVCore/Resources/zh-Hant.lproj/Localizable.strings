@@ -5089,3 +5089,12 @@
 "Problems" = "有問題";
 "Refresh Badge Pack" = "重新整理徽章包";
 "Backup Address (Optional)" = "備用地址（可選）";
+
+/* Subscription drive authorization mode (#9204) */
+"Drive Authorization" = "授權方式";
+"Unified Cloud Drive Auth" = "統一雲端硬碟授權";
+"Source Config Center" = "來源內建設定中心";
+"Unified Auth & Config Center" = "統一授權與設定中心";
+"Uses Source Config Center" = "使用來源內建設定中心";
+"JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead." = "JAR 與 CatPawOpen 訂閱不讀取來源變數與統一雲端硬碟授權，請前往來源內建設定中心登入。";
+"Open sources to use Config Center" = "開啟來源列表前往設定中心";
