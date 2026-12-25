@@ -2346,8 +2346,9 @@ struct HiddenSourcesEditor: View {
     /// so long subscription lists don't require endless scrolling.
     @State private var expanded = Set<String>()
     /// The hidden sources' own list, at the top (#6603), folded away: it is long for whoever hides many and picks them
-    /// group by group (#9659). Kept, so it stays folded the next time.
-    @AppStorage("sources.hiddenListFolded") private var foldsHiddenList = false
+    /// group by group (#9659). It starts folded, as the groups do, with its count in the heading (#9521: two hundred
+    /// hidden sources to scroll past before the first group). Opened or folded, it stays that way the next time.
+    @AppStorage("sources.hiddenListFolded") private var foldsHiddenList = true
     /// Hide All Sources asks first (#6015): hiding a hundred sources in one tap is easy to reach for when the ones to
     /// keep were the next taps.
     @State private var confirmsHideAll = false
