@@ -73,7 +73,7 @@ extension NovelReadAloud {
         case .paused: return L10n.text("Paused")
         default:
             if let deadline = reading.sleepDeadline {
-                return L10n.text("Stops at %@", deadline.formatted(date: .omitted, time: .shortened))
+                return L10n.text("Stops at %@", deadline.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)))
             }
             return reading.sleepTimer == .endOfChapter ? L10n.text("Stops at the chapter's end") : L10n.text("Reading")
         }

@@ -27,6 +27,7 @@ export const catalogFeeds = {
   appleTV: { path: "/discover/tv", type: "tv", params: { with_networks: 2552, sort_by: "popularity.desc" } },
   hbo: { path: "/discover/tv", type: "tv", params: { with_networks: 49, sort_by: "popularity.desc" } },
   primeVideo: { path: "/discover/tv", type: "tv", params: { with_networks: 1024, sort_by: "popularity.desc" } },
+  paramountPlus: { path: "/discover/tv", type: "tv", params: { with_networks: 4330, sort_by: "popularity.desc" } },
   warner: { path: "/discover/movie", type: "movie", params: { with_companies: 174, sort_by: "popularity.desc" } },
   universal: { path: "/discover/movie", type: "movie", params: { with_companies: 33, sort_by: "popularity.desc" } },
   paramount: { path: "/discover/movie", type: "movie", params: { with_companies: 4, sort_by: "popularity.desc" } },
@@ -83,7 +84,7 @@ export async function catalog(tmdb: TMDB, feed: CatalogFeed, language: string, p
 // Brands added after 1.8.57 (#8057). Apps up to then decode a brand's feed strictly, so one they don't know failed
 // their whole collections answer (people, networks and studios all went blank): only apps that ask with
 // `brands=2` get these.
-const laterNetworks: [number, CatalogFeed][] = [[1024, "primeVideo"]];
+const laterNetworks: [number, CatalogFeed][] = [[1024, "primeVideo"], [4330, "paramountPlus"]];
 const laterCompanies: [number, CatalogFeed][] = [[2, "waltDisney"]];
 
 export async function catalogCollections(tmdb: TMDB, language: string, later = false) {
