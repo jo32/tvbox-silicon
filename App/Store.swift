@@ -2193,6 +2193,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 accepted[key] = value
                 continue
             }
+            // Typed in, so not among a row's choices: empty, or an address that can be used (#6846).
+            if key == ChannelLogoAddress.key {
+                if case .string(let text) = value, text.isEmpty || ChannelLogoAddress.template(text) != nil { accepted[key] = value }
+                else { refused.insert(key) }
+                continue
+            }
             if discoverLayoutSwitches.contains(key) {
                 if case .bool = value { accepted[key] = value } else { refused.insert(key) }
                 continue
