@@ -306,6 +306,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// A Settings row the assistant opened (`settings_open`): Settings scrolls to it and highlights it, as a search
     /// result does.
     var agentSettingsAnchor: String?
+    #if os(macOS)
+    /// The Settings category shown in the Mac sidebar (`MacSettingsCategory`), kept as the viewer moves around the app.
+    var macSettingsCategory: MacSettingsCategory = .account
+    #endif
     /// A section of the Sources page another page sent the viewer to (Music Settings' Music Sources row): Sources scrolls
     /// to `library.<anchor>` and clears it.
     var sourcesAnchor: String?

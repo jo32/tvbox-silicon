@@ -325,6 +325,65 @@ struct SettingsView: View {
     }
 }
 
+#if os(macOS)
+/// The groups of the Mac Settings sidebar: short, focused pages instead of one long form. Each group owns whole
+/// sections of `FormSettingsView`, so no row moves and every anchor keeps its place.
+enum MacSettingsCategory: String, CaseIterable, Identifiable {
+    case account, appearance, playback, picture, advanced, about
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .account: L10n.text("Account & Sync")
+        case .appearance: L10n.text("Appearance")
+        case .playback: L10n.text("Playback")
+        case .picture: L10n.text("Picture")
+        case .advanced: L10n.text("Advanced")
+        case .about: L10n.text("About")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .account: "person.2.fill"
+        case .appearance: "paintpalette.fill"
+        case .playback: "play.tv.fill"
+        case .picture: "sparkles.tv"
+        case .advanced: "slider.horizontal.3"
+        case .about: "info.circle.fill"
+        }
+    }
+
+    /// The category that owns a search result's row, so a jump opens the right page straight away.
+    static func `for`(_ target: SettingsSearchTarget) -> MacSettingsCategory {
+        switch target {
+        case .feedback, .telegram, .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses:
+            .about
+        case .watchNow, .assistant, .followAlerts, .subtitleTranslation, .appIcon, .colorTheme,
+             .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape,
+             .ratingSources, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
+             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript:
+            .appearance
+        case .playback, .playURL, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
+             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro,
+             .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority,
+             .translationEngine, .playbackRow:
+            .playback
+        case .sharperPicture, .smoothMotion, .sdrToHDR:
+            .picture
+        case .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
+             .metadataProxy, .keepSourceIntro:
+            .advanced
+        default:
+            // Accounts, profiles, backup, iCloud, Trakt, App Lock; Sources-tab targets open that tab.
+            .account
+        }
+    }
+}
+#endif
+
+
 extension Store {
     /// What a subscription row shows before its chevron.
     fileprivate func subscriptionValue(_ entry: SubscriptionEntry) -> String {
@@ -1226,17 +1285,112 @@ struct FormSettingsView: View {
         ZStack {
             ScrollViewReader { proxy in
             Form { Group {
-                heroSection
-
-            #if !os(iOS)
-            // Who is signed in: their feedback points, and Pro.
-            Section {
-                AccountSettingsRow().settingsAnchor(.account)
-                // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
-                if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
+                #if os(macOS)
+                macSettingsContent
+                #else
+                iosSettingsContent
+                #endif
+            }.settingsRows(glass: true)
+                #if os(macOS)
+                // Each category is a short page of its own: start at its top and settle in place.
+                .id(store.macSettingsCategory)
+                .transition(ContinuousMotion.panelTransition)
+                #endif
+            }
+        #if os(iOS)
+        // Cards a little closer together than the system's spacing, as the page now leads with cards.
+        .listSectionSpacing(20)
+        // Room between the search field and the account card (the system's top inset left them almost touching).
+        .contentMargins(.top, 14, for: .scrollContent)
+        #endif
+        .environment(\.settingsHighlight, highlightedTarget)
+        .environment(\.settingsJumpRequest, jumpRequest)
+        .task(id: jumpRequest) {
+            guard let request = jumpRequest else { return }
+            let target = request.anchor
+            defer {
+                if highlightedTarget == target {
+                    withAnimation(.easeOut(duration: 0.35)) { highlightedTarget = nil }
+                }
+            }
+            // Wait a tick for the search overlay to dismiss and toolbar search focus to settle.
+            try? await Task.sleep(for: .milliseconds(60))
+            #if !os(macOS)
+            withAnimation(.easeInOut(duration: 0.25)) {
+                proxy.scrollTo(target, anchor: .center)
             }
             #endif
+            try? await Task.sleep(for: .milliseconds(160))
+            withAnimation(.easeIn(duration: 0.20)) {
+                highlightedTarget = target
+            }
+            try? await Task.sleep(for: .milliseconds(750))
+            withAnimation(.easeOut(duration: 0.55)) {
+                highlightedTarget = nil
+            }
+            if jumpRequest == request {
+                jumpRequest = nil
+            }
+        }
+        // A row the assistant opened (`settings_open`), as a search result opens it.
+        .onChange(of: store.agentSettingsAnchor, initial: true) { _, anchor in
+            guard let anchor else { return }
+            store.agentSettingsAnchor = nil
+            jumpRequest = SettingsJumpRequest(anchor: anchor)
+        }
+        #if DEBUG
+        // `-qaScrollBottom 1` opens Settings at its end for screenshots; `-qaScrollTo <id>` at a group with that id.
+        // `-qaSettingsJump <anchor>` opens a row as a search result or the assistant does (#4506).
+        .task {
+            let defaults = UserDefaults.standard
+            if let anchor = defaults.string(forKey: "qaSettingsJump") {
+                try? await Task.sleep(for: .seconds(2))
+                store.agentSettingsAnchor = anchor
+                return
+            }
+            guard let target = defaults.string(forKey: "qaScrollTo") ?? (defaults.bool(forKey: "qaScrollBottom") ? "settings.end" : nil)
+            else { return }
+            // Twice: the first lands by estimated row heights, the second once the rows on the way are laid out.
+            for _ in 0..<2 {
+                try? await Task.sleep(for: .seconds(1))
+                proxy.scrollTo(target, anchor: target == "settings.end" ? .bottom : .center)
+            }
+        }
+        #endif
+        }
+        .opacity(trimmedQuery.isEmpty ? 1 : 0)
+        .allowsHitTesting(trimmedQuery.isEmpty)
+        if !trimmedQuery.isEmpty {
+            Form {
+                searchResultsContent(query: trimmedQuery)
+            }
+            .settingsRows()
+        }
+        }
+        .settingsForm(L10n.text("Settings"), glow: true)
+        .pageSearchable(text: $searchQuery, isPresented: $searching, prompt: L10n.text("Search settings"))
+        // Refreshed whenever Settings reappears, so a sign-in on the account page shows here.
+        #if os(iOS)
+        .task(id: store.profile.id) { traktSignedIn = await TraktAccount.shared.tokens != nil }
+        .onAppear { Task { traktSignedIn = await TraktAccount.shared.tokens != nil } }
+        #endif
+        .onAppear { bilibiliSummary = BilibiliAccount.load().summary; douyinSummary = DouyinAccount.load().summary; sourceSignIns = SourceSignIn.all.map { ($0, SourceAccount.load($0.id).summary) }; cloudSummary = CloudProvider.summary() }
+        .task(id: store.extrasUnlocked) {
+            guard store.extrasUnlocked else { return }
+            await ContributorList.shared.check()
+            if AccountStore.shared.proAvailable { await SupporterList.shared.check() }
+        }
+    }
 
+
+    // MARK: Settings groups
+
+    #if os(macOS)
+    /// The sections for the category picked in the Mac sidebar. Rows live in the shared groups below, so each
+    /// setting is defined once and every search anchor keeps its place.
+    @ViewBuilder private var macSettingsContent: some View {
+        if showing(.about) {
+    heroSection
             #if !os(iOS)
             Section {
                 SettingsLinkRow(symbol: "bubble.left.and.text.bubble.right.fill", tint: Brand.indigo, title: L10n.text("Send Feedback"),
@@ -1247,7 +1401,120 @@ struct FormSettingsView: View {
                     .settingsAnchor(.telegram)
             }
             #endif
-
+            #if os(iOS)
+            // As in the Settings app: one-line rows with their state on the right, and the notes under
+            // each group instead of a second line and a small link inside the row.
+            Section {
+                // The app itself: its icon, name and version, and the update state on the right; a tap checks for an
+                // update, or shows the one that's waiting. Builds without an update channel show the app alone.
+                if Updates.channel != .none {
+                    Button {
+                        if updates.available.isEmpty { Task { await updates.check(manual: true) } } else { updates.show() }
+                    } label: { appRow(status: true) }
+                    // Rows that act in place still read like the rows around them, not like links.
+                    .tint(.primary)
+                    .disabled(updates.checking)
+                    .settingsAnchor(.softwareUpdate)
+                } else {
+                    appRow(status: false)
+                }
+                if !updates.currentNotes.isEmpty {
+                    Button(action: updates.showCurrentNotes) {
+                        HStack(spacing: 8) {
+                            FormLabel(symbol: "sparkles", tint: .purple, title: L10n.text("What's New in Version %@", updates.displayVersion))
+                                .foregroundStyle(.primary).lineLimit(1)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                    }
+                    .tint(.primary)
+                    .settingsAnchor(.releaseNotes)
+                }
+                if !updates.history.isEmpty {
+                    FormLink(symbol: "clock.arrow.circlepath", tint: .indigo, title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
+                }
+                FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
+                    .settingsAnchor(.licenses)
+            } header: {
+                Text(L10n.text("About"))
+            } footer: {
+                VStack(alignment: .leading, spacing: 0) {
+                    if Updates.channel != .none {
+                        if let title = updates.availableTitle { Text(title) }
+                        else if let checked = updates.lastChecked { Text(L10n.text("Last checked %@", checked.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))) }
+                    }
+                    // The page ends on the copyright, centred, as the hero no longer carries it.
+                    Text(Brand.copyright).font(.caption2).foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity).padding(.top, 28)
+                }
+            }
+            #else
+            Section {
+                HStack(spacing: 14) {
+                    AppMark(size: FormMetrics.hero)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.text("Yingxia")).font(.title3.weight(.semibold))
+                        if let version { Text(version).font(.subheadline).foregroundStyle(.secondary) }
+                        Text(Brand.copyright).font(.caption).foregroundStyle(.tertiary)
+                    }
+                    .lineLimit(1)
+                }
+                .padding(.vertical, 6)
+                .accessibilityElement(children: .combine)
+                if updates.available.isEmpty, Updates.channel != .none {
+                    LabeledContent {
+                        Button { Task { await updates.check(manual: true) } } label: {
+                            if updates.checking { ProgressView().appControlSize(.small) } else { Text(L10n.text("Check Now")) }
+                        }
+                        .disabled(updates.checking)
+                    } label: {
+                        FormLabel(symbol: "checkmark.circle.fill", tint: .green, title: L10n.text("Yingxia is up to date"),
+                                  subtitle: updates.lastChecked.map { L10n.text("Last checked %@", $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))) })
+                    }
+                    .settingsAnchor(.softwareUpdate)
+                }
+                #if os(macOS)
+                if let installer = updates.installer {
+                    Toggle(isOn: Binding(get: { installer.automaticallyInstalls }, set: { installer.automaticallyInstalls = $0 })) {
+                        FormLabel(symbol: "arrow.down.circle.fill", tint: .blue, title: L10n.text("Install Updates Automatically"),
+                                  subtitle: L10n.text("Yingxia downloads updates in the background and installs them the next time it quits."))
+                    }
+                    .settingsSwitch()
+                    .settingsAnchor(.autoInstallUpdates)
+                }
+                #endif
+                if !updates.currentNotes.isEmpty {
+                    Button(action: updates.showCurrentNotes) {
+                        FormLabel(symbol: "sparkles", tint: .purple, title: L10n.text("What's New in Version %@", updates.displayVersion))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }.formRowButton()
+                    .settingsAnchor(.releaseNotes)
+                }
+                if !updates.history.isEmpty {
+                    FormLink(symbol: "clock.arrow.circlepath", tint: .indigo, title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
+                }
+                FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
+                    .settingsAnchor(.licenses)
+            } header: {
+                Text(L10n.text("About"))
+            } footer: {
+                if store.extrasUnlocked { Text(supportNote) }
+            }
+            #endif
+            // The thanks read as an appendix: under About, after the version and the licence, so the page
+            // leads with the settings and ends with the credit.
+            if store.extrasUnlocked { ContributorsSection() }
+            if store.extrasUnlocked, AccountStore.shared.proAvailable { SupportersSection() }
+        }
+        if showing(.account) {
+            #if !os(iOS)
+            // Who is signed in: their feedback points, and Pro.
+            Section {
+                AccountSettingsRow().settingsAnchor(.account)
+                // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
+                if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
+            }
+            #endif
             #if os(iOS)
             // The library and where it lives, one line each with its state on the right, as in the Settings app.
             Section {
@@ -1334,7 +1601,6 @@ struct FormSettingsView: View {
             // On iPhone and iPad it is in Privacy, with the other switches about who sees what.
             AppLockSettingsSection()
             #endif
-
             #if !os(iOS)
             // Only the main profile's library syncs (#1456).
             if store.profile.isMain {
@@ -1354,7 +1620,8 @@ struct FormSettingsView: View {
             }
 
             #endif
-
+        }
+        if showing(.appearance) {
             #if !os(iOS)
             Section {
                 FormLink(symbol: AppSection.home.icon, tint: Brand.cyan, title: L10n.text("Watch Now")) { WatchNowSettingsView() }
@@ -1405,7 +1672,6 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.launchPage")
                 .settingsAnchor(.launchPage)
-                LaunchRecommendationSetting()
                 #if os(macOS)
                 // As Chrome's Warn Before Quitting: a stray ⌘Q doesn't close the app (#6078).
                 Toggle(isOn: $holdsToQuit) {
@@ -1414,14 +1680,15 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.holdToQuit")
+                .settingsAnchor(.holdToQuit)
                 #endif
                 // iPhone and iPad list the app's language in the Settings app; on the Mac it is hidden deep in System
                 // Settings, so it is picked here.
                 languagePickerRows
             }
             #endif
-
-            #if os(macOS)
+        }
+        if showing(.playback) {
             Section {
                 if store.extrasUnlocked {
                     Toggle(isOn: $showsDanmaku) {
@@ -1497,8 +1764,7 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.watchAutoPlay")
                 .settingsAnchor(.playbackRow("autoPlay"))
-                // Needs Play Automatically: reads off while that is off, and keeps the choice for when it is on again (#9601).
-                Toggle(isOn: Binding(get: { autoPlays && autoPlaysSeries }, set: { autoPlaysSeries = $0 })) {
+                Toggle(isOn: $autoPlaysSeries) {
                     FormLabel(symbol: "play.rectangle.on.rectangle.fill", tint: .pink, title: L10n.text("Play Series Automatically"),
                               subtitle: L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode."))
                 }
@@ -1519,6 +1785,7 @@ struct FormSettingsView: View {
                     FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"), subtitle: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist."))
                 }
                 .settingsSwitch()
+                .settingsAnchor(.playbackRow("liveLastChannel"))
                 // Whether favorited live rooms are on the air, on the Favorites page.
                 Toggle(isOn: $showsOnAirBadges) {
                     FormLabel(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("On-Air Badges"), subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."))
@@ -1540,6 +1807,7 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 // Turning fine steps off can leave the picker below showing a speed its menu no longer offers.
                 .onChange(of: fineSpeedControl) { _, _ in startSpeed = PlaybackSpeed.load() }
+                .settingsAnchor(.playbackRow("fineSpeed"))
                 // The speed every new title starts at, as on iPhone and iPad (the player's own menu changes this title's).
                 Picker(selection: Binding(get: { startSpeed }, set: { startSpeed = $0; PlaybackSpeed.save($0) })) {
                     ForEach(PlaybackSpeed.menuSpeeds(), id: \.self) { Text(PlaybackSpeed.speedLabel($0)).tag($0) }
@@ -1656,6 +1924,7 @@ struct FormSettingsView: View {
                     FormLabel(symbol: "globe", tint: .mint, title: L10n.text("Look Up Intro and Outro Times Online"), subtitle: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves."))
                 }
                 .settingsSwitch()
+                .settingsAnchor(.playbackRow("lookUpSkipTimes"))
                 FormLink(symbol: "captions.bubble.fill", tint: .orange, title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
                     .settingsAnchor(.subtitleStyle)
                 FormLink(symbol: "text.magnifyingglass", tint: .orange, title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
@@ -1676,13 +1945,17 @@ struct FormSettingsView: View {
                     }
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.dolbyVisionFEL")
+                    .settingsAnchor(.playbackRow("dolbyVisionFEL"))
                 }
                 FormLink(symbol: "circle.dotted", tint: .indigo, title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
+                .settingsAnchor(.playbackRow("loadingAnimation"))
                 FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
                     .settingsAnchor(.playURL)
             } header: {
                 Text(L10n.text("Playback"))
             }
+        }
+        if showing(.picture) {
             if VideoEnhancement.offered {
                 Section {
                     if VideoEnhancement.canUpscale {
@@ -1716,8 +1989,8 @@ struct FormSettingsView: View {
                     #endif
                 }
             }
-            #endif
-
+        }
+        if showing(.advanced) {
             Section {
                 #if os(iOS)
                 // Local Cache is the storage card at the top.
@@ -1753,6 +2026,7 @@ struct FormSettingsView: View {
                     FormLabel(symbol: "text.alignleft", tint: .teal, title: L10n.text("Keep the Source's Own Intro"))
                 }
                 .settingsSwitch()
+                .settingsAnchor(.keepSourceIntro)
                 Toggle(isOn: $proxiesMetadata) {
                     FormLabel(symbol: "network", tint: .indigo, title: L10n.text("Load Pictures and Info Through Yingxia"), subtitle: metadataProxyNote)
                 }
@@ -1763,197 +2037,246 @@ struct FormSettingsView: View {
             } header: {
                 Text(L10n.text("Advanced"))
             }
-
-            #if os(iOS)
-            // As in the Settings app: one-line rows with their state on the right, and the notes under
-            // each group instead of a second line and a small link inside the row.
-            Section {
-                // The app itself: its icon, name and version, and the update state on the right; a tap checks for an
-                // update, or shows the one that's waiting. Builds without an update channel show the app alone.
-                if Updates.channel != .none {
-                    Button {
-                        if updates.available.isEmpty { Task { await updates.check(manual: true) } } else { updates.show() }
-                    } label: { appRow(status: true) }
-                    // Rows that act in place still read like the rows around them, not like links.
-                    .tint(.primary)
-                    .disabled(updates.checking)
-                    .settingsAnchor(.softwareUpdate)
-                } else {
-                    appRow(status: false)
-                }
-                if !updates.currentNotes.isEmpty {
-                    Button(action: updates.showCurrentNotes) {
-                        HStack(spacing: 8) {
-                            FormLabel(symbol: "sparkles", tint: .purple, title: L10n.text("What's New in Version %@", updates.displayVersion))
-                                .foregroundStyle(.primary).lineLimit(1)
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                    }
-                    .tint(.primary)
-                    .settingsAnchor(.releaseNotes)
-                }
-                if !updates.history.isEmpty {
-                    FormLink(symbol: "clock.arrow.circlepath", tint: .indigo, title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
-                }
-                FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
-                    .settingsAnchor(.licenses)
-            } header: {
-                Text(L10n.text("About"))
-            } footer: {
-                VStack(alignment: .leading, spacing: 0) {
-                    if Updates.channel != .none {
-                        if let title = updates.availableTitle { Text(title) }
-                        else if let checked = updates.lastChecked { Text(L10n.text("Last checked %@", checked.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))) }
-                    }
-                    // The page ends on the copyright, centred, as the hero no longer carries it.
-                    Text(Brand.copyright).font(.caption2).foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity).padding(.top, 28)
-                }
-            }
-            #else
-            Section {
-                HStack(spacing: 14) {
-                    AppMark(size: FormMetrics.hero)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.text("Yingxia")).font(.title3.weight(.semibold))
-                        if let version { Text(version).font(.subheadline).foregroundStyle(.secondary) }
-                        Text(Brand.copyright).font(.caption).foregroundStyle(.tertiary)
-                    }
-                    .lineLimit(1)
-                }
-                .padding(.vertical, 6)
-                .accessibilityElement(children: .combine)
-                if updates.available.isEmpty, Updates.channel != .none {
-                    LabeledContent {
-                        Button { Task { await updates.check(manual: true) } } label: {
-                            if updates.checking { ProgressView().appControlSize(.small) } else { Text(L10n.text("Check Now")) }
-                        }
-                        .disabled(updates.checking)
-                    } label: {
-                        FormLabel(symbol: "checkmark.circle.fill", tint: .green, title: L10n.text("Yingxia is up to date"),
-                                  subtitle: updates.lastChecked.map { L10n.text("Last checked %@", $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))) })
-                    }
-                    .settingsAnchor(.softwareUpdate)
-                }
-                #if os(macOS)
-                if let installer = updates.installer {
-                    Toggle(isOn: Binding(get: { installer.automaticallyInstalls }, set: { installer.automaticallyInstalls = $0 })) {
-                        FormLabel(symbol: "arrow.down.circle.fill", tint: .blue, title: L10n.text("Install Updates Automatically"),
-                                  subtitle: L10n.text("Yingxia downloads updates in the background and installs them the next time it quits."))
-                    }
-                    .settingsSwitch()
-                    .settingsAnchor(.autoInstallUpdates)
-                }
-                #endif
-                if !updates.currentNotes.isEmpty {
-                    Button(action: updates.showCurrentNotes) {
-                        FormLabel(symbol: "sparkles", tint: .purple, title: L10n.text("What's New in Version %@", updates.displayVersion))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }.formRowButton()
-                    .settingsAnchor(.releaseNotes)
-                }
-                if !updates.history.isEmpty {
-                    FormLink(symbol: "clock.arrow.circlepath", tint: .indigo, title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
-                }
-                FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
-                    .settingsAnchor(.licenses)
-            } header: {
-                Text(L10n.text("About"))
-            } footer: {
-                if store.extrasUnlocked { Text(supportNote) }
-            }
-            #endif
-
-            // The thanks read as an appendix: under About, after the version and the licence, so the page
-            // leads with the settings and ends with the credit.
-            if store.extrasUnlocked { ContributorsSection() }
-            if store.extrasUnlocked, AccountStore.shared.proAvailable { SupportersSection() }
-        }.settingsRows(glass: true) }
-        #if os(iOS)
-        // Cards a little closer together than the system's spacing, as the page now leads with cards.
-        .listSectionSpacing(20)
-        // Room between the search field and the account card (the system's top inset left them almost touching).
-        .contentMargins(.top, 14, for: .scrollContent)
-        #endif
-        .environment(\.settingsHighlight, highlightedTarget)
-        .environment(\.settingsJumpRequest, jumpRequest)
-        .task(id: jumpRequest) {
-            guard let request = jumpRequest else { return }
-            let target = request.anchor
-            defer {
-                if highlightedTarget == target {
-                    withAnimation(.easeOut(duration: 0.35)) { highlightedTarget = nil }
-                }
-            }
-            // Wait a tick for the search overlay to dismiss and toolbar search focus to settle.
-            try? await Task.sleep(for: .milliseconds(60))
-            #if !os(macOS)
-            withAnimation(.easeInOut(duration: 0.25)) {
-                proxy.scrollTo(target, anchor: .center)
-            }
-            #endif
-            try? await Task.sleep(for: .milliseconds(160))
-            withAnimation(.easeIn(duration: 0.20)) {
-                highlightedTarget = target
-            }
-            try? await Task.sleep(for: .milliseconds(750))
-            withAnimation(.easeOut(duration: 0.55)) {
-                highlightedTarget = nil
-            }
-            if jumpRequest == request {
-                jumpRequest = nil
-            }
-        }
-        // A row the assistant opened (`settings_open`), as a search result opens it.
-        .onChange(of: store.agentSettingsAnchor, initial: true) { _, anchor in
-            guard let anchor else { return }
-            store.agentSettingsAnchor = nil
-            jumpRequest = SettingsJumpRequest(anchor: anchor)
-        }
-        #if DEBUG
-        // `-qaScrollBottom 1` opens Settings at its end for screenshots; `-qaScrollTo <id>` at a group with that id.
-        // `-qaSettingsJump <anchor>` opens a row as a search result or the assistant does (#4506).
-        .task {
-            let defaults = UserDefaults.standard
-            if let anchor = defaults.string(forKey: "qaSettingsJump") {
-                try? await Task.sleep(for: .seconds(2))
-                store.agentSettingsAnchor = anchor
-                return
-            }
-            guard let target = defaults.string(forKey: "qaScrollTo") ?? (defaults.bool(forKey: "qaScrollBottom") ? "settings.end" : nil)
-            else { return }
-            // Twice: the first lands by estimated row heights, the second once the rows on the way are laid out.
-            for _ in 0..<2 {
-                try? await Task.sleep(for: .seconds(1))
-                proxy.scrollTo(target, anchor: target == "settings.end" ? .bottom : .center)
-            }
-        }
-        #endif
-        }
-        .opacity(trimmedQuery.isEmpty ? 1 : 0)
-        .allowsHitTesting(trimmedQuery.isEmpty)
-        if !trimmedQuery.isEmpty {
-            Form {
-                searchResultsContent(query: trimmedQuery)
-            }
-            .settingsRows()
-        }
-        }
-        .settingsForm(L10n.text("Settings"), glow: true)
-        .pageSearchable(text: $searchQuery, isPresented: $searching, prompt: L10n.text("Search settings"))
-        // Refreshed whenever Settings reappears, so a sign-in on the account page shows here.
-        #if os(iOS)
-        .task(id: store.profile.id) { traktSignedIn = await TraktAccount.shared.tokens != nil }
-        .onAppear { Task { traktSignedIn = await TraktAccount.shared.tokens != nil } }
-        #endif
-        .onAppear { bilibiliSummary = BilibiliAccount.load().summary; douyinSummary = DouyinAccount.load().summary; sourceSignIns = SourceSignIn.all.map { ($0, SourceAccount.load($0.id).summary) }; cloudSummary = CloudProvider.summary() }
-        .task(id: store.extrasUnlocked) {
-            guard store.extrasUnlocked else { return }
-            await ContributorList.shared.check()
-            if AccountStore.shared.proAvailable { await SupporterList.shared.check() }
         }
     }
+    #else
+    @ViewBuilder private var iosSettingsContent: some View {
+        heroSection
+        #if os(iOS)
+        // The library and where it lives, one line each with its state on the right, as in the Settings app.
+        Section {
+            Button { openSection(.sites) } label: {
+                HStack(spacing: 8) {
+                    FormLabel(symbol: "square.grid.2x2.fill", tint: .indigo, title: L10n.text("Sources & Accounts"))
+                        .foregroundStyle(.primary).lineLimit(1).layoutPriority(1)
+                    Spacer(minLength: 8)
+                    // The count alone, as the Settings app's values are: the row's name says what it counts.
+                    if !store.subscriptions.isEmpty {
+                        Text(store.subscriptions.count, format: .number).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .formRowButton()
+            .tint(.primary)
+            .accessibilityIdentifier("settings.sources")
+            .settingsAnchor(.sources)
+            FormLink(symbol: "person.2.fill", tint: .teal, title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
+                .settingsAnchor(.profiles)
+            FormLink(symbol: "externaldrive.badge.timemachine", tint: .indigo, title: L10n.text("Backup & Restore"),
+                     value: BackupCenter.shared.lastSuccess.map(BackupNote.when)) { BackupSettingsView() }
+                .accessibilityIdentifier("settings.backup")
+                .settingsAnchor(.backup)
+        } header: {
+            Text(L10n.text("Library"))
+        }
+        // Two tiles side by side, so the way to the developer reads as a place, not two more rows.
+        Section {
+            HStack(spacing: 12) {
+                // Pushed onto the stack's path via `openRoute`, not `navigationDestination(isPresented:)`: on
+                // iOS 17 a boolean destination on a pushed Settings page inside a path-bound NavigationStack
+                // loops layout/updates forever until jetsam kills the app (#2527).
+                Button { openRoute?(Route { AnyView(FeedbackView()) }) } label: {
+                    SettingsTile(symbol: "bubble.left.and.text.bubble.right.fill", tint: Brand.indigo, title: L10n.text("Send Feedback"),
+                                 subtitle: L10n.text("Report a problem or share an idea"))
+                }
+                Button { openURL(Support.telegram) } label: {
+                    SettingsTile(symbol: "paperplane.fill", tint: Brand.cyan, title: L10n.text("Telegram Group"),
+                                 subtitle: L10n.text("Chat with the developer and other users"), external: true)
+                }
+            }
+            // Its own style per button, so each tile takes its own taps rather than the row's.
+            .buttonStyle(SettingsCardButtonStyle())
+            .settingsCardRow()
+            .settingsAnchor(.feedback)
+        } header: {
+            Text(L10n.text("Help & Feedback"))
+        }
+        #else
+        // Subscriptions, their live plugins and music, comic and book lists, cloud drives and platform sign-ins are
+        // added and managed on the Sources tab; this row takes you there.
+        Section {
+            Button { openSection(.sites) } label: {
+                HStack(spacing: 8) {
+                    FormLabel(symbol: "square.grid.2x2.fill", tint: .indigo, title: L10n.text("Sources & Accounts"), subtitle: sourcesSummary)
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .formRowButton()
+            .tint(.primary)
+            .accessibilityIdentifier("settings.sources")
+            .settingsAnchor(.sources)
+        } footer: {
+            Text(L10n.text("Subscriptions, cloud drives, platform sign-ins and live plugins are added and managed on the Sources tab."))
+        }
+
+        Section {
+            FormLink(symbol: "person.2.fill", tint: .teal, title: L10n.text("Profiles"), value: store.profile.title) { ProfilesView() }
+                .settingsAnchor(.profiles)
+            // Every profile and the sources added for the whole app, in a file or on a WebDAV server (#3049, #3057).
+            FormLink(symbol: "externaldrive.badge.timemachine", tint: .indigo, title: L10n.text("Backup & Restore"),
+                     value: BackupCenter.shared.lastSuccess.map(BackupNote.when)) { BackupSettingsView() }
+                .accessibilityIdentifier("settings.backup")
+                .settingsAnchor(.backup)
+        }
+        #endif
+        Section {
+            #if os(iOS)
+            // Local Cache is the storage card at the top.
+            FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
+                .settingsAnchor(.playURL)
+            #else
+            FormLink(symbol: "internaldrive", tint: .blue, title: L10n.text("Local Cache")) { CacheSettingsView() }
+                .settingsAnchor(.localCache)
+            #endif
+            if store.extrasUnlocked {
+                FormLink(symbol: "cpu.fill", tint: .orange, title: L10n.text("JAR Runtime and Compatibility")) { RuntimeView() }
+                    .settingsAnchor(.jarRuntime)
+            }
+            FormLink(symbol: "doc.text.magnifyingglass", tint: .gray, title: L10n.text("Diagnostic Logs")) { DiagnosticsView() }
+                .settingsAnchor(.diagnostics)
+            #if os(iOS)
+            // The two switches that send something off the device, with their notes, on a page of their own.
+            FormLink(symbol: "hand.raised.fill", tint: .blue, title: L10n.text("Privacy")) { PrivacySettingsView() }
+                .settingsAnchor(.privacy)
+            #else
+            Toggle(isOn: $sendsErrorReports) {
+                FormLabel(symbol: "ladybug.fill", tint: .red, title: L10n.text("Send Error Reports"), subtitle: errorReportsNote)
+            }
+            .settingsSwitch()
+            .onChange(of: sendsErrorReports) { _, on in if !on { ErrorReports.shared.discard() } }
+            .settingsAnchor(.errorReports)
+            Toggle(isOn: $looksUpTMDB) {
+                FormLabel(symbol: "film.stack.fill", tint: .teal, title: L10n.text("Look Up Titles on TMDB"), subtitle: tmdbNote)
+            }
+            .settingsSwitch()
+            .settingsAnchor(.tmdbLookup)
+            Toggle(isOn: $keepsSourceIntro) {
+                FormLabel(symbol: "text.alignleft", tint: .teal, title: L10n.text("Keep the Source's Own Intro"))
+            }
+            .settingsSwitch()
+            .settingsAnchor(.keepSourceIntro)
+            Toggle(isOn: $proxiesMetadata) {
+                FormLabel(symbol: "network", tint: .indigo, title: L10n.text("Load Pictures and Info Through Yingxia"), subtitle: metadataProxyNote)
+            }
+            .settingsSwitch()
+            .accessibilityIdentifier("settings.metadataProxy")
+            .settingsAnchor(.metadataProxy)
+            #endif
+        } header: {
+            Text(L10n.text("Advanced"))
+        }
+        #if os(iOS)
+        // As in the Settings app: one-line rows with their state on the right, and the notes under
+        // each group instead of a second line and a small link inside the row.
+        Section {
+            // The app itself: its icon, name and version, and the update state on the right; a tap checks for an
+            // update, or shows the one that's waiting. Builds without an update channel show the app alone.
+            if Updates.channel != .none {
+                Button {
+                    if updates.available.isEmpty { Task { await updates.check(manual: true) } } else { updates.show() }
+                } label: { appRow(status: true) }
+                // Rows that act in place still read like the rows around them, not like links.
+                .tint(.primary)
+                .disabled(updates.checking)
+                .settingsAnchor(.softwareUpdate)
+            } else {
+                appRow(status: false)
+            }
+            if !updates.currentNotes.isEmpty {
+                Button(action: updates.showCurrentNotes) {
+                    HStack(spacing: 8) {
+                        FormLabel(symbol: "sparkles", tint: .purple, title: L10n.text("What's New in Version %@", updates.displayVersion))
+                            .foregroundStyle(.primary).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                }
+                .tint(.primary)
+                .settingsAnchor(.releaseNotes)
+            }
+            if !updates.history.isEmpty {
+                FormLink(symbol: "clock.arrow.circlepath", tint: .indigo, title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
+            }
+            FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
+                .settingsAnchor(.licenses)
+        } header: {
+            Text(L10n.text("About"))
+        } footer: {
+            VStack(alignment: .leading, spacing: 0) {
+                if Updates.channel != .none {
+                    if let title = updates.availableTitle { Text(title) }
+                    else if let checked = updates.lastChecked { Text(L10n.text("Last checked %@", checked.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))) }
+                }
+                // The page ends on the copyright, centred, as the hero no longer carries it.
+                Text(Brand.copyright).font(.caption2).foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity).padding(.top, 28)
+            }
+        }
+        #else
+        Section {
+            HStack(spacing: 14) {
+                AppMark(size: FormMetrics.hero)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.text("Yingxia")).font(.title3.weight(.semibold))
+                    if let version { Text(version).font(.subheadline).foregroundStyle(.secondary) }
+                    Text(Brand.copyright).font(.caption).foregroundStyle(.tertiary)
+                }
+                .lineLimit(1)
+            }
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+            if updates.available.isEmpty, Updates.channel != .none {
+                LabeledContent {
+                    Button { Task { await updates.check(manual: true) } } label: {
+                        if updates.checking { ProgressView().appControlSize(.small) } else { Text(L10n.text("Check Now")) }
+                    }
+                    .disabled(updates.checking)
+                } label: {
+                    FormLabel(symbol: "checkmark.circle.fill", tint: .green, title: L10n.text("Yingxia is up to date"),
+                              subtitle: updates.lastChecked.map { L10n.text("Last checked %@", $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))) })
+                }
+                .settingsAnchor(.softwareUpdate)
+            }
+            #if os(macOS)
+            if let installer = updates.installer {
+                Toggle(isOn: Binding(get: { installer.automaticallyInstalls }, set: { installer.automaticallyInstalls = $0 })) {
+                    FormLabel(symbol: "arrow.down.circle.fill", tint: .blue, title: L10n.text("Install Updates Automatically"),
+                              subtitle: L10n.text("Yingxia downloads updates in the background and installs them the next time it quits."))
+                }
+                .settingsSwitch()
+                .settingsAnchor(.autoInstallUpdates)
+            }
+            #endif
+            if !updates.currentNotes.isEmpty {
+                Button(action: updates.showCurrentNotes) {
+                    FormLabel(symbol: "sparkles", tint: .purple, title: L10n.text("What's New in Version %@", updates.displayVersion))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }.formRowButton()
+                .settingsAnchor(.releaseNotes)
+            }
+            if !updates.history.isEmpty {
+                FormLink(symbol: "clock.arrow.circlepath", tint: .indigo, title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
+            }
+            FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
+                .settingsAnchor(.licenses)
+        } header: {
+            Text(L10n.text("About"))
+        } footer: {
+            if store.extrasUnlocked { Text(supportNote) }
+        }
+        #endif
+        // The thanks read as an appendix: under About, after the version and the licence, so the page
+        // leads with the settings and ends with the credit.
+        if store.extrasUnlocked { ContributorsSection() }
+        if store.extrasUnlocked, AccountStore.shared.proAvailable { SupportersSection() }
+    }
+    #endif
+
 
     @ViewBuilder private var heroSection: some View {
         #if os(iOS)
@@ -2092,7 +2415,7 @@ struct FormSettingsView: View {
 
 }
 
-private enum SettingsSearchTarget: Hashable, Sendable {
+enum SettingsSearchTarget: Hashable, Sendable {
     case account
     case feedback
     case telegram
