@@ -53,6 +53,8 @@ struct SitesView: View {
     @State private var kindFilter: RecommendationSourceKind?
     /// The health the list or grid is narrowed to, from a count in the summary above it (#3892); nil shows every source.
     @State private var healthFilter: SourceHealth.Status?
+    /// Hides sources that have not been checked yet (`.unknown`) unless explicitly filtered to them (#4016).
+    @StoredSetting("sources.hideUnchecked") private var hideUnchecked = false
     /// The sources chosen while the page is selecting, by key, to search or hide together (#6827); nil when it isn't.
     @State private var chosenSources: Set<String>?
     /// The source whose name and note are being edited (#7202).
@@ -373,6 +375,8 @@ struct SitesView: View {
                         Toggle(L10n.text("Two Columns"), menuIcon: "square.grid.2x2", isOn: $twoAcross)
                             .accessibilityIdentifier("sources.edit.twoAcross")
                         #endif
+                        Toggle(L10n.text("Hide Unchecked Sources"), menuIcon: "questionmark.circle", isOn: $hideUnchecked)
+                            .accessibilityIdentifier("sources.edit.hideUnchecked")
                         // Many subscriptions carry the same source under different names; the duplicates are offered
                         // for hiding at once (#4026).
                         if !duplicateSources.isEmpty {
@@ -600,7 +604,7 @@ struct SitesView: View {
                 SourceHealthSummary(sites: group.sites, totalCount: store.sourceCount(in: group), filter: $healthFilter, wide: !listed)
                     .onGeometryChange(for: KeepsScrollPosition.Lead.self) { [id = group.id] in .init(id: id, height: $0.size.height) } action: { summary = $0 }
             }
-            let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
+            let shown = filtering ? group.sites.filter(matchesHealth) : group.sites
             if listed {
                 #if os(iOS)
                 // A subscription's own page is always the list: Two Columns is All Sources' choice, and its switch isn't
@@ -700,13 +704,20 @@ struct SitesView: View {
         nonmutating set { chosenSources = newValue }
     }
 
+    /// Whether `site` passes the active health filter or Hide Unchecked Sources switch (#4016).
+    private func matchesHealth(_ site: Site) -> Bool {
+        let status = store.health(of: site)
+        if let healthFilter { return status == healthFilter }
+        return !hideUnchecked || status != .unknown
+    }
+
     /// The sources the page shows now: the ones Select All chooses.
     private var selectableSites: [Site] {
         let groups = shown(store.sourceGroups(includeHidden: false).filtered(by: query).filter { only == nil || $0.id == only })
         var seen = Set<String>()
         return groups.flatMap { group in
             group.sites.filter { site in
-                (!query.isEmpty || healthFilter == nil || store.health(of: site) == healthFilter) && seen.insert(site.key).inserted
+                (!query.isEmpty || matchesHealth(site)) && seen.insert(site.key).inserted
             }
         }
     }
