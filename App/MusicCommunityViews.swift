@@ -40,7 +40,9 @@ import AppKit
 
     /// From the player, once the song has played `minimumProgress` percent.
     func played(_ track: MusicTrack, at date: Date = Date()) {
-        guard Incognito.shared.remembers, AccountStore.shared.signedIn, MusicCommunity.counts(track) else { return }
+        guard Incognito.remembers(.of(track.source?.context)) else { return }
+        YearLogStore.shared.played(track, at: date)
+        guard AccountStore.shared.signedIn, MusicCommunity.counts(track) else { return }
         let listen = MusicCommunity.Listen(track, at: date)
         if let index = pending.firstIndex(where: { $0.song == listen.song }) {
             pending[index].plays += 1
@@ -314,8 +316,7 @@ struct MusicListenerFaces: View {
 
     var body: some View {
         if audienceLineupsVisible, !summary.people.isEmpty {
-            AudienceStack(summary: summary, size: size, ring: .white.opacity(0.92))
-                .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+            AudienceStack(summary: summary, size: size, ring: .white.opacity(0.92), shadow: true)
                 .allowsHitTesting(false)
         }
     }

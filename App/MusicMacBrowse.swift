@@ -148,6 +148,9 @@ struct MusicCollectionTile: View {
 /// opens all of it as a grid. The shelves come from `MusicBrowseModel`, whatever catalog filled them.
 struct MusicBrowseShelves: View {
     let sections: [MusicBrowseSection]
+    #if !os(tvOS)
+    @State private var shuffled: [String: [MusicCollection]] = [:]
+    #endif
 
     var body: some View {
         #if os(tvOS)
@@ -165,14 +168,38 @@ struct MusicBrowseShelves: View {
         #else
         VStack(alignment: .leading, spacing: MusicBrowseMetrics.sectionSpacing) {
             ForEach(sections) { section in
+                let items = shuffled[section.id] ?? section.collections
                 VStack(alignment: .leading, spacing: MusicBrowseMetrics.headerSpacing) {
-                    MusicSectionLink(title: section.title) { MusicCollectionsPage(title: section.title, collections: section.collections) }
-                    ScrollStrip(overlayArrows: true, arrowCenter: MusicBrowseMetrics.cover / 2) { tiles(section.collections) }
+                    MusicSectionLink(title: section.title) { MusicCollectionsPage(title: section.title, collections: items) }
+                        // Before the chevron, which stays in line with the other shelves' chevrons.
+                        .overlay(alignment: .trailing) {
+                            if section.id == MusicBrowse.playlists && items.count > 1 { shuffleButton(section.id, items) }
+                        }
+                    ScrollStrip(overlayArrows: true, arrowCenter: MusicBrowseMetrics.cover / 2) { tiles(items) }
                 }
             }
         }
+        .onChange(of: sections) { shuffled.removeAll() }
         #endif
     }
+
+    #if !os(tvOS)
+    /// Puts the recommended playlists in another order (#5678).
+    private func shuffleButton(_ id: String, _ items: [MusicCollection]) -> some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) { shuffled[id] = items.shuffled() }
+        } label: {
+            Image(systemName: "shuffle").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                .frame(width: 32, height: 32).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.text("Shuffle"))
+        #if os(macOS)
+        .help(L10n.text("Shuffle"))
+        #endif
+        .padding(.trailing, 22)
+    }
+    #endif
 
     private func tiles(_ items: [MusicCollection]) -> some View {
         LazyHStack(alignment: .top, spacing: MusicBrowseMetrics.tileSpacing) {
@@ -323,9 +350,11 @@ private struct MusicPlayingBadge: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.black.opacity(0.42))
-            Image(systemName: current ? "waveform" : "play.fill")
-                .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-                .symbolEffect(.variableColor.iterative, isActive: current)
+            if current {
+                PlayingWaveform(size: 13, weight: .bold, color: .white).fixedSize()
+            } else {
+                Image(systemName: "play.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+            }
         }
         .accessibilityHidden(true)
     }

@@ -9,6 +9,18 @@ struct PlaybackHistoryView: View {
     @State private var kind = HistoryKind.all
     @State private var managing = false
     @State private var selected = Set<String>()
+    #if !os(tvOS)
+    @StoredSetting(HistoryPosterSize.key) private var posterSize = HistoryPosterSize.medium
+    #endif
+    #if os(iOS)
+    @State private var selectionFrames: [String: CGRect] = [:]
+    @State private var swipe: HistorySwipeSelection?
+    @State private var ignoredSwipe = false
+    /// When a swipe last selected, so the tap a short one ends in doesn't undo it.
+    @State private var lastSwipe = Date.distantPast
+    @GestureState private var swiping = false
+    private static let selectionSpace = "historySelection"
+    #endif
     @State private var confirmsDelete = false
     @State private var deletionIDs = Set<String>()
     /// Clear Recent History's span start: other sources' lines merged into a cleared line stay when watched before it.
@@ -22,10 +34,12 @@ struct PlaybackHistoryView: View {
         visibleEntries.filter { kind.keeps($0, store: store) }
             .filter { query.isEmpty || $0.context.videoName.localizedCaseInsensitiveContains(query) || $0.context.sourceName.localizedCaseInsensitiveContains(query) }
     }
-    /// Whether the history holds both music and videos, so splitting them helps (#6933).
+    /// Whether the history holds more than one kind, so splitting them helps (#6933, #3059).
     private var showsKindFilter: Bool {
-        let music = visibleEntries.filter { HistoryKind.music.keeps($0, store: store) }.count
-        return music > 0 && music < visibleEntries.count
+        let kinds = [HistoryKind.videos, .music, .audiobooks].filter { kind in
+            visibleEntries.contains { kind.keeps($0, store: store) }
+        }
+        return kinds.count > 1
     }
 
     var body: some View {
@@ -65,8 +79,17 @@ struct PlaybackHistoryView: View {
     }
 
     private func deleteChosen() {
-        store.removeHistory(deletionIDs, since: deletionSince); selected.subtract(deletionIDs); deletionIDs.removeAll()
+        withAnimation(ContinuousMotion.rows) { store.removeHistory(deletionIDs, since: deletionSince) }; selected.subtract(deletionIDs); deletionIDs.removeAll()
         deletionSince = nil
+    }
+
+    /// The poster grid at the chosen size (#6227); the TV keeps its one size.
+    private var columns: [GridItem] {
+        #if os(tvOS)
+        Layout.posterColumns
+        #else
+        [GridItem(.adaptive(minimum: posterSize.minimumWidth(standard: Layout.posterMin)), spacing: Layout.gridSpacing, alignment: .top)]
+        #endif
     }
 
     private var content: some View {
@@ -77,17 +100,68 @@ struct PlaybackHistoryView: View {
                 }
                 if showsKindFilter { kindFilter }
                 header
-                LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+                LazyVGrid(columns: columns, spacing: Layout.gridRowSpacing) {
                     ForEach(entries) { entry in
                         HistoryCard(entry: entry, selection: managing ? selected.contains(entry.id) : nil, details: true,
                                     action: managing ? { tap(entry) } : nil)
+                        #if os(iOS)
+                        .background {
+                            if managing {
+                                GeometryReader { geometry in
+                                    Color.clear.preference(key: HistorySelectionFrames.self,
+                                        value: [entry.id: geometry.frame(in: .named(Self.selectionSpace))])
+                                }
+                            }
+                        }
+                        #endif
                     }
                 }
+                #if os(iOS)
+                .coordinateSpace(name: Self.selectionSpace)
+                .onPreferenceChange(HistorySelectionFrames.self) { selectionFrames = $0 }
+                .simultaneousGesture(selectionSwipe, including: managing ? .all : .subviews)
+                .onChange(of: swiping) { _, active in
+                    if !active { swipe = nil; ignoredSwipe = false }
+                }
+                .onChange(of: entries.map(\.id)) {
+                    // A new filter/profile or changed history invalidates the hit targets for this drag.
+                    if swiping { swipe = nil; ignoredSwipe = true }
+                }
+                .onChange(of: managing) {
+                    swipe = nil
+                    if swiping { ignoredSwipe = true }
+                }
+                #endif
                 .tvFocusSection()
             }
             .pageContainer()
         }
     }
+
+    #if os(iOS)
+    /// Begin with a horizontal swipe on a card in Manage mode; a vertical drag remains a normal scroll.
+    /// Once the direction has been chosen, every crossed card has the starting card's new selection state.
+    private var selectionSwipe: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .named(Self.selectionSpace))
+            .updating($swiping) { _, active, _ in active = true }
+            .onChanged { value in
+                guard managing, !ignoredSwipe else { return }
+                if swipe == nil {
+                    guard abs(value.translation.width) > abs(value.translation.height),
+                          let id = selectionFrames.first(where: { $0.value.contains(value.startLocation) })?.key else {
+                        ignoredSwipe = true
+                        return
+                    }
+                    swipe = HistorySwipeSelection(start: value.startLocation, adding: !selected.contains(id))
+                }
+                if var current = swipe {
+                    current.visit(value.location, frames: selectionFrames, eligible: Set(entries.map(\.id)), selected: &selected)
+                    swipe = current
+                    lastSwipe = Date()
+                }
+            }
+    }
+    #endif
 
     /// All, Videos and Music, so music played from a listening source doesn't bury the videos watched (#6933).
     private var kindFilter: some View {
@@ -130,7 +204,8 @@ struct PlaybackHistoryView: View {
 
     #if !os(tvOS)
     /// Opening this page quits the app on macOS 15 (#8851, #8874), since the version that gave the bar the sources' own
-    /// button, the only thing new in it. There the sources are in the More menu instead.
+    /// button, whose picture AppKit could not find there (`MenuIcon.toolbarImage`). There the sources are in the More
+    /// menu instead.
     private static let sourcesInMore: Bool = {
         #if os(macOS)
         if #available(macOS 26, *) { return false }
@@ -156,6 +231,8 @@ struct PlaybackHistoryView: View {
                         HistorySourceFilterMenu()
                         Divider()
                     }
+                    posterSizeMenu
+                    Divider()
                     recentClearButtons
                     Divider()
                     Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) {
@@ -165,6 +242,21 @@ struct PlaybackHistoryView: View {
                 .historyDeleteConfirmation(isPresented: $confirmsDelete, perform: deleteChosen)
             }
         }
+    }
+
+    /// Large, Medium or Small posters (#6227).
+    private var posterSizeMenu: some View {
+        Picker(L10n.text("Poster Size"), menuIcon: "square.grid.3x3", selection: $posterSize) {
+            ForEach(HistoryPosterSize.allCases) { size in
+                switch size {
+                case .large: Text(L10n.text("Large")).tag(size)
+                case .medium: Text(L10n.text("Medium")).tag(size)
+                case .small: Text(L10n.text("Small")).tag(size)
+                }
+            }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("history.posterSize")
     }
 
     /// Select all and delete, floating over the grid while managing.
@@ -243,9 +335,21 @@ struct PlaybackHistoryView: View {
 
     /// Selects or deselects while managing; otherwise the card resumes the title itself.
     private func tap(_ entry: PlaybackHistoryEntry) {
+        #if os(iOS)
+        if Date().timeIntervalSince(lastSwipe) < 0.3 { return }
+        #endif
         if selected.contains(entry.id) { selected.remove(entry.id) } else { selected.insert(entry.id) }
     }
 }
+
+#if os(iOS)
+private struct HistorySelectionFrames: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, latest in latest }
+    }
+}
+#endif
 
 /// The spans of history that can be cleared at once: what was watched in the last hour, three hours,
 /// half a day or a day (#5653).
@@ -409,7 +513,7 @@ struct HistoryCard: View {
     private var historyRemove: some View {
         ArtworkBadgeButton(symbol: "xmark", label: L10n.text("Remove from history"), destructive: true) {
             guard drag?.active != true else { return }
-            store.removeHistory([entry.id])
+            withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id]) }
         }
         .allowsHitTesting(drag?.active != true)
     }
@@ -423,14 +527,10 @@ struct HistoryCard: View {
         .allowsHitTesting(drag?.active != true)
     }
 
-    /// The title's page, where a tap on the card only resumes it. None on an iPhone, where the tap opens that page.
+    /// Unlike tapping a card to resume, Show Details opens the page without starting playback.
     private var detailsRoute: Route? {
-        guard action == nil, openDetails != nil, let client = store.historyClient(entry) else { return nil }
-        #if os(iOS)
-        if WatchPage.applies(horizontalSizeClass, verticalSizeClass), !store.resumesInMusicPlayer(entry, client: client) { return nil }
-        #endif
-        let video = entry.listVideo
-        return Route { AnyView(VideoDetailView(video: video, client: client)) }
+        guard action == nil, openDetails != nil else { return nil }
+        return store.historyDetailsRoute(entry)
     }
 
     private var posterButton: some View {
@@ -440,7 +540,7 @@ struct HistoryCard: View {
             // A listening source's episode resumes in the music player instead, with no page under it (#3407).
             if action == nil, WatchPage.applies(horizontalSizeClass, verticalSizeClass), let client = store.historyClient(entry),
                !store.resumesInMusicPlayer(entry, client: client) {
-                NavigationLink(value: Route { AnyView(VideoDetailView(video: entry.listVideo, client: client, resume: entry)) }) { cardLabel }
+                RouteLink { VideoDetailView(video: entry.listVideo, client: client, resume: entry) } label: { cardLabel }
                     .cardButton()
             } else {
                 resumeButton
@@ -544,7 +644,8 @@ struct HistoryCard: View {
                 #endif
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .opacity(selection == false ? 0.6 : 1)
-            Text(cloudWork?.name ?? entry.context.videoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                .zoomCover(cornerRadius: 10)
+            Text(cloudWork?.name ?? entry.context.displayVideoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                 .cardCaption()
             if details {
                 Text("\(episodeLabel) · \(SourceLabel(entry.context.sourceName).text)")
@@ -575,7 +676,7 @@ struct HistoryCard: View {
         }
         FavoriteMenuButton(item: entry.favoriteItem(), name: entry.context.videoName)
         WatchedMenuButtons(context: entry.context, wholeTitle: true)
-        Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { store.removeHistory([entry.id]) }
+        Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id]) } }
     }
 }
 
@@ -593,7 +694,7 @@ struct WatchedMenuButtons: View {
     /// For an episode: it is the last on its line, so watching it finishes the title.
     var lastEpisode = false
     var body: some View {
-        if Incognito.shared.remembers {
+        if Incognito.remembers(.of(context)) {
             let entry = store.playbackHistory.entries.first { $0.id == context.id }
             let here = entry.map { $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag } ?? false
             let watched = wholeTitle ? entry?.isWatched == true : here && entry?.completed == true
@@ -621,6 +722,15 @@ extension View {
         } message: {
             Text(L10n.text("Removing a title also clears its cached content and skip times."))
         }
+    }
+}
+
+extension Store {
+    /// The explicit Show Details action is distinct from Resume, even with Play Automatically enabled (#6409).
+    func historyDetailsRoute(_ entry: PlaybackHistoryEntry) -> Route? {
+        guard let client = historyClient(entry) else { return nil }
+        let video = entry.listVideo
+        return Route { AnyView(VideoDetailView(video: video, client: client, allowsAutomaticPlayback: false)) }
     }
 }
 
@@ -725,33 +835,48 @@ struct HistorySourceFilterMenu: View {
                     .accessibilityIdentifier("history.source." + SourceLists.accessibilityID(source.id))
                 }
             } label: {
-                Label(L10n.text("Sources in History"), menuIcon: "line.3.horizontal.decrease").lineLimit(1)
+                Label(L10n.text("Sources in History"), toolbarIcon: "line.3.horizontal.decrease").lineLimit(1)
             }
             .accessibilityIdentifier("history.sources")
         }
     }
 }
 
-/// Which playback history entries the page shows: all, videos, or music (#6933).
+/// Which playback history entries the page shows: all, videos, music, or audiobooks (#6933, #3059).
 private enum HistoryKind: String, CaseIterable, Identifiable {
-    case all, videos, music
+    case all, videos, music, audiobooks
     var id: String { rawValue }
     var title: String {
         switch self {
         case .all: L10n.text("All")
         case .videos: L10n.text("Videos")
         case .music: L10n.text("Music")
+        case .audiobooks: L10n.text("Audiobooks")
         }
     }
 
-    /// Music is what resumes in the music player, as the history card decides it (#3407). An entry whose source is
-    /// gone is judged by the source's name.
+    /// Music is what resumes in the music player, as the history card decides it (#3407), but a
+    /// book being listened to is its own kind (#3059): it used to sit under Music, or under
+    /// Videos when its source's name said nothing about sound. An entry whose source is gone is
+    /// judged by the source's name.
     @MainActor func keeps(_ entry: PlaybackHistoryEntry, store: Store) -> Bool {
         switch self {
         case .all: return true
-        case .videos: return !Self.isMusic(entry, store: store)
-        case .music: return Self.isMusic(entry, store: store)
+        case .videos: return !Self.isMusic(entry, store: store) && !Self.isAudiobook(entry, store: store)
+        case .music: return Self.isMusic(entry, store: store) && !Self.isAudiobook(entry, store: store)
+        case .audiobooks: return Self.isAudiobook(entry, store: store)
         }
+    }
+
+    /// A Legado audiobook chapter, or a listening source whose name or spider class says book
+    /// rather than song.
+    @MainActor private static func isAudiobook(_ entry: PlaybackHistoryEntry, store: Store) -> Bool {
+        if NovelListening.isAudiobook(entry.context) { return true }
+        guard isMusic(entry, store: store) else { return false }
+        let name = entry.context.sourceName
+        let api = store.historyClient(entry)?.site.api.lowercased() ?? ""
+        return ["听书", "有声", "评书", "相声"].contains { name.contains($0) }
+            || ["tingshu", "audiobook"].contains { api.contains($0) }
     }
 
     @MainActor private static func isMusic(_ entry: PlaybackHistoryEntry, store: Store) -> Bool {

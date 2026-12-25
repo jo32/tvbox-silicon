@@ -18,8 +18,8 @@ public enum PlaybackEndDecision: Equatable, Sendable {
 public enum PlaybackEnd {
     /// The choice after playback finished: the next file, else the video's next episode, while Auto-play Next is on.
     /// With neither left, Apple TV (`leavesAtEnd`) closes the player back to the detail page instead of leaving the
-    /// finished picture on screen; the other players stay as they did. With Auto-play Next off the player stays on
-    /// every platform, as before.
+    /// finished picture on screen; the other players stay as they did, unless Return to Video Page at End is on
+    /// (`PlaybackEndReturn`, #1827). With Auto-play Next off the player stays on every platform, as before.
     public static func decision(hasNextFile: Bool, hasNextEpisode: Bool, autoPlayNext: Bool, leavesAtEnd: Bool) -> PlaybackEndDecision {
         guard autoPlayNext else { return .stay }
         if hasNextFile { return .nextFile }

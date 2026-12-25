@@ -111,6 +111,7 @@ struct NovelAISpeechSettingsView: View {
                         .foregroundStyle(.red)
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(L10n.text("AI Voice"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

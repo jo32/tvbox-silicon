@@ -87,6 +87,23 @@ struct LivePluginPlatformTests {
         #expect(LivePlatform(plugin: installed("9xiu")).scheme == "p9xiu-plugin-live")
     }
 
+    /// A platform's sign-in page can give every visitor the cookie its plugin names as the sign-in's (#9221): the page is
+    /// told from a real sign-in by that cookie changing, not by the others it keeps setting.
+    @Test func aGuestCookieReadsTheSameUntilSomeoneSignsIn() throws {
+        let flow = try #require(LivePluginLoginFlow(["loginURL": .string("https://login.example.com/"),
+                                                     "cookieDomains": .array([.string("example.com")]),
+                                                     "authSignalCookies": .array([.string("Ticket")])]))
+        func cookie(_ name: String, _ value: String, _ domain: String = ".example.com") throws -> HTTPCookie {
+            try #require(HTTPCookie(properties: [.name: name, .value: value, .domain: domain, .path: "/"]))
+        }
+        #expect(flow.header(from: [try cookie("visit", "1")]) == nil)
+        let guest = [try cookie("Ticket", "guest"), try cookie("visit", "1")]
+        #expect(flow.header(from: guest) != nil)
+        #expect(flow.signature(of: guest) == flow.signature(of: [try cookie("visit", "2"), try cookie("Ticket", "guest"),
+                                                                 try cookie("Ticket", "x", ".elsewhere.com")]))
+        #expect(flow.signature(of: guest) != flow.signature(of: [try cookie("Ticket", "member"), try cookie("visit", "1")]))
+    }
+
     /// Douyu's plugin says it needs no account (`auth.required: false`) yet signs in on the web or by QR code for
     /// better picture; its page must still offer that. Huya has no sign-in at all.
     @Test func pluginsThatCanSignInOfferItEvenWhenNotRequired() async throws {
@@ -106,6 +123,22 @@ struct LivePluginPlatformTests {
         #expect(await plugins.offersSignIn("douyu"))
         #expect(await plugins.offersSignIn("qronly"))
         #expect(await !plugins.offersSignIn("huya"))
+    }
+
+    /// A room's FLV stream goes on only from the same quality, still FLV: another one can't join the same playlist.
+    @Test func aRoomsStreamGoesOnFromTheSameQuality() throws {
+        let options = LivePluginCatalog.options(try #require(JSONValue.parse(#"""
+        [{"cdn":"a","qualitys":[
+            {"title":"HD","url":"https://example.com/hd.flv?sign=2","liveCodeType":"flv","headers":{"Referer":"https://example.com/"}},
+            {"title":"SD","url":"https://example.com/sd.m3u8","liveCodeType":"m3u8"}
+        ]}]
+        """#)))
+        try #require(options.map(\.flv) == [true, false])
+        let fresh = LivePluginCatalog.renewed(options[0], option: 0)
+        #expect(fresh?.url.absoluteString == "https://example.com/hd.flv?sign=2")
+        #expect(fresh?.headers["Referer"] == "https://example.com/")
+        #expect(LivePluginCatalog.renewed(options[0], option: 1) == nil)
+        #expect(LivePluginCatalog.renewed(options[1], option: 1) == nil)
     }
 
     /// A plugin keeping a whole channel list in `Host.storage` (an M3U of over 1 MB) stopped the Apple TV app, whose
@@ -166,4 +199,38 @@ struct LivePluginPlatformTests {
         #expect(second.get("cache") == list)
         #expect(small.get("token") == "def")
     }
+
+    /// The diagnostic log names the biggest preferences once they near what tvOS allows, and never a value.
+    @Test func largePreferencesAreNamedWithoutTheirValues() throws {
+        #expect(LivePluginStorage.largePreferences(["small": "secret", "n": 1], over: 1_000) == nil)
+        let note = try #require(LivePluginStorage.largePreferences(["list": Data(count: 2_000), "small": "secret", "other": ["a", "b"]], over: 1_000))
+        #expect(note.contains("in all; list=2"))
+        #expect(note.contains("small=") && !note.contains("secret"))
+    }
+}
+
+
+@Test func pluginSignInEvidenceRequiresAnExplicitAnswer() {
+    #expect(LivePluginSignInEvidence.interpret(["valid": .bool(true)]) == .valid)
+    #expect(LivePluginSignInEvidence.interpret(["loggedIn": .bool(false)]) == .expired)
+    #expect(LivePluginSignInEvidence.interpret(["state": .string("valid")]) == .valid)
+    #expect(LivePluginSignInEvidence.interpret(["status": .string("expired")]) == .expired)
+    #expect(LivePluginSignInEvidence.interpret(["status": .string("timeout")]) == .unknown)
+    #expect(LivePluginSignInEvidence.interpret(["status": .string("future_status")]) == .unknown)
+    #expect(LivePluginSignInEvidence.interpret(["status": .string("ok"), "ok": .bool(true)]) == .unknown)
+    #expect(LivePluginSignInEvidence.interpret(["valid": .bool(true), "state": .string("invalid")]) == .unknown)
+    #expect(LivePluginSignInEvidence.interpret([:]) == .unknown)
+}
+
+@Test func pluginSignInEvidenceRevisionInvalidatesOnlyItsPlugin() {
+    let first = UUID().uuidString, second = UUID().uuidString
+    let old = LivePluginAccounts.revision(first)
+    let other = LivePluginAccounts.revision(second)
+    LivePluginAccounts.invalidate(first)
+    #expect(LivePluginAccounts.revision(first) != old)
+    #expect(LivePluginAccounts.revision(second) == other)
+    let changed = LivePluginAccounts.revision(first)
+    LivePluginAccounts.invalidate(first)
+    #expect(LivePluginAccounts.revision(first) != changed)
+    #expect(LivePluginAccounts.revision(first) != old)
 }

@@ -120,7 +120,7 @@ import TVCore
     func status(item: SleepTimerItem) -> String {
         switch mode {
         case .off: L10n.text("Off")
-        case .at(let deadline): L10n.text("Until %@", deadline.formatted(date: .omitted, time: .shortened))
+        case .at(let deadline): L10n.text("Until %@", deadline.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)))
         case .endOfItem: item.title
         case .afterItems(1): item.title
         case .afterItems(let left): item.afterTitle(left)
@@ -159,6 +159,32 @@ enum SleepTimerItem {
 }
 
 #if !os(tvOS)
+/// A video player's live countdown. Only timed mode needs a clock; item-based modes
+/// retain their existing labels in the timer menu. A passive label never intercepts seek gestures.
+struct VideoSleepTimerCountdown: View {
+    private var timer: SleepTimer { .shared }
+
+    var body: some View {
+        if case .at = timer.mode {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                if let remaining = timer.remaining(at: context.date) {
+                    Label(remaining, systemImage: "moon.zzz.fill")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(.black.opacity(0.35), in: Capsule())
+                        .accessibilityLabel(L10n.text("Sleep Timer"))
+                        .accessibilityValue(remaining)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("player.sleepTimerCountdown")
+        }
+    }
+}
+
 /// The Sleep Timer submenu, for the music player's and the video player's menus.
 struct SleepTimerMenu: View {
     var item: SleepTimerItem

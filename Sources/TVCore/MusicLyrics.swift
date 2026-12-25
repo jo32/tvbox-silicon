@@ -396,8 +396,10 @@ extension NeteaseMusicCatalog: MusicLyricsSource {
         guard json["nolyric"]?.string != "true" else { return nil }
         let translation = json[path: "tlyric", "lyric"]?.string.flatMap { $0.isEmpty ? nil : $0 }
         let romanization = json[path: "romalrc", "lyric"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+        // A word sheet with a malformed row gives way to the plain one, which has every line; without that, its good rows show.
+        let plain = json[path: "lrc", "lyric"]?.string.flatMap { $0.isEmpty ? nil : $0 }
         if let yrc = json[path: "yrc", "lyric"]?.string,
-           let timed = MusicLyrics.parseYRC(yrc, platform: .netease) {
+           let timed = MusicLyrics.parseYRC(yrc, platform: .netease, whole: plain != nil) {
             return timed.addingTranslation(json[path: "ytlrc", "lyric"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? translation)
                 .addingRomanization(json[path: "yromalrc", "lyric"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? romanization)
         }
@@ -415,6 +417,11 @@ extension MusicTrack {
     /// A song only a spider source or a music extension lists: no catalog has it, so its lyrics and cover
     /// are found by matching it against the catalogs by title and artist (#8358, #8048).
     public var needsCatalogMatch: Bool { ids[.spider] != nil || ids[.ext] != nil }
+
+    /// Such a song with neither length nor album: nothing tells its recording from another of the same name (#9543).
+    public var matchesOnlyByName: Bool {
+        needsCatalogMatch && duration == nil && MusicMatching.normalize(album ?? "").isEmpty
+    }
 
     /// A spider or a music extension may list only the title and artist. Use the stream length to identify
     /// the recording (#6744).

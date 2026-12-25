@@ -174,6 +174,65 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         if !missing.isEmpty { remove(missing) }
     }
 
+    /// Completed cached songs that duplicate another completed copy (same normalized title, artists, and version
+    /// tags), keeping the largest file (and newest when sizes tie) in each group (#8875).
+    public var duplicateIDs: [String] {
+        duplicatePairs.map(\.remove)
+    }
+
+    private var duplicatePairs: [(remove: String, keep: String)] {
+        var groups: [MusicDownloadDuplicateKey: [MusicDownload]] = [:]
+        for item in completed {
+            let key = MusicDownloadDuplicateKey(track: item.track)
+            guard !key.title.isEmpty, !key.artists.isEmpty else { continue }
+            groups[key, default: []].append(item)
+        }
+        var pairs: [(remove: String, keep: String)] = []
+        for group in groups.values where group.count > 1 {
+            let sorted = group.sorted { lhs, rhs in
+                if lhs.size != rhs.size { return lhs.size > rhs.size }
+                return (lhs.finished ?? lhs.created) > (rhs.finished ?? rhs.created)
+            }
+            // One artist can have two songs of the same name ("Intro"), so the lengths have to agree too.
+            var kept: [MusicDownload] = []
+            for item in sorted {
+                if let keep = kept.first(where: { Self.sameLength($0.track, item.track) }) {
+                    pairs.append((remove: item.id, keep: keep.id))
+                } else {
+                    kept.append(item)
+                }
+            }
+        }
+        return pairs
+    }
+
+    /// Within three seconds; a song of unknown length only matches one on the same album.
+    private static func sameLength(_ a: MusicTrack, _ b: MusicTrack) -> Bool {
+        if let a = a.duration, let b = b.duration, a > 0, b > 0 { return abs(a - b) <= 3 }
+        guard let album = a.album, !album.isEmpty else { return false }
+        return album == b.album
+    }
+
+    /// Removes completed duplicate songs, keeping the largest copy in each group and remapping saved album or
+    /// playlist references to the kept copy (#8875).
+    @discardableResult
+    public func removeDuplicates() -> Int {
+        let pairs = duplicatePairs
+        guard !pairs.isEmpty else { return 0 }
+        let replacement = Dictionary(uniqueKeysWithValues: pairs.map { ($0.remove, $0.keep) })
+        collections = collections.map { entry in
+            var entry = entry
+            var seen: Set<String> = []
+            entry.trackIDs = entry.trackIDs.compactMap { id in
+                let mapped = replacement[id] ?? id
+                return seen.insert(mapped).inserted ? mapped : nil
+            }
+            return entry
+        }
+        remove(pairs.map(\.remove))
+        return pairs.count
+    }
+
     /// Stops every song on its way and keeps it paused, also after a relaunch, until `resumeAll()`.
     public func pauseAll() {
         for item in items where item.status == .queued || item.isActive {
@@ -237,9 +296,9 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         let task = Task { [weak self] in
             do {
                 let media = try await transfer.run()
-                // Lyrics and the cover are extras: the song is saved without them if they fail.
+                // Lyrics and the cover are extras: the song is saved without them if they fail. Talk has no lyrics to look for.
                 let platform = self?.item(id: id)?.candidate?.platform
-                if let lyrics = await MusicLyricsLoader().lyrics(for: track, playing: platform), let data = try? JSONEncoder().encode(lyrics) {
+                if track.source?.podcastKey == nil, let lyrics = await MusicLyricsLoader().lyrics(for: track, playing: platform), let data = try? JSONEncoder().encode(lyrics) {
                     try? data.write(to: folder.appending(path: "lyrics.json"), options: .atomic)
                 }
                 await Self.saveArtwork(track.artwork)
@@ -296,6 +355,25 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
             let channel = try await resolver(track)
             guard running[id]?.run == run else { throw CancellationError() }
             return channel
+        }
+        // A podcast episode downloads straight from its enclosure (#8140): no channel to find,
+        // and the candidate/probe a downloaded song carries so playback can use the file.
+        if let source = track.source, source.podcastKey != nil,
+           let url = URL(string: source.address), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            let codec: MusicCodec = switch url.pathExtension.lowercased() {
+            case "mp3", "mpga": .mp3
+            case "m4a", "m4b", "aac": .aac
+            case "flac": .flac
+            case "ogg", "oga", "opus": .vorbis
+            case "wav": .wav
+            default: .unknown
+            }
+            update(id) {
+                $0.candidate = MusicCandidate(platform: .spider, songID: track.id, provider: MusicProviderID(rawValue: "podcast"))
+                $0.probe = MusicProbeResult(format: MusicAudioFormat(codec: codec), duration: track.duration,
+                                            completeness: .complete, evidence: [.header])
+            }
+            return Channel(name: track.title, url: url)
         }
         let preferences = MusicPreferences.load()
         // A song of the listener's own server downloads the original file from there.
@@ -366,6 +444,11 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         guard item.status == .completed, let media = item.media else { return nil }
         let file = folder(item.id).appending(path: media)
         return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
+    /// The saved file of a podcast episode (`MusicSourceEpisode.podcastKey`), when it is on this device.
+    public func episodeFile(_ key: String) -> URL? {
+        items.first { $0.status == .completed && $0.track.source?.podcastKey == key }.flatMap(file(for:))
     }
 
     /// The saved file as the song's channel, when it is on this device.
@@ -465,5 +548,24 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         guard let data = try? JSONEncoder().encode(collections) else { return }
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try? data.write(to: collectionIndex, options: .atomic)
+    }
+}
+
+private struct MusicDownloadDuplicateKey: Hashable {
+    let title: String
+    let artists: [String]
+    let tags: Set<MusicVersionTag>
+
+    init(track: MusicTrack) {
+        title = Self.normalize(track.title)
+        artists = track.artists.map(Self.normalize).filter { !$0.isEmpty }.sorted()
+        tags = track.tags
+    }
+
+    private static func normalize(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
     }
 }

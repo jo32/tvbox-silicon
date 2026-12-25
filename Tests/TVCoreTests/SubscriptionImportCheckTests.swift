@@ -425,3 +425,29 @@ private actor Counter {
     let after = try await cache.data(at: url, http: HTTPClient())
     #expect(after == old)
 }
+
+/// Dead playlists were read one after another with no deadline of their own, and nothing ended the check (#9589).
+@Test func subscriptionImportCheckGivesUpOnPlaylistsThatNeverAnswer() async {
+    let subscription = makeSubscription(sites: [site("a")], lives: [live("one"), live("stuck"), live("three")])
+    let report = await SubscriptionImportCheck.inspect(subscription, liveTimeout: .milliseconds(100), siteProbe: { _ in .working(seconds: 0.1) },
+                                                       liveProbe: { source in
+        if source.name == "stuck" { try await Task.sleep(for: .seconds(600)) }
+        return [channel]
+    })
+    #expect(report.lives.map(\.source.name) == ["one", "stuck", "three"])
+    #expect(report.failingLives.map(\.name) == ["stuck"])
+    #expect(report.verifiedLives.map(\.name) == ["one", "three"])
+}
+
+@Test func subscriptionImportCheckEndsAtItsLimitAndLeavesTheRestUnchecked() async {
+    let subscription = makeSubscription(sites: ["a", "b", "c"].map(site), lives: [live("one")])
+    let report = await SubscriptionImportCheck.inspect(subscription, width: 1, limit: .milliseconds(300), siteProbe: { site in
+        if site.key == "a" { return .working(seconds: 0.1) }
+        return await SourceCheck.probe(timeout: .seconds(600)) { try await Task.sleep(for: .seconds(600)) }
+    }, liveProbe: { _ in [channel] })
+    #expect(report.verifiedSites.map(\.key) == ["a"])
+    #expect(report.uncheckedSites.map(\.key) == ["b", "c"] && report.uncheckedLives.map(\.name) == ["one"])
+    // The viewer is asked, and can still bring everything in.
+    #expect(report.needsReview && !report.hasFailures)
+    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .all)?.sites.count == 3)
+}

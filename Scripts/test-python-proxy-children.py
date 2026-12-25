@@ -64,6 +64,7 @@ class ProxyChildrenTests(unittest.TestCase):
 
         session = self.session = host.Session.__new__(host.Session)
         session.spider = Spider()
+        session.music = session.comic = False
         session.cache = self.folder.name
         session.cached_response = (None, None)
         session.cache_lock = threading.Lock()

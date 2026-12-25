@@ -3,13 +3,19 @@ import TVCore
 
 /// The holidays the website publishes (`website/public/festivals.json`). While one lasts the app wears its colour theme
 /// and decorations (unless Holiday Themes is off), snow or confetti falls over Watch Now once a launch, and the Holidays
-/// tab, first in the tab bar unless Holiday Page puts it elsewhere, has its live channels, films, songs and
-/// subscriptions.
+/// tab, in More unless Holiday Page puts it elsewhere, has its live channels, films, songs and subscriptions. More
+/// has a present on it until that page is opened. Holidays switched off leaves all of it out.
 @MainActor @Observable final class Festivals {
     static let shared = Festivals()
 
-    /// The holiday on now for this build.
+    /// The holiday on now for this build; nil with Holidays switched off.
     private(set) var current: FestivalFeed.Festival?
+    /// Settings › Color Theme › Holidays: off, there is no holiday anywhere in the app.
+    var enabled: Bool {
+        didSet { defaults.set(enabled, forKey: Keys.enabled); refresh() }
+    }
+    /// The last holiday whose page was opened.
+    private var opened: String?
     /// Settings › Color Theme › Holiday Themes: whether the app wears a holiday's look while it lasts. The viewer's own
     /// choice once they make one; until then the holiday's `appTheme.platforms`, or on everywhere but the Mac.
     var dressesUp: Bool {
@@ -34,8 +40,14 @@ import TVCore
     }
     /// Settings › Color Theme › Holiday Page: where the holiday's page goes while it lasts.
     var placement: FestivalPlacement {
-        didSet { defaults.set(placement.rawValue, forKey: Keys.placement) }
+        get { chosenPlacement ?? .usual }
+        set {
+            chosenPlacement = newValue
+            defaults.set(newValue.rawValue, forKey: Keys.placement)
+        }
     }
+    /// The viewer's own Holiday Page, once they make one.
+    private var chosenPlacement: FestivalPlacement?
     /// The holiday's live channels found in the viewer's playlists, in the feed's order; nil until looked for.
     private(set) var liveChannels: [Channel]?
     /// The holiday and the playlists `liveChannels` were found for.
@@ -51,6 +63,15 @@ import TVCore
     private var hiddenShelves: [String]
     /// The holidays that have already celebrated on Watch Now since launch.
     private var celebrated: Set<String> = []
+    /// The website's own tabs on now (a yearly review, an activity), each in an `AppSection.activities` slot. They have
+    /// nothing to do with the Holidays switch.
+    private(set) var activities: [FestivalFeed.WebTab] = []
+    /// Where the viewer moved each tab, by its id; `off` is hidden.
+    private var activityPlaces: [String: String]
+    /// The tabs whose page was opened, for More's New badge.
+    private var openedActivities: [String]
+    /// A debug build reading a test feed also opens pages from a server on this machine.
+    private(set) var testsLocally = false
     private var feed: FestivalFeed
     private let cache: FeedCache<FestivalFeed>
     private let build: MessageFeed.Build
@@ -61,14 +82,31 @@ import TVCore
         var address = FestivalFeed.address
         #if DEBUG
         // QA: `-qaFestivalFeed <url>` reads another feed (a file:// path works on simulators).
-        if let value = defaults.string(forKey: "qaFestivalFeed"), let url = URL(string: value) { address = url }
+        if let value = defaults.string(forKey: "qaFestivalFeed"), let url = URL(string: value) { address = url; testsLocally = true }
         #endif
         build = .app(defaults: defaults, bundle: bundle)
         cache = FeedCache(name: "festivals", address: address, empty: FestivalFeed(festivals: []), defaults: defaults)
         feed = cache.feed
+        activityPlaces = defaults.dictionary(forKey: Keys.activityPlaces) as? [String: String] ?? [:]
+        openedActivities = defaults.stringArray(forKey: Keys.openedActivities) ?? []
         savedDressesUp = defaults.object(forKey: Keys.dressesUp) as? Bool
         hiddenShelves = defaults.stringArray(forKey: Keys.hiddenShelves) ?? []
-        placement = defaults.string(forKey: Keys.placement).flatMap(FestivalPlacement.init(rawValue:)) ?? .first
+        chosenPlacement = defaults.string(forKey: Keys.placement).flatMap(FestivalPlacement.init(rawValue:))
+        enabled = defaults.object(forKey: Keys.enabled) as? Bool ?? true
+        #if os(iOS)
+        // Hide or Show Sections once kept its Holidays switch with the other sections', where nothing read it (#9490):
+        // switched off there, the page is off.
+        var hidden = (defaults.string(forKey: Store.userHiddenSectionsKey) ?? "").split(separator: ",").map(String.init)
+        if let index = hidden.firstIndex(of: AppSection.festival.rawValue) {
+            hidden.remove(at: index)
+            defaults.set(hidden.joined(separator: ","), forKey: Store.userHiddenSectionsKey)
+            if (chosenPlacement ?? .usual).tab != nil {
+                chosenPlacement = .off
+                defaults.set(FestivalPlacement.off.rawValue, forKey: Keys.placement)
+            }
+        }
+        #endif
+        opened = defaults.string(forKey: Keys.opened)
         refresh()
     }
 
@@ -86,29 +124,77 @@ import TVCore
         return current.flatMap { hiddenShelves.contains($0.id) ? nil : $0 }
     }
     /// Where the Holidays tab is now: nowhere outside a holiday, or when Holiday Page puts the holiday elsewhere.
-    var tab: FestivalPlacement? { current != nil && placement.isTab ? placement : nil }
+    var tab: HolidayTab.Place? {
+        current == nil ? nil : placement.tab
+    }
+    /// Whether the holiday's page hasn't been opened yet, for the badge on More.
+    var isNew: Bool { current != nil && current?.id != opened }
+    func markOpened(_ festival: FestivalFeed.Festival) {
+        guard opened != festival.id else { return }
+        opened = festival.id
+        defaults.set(festival.id, forKey: Keys.opened)
+    }
 
-    /// A sidebar's or tab bar's sections with the Holidays tab put where it goes. It is never in a saved order: it comes
-    /// and goes with the holiday.
+    /// A sidebar's or tab bar's sections with the Holidays tab put where it goes. Dragging it in Edit Tab Bar saves its
+    /// place in the order and sets Holiday Page to match (`HolidayTab`).
     func placing(_ sections: [AppSection]) -> [AppSection] {
-        switch tab {
-        case .first: [.festival] + sections
-        case .last: sections + [.festival]
-        default: sections
-        }
+        placedActivities.reduce(HolidayTab.order(.festival, at: tab, in: sections)) { HolidayTab.order($1.section, at: $1.place, in: $0) }
     }
 
     #if os(iOS)
-    /// The phone's tab bar with the Holidays tab first or last in it. A bar with a free place keeps every tab the
-    /// viewer put there; a full bar's last tab leads More while the holiday lasts.
+    /// The phone's tab bar and More with the Holidays tab put where it goes.
     func placing(_ tabs: PhoneTabs, slots: Int) -> PhoneTabs {
-        guard let tab, !tabs.bar.isEmpty else { return tabs }
-        var bar = tabs.bar, more = tabs.more
-        if bar.count >= slots { more.insert(bar.removeLast(), at: 0) }
-        if tab == .first { bar.insert(.festival, at: 0) } else { bar.append(.festival) }
-        return PhoneTabs(bar: bar, more: more, trimmed: tabs.trimmed)
+        let placed = HolidayTab.arrange(.festival, at: tab, bar: tabs.bar, more: tabs.more, slots: slots)
+        // One visiting tab at a time in the bar, the holiday's first: another would push that one out. The rest are in More.
+        let all = placedActivities.reduce(placed) { tabs, activity in
+            let taken = tabs.bar.contains { $0 == .festival || AppSection.activities.contains($0) }
+            return HolidayTab.arrange(activity.section, at: taken ? .more : activity.place, bar: tabs.bar, more: tabs.more, slots: slots)
+        }
+        return PhoneTabs(bar: all.bar, more: all.more, trimmed: tabs.trimmed)
     }
     #endif
+
+    /// The website's tab in `section`; nil when that slot is empty.
+    func activity(in section: AppSection) -> FestivalFeed.WebTab? {
+        AppSection.activities.firstIndex(of: section).flatMap { activities.indices.contains($0) ? activities[$0] : nil }
+    }
+    func isShown(_ activity: FestivalFeed.WebTab) -> Bool { activityPlaces[activity.id] != "off" }
+    func show(_ activity: FestivalFeed.WebTab, _ shown: Bool) { move(activity, to: shown ? nil : "off") }
+    /// The slots of the tabs that aren't hidden and where each goes, in the order to put them in.
+    private var placedActivities: [(section: AppSection, place: HolidayTab.Place)] {
+        let shown = zip(AppSection.activities, activities).filter { isShown($0.1) }.map { section, activity in
+            let place: HolidayTab.Place = switch activityPlaces[activity.id] ?? activity.place {
+            case "first": .first
+            case "last": .last
+            default: .more
+            }
+            return (section: section, place: place)
+        }
+        // Each one put first, or on top of More, goes above the one before it.
+        #if os(iOS)
+        return shown.filter { $0.place == .last } + shown.filter { $0.place != .last }.reversed()
+        #else
+        return shown.filter { $0.place != .first } + shown.filter { $0.place == .first }.reversed()
+        #endif
+    }
+    /// Edit Tab Bar was used: a website tab dragged somewhere else stays there. Its slot is never in the saved order.
+    func keepActivityPlaces(from before: [AppSection], to after: [AppSection]) {
+        for (section, activity) in zip(AppSection.activities, activities) {
+            let index = after.firstIndex(of: section)
+            guard isShown(activity), index != before.firstIndex(of: section) else { continue }
+            move(activity, to: index.map { $0 == 0 ? "first" : "last" } ?? "more")
+        }
+    }
+    private func move(_ activity: FestivalFeed.WebTab, to place: String?) {
+        activityPlaces[activity.id] = place
+        defaults.set(activityPlaces, forKey: Keys.activityPlaces)
+    }
+    func isNew(_ section: AppSection) -> Bool { activity(in: section).map { !openedActivities.contains($0.id) } ?? false }
+    func markOpened(_ activity: FestivalFeed.WebTab) {
+        guard !openedActivities.contains(activity.id) else { return }
+        openedActivities = Array((openedActivities + [activity.id]).suffix(50))
+        defaults.set(openedActivities, forKey: Keys.openedActivities)
+    }
 
     /// Finds the holiday's live channels in `sources`' playlists, once for the holiday and those playlists. A channel
     /// none of them has plays from the feed's own address, when it gives one.
@@ -194,7 +280,14 @@ import TVCore
     }
 
     private func refresh() {
-        let next = feed.current(for: build)
+        #if !os(tvOS)
+        let tabs = feed.tabs(for: build, limit: AppSection.activities.count, local: testsLocally)
+        if tabs != activities {
+            AppSection.shownActivities.withLock { $0 = tabs }
+            activities = tabs
+        }
+        #endif
+        let next = enabled ? feed.current(for: build) : nil
         if next != current {
             current = next
             liveChannels = nil; liveKey = nil
@@ -210,6 +303,10 @@ import TVCore
         static let dressesUp = "festivals.dressUp"
         static let hiddenShelves = "festivals.hiddenShelves"
         static let placement = "festivals.placement"
+        static let enabled = "festivals.enabled"
+        static let opened = "festivals.opened"
+        static let activityPlaces = "festivals.activityPlaces"
+        static let openedActivities = "festivals.openedActivities"
     }
 }
 
@@ -278,18 +375,38 @@ extension FestivalFeed.Style {
     }
 }
 
-/// Settings › Color Theme › Holiday Page: a tab of its own, first or last; a row on Watch Now; or nowhere.
+/// Settings › Color Theme › Holiday Page: a tab of its own, first or last; in More; a row on Watch Now; or nowhere.
+/// Dragging the Holidays tab in Edit Tab Bar sets this too.
 enum FestivalPlacement: String, CaseIterable, Identifiable {
-    case first, last, watchNow, off
+    case first, last, more, watchNow, off
     var id: String { rawValue }
-    var isTab: Bool { self == .first || self == .last }
+    /// Its page's place among the sections; nil when it isn't one of them.
+    var tab: HolidayTab.Place? {
+        switch self {
+        case .first: .first
+        case .last: .last
+        case .more: .more
+        case .watchNow, .off: nil
+        }
+    }
+    /// Until the viewer picks one: More, or the end of the sidebar where there is no More.
+    static var usual: FestivalPlacement { offered.contains(.more) ? .more : .last }
     var title: String {
         switch self {
         case .first: L10n.text("First Tab")
         case .last: L10n.text("Last Tab")
+        case .more: L10n.text("In More")
         case .watchNow: L10n.text("On Watch Now")
         case .off: L10n.text("Off")
         }
     }
-    var next: FestivalPlacement { Self.allCases[(Self.allCases.firstIndex(of: self)! + 1) % Self.allCases.count] }
+    /// The places this device has: only iPhone and iPad have More.
+    static var offered: [FestivalPlacement] {
+        #if os(iOS)
+        allCases
+        #else
+        allCases.filter { $0 != .more }
+        #endif
+    }
+    var next: FestivalPlacement { Self.offered[((Self.offered.firstIndex(of: self) ?? 0) + 1) % Self.offered.count] }
 }

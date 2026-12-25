@@ -368,13 +368,14 @@ struct PodcastPlayMark: View {
             }
             if current && store.music.busy {
                 ProgressView().appControlSize(.small)
+            } else if playing {
+                PlayingWaveform(size: size * 0.36, weight: .bold, color: Brand.accent).fixedSize()
             } else {
-                Image(systemName: playing ? "waveform" : state == .played ? "checkmark" : "play.fill")
+                Image(systemName: state == .played ? "checkmark" : "play.fill")
                     .font(.system(size: size * 0.36, weight: .bold))
                     .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
-                    .symbolEffect(.variableColor.iterative, isActive: playing)
                     // play.fill sits a little left of its box's middle.
-                    .offset(x: !playing && state != .played ? size * 0.03 : 0)
+                    .offset(x: state != .played ? size * 0.03 : 0)
             }
         }
         .frame(width: size, height: size)
@@ -402,6 +403,20 @@ struct PodcastEpisodeMenu: View {
             Button(L10n.text("Mark as Unplayed"), menuIcon: "circle") { library.setPlayed(false, [episode]) }
         } else {
             Button(L10n.text("Mark as Played"), menuIcon: "checkmark.circle") { library.setPlayed(true, [episode]) }
+        }
+        // Offline (#8140): the episode's file kept with the downloaded songs, played from there.
+        let download = MusicDownloadLibrary.shared.item(for: PodcastPlayer.track(for: episode, store: store, preview: preview))
+        if let download {
+            if download.status == .failed {
+                Button(L10n.text("Retry Download"), menuIcon: "arrow.clockwise") { MusicDownloadLibrary.shared.retry(download.id) }
+            }
+            Button(L10n.text("Remove Download"), menuIcon: "trash", role: .destructive) {
+                MusicDownloadLibrary.shared.remove([download.id])
+            }
+        } else {
+            Button(L10n.text("Download Episode"), menuIcon: "arrow.down.circle") {
+                MusicDownloadLibrary.shared.download([PodcastPlayer.track(for: episode, store: store, preview: preview)])
+            }
         }
         #if !os(tvOS)
         // Apple TV: no sheets from pushed pages (tvOS 27 loops on them).

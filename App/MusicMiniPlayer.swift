@@ -23,15 +23,18 @@ struct MusicArtwork: View {
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if fades {
-                    PosterImage(url: shown, symbol: symbol, pixels: side).id(shown).transition(.opacity)
+                    PosterImage(url: shown, symbol: symbol, pixels: side, trimsBorders: true).id(shown).transition(.opacity)
                 } else {
-                    PosterImage(url: shown, symbol: symbol, pixels: side)
+                    PosterImage(url: shown, symbol: symbol, pixels: side, trimsBorders: true)
                 }
             }
             .animation(fades ? .easeInOut(duration: 0.35) : nil, value: shown)
             .frame(width: size, height: size)
-            .posterClip(RoundedRectangle(cornerRadius: cornerRadius ?? size.map { max(4, $0 * 0.12) } ?? 12, style: .continuous))
+            .posterClip(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .zoomCover(cornerRadius: corner)
     }
+
+    private var corner: CGFloat { cornerRadius ?? size.map { max(4, $0 * 0.12) } ?? 12 }
 
     /// The side a cover `pixels` across is decoded at: posters' 720, or 1200 for one drawn larger. Two steps, so a
     /// cover that grows with its window isn't decoded again at every size.
@@ -47,26 +50,53 @@ struct MusicMiniPlayer: View {
     var inline = false
     /// How far the cover and title follow a sideways swipe, which changes the song.
     @State private var swipe: CGFloat = 0
+    @State private var contentWidth: CGFloat = 0
+    @State private var detailsID = UUID()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @GestureState private var touching = false
+    @State private var dragOrigin: DragOrigin?
+    @State private var dragInvalidated = false
+    @State private var motion: SwipeMotion?
+    /// The song the strip still shows while it leaves.
+    @State private var lastTrack: MusicTrack?
+
+    private struct DragOrigin {
+        let queue: MusicQueue
+        let profile: String
+    }
+
+    /// Keep a value snapshot of the departing label while the next song actually starts. The animation never
+    /// schedules a playback command; its completions may only change this view, and only for the same motion.
+    private struct SongLabel {
+        let track: MusicTrack
+        let failure: String?
+    }
+
+    private struct SwipeMotion {
+        let id = UUID()
+        let queue: MusicQueue
+        let profile: String
+        let exit: CGFloat
+        var outgoing: SongLabel?
+    }
 
     var body: some View {
         let music = store.music
         HStack(spacing: inline ? 10 : 12) {
-            HStack(spacing: inline ? 10 : 12) {
-                MusicArtwork(url: music.track?.artwork, size: inline ? 28 : 34, fades: true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(music.track?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-                    if let failure = music.failure {
-                        Text(failure).font(.caption).foregroundStyle(Brand.amber).lineLimit(1)
-                    } else if !inline {
-                        Text(music.track?.artistLine ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            ZStack {
+                let outgoing = motion?.outgoing
+                songLabel(track: outgoing?.track ?? music.track ?? lastTrack, failure: outgoing != nil ? outgoing?.failure : music.failure)
+                    .offset(x: swipe)
+                    .opacity(swipe == 0 ? 1 : max(0, 1 - abs(swipe) / max(contentWidth, 120)))
+                    .accessibilityHidden(outgoing != nil)
+                    .id(detailsID)
+                    .transition(.asymmetric(insertion: .offset(x: -(motion?.exit ?? 0)).combined(with: .opacity),
+                                            removal: .identity))
             }
-            .offset(x: swipe)
-            .opacity(1 - min(abs(swipe) / 120, 0.7))
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
             Group {
                 if music.failure != nil {
                     button("arrow.clockwise", label: "Retry") { music.retry() }
@@ -79,7 +109,7 @@ struct MusicMiniPlayer: View {
                 if !inline {
                     button("forward.fill", label: "Next") { music.next() }.disabled(!music.canAdvance)
                     // Closes the strip without opening Now Playing first; Continue Playing keeps the song.
-                    button("xmark", label: "Stop") { music.stop() }.font(.body).foregroundStyle(.secondary)
+                    button("xmark", label: "Stop") { music.stopFromBar() }.font(.body).foregroundStyle(.secondary)
                 }
             }
             .font(.title3)
@@ -95,25 +125,57 @@ struct MusicMiniPlayer: View {
         // A swipe across the strip changes the song, as in Music (#1569): left for the next, right for the one before.
         // The × and the menu close it.
         .simultaneousGesture(DragGesture(minimumDistance: 16)
+            .updating($touching) { _, touching, _ in touching = true }
             .onChanged { drag in
-                let width = drag.translation.width
-                guard abs(width) > abs(drag.translation.height) else { return }
-                // Past the last song (or before the first) it only gives a little.
-                let moves = width < 0 ? music.canAdvance : music.queue?.hasPrevious == true
-                swipe = moves ? width : width / 4
+                guard motion == nil else { dragInvalidated = true; return }
+                guard !dragInvalidated else { return }
+                if dragOrigin == nil, let queue = music.queue { dragOrigin = DragOrigin(queue: queue, profile: store.profile.id) }
+                guard let origin = dragOrigin, origin.queue == music.queue, origin.profile == store.profile.id else { return }
+                if reduceMotion || voiceOver { return }
+                swipe = CGFloat(MusicSwipeTransition.dragOffset(dx: Double(drag.translation.width),
+                    dy: Double(drag.translation.height), canNext: music.canAdvance, hasPrevious: origin.queue.hasPrevious))
             }
             .onEnded { drag in
-                let width = drag.translation.width
-                if abs(width) > 60, abs(width) > abs(drag.translation.height) * 2 {
-                    if width < 0 { if music.canAdvance { music.next() } }
-                    else if let index = music.queue?.index, index > 0 { music.jump(to: index - 1) }
+                let origin = dragOrigin
+                let valid = !dragInvalidated
+                dragOrigin = nil; dragInvalidated = false
+                guard motion == nil else { return }
+                guard valid, let origin, origin.queue == music.queue, origin.profile == store.profile.id,
+                      let track = origin.queue.current,
+                      let direction = MusicSwipeTransition.direction(dx: Double(drag.translation.width),
+                          dy: Double(drag.translation.height), canNext: music.canAdvance, hasPrevious: origin.queue.hasPrevious)
+                else { returnSwipe(); return }
+                let old = SongLabel(track: track, failure: music.failure)
+                // Keep the existing swipe semantics: Next can repeat the list; Previous on a swipe goes back
+                // exactly one item, not the transport button's restart/wrap behavior. Update the queue now.
+                switch direction {
+                case .next: music.next()
+                case .previous: music.jump(to: origin.queue.index - 1)
                 }
-                withAnimation(.spring(duration: 0.3)) { swipe = 0 }
+                guard let queue = music.queue, queue.index != origin.queue.index,
+                      !reduceMotion, !voiceOver, contentWidth > 0 else { returnSwipe(); return }
+                slide(from: old, to: queue, direction: direction)
             })
+        .onChange(of: touching) { _, active in
+            if !active {
+                dragOrigin = nil; dragInvalidated = false
+                if motion == nil, swipe != 0 { returnSwipe() }
+            }
+        }
+        .onChange(of: music.queue) { _, queue in
+            if let motion, motion.queue != queue { cancelSwipe() }
+            if let origin = dragOrigin, origin.queue != queue { cancelSwipe() }
+        }
+        .onChange(of: music.track, initial: true) { _, track in if let track { lastTrack = track } }
+        .onChange(of: store.profile.id) { _, _ in cancelSwipe() }
+        .onChange(of: inline) { _, _ in cancelSwipe() }
+        .onChange(of: reduceMotion) { _, _ in cancelSwipe() }
+        .onChange(of: voiceOver) { _, _ in cancelSwipe() }
+        .onDisappear { cancelSwipe() }
         // A preview of its own: lifted for the menu, the strip left its glass behind (the system draws that around the
         // tab bar's accessory), and its cover and title floated over the list, apart from an empty capsule (#7514).
         .contextMenu {
-            Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
+            Button(role: .destructive) { music.stopFromBar() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
         } preview: {
             HStack(spacing: 12) {
                 MusicArtwork(url: music.track?.artwork, size: 44)
@@ -134,6 +196,56 @@ struct MusicMiniPlayer: View {
         // `-qaNowPlaying artwork|lyrics|queue` opens Now Playing on that panel, for screenshots.
         .task { if UserDefaults.standard.string(forKey: "qaNowPlaying") != nil { music.presentsPlayer = true } }
         #endif
+    }
+
+    private func songLabel(track: MusicTrack?, failure: String?) -> some View {
+        HStack(spacing: inline ? 10 : 12) {
+            MusicArtwork(url: track?.artwork, size: inline ? 28 : 34, fades: true).musicCoverPlace(.bar)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(track?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                if let failure {
+                    Text(failure).font(.caption).foregroundStyle(Brand.amber).lineLimit(1)
+                } else if !inline {
+                    Text(track?.artistLine ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func returnSwipe() {
+        withAnimation(reduceMotion || voiceOver ? nil : .spring(duration: 0.3)) { swipe = 0 }
+    }
+
+    private func slide(from old: SongLabel, to queue: MusicQueue, direction: MusicSwipeTransition.Direction) {
+        let exit = CGFloat(direction.exitOffset(width: Double(contentWidth), drag: Double(swipe)))
+        let current = SwipeMotion(queue: queue, profile: store.profile.id, exit: exit, outgoing: old)
+        motion = current
+        withAnimation(.easeOut(duration: 0.18)) { swipe = exit } completion: {
+            guard motion?.id == current.id, store.music.queue == current.queue, store.profile.id == current.profile else { return }
+            // The old label is now outside the clip. Insert a fresh label from the opposite edge, not a
+            // new song traveling back from the old song's dragged position (#2117).
+            withAnimation(.easeOut(duration: 0.24)) {
+                motion?.outgoing = nil
+                detailsID = UUID()
+                swipe = 0
+            } completion: {
+                guard motion?.id == current.id else { return }
+                motion = nil
+            }
+        }
+    }
+
+    private func cancelSwipe() {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            motion = nil
+            swipe = 0
+            detailsID = UUID()
+            dragOrigin = nil
+            dragInvalidated = touching
+        }
     }
 
     private func button(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {

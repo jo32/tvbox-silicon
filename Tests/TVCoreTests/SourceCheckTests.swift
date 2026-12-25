@@ -276,6 +276,36 @@ private actor Gauge {
     #expect(next.responding.count == 4)
 }
 
+// tvOS stops an app whose preferences pass about 1 MB: there a long check is saved with shorter messages, or not at
+// all, and one an earlier build saved too long goes at launch.
+@Test @MainActor func sourceCheckSavesNoMoreThanItsLimit() async throws {
+    let suite = "sourceCheck.tests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    func size() -> Int { defaults.data(forKey: "sourceCheck.latest.v1")?.count ?? 0 }
+    let sites = (0..<100).map { Site(key: "s\($0)", name: "s\($0)", type: 1, api: "https://api.example/\($0)", raw: [:]) }
+    let origin = URL(string: "https://one.example/feed")!
+    func check(_ limit: Int?) async throws {
+        let check = SourceCheck(defaults: defaults, limit: limit)
+        check.start(sites, origin: origin, width: 8, deadline: 10) { _ in .failed(String(repeating: "no answer ", count: 40)) }
+        try await finish(check)
+        #expect(check.failing.count == 100)
+    }
+    try await check(nil)
+    let whole = size()
+    #expect(whole > 30_000)
+    try await check(20_000)
+    #expect(size() > 0 && size() <= 20_000)
+    let restored = SourceCheck(defaults: defaults, limit: 20_000)
+    restored.restore(from: Subscription(origin: origin, importedAt: Date(), sites: sites, lives: [], raw: [:]))
+    #expect(restored.failing.count == 100)
+    try await check(1_000)
+    #expect(size() == 0)
+    try await check(nil)
+    _ = SourceCheck(defaults: defaults, limit: 20_000)
+    #expect(size() == 0)
+}
+
 @Test @MainActor func sourceCheckKeepsProfilesAndOriginalKeysSeparate() async throws {
     let suite = "sourceCheck.tests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -341,4 +371,39 @@ private actor Gate {
     check.stop()
     restored.restore(from: config)
     #expect(restored.stopped && restored.done == 0 && restored.total == 2)
+}
+
+@Test(.timeLimit(.minutes(1))) @MainActor func sourceCheckPausesAndAsksTheRestLater() async throws {
+    let suite = "check.pause." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let sites = (0..<3).map { Site(key: "p\($0)", name: "p\($0)", type: 1, api: "https://api.example/\($0)", raw: [:]) }
+    let gauge = Gauge()
+    let check = SourceCheck(defaults: defaults)
+    check.start(sites, width: 1) { site in
+        let index = Int(site.key.dropFirst())!
+        await gauge.enter(index)
+        await gauge.hold(index)
+        await gauge.leave()
+        return .failed("first")
+    }
+    await gauge.release(0)
+    await gauge.waitForStarts(2)
+    check.pause()
+    #expect(check.running && check.paused && !check.stopped)
+    #expect(check.finishedAt == nil)
+    #expect(check.waiting == [sites[1].id, sites[2].id])
+    // The request under way answers late, as one cut off by the system does: it says nothing about its source.
+    await gauge.release(1)
+    let resumed = Reported()
+    check.resume(width: 1) { site in
+        await MainActor.run { resumed.items.append((Int(site.key.dropFirst())!, 0)) }
+        return .working(seconds: 1)
+    }
+    #expect(!check.paused)
+    while check.running { await Task.yield() }
+    #expect(resumed.items.map(\.0) == [1, 2])
+    #expect(check.outcome(sites[0]) == .failed("first"))
+    #expect(check.outcome(sites[1]) == .working(seconds: 1))
+    #expect(check.waiting.isEmpty && check.finishedAt != nil)
 }

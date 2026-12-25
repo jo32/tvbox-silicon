@@ -12,7 +12,10 @@ struct CloudPosterLink<Folder: View>: View {
     var parent: String? = nil
     /// Plays a video that found no title; nil opens its page all the same.
     var play: (() -> Void)? = nil
+    var localFolderID: String? = nil
     @ViewBuilder let folder: () -> Folder
+    @Environment(Store.self) private var store
+    @State private var localFrame: (LocalVideoThumbnails.Request, CGImage)?
     @State private var work: CloudPosters.Work?
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
 
@@ -23,9 +26,16 @@ struct CloudPosterLink<Folder: View>: View {
         return work != nil || play == nil
     }
 
+    private var thumbnailRequest: LocalVideoThumbnails.Request? {
+        guard !Incognito.shared.covers(.video), work?.poster == nil else { return nil }
+        return LocalVideoThumbnails.Request(profileID: store.profile.id, folderID: localFolderID, file: file)
+    }
+
     var body: some View {
+        let request = thumbnailRequest
+        let thumbnail = localFrame?.0 == request ? localFrame?.1 : nil
         let label = PosterCard(name: Self.caption(file), poster: file.artwork ?? work?.poster, remarks: remarks,
-                               symbol: file.isFolder ? "folder.fill" : "film", badges: showsMediaBadges ? MediaTags(file.name).badges : [])
+                               symbol: file.isFolder ? "folder.fill" : "film", badges: showsMediaBadges ? MediaTags(file.name).badges : [], localThumbnail: thumbnail)
         Group {
             if opensTitle {
                 RouteLink { VideoDetailView(video: CloudFilesSource.titleVideo(file, poster: work?.poster), client: client) } label: { label }
@@ -39,6 +49,12 @@ struct CloudPosterLink<Folder: View>: View {
         .accessibilityIdentifier("files.poster." + file.name)
         // Only cards on screen ask; one scrolled away before its turn gives the turn up.
         .task(id: file.id) { await lookUp() }
+        .task(id: request) {
+            localFrame = nil
+            guard let request, let frame = await LocalVideoThumbnails.shared.image(for: request),
+                  !Task.isCancelled, thumbnailRequest == request else { return }
+            localFrame = (request, frame)
+        }
     }
 
     private var remarks: String {
@@ -266,7 +282,7 @@ struct MediaLibraryView: View {
                             Text(L10n.text("Descending")).tag(false)
                         }
                     } label: {
-                        Label(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down")
+                        Label(L10n.text("Sort By"), toolbarIcon: "arrow.up.arrow.down")
                     }
                     .accessibilityIdentifier("files.library.sort")
                 }

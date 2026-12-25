@@ -11,7 +11,31 @@ public enum TitlePicture {
     struct Entry: Codable, Equatable {
         var scope: String
         var fill: VideoFill
-        var aspect: PictureAspect
+        // Older builds decode every entry at once. Keep the legacy aspect readable even when a newer
+        // ratio was picked, so rolling back cannot make all the remembered pictures unreadable.
+        private var legacyAspect: PictureAspect
+        private var extendedAspect: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case scope, fill, legacyAspect = "aspect", extendedAspect
+        }
+
+        var aspect: PictureAspect {
+            extendedAspect.flatMap(PictureAspect.init(rawValue:)) ?? legacyAspect
+        }
+
+        init(scope: String, fill: VideoFill, aspect: PictureAspect) {
+            self.scope = scope
+            self.fill = fill
+            switch aspect {
+            case .original, .widescreen, .standard:
+                legacyAspect = aspect
+                extendedAspect = nil
+            case .fiveFour, .sixteenTen, .eighteenNine:
+                legacyAspect = .original
+                extendedAspect = aspect.rawValue
+            }
+        }
     }
 
     /// The size picked for this title, if one was.

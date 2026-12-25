@@ -44,8 +44,13 @@ public actor LocalMediaServer {
     }
 
     private func start(root: URL) async throws -> URL {
-        // A suspended iOS app loses its sockets; a listener that is no longer ready is replaced.
-        if let base, listener?.state == .ready { return base }
+        // iOS takes back a suspended app's listening sockets, and the listener may still say it is ready while its port
+        // refuses: a stream opened after a pause in the background got the dead address (#9470).
+        if let base, let current = listener, current.state == .ready {
+            guard await PlaybackFailure.loopbackPortRefuses(base) else { return base }
+            // Another caller may have replaced it meanwhile.
+            guard listener === current else { return try await start(root: root) }
+        }
         if let starting { return try await starting.value }
         listener?.cancel(); listener = nil; base = nil
         let task = Task { try await self.listen(root: root) }
@@ -139,7 +144,7 @@ public actor LocalMediaServer {
         return (start...end, 206)
     }
 
-    private nonisolated static func answer(_ connection: NWConnection, size: Int64, header: String?, head: Bool, name: String, read: (ClosedRange<Int64>) -> Data) {
+    nonisolated static func answer(_ connection: NWConnection, size: Int64, header: String?, head: Bool, name: String, read: (ClosedRange<Int64>) -> Data) {
         guard let (range, status) = span(header, size: size) else { send(connection, status: 416, extra: "Content-Range: bytes */\(size)\r\n"); return }
         let body = !head && size > 0 ? read(range) : Data()
         let extra = status == 206 ? "Content-Range: bytes \(range.lowerBound)-\(range.upperBound)/\(size)\r\n" : ""
@@ -183,8 +188,8 @@ public actor LocalMediaServer {
         }
     }
 
-    private nonisolated static func send(_ connection: NWConnection, status: Int, body: Data = Data(), length: Int? = nil, mime: String = "text/plain", extra: String = "") {
-        let reason = [200: "OK", 206: "Partial Content", 404: "Not Found", 405: "Method Not Allowed", 416: "Range Not Satisfiable"][status] ?? "Error"
+    nonisolated static func send(_ connection: NWConnection, status: Int, body: Data = Data(), length: Int? = nil, mime: String = "text/plain", extra: String = "") {
+        let reason = [200: "OK", 206: "Partial Content", 302: "Found", 404: "Not Found", 405: "Method Not Allowed", 416: "Range Not Satisfiable"][status] ?? "Error"
         let header = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(mime)\r\nContent-Length: \(length ?? body.count)\r\nAccept-Ranges: bytes\r\n\(extra)Connection: close\r\n\r\n"
         var response = Data(header.utf8)
         response.append(body)

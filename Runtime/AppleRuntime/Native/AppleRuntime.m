@@ -26,6 +26,7 @@ static char *failure(const char *message) { return errorResponse(@{@"error": @(m
 static char *requestFailure(const char *message) { return errorResponse(@{@"error": @(message), @"errorCode": @"embedded_request"}); }
 char *TVAppleRuntimeRequest(const char *resourcePath, const char *requestJSON);
 unsigned long long TVAppleRuntimeFittedHeap(unsigned long long megabytes, bool (*canReserve)(unsigned long long megabytes));
+bool TVAppleRuntimeSpaceFits(unsigned long long megabytes, void *(*reserve)(size_t size), void (*release)(void *space, size_t size));
 
 // Java strings can hold unpaired UTF-16 surrogates (a plugin cutting text inside an emoji), which
 // have no UTF-8 form: strdup(NULL) crashed TestFlight build 29 while returning a search response.
@@ -95,20 +96,27 @@ static unsigned long long heapLimit(void) {
     return megabytes;
 }
 
-// The JVM reserves address space for the whole heap, and later for the 128 MB class space, when it
-// starts, and ends the app when it can't ("Could not reserve enough space for ... KB object heap",
-// report 4224f86161ec: an iPhone XR on iOS 18). iOS gives an app limited address space, which the
+// The JVM reserves address space for the whole heap, and later for the 128 MB class space and the first
+// 64 MB piece of its other metadata (metaspace), when it starts, and ends the app when it can't ("Could not reserve enough space for ... KB object heap",
+// reports 4224f86161ec and, for the metadata, 7392994b6b62: iPhone XRs on iOS 18). iOS gives an app limited address space, which the
 // other runtimes (Node, Unicorn) share, so a 3 GB device may not have 384 MB free in one piece.
-// Lower the heap in 64 MB steps until both fit; 0 means not even 64 MB does.
+// Lower the heap in 64 MB steps until all three fit at once; 0 means not even 64 MB does.
+bool TVAppleRuntimeSpaceFits(unsigned long long megabytes, void *(*reserve)(size_t size), void (*release)(void *space, size_t size)) {
+    const size_t sizes[] = {(size_t)megabytes << 20, (size_t)128 << 20, (size_t)64 << 20};
+    enum { count = sizeof(sizes) / sizeof(sizes[0]) };
+    void *spaces[count];
+    int held = 0;
+    while (held < count && (spaces[held] = reserve(sizes[held])) != NULL) held++;
+    for (int i = 0; i < held; i++) release(spaces[i], sizes[i]);
+    return held == count;
+}
+static void *reserveSpace(size_t size) {
+    void *space = mmap(NULL, size, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+    return space == MAP_FAILED ? NULL : space;
+}
+static void releaseSpace(void *space, size_t size) { munmap(space, size); }
 static bool canReserveHeap(unsigned long long megabytes) {
-    size_t heap = (size_t)megabytes << 20, classes = (size_t)128 << 20;
-    void *heapSpace = mmap(NULL, heap, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-    if (heapSpace == MAP_FAILED) return false;
-    void *classSpace = mmap(NULL, classes, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-    munmap(heapSpace, heap);
-    if (classSpace == MAP_FAILED) return false;
-    munmap(classSpace, classes);
-    return true;
+    return TVAppleRuntimeSpaceFits(megabytes, reserveSpace, releaseSpace);
 }
 unsigned long long TVAppleRuntimeFittedHeap(unsigned long long megabytes, bool (*canReserve)(unsigned long long megabytes)) {
     for (; megabytes >= 64; megabytes -= 64) if (canReserve(megabytes)) return megabytes;

@@ -13,6 +13,7 @@ struct FeedView: View {
     /// Which feeds the chips show: all, the ones whose last refresh failed, or the ones turned off.
     @State private var feedFilter: FeedFilter = .all
     @State private var adding = false
+    @State private var choosingFeed = false
     /// The older pages and categories of the script whose feed the page shows (`scriptFeed`).
     @State private var browser = FeedBrowser()
     @State private var categories: [TVCore.Category] = []
@@ -41,7 +42,7 @@ struct FeedView: View {
         }
     }
     @State private var removing: FeedSubscription?
-    /// Feeds about to be removed together (all of them, or one OPML folder's), awaiting confirmation.
+    /// Feeds about to be removed together (all of them, one OPML folder's, or one filter's), awaiting confirmation.
     @State private var removingMany: FeedRemoval?
 
     private struct FeedRemoval: Identifiable {
@@ -65,7 +66,7 @@ struct FeedView: View {
         }
     }
     private var scopedAddresses: Set<URL> { Set(scopedFeeds.map(\.address)) }
-    private var scopedUnread: Int { scopedFeeds.reduce(0) { $0 + ($1.unread ?? 0) } }
+    private var scopedUnread: Int { FeedFolders.unread(feeds: scopedFeeds) }
     /// The picker says when a filter is narrowing All Feeds, and counts only the feeds it keeps.
     private var allFeedsTitle: String {
         let base = activeFilter == .all ? L10n.text("All Feeds")
@@ -184,6 +185,7 @@ struct FeedView: View {
             }
         }
         .sheet(isPresented: $adding) { AddSourceSheet() }
+        .sheet(isPresented: $choosingFeed) { feedPickerPage.environment(appStore) }
         // Apple TV asks in the More menu instead: this page is pushed from Sources, and a dialog on a pushed page
         // hangs tvOS 27 (#272).
         .confirmationDialog(L10n.text("Remove “%@”", removing?.title ?? ""),
@@ -295,66 +297,52 @@ struct FeedView: View {
         .tvFocusSection()
     }
 
-    /// All Feeds first, then each feed with its unread count, a warning mark while its last
-    /// refresh failed, and Off while turned off. While a filter is on (from More, on All Feeds)
-    /// only the feeds it keeps are listed, so a failed feed is one pick away from Turn Off or
-    /// Remove. Feeds with an OPML folder are listed in a section per folder.
-    private var feedPicker: some View {
-        Menu {
-            Button { selected = nil } label: {
-                if selected == nil {
-                    Label(allFeedsTitle, menuIcon: "checkmark")
-                } else {
-                    Text(allFeedsTitle)
-                }
-            }
-            .accessibilityIdentifier("feed.all")
-            // Feeds imported from an OPML list sit under their folder's name (#6688), Ungrouped last.
-            ForEach(Array(feedGroups.enumerated()), id: \.offset) { _, group in
-                if let title = group.folder ?? (feedGroups.count > 1 ? L10n.text("Ungrouped") : nil) {
-                    Section(title) { ForEach(group.feeds) { feed in pickerRow(feed) } }
-                } else {
-                    ForEach(group.feeds) { feed in pickerRow(feed) }
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(selectedFeed.map(pickerTitle) ?? allFeedsTitle)
-                    .lineLimit(1)
-                Image(systemName: "chevron.down").imageScale(.small)
-            }
-        }
-        .controlButton()
-        .accessibilityIdentifier("feed.picker")
-    }
-
-    private func pickerRow(_ feed: FeedSubscription) -> some View {
-        Button { selected = feed.address } label: {
-            if selected == feed.address {
-                Label(pickerTitle(feed), menuIcon: "checkmark")
-            } else {
-                Text(pickerTitle(feed))
-            }
-        }
-        .accessibilityIdentifier("feed.picker." + feed.address.absoluteString)
-    }
-
-    /// The feeds the picker lists, grouped by their OPML folder in first-seen order, the
-    /// ungrouped last; one unlabelled group while no feed carries a folder.
-    private var feedGroups: [(folder: String?, feeds: [FeedSubscription])] {
+    /// Keep the original picker menu when the visible feeds have no OPML folder.
+    /// Only a grouped list needs a page whose folders can be folded.
+    @ViewBuilder private var feedPicker: some View {
         let shown = store.feeds.filter(activeFilter.shows)
-        guard shown.contains(where: { $0.folder != nil }) else { return [(nil, shown)] }
-        var order: [String] = []
-        var grouped: [String: [FeedSubscription]] = [:]
-        var ungrouped: [FeedSubscription] = []
-        for feed in shown {
-            guard let folder = feed.folder else { ungrouped.append(feed); continue }
-            if grouped[folder] == nil { order.append(folder) }
-            grouped[folder, default: []].append(feed)
+        if shown.contains(where: { $0.folder != nil }) {
+            #if os(tvOS)
+            // Pushed pages work on tvOS 27 where dialogs from a pushed page can hang (#272).
+            RouteLink { feedPickerPage } label: { feedPickerLabel }
+                .controlButton()
+                .accessibilityIdentifier("feed.picker")
+            #else
+            Button { choosingFeed = true } label: { feedPickerLabel }
+                .controlButton()
+                .accessibilityIdentifier("feed.picker")
+            #endif
+        } else {
+            Menu {
+                Button { selected = nil } label: {
+                    if selected == nil { Label(allFeedsTitle, menuIcon: "checkmark") }
+                    else { Text(allFeedsTitle) }
+                }
+                .accessibilityIdentifier("feed.all")
+                ForEach(shown) { feed in
+                    Button { selected = feed.address } label: {
+                        if selected == feed.address { Label(pickerTitle(feed), menuIcon: "checkmark") }
+                        else { Text(pickerTitle(feed)) }
+                    }
+                    .accessibilityIdentifier("feed.picker." + feed.address.absoluteString)
+                }
+            } label: { feedPickerLabel }
+            .controlButton()
+            .accessibilityIdentifier("feed.picker")
         }
-        var groups = order.map { (folder: String?.some($0), feeds: grouped[$0] ?? []) }
-        if !ungrouped.isEmpty { groups.append((nil, ungrouped)) }
-        return groups
+    }
+
+    private var feedPickerLabel: some View {
+        HStack(spacing: 6) {
+            Text(selectedFeed.map(pickerTitle) ?? allFeedsTitle)
+                .lineLimit(1)
+            Image(systemName: "chevron.down").imageScale(.small)
+        }
+    }
+
+    private var feedPickerPage: some View {
+        FeedPickerPage(selected: $selected, filter: activeFilter, profileID: appStore.profile.id,
+                       defaults: appStore.playbackDefaults)
     }
 
     private func pickerTitle(_ title: String, unread: Int) -> String {
@@ -362,10 +350,7 @@ struct FeedView: View {
     }
 
     private func pickerTitle(_ feed: FeedSubscription) -> String {
-        var title = pickerTitle(feed.title, unread: feed.unread ?? 0)
-        if feed.needsAttention { title += " ⚠" }
-        if !feed.isEnabled { title += " · " + L10n.text("Off") }
-        return title
+        FeedPickerPage.title(feed)
     }
 
     /// Refresh acts on what is picked: the filtered feeds on All Feeds, the one feed otherwise.
@@ -416,8 +401,9 @@ struct FeedView: View {
         #endif
     }
 
-    /// Removing several feeds at once, confirmed the same way as one: every feed, or one OPML
-    /// folder's — the way back out of an OPML import that brought in thousands (#8364).
+    /// Removing several feeds at once, confirmed the same way as one: every feed, one OPML
+    /// folder's, or one filter's — the way back out of an OPML import that brought in thousands
+    /// (#8364), and out of the dead feeds such an import leaves behind (#8876).
     @ViewBuilder private func removeManyItem(_ feeds: [FeedSubscription], title: String) -> some View {
         #if os(tvOS)
         Menu {
@@ -456,8 +442,21 @@ struct FeedView: View {
         }
     }
 
+    /// The Couldn't refresh and Off filters with more than one feed under them, for removing a
+    /// filter's feeds together: an OPML import of hundreds leaves its dead feeds under Couldn't
+    /// refresh, and picking them out one by one is the complaint in #8876. A filter holding
+    /// every feed is Remove All under another name, and one feed is the list below.
+    private var removableFilters: [(filter: FeedFilter, feeds: [FeedSubscription])] {
+        [FeedFilter.failed, .off].compactMap { filter in
+            let feeds = store.feeds.filter(filter.shows)
+            return feeds.count > 1 && feeds.count < store.feeds.count ? (filter, feeds) : nil
+        }
+    }
+
     /// The picked feed's actions; on All Feeds, Mark All as Read, the All / Couldn't refresh /
-    /// Off filter, and a Remove Feed submenu naming every feed. Removing used to need picking the
+    /// Off filter, and a Remove Feed submenu naming the feeds the filter keeps, with removing
+    /// all of them, one folder's, or one filter's together at its top. Removing used to need
+    /// picking the
     /// feed first and then finding Remove here, which read as "can't delete" from All Feeds (#7608).
     private var moreMenu: some View {
         Menu {
@@ -482,9 +481,14 @@ struct FeedView: View {
                         ForEach(removableFolders, id: \.folder) { group in
                             removeManyItem(group.feeds, title: L10n.text("Remove “%@” Feeds (%d)", group.folder, group.feeds.count))
                         }
+                        ForEach(removableFilters, id: \.filter) { group in
+                            removeManyItem(group.feeds, title: L10n.text("Remove “%@” Feeds (%d)", group.filter.title, group.feeds.count))
+                        }
                         Divider()
                     }
-                    ForEach(store.feeds) { feed in
+                    // Under a filter, the feeds it keeps, as the picker lists them: with hundreds
+                    // imported, naming every feed here buried the ones the filter had picked out.
+                    ForEach(store.feeds.filter(activeFilter.shows)) { feed in
                         removeFeedItem(feed, title: feed.title)
                     }
                 } label: {
@@ -519,6 +523,138 @@ struct FeedView: View {
         #else
         adding = true
         #endif
+    }
+}
+
+/// The group controls affect only this picker, never the set of feeds read by All Feeds. Group headers
+/// show the aggregate count even while closed, including the feeds shown under the selected filter.
+private struct FeedPickerPage: View {
+    @Environment(Store.self) private var appStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var store = FeedStore.shared
+    @Binding var selected: URL?
+    let filter: FeedView.FeedFilter
+    let profileID: String
+    let defaults: UserDefaults
+    @State private var collapsed: [String] = []
+
+    private var groups: [FeedFolders.Group] {
+        FeedFolders.groups(feeds: store.feeds.filter(filter.shows))
+    }
+    private var allGroups: [FeedFolders.Group] {
+        FeedFolders.groups(feeds: store.feeds)
+    }
+    private var allFeedsTitle: String {
+        let base = filter == .all ? L10n.text("All Feeds") : L10n.text("All Feeds") + " · " + filter.title
+        let feeds = store.feeds.filter { filter == .all ? $0.isEnabled : filter.shows($0) }
+        let unread = FeedFolders.unread(feeds: feeds)
+        return unread > 0 ? "\(base) · \(unread)" : base
+    }
+
+    var body: some View {
+        let visible = groups
+        Group {
+            #if os(tvOS)
+            TVSettingsListPage(symbol: "dot.radiowaves.up.forward", title: L10n.text("RSS")) {
+                LazyVStack(alignment: .leading, spacing: 8) { rows(visible) }
+                    .frame(maxWidth: Layout.settingsWidth).frame(maxWidth: .infinity)
+            }
+            #else
+            MusicSheet(title: L10n.text("RSS"), symbol: "dot.radiowaves.up.forward") {
+                List { rows(visible) }
+                    .listStyle(.plain)
+            }
+            #endif
+        }
+        .onAppear {
+            if appStore.profile.id == profileID {
+                collapsed = FeedFolders.load(defaults: defaults, among: allGroups)
+            }
+        }
+    }
+
+    @ViewBuilder private func rows(_ groups: [FeedFolders.Group]) -> some View {
+        pickRow(nil, title: allFeedsTitle).accessibilityIdentifier("feed.all")
+        ForEach(groups) { group in
+            // A list without any OPML folders is unchanged: no extra level to open.
+            if group.folder == nil, groups.count == 1 {
+                ForEach(group.feeds) { feed in feedRow(feed) }
+            } else {
+                folderRow(group)
+                if !collapsed.contains(group.id) {
+                    ForEach(group.feeds) { feed in feedRow(feed, indented: true) }
+                }
+            }
+        }
+    }
+
+    private func folderRow(_ group: FeedFolders.Group) -> some View {
+        let closed = collapsed.contains(group.id)
+        let name = group.folder ?? L10n.text("Ungrouped")
+        let count = L10n.text("%lld unread", group.unread)
+        return Button {
+            // The sheet/route may still be closing during a profile switch; don't write on its behalf.
+            guard appStore.profile.id == profileID else { return }
+            withAnimation(.smooth) {
+                collapsed = FeedFolders.toggle(group.id, collapsed: collapsed, among: allGroups, defaults: defaults)
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: closed ? "chevron.right" : "chevron.down").imageScale(.small)
+                    .frame(width: 20)
+                Text(name).fontWeight(.semibold).lineLimit(2)
+                Spacer(minLength: 8)
+                Text(count).foregroundStyle(.secondary).monospacedDigit()
+            }
+            .contentShape(Rectangle())
+        }
+        #if os(tvOS)
+        .glassRow()
+        #else
+        .buttonStyle(.plain)
+        #endif
+        .accessibilityLabel(Text(name))
+        .accessibilityValue(Text(count + " · " + L10n.text(closed ? "Collapsed" : "Expanded")))
+        .accessibilityIdentifier("feed.folder." + group.id)
+    }
+
+    private func feedRow(_ feed: FeedSubscription, indented: Bool = false) -> some View {
+        pickRow(feed.address, title: Self.title(feed), indented: indented)
+            .accessibilityIdentifier("feed.picker." + feed.address.absoluteString)
+    }
+
+    private func pickRow(_ address: URL?, title: String, indented: Bool = false) -> some View {
+        Button {
+            guard appStore.profile.id == profileID,
+                  address == nil || store.feeds.contains(where: { $0.address == address }) else { return }
+            selected = address
+            dismiss()
+        } label: {
+            HStack(spacing: 10) {
+                Text(title).lineLimit(2)
+                Spacer(minLength: 8)
+                if selected == address {
+                    Image(systemName: "checkmark").foregroundStyle(Brand.accent)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.leading, indented ? 28 : 0)
+            .contentShape(Rectangle())
+        }
+        #if os(tvOS)
+        .glassRow()
+        #else
+        .buttonStyle(.plain)
+        #endif
+        .accessibilityAddTraits(selected == address ? .isSelected : [])
+    }
+
+    static func title(_ feed: FeedSubscription) -> String {
+        var title = feed.title
+        if let unread = feed.unread, unread > 0 { title += " · \(unread)" }
+        if feed.needsAttention { title += " ⚠" }
+        if !feed.isEnabled { title += " · " + L10n.text("Off") }
+        return title
     }
 }
 
@@ -655,7 +791,7 @@ private struct ArticleRow: View {
         var parts = [feedTitle]
         if let author = article.item.author, !author.isEmpty { parts.append(author) }
         if let date = article.item.published ?? article.item.updated {
-            parts.append(date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
+            parts.append(date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(L10n.locale)))
         }
         return parts.joined(separator: " · ")
     }

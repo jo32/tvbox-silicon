@@ -28,11 +28,14 @@ extension View {
     }
 }
 
-/// The channels a group at a time, the playing one marked and scrolled to, with the lines above them. Half the screen
-/// on a phone, so the picture stays in view.
+/// The channels a group at a time, the groups in a column beside them, the playing one marked and scrolled to, with the
+/// lines above. Under the picture on a phone held upright, so all of the picture stays in view (#8729); at its side on
+/// an iPad and a phone held sideways, where a sheet covered it (#7302).
 struct PlayerChannelsSheet: View {
     let channel: Channel
     let session: PlaybackSession
+    /// At the side of the picture (`PlayerPanelDock`): what closes it. Nil in a sheet.
+    var undock: (() -> Void)? = nil
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var group: String?
@@ -43,6 +46,14 @@ struct PlayerChannelsSheet: View {
     @State private var position: String?
     @State private var openingAnchor: UnitPoint = .center
     @State private var settled = false
+    /// Another live source being browsed in this list (#9182), loaded without leaving the player;
+    /// nil shows the playing channel's own list. Picking a channel from it switches the lineup too.
+    @State private var browsed: LiveLineup?
+    @State private var browsedSource: LiveSource?
+    @State private var browsedGuide: LiveGuide?
+    @State private var loadingSource: String?
+    @State private var browseFailed = false
+    @State private var browseTask: Task<Void, Never>?
 
     static let symbol = "list.bullet.rectangle"
 
@@ -54,11 +65,47 @@ struct PlayerChannelsSheet: View {
     /// The channel playing now.
     private var playing: Channel { store.playing ?? channel }
 
+    private var title: String { browsed?.title ?? store.lineup(for: playing)?.title ?? playing.name }
+
     var body: some View {
+        Group { if let undock { docked(undock) } else { sheet } }
+            .onDisappear { browseTask?.cancel() }
+    }
+
+    /// A channel picked here plays with the list still open, to try the next one; a tap on the picture closes it.
+    private func docked(_ close: @escaping () -> Void) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text(title).font(.headline).lineLimit(1)
+                Spacer(minLength: 0)
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .semibold))
+                        .frame(width: 30, height: 30)
+                        .background(.white.opacity(0.14), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel(L10n.text("Close"))
+                .accessibilityIdentifier("player.channels.close")
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
+            content.environment(store.guide(for: playing))
+        }
+        .environment(\.colorScheme, .dark)
+    }
+
+    #if os(iOS)
+    /// Just under a wide picture in the middle of an upright phone.
+    private static let underPicture = PresentationDetent.fraction(0.38)
+    #endif
+
+    private var sheet: some View {
         NavigationStack {
             content
                 .environment(store.guide(for: playing))
-                .navigationTitle(store.lineup(for: playing)?.title ?? playing.name)
+                .navigationTitle(title)
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
@@ -68,8 +115,11 @@ struct PlayerChannelsSheet: View {
         }
         .environment(\.glassControls, true)
         #if os(iOS)
-        .presentationDetents([.medium, .large])
+        // The lines take a row or two of it: half the screen then.
+        .presentationDetents(session.lines.count > 1 ? [.medium, .large] : [Self.underPicture, .medium, .large])
         .presentationDragIndicator(.visible)
+        // The picture isn't dimmed behind it.
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         #else
         .frame(minWidth: 520, idealWidth: 620, minHeight: 460, idealHeight: 560)
         #endif
@@ -78,14 +128,39 @@ struct PlayerChannelsSheet: View {
 
     private var content: some View {
         let playing = playing
-        let channels = store.lineup(for: playing)?.channels ?? []
+        let channels = browsed?.channels ?? store.lineup(for: playing)?.channels ?? []
         var seen = Set<String>()
         let groups = channels.map(\.group).filter { seen.insert($0).inserted }
         let shown = group.flatMap { groups.contains($0) ? $0 : nil } ?? playing.group
         let items = groups.count > 1 ? channels.filter { $0.group == shown } : channels
         // The lines and groups stay put above the channels: in the same scroll view, choosing a group scrolled them away.
         return VStack(spacing: 0) {
-            if let live = store.liveChannel(for: playing), store.guide(for: playing) != nil, ProgramCatchup.supports(live) || playing.replay != nil {
+            // The other live sources (#9182): with several playlists, switching meant leaving the
+            // player, opening the other source and picking a channel there. Browsing one here loads
+            // its channels into this list; the playing channel keeps playing until one is picked,
+            // and a source that fails to load leaves the list as it was.
+            if store.liveSources.count > 1 {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L10n.text("Live Sources")).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    SourceStrip(items: store.liveSources.map { .init(id: $0.id, name: $0.name) },
+                                selection: loadingSource ?? browsedSource?.id ?? store.liveLineupSource ?? "") { id in
+                        if let source = store.liveSources.first(where: { $0.id == id }) { browse(source) }
+                    }
+                    .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
+                    .padding(.horizontal, -16)
+                    if loadingSource != nil {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(L10n.text("Loading channels…")).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } else if browseFailed {
+                        Text(L10n.text("That source didn't load. The list is unchanged."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 10)
+            }
+            if browsed == nil, let live = store.liveChannel(for: playing), store.guide(for: playing) != nil, ProgramCatchup.supports(live) || playing.replay != nil {
                 HStack {
                     ProgrammeCatchupButton(channel: live, line: playing.replay == nil ? session.line : 0) {
                         picked = true; store.playing = $0
@@ -96,50 +171,82 @@ struct PlayerChannelsSheet: View {
                 }
                 .padding(16)
             }
-            if session.lines.count > 1 || groups.count > 1 {
-                VStack(alignment: .leading, spacing: 14) {
-                    if session.lines.count > 1 {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(L10n.text("Lines")).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                            SourceStrip(items: session.lines.indices.map { .init(id: "\($0)", name: L10n.text("Line %@", "\($0 + 1)")) },
-                                        selection: "\(session.line)") { id in
-                                if let index = Int(id) { session.choose(line: index) }
-                            }
-                            .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
-                            .padding(.horizontal, -16)
-                            lineMemoryControls(playing)
-                        }
+            if session.lines.count > 1 {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L10n.text("Lines")).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    SourceStrip(items: session.lines.indices.map { .init(id: "\($0)", name: L10n.text("Line %@", "\($0 + 1)")) },
+                                selection: "\(session.line)") { id in
+                        if let index = Int(id) { session.choose(line: index) }
                     }
-                    if groups.count > 1 {
-                        SourceStrip(items: groups.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Ungrouped") : $0) }, selection: shown) {
-                            group = $0
-                        }
-                        .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
-                        .padding(.horizontal, -16)
-                    }
+                    .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
+                    .padding(.horizontal, -16)
+                    lineMemoryControls(playing)
                 }
                 .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 10)
             }
+            HStack(spacing: 0) {
+                if groups.count > 1 { groupColumn(groups, shown: shown) }
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        ForEach(items) { item in row(item, current: item.id == playing.id).id(item.id) }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.leading, groups.count > 1 ? 8 : 16).padding(.trailing, undock == nil ? 16 : 10)
+                    .padding(.bottom, 16).padding(.top, 4)
+                }
+                .scrollPosition(id: $position, anchor: settled ? nil : openingAnchor)
+                // Opens on the channel playing now (#7401), or on a picked group's first channel. `scrollTo` from
+                // onAppear came before the sheet had laid out its lazy stack and left a long list at the top, as the
+                // episode sheet found (#1173); the position is set once the list appears instead, and the anchor is
+                // let go once the lazy stack has placed it, so scrolling afterwards is the viewer's.
+                .task(id: shown) {
+                    let target = items.first { $0.id == playing.id } ?? items.first
+                    openingAnchor = target?.id == playing.id ? .center : .top
+                    settled = false
+                    position = target?.id
+                    try? await Task.sleep(for: .milliseconds(350))
+                    if !Task.isCancelled { settled = true }
+                }
+            }
+        }
+    }
+
+    #if os(macOS)
+    private static let groupWidth: CGFloat = 150
+    #else
+    private static let groupWidth: CGFloat = 104
+    #endif
+
+    /// The groups in a column at the side: a playlist can have dozens, which a row above the channels showed three at a
+    /// time (#8729, #7302).
+    private func groupColumn(_ groups: [String], shown: String) -> some View {
+        ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 4) {
-                    ForEach(items) { item in row(item, current: item.id == playing.id).id(item.id) }
+                    ForEach(groups, id: \.self) { value in
+                        let on = value == shown
+                        Button { group = value } label: {
+                            Text(value.isEmpty ? L10n.text("Ungrouped") : value)
+                                .font(.subheadline.weight(on ? .semibold : .regular))
+                                .foregroundStyle(on ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                                .lineLimit(2).multilineTextAlignment(.center)
+                                .padding(.horizontal, 6).padding(.vertical, 8)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(on ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 10))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                        .accessibilityIdentifier("player.channels.group.\(value)")
+                        .id(value)
+                    }
                 }
-                .scrollTargetLayout()
-                .padding(.horizontal, 16).padding(.bottom, 16).padding(.top, 4)
+                .padding(.leading, 10).padding(.bottom, 16).padding(.top, 4)
             }
-            .scrollPosition(id: $position, anchor: settled ? nil : openingAnchor)
-            // Opens on the channel playing now (#7401), or on a picked group's first channel. `scrollTo` from
-            // onAppear came before the sheet had laid out its lazy stack and left a long list at the top, as the
-            // episode sheet found (#1173); the position is set once the list appears instead, and the anchor is
-            // let go once the lazy stack has placed it, so scrolling afterwards is the viewer's.
-            .task(id: shown) {
-                let target = items.first { $0.id == playing.id } ?? items.first
-                openingAnchor = target?.id == playing.id ? .center : .top
-                settled = false
-                position = target?.id
-                try? await Task.sleep(for: .milliseconds(350))
-                if !Task.isCancelled { settled = true }
-            }
+            .scrollIndicators(.hidden)
+            .frame(width: Self.groupWidth)
+            // Once the lazy stack is laid out, as for the channels.
+            .task { try? await Task.sleep(for: .milliseconds(50)); proxy.scrollTo(shown, anchor: .center) }
         }
     }
 
@@ -172,11 +279,41 @@ struct PlayerChannelsSheet: View {
         }
     }
 
+    /// Loads another source's channels into this list, keeping the current list if it fails. Another choice made
+    /// while one loads replaces it; the source playing goes back to its own list.
+    private func browse(_ source: LiveSource) {
+        guard loadingSource != source.id else { return }
+        browseTask?.cancel()
+        loadingSource = nil; browseFailed = false
+        if source.id == store.liveLineupSource, store.lineup(for: playing) != nil {
+            browsed = nil; browsedSource = nil; browsedGuide = nil; group = nil
+            return
+        }
+        guard browsedSource?.id != source.id else { return }
+        loadingSource = source.id
+        browseTask = Task {
+            let playlist = try? await HTTPClient().playlist(source)
+            guard !Task.isCancelled else { return }
+            loadingSource = nil
+            guard let playlist, !playlist.channels.isEmpty else { browseFailed = true; return }
+            browsed = LiveLineup(title: source.name, channels: playlist.channels)
+            browsedSource = source
+            browsedGuide = LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: store)
+            group = nil
+        }
+    }
+
     private func row(_ item: Channel, current: Bool) -> some View {
         Button {
             guard !current else { return }
             picked = true
-            store.playing = item
+            if let browsed {
+                store.watch(item, in: browsed, guide: browsedGuide, source: browsedSource)
+                // It is the playing list now.
+                self.browsed = nil; browsedSource = nil; browsedGuide = nil
+            } else {
+                store.playing = item
+            }
         } label: {
             HStack(spacing: 12) {
                 ChannelLogo(channel: item, size: 36)

@@ -769,10 +769,14 @@ private struct MacInstallActions: View {
 
 // MARK: Settings
 
-/// The small "New" capsule on the Settings entry while an update waits.
+/// The small "New" capsule on the Settings entry while an update waits; a symbol in its place where one is given (a new
+/// holiday's present).
 struct NewBadge: View {
+    var symbol: String?
     var body: some View {
-        Text(L10n.text("New"))
+        Group {
+            if let symbol { Image(systemName: symbol).accessibilityLabel(L10n.text("New")) } else { Text(L10n.text("New")) }
+        }
             .font(.caption2.weight(.bold)).foregroundStyle(Brand.onAccent)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(Brand.accent, in: Capsule())

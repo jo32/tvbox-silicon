@@ -35,6 +35,16 @@ private struct SearchScopeMenu: View, Equatable {
     struct Source: Equatable {
         let id: String
         let name: String
+        let subscription: String?
+
+        /// The same attribution as the source chip, without guessing at the owner of a built-in source.
+        var attribution: String? { subscription.map { "(\($0))" } }
+
+        /// The SwiftUI menus on Mac and Apple TV have one label; UIKit can place the owner below the name.
+        var menuTitle: String {
+            guard let attribution else { return name }
+            return "\(name) \(attribution)"
+        }
     }
     let sources: [Source]
     /// The one source asked, or nil while every source is.
@@ -64,7 +74,7 @@ private struct SearchScopeMenu: View, Equatable {
             ForEach(sources, id: \.id) { source in
                 Button { pick(source.id) } label: {
                     Label {
-                        Text(source.name)
+                        Text(source.menuTitle)
                     } icon: {
                         if chosen == source.id { MenuIcon.image("checkmark") }
                     }
@@ -122,7 +132,9 @@ private struct SourceMenuButton: UIViewRepresentable {
             let pick = pick
             let all = UIAction(title: L10n.text("All Sources"), state: chosen == nil ? .on : .off) { _ in pick(nil) }
             return [all] + sources.map { source in
-                UIAction(title: source.name, state: chosen == source.id ? .on : .off) { _ in pick(source.id) }
+                UIAction(title: source.name, subtitle: source.attribution, state: chosen == source.id ? .on : .off) { _ in
+                    pick(source.id)
+                }
             }
         }
     }
@@ -140,6 +152,18 @@ struct GlobalSearchView: View {
     /// The sections the phone's tab bar leaves to More (`RootView`): when Search itself is one of them, this
     /// page is pushed onto More's stack and the stack's own back button returns (#5877).
     @Environment(\.sectionsInMore) private var sectionsInMore
+    @Environment(\.scenePhase) private var scenePhase
+    /// Whether this page is the one on screen, so returning to the app resumes a search it
+    /// suspended on the way out only while the viewer is still looking at it (#9088).
+    @State private var pageVisible = false
+    /// A video covers this page. On iPhone and iPad one in Picture in Picture doesn't: the viewer is on this page again.
+    private var coveredByPlayer: Bool {
+        #if os(iOS)
+        store.fullScreenPlayerPresented
+        #else
+        store.playing != nil
+        #endif
+    }
     @FocusState private var inputFocused: Bool
     @State private var showFailures = false
     /// `SearchSourcesEditor`: which sources searches ask (#1552).
@@ -202,18 +226,23 @@ struct GlobalSearchView: View {
     @State private var ownersCache = SubscriptionOwnersCache()
     /// The results' cover shape (#3622): wide covers (one source's, or most results') make the grid landscape.
     @State private var covers = CoverShapes()
+    /// Settings › Appearance › Cover Shape (#4948): Landscape lays wide covers out whatever the list says.
+    @StoredSetting(CoverShapePreference.key) private var coverShapeChoice = CoverShapePreference.automatic
     private var coverKey: String { [model.keyword, model.selectedSource ?? "*"].joined(separator: "\u{1}") }
     private var resultShape: Double {
         let chosen = model.selectedSource.flatMap { id in model.matches.first { $0.id == id }?.site.coverRatio }
         // The shape the first covers decide, until the viewer scrolls; from then on the columns stay as they are, as
         // switching from poster columns to wide ones moves every card under the finger (#6433). A repeat search of
         // the keyword starts at the remembered shape. Other grids keep using `sampled`.
-        return chosen ?? covers.sessionShape ?? CoverShape.poster
+        return coverShapeChoice.shape(chosen ?? covers.sessionShape)
     }
     /// Sort By › Quality (#2841, #2181): the cards whose titles, notes or sources name a sharper picture first
     /// (`VideoQualityHint.tier`), read from what the results already say — no site is asked anything more. Off, the
     /// page keeps the order the sources answered in.
     @AppStorage("searchSortsByQuality") private var sortsByQuality = false
+    /// Only the sharpest copy of each work (#9273): the merged card keeps its best copy alone, so
+    /// tapping it opens that copy instead of the list of sources.
+    @AppStorage("searchBestCopyOnly") private var bestCopyOnly = false
     #if !os(tvOS)
     /// Results as rows of a small cover beside the whole title, instead of the poster grid: long or similar titles
     /// are cut to one line under a poster (#426).
@@ -224,6 +253,11 @@ struct GlobalSearchView: View {
     /// Titles iQiyi suggests for the draft, and 360kan's chart for an empty field (`SearchSuggestions`).
     @State private var suggested: [String] = []
     @State private var trending: [String] = []
+    #if os(iOS)
+    /// The actual chart width matters on iPad too: Split View and Stage Manager can shrink its column.
+    @State private var trendingWidth: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var trendingTypeSize
+    #endif
     /// The viewer turned the chart off (#3556). Per profile, like the searches themselves.
     @StoredSetting("discover.search.trending.off", store: Profiles.shared.currentDefaults) private var trendingOff = false
     #if os(tvOS)
@@ -282,11 +316,12 @@ struct GlobalSearchView: View {
     /// titles that are new since the last one (#3993).
     private var displayed: (cards: [SearchCard], others: Int) {
         let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
-                   "\(showsOthers)", "\(sortsByQuality)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
+                   "\(showsOthers)", "\(sortsByQuality)", "\(bestCopyOnly)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
         let listing = listing
         var cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
         if sortsByQuality { cards = Self.byQuality(cards, tier: cardCache.tier) }
+        if bestCopyOnly, merged { cards = cards.map { SearchCard(id: $0.id, posters: [$0.best], showsYear: $0.showsYear) } }
         let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
         cardCache.key = key; cardCache.value = value
         return value
@@ -490,9 +525,29 @@ struct GlobalSearchView: View {
                 // above would miss it: Search being in More's sections is the same case (#5877). Also on the Mac,
                 // so its back button can return to where the search came from (#5849).
                 swipeBackTo = (store.section == .more || sectionsInMore.contains(.search)) ? nil : store.sectionBeforeSearch
+                pageVisible = true
                 if let config = store.subscription { model.resumeSuspended(config: config) }
             }
-            .onDisappear { endVisible = false; model.suspend() }
+            .onDisappear { endVisible = false; pageVisible = false; model.suspend() }
+            // Leaving the app suspends the search like leaving the page does: while the app stays
+            // alive in the background (picture in picture, audio), its plugin calls kept asking
+            // sources and draining the battery (#9088). Coming back to this page resumes it; a
+            // video playing over it keeps it suspended until playback ends.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { model.suspend() }
+                else if phase == .active, pageVisible, !coveredByPlayer,
+                        let config = store.subscription {
+                    model.resumeSuspended(config: config)
+                }
+            }
+            #if os(iOS)
+            .onChange(of: store.fullScreenPlayerPresented) { _, covered in
+                if covered { model.suspend() }
+                else if pageVisible, scenePhase == .active, let config = store.subscription {
+                    model.resumeSuspended(config: config)
+                }
+            }
+            #endif
             #if os(iOS)
             // Search opened in place from Watch Now has no pushed page to swipe back to (#3242).
             .background {
@@ -1085,6 +1140,11 @@ struct GlobalSearchView: View {
         Button { sortsByQuality.toggle() } label: { searchActionLabel(L10n.text("Sort by Quality"), symbol: "arrow.up.arrow.down") }
             .searchAction(selected: sortsByQuality)
             .accessibilityAddTraits(sortsByQuality ? .isSelected : [])
+        if merged {
+            Button { bestCopyOnly.toggle() } label: { searchActionLabel(L10n.text("Best Copy Only"), symbol: "sparkles") }
+                .searchAction(selected: bestCopyOnly)
+                .accessibilityAddTraits(bestCopyOnly ? .isSelected : [])
+        }
         Button { editingSearchSources = true } label: { searchActionLabel(L10n.text("Sources to Search"), symbol: "checklist") }
             .searchAction(selected: store.searchSources.isLimited)
         #endif
@@ -1095,7 +1155,11 @@ struct GlobalSearchView: View {
         // Make it a menu that picks the source itself: choose one to ask only that source, or All Sources to ask
         // everyone again. The chip strip stays as the quick filter over the results already on the page.
         // Its own view, redrawn only when its list or its tick changes (#3759, #3570).
-        SearchScopeMenu(sources: sourceItems.filter { !$0.id.isEmpty }.map { .init(id: $0.id, name: $0.name) },
+        // Pass the same owner already resolved for the chips through to both menu implementations. Its name
+        // belongs to this source's ID and provenance, not another source that happens to share its name.
+        SearchScopeMenu(sources: sourceItems.filter { !$0.id.isEmpty }.map {
+            .init(id: $0.id, name: $0.name, subscription: $0.subscription)
+        },
                         chosen: restrictsToSource ? model.selectedSource : nil) { id in
             model.select(id)
             restrictsToSource = id != nil
@@ -1156,6 +1220,15 @@ struct GlobalSearchView: View {
             }
             .pickerStyle(.menu)
             .accessibilityIdentifier("search.sort")
+            // One source's own results have no other copies to leave out.
+            if merged {
+                Picker(selection: $bestCopyOnly) {
+                    Label(L10n.text("All Copies"), menuIcon: "list.bullet.rectangle").tag(false)
+                    Label(L10n.text("Best Copy Only"), menuIcon: "sparkles").tag(true)
+                } label: { EmptyView() }
+                .pickerStyle(.inline)
+                .accessibilityIdentifier("search.copies")
+            }
             Divider()
             Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
                 .accessibilityIdentifier("search.sources.open")
@@ -1184,7 +1257,8 @@ struct GlobalSearchView: View {
                 if card.posters.count > 1 {
                     SearchWorkSourcesView(card: card, config: config, owners: ownersCache.owners(store)).onAppear { rememberQuery() }
                 } else {
-                    CatalogDestination(video: card.best.video, client: CatalogClient(site: card.best.site, origin: config.origin, jarURL: config.spiderURL))
+                    CatalogDestination(video: card.best.video, client: CatalogClient(site: card.best.site, origin: config.origin, jarURL: config.spiderURL),
+                                       offersSearchFollow: true)
                         .onAppear { rememberQuery() }
                 }
             } label: {
@@ -1224,6 +1298,8 @@ struct GlobalSearchView: View {
                 }
                 Spacer(minLength: 0)
                 Text(card.caption(withYear: false)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                let kinds = card.mediaServers
+                if !kinds.isEmpty { SearchMediaServerBadges(kinds: kinds) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1242,6 +1318,8 @@ struct GlobalSearchView: View {
             PosterCard(name: card.title, poster: card.cover.poster, headers: card.cover.posterHeaders, remarks: card.best.video.remarks,
                        shape: resultShape, scrollsLongTitle: true) { aspect in covers.add(aspect, id: card.id, listed: listed, key: key) }
             Text(card.caption).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
+            let kinds = card.mediaServers
+            if !kinds.isEmpty { SearchMediaServerBadges(kinds: kinds).cardCaption() }
         }
     }
 
@@ -1310,7 +1388,7 @@ struct GlobalSearchView: View {
                             .accessibilityLabel(L10n.text("Hide Trending Searches"))
                     }
                     .padding(.top, history.isEmpty ? 0 : 16)
-                    queryList(trending.enumerated().map { (index, title) in (title, "\(index + 1).circle") }, removable: false)
+                    trendingQueries
                 }
                 if trendingOff {
                     Button {
@@ -1330,6 +1408,44 @@ struct GlobalSearchView: View {
     }
 
     #if !os(tvOS)
+    /// The idle chart fits more ranked titles on a phone or iPad (#4392). A narrow column or accessibility
+    /// text size keeps the original one-column list; history and typed suggestions always use that list.
+    @ViewBuilder private var trendingQueries: some View {
+        let items = trending.enumerated().map { (index, title) in (title, "\(index + 1).circle") }
+        #if os(iOS)
+        Group {
+            if trending.count >= 6, trendingWidth >= 320, !trendingTypeSize.isAccessibilitySize {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], spacing: 0) {
+                    ForEach(Array(trending.enumerated()), id: \.offset) { index, title in
+                        Button { useHistory(title) } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "\(index + 1).circle")
+                                    .font(.body).foregroundStyle(.secondary).frame(width: 22)
+                                    .accessibilityHidden(true)
+                                Text(title).font(.body).lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .frame(minHeight: 48).frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(verbatim: "\(index + 1). \(title)"))
+                    }
+                }
+                .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            } else {
+                queryList(items, removable: false)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trendingWidth = $0 }
+        #else
+        queryList(items, removable: false)
+        #endif
+    }
+
     /// Searches to run with a tap: the recent ones (removable), suggestions, the chart.
     private func queryList(_ items: [(text: String, symbol: String)], removable: Bool) -> some View {
         VStack(spacing: 0) {
@@ -1378,7 +1494,7 @@ struct GlobalSearchView: View {
         guard let until = store.subscription.flatMap({ SourceHealth.shared.pausedUntil(site, origin: $0.origin) }) else {
             return L10n.text("Skipped after repeated failures")
         }
-        return L10n.text("Skipped after repeated failures; back in search at %@", until.formatted(date: .omitted, time: .shortened))
+        return L10n.text("Skipped after repeated failures; back in search at %@", until.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)))
     }
 
     private var failureDetails: some View {
@@ -1828,6 +1944,8 @@ struct RecommendationsView: View {
     @State private var categorySite: String?
     @State private var browser = CatalogBrowser()
     @State private var covers = CoverShapes()
+    /// Settings › Appearance › Cover Shape (#4948): Landscape lays wide covers out whatever the list says.
+    @StoredSetting(CoverShapePreference.key) private var coverShapeChoice = CoverShapePreference.automatic
     private var model: RecommendationModel { store.recommendationModel }
     private var sites: [Site] { fixedSite.map { [$0] } ?? store.recommendationSites(config) }
     /// Until the user picks a source, default to the first in strategy order, so opening the app
@@ -2044,7 +2162,7 @@ struct RecommendationsView: View {
             if model.busy, let site {
                 LoadingCard { .source(site, origin: config.origin, title: L10n.text("Loading recommendations…")) }
             }
-            if model.busy && model.items.isEmpty { PosterSkeletonGrid() }
+            if model.busy && model.items.isEmpty { PosterSkeletonGrid(landscape: site.map { expectsVideoTiles($0, category: nil) } ?? false) }
             if let error = model.error {
                 Text(error).foregroundStyle(.secondary)
                 Button(L10n.text("Retry")) { forceRefresh = true; revision += 1 }
@@ -2065,8 +2183,9 @@ struct RecommendationsView: View {
                 if (loadedSite.raw["indexs"]?.int ?? 0) == 1 {
                     Text(L10n.text("Choose a title to find it across your sources.")).font(.subheadline).foregroundStyle(.secondary)
                 }
-                let shape = loadedSite.coverRatio ?? covers.sampled ?? CoverShape.poster
-                LazyVGrid(columns: Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
+                let shape = coverShapeChoice.shape(loadedSite.coverRatio ?? covers.sampled)
+                let tiles = showsVideoTiles(loadedSite, first: model.items.first.flatMap { if case .detail(let video) = $0.destination { video } else { nil } })
+                LazyVGrid(columns: tiles ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
                     ForEach(model.items) { item in
                         let cover = PosterCard(recommendation: item, shape: shape, measured: measure(item.id, listed: model.items.count))
                         switch item.destination {
@@ -2075,7 +2194,7 @@ struct RecommendationsView: View {
                         case .detail(let video):
                             RouteLink {
                                 CatalogDestination(video: video, client: CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL))
-                            } label: { cover }.cardButton()
+                            } label: { if tiles { BilibiliVideoTile(video: video, width: nil) } else { cover } }.cardButton()
                         }
                     }
                 }
@@ -2299,19 +2418,38 @@ struct RecommendationsView: View {
     /// The shown list, for `covers` (#3622): the source's picks or one of its categories.
     private var coverKey: String { [config.origin.absoluteString, site?.key ?? "", category ?? ""].joined(separator: "\u{1}") }
     /// A category's cover shape: what the source gives it, its answer or itself, else what its first covers showed.
+    /// Cover Shape › Landscape makes it wide (#4948).
     private func categoryShape(_ loadedSite: Site) -> Double {
         let given = model.categories.first { $0.id == category }?.coverRatio
-        return given ?? browser.coverRatio ?? loadedSite.coverRatio ?? covers.sampled ?? CoverShape.poster
+        return coverShapeChoice.shape(given ?? browser.coverRatio ?? loadedSite.coverRatio ?? covers.sampled)
     }
     private func measure(_ id: String, listed: Int) -> (Double) -> Void {
         let key = coverKey, covers = covers
         return { aspect in covers.add(aspect, id: id, listed: listed, key: key) }
     }
 
+    /// Bilibili's videos keep their own 16:9 here too, as on its page (`SiteContentView.showsBilibiliTiles`); its anime
+    /// and films, whose covers are posters, stay posters.
+    private func showsVideoTiles(_ site: Site, first: Video?) -> Bool {
+        #if os(tvOS)
+        false
+        #else
+        site.isBilibili && first.map { BilibiliAPI.isVideo($0.id) } == true
+        #endif
+    }
+    /// What the loading tiles stand in for, before the list says.
+    private func expectsVideoTiles(_ site: Site, category: String?) -> Bool {
+        #if os(tvOS)
+        false
+        #else
+        site.isBilibili && !BilibiliAPI.listsPosters(category: category ?? "")
+        #endif
+    }
+
     @ViewBuilder private func categoryContent(_ loadedSite: Site) -> some View {
         let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
         let isIndex = (loadedSite.raw["indexs"]?.int ?? 0) == 1
-        if browser.busy && browser.videos.isEmpty { PosterSkeletonGrid() }
+        if browser.busy && browser.videos.isEmpty { PosterSkeletonGrid(landscape: expectsVideoTiles(loadedSite, category: category)) }
         if let error = browser.error {
             Text(error).foregroundStyle(.secondary)
             Button(L10n.text("Retry")) { Task { await browser.load(browser.request, client: client) } }
@@ -2321,7 +2459,8 @@ struct RecommendationsView: View {
                 Text(L10n.text("Choose a title to find it across your sources.")).font(.subheadline).foregroundStyle(.secondary)
             }
             let shape = categoryShape(loadedSite)
-            LazyVGrid(columns: Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
+            let tiles = showsVideoTiles(loadedSite, first: browser.videos.first)
+            LazyVGrid(columns: tiles ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
                 ForEach(browser.videos) { video in
                     let cover = PosterCard(video: video, shape: shape, measured: measure(video.id, listed: browser.videos.count))
                     Group {
@@ -2329,7 +2468,9 @@ struct RecommendationsView: View {
                         if isIndex && video.namesTitle {
                             Button { store.searchVideos(video.name) } label: { cover }.cardButton()
                         } else {
-                            RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.cardButton()
+                            RouteLink { CatalogDestination(video: video, client: client) } label: {
+                                if tiles { BilibiliVideoTile(video: video, width: nil) } else { cover }
+                            }.cardButton()
                         }
                     }
                     .onAppear {
@@ -2530,6 +2671,11 @@ struct ScrollStrip<Content: View>: View {
         self.content = content()
     }
 
+    #if !os(macOS)
+    /// How far the shadow around a glass chip reaches; earlier systems have no such chips, and keep the strip's own clip.
+    private static var shadowRoom: CGFloat { if #available(iOS 26, tvOS 26, *) { 30 } else { 0 } }
+    #endif
+
     private struct Edges: Equatable { var leading = false, trailing = false }
     private typealias Metrics = ScrollStripMetrics
     @MainActor private final class Tracking {
@@ -2548,6 +2694,10 @@ struct ScrollStrip<Content: View>: View {
                     }
                     #if os(macOS)
                     .scrollPosition($position)
+                    #else
+                    // iOS 26 draws a shadow around glass chips, and the strip's own bounds cut it into a grey box behind
+                    // them (#9100): the mask below clips the ends, with room for the shadow.
+                    .scrollClipDisabled(Self.shadowRoom > 0)
                     #endif
                 )
                 .mask {
@@ -2558,6 +2708,11 @@ struct ScrollStrip<Content: View>: View {
                         LinearGradient(colors: [.black, edges.trailing ? .clear : .black], startPoint: .leading, endPoint: .trailing)
                             .frame(width: 28)
                     }
+                    #if !os(macOS)
+                    .padding(.vertical, -Self.shadowRoom)
+                    .padding(.leading, edges.leading ? 0 : -Self.shadowRoom)
+                    .padding(.trailing, edges.trailing ? 0 : -Self.shadowRoom)
+                    #endif
                 }
                 .environment(\.stripDrag, tracking.drag)
                 #if os(macOS)

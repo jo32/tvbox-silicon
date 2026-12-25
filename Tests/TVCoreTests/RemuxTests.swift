@@ -253,6 +253,19 @@ import VideoToolbox
         #expect(parsed.map(\.name) == ["末世行者.chs.srt", "a.ass"] && parsed[0].language == "chs" && parsed[0].format == "application/x-subrip")
     }
 
+    /// A streaming service's file with every language: its Chinese subtitles came after the sixteenth and were left out (#9595).
+    @Test func everyLanguageOfAStreamingFileIsOffered() throws {
+        var streams = [Stream(index: 0, kind: .video, codec: "hevc", width: 3840, height: 2160), Stream(index: 1, kind: .audio, codec: "eac3", channels: 6)]
+        let languages = ["eng", "spa", "fre", "ger", "ita", "por", "pol", "tur", "ara", "heb", "hin", "tam", "tel", "ind", "may", "fil", "tha", "kor", "chi", "chi", "jpn"]
+        for (offset, language) in languages.enumerated() {
+            streams.append(Stream(index: offset + 2, kind: .subtitle, codec: "subrip", language: language, isText: true))
+        }
+        let plan = try #require(RemuxPlan.make(streams: streams, keyframes: [0, 4_000_000], start: 0, duration: 8_000_000, size: 0, device: .init()))
+        #expect(plan.tracks.filter { $0.kind == .subtitle }.map(\.stream.language) == languages)
+        // Each has a name of its own in the player's menu.
+        #expect(Set(plan.subtitleNames().values).count == languages.count)
+    }
+
     @Test func subtitleFilesJoinThePlan() throws {
         let streams = [Stream(index: 0, kind: .video, codec: "h264", width: 1920, height: 1080), Stream(index: 1, kind: .audio, codec: "aac", channels: 2)]
         var plan = try #require(RemuxPlan.make(streams: streams, keyframes: [0, 4_000_000, 8_000_000], start: 0, duration: 12_000_000, size: 0, device: .init()))
@@ -406,6 +419,20 @@ import VideoToolbox
         // A file closed meanwhile has no address to come back to.
         Remux.stop(url)
         #expect(try await Remux.relisten(url) == nil)
+    }
+
+    /// The listener iOS took back can still say it is ready: a stream opened then got an address that refuses (#9470).
+    @Test func aNewStreamIsNotGivenAPortThatRefuses() async throws {
+        let dead = OSAllocatedUnfairLock<Int?>(initialState: nil)
+        let server = RemuxServer(refuses: { url in dead.withLock { $0 == url.port } })
+        let first = try await server.base()
+        #expect(try await server.base() == first)
+        dead.withLock { $0 = first.port }
+        async let one = server.base()
+        async let two = server.base()
+        let (a, b) = try await (one, two)
+        #expect(a.port != first.port && a == b)
+        #expect(try await server.base() == a)
     }
 
     @Test func subtitleFilesPlayAsSubtitlesOfTheStream() async throws {

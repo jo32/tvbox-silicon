@@ -50,6 +50,12 @@ private func answer(_ status: TMDBMatch.Status = .notFound, unmatched: String = 
     LookupDatabase.removeLegacy(caches: folder, defaults: defaults)
     #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["keep.json"])
     #expect(defaults.data(forKey: "douban.ratings") == nil)
+    // Nothing left to remove: no settings change either, which would redraw every page.
+    var changes = 0
+    let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: defaults, queue: nil) { _ in changes += 1 }
+    defer { NotificationCenter.default.removeObserver(observer) }
+    LookupDatabase.removeLegacy(caches: folder, defaults: defaults)
+    #expect(changes == 0)
 }
 
 @Test func subtitleMemoryKeepsTheMostRecentlyUsedLinesPerLanguage() throws {

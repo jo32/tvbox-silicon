@@ -129,10 +129,11 @@ private struct ChromeGroupSurface: ViewModifier {
 }
 #endif
 
-/// Settings › Playback › New Player Controls (iPhone and iPad): the controls drawn in UIKit, tried by those who turn them on
-/// while the previous ones stay the default. In 1.8.62, for everyone, they crashed on iOS 18.
+/// Settings › Playback › New Player Controls (iPhone and iPad): the controls drawn in UIKit. On unless turned off (owner,
+/// 12-23); the previous ones are kept for whoever turns them off. In 1.8.62, before the switch, they crashed on iOS 18.
 enum NewPlayerControls {
     static let key = "player.newControls"
+    static let standard = true
     /// Before iOS 26 the new controls take the picture's touches themselves (`ControlsRootView`).
     static var ownsPicture: Bool { if #available(iOS 26, *) { false } else { true } }
 }
@@ -930,6 +931,17 @@ private struct TVCardButton: ViewModifier {
 }
 #endif
 
+private struct TileCoverSizeKey: EnvironmentKey { static let defaultValue: CGSize? = nil }
+extension EnvironmentValues {
+    /// The size of the cover in a tile of a set width (`TMDBEpisodeTile`), for what is drawn on it to use instead of reading
+    /// it back from the layout. In the Apple TV player's Episodes row, whose panel is measured by its content, that read
+    /// asked for the tile's place while the row was still working it out, and SwiftUI stopped the app (#9456, #8815).
+    var tileCoverSize: CGSize? {
+        get { self[TileCoverSizeKey.self] }
+        set { self[TileCoverSizeKey.self] = newValue }
+    }
+}
+
 /// An overlay that `coverOverlay` hands down to the cover's `PosterImage`.
 struct CoverOverlay {
     let alignment: Alignment
@@ -1105,15 +1117,53 @@ struct StatusNotice: View {
 #if !os(tvOS)
 private struct FilterChipStyle: ButtonStyle {
     let selected: Bool
+    /// Its row draws the selection's glass (`ChipHighlight`).
+    var highlighted = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(selected ? Brand.onAccent : .primary)
+            // In a row, the words turn as the highlight comes under them, not before: white on no glass can't be read.
+            .animation(highlighted ? ContinuousMotion.highlightedText(arriving: selected) : nil) {
+                $0.foregroundStyle(selected ? Brand.onAccent : .primary)
+            }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(minHeight: 44)
-            .glassSurface(selected ? .regular.tint(Brand.accent).interactive() : .regular.interactive(), in: Capsule())
+            .glassSurface(selected ? highlighted ? .identity : Self.selection : .regular.interactive(), in: Capsule())
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+    static var selection: GlassStyle { .regular.tint(Brand.accent).interactive() }
+}
+
+/// The selected chips of a `ChipRow`, told to the row.
+private struct SelectedChips: PreferenceKey {
+    struct Item { let title: String, bounds: Anchor<CGRect> }
+    static let defaultValue: [Item] = []
+    static func reduce(value: inout [Item], nextValue: () -> [Item]) { value += nextValue() }
+}
+
+/// The selection's glass, drawn once by the row under its chips: it slides from the chip left to the one chosen. A row
+/// with several chips on has one under each, which stay where they are.
+private struct ChipHighlight: View {
+    let chips: [SelectedChips.Item]
+    var body: some View {
+        GeometryReader { proxy in
+            if chips.count == 1, let chip = chips.first {
+                ZStack {
+                    if ContinuousMotion.reduced { glass(proxy[chip.bounds]).id(chip.title).transition(.opacity) } else { glass(proxy[chip.bounds]) }
+                }
+                .animation(ContinuousMotion.highlight, value: chip.title)
+            } else {
+                ForEach(Array(chips.enumerated()), id: \.offset) { _, chip in glass(proxy[chip.bounds]) }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    private func glass(_ frame: CGRect) -> some View {
+        Color.clear.frame(width: frame.width, height: frame.height)
+            .glassSurface(FilterChipStyle.selection, in: Capsule())
+            .position(x: frame.midX, y: frame.midY)
     }
 }
 #endif
@@ -1179,6 +1229,10 @@ extension EnvironmentValues { @Entry var stripDrag: StripDrag? = nil }
 /// Draws `controlButton()` and the source chips as Liquid Glass where the system has it. On by default; a page turns it
 /// off for controls that sit on a surface of their own, where a flat fill reads better than glass on glass.
 extension EnvironmentValues { @Entry var glassControls = true }
+#if !os(tvOS)
+/// Set by `ChipRow` for its chips: the row draws the selected one's glass.
+private extension EnvironmentValues { @Entry var chipRowHighlights = false }
+#endif
 
 /// A horizontal chip row: a `ScrollStrip` (drag and arrows on Mac), or a plain focus-driven
 /// scroll view on tvOS.
@@ -1193,7 +1247,12 @@ struct ChipRow<Content: View>: View {
         #else
         // Room inside the strip's clip for the glass chips' edges and hover growth, given back
         // outside so the first chip still lines up with the page.
-        ScrollStrip(scrollTo: scrollTo) { content.padding(.horizontal, 6) }.padding(.horizontal, -6)
+        ScrollStrip(scrollTo: scrollTo) {
+            content.environment(\.chipRowHighlights, true)
+                .padding(.horizontal, 6)
+                .backgroundPreferenceValue(SelectedChips.self) { ChipHighlight(chips: $0) }
+        }
+        .padding(.horizontal, -6)
         #endif
     }
 }
@@ -1241,15 +1300,20 @@ struct EpisodeProgressLine: View {
     let progress: Double
     var onPicture = false
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(onPicture ? AnyShapeStyle(Color.white.opacity(0.3)) : AnyShapeStyle(.tertiary))
-                Capsule().fill(onPicture ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
-                    .frame(width: max(3, proxy.size.width * min(1, max(0, progress))))
-            }
+        ZStack {
+            Capsule().fill(onPicture ? AnyShapeStyle(Color.white.opacity(0.3)) : AnyShapeStyle(.tertiary))
+            Done(share: min(1, max(0, progress))).fill(onPicture ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
         }
         .frame(height: 3)
         .accessibilityHidden(true)
+    }
+
+    /// The played part, a shape rather than a width read back from the layout (`tileCoverSize`).
+    private struct Done: Shape {
+        let share: Double
+        func path(in rect: CGRect) -> Path {
+            Capsule().path(in: CGRect(x: rect.minX, y: rect.minY, width: max(3, rect.width * share), height: rect.height))
+        }
     }
 }
 
@@ -1286,6 +1350,7 @@ struct Chip: View {
     private static let progressDrop: CGFloat = 8
     #else
     private static let progressDrop: CGFloat = 5
+    @Environment(\.chipRowHighlights) private var highlighted
     #endif
     var body: some View {
         let button = Button { if drag?.active != true { action() } } label: {
@@ -1307,7 +1372,10 @@ struct Chip: View {
         // A wide chip grows less, or it would run over the one beside it.
         button.buttonStyle(TVChipStyle(selected: selected, lift: leading ? 1.025 : 1.06))
         #else
-        button.buttonStyle(FilterChipStyle(selected: selected))
+        button.buttonStyle(FilterChipStyle(selected: selected, highlighted: highlighted))
+            .anchorPreference(key: SelectedChips.self, value: .bounds) {
+                selected && highlighted ? [SelectedChips.Item(title: title, bounds: $0)] : []
+            }
         #endif
     }
 }
@@ -1585,8 +1653,11 @@ struct PosterFile {
             }
             // TMDB and Douban covers through Yingxia's Worker (MetadataProxy), from their own host when it fails.
             let routed = MetadataProxy.route(resource.url)
-            if routed != resource.url, let proxied = try? await HTTPClient().get(routed, headers: headers).0 { data = proxied }
-            else { data = try await HTTPClient().get(resource.url, headers: headers).0 }
+            let sent = headers
+            if routed != resource.url {
+                data = try await MetadataProxy.first(relay: { try await HTTPClient().get(routed, headers: sent).0 },
+                                                     host: { try await HTTPClient().get(resource.url, headers: sent).0 })
+            } else { data = try await HTTPClient().get(resource.url, headers: sent).0 }
         }
         return PosterFile(data: data) {
             guard cached == nil, !inline else { return }
@@ -1621,22 +1692,31 @@ private actor PosterLoader {
     /// A cover already decoded in memory, read at once: a view made again for a cover it showed before draws it in its
     /// first frame, instead of the placeholder until `load` answers.
     nonisolated func cached(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat? = nil,
-                            frame: CGSize? = nil) -> PosterBitmap? {
-        cache.object(forKey: Self.key(resource, pixels, shape: shape, frame: frame) as NSString)
+                            frame: CGSize? = nil, trim: Bool = false) -> PosterBitmap? {
+        cache.object(forKey: Self.key(resource, pixels, shape: shape, frame: frame, trim: trim) as NSString)
     }
 
-    private static func key(_ resource: PosterResource, _ pixels: Int, shape: CGFloat?, frame: CGSize?) -> String {
-        shape.map { key(resource, pixels, frame: frame) + "\n@\($0)" } ?? key(resource, pixels, frame: frame)
+    private static func key(_ resource: PosterResource, _ pixels: Int, shape: CGFloat?, frame: CGSize?,
+                            trim: Bool = false) -> String {
+        let shaped = shape.map { key(resource, pixels, frame: frame) + "\n@\($0)" } ?? key(resource, pixels, frame: frame)
+        return trim ? shaped + "\ntrim" : shaped
     }
 
     /// The cover fitted to a frame of `shape` (width over height): itself when it is about as wide, else
     /// `PosterImage.whole`. Kept beside the plain one, so a card made again draws it in its first frame.
-    func load(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat?, frame: CGSize? = nil) async throws -> PosterBitmap {
-        guard let shape else { return try await load(resource, pixels: pixels, frame: frame) }
-        let key = Self.key(resource, pixels, shape: shape, frame: frame) as NSString
+    func load(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat?, frame: CGSize? = nil,
+              trim: Bool = false) async throws -> PosterBitmap {
+        guard shape != nil || trim else { return try await load(resource, pixels: pixels, frame: frame) }
+        let key = Self.key(resource, pixels, shape: shape, frame: frame, trim: trim) as NSString
         if let image = cache.object(forKey: key) { return image }
         let plain = try await load(resource, pixels: pixels, frame: frame)
-        guard let whole = PosterImage.whole(plain.image, shape: shape) else { return plain }
+        let fitted = trim ? CoverBorders.trimmed(plain.image) ?? plain.image : plain.image
+        guard let shape, let whole = PosterImage.whole(fitted, shape: shape) else {
+            // Kept under this key also when there was nothing to trim, so `cached` finds it for a view made again.
+            let bitmap = fitted === plain.image ? plain : PosterBitmap(fitted, aspect: plain.aspect)
+            cache.setObject(bitmap, forKey: key, cost: fitted.bytesPerRow * fitted.height)
+            return bitmap
+        }
         // Its own shape stays the cover's: a list working out its covers' shape (`CoverSampler`, #3622) must still see a
         // wide one as wide, not as the poster frame it was fitted into.
         let bitmap = PosterBitmap(whole, aspect: plain.aspect)
@@ -1708,6 +1788,9 @@ struct PosterImage: View {
     /// landscape card) or much wider (a wide logo on a poster card, #4150) stands whole over a blurred, dimmed fill
     /// of itself instead of being cropped to its middle band.
     var shape: CGFloat? = nil
+    /// Plain white bars baked into both sides of the picture itself are cropped away before it fills its
+    /// frame, as some music sources serve their covers padded that way (#9293).
+    var trimsBorders = false
     /// Called when the cover still couldn't be loaded after its retry, so the view can show another picture instead
     /// (#5042: the History card falls back to the library's cover for the title).
     var onFailure: (@MainActor () -> Void)? = nil
@@ -1725,7 +1808,7 @@ struct PosterImage: View {
     /// window is resized, the cover decoded for the frame's last size, until the one for its new size is in.
     private func shown(_ request: Request) -> PosterBitmap? {
         bitmap ?? kept.bitmap(for: request)
-            ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape, frame: request.fill?.size) }
+            ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape, frame: request.fill?.size, trim: request.trim) }
             ?? kept.resized(for: request)
     }
     /// The frame in pixels, for a cover decoded to fill it.
@@ -1733,7 +1816,7 @@ struct PosterImage: View {
         let width: Int, height: Int
         var size: CGSize { CGSize(width: width, height: height) }
     }
-    private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat?, fill: Fill? }
+    private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat?, fill: Fill?, trim: Bool }
     /// A reference the view holds on to; writing it redraws nothing.
     private final class Kept {
         private var request: Request?
@@ -1743,7 +1826,7 @@ struct PosterImage: View {
         /// The same cover decoded for another size of frame.
         func resized(for request: Request) -> PosterBitmap? {
             guard let kept = self.request, kept.fill != request.fill, kept.resource == request.resource,
-                  kept.pixels == request.pixels, kept.shape == request.shape else { return nil }
+                  kept.pixels == request.pixels, kept.shape == request.shape, kept.trim == request.trim else { return nil }
             return bitmap
         }
     }
@@ -1757,10 +1840,11 @@ struct PosterImage: View {
             let side = { (points: CGFloat) in Int((points * displayScale / 16).rounded(.up)) * 16 }
             cover(Request(resource: resource, pixels: pixels, shape: shape,
                           fill: proxy.size.width >= 1 && proxy.size.height >= 1
-                            ? Fill(width: side(proxy.size.width), height: side(proxy.size.height)) : nil))
+                            ? Fill(width: side(proxy.size.width), height: side(proxy.size.height)) : nil,
+                          trim: trimsBorders))
         }
         #else
-        cover(Request(resource: resource, pixels: pixels, shape: shape, fill: nil))
+        cover(Request(resource: resource, pixels: pixels, shape: shape, fill: nil, trim: trimsBorders))
         #endif
     }
 
@@ -1775,7 +1859,7 @@ struct PosterImage: View {
             guard let resource else { return }
             // The loader already holds it, and `shown` usually drew it in the first frame: nothing to load or to set,
             // only a reference to keep, as the loader may let it go.
-            if let cached = PosterLoader.shared.cached(resource, pixels: pixels, shape: shape, frame: request.fill?.size) {
+            if let cached = PosterLoader.shared.cached(resource, pixels: pixels, shape: shape, frame: request.fill?.size, trim: request.trim) {
                 kept.keep(cached, for: request)
                 // Drawn as the placeholder, and the cover came in since: a card scrolled off while its cover loaded
                 // (this task was cancelled, the loader's wasn't) comes back without being drawn again, so without
@@ -1800,7 +1884,7 @@ struct PosterImage: View {
                     try? await Task.sleep(for: .seconds(2))
                     if Task.isCancelled { return }
                 }
-                guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels, shape: shape, frame: request.fill?.size),
+                guard let image = try? await PosterLoader.shared.load(resource, pixels: pixels, shape: shape, frame: request.fill?.size, trim: request.trim),
                       !Task.isCancelled else { continue }
                 bitmap = image
                 kept.keep(image, for: request)
@@ -1900,12 +1984,19 @@ struct TVCoverImage: View {
     @Environment(\.locale) private var locale
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.tileCoverSize) private var tileSize
     var body: some View {
-        GeometryReader { proxy in
-            Image(decorative: baked(PosterImage.cover(image, proxy.size), proxy.size), scale: 1).resizable()
-                .overlay { if image == nil, let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) } }
-                .preference(key: CardCoverHeightKey.self, value: proxy.size.height)
+        if let tileSize {
+            artwork(tileSize)
+        } else {
+            GeometryReader { proxy in artwork(proxy.size) }
         }
+    }
+
+    private func artwork(_ size: CGSize) -> some View {
+        Image(decorative: baked(PosterImage.cover(image, size), size), scale: 1).resizable()
+            .overlay { if image == nil, let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) } }
+            .preference(key: CardCoverHeightKey.self, value: size.height)
     }
 
     /// The cover with its `coverOverlay`s painted in, so the lift moves, grows and tilts them with the artwork.
@@ -1941,9 +2032,12 @@ struct PosterCard: View {
     /// On Apple TV, a title longer than its two lines moves up through them while the card has focus, so the whole of
     /// it can be read (#6807). Only Global Search asks for it; everywhere else the card is as it was.
     var scrollsLongTitle = false
+    /// A local video frame, used only when the actual poster is absent.
+    var localThumbnail: CGImage? = nil
     init(name: String, poster: URL?, headers: [String: String] = [:], remarks: String = "", symbol: String = "film",
          badges: [MediaBadge] = [], shape: Double = CoverShape.poster, scrollsLongTitle: Bool = false,
-         measured: ((Double) -> Void)? = nil) {
+         measured: ((Double) -> Void)? = nil, localThumbnail: CGImage? = nil) {
+        self.localThumbnail = localThumbnail
         self.name = name; self.poster = poster; self.headers = headers; self.remarks = remarks; self.symbol = symbol
         self.badges = badges; self.shape = shape; self.scrollsLongTitle = scrollsLongTitle; self.measured = measured
     }
@@ -1962,7 +2056,23 @@ struct PosterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Color.clear.aspectRatio(shape, contentMode: .fit)
-                .overlay { PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect, shape: shape) }
+                .overlay {
+                    if poster == nil, let localThumbnail {
+                        // Preserve the whole wide frame instead of cropping most of it into a portrait poster.
+                        GeometryReader { proxy in
+                            ZStack {
+                                Image(decorative: localThumbnail, scale: 1).resizable().scaledToFill()
+                                    .frame(width: proxy.size.width, height: proxy.size.height)
+                                    .blur(radius: 16).brightness(-0.25).clipped()
+                                Image(decorative: localThumbnail, scale: 1).resizable().scaledToFit()
+                                    .frame(width: proxy.size.width, height: proxy.size.height)
+                            }
+                            .clipped()
+                        }
+                    } else {
+                        PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect, shape: shape)
+                    }
+                }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .coverOverlay(alignment: .bottomLeading) {
                     if !remarks.isEmpty {
@@ -1977,6 +2087,7 @@ struct PosterCard: View {
                 .coverOverlay(alignment: .topLeading) {
                     if !badges.isEmpty { MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.poster, onPicture: true, limit: 2).padding(8) }
                 }
+                .zoomCover(cornerRadius: 10)
             // Up to two lines: a long title wraps instead of being cut on one line (#4233), and a row whose titles all
             // fit one line takes one line, with nothing held open under it. In a grid that levels its titles, every
             // card of a row takes the height of the row's tallest title, so what is under the titles stays level. A
@@ -2091,24 +2202,12 @@ extension View {
 
 struct Shimmer: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let period = 1.35
     func body(content: Content) -> some View {
         content.overlay {
-            if !reduceMotion {
-                // The band's place comes from the clock, laid out at the placeholder's current size every frame. A
-                // repeating SwiftUI animation also repeated whatever else changed when it started: the page (#512),
-                // then the band's own size from the grid's first layout, so the glow stopped short of the card's
-                // bottom. No implicit animation is involved now, and every placeholder sweeps in step.
-                TimelineView(.animation) { timeline in
-                    let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period) / Self.period
-                    GeometryReader { proxy in
-                        LinearGradient(colors: [.clear, .white.opacity(0.20), .clear], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: proxy.size.width * 0.6, height: proxy.size.height)
-                            .offset(x: -proxy.size.width * 0.6 + phase * proxy.size.width * 1.6)
-                    }
-                }
-                .allowsHitTesting(false)
-            }
+            // The band runs in Core Animation: a loading page has dozens of placeholders, and as SwiftUI timelines each
+            // laid itself out again on every frame. It is sized in the placeholder's own layout pass, so it always spans
+            // the whole card, and every placeholder sweeps in step.
+            if !reduceMotion { ShimmerBand().allowsHitTesting(false) }
         }
     }
 }
@@ -2125,11 +2224,14 @@ struct SkeletonBlock: View {
 
 struct PosterSkeletonGrid: View {
     var count = 12
+    /// Standing in for 16:9 tiles (`BilibiliVideoTile`) rather than posters.
+    var landscape = false
     var body: some View {
-        LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.posterColumns, spacing: Layout.gridRowSpacing) {
             ForEach(0..<count, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 10) {
-                    Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit).overlay { SkeletonBlock(cornerRadius: 20) }
+                    Color.clear.aspectRatio(landscape ? 16.0 / 9.0 : 2.0 / 3.0, contentMode: .fit)
+                        .overlay { SkeletonBlock(cornerRadius: landscape ? 12 : 20) }
                     SkeletonBlock(cornerRadius: 6).frame(height: 14)
                     SkeletonBlock(cornerRadius: 6).frame(width: 70, height: 12)
                 }
