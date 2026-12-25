@@ -149,6 +149,8 @@ import UniformTypeIdentifiers
 /// The page: what to import, then the review.
 struct MusicPlaylistImportView: View {
     var initialText = ""
+    /// The playlist the songs go to unless another is chosen: the one being synced from its link again (#6234).
+    var into: String?
     /// Shown in a sheet (#7152) rather than pushed as a page: adds a Done button to close it.
     var isSheet = false
     /// Closes the sheet by clearing the presenter's binding (#9646): on the Mac the Done
@@ -158,6 +160,8 @@ struct MusicPlaylistImportView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
+    /// The text the songs on review were read from; nil when they came from a file.
+    @State private var importedText: String?
     @State private var session = MusicPlaylistImportSession()
     @State private var filter: MusicImportMatchState?
     @State private var name = ""
@@ -267,6 +271,7 @@ struct MusicPlaylistImportView: View {
                 return
             }
             #endif
+            if let into { target = store.playlists.playlists.first { $0.id == into } }
             if !initial.isEmpty { text = initial; start() }
         }
     }
@@ -295,6 +300,7 @@ struct MusicPlaylistImportView: View {
         #if !os(tvOS)
         fileError = nil
         #endif
+        importedText = input
         session.start(input)
     }
 
@@ -315,6 +321,7 @@ struct MusicPlaylistImportView: View {
             switch result {
             case .success(let songs):
                 filter = nil; name = ""
+                importedText = nil
                 session.start(songs: songs, named: url.deletingPathExtension().lastPathComponent)
             case .failure(let error): fileError = Self.fileFailure(error)
             case nil: fileError = L10n.text("The file couldn't be opened.")
@@ -327,6 +334,7 @@ struct MusicPlaylistImportView: View {
     private func useFile() {
         guard let answer = drop.use() else { return }
         filter = nil; name = ""
+        importedText = nil
         session.start(songs: answer.songs, named: (answer.name as NSString).deletingPathExtension)
     }
 
@@ -689,8 +697,7 @@ struct MusicPlaylistImportView: View {
         } else {
             // Keep the share link with the playlist, so it can be synced again from its page (#6234). A pasted
             // list or a file has no link to keep.
-            let link = MusicPlaylistLinks.find(in: text.trimmingCharacters(in: .whitespacesAndNewlines)) == nil ? nil
-                : text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let link = importedText.flatMap { MusicPlaylistLinks.find(in: $0) == nil ? nil : $0 }
             let created = store.playlists.create(name: name, fallback: defaultName(playlist), tracks: session.tracksToSave,
                                                  importedFrom: link)
             if let cover { try? MusicPlaylistArtwork.save(cover, id: created.id) }
