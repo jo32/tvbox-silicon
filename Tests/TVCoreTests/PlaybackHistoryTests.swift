@@ -818,6 +818,9 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(PlaybackHistoryContext.episodeTotal(of: line(["1080P", "4K"]), on: "a") == nil)
     #expect(PlaybackHistoryContext.episodeTotal(of: line((13...24).map { "第\($0)集" }), on: "a") == nil)
     #expect(PlaybackHistoryContext.episodeTotal(of: line(["预告"] + series), on: "a") == nil)
+    // The ends and the count agree, but an extra stands in for an episode, or one is repeated and another missing.
+    #expect(PlaybackHistoryContext.episodeTotal(of: line(["第1集", "花絮", "第3集"]), on: "a") == nil)
+    #expect(PlaybackHistoryContext.episodeTotal(of: line(["第1集", "第2集", "第2集", "第4集"]), on: "a") == nil)
 
     var context = historyContext()
     context.episodeTotal = 36

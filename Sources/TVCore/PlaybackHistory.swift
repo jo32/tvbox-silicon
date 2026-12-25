@@ -130,14 +130,15 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         return context
     }
 
-    /// The episodes on `flag`'s line, when they plainly run 1, 2, 3… to the last: the count and the highest number
-    /// agree. A film's qualities, extras among the episodes, or a second season's 13–24 give nil rather than a wrong
-    /// total. Only the two ends are read, so a long list costs nothing.
+    /// The episodes on `flag`'s line, when their numbers are exactly 1, 2, 3… to the last, first to last or last to
+    /// first. A film's qualities, an extra or a repeat among the episodes, a missing one, or a second season's 13–24
+    /// give nil rather than a wrong total.
     public static func episodeTotal(of episodes: [Episode], on flag: String) -> Int? {
         let line = episodes.filter { $0.flag == flag }
-        guard line.count > 1, let first = line.first, let last = line.last,
-              let start = TMDBMatch.episodeNumber(first.name), let end = TMDBMatch.episodeNumber(last.name),
-              min(start, end) == 1, max(start, end) == line.count else { return nil }
+        guard line.count > 1, let first = line.first, let start = TMDBMatch.episodeNumber(first.name),
+              start == 1 || start == line.count else { return nil }
+        let step = start == 1 ? 1 : -1
+        for (index, episode) in line.enumerated() where TMDBMatch.episodeNumber(episode.name) != start + index * step { return nil }
         return line.count
     }
 
