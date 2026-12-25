@@ -195,14 +195,19 @@ import UniformTypeIdentifiers
         let settings = Preferences.load()
         preferences = settings
         synchronizingPreferences = true; automatic = settings.automatic; synchronizingPreferences = false
-        guard let context, enabled, allowsAutomatic, comments.isEmpty else { return }
         // A show matched by hand keeps that match for its next episodes, with automatic matching off or over the
         // source's own comments too; then only the pick is followed and nothing is searched. Before, only the episode
         // picked had comments (#963).
         let searches = automatic && (!usesSourceComments || settings.overridesSource)
         let chain = settings.chain()
-        let known = Self.matching(context, hint: lastHint, chain: chain).context
-        guard searches || chain.hasPick(for: context) || chain.hasPick(for: known) else { return }
+        let known = context.map { Self.matching($0, hint: lastHint, chain: chain).context }
+        guard let context, enabled, allowsAutomatic, comments.isEmpty else {
+            // Even when nothing is searched, a hand pick started here is saved under the names the next episode
+            // asks for, rather than a drive's raw file names (#9653).
+            if let known { automaticContext = known }
+            return
+        }
+        guard searches || chain.hasPick(for: context) || chain.hasPick(for: known ?? context) else { return }
         currentResolver = nil
         let active = generation
         automaticState = "searching"
@@ -294,27 +299,35 @@ import UniformTypeIdentifiers
         source = platform.isEmpty ? L10n.text("Danmaku Service") : episode.source.isEmpty ? anime.sourceTitle : episode.sourceTitle
         fromCache = false; manuallySelected = true; selectedOverridesSource = true; currentResolver = resolver
         cacheCurrent(resolver: resolver, ticket: ticket)
-        if let context = automaticContext, !siblings.isEmpty, !resolver.isCustomServer {
-            // The official server: saved as Dandanplay's, which is where automatic matching looks for (and first asks)
-            // a title already matched there. Saved under the platform instead, the next episode searched again.
-            resolver.remember(DanmakuMapping(provider: "dandan", title: context.videoName, year: context.year,
-                tracks: siblings.map { DanmakuTrack(number: CatalogDanmakuMatcher.episodeNumber($0.title), title: $0.title, id: $0.id) }),
-                for: context, ticket: ticket, picked: true)
-        } else if let context = automaticContext, !siblings.isEmpty {
-            let provider = DanmakuProvider(source: platform)
-            let selectedTracks = siblings.filter { sibling in
-                let siblingSource = sibling.source.isEmpty ? anime.source : sibling.source
-                return provider == .automatic ? siblingSource == platform : DanmakuProvider(source: siblingSource) == provider
-            }
-            resolver.remember(DanmakuMapping(provider: provider == .automatic ? platform : provider.rawValue,
-                title: context.videoName, year: context.year,
-                tracks: selectedTracks.map { DanmakuTrack(number: $0.episodeNumber ?? CatalogDanmakuMatcher.episodeNumber($0.title),
-                    title: $0.title, page: $0.url, id: $0.id, source: $0.source) }, animeID: anime.id, source: platform),
-                for: context, ticket: ticket, picked: true)
-        }
         if let context = automaticContext, !siblings.isEmpty {
+            let asked = DanmakuQuery(context).context(context)
+            let mapping: DanmakuMapping
+            if !resolver.isCustomServer {
+                // The official server: saved as Dandanplay's, which is where automatic matching looks for (and first asks)
+                // a title already matched there. Saved under the platform instead, the next episode searched again.
+                mapping = DanmakuMapping(provider: "dandan", title: asked.videoName, year: asked.year,
+                    tracks: siblings.map { DanmakuTrack(number: $0.episodeNumber ?? CatalogDanmakuMatcher.episodeNumber($0.title),
+                        title: $0.title, id: $0.id) })
+            } else {
+                let provider = DanmakuProvider(source: platform)
+                let selectedTracks = siblings.filter { sibling in
+                    let siblingSource = sibling.source.isEmpty ? anime.source : sibling.source
+                    return provider == .automatic ? siblingSource == platform : DanmakuProvider(source: siblingSource) == provider
+                }
+                mapping = DanmakuMapping(provider: provider == .automatic ? platform : provider.rawValue,
+                    title: asked.videoName, year: asked.year,
+                    tracks: selectedTracks.map { DanmakuTrack(number: $0.episodeNumber ?? CatalogDanmakuMatcher.episodeNumber($0.title),
+                        title: $0.title, page: $0.url, id: $0.id, source: $0.source) }, animeID: anime.id, source: platform)
+            }
+            resolver.remember(mapping, for: context, ticket: ticket, picked: true)
+            // A pick made before the names were read is also kept under the normalized ones, so the next episode
+            // finds it whether or not the compatibility path in `matching` falls back to the raw names (#9653).
+            if asked != context { resolver.remember(mapping, for: asked, ticket: ticket, picked: true) }
             // Picked on this server: one picked on another before no longer goes first (`DanmakuChain`).
-            for other in settings.chain().resolvers where other.dandanServer != resolver.dandanServer { other.forgetPick(context) }
+            for other in settings.chain().resolvers where other.dandanServer != resolver.dandanServer {
+                other.forgetPick(context)
+                if asked != context { other.forgetPick(asked) }
+            }
         }
         offset = 0; revision = UUID(); automaticState = "loaded"; enabled = true
     }

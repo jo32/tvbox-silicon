@@ -112,3 +112,74 @@ private actor MatchServer {
     #expect(DanmakuResolver.seasonAgrees("别的节目 第三季", with: "现在就出发 第四季"))
     #expect(DanmakuResolver.seasonAgrees("", with: "现在就出发 第四季"))
 }
+
+
+/// A Dandanplay-compatible server that answers only for episode 918, so a test proves which hand-picked track was used.
+private actor PickedServer {
+    var log: [String] = []
+    func send(_ request: URLRequest) throws -> Data {
+        let path = request.url!.path
+        log.append((request.httpMethod ?? "GET") + " " + path)
+        if path.hasSuffix("/api/v2/comment/918") {
+            return Data(#"{"comments":[{"p":"1,1,16777215,viewer","m":"第18集弹幕"}]}"#.utf8)
+        }
+        throw TVError.http(404)
+    }
+    func requests() -> [String] { log }
+}
+
+private func driveContext(_ file: String) -> PlaybackHistoryContext {
+    PlaybackHistoryContext(origin: URL(string: "cloudfiles://alist")!, sourceKey: CloudFiles.sourceKey, sourceName: "Alist",
+        videoID: "folder", videoName: "长安二十四计", episodeID: file, episodeName: file, episodeFlag: "alist")
+}
+
+private let driveFiles = (
+    "[6.5GB]The.Vendetta.of.An.2025.S01E17.2160p.HQ.WEB-DL.60fps.H.265.AAC.mp4【C 长安＠24！記】",
+    "[6.5GB]The.Vendetta.of.An.2025.S01E18.2160p.HQ.WEB-DL.60fps.H.265.AAC.mp4【C 长安＠24！記】"
+)
+
+/// #9653: a hand-picked danmaku follows the next episode of a cloud drive folder, even when the pick was saved
+/// under the folder's raw file names (automatic matching off, or before `DanmakuQuery` normalized them).
+/// Subscription sources' episode names are already "第N集", so they never hit this.
+@Test func aHandPickFollowsTheNextEpisodeOfACloudDriveFile() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "danmaku-pick-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let cache = MediaCache(root: root), server = PickedServer()
+    let resolver = DanmakuResolver(cache: cache, http: .init { try await server.send($0) },
+        dandanServer: "https://api.dandanplay.net",
+        dandanCredentials: DandanplayCredentials(appId: "test-app", appSecret: "test-secret"))
+    let first = driveContext(driveFiles.0), next = driveContext(driveFiles.1)
+    resolver.remember(DanmakuMapping(provider: "dandan", title: first.videoName, year: first.year, tracks: [
+        DanmakuTrack(number: 17, title: "第17集", id: "917"), DanmakuTrack(number: 18, title: "第18集", id: "918")
+    ]), for: first, ticket: cache.ticket(), picked: true)
+    #expect(resolver.hasPick(for: next))
+    #expect(resolver.hasPick(for: DanmakuQuery(next).context(next)))
+
+    // Automatic matching off: only the saved pick is followed, no search or file-name match.
+    let savedOnly = try await resolver.resolve(next, savedOnly: true)
+    #expect(savedOnly.state == "loaded")
+    #expect(savedOnly.comments.first?.text == "第18集弹幕")
+    #expect(await server.requests() == ["GET /api/v2/comment/918"])
+
+    // Automatic matching on: the pick still wins under normalized names without asking the catalog again.
+    let automatic = try await resolver.resolve(DanmakuQuery(next).context(next), savedOnly: false)
+    #expect(automatic.comments.first?.text == "第18集弹幕")
+    #expect(await server.requests() == ["GET /api/v2/comment/918", "GET /api/v2/comment/918"])
+}
+
+/// The same for a mapping from a custom server, which matches episodes by title rather than number.
+@Test func aCustomServerHandPickFollowsTheNextEpisodeOfACloudDriveFile() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "danmaku-pick-custom-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let cache = MediaCache(root: root), server = PickedServer()
+    let resolver = DanmakuResolver(cache: cache, http: .init { try await server.send($0) }, dandanServer: "https://example.com/picked")
+    let first = driveContext(driveFiles.0), next = driveContext(driveFiles.1)
+    resolver.remember(DanmakuMapping(provider: "tencent", title: first.videoName, year: first.year, tracks: [
+        .init(number: 17, title: "第17集", id: "917", source: "tencent"),
+        .init(number: 18, title: "第18集", id: "918", source: "tencent")
+    ], animeID: "9", source: "tencent"), for: first, ticket: cache.ticket(), picked: true)
+    let found = try await resolver.resolve(next, savedOnly: true)
+    #expect(found.state == "loaded")
+    #expect(found.comments.first?.text == "第18集弹幕")
+    #expect(await server.requests() == ["GET /api/v2/comment/918"])
+}

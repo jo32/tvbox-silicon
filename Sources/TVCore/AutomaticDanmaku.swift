@@ -39,16 +39,21 @@ public struct DanmakuMapping: Codable, Sendable {
         self.animeID = animeID; self.source = source
     }
     public func track(for context: PlaybackHistoryContext, matchingMode: DanmakuTitleMatchingMode = DanmakuService.titleMatchingMode()) -> DanmakuTrack? {
+        // Read the work and episode the way automatic matching does (#9653): a cloud drive's episode name is a file
+        // name ("[6.5GB]…S01E17….mp4【…】"), which `episodeNumber` cannot read, and a pick saved before the names
+        // were normalized is kept under those raw names by `CatalogDanmakuModel.matching`. For an already normalized
+        // context `DanmakuQuery` is idempotent, so both paths land on the same track.
+        let asked = DanmakuQuery(context).context(context)
         let work = CatalogDanmakuAnime(id: animeID ?? "mapping", title: title, source: source ?? provider, year: year)
-        guard CatalogDanmakuMatcher.anime(title: context.videoName, year: context.year, matchingMode: matchingMode, in: [work]) != nil else { return nil }
+        guard CatalogDanmakuMatcher.anime(title: asked.videoName, year: asked.year, matchingMode: matchingMode, in: [work]) != nil else { return nil }
         // Official catalogs already provide authoritative episode numbers; keep their existing behavior.
         if animeID == nil, source == nil {
-            if let number = CatalogDanmakuMatcher.episodeNumber(context.episodeName) {
+            if let number = CatalogDanmakuMatcher.episodeNumber(asked.episodeName) {
                 let matches = tracks.filter { $0.number == number }
                 return matches.count == 1 ? matches.first : nil
             }
             let movies = CatalogDanmakuMatcher.movieTitles
-            return tracks.count == 1 && movies.contains(CatalogDanmakuMatcher.normalized(context.episodeName)) ? tracks.first : nil
+            return tracks.count == 1 && movies.contains(CatalogDanmakuMatcher.normalized(asked.episodeName)) ? tracks.first : nil
         }
         let selectedProvider = DanmakuProvider(source: source ?? provider)
         let episodes = tracks.enumerated().compactMap { index, track -> CatalogDanmakuEpisode? in
@@ -56,7 +61,7 @@ public struct DanmakuMapping: Codable, Sendable {
             guard selectedProvider == .automatic || episode.provider == selectedProvider else { return nil }
             return episode
         }
-        guard let match = CatalogDanmakuMatcher.episode(name: context.episodeName, seriesTitle: title, in: episodes),
+        guard let match = CatalogDanmakuMatcher.episode(name: asked.episodeName, seriesTitle: title, in: episodes),
               let index = Int(match.id) else { return nil }
         return tracks[index]
     }
