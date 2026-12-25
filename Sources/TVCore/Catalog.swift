@@ -909,9 +909,9 @@ public struct CatalogClient: Sendable {
         return try await sniff(plan, choice: choice, target: choice.address, headers: plan.headers, click: plan.click)
     }
 
-    private static let webDetectionError = TVError.unsupported(L10n.text("This source requires web video detection or additional parsing. Only resolved media URLs are supported."))
+    private static var webDetectionError: TVError { TVError.unsupported(L10n.text("This source requires web video detection or additional parsing. Only resolved media URLs are supported.")) }
     /// The sniffer ran and the 15 second clock ended with no playable address.
-    private static let sniffTimeoutError = TVError.unsupported(L10n.text("Video detection timed out before a playable address appeared."))
+    private static var sniffTimeoutError: TVError { TVError.unsupported(L10n.text("Video detection timed out before a playable address appeared.")) }
 
     private func playResolved(_ plan: PlaybackPlan, choice: PlaybackChoice) async throws -> Channel {
         let address = Self.unwrapPluginProxy(choice.address)

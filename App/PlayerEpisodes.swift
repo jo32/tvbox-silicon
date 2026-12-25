@@ -343,10 +343,10 @@ struct PlayerEpisodesSheet: View {
         // TMDB hasn't answered, tiles with the episodes' numbers, also as on the page, so its stills fade into the same
         // tiles: even the answer this device kept arrives a moment after the sheet opens, and rows turning into tiles
         // then drew every tile at a row's width, shrinking, over the others.
-        let tiles = !listOnly && (showsEpisodeCovers || !tmdb.episodeTiles(items).isEmpty || (tmdbPending(catalog) && items.count <= 60))
+        let tiles = !listOnly && (showsEpisodeCovers || !tmdb.episodeTiles(items, among: episodes).isEmpty || (tmdbPending(catalog) && items.count <= 60))
         return ScrollView {
             EpisodePagesColumn {
-                header(catalog, title: SeasonTitles.title(catalog.video.name, following: flag, among: allFlags), count: items.count, offersCovers: !listOnly && items.count > 1 && !tmdbPending(catalog) && tmdb.episodeTiles(items).isEmpty)
+                header(catalog, title: SeasonTitles.title(catalog.video.name, following: flag, among: allFlags), count: items.count, offersCovers: !listOnly && items.count > 1 && !tmdbPending(catalog) && tmdb.episodeTiles(items, among: episodes).isEmpty)
                 if flags.count > 1 {
                     SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: flag) {
                         selectedFlag = $0; page = nil
@@ -362,7 +362,7 @@ struct PlayerEpisodesSheet: View {
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                grid(shownPage.map { Array(items[pages[$0]]) } ?? items, tiles: tiles, labels: catalog.labels, details: catalog.details, current: current?.id,
+                grid(shownPage.map { Array(items[pages[$0]]) } ?? items, among: episodes, tiles: tiles, labels: catalog.labels, details: catalog.details, current: current?.id,
                      marks: marks, poster: catalog.video.poster, posterHeaders: catalog.video.posterHeaders)
             }
             .padding(16)
@@ -435,9 +435,9 @@ struct PlayerEpisodesSheet: View {
         tmdb.phase == .looking || (tmdb.phase == .idle && TMDBLookup.applies(to: catalog.client.site))
     }
 
-    private func grid(_ items: [Episode], tiles showsStills: Bool, labels: [Episode.ID: String], details: [Episode.ID: EpisodeFileInfo.Detail],
+    private func grid(_ items: [Episode], among all: [Episode], tiles showsStills: Bool, labels: [Episode.ID: String], details: [Episode.ID: EpisodeFileInfo.Detail],
                       current: Episode.ID?, marks: EpisodeWatchMarks, poster: URL?, posterHeaders: [String: String]) -> some View {
-        let stills = listOnly ? [:] : tmdb.episodes(items)
+        let stills = listOnly ? [:] : tmdb.episodes(items, among: all)
         let titles = Dictionary(items.map {
             ($0.id, EpisodeLabels.displayLabel(labels[$0.id] ?? EpisodeRow.title($0.name)))
         }, uniquingKeysWith: { first, _ in first })
