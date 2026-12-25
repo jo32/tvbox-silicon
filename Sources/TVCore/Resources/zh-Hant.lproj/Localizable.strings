@@ -5078,3 +5078,7 @@
 "Its link stops working for everyone within a few minutes." = "幾分鐘內，所有人都無法再打開它的連結。";
 "Couldn't open the page." = "無法打開頁面。";
 "Episodes Watched" = "集";
+"Restore Default Settings" = "恢復預設設定";
+"Restore Default Settings?" = "要恢復預設設定嗎？";
+"Appearance, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept." = "外觀、播放、控制項和彈幕設定會恢復預設。訂閱、帳號、收藏、歷史、下載和封鎖詞都會保留。";
+"%lld settings restored." = "已恢復 %lld 項設定。";

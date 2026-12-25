@@ -40,6 +40,9 @@ struct BackupSettingsView: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
     private var center: BackupCenter { BackupCenter.shared }
+    @State private var confirmsReset = false
+    /// How many settings the last Restore Default Settings put back.
+    @State private var resetCount: Int?
     #if !os(tvOS)
     @State private var exportFile: BackupFile?
     @State private var exporting = false
@@ -76,6 +79,13 @@ struct BackupSettingsView: View {
                 SettingsLinkRow(symbol: "qrcode", tint: .green, title: L10n.text("Copy from iPhone or iPad")) { BackupReceiveView() }
             }
             webDAVGroup
+            resetGroup
+        }
+        .confirmationDialog(L10n.text("Restore Default Settings?"), isPresented: $confirmsReset, titleVisibility: .visible) {
+            Button(L10n.text("Restore Defaults"), role: .destructive) { resetCount = Self.restoreDefaultSettings() }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: {
+            Text(Self.resetNote)
         }
         #if !os(tvOS)
         .fileExporter(isPresented: $exporting, document: exportFile, contentType: .json,
@@ -93,6 +103,28 @@ struct BackupSettingsView: View {
         .copyingFileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in open(result) }
         .task { if QABackup.action == "export" { export() } }
         #endif
+    }
+
+    private static var resetNote: String {
+        L10n.text("Appearance, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept.")
+    }
+
+    /// Restore Default Settings (#6292), for whoever has changed too much to find the way back.
+    private var resetGroup: some View {
+        SettingsGroup(footer: resetCount.map { L10n.text("%lld settings restored.", $0) } ?? Self.resetNote) {
+            SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text("Restore Default Settings"), destructive: true) { confirmsReset = true }
+                .accessibilityIdentifier("backup.resetSettings")
+        }
+    }
+
+    /// The settings a backup carries, less what isn't a matter of taste: the words the viewer blocked, and what the app may
+    /// send or ask, which stays as it was chosen.
+    private static func restoreDefaultSettings() -> Int {
+        let count = SettingsReset.reset(.standard, keys: Store.backupSettings.keys,
+                                        keeping: ["danmakuBlockedWords", ErrorReports.key, MetadataProxy.key, TMDBMatch.key, PlaybackSkipLookup.enabledKey])
+        // Read once at launch, as after a restore.
+        ColorThemes.shared.reloadChoice()
+        return count
     }
 
     @ViewBuilder private var webDAVGroup: some View {

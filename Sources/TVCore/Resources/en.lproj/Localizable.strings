@@ -5080,3 +5080,7 @@
 "Its link stops working for everyone within a few minutes." = "Its link stops working for everyone within a few minutes.";
 "Couldn't open the page." = "Couldn't open the page.";
 "Episodes Watched" = "Episodes";
+"Restore Default Settings" = "Restore Default Settings";
+"Restore Default Settings?" = "Restore Default Settings?";
+"Appearance, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept." = "Appearance, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept.";
+"%lld settings restored." = "%lld settings restored.";

@@ -5080,3 +5080,7 @@
 "Its link stops working for everyone within a few minutes." = "数分以内にリンクは誰も開けなくなります。";
 "Couldn't open the page." = "ページを開けませんでした。";
 "Episodes Watched" = "話";
+"Restore Default Settings" = "設定を初期状態に戻す";
+"Restore Default Settings?" = "設定を初期状態に戻しますか？";
+"Appearance, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept." = "外観、再生、コントロール、弾幕の設定が初期状態に戻ります。サブスクリプション、アカウント、お気に入り、履歴、ダウンロード、ブロックした語句はそのまま残ります。";
+"%lld settings restored." = "%lld 件の設定を元に戻しました。";
