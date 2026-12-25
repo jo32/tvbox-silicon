@@ -5405,6 +5405,16 @@ struct VideoDetailView: View {
                                 store.searchVideos(tag)
                             }
                         }
+                        #if !os(tvOS)
+                        // The same word asked of this source alone (#4696); a tap keeps its own way.
+                        .contextMenu {
+                            if client.site.searchable, !client.site.isCloudFiles {
+                                Button {
+                                    openRoute?(Route { AnyView(SiteView(site: client.site, origin: client.origin, jarURL: client.jarURL, initialQuery: tag)) })
+                                } label: { Label(L10n.text("Search This Source"), menuIcon: "magnifyingglass") }
+                            }
+                        }
+                        #endif
                     }
                 }
             }
