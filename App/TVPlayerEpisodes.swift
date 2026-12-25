@@ -153,7 +153,7 @@ struct TVPlayerEpisodesPanel: View {
             ($0.id, EpisodeLabels.displayLabel(catalog.labels[$0.id] ?? EpisodeRow.title($0.name)))
         }, uniquingKeysWith: { first, _ in first })
         // Pictures, as on the details page: TMDB's stills, else the show's backdrops (or the cover) with the number.
-        let stills = tmdb.episodes(items)
+        let stills = tmdb.episodes(items, among: episodes)
         let backdrops = tmdb.episodeBackdrops.isEmpty ? [catalog.video.poster].compactMap { $0 } : tmdb.episodeBackdrops
         let backdropHeaders = tmdb.episodeBackdrops.isEmpty ? catalog.video.posterHeaders : [:]
         return VStack(alignment: .leading, spacing: 14) {
