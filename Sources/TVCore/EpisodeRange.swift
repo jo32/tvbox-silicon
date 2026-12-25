@@ -10,11 +10,19 @@ public enum EpisodeRange {
         guard first > 0, count > 0 else { return [] }
         let last = first.addingReportingOverflow(count - 1)
         let range = first...(last.overflow ? Int.max : last.partialValue)
-        let numbers = names.map(CatalogDanmakuMatcher.episodeNumber)
-        let known = numbers.compactMap { $0 }
-        if known.count * 2 >= names.count, Set(known).count == known.count {
+        if let numbers = numbers(in: names) {
             return names.indices.filter { index in numbers[index].map(range.contains) ?? false }
         }
         return names.indices.filter { range.contains($0 + 1) }
+    }
+
+    /// Whether the names' own numbers decide. If not, "episode 1" is the first in the list, which may be another season's
+    /// or the newest: the page has to say so.
+    public static func goesByNumber(_ names: [String]) -> Bool { numbers(in: names) != nil }
+
+    private static func numbers(in names: [String]) -> [Int?]? {
+        let numbers = names.map(CatalogDanmakuMatcher.episodeNumber)
+        let known = numbers.compactMap { $0 }
+        return known.count * 2 >= names.count && Set(known).count == known.count ? numbers : nil
     }
 }

@@ -1723,7 +1723,7 @@ struct DownloadPicker: View {
     }
 
     private var rangePrompt: EpisodeRangePrompt {
-        EpisodeRangePrompt(isPresented: $asksRange, start: $rangeStart, count: $rangeCount) { first, count in
+        EpisodeRangePrompt(isPresented: $asksRange, start: $rangeStart, count: $rangeCount, byNumber: EpisodeRange.goesByNumber(episodes.map(\.name))) { first, count in
             // Added to what is ticked already; the ones cached or in the queue are passed over.
             let offered = Set(available.map(\.id))
             let picked = EpisodeRange.indices(in: episodes.map(\.name), from: first, count: count).map { episodes[$0].id }
@@ -1930,6 +1930,8 @@ private struct EpisodeRangePrompt: ViewModifier {
     @Binding var isPresented: Bool
     @Binding var start: String
     @Binding var count: String
+    /// Off when the names give no sure episode numbers: the prompt then says it counts down the list.
+    let byNumber: Bool
     let pick: (Int, Int) -> Void
 
     private static func number(_ text: String) -> Int? {
@@ -1951,6 +1953,10 @@ private struct EpisodeRangePrompt: ViewModifier {
                 if let first = Self.number(start), let total = Self.number(count) { pick(first, total) }
             }
             .disabled(Self.number(start) == nil || Self.number(count) == nil)
+        } message: {
+            if !byNumber {
+                Text(L10n.text("The names here don't give sure episode numbers, so this counts down the list: 1 is the first one shown."))
+            }
         }
     }
 }

@@ -598,6 +598,7 @@
 "Select Range…" = "选择范围…";
 "First episode, such as 1" = "从第几集开始，例如 1";
 "How many episodes, such as 20" = "总共多少集，例如 20";
+"The names here don't give sure episode numbers, so this counts down the list: 1 is the first one shown." = "这里的名称无法确定集数，所以按列表里的顺序计算：1 就是列表中的第一个。";
 "Cache Episodes" = "缓存剧集";
 "Select All" = "全选";
 "Expand All" = "全部展开";
