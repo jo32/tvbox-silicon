@@ -274,6 +274,29 @@ struct SitesView: View {
                 // stacks of chips made a bar taller than the system draws: it cut off their last row and blurred the
                 // first sources under it (#9096).
                 .toolbar {
+                    if pick != nil, let picked, let holding = eligible.first(where: { $0.sites.contains { $0.key == picked } }) {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button {
+                                locatingPicked = true
+                                if !query.isEmpty { query = "" }
+                                if let activeKind,
+                                   let site = holding.sites.first(where: { $0.key == picked }),
+                                   RecommendationSourceKind.kind(of: site) != activeKind {
+                                    kindFilter = nil
+                                }
+                                if group != holding.id { group = holding.id }
+                                Task {
+                                    await Task.yield()
+                                    withAnimation { proxy.scrollTo(picked, anchor: .center) }
+                                    locatingPicked = false
+                                }
+                            } label: {
+                                Label(L10n.text("Locate Current Source"), systemImage: "scope")
+                            }
+                            .help(L10n.text("Locate Current Source"))
+                            .accessibilityIdentifier("sources.picker.locateCurrent")
+                        }
+                    }
                     if pick != nil, kinds.count > 1 {
                         ToolbarItem(placement: .primaryAction) { sourceKindMenu(kinds, selection: activeKind) }
                     }
