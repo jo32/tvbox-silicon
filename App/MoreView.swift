@@ -278,10 +278,14 @@ struct MoreView: View {
                         }
                         // Podcasts and Audiobooks have pages of their own but no section (#9218, #5201, #2945):
                         // they were reachable only through Music's library, so More lists them beside the sections.
-                        MoreListeningRow(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
-                                         tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
-                        MoreListeningRow(title: L10n.text("Audiobooks"), symbol: "headphones",
-                                         tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
+                        if showsPodcasts {
+                            MoreListeningRow(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
+                                             tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
+                        }
+                        if showsAudiobooks {
+                            MoreListeningRow(title: L10n.text("Audiobooks"), symbol: "headphones",
+                                             tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
+                        }
                     }
                     .padding(.horizontal, 2)
                 } else {
@@ -296,13 +300,19 @@ struct MoreView: View {
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
-                    HStack(spacing: 12) {
-                        MoreListeningTile(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
-                                          tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
-                        MoreListeningTile(title: L10n.text("Audiobooks"), symbol: "headphones",
-                                          tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
+                    if showsPodcasts || showsAudiobooks {
+                        HStack(spacing: 12) {
+                            if showsPodcasts {
+                                MoreListeningTile(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
+                                                  tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
+                            }
+                            if showsAudiobooks {
+                                MoreListeningTile(title: L10n.text("Audiobooks"), symbol: "headphones",
+                                                  tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
+                            }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .pageContainer()
@@ -401,6 +411,10 @@ struct MoreView: View {
         @AppStorage(TabIconChoices.key) private var storedIcons = ""
     }
 
+    /// Podcasts are part of Music, and stay out while it does.
+    private var showsPodcasts: Bool { !store.hiddenSections.contains(.music) }
+    /// As in Music's library, once the bookshelf holds one (#8044).
+    private var showsAudiobooks: Bool { !store.hiddenSections.contains(.novels) && audiobookCount > 0 }
     /// The audiobooks on the bookshelf, as Music's Audiobooks tile counts them (#8044).
     private var audiobookCount: Int {
         NovelLibrary.shown(NovelStore.shared.shelf).filter(\.book.isAudio).count
