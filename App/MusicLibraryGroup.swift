@@ -11,16 +11,18 @@ enum MusicLibraryFold: String {
 /// podcasts, music videos, cached songs, their servers and local folder.
 struct MusicLibraryItem: Identifiable {
     enum Kind: Hashable {
-        case liked, collections, artists, playlists, podcasts, videos, cached, server(String), local
+        case recent, liked, collections, artists, playlists, podcasts, audiobooks, videos, cached, server(String), local
 
         /// The Kubai still each one leads with, by its SF Symbol (`KubaiSymbols`), on the chips and tiles alike.
         var symbol: String {
             switch self {
+            case .recent: "clock.arrow.circlepath"
             case .liked: "heart.fill"
             case .collections: "square.stack.fill"
             case .artists: "music.mic"
             case .playlists: "music.note.list"
             case .podcasts: "dot.radiowaves.left.and.right"
+            case .audiobooks: "headphones"
             case .videos: "play.rectangle.fill"
             case .cached: "arrow.down.circle.fill"
             case .server: "server.rack"
@@ -31,11 +33,13 @@ struct MusicLibraryItem: Identifiable {
         /// Picks each one's own colour from `KubaiSymbols.tinted`, so the eight read apart at a glance.
         var tint: Color {
             switch self {
+            case .recent: .indigo
             case .liked: .red
             case .collections: .orange
             case .artists: .teal
             case .playlists: .cyan
             case .podcasts: .red
+            case .audiobooks: .purple
             case .videos: .pink
             case .cached: .green
             case .server, .local: .blue
@@ -45,11 +49,13 @@ struct MusicLibraryItem: Identifiable {
         /// The identifiers the rows had before they were grouped, kept for UI tests.
         var identifier: String {
             switch self {
+            case .recent: "music.recentlyPlayed"
             case .liked: "music.liked"
             case .collections: "music.likedCollections"
             case .artists: "music.likedArtists"
             case .playlists: "music.playlists"
             case .podcasts: "music.podcasts"
+            case .audiobooks: "music.audiobooks"
             case .videos: "music.videos"
             case .cached: "music.cached"
             case .server(let id): "music.server.\(id)"
@@ -59,11 +65,13 @@ struct MusicLibraryItem: Identifiable {
 
         @MainActor @ViewBuilder var destination: some View {
             switch self {
+            case .recent: MusicRecentlyPlayedView()
             case .liked: MusicLikedView()
             case .collections: MusicLikedCollectionsView()
             case .artists: MusicLikedArtistsView()
             case .playlists: MusicPlaylistsView()
             case .podcasts: PodcastsView()
+            case .audiobooks: NovelShelfView(onlyAudio: true)
             case .videos: MusicVideosView()
             case .cached: MusicDownloadsView()
             case .server(let id): MusicServerView(serverID: id)
@@ -101,6 +109,12 @@ struct MusicLibraryItem: Identifiable {
         let own = MusicOwnModel.shared
         let downloads = MusicDownloadLibrary.shared
         var items: [MusicLibraryItem] = []
+        // Recently Played at the top of My Library (#6865): its shelf sits under every browse shelf, so
+        // finding what played last meant scrolling the whole page. The shelf itself stays where it was.
+        let recent = store.music.library.history.count
+        if recent > 0 {
+            items.append(.init(kind: .recent, title: L10n.text("Recently Played"), short: L10n.text("Recent"), count: recent))
+        }
         let liked = store.favorites.musicTracks.count
         if liked > 0 { items.append(.init(kind: .liked, title: MusicLikedView.title, short: L10n.text("Liked"), count: liked)) }
         let collections = store.favorites.musicCollections.count
@@ -115,6 +129,11 @@ struct MusicLibraryItem: Identifiable {
         let shows = store.podcasts.shows.count
         items.append(.init(kind: .podcasts, title: PodcastsView.title, short: PodcastsView.title, count: shows,
                            detail: shows == 0 ? L10n.text("Find shows and subscribe") : nil))
+        // The audiobooks on the bookshelf (#8044), once there are any.
+        let audiobooks = NovelLibrary.shown(NovelStore.shared.shelf).filter(\.book.isAudio).count
+        if audiobooks > 0 {
+            items.append(.init(kind: .audiobooks, title: L10n.text("Audiobooks"), short: L10n.text("Audiobooks"), count: audiobooks))
+        }
         // Always as well (#7952): the MVs of the songs the listener knows. Nothing to count, so a tile only, no chip.
         items.append(.init(kind: .videos, title: MusicVideosView.title, short: MusicVideosView.title, count: nil))
         if !downloads.items.isEmpty {
