@@ -47,7 +47,7 @@ struct DiscoverFollowButton: View {
     @Environment(Store.self) private var store
     let item: TMDBCatalog.Item
     var body: some View {
-        let following = store.followedShows.contains(item.id)
+        let following = store.followedShows.contains(item.id, as: item.mediaType)
         DiscoverRoundToggle(on: following, symbol: following ? "calendar.badge.checkmark" : "calendar.badge.plus") {
             DiscoverFollowing.toggle(item, in: store)
         }
@@ -139,13 +139,14 @@ struct DiscoverAirCalendarRow: View {
 // MARK: - Following, unfollowing, and the note that says so
 
 extension DiscoverFollowing {
-    /// Follows or unfollows a series and says so in a toast: the title page's button, the calendar's, the TV's.
+    /// Follows or unfollows a work and says so in a toast: the title page's button, the calendar's, the TV's, and the
+    /// bell on a coming work's cover (#9110). The kind is passed on, since a film and a series can share a TMDB id.
     @MainActor static func toggle(_ item: TMDBCatalog.Item, in store: Store) {
-        let following = !store.followedShows.contains(item.id)
+        let following = !store.followedShows.contains(item.id, as: item.mediaType)
         withAnimation(.snappy(duration: 0.2)) { store.followedShows.toggle(item) }
-        // Following a series is the moment to ask about new-episode alerts (#1186): the intent is plainest here.
+        // Following a work is the moment to ask about alerts (#1186): the intent is plainest here.
         if following { FollowNotifications.requestAuthorizationIfNeeded() }
-        DiscoverToast.shared.show(following: following)
+        DiscoverToast.shared.show(following: following, kind: item.mediaType)
     }
 
     /// Favorites or unfavorites a movie: the title page's button on the phone and on the TV (#2782).
@@ -157,10 +158,10 @@ extension DiscoverFollowing {
         withAnimation(.snappy(duration: 0.25)) { store.followedTitles.unfavorite(id) }
     }
 
-    @MainActor static func unfollow(_ id: Int, in store: Store) {
-        withAnimation(.snappy(duration: 0.25)) { store.followedShows.unfollow(id) }
+    @MainActor static func unfollow(_ id: Int, as mediaType: TMDBMatch.MediaType = .tv, in store: Store) {
+        withAnimation(.snappy(duration: 0.25)) { store.followedShows.unfollow(id, as: mediaType) }
         FollowingReferenceTimes.shared.set(nil, for: id, in: store)
-        DiscoverToast.shared.show(following: false)
+        DiscoverToast.shared.show(following: false, kind: mediaType)
     }
 
     /// Opens or closes the air calendar card without the cover's slide: the card fades and springs by itself.
@@ -175,22 +176,30 @@ extension DiscoverFollowing {
     }
 }
 
-/// The note after following or unfollowing a series: a glass capsule that springs in at the bottom, stays about two
-/// seconds, and never moves or blocks what is under it. VoiceOver reads it out.
+/// The note after following or unfollowing a work: a glass capsule that springs in at the bottom, stays about two
+/// seconds, and never moves or blocks what is under it. VoiceOver reads it out. A series is followed for its episodes, a
+/// film not out yet for the day it opens (#9110), and the note says which.
 @MainActor @Observable final class DiscoverToast {
     static let shared = DiscoverToast()
 
     struct Note: Equatable {
         let id = UUID()
         let following: Bool
+        let mediaType: TMDBMatch.MediaType
+
+        init(following: Bool, mediaType: TMDBMatch.MediaType) {
+            self.following = following; self.mediaType = mediaType
+        }
     }
 
     private(set) var note: Note?
 
-    func show(following: Bool) {
-        note = Note(following: following)
-        var text = L10n.text(following ? "Following Show" : "Unfollowed Show")
-        if following { text += ". " + L10n.text("New episodes show up in Following Calendar") }
+    func show(following: Bool, kind: TMDBMatch.MediaType = .tv) {
+        note = Note(following: following, mediaType: kind)
+        var text = L10n.text(following ? (kind == .movie ? "Following Film" : "Following Show") : "Unfollowed Show")
+        if following {
+            text += ". " + L10n.text(kind == .movie ? "We'll remind you when it opens." : "New episodes show up in Following Calendar")
+        }
         AccessibilityNotification.Announcement(text).post()
     }
 
@@ -214,7 +223,7 @@ struct DiscoverToastHost: ViewModifier {
         content.overlay(alignment: .bottom) {
             ZStack {
                 if active, let note = toast.note {
-                    DiscoverToastLabel(following: note.following)
+                    DiscoverToastLabel(following: note.following, mediaType: note.mediaType)
                         .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.85, anchor: .bottom)),
                                                 removal: .opacity.combined(with: .scale(scale: 0.92, anchor: .bottom))))
                         .task(id: note.id) {
@@ -233,6 +242,7 @@ struct DiscoverToastHost: ViewModifier {
 
 private struct DiscoverToastLabel: View {
     let following: Bool
+    let mediaType: TMDBMatch.MediaType
 
     #if os(tvOS)
     private static let icon: CGFloat = 40, title: CGFloat = 28, hint: CGFloat = 24, height: CGFloat = 76, spacing: CGFloat = 14
@@ -246,9 +256,11 @@ private struct DiscoverToastLabel: View {
                 .font(.system(size: Self.icon * 0.5, weight: .heavy))
                 .frame(width: Self.icon, height: Self.icon)
                 .background(Circle().fill(following ? Color.green : Color.white.opacity(0.3)))
-            Text(L10n.text(following ? "Following Show" : "Unfollowed Show")).font(.system(size: Self.title, weight: .semibold))
+            Text(L10n.text(following ? (mediaType == .movie ? "Following Film" : "Following Show") : "Unfollowed Show"))
+                .font(.system(size: Self.title, weight: .semibold))
             if following {
-                Text(L10n.text("New episodes show up in Following Calendar")).font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.65))
+                Text(L10n.text(mediaType == .movie ? "We'll remind you when it opens." : "New episodes show up in Following Calendar"))
+                    .font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.65))
             }
         }
         .lineLimit(1).minimumScaleFactor(0.8)
@@ -441,7 +453,7 @@ struct DiscoverAirCalendarCard: View {
     }
 
     private var bar: some View {
-        let following = store.followedShows.contains(show.id)
+        let following = store.followedShows.contains(show.id, as: show.mediaType)
         return HStack(spacing: 12) {
             Button { DiscoverFollowing.toggle(show, in: store) } label: {
                 HStack(spacing: 8) {
@@ -477,7 +489,7 @@ struct DiscoverAirCalendarView: View {
     private let today = DiscoverFollowing.today
 
     var body: some View {
-        let following = store.followedShows.contains(show.id)
+        let following = store.followedShows.contains(show.id, as: show.mediaType)
         let days = Dictionary(schedule.days.map { ($0.date, $0) }, uniquingKeysWith: { first, _ in first })
         ZStack(alignment: .topLeading) {
             Color.black
@@ -777,8 +789,8 @@ struct LibraryScoresLine: View {
 }
 
 extension FollowedShow {
-    /// The Discover item with the scores `LibraryRatings` has for it.
-    @MainActor var ratedItem: TMDBCatalog.Item { catalogItem.addingRatings(LibraryRatings.shared.ratings(.tv, id)) }
+    /// The Discover item with the scores `LibraryRatings` has for it, of its own kind (#9110).
+    @MainActor var ratedItem: TMDBCatalog.Item { catalogItem.addingRatings(LibraryRatings.shared.ratings(mediaType, id)) }
 }
 
 extension FollowedTitle {
@@ -831,8 +843,8 @@ struct DiscoverFollowingLink<Label: View>: View {
                 SwiftUI.Label(L10n.text("Set Air Time"), menuIcon: "clock")
             }
             #endif
-            Button(role: .destructive) { DiscoverFollowing.unfollow(show.id, in: store) } label: {
-                SwiftUI.Label(L10n.text("Unfollow Show"), menuIcon: "calendar.badge.minus")
+            Button(role: .destructive) { DiscoverFollowing.unfollow(show.id, as: show.mediaType, in: store) } label: {
+                SwiftUI.Label(L10n.text(show.isSeries ? "Unfollow Show" : "Unfollow Film"), menuIcon: "calendar.badge.minus")
             }
         }
         #if !os(tvOS)
@@ -911,7 +923,7 @@ private struct FollowingReferenceTimeEditor: View {
 
     private func save(_ value: String?) {
         // The form may outlive a profile switch or an unfollow; never write into another library.
-        if store.importOrigin == origin, store.followedShows.contains(show.id) {
+        if store.importOrigin == origin, store.followedShows.contains(show.id, as: show.mediaType) {
             FollowingReferenceTimes.shared.set(value, for: show.id, in: store)
         }
         dismiss()
@@ -938,7 +950,8 @@ struct DiscoverFollowingView: View {
     #endif
 
     var body: some View {
-        let shows = store.followedShows.shows
+        // The calendar is the series' (#9110): a film's date is its opening day, announced by the release check.
+        let shows = store.followedShows.series
         let today = DiscoverFollowing.today
         let agenda = AirSchedule.agenda(shows, schedules: schedules, today: today)
         let listed = Set(agenda.flatMap { $0.entries.map(\.show.id) })
@@ -1088,7 +1101,8 @@ struct DiscoverFollowingView: View {
     init(initial: [Int: AirSchedule] = [:]) { _schedules = State(initialValue: initial) }
 
     var body: some View {
-        let shows = store.followedShows.shows
+        // The calendar is the series' (#9110): a film's date is its opening day, announced by the release check.
+        let shows = store.followedShows.series
         let today = DiscoverFollowing.today
         let weeks = DiscoverFollowing.weeks(today: today)
         let agenda = AirSchedule.agenda(shows, schedules: schedules, today: today, from: weeks.first?.start, days: weeks.count * 7)

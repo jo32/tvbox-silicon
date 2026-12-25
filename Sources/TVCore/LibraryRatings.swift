@@ -92,7 +92,10 @@ import Observation
 }
 
 extension FollowedShow {
-    public var ratingTitle: LibraryRatings.Title { .init(type: .tv, id: id, name: name, originalName: originalName, year: year) }
+    /// Its own kind: the list holds films too (#9110), and a film and a series that share a TMDB id are scored apart.
+    public var ratingTitle: LibraryRatings.Title {
+        .init(type: mediaType, id: id, name: name, originalName: originalName, year: year)
+    }
 }
 
 extension FollowedTitle {

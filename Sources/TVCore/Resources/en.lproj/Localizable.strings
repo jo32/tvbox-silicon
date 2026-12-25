@@ -4949,3 +4949,12 @@
 "Clear plugin sign-ins & data" = "Clear plugin sign-ins & data";
 "Clear plugin sign-ins & data?" = "Clear plugin sign-ins & data?";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone.";
+"Follow Film" = "Follow Film";
+"Unfollow Film" = "Unfollow Film";
+"Following Film" = "Following Film";
+"We'll remind you when it opens." = "We'll remind you when it opens.";
+"Nothing Coming Soon" = "Nothing Coming Soon";
+"Films and series with a date in the next few months appear here." = "Films and series with a date in the next few months appear here.";
+"Now in Theaters" = "Now in Theaters";
+"%@ films open today" = "%@ films open today";
+"Out today" = "Out today";

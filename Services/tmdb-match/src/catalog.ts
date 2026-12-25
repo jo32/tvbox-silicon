@@ -86,6 +86,73 @@ export async function catalog(tmdb: TMDB, feed: CatalogFeed, language: string, p
 const laterNetworks: [number, CatalogFeed][] = [[1024, "primeVideo"]];
 const laterCompanies: [number, CatalogFeed][] = [[2, "waltDisney"]];
 
+/**
+ * Coming soon (#9110): the films not out yet and the series that have not started, in one list, soonest first.
+ *
+ * Neither comes from a catalog rail. `/movie/upcoming` dates its films in one region's cinemas and carries no date the
+ * app can show, and TMDB has no "series starting soon" list at all. Both come from `discover` instead, asked with the
+ * viewer's region so each `release_date` is that region's date, and narrowed to the release types an audience waits
+ * for: a premiere, a limited opening, a wide opening. A digital release (type 4) is not a day to go and watch.
+ */
+export const UPCOMING_DAYS = 180;
+
+/** The regions the list is built for: the app's own (src.region) and the four biggest catalogues besides. */
+export const UPCOMING_REGIONS = ["CN", "HK", "TW", "US", "JP", "KR", "GB"] as const;
+export type UpcomingRegion = (typeof UPCOMING_REGIONS)[number];
+
+export function isUpcomingRegion(value: string): value is UpcomingRegion {
+  return (UPCOMING_REGIONS as readonly string[]).includes(value);
+}
+
+/** The window the list covers, "yyyy-MM-dd": today, to `days` from it. Both ends are days a viewer can plan around. */
+export function upcomingWindow(now: Date, days = UPCOMING_DAYS): { from: string; to: string } {
+  const day = (date: Date) => date.toISOString().slice(0, 10);
+  return { from: day(now), to: day(new Date(now.getTime() + days * 86_400_000)) };
+}
+
+/**
+ * The rows a list shows: dated inside the window, one per work (a film can be listed twice while it moves), soonest
+ * first, films and series together. `date` is the region's release date for a film and the first air date for a
+ * series. A date outside the window is dropped rather than shown as "soon": discover answers by popularity too.
+ */
+export function upcomingItems(films: any[], series: any[], from: string, to: string, limit = 60) {
+  const kept: { key: string; date: string; item: any }[] = [];
+  const seen = new Set<string>();
+  for (const item of [...catalogItems({ results: films }, "movie"), ...catalogItems({ results: series }, "tv")]) {
+    const date = typeof item.date === "string" ? item.date.slice(0, 10) : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < from || date > to) continue;
+    const key = `${item.mediaType}:${item.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    kept.push({ key, date, item });
+  }
+  return kept.sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key)).slice(0, limit).map((row) => row.item);
+}
+
+export async function upcoming(tmdb: TMDB, language: string, region: UpcomingRegion, now = new Date(), days = UPCOMING_DAYS) {
+  const { from, to } = upcomingWindow(now, days);
+  const [films, series] = await Promise.all([
+    // `region` makes each film's `release_date` that region's, and `with_release_type` leaves out the digital-only rows.
+    tmdb.get("/discover/movie", { language, region, sort_by: "primary_release_date.asc", "primary_release_date.gte": from,
+      "primary_release_date.lte": to, with_release_type: "1|2|3", "vote_count.gte": 0, include_adult: "false", page: 1 },
+      undefined, LIST_SECONDS),
+    tmdb.get("/discover/tv", { language, sort_by: "first_air_date.asc", "first_air_date.gte": from, "first_air_date.lte": to,
+      with_original_language: regionLanguage(region), include_adult: "false", page: 1 }, undefined, LIST_SECONDS),
+  ]);
+  return { items: upcomingItems(films?.results ?? [], series?.results ?? [], from, to), page: 1, totalPages: 1, from, to, region };
+}
+
+/** The language a region's series are usually made in, so its list is not the world's whole output. */
+export function regionLanguage(region: string): string | undefined {
+  switch (region) {
+    case "CN": case "HK": case "TW": return "zh";
+    case "JP": return "ja";
+    case "KR": return "ko";
+    case "US": case "GB": return "en";
+    default: return undefined;
+  }
+}
+
 export async function catalogCollections(tmdb: TMDB, language: string, later = false) {
   const brands = async (kind: "network" | "company", entries: [number, CatalogFeed][]) => Promise.all(entries.map(async ([id, feed]) => {
     try {
