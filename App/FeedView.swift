@@ -21,10 +21,12 @@ struct FeedView: View {
     @State private var category: String?
     @State private var search = FeedSearch()
     @State private var query = ""
-    /// Only the unread articles, as NetNewsWire's Unread feed shows (#6881); remembered across visits.
-    @AppStorage("feed.unreadOnly") private var unreadOnly = false
-    /// Only the starred articles, as NetNewsWire's starred feed shows (#6881); remembered across visits.
-    @AppStorage("feed.starredOnly") private var starredOnly = false
+    /// Only the starred articles (#6881), until the page closes.
+    @State private var starredOnly = false
+    /// Starred Only's list has no older pages to ask a script for.
+    @State private var noPages = FeedBrowser()
+    /// The page lists the kept starred articles themselves, not the stars among a search's or a category's results.
+    private var showsStarred: Bool { starredOnly && !isSearching && category == nil }
 
     enum FeedFilter: String, CaseIterable, Identifiable {
         case all, failed, off
@@ -99,18 +101,18 @@ struct FeedView: View {
     /// The articles on screen: a search's, a category's, or the saved ones with the older pages after them.
     private var listed: [FeedArticle] {
         let all: [FeedArticle]
-        if isSearching { all = search.articles }
+        if showsStarred { all = store.starred.filter { selected == nil || $0.feed == selected } }
+        else if isSearching { all = search.articles }
         else if category != nil { all = browser.articles }
         else if browser.articles.isEmpty { all = shown }
         else {
             let saved = Set(shown.map(\.id))
             all = shown + browser.articles.filter { !saved.contains($0.id) }
         }
-        let unread = FeedArticleFilter.shown(all, unreadOnly: unreadOnly, isRead: store.isRead)
-        return starredOnly ? unread.filter(store.isStarred) : unread
+        return all.filter { store.lists($0) && (!starredOnly || store.isStarred($0)) }
     }
-    private var pager: FeedBrowser { isSearching ? search.browser : browser }
-    private var isLoading: Bool { isSearching ? search.busy : category != nil ? browser.busy : store.loading }
+    private var pager: FeedBrowser { showsStarred ? noPages : isSearching ? search.browser : browser }
+    private var isLoading: Bool { showsStarred ? false : isSearching ? search.busy : category != nil ? browser.busy : store.loading }
 
     private func open(_ id: String?, filters: [String: String]? = nil) {
         guard let feed = scriptFeed else { return }
@@ -122,6 +124,7 @@ struct FeedView: View {
 
     /// The end of the list came on screen: the script's next page, or more of the saved articles.
     private func more() async {
+        if showsStarred { return }
         if isSearching { await search.more() }
         else if browser.hasMore { await browser.loadMore(excluding: category == nil ? Set(shown.map(\.id)) : []) }
         else if category == nil { await store.showMore() }
@@ -154,7 +157,7 @@ struct FeedView: View {
                         } else if list.isEmpty, starredOnly, !isLoading {
                             EmptyResults(symbol: "star", title: L10n.text("No Starred Articles"),
                                          message: L10n.text("Star an article from its long-press menu, and it shows here. Turn off Starred Only in the More menu to see everything."))
-                        } else if list.isEmpty, unreadOnly, !isLoading {
+                        } else if list.isEmpty, store.unreadOnly, !isLoading {
                             EmptyResults(symbol: "checkmark.circle", title: L10n.text("No Unread Articles"),
                                          message: L10n.text("Everything here has been read. Turn off Unread Only in the More menu to see it all."))
                         } else if list.isEmpty, isSearching || category != nil {
@@ -475,15 +478,18 @@ struct FeedView: View {
     /// feed first and then finding Remove here, which read as "can't delete" from All Feeds (#7608).
     private var moreMenu: some View {
         Menu {
-            Button { unreadOnly.toggle() } label: {
-                if unreadOnly {
+            Button { store.unreadOnly.toggle() } label: {
+                if store.unreadOnly {
                     Label(L10n.text("Unread Only"), menuIcon: "checkmark")
                 } else {
                     Label(L10n.text("Unread Only"), menuIcon: "circle")
                 }
             }
             .accessibilityIdentifier("feed.unreadOnly")
-            Button { starredOnly.toggle() } label: {
+            Button {
+                starredOnly.toggle()
+                if starredOnly { Task { await store.loadStarred() } }
+            } label: {
                 if starredOnly {
                     Label(L10n.text("Starred Only"), menuIcon: "checkmark")
                 } else {
