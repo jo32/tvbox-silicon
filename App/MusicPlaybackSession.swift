@@ -982,6 +982,12 @@ typealias MusicTrack = TVCore.MusicTrack
         #endif
     }
 
+    #if os(iOS)
+    /// A page with buttons of its own where the tab bar was (Edit Tab Bar) is open: the system floats the mini player
+    /// there, over them (#9952). It comes back with the page's end; the music plays on.
+    var stripGivesWay = false
+    #endif
+
     /// Stops and hides the player. Where listening was stays saved, to continue from the Music page.
     func stop() {
         playingCloudStream(nil, fading: false)
