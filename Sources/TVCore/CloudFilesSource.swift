@@ -13,11 +13,11 @@ public enum CloudFilesSource {
     /// Subfolder listings a folder's details fetch at once.
     static let subfolderWidth = 8
     /// Bounds on a WebDAV or SMB search's walk (#9124): how far below the share's root it lists, how
-    /// many folders it lists in all, how many matches it keeps, and how long it may take. A share is
+    /// many folders it asks the share for, how many matches it keeps, and how long it may take. A share is
     /// usually a NAS on the viewer's own network, but a walk is still one listing per folder, so it
-    /// stops at these rather than crawl a whole library for one query.
+    /// stops at these rather than crawl a whole library for one query. The next search goes on from there.
     static let searchDepth = 6
-    static let searchListings = 240
+    static let searchListings = 600
     static let searchMatches = 500
     static let searchSeconds: TimeInterval = 20
 
@@ -131,6 +131,7 @@ public enum CloudFilesSource {
             // No index to ask: walk this share's own folders, with only its own account (#9124).
             return try await walkSearch(query, root: drive.root, page: page,
                                         plays: { drive.plays($0) },
+                                        kept: { await ShareListings.shared.kept(drive, folder: $0) },
                                         list: { try await ShareListings.shared.list(drive, folder: $0) })
         case .alist(let server) where server.isEmby: found = try await Emby.shared.search(server, query, page: page, size: pageSize)
         case .alist(let server) where server.isFnOS: found = try await FnOS.shared.search(server, query, page: page, size: pageSize)
@@ -148,32 +149,46 @@ public enum CloudFilesSource {
     /// walk, and the bounds stop it even where every link has a new path. A folder that fails to list
     /// is skipped; the root failing throws, so a share that cannot be reached says so instead of
     /// answering an empty search. Matches keep walk order and page like the other drives' searches.
+    ///
+    /// A folder an earlier search listed (`kept`) costs nothing, so in a library larger than the bounds each search
+    /// reaches folders the last one didn't; counting them stopped every search at the same place (#9544). A later page
+    /// asks for nothing new: more matches in the middle would move the ones already shown.
     static func walkSearch(_ query: String, root: String, page: Int,
                            plays: @Sendable (CloudFile) -> Bool,
+                           kept: @Sendable (String) async -> [CloudFile]? = { _ in nil },
                            list: @escaping @Sendable (String) async throws -> [CloudFile]) async throws -> (files: [CloudFile], pages: Int) {
-        let words = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        let words = Self.searchWords(query)
         guard !words.isEmpty else { return ([], 1) }
         let deadline = ContinuousClock.now + .seconds(searchSeconds)
         var matches: [CloudFile] = [], matched = Set<String>(), visited: Set<String> = [root]
-        var level = [root], listings = 0, depth = 0
-        while !level.isEmpty, listings < searchListings, matches.count < searchMatches {
-            if depth > 0, ContinuousClock.now >= deadline { break }
+        var level = [root], depth = 0, asked = 0, known = 0, left = 0
+        var budget = searchListings
+        while !level.isEmpty, matches.count < searchMatches {
             try Task.checkCancellation()
-            let batch = Array(level.prefix(searchListings - listings))
-            listings += batch.count
-            let answers: [[CloudFile]]
-            if depth == 0 {
-                answers = [try await list(batch[0])]
-            } else {
-                answers = await batched(batch.map { CloudFile(id: $0, name: $0, isFolder: true) }, width: subfolderWidth) {
-                    (try? await list($0.id)) ?? []
-                }
+            var answers = [[CloudFile]?](repeating: nil, count: level.count), missing: [Int] = []
+            for (index, folder) in level.enumerated() {
+                if let files = await kept(folder) { answers[index] = files; known += 1 } else { missing.append(index) }
             }
+            if depth == 0 {
+                if missing.isEmpty { if page > 1 { budget = 0 } }
+                else { answers[0] = try await list(root); asked += 1; missing = [] }
+            }
+            // A few at a time, so the time limit holds within a level of hundreds of folders too.
+            while !missing.isEmpty, asked < budget, ContinuousClock.now < deadline {
+                try Task.checkCancellation()
+                let batch = Array(missing.prefix(min(subfolderWidth * 2, budget - asked)))
+                missing.removeFirst(batch.count)
+                asked += batch.count
+                let folders = batch.map { CloudFile(id: level[$0], name: level[$0], isFolder: true) }
+                let found = await batched(folders, width: subfolderWidth) { (try? await list($0.id)) ?? [] }
+                for (index, files) in zip(batch, found) { answers[index] = files }
+            }
+            left += missing.count
             var next: [String] = []
             for files in answers {
-                for file in files {
+                for file in files ?? [] {
                     if (file.isFolder || plays(file)), matched.insert(file.id).inserted,
-                       words.allSatisfy({ file.name.localizedCaseInsensitiveContains($0) }) {
+                       Self.searchMatches(file, words: words) {
                         matches.append(file)
                         if matches.count >= searchMatches { break }
                     }
@@ -186,10 +201,31 @@ public enum CloudFilesSource {
             level = next
             depth += 1
         }
+        // Counts only: whether an empty answer covered the whole share or stopped at the bounds.
+        Diagnostics.shared.record(.info, "files", "share search asked=\(asked) kept=\(known) left=\(left) levels=\(depth) matches=\(matches.count)")
         let pages = max(1, (matches.count + pageSize - 1) / pageSize)
         let start = (max(1, page) - 1) * pageSize
         guard start < matches.count else { return ([], pages) }
         return (Array(matches[start..<min(matches.count, start + pageSize)]), pages)
+    }
+
+    /// Query words with punctuation folded to spaces, so "Iron Man" and "Spider-Man" ask for the
+    /// same words a share spells "Iron.Man.2008.mkv" or "Spider Man" (#2328).
+    static func searchWords(_ query: String) -> [String] {
+        normalizedSearchText(query).split(separator: " ").map(String.init)
+    }
+
+    /// Whether every query word is in the file's name or in the path that holds it: an episode
+    /// called only "S01E01.mkv" inside an "Iron Man" folder is still that show's episode.
+    static func searchMatches(_ file: CloudFile, words: [String]) -> Bool {
+        let haystack = normalizedSearchText(file.name + " " + file.id)
+        return words.allSatisfy { haystack.contains($0) }
+    }
+
+    private static func normalizedSearchText(_ text: String) -> String {
+        let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        let spaced = folded.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " }
+        return String(spaced).split(separator: " ").joined(separator: " ")
     }
 
     /// A list entry. A folder found by a search opens as details; one met while browsing, as a listing.
@@ -326,12 +362,12 @@ public enum CloudFilesSource {
     }
 }
 
-/// The folders a share search has listed, kept five minutes: Global Search asks the share again for every query and
-/// every page of answers, and each walk is up to `CloudFilesSource.searchListings` requests to someone's NAS or drive.
+/// The folders a share search has listed, kept half an hour: Global Search asks the share again for every query and
+/// every page of answers, a large library takes several searches to walk (#9544), and each walk is up to `CloudFilesSource.searchListings` requests to someone's NAS or drive.
 /// Browsing always asks the share itself.
 actor ShareListings {
     static let shared = ShareListings { try await CloudFiles.list($0, folder: $1) }
-    static let keeps: TimeInterval = 300
+    static let keeps: TimeInterval = 1800
     static let limit = 2000
     private struct Key: Hashable { let drive: CloudFilesDrive; let folder: String }
     private var kept: [Key: (files: [CloudFile], date: Date)] = [:]
@@ -339,14 +375,19 @@ actor ShareListings {
 
     init(ask: @escaping @Sendable (CloudFilesDrive, String) async throws -> [CloudFile]) { self.ask = ask }
 
+    /// What the folder held when a search listed it, while that is kept.
+    func kept(_ drive: CloudFilesDrive, folder: String, now: Date = Date()) -> [CloudFile]? {
+        kept[Key(drive: drive, folder: folder)].flatMap { now.timeIntervalSince($0.date) < Self.keeps ? $0.files : nil }
+    }
+
     func list(_ drive: CloudFilesDrive, folder: String, now: Date = Date()) async throws -> [CloudFile] {
         let key = Key(drive: drive, folder: folder)
-        if let saved = kept[key], now.timeIntervalSince(saved.date) < Self.keeps { return saved.files }
+        if let files = kept(drive, folder: folder, now: now) { return files }
         // A folder that fails is asked again next time.
         let files = try await ask(drive, folder)
         if kept.count >= Self.limit { kept = kept.filter { now.timeIntervalSince($0.value.date) < Self.keeps } }
-        if kept.count >= Self.limit { kept = [:] }
-        kept[key] = (files, now)
+        // Full: the folders kept stay, as dropping them would start the next search over.
+        if kept.count < Self.limit || kept[key] != nil { kept[key] = (files, now) }
         return files
     }
 }
