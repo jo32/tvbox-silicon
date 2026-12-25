@@ -746,3 +746,25 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(mac == [4, 6, 8])
     #expect(HistoryPosterSize(rawValue: "huge") == nil)
 }
+
+@Test @MainActor func aFailedHistorySaveIsLoggedOnceWithoutPathOrTitle() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "history-log-" + UUID().uuidString)
+    let logs = FileManager.default.temporaryDirectory.appending(path: "history-logs-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory); try? FileManager.default.removeItem(at: logs) }
+    let log = Diagnostics(directory: logs)
+    // A file where the history's folder should be: nothing can be saved in it.
+    try Data("x".utf8).write(to: directory)
+    let history = PlaybackHistory(file: directory.appending(path: "history.json"), log: log)
+    let source = "log-" + UUID().uuidString
+    history.record(historyContext(source: source), position: 10, duration: 100)
+    #expect(await history.flushPersistence() == false)
+    history.record(historyContext(source: source), position: 20, duration: 100)
+    #expect(await history.flushPersistence() == false)
+    try FileManager.default.removeItem(at: directory)
+    #expect(await history.flushPersistence())
+    let lines = await log.snapshot().entries.filter { $0.category == "history" }
+    #expect(lines.filter { $0.level == .error }.count == 1)
+    #expect(lines.contains { $0.message.hasPrefix("save failed to=file entries=1: ") })
+    #expect(lines.contains { $0.message == "saved again entries=1" })
+    #expect(!lines.contains { $0.message.contains(directory.lastPathComponent) || $0.message.contains("Series") || $0.message.contains(source) })
+}

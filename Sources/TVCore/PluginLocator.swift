@@ -107,22 +107,49 @@ public actor PluginLocator {
         return names
     }
 
-    /// Top-level `com.github.catvod.spider` classes named in the archive's DEX files.
-    static func spiderClasses(inArchive archive: Data) -> Set<String> {
+    /// Top-level `com.github.catvod.spider` classes named in the archive's DEX files, which are read a piece at a time:
+    /// a plugin's DEX files unpack to tens of megabytes, and holding them whole ended the app on a 3 GB iPad when that
+    /// much could not be allocated (07cf4d597c2a).
+    static func spiderClasses(inArchive archive: Data, piece: Int = 1 << 18) -> Set<String> {
         var names = Set<String>()
-        for dex in ZipArchive.entries(in: archive, where: { $0.hasSuffix(".dex") }) {
-            let prefix = Data("Lcom/github/catvod/spider/".utf8)
-            var cursor = dex.startIndex
-            while let match = dex.range(of: prefix, in: cursor..<dex.endIndex) {
-                var end = match.upperBound
-                while end < dex.endIndex, end - match.upperBound < 128, dex[end] != UInt8(ascii: ";") { end += 1 }
-                if end < dex.endIndex, dex[end] == UInt8(ascii: ";"),
-                   let name = String(data: dex[match.upperBound..<end], encoding: .utf8),
-                   !name.isEmpty, !name.contains("/"), !name.contains("$") { names.insert(name) }
-                cursor = match.upperBound
-            }
+        ZipArchive.forEach(in: archive, where: { $0.hasSuffix(".dex") }) { _, entry in
+            var scan = SpiderClassScan()
+            // A damaged file names nothing.
+            if entry.read(piece: piece, { scan.add($0) }) { names.formUnion(scan.names) }
         }
         return names
+    }
+}
+
+/// Finds spider class names in a DEX file handed over in pieces; a name may lie across two of them.
+private struct SpiderClassScan {
+    private static let prefix = Data("Lcom/github/catvod/spider/".utf8)
+    /// The longest name looked for, with the ";" that ends it.
+    private static let longest = 129
+    private(set) var names = Set<String>()
+    /// The end of what was read so far that may still begin a name.
+    private var rest = Data()
+
+    mutating func add(_ piece: UnsafeRawBufferPointer) {
+        var window = rest
+        window.append(contentsOf: piece)
+        var cursor = window.startIndex
+        while let match = window.range(of: Self.prefix, in: cursor..<window.endIndex) {
+            let limit = min(window.endIndex, match.upperBound + Self.longest)
+            guard let end = window[match.upperBound..<limit].firstIndex(of: UInt8(ascii: ";")) else {
+                if limit == window.endIndex {
+                    // Its end is in the next piece.
+                    rest = Data(window[match.lowerBound...])
+                    return
+                }
+                cursor = match.upperBound
+                continue
+            }
+            if let name = String(data: window[match.upperBound..<end], encoding: .utf8),
+               !name.isEmpty, !name.contains("/"), !name.contains("$") { names.insert(name) }
+            cursor = match.upperBound
+        }
+        rest = Data(window[cursor...].suffix(Self.prefix.count - 1))
     }
 }
 
@@ -135,9 +162,74 @@ enum ZipArchive {
     /// The archive's entries with their names, only the ones `include` passes when given (an entry not wanted is never
     /// inflated). Excel workbooks (MusicPlaylistFile) are read through this too.
     static func namedEntries(in archive: Data, where include: ((String) -> Bool)? = nil) -> [(name: String, data: Data)] {
+        var found: [(name: String, data: Data)] = []
+        forEach(in: archive, where: include) { name, entry in
+            if let data = entry.data() { found.append((name, data)) }
+        }
+        return found
+    }
+
+    /// One file in an archive, still packed: valid only inside `forEach`'s `body`.
+    struct Entry {
+        fileprivate let method: Int
+        fileprivate let packed: UnsafeBufferPointer<UInt8>
+        /// Its unpacked size, as the archive gives it.
+        fileprivate let length: Int
+
+        /// The file unpacked whole; nil when it is damaged or packed in a way not read here.
+        fileprivate func data() -> Data? {
+            if method == 0 { return Data(packed) }
+            guard method == 8, let source = packed.baseAddress else { return nil }
+            var output = Data(count: length)
+            let written = output.withUnsafeMutableBytes { target in
+                compression_decode_buffer(target.bindMemory(to: UInt8.self).baseAddress!, length, source, packed.count, nil, COMPRESSION_ZLIB)
+            }
+            return written == length ? output : nil
+        }
+
+        /// Hands the unpacked file to `body` in order, at most `piece` bytes at a time. False when it is damaged or
+        /// packed in a way not read here: what `body` was given is then not the file.
+        func read(piece: Int, _ body: (UnsafeRawBufferPointer) -> Void) -> Bool {
+            if method == 0 {
+                var start = 0
+                while start < packed.count {
+                    let end = min(packed.count, start + piece)
+                    body(UnsafeRawBufferPointer(UnsafeBufferPointer(rebasing: packed[start..<end])))
+                    start = end
+                }
+                return true
+            }
+            guard method == 8, let source = packed.baseAddress else { return false }
+            let stream = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
+            defer { stream.deallocate() }
+            guard compression_stream_init(stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else { return false }
+            defer { compression_stream_destroy(stream) }
+            let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: piece)
+            defer { buffer.deallocate() }
+            stream.pointee.src_ptr = source
+            stream.pointee.src_size = packed.count
+            var written = 0
+            while true {
+                stream.pointee.dst_ptr = buffer
+                stream.pointee.dst_size = piece
+                let status = compression_stream_process(stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+                guard status != COMPRESSION_STATUS_ERROR else { return false }
+                let produced = piece - stream.pointee.dst_size
+                written += produced
+                guard written <= length else { return false }
+                if produced > 0 { body(UnsafeRawBufferPointer(start: buffer, count: produced)) }
+                if status == COMPRESSION_STATUS_END { return written == length }
+                // Cut short: nothing more comes out of what there is.
+                if produced == 0 { return false }
+            }
+        }
+    }
+
+    /// Calls `body` with each of the archive's files, only the ones `include` passes when given.
+    static func forEach(in archive: Data, where include: ((String) -> Bool)? = nil, _ body: (String, Entry) -> Void) {
         // Read in place: copying a whole plugin jar into an array first doubled the memory it takes, and low-memory
         // iPads were killed making that copy while a search looked through the subscription's archives.
-        archive.withUnsafeBytes { raw -> [(name: String, data: Data)] in
+        archive.withUnsafeBytes { raw in
             let bytes = raw.bindMemory(to: UInt8.self)
             func u16(_ at: Int) -> Int { at >= 0 && at + 1 < bytes.count ? Int(bytes[at]) | Int(bytes[at + 1]) << 8 : 0 }
             func u32(_ at: Int) -> Int { at >= 0 && at + 3 < bytes.count ? u16(at) | u16(at + 2) << 16 : 0 }
@@ -148,12 +240,11 @@ enum ZipArchive {
                 if u32(position) == 0x0605_4b50 { end = position; break }
                 position -= 1
             }
-            guard end >= 0, let base = bytes.baseAddress else { return [] }
+            guard end >= 0, let base = bytes.baseAddress else { return }
             let size = u32(end + 12), declared = u32(end + 16)
             // Bytes prepended to the archive shift every recorded offset by the same amount.
             let shift = end - size - declared
             var cursor = end - size
-            var found: [(name: String, data: Data)] = []
             for _ in 0..<u16(end + 10) {
                 guard cursor >= 0, u32(cursor) == 0x0201_4b50 else { break }
                 let method = u16(cursor + 10), compressed = u32(cursor + 20), length = u32(cursor + 24)
@@ -164,15 +255,8 @@ enum ZipArchive {
                 guard include?(name) ?? true, local >= 0, u32(local) == 0x0403_4b50, length > 0, length < 64 << 20 else { continue }
                 let start = local + 30 + u16(local + 26) + u16(local + 28)
                 guard start + compressed <= bytes.count else { continue }
-                if method == 0 { found.append((name, Data(bytes: base + start, count: compressed))); continue }
-                guard method == 8 else { continue }
-                var output = Data(count: length)
-                let written = output.withUnsafeMutableBytes { target in
-                    compression_decode_buffer(target.bindMemory(to: UInt8.self).baseAddress!, length, base + start, compressed, nil, COMPRESSION_ZLIB)
-                }
-                if written == length { found.append((name, output)) }
+                body(name, Entry(method: method, packed: UnsafeBufferPointer(start: base + start, count: compressed), length: length))
             }
-            return found
         }
     }
 }
