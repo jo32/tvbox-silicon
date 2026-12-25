@@ -37,7 +37,7 @@ import TVCore
     private(set) var calendar: [TMDBCalendar.Kind: TMDBCalendar.Week] = [:]
     /// The followed series' schedules (the Following Calendar shelf), by TMDB id: the kept copies at once, then fresh ones.
     private(set) var following: [Int: AirSchedule] = [:]
-    static let feeds: [TMDBCatalog.Feed] = [.featured, .trending, .nowPlaying, .onTheAir, .variety, .chinese, .television, .animation, .topMovies, .topTelevision, .family, .kids, .netflix, .disney, .appleTV, .hbo, .primeVideo, .warner, .universal, .paramount, .sony, .waltDisney]
+    static let feeds: [TMDBCatalog.Feed] = [.featured, .trending, .nowPlaying, .onTheAir, .variety, .chinese, .television, .animation, .topMovies, .topTelevision, .family, .kids, .netflix, .disney, .appleTV, .hbo, .primeVideo, .paramountPlus, .warner, .universal, .paramount, .sony, .waltDisney]
     func page(_ feed: TMDBCatalog.Feed) -> TMDBCatalog.Page? { shelves[feed]?.page }
     func items(_ feed: TMDBCatalog.Feed) -> [TMDBCatalog.Item] { page(feed)?.items ?? [] }
     private func show(_ page: TMDBCatalog.Page?, _ feed: TMDBCatalog.Feed) {
@@ -650,7 +650,7 @@ struct DiscoverView: View {
             case .trending: [.trending]
             case .collections: [.variety, .chinese, .television]
             case .animation: [.animation]
-            case .networks: [.netflix, .disney, .appleTV, .hbo, .primeVideo]
+            case .networks: [.netflix, .disney, .appleTV, .hbo, .primeVideo, .paramountPlus]
             case .genres: [.family, .animation, .kids]
             case .rankings: [.topTelevision, .topMovies]
             case .companies: [.warner, .universal, .paramount, .sony, .waltDisney]
@@ -2461,6 +2461,7 @@ private extension TMDBCatalog.Feed {
         case .appleTV: "Apple TV+"
         case .hbo: "HBO"
         case .primeVideo: "Prime Video"
+        case .paramountPlus: "Paramount+"
         case .warner: "Warner Bros."
         case .universal: "Universal"
         case .paramount: "Paramount"
@@ -2547,7 +2548,7 @@ extension TMDBMatch.Candidate {
 
 private extension TMDBCatalog.Feed {
     var brandFilter: TMDBCatalog.Filter {
-        let mapping: [Self: (Int, TMDBMatch.MediaType)] = [.netflix: (213, .tv), .disney: (2739, .tv), .appleTV: (2552, .tv), .hbo: (49, .tv), .primeVideo: (1024, .tv), .warner: (174, .movie), .universal: (33, .movie), .paramount: (4, .movie), .sony: (34, .movie), .waltDisney: (2, .movie)]
+        let mapping: [Self: (Int, TMDBMatch.MediaType)] = [.netflix: (213, .tv), .disney: (2739, .tv), .appleTV: (2552, .tv), .hbo: (49, .tv), .primeVideo: (1024, .tv), .paramountPlus: (4330, .tv), .warner: (174, .movie), .universal: (33, .movie), .paramount: (4, .movie), .sony: (34, .movie), .waltDisney: (2, .movie)]
         let value = mapping[self]!
         return .studio(value.0, type: value.1)
     }
