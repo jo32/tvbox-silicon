@@ -31,7 +31,7 @@ struct MusicDownloadsView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in library.forgetMissing() }
             #endif
             .confirmationDialog(L10n.text("Delete all cached songs?"), isPresented: $confirmsDeleteAll, titleVisibility: .visible) {
-                Button(L10n.text("Delete Cached Items"), role: .destructive) { library.remove(library.items.map(\.id)) }
+                Button(L10n.text("Delete Cached Items"), role: .destructive) { store.music.deleteCached(library.items.map(\.id)) }
             }
             .confirmationDialog(
                 duplicateCount == 1 ? L10n.text("Remove 1 duplicate cached song?") : L10n.text("Remove %lld duplicate cached songs?", Int64(duplicateCount)),
@@ -476,6 +476,7 @@ struct MusicDownloadsLink: View {
 
 /// Download, or Remove Download once every song is saved or on its way, for songs' menus.
 struct MusicDownloadMenuItems: View {
+    @Environment(Store.self) private var store
     let tracks: [MusicTrack]
 
     var body: some View {
@@ -486,7 +487,7 @@ struct MusicDownloadMenuItems: View {
             // Cloud Files streams from its drive (#7896).
             EmptyView()
         } else if !tracks.isEmpty, saved.count == tracks.count {
-            Button(role: .destructive) { library.remove(saved.map(\.id)) } label: {
+            Button(role: .destructive) { store.music.deleteCached(saved.map(\.id)) } label: {
                 Label(L10n.text(saved.allSatisfy { $0.status == .completed } ? "Remove from Cache" : "Cancel Caching"), menuIcon: "trash")
             }
         } else {
