@@ -5493,7 +5493,7 @@ struct VideoDetailView: View {
         if showsEpisodeCovers { return true }
         if let titled { return titled }
         #if os(tvOS)
-        return !tmdbPending && !offersEpisodeCovers(items)
+        return !tmdbPending && !tmdb.episodeTiles(items, among: detail?.episodes ?? []).isEmpty
         #else
         return !watchStills(items).isEmpty
         #endif
