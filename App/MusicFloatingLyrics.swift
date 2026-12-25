@@ -17,6 +17,8 @@ struct MusicFloatingLyricsContent: Equatable {
     var next: String?
     /// The index of the current line, for word timing (nil for the title).
     var index: Int?
+    /// Seconds until the next line, for one that scrolls to its end (nil for the title and the last line).
+    var seconds: Double?
     var playing: Bool
 
     @MainActor static func make(_ store: Store) -> MusicFloatingLyricsContent? {
@@ -32,7 +34,9 @@ struct MusicFloatingLyricsContent: Equatable {
             return MusicFloatingLyricsContent(current: music.currentLyric == nil ? title : "♪", next: next, index: nil, playing: music.isPlaying)
         }
         let line = lyrics.lines[index].text
-        return MusicFloatingLyricsContent(current: line.isEmpty ? "♪" : line, next: next, index: index, playing: music.isPlaying)
+        return MusicFloatingLyricsContent(current: line.isEmpty ? "♪" : line, next: next, index: index,
+                                          seconds: lyrics.lines.indices.contains(index + 1) ? lyrics.lines[index + 1].time - lyrics.lines[index].time : nil,
+                                          playing: music.isPlaying)
     }
 }
 
@@ -175,8 +179,10 @@ struct MusicFloatingLyricsView: View {
                                    music: music, alignment: .center, highlight: look.highlight)
                         .id(index)
                 } else {
-                    Text(content.current).font(look.font(size: size, weight: .bold)).foregroundStyle(look.sung(.white))
-                        .lineLimit(1).minimumScaleFactor(0.5)
+                    // A line too long for the panel scrolls across it instead of shrinking to half size
+                    // and still cutting off (#9434).
+                    MusicFloatingScrollingText(text: content.current, font: look.font(size: size, weight: .bold),
+                                               color: look.sung(.white), seconds: content.seconds, returns: content.index == nil)
                 }
                 if let next = content.next {
                     Text(next).font(look.font(size: size * 0.72, weight: .semibold))
@@ -219,17 +225,69 @@ struct MusicFloatingLyricsView: View {
         .accessibilityLabel(label)
     }
 }
+
+/// The line being sung (or the title): centred while it fits; when it is wider than the panel it holds a moment, then
+/// scrolls until its end shows (#9434). A lyric stays at its end; the title, up for the whole song, goes back to its start.
+/// With Reduce Motion it shrinks to fit instead.
+private struct MusicFloatingScrollingText: View {
+    let text: String
+    let font: Font
+    let color: Color
+    let seconds: Double?
+    let returns: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var textWidth: CGFloat = 0
+    @State private var room: CGFloat = 0
+    @State private var offset: CGFloat = 0
+
+    var body: some View {
+        if reduceMotion {
+            Text(text).font(font).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.5)
+        } else {
+            scrolling
+        }
+    }
+
+    private var scrolling: some View {
+        let overflow = max(0, textWidth - room)
+        return Text(text)
+            .font(font)
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
+            .offset(x: overflow > 0 ? overflow / 2 - offset : 0)
+            // `minWidth: 0`: without it the frame grows with the line, and nothing is ever too wide.
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+            .clipped()
+            .task(id: "\(text)|\(Int(overflow))") {
+                offset = 0
+                guard overflow > 0, room > 0 else { return }
+                let scroll = LyricLineScroll(overflow: overflow, seconds: seconds, pace: 55)
+                try? await Task.sleep(for: .seconds(scroll.hold))
+                guard !Task.isCancelled else { return }
+                withAnimation(.linear(duration: scroll.duration - scroll.hold)) { offset = overflow }
+                guard returns else { return }
+                try? await Task.sleep(for: .seconds(scroll.duration))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.4)) { offset = 0 }
+            }
+    }
+}
 #endif
 
 #if os(iOS)
 /// Floating lyrics on iPhone and iPad (#5169): Picture in Picture fed with still pictures of the lyric lines, drawn
 /// into a small sample buffer only when the line, the play state or the look changes, so it costs next to nothing while
-/// a song plays in the background. It may start when Yingxia goes to the background while a song plays; never while a
+/// a song plays in the background; only a line too wide for the card is drawn at 60 frames a second, while it scrolls. It may start when Yingxia goes to the background while a song plays; never while a
 /// video plays (that player has Picture in Picture of its own), and it ends when Yingxia comes back.
 @MainActor final class MusicPictureLyrics: NSObject {
     static let shared = MusicPictureLyrics()
     /// Pixels: small, wide enough for a long line at a readable size in the smallest Picture in Picture window.
-    private static let pixels = CGSize(width: 720, height: 270)
+    /// Two to one rather than the first card's near three to one, which spread across the screen (#9692); a line
+    /// too wide for it scrolls, as before.
+    private nonisolated static let pixels = CGSize(width: 640, height: 320)
     private var store: Store?
     private let layer = AVSampleBufferDisplayLayer()
     private var host: UIView?
@@ -242,7 +300,21 @@ struct MusicFloatingLyricsView: View {
         var content: MusicFloatingLyricsContent
         var title: String
         var appearance: MusicLyricsAppearance
+
+        /// The same words in the same look, playing or paused.
+        func shows(_ other: Frame) -> Bool {
+            var a = self, b = other
+            a.content.playing = true; b.content.playing = true
+            return a == b
+        }
     }
+
+    /// Moves the line being sung when it is too wide for the card (#9434), only while the window floats.
+    private var scrollTask: Task<Void, Never>?
+    /// Seconds this line has scrolled for, and where that left it (nil: still at its start, cut with an ellipsis). Kept
+    /// over a pause.
+    private var scrolled: Double = 0
+    private var shift: CGFloat?
 
     func start(_ store: Store) {
         guard self.store == nil, AVPictureInPictureController.isPictureInPictureSupported() || Self.qaCardPath != nil else { return }
@@ -286,16 +358,51 @@ struct MusicFloatingLyricsView: View {
             return
         }
         let playingChanged = drawn?.content.playing != frame.content.playing
+        if drawn?.shows(frame) != true { scrolled = 0; shift = nil }
         drawn = frame
         #if DEBUG
         Self.qaWriteCard(frame)
         #endif
-        if let sample = Self.sample(frame) {
-            if layer.status == .failed { layer.flush() }
-            layer.enqueue(sample)
-        }
+        show(Card(frame), shift: shift)
+        startScroll()
         controller?.canStartPictureInPictureAutomaticallyFromInline = frame.content.playing
         if playingChanged { controller?.invalidatePlaybackState() }
+    }
+
+    private func show(_ card: Card, shift: CGFloat?) {
+        guard let sample = sample(card, shift: shift) else { return }
+        if layer.status == .failed { layer.flush() }
+        layer.enqueue(sample)
+    }
+
+    /// Scrolls the line being sung to its end, once. A title, up for the whole song, then goes back to its start.
+    private func startScroll() {
+        scrollTask?.cancel(); scrollTask = nil
+        guard let drawn, drawn.content.playing, controller?.isPictureInPictureActive == true,
+              !UIAccessibility.isReduceMotionEnabled else { return }
+        let card = Card(drawn), returns = drawn.content.index == nil
+        guard card.overflow > 0 else { return }
+        let scroll = LyricLineScroll(overflow: card.overflow, seconds: drawn.content.seconds, pace: 90)
+        guard scrolled < scroll.duration else { return }
+        let clock = ContinuousClock(), began = clock.now - .seconds(scrolled)
+        scrollTask = Task { [weak self] in
+            if let self, self.scrolled < scroll.hold { self.show(card, shift: 0) }
+            var next = max(clock.now, began + .seconds(scroll.hold))
+            while true {
+                try? await clock.sleep(until: next, tolerance: .milliseconds(1))
+                guard !Task.isCancelled, let self, self.controller?.isPictureInPictureActive == true else { return }
+                let elapsed = (clock.now - began) / .seconds(1), shift = scroll.shift(at: elapsed)
+                self.scrolled = elapsed; self.shift = shift
+                self.show(card, shift: shift)
+                if elapsed >= scroll.duration { break }
+                next = max(clock.now, next + .seconds(1.0 / 60))
+            }
+            guard returns else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, let self else { return }
+            self.shift = nil
+            self.show(card, shift: nil)
+        }
     }
 
     private func setUp() {
@@ -329,6 +436,7 @@ struct MusicFloatingLyricsView: View {
     }
 
     private func tearDown() {
+        scrollTask?.cancel(); scrollTask = nil
         guard controller != nil || host != nil else { return }
         if controller?.isPictureInPictureActive == true { controller?.stopPictureInPicture() }
         controller = nil
@@ -355,7 +463,7 @@ struct MusicFloatingLyricsView: View {
                                       space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return }
-        draw(frame, in: context, size: pixels)
+        Card(frame).draw(in: context, size: pixels, shift: nil)
         guard let image = context.makeImage() else { return }
         try? UIImage(cgImage: image).pngData()?.write(to: URL(fileURLWithPath: path))
     }
@@ -365,20 +473,27 @@ struct MusicFloatingLyricsView: View {
 
     // MARK: Drawing
 
-    private static func sample(_ frame: Frame) -> CMSampleBuffer? {
-        let width = Int(pixels.width), height = Int(pixels.height)
-        var buffer: CVPixelBuffer?
+    /// Buffers are used again: a line that scrolls draws sixty cards a second.
+    private lazy var buffers: CVPixelBufferPool? = {
         let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:], kCVPixelBufferCGImageCompatibilityKey: true,
-                          kCVPixelBufferCGBitmapContextCompatibilityKey: true] as CFDictionary
-        guard CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, attributes, &buffer) == kCVReturnSuccess,
-              let buffer else { return nil }
+                          kCVPixelBufferCGBitmapContextCompatibilityKey: true, kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+                          kCVPixelBufferWidthKey: Int(Self.pixels.width), kCVPixelBufferHeightKey: Int(Self.pixels.height)] as CFDictionary
+        var pool: CVPixelBufferPool?
+        CVPixelBufferPoolCreate(nil, nil, attributes, &pool)
+        return pool
+    }()
+
+    private func sample(_ card: Card, shift: CGFloat?) -> CMSampleBuffer? {
+        let pixels = Self.pixels, width = Int(pixels.width), height = Int(pixels.height)
+        var buffer: CVPixelBuffer?
+        guard let buffers, CVPixelBufferPoolCreatePixelBuffer(nil, buffers, &buffer) == kCVReturnSuccess, let buffer else { return nil }
         CVPixelBufferLockBaseAddress(buffer, [])
         let drawn: Bool = {
             guard let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
                                           bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
                                           bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
             else { return false }
-            draw(frame, in: context, size: pixels)
+            card.draw(in: context, size: pixels, shift: shift)
             return true
         }()
         CVPixelBufferUnlockBaseAddress(buffer, [])
@@ -399,53 +514,79 @@ struct MusicFloatingLyricsView: View {
         return sample
     }
 
-    /// A dark card: the song's title small at the top, the line being sung large and the next line under it, centred.
-    private static func draw(_ frame: Frame, in context: CGContext, size: CGSize) {
-        let appearance = frame.appearance
-        let face = MusicLyricsFace(rawValue: appearance.font) ?? .standard
-        let scale = CGFloat(min(appearance.scale, 1.3))
-        context.setFillColor(CGColor(red: 0.06, green: 0.07, blue: 0.1, alpha: 1))
-        context.fill(CGRect(origin: .zero, size: size))
-        func cg(_ color: MusicLyricsColor?, _ fallback: CGColor) -> CGColor {
-            color.map { CGColor(srgbRed: $0.red, green: $0.green, blue: $0.blue, alpha: $0.alpha) } ?? fallback
+    /// A dark card: the song's title small at the top, the line being sung large and the next line under it, centred. The
+    /// lines are set once and drawn as often as the one being sung moves.
+    private struct Card {
+        private struct Line {
+            /// Cut with an ellipsis when it is too wide.
+            var fitted: CTLine
+            /// The whole line, for the one that scrolls.
+            var whole: CTLine
+            var width: CGFloat, ascent: CGFloat, descent: CGFloat
+            var scrolls: Bool
         }
-        let white = CGColor(gray: 1, alpha: 1)
-        var lines: [(String, CTFont, CGColor)] = []
-        if !frame.title.isEmpty, frame.content.index != nil {
-            lines.append((frame.title, face.boldFont(size: 24), CGColor(gray: 1, alpha: 0.45)))
+        private static let margin: CGFloat = 24
+        private let lines: [Line]
+        private let gap: CGFloat
+        /// How much wider the line being sung is than the card.
+        let overflow: CGFloat
+
+        init(_ frame: Frame) {
+            let appearance = frame.appearance
+            let face = MusicLyricsFace(rawValue: appearance.font) ?? .standard
+            let scale = CGFloat(min(appearance.scale, 1.3)), room = MusicPictureLyrics.pixels.width - Self.margin * 2
+            func cg(_ color: MusicLyricsColor?, _ fallback: CGColor) -> CGColor {
+                color.map { CGColor(srgbRed: $0.red, green: $0.green, blue: $0.blue, alpha: $0.alpha) } ?? fallback
+            }
+            func line(_ text: String, _ font: CTFont, _ color: CGColor, scrolls: Bool = false) -> Line {
+                func set(_ text: String) -> CTLine {
+                    CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+                        NSAttributedString.Key(kCTFontAttributeName as String): font,
+                        NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
+                    ]))
+                }
+                let whole = set(text)
+                var ascent: CGFloat = 0, descent: CGFloat = 0
+                let width = CGFloat(CTLineGetTypographicBounds(whole, &ascent, &descent, nil))
+                let fitted = width > room ? CTLineCreateTruncatedLine(whole, Double(room), .end, set("…")) ?? whole : whole
+                return Line(fitted: fitted, whole: whole, width: width, ascent: ascent, descent: descent, scrolls: scrolls)
+            }
+            var lines: [Line] = []
+            if !frame.title.isEmpty, frame.content.index != nil {
+                lines.append(line(frame.title, face.boldFont(size: 24), CGColor(gray: 1, alpha: 0.45)))
+            }
+            let current = line(frame.content.current, face.boldFont(size: 50 * scale),
+                               cg(appearance.highlightColor ?? appearance.sungColor, CGColor(gray: 1, alpha: 1)), scrolls: true)
+            lines.append(current)
+            if let next = frame.content.next, !next.isEmpty {
+                lines.append(line(next, face.boldFont(size: 36 * scale), cg(appearance.upcomingColor, CGColor(gray: 1, alpha: 0.6))))
+            }
+            self.lines = lines
+            gap = 14 * CGFloat(appearance.lineSpacing)
+            overflow = max(0, current.width - room)
         }
-        lines.append((frame.content.current, face.boldFont(size: 50 * scale), cg(appearance.highlightColor ?? appearance.sungColor, white)))
-        if let next = frame.content.next, !next.isEmpty {
-            lines.append((next, face.boldFont(size: 36 * scale), cg(appearance.upcomingColor, CGColor(gray: 1, alpha: 0.6))))
-        }
-        let shaped = lines.map { text, font, color -> CTLine in
-            let string = NSAttributedString(string: text, attributes: [
-                NSAttributedString.Key(kCTFontAttributeName as String): font,
-                NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
-            ])
-            let line = CTLineCreateWithAttributedString(string)
-            let width = CTLineGetTypographicBounds(line, nil, nil, nil)
-            let room = Double(size.width - 48)
-            guard width > room else { return line }
-            let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: [
-                NSAttributedString.Key(kCTFontAttributeName as String): font,
-                NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
-            ]))
-            return CTLineCreateTruncatedLine(line, room, .end, ellipsis) ?? line
-        }
-        let gap: CGFloat = 14 * CGFloat(appearance.lineSpacing)
-        let heights = shaped.map { line -> (ascent: CGFloat, descent: CGFloat) in
-            var ascent: CGFloat = 0, descent: CGFloat = 0
-            _ = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
-            return (ascent, descent)
-        }
-        let total = heights.reduce(0) { $0 + $1.ascent + $1.descent } + gap * CGFloat(max(0, shaped.count - 1))
-        var top = (size.height + total) / 2
-        for (line, height) in zip(shaped, heights) {
-            let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
-            context.textPosition = CGPoint(x: (size.width - width) / 2, y: top - height.ascent)
-            CTLineDraw(line, context)
-            top -= height.ascent + height.descent + gap
+
+        /// `shift`: how far the line being sung has moved; nil draws it standing still, cut with an ellipsis.
+        func draw(in context: CGContext, size: CGSize, shift: CGFloat?) {
+            context.setFillColor(CGColor(red: 0.06, green: 0.07, blue: 0.1, alpha: 1))
+            context.fill(CGRect(origin: .zero, size: size))
+            let total = lines.reduce(0) { $0 + $1.ascent + $1.descent } + gap * CGFloat(max(0, lines.count - 1))
+            var top = (size.height + total) / 2
+            for line in lines {
+                let y = top - line.ascent
+                if line.scrolls, overflow > 0, let shift {
+                    context.saveGState()
+                    context.clip(to: CGRect(x: Self.margin, y: 0, width: size.width - Self.margin * 2, height: size.height))
+                    context.textPosition = CGPoint(x: Self.margin - shift, y: y)
+                    CTLineDraw(line.whole, context)
+                    context.restoreGState()
+                } else {
+                    let width = CGFloat(CTLineGetTypographicBounds(line.fitted, nil, nil, nil))
+                    context.textPosition = CGPoint(x: (size.width - width) / 2, y: y)
+                    CTLineDraw(line.fitted, context)
+                }
+                top -= line.ascent + line.descent + gap
+            }
         }
     }
 }
@@ -477,6 +618,10 @@ extension MusicPictureLyrics: AVPictureInPictureSampleBufferPlaybackDelegate {
 }
 
 extension MusicPictureLyrics: AVPictureInPictureControllerDelegate {
+    nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
+        MainActor.assumeIsolated { startScroll() }
+    }
+
     nonisolated func pictureInPictureController(_ controller: AVPictureInPictureController,
                                                 failedToStartPictureInPictureWithError error: Error) {
         MainActor.assumeIsolated { Diagnostics.shared.record(.info, "music", "floating lyrics didn't start: \(error.localizedDescription)") }
