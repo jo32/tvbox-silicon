@@ -27,25 +27,28 @@ import Testing
     #expect(books.isEmpty, "found \(books.map(\.name))")
 }
 
-/// A sign-in button's script that reads the page it opened (#6975): the viewer sees the page first, and the script gets it
-/// when they are done there.
-@Test func novelSignInButtonReceivesThePageOnceTheViewerIsDone() async throws {
-    if NovelRuntime.profilesRoot == nil {
-        NovelRuntime.profilesRoot = FileManager.default.temporaryDirectory.appendingPathComponent("novel-webview-tests-\(UUID().uuidString)")
+/// With the other sign-ins left waiting on the shared runtime, one at a time.
+extension NovelWaitingSignInTests {
+    /// A sign-in button's script that reads the page it opened (#6975): the viewer sees the page first, and the script gets it
+    /// when they are done there.
+    @Test func novelSignInButtonReceivesThePageOnceTheViewerIsDone() async throws {
+        if NovelRuntime.profilesRoot == nil {
+            NovelRuntime.profilesRoot = FileManager.default.temporaryDirectory.appendingPathComponent("novel-webview-tests-\(UUID().uuidString)")
+        }
+        let server = try await StatusServer.start(status: 200, body: "<html><body>login-response</body></html>")
+        defer { server.stop() }
+        let site = "http://127.0.0.1:\(server.port)"
+        let source = try #require(NovelSource(object: [
+            "bookSourceUrl": site,
+            "loginUrl": "function checkPage() { const response = java.startBrowserAwait('\(site)/login'); java.toast(response.body().includes('login-response')); }",
+        ]))
+        let outcome = try await NovelRuntime.shared.signInAction(source, values: [:], action: "checkPage()")
+        #expect(outcome.browser == site + "/login")
+        #expect(outcome.said.isEmpty)
+        let done = try await NovelRuntime.shared.keepSignInCookies(source, page: site + "/login", cookies: "")
+        #expect(done.browser == nil)
+        #expect(done.said == ["true"])
     }
-    let server = try await StatusServer.start(status: 200, body: "<html><body>login-response</body></html>")
-    defer { server.stop() }
-    let site = "http://127.0.0.1:\(server.port)"
-    let source = try #require(NovelSource(object: [
-        "bookSourceUrl": site,
-        "loginUrl": "function checkPage() { const response = java.startBrowserAwait('\(site)/login'); java.toast(response.body().includes('login-response')); }",
-    ]))
-    let outcome = try await NovelRuntime.shared.signInAction(source, values: [:], action: "checkPage()")
-    #expect(outcome.browser == site + "/login")
-    #expect(outcome.said.isEmpty)
-    let done = try await NovelRuntime.shared.keepSignInCookies(source, page: site + "/login", cookies: "")
-    #expect(done.browser == nil)
-    #expect(done.said == ["true"])
 }
 
 /// A combined book/contents page should be fetched again even in the same reading session.
