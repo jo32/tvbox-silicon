@@ -424,3 +424,46 @@ private actor DanmakuRequestLog {
     })
     #expect(try await tencent.tencent(context)?.title == "葬送的芙莉莲")
 }
+
+/// #9590: a source may name a work with its year ("新聊斋2026") where iQIYI and Tencent Video list it without. The
+/// custom catalog, dandan and a typed search already ask again without the year; the official catalogs now do too,
+/// and only then — a title with no trailing year is searched once.
+@Test func officialCatalogsSearchAgainWithoutATrailingYear() async throws {
+    let base = automaticContext()
+    let context = PlaybackHistoryContext(origin: base.origin, sourceKey: base.sourceKey, sourceName: base.sourceName,
+        videoID: base.videoID, videoName: "新聊斋2026", episodeID: "第1集", episodeName: "第1集", episodeFlag: "line")
+
+    let iqiyiLog = DanmakuRequestLog()
+    let iqiyi = OfficialDanmakuCatalog(http: DanmakuHTTP { request in
+        await iqiyiLog.add(request)
+        let key = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "key" }?.value ?? ""
+        guard !key.contains("2026") else { return Data(#"{"data":{"templates":[]}}"#.utf8) }
+        let root: [String: Any] = ["data": ["templates": [["albumInfo": ["title": "新聊斋", "qipuId": "9", "year": ["value": "2026"],
+            "videos": [["number": "1", "title": "第1集", "pageUrl": "https://www.iqiyi.com/v_a.html"]]]]]]]
+        return try JSONSerialization.data(withJSONObject: root)
+    })
+    #expect(try await iqiyi.iqiyi(context)?.title == "新聊斋")
+    let iqiyiKeys = await iqiyiLog.requests.map {
+        URLComponents(url: $0.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "key" }?.value
+    }
+    #expect(iqiyiKeys == ["新聊斋2026", "新聊斋"])
+
+    let tencentLog = DanmakuRequestLog()
+    let tencent = OfficialDanmakuCatalog(http: DanmakuHTTP { request in
+        await tencentLog.add(request)
+        guard request.url?.path.contains("MultiTerminalSearch") == true else { return Data(#"{"ret":0,"data":{}}"#.utf8) }
+        let query = ((try? JSONSerialization.jsonObject(with: request.httpBody ?? Data())) as? [String: Any])?["query"] as? String ?? ""
+        guard !query.contains("2026") else { return Data(#"{"ret":0,"data":{"areaBoxList":[]}}"#.utf8) }
+        return Data(#"{"ret":0,"data":{"areaBoxList":[{"itemList":[{"videoInfo":{"title":"新聊斋","year":2026},"doc":{"id":"cover2026"}}]}]}}"#.utf8)
+    })
+    #expect(try await tencent.tencent(context)?.title == "新聊斋")
+    #expect(await tencentLog.requests.filter { $0.url?.path.contains("MultiTerminalSearch") == true }.count == 2)
+
+    let plainLog = DanmakuRequestLog()
+    let plain = OfficialDanmakuCatalog(http: DanmakuHTTP { request in
+        await plainLog.add(request)
+        return Data(#"{"data":{"templates":[]}}"#.utf8)
+    })
+    #expect(try await plain.iqiyi(automaticContext()) == nil)
+    #expect(await plainLog.requests.count == 1)
+}

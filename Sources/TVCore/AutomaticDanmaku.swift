@@ -108,12 +108,20 @@ public struct OfficialDanmakuCatalog: Sendable {
     public let http: DanmakuHTTP; public let matchingMode: DanmakuTitleMatchingMode
     public init(http: DanmakuHTTP = .init(), titleMatchingMode: DanmakuTitleMatchingMode = DanmakuService.titleMatchingMode()) { self.http = http; self.matchingMode = titleMatchingMode }
     public func iqiyi(_ context: PlaybackHistoryContext) async throws -> DanmakuMapping? {
-        var url = URLComponents(string: "https://mesh.if.iqiyi.com/portal/lw/search/homePageV3")!
-        url.queryItems = ["key": CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName), "current_page": "1", "mode": "1", "source": "input", "pcv": "13.074.22699",
-            "version": "13.074.22699", "pageNum": "1", "pageSize": "25", "pu": "", "u": UUID().uuidString,
-            "userVip": "0", "vipType": "-1", "osShortName": "win10"].map { URLQueryItem(name: $0.key, value: $0.value) }
-        let root = try await http.json(url.url!, referer: "https://www.iqiyi.com/")
-        return Self.parseIQiyi(root, context: context, matchingMode: matchingMode)
+        func search(_ keyword: String) async throws -> DanmakuMapping? {
+            var url = URLComponents(string: "https://mesh.if.iqiyi.com/portal/lw/search/homePageV3")!
+            url.queryItems = ["key": keyword, "current_page": "1", "mode": "1", "source": "input", "pcv": "13.074.22699",
+                "version": "13.074.22699", "pageNum": "1", "pageSize": "25", "pu": "", "u": UUID().uuidString,
+                "userVip": "0", "vipType": "-1", "osShortName": "win10"].map { URLQueryItem(name: $0.key, value: $0.value) }
+            let root = try await http.json(url.url!, referer: "https://www.iqiyi.com/")
+            return Self.parseIQiyi(root, context: context, matchingMode: matchingMode)
+        }
+        if let mapping = try await search(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName)) { return mapping }
+        // "新聊斋2026" for a work the catalog calls 新聊斋 (#9590): the matcher can only drop the year from results a
+        // search returned, so a search the year emptied is asked again without it.
+        guard let dated = CatalogDanmakuMatcher.trailingYear(context.videoName) else { return nil }
+        try Task.checkCancellation()
+        return try await search(dated.title)
     }
     public static func parseIQiyi(_ root: [String: Any], context: PlaybackHistoryContext, matchingMode: DanmakuTitleMatchingMode = .smart) -> DanmakuMapping? {
         let templates = (root["data"] as? [String: Any])?["templates"] as? [[String: Any]] ?? []
@@ -178,24 +186,33 @@ public struct OfficialDanmakuCatalog: Sendable {
         return target
     }
     public func tencent(_ context: PlaybackHistoryContext) async throws -> DanmakuMapping? {
-        let endpoint = URL(string: "https://pbaccess.video.qq.com/trpc.videosearch.mobile_search.MultiTerminalSearch/MbSearch?vplatform=2")!
-        let payload: [String: Any] = ["version": "25071701", "clientType": 1, "query": CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName), "pagenum": 0,
-            "pagesize": 30, "uuid": UUID().uuidString, "isPrefetch": true, "isneedQc": true,
-            "extraInfo": ["multi_terminal_pc": "1", "themeType": "1", "sugRelatedIds": "{}", "appVersion": ""]]
-        let root = try await http.json(endpoint, body: JSONSerialization.data(withJSONObject: payload), referer: "https://v.qq.com/")
-        let data = root["data"] as? [String: Any] ?? [:]
-        let boxes = data["areaBoxList"] as? [[String: Any]] ?? []
-        let items = boxes.flatMap { $0["itemList"] as? [[String: Any]] ?? [] } + ((data["normalList"] as? [String: Any])?["itemList"] as? [[String: Any]] ?? [])
-        var seen = Set<String>()
-        let candidates = items.compactMap { item -> CatalogDanmakuAnime? in
-            guard let info = item["videoInfo"] as? [String: Any], let title = info["title"] as? String,
-                  (info["playFlag"] as? Int) != 2, let id = (item["doc"] as? [String: Any])?["id"] as? String,
-                  id.range(of: #"^[a-zA-Z0-9]+$"#, options: .regularExpression) != nil else { return nil }
-            let year = (info["year"] as? NSNumber)?.stringValue ?? info["year"] as? String; guard seen.insert(id + "|" + CatalogDanmakuMatcher.normalized(HTMLText.plain(title)) + "|" + (CatalogDanmakuMatcher.parseYear(year ?? "") ?? "")).inserted else { return nil }
-            return CatalogDanmakuAnime(id: id, title: HTMLText.plain(title), source: "tencent", year: year)
+        func search(_ keyword: String) async throws -> CatalogDanmakuAnime? {
+            let endpoint = URL(string: "https://pbaccess.video.qq.com/trpc.videosearch.mobile_search.MultiTerminalSearch/MbSearch?vplatform=2")!
+            let payload: [String: Any] = ["version": "25071701", "clientType": 1, "query": keyword, "pagenum": 0,
+                "pagesize": 30, "uuid": UUID().uuidString, "isPrefetch": true, "isneedQc": true,
+                "extraInfo": ["multi_terminal_pc": "1", "themeType": "1", "sugRelatedIds": "{}", "appVersion": ""]]
+            let root = try await http.json(endpoint, body: JSONSerialization.data(withJSONObject: payload), referer: "https://v.qq.com/")
+            let data = root["data"] as? [String: Any] ?? [:]
+            let boxes = data["areaBoxList"] as? [[String: Any]] ?? []
+            let items = boxes.flatMap { $0["itemList"] as? [[String: Any]] ?? [] } + ((data["normalList"] as? [String: Any])?["itemList"] as? [[String: Any]] ?? [])
+            var seen = Set<String>()
+            let candidates = items.compactMap { item -> CatalogDanmakuAnime? in
+                guard let info = item["videoInfo"] as? [String: Any], let title = info["title"] as? String,
+                      (info["playFlag"] as? Int) != 2, let id = (item["doc"] as? [String: Any])?["id"] as? String,
+                      id.range(of: #"^[a-zA-Z0-9]+$"#, options: .regularExpression) != nil else { return nil }
+                let year = (info["year"] as? NSNumber)?.stringValue ?? info["year"] as? String; guard seen.insert(id + "|" + CatalogDanmakuMatcher.normalized(HTMLText.plain(title)) + "|" + (CatalogDanmakuMatcher.parseYear(year ?? "") ?? "")).inserted else { return nil }
+                return CatalogDanmakuAnime(id: id, title: HTMLText.plain(title), source: "tencent", year: year)
+            }
+            let matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic, matchingMode: matchingMode, in: candidates)
+            return matches.count == 1 ? matches.first : nil
         }
-        let matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic, matchingMode: matchingMode, in: candidates)
-        guard matches.count == 1, let match = matches.first else { return nil }
+        var match = try await search(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName))
+        // "新聊斋2026" for a work the catalog calls 新聊斋 (#9590), as in iqiyi above.
+        if match == nil, let dated = CatalogDanmakuMatcher.trailingYear(context.videoName) {
+            try Task.checkCancellation()
+            match = try await search(dated.title)
+        }
+        guard let match else { return nil }
         let cid = match.id
         let initial = try await tencentPage(cid: cid, pageContext: "cid=\(cid)&detail_page_type=1&req_from=web_vsite&req_type=0")
         var tracks = Self.tencentTracks(initial, cid: cid)
