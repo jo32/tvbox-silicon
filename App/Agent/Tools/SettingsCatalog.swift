@@ -664,7 +664,8 @@ import TVCore
                                          "skip_interval", "slide_seek_span", "double_tap", "brightness_and_volume", "slide_switches_episodes", "watch_page_auto_play",
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
                                          "play_sound_in_background", "live_sort_lines", "airplay_button", "picture_size_button", "picture_aspect_button", "danmaku_button",
-                                         "subtitles_button", "rotate_button", "save_frame_button", "skip_settings_button", "audio_button"]
+                                         "subtitles_button", "rotate_button", "save_frame_button", "skip_settings_button", "audio_button",
+                                         "speed_button", "episodes_button", "change_source_button"]
         let privacyPage: Set<String> = ["send_error_reports", "look_up_titles_on_tmdb", "keep_source_intro"]
         for index in list.indices {
             if playbackPage.contains(list[index].id) { list[index].subpage = { AnyView(PlaybackSettingsView()) } }

@@ -3499,7 +3499,7 @@ struct PlaybackSettingsView: View {
                 .settingsAnchor(.playbackRow("buttonSaveFrame"))
                 #if os(iOS)
                 Toggle(isOn: $showsSourceButton) {
-                    FormLabel(symbol: "arrow.triangle.branch", tint: .blue, title: L10n.text("Change Source"))
+                    FormLabel(symbol: "arrow.left.arrow.right", tint: .blue, title: L10n.text("Change Source"))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.source")
