@@ -677,6 +677,14 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         return folder(item.id).appending(path: media)
     }
 
+    /// A finished single-file download ready to export, with a human-readable filename (#9335).
+    /// Segmented HLS playlists (`.m3u8`) are excluded because exporting the playlist alone would omit its segments.
+    public func exportableFile(for item: DownloadItem) -> (url: URL, suggestedName: String)? {
+        guard let url = file(for: item), DownloadExport.isSingleFile(url) else { return nil }
+        let name = DownloadExport.suggestedFilename(title: item.title, detail: item.episode, extension: url.pathExtension)
+        return (url, name)
+    }
+
     /// Forgets finished downloads whose file is gone: deleted or moved away in Finder, or cleared by
     /// tvOS to free space. They would otherwise stay listed and fail to play.
     public func forgetMissing() {
@@ -812,5 +820,62 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         // The folder itself may have been deleted in Finder.
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try? data.write(to: index, options: .atomic)
+    }
+}
+
+/// Helpers for exporting a cached single-file video or song with a clean filename (#9335).
+public enum DownloadExport {
+    private static let forbidden = CharacterSet(charactersIn: "/\\:?*\"<>|\r\n\t")
+
+    /// Builds a filesystem-safe export filename from a primary title, optional episode/song detail, and file extension.
+    public static func suggestedFilename(title: String, detail: String? = nil, extension ext: String) -> String {
+        let primary = sanitize(title)
+        let secondary = detail.map(sanitize) ?? ""
+        let parts: [String]
+        if !primary.isEmpty && !secondary.isEmpty && secondary != primary {
+            parts = [primary, secondary]
+        } else if !primary.isEmpty {
+            parts = [primary]
+        } else if !secondary.isEmpty {
+            parts = [secondary]
+        } else {
+            parts = ["Export"]
+        }
+        let stem = parts.joined(separator: " - ")
+        let cleanExt = sanitize(ext).trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        return cleanExt.isEmpty ? stem : "\(stem).\(cleanExt)"
+    }
+
+    /// True when `url` exists on disk and is not a segmented HLS playlist.
+    public static func isSingleFile(_ url: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        return url.pathExtension.lowercased() != "m3u8"
+    }
+
+    /// Stages `file` in a unique temporary folder under `suggestedName` (hard-linking first to avoid duplicating bytes)
+    /// so iOS's Files export sheet offers the clean filename.
+    public static func stage(_ file: URL, suggestedName: String) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appending(path: "yingxia-export", directoryHint: .isDirectory)
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let destination = dir.appending(path: suggestedName)
+        do {
+            try FileManager.default.linkItem(at: file, to: destination)
+        } catch {
+            try FileManager.default.copyItem(at: file, to: destination)
+        }
+        return destination
+    }
+
+    /// Removes the temporary staging folder created by `stage(_:suggestedName:)`.
+    public static func cleanupStaged(_ staged: URL) {
+        try? FileManager.default.removeItem(at: staged.deletingLastPathComponent())
+    }
+
+    private static func sanitize(_ raw: String) -> String {
+        let replaced = raw.unicodeScalars.map { forbidden.contains($0) ? " " : String($0) }.joined()
+        let collapsed = replaced.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return collapsed.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
     }
 }

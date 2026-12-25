@@ -446,6 +446,16 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         return FileManager.default.fileExists(atPath: file.path) ? file : nil
     }
 
+    /// A finished cached song ready to export, with a clean `Artist - Title.ext` filename (#9335).
+    public func exportableFile(for item: MusicDownload) -> (url: URL, suggestedName: String)? {
+        guard let url = file(for: item), DownloadExport.isSingleFile(url) else { return nil }
+        let artist = item.track.artists.joined(separator: ", ")
+        let name = artist.isEmpty
+            ? DownloadExport.suggestedFilename(title: item.track.title, extension: url.pathExtension)
+            : DownloadExport.suggestedFilename(title: artist, detail: item.track.title, extension: url.pathExtension)
+        return (url, name)
+    }
+
     /// The saved file of a podcast episode (`MusicSourceEpisode.podcastKey`), when it is on this device.
     public func episodeFile(_ key: String) -> URL? {
         items.first { $0.status == .completed && $0.track.source?.podcastKey == key }.flatMap(file(for:))
