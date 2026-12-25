@@ -584,6 +584,10 @@ public final class PodcastStore: @unchecked Sendable {
 
     public func resumePosition(of episode: PodcastEpisode) -> Double? { progress[episode.id]?.resumePosition }
 
+    /// What "play a podcast" starts (#8377): the newest episode not yet played, from the recent
+    /// list New Episodes shows; nil when caught up.
+    public var nextToPlay: PodcastEpisode? { recent.first { state(of: $0) != .played } }
+
     /// Whether a downloaded episode is deleted once it has been played (#8140).
     public nonisolated static let deleteAfterPlayedKey = "podcast.deleteAfterPlayed"
     public static var deleteAfterPlayed: Bool {

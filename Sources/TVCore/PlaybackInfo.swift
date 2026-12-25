@@ -1,5 +1,12 @@
 import Foundation
 
+/// The Apple TV player's clock (#7942): with the transport bar as it always has, or kept on the picture while
+/// the controls are hidden when Always Show Clock is on. Off unless chosen, so the picture stays bare by default.
+public enum TVPlayerClock {
+    public static let alwaysKey = "player.tvClockAlways"
+    public static func shows(always: Bool, controls: Bool) -> Bool { always || controls }
+}
+
 /// What the player's info panel shows (Settings → Show Video Info, off by default): the picture, the sound and the
 /// stream's rate, one line each, from what AVFoundation reports about the playing item; and the short tags over the
 /// seek bar (`badges`), which show with the controls. Only the wording lives here; the app reads the values.
@@ -64,7 +71,16 @@ public struct PlaybackInfo: Equatable, Sendable {
         }
         if let codec { parts.append(codec) }
         if width > 0, height > 0 { parts.append("\(width)×\(height)") }
-        if let frameRate, frameRate.isFinite, frameRate > 0 { parts.append(Self.number(frameRate, digits: 2) + " fps") }
+        if let frameRate, frameRate.isFinite, frameRate > 0 {
+            // Smooth Motion's rate beside the file's own, as the tag over the seek bar writes it (#8563):
+            // the panel alone read as if nothing had changed.
+            if let smoothedFrameRate, smoothedFrameRate.isFinite,
+               Self.roundedRate(smoothedFrameRate) > Self.roundedRate(frameRate) {
+                parts.append(Self.number(frameRate, digits: 2) + "→" + Self.number(smoothedFrameRate, digits: 2) + " fps")
+            } else {
+                parts.append(Self.number(frameRate, digits: 2) + " fps")
+            }
+        }
         // Dolby Vision names itself; its base layer's transfer function would only repeat it.
         if codec?.hasPrefix("Dolby Vision") != true, let range = transferFunction.flatMap(Self.dynamicRange) { parts.append(range) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

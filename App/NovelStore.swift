@@ -558,6 +558,7 @@ import TVCore
         shelf.removeAll { $0.id == oldID || $0.id == entry.id }
         shelf.insert(entry, at: 0)
         saveShelf(deferDiskWrite: deferDiskWrite)
+        ReadingReporter.shared.read(.init(book), part: String(chapter.index), chapter: chapter.index, of: count)
     }
 
     // The check belongs to the shelf, so opening the full grid does not cancel the remaining books.
@@ -682,11 +683,17 @@ enum NovelChapterTitle {
     static func key(_ title: String) -> String { NovelChapterMatch.key(title) }
 }
 
-/// What a press and hold on a sentence does (#7562).
+/// What a press and hold on a sentence does (#7562, #8868).
 enum NovelLongPressAction: String, CaseIterable, Identifiable {
-    case readAloud, lookUp
+    case readAloud, lookUp, removeText
     var id: String { rawValue }
-    var title: String { self == .readAloud ? L10n.text("Read Aloud") : L10n.text("Look Up") }
+    var title: String {
+        switch self {
+        case .readAloud: L10n.text("Read Aloud")
+        case .lookUp: L10n.text("Look Up")
+        case .removeText: L10n.text("Remove Text")
+        }
+    }
 }
 
 /// Turning pages, or one long column to scroll.

@@ -235,6 +235,8 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
     private let defaults: UserDefaults
     private let lock = NSLock()
     private var cached: [MusicExtension]?
+    /// Counts the list's changes, for `save`.
+    private var revision = 0
 
     public init(folder: URL, defaults: UserDefaults) { self.folder = folder; self.defaults = defaults }
 
@@ -399,13 +401,24 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
         }
     }
 
+    /// Writes the list to the settings without holding `lock`, as `LXSourceLibrary.save` does and for the same reason.
+    private func save() {
+        var written: Int
+        repeat {
+            let (list, current) = lock.withLock { (cached ?? [], revision) }
+            written = current
+            if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: Self.defaultsKey) }
+        } while lock.withLock { revision } != written
+    }
+
     func update(_ change: (inout [MusicExtension]) throws -> Void) rethrows {
         try lock.withLock {
             var list = cached ?? defaults.data(forKey: Self.defaultsKey).flatMap { try? JSONDecoder().decode([MusicExtension].self, from: $0) } ?? []
             try change(&list)
             cached = list
-            if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: Self.defaultsKey) }
+            revision += 1
         }
+        save()
         // iCloud sync uploads the change.
         DispatchQueue.main.async { NotificationCenter.default.post(name: Self.changed, object: nil) }
     }

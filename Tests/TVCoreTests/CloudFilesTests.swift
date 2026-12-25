@@ -722,6 +722,17 @@ import Testing
         #expect(try JSONDecoder().decode(AListServer.self, from: JSONEncoder().encode(server)).isEmby)
     }
 
+    /// Emby lists an episode's other versions only when they are asked for by name (#9643): a season's page asks.
+    @Test func aSeasonsPageAsksEmbyForEveryVersion() async throws {
+        EmbyStub.reset()
+        let server = AListServer(name: "Home", address: "http://emby.test/emby", username: "me", password: "pw", kind: .emby)
+        let client = Emby(session: EmbyStub.session)
+        _ = try? await client.list(server, id: "season")
+        #expect(!EmbyStub.calls.contains { $0.contains("AlternateMediaSources") })
+        _ = try? await client.folder(server, id: "season")
+        #expect(EmbyStub.calls.contains { $0.contains("/Items?Fields=Path,Container,MediaSources,AlternateMediaSources&ParentId=season") })
+    }
+
     @Test func aZSpaceNasAtPort8021UsesItsEmbyMediaServer() async throws {
         EmbyStub.reset()
         var server = try #require(await Emby.probe(URL(string: "http://emby.test:8021")!, session: EmbyStub.session))

@@ -18,6 +18,9 @@ public actor CloudPosters {
         public init(mediaType: TMDBMatch.MediaType, id: Int, name: String, year: Int?, poster: URL?) {
             self.mediaType = mediaType; self.id = id; self.name = name; self.year = year; self.poster = poster
         }
+        public init(_ details: TMDBMatch.Details) {
+            self.init(mediaType: details.mediaType, id: details.id, name: details.name, year: details.year, poster: details.poster)
+        }
     }
 
     private struct Waiter {
@@ -49,9 +52,26 @@ public actor CloudPosters {
 
     /// What is kept for the name, without asking: nil when it hasn't been asked (or should be asked again), `.some(nil)`
     /// when it found nothing.
-    public func kept(_ name: MediaName) -> Work?? {
-        guard name.isTitle, let row = try? database?.read({ db in
-            try db.query("SELECT saved, work FROM cloud_posters WHERE key = ?", [.text(Self.key(name))]) { ($0.double(0), $0.data(1)) }.first
+    public func kept(_ name: MediaName) -> Work?? { name.isTitle ? kept(key: Self.key(name)) : nil }
+
+    /// The work the viewer chose for a folder or video by hand (#6232), kept by the work: asked for once, by its id, never
+    /// searched for by name. Nil when its details can't be had now; nothing is kept then.
+    public func work(chosen type: TMDBMatch.MediaType, id: Int, season: Int?,
+                     details: @Sendable (TMDBMatch.MediaType, Int, Int?) async throws -> Work = CloudPosters.details) async -> Work? {
+        let key = "chosen|\(type.rawValue)|\(id)"
+        if case .some(.some(let work)) = kept(key: key) { return work }
+        guard TMDBMatch.enabled, let work = try? await details(type, id, season) else { return nil }
+        keep(work, for: key)
+        return work
+    }
+
+    @Sendable public static func details(_ type: TMDBMatch.MediaType, _ id: Int, _ season: Int?) async throws -> Work {
+        Work(try await TMDBMatch.details(type, id: id, season: season))
+    }
+
+    private func kept(key: String) -> Work?? {
+        guard let row = try? database?.read({ db in
+            try db.query("SELECT saved, work FROM cloud_posters WHERE key = ?", [.text(key)]) { ($0.double(0), $0.data(1)) }.first
         }) else { return nil }
         let work = row.1.flatMap { try? JSONDecoder().decode(Work.self, from: $0) }
         // A find stands two months; "nothing" is asked again after a week.

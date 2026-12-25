@@ -51,6 +51,8 @@ struct TransferPlan: Codable, Sendable {
     /// The source's comment feed for this episode, so cached playback can show the same
     /// comments the stream had (#4819). Nil for a Bilibili feed, whose cid covers it.
     var danmakuFeed: String?
+    /// HLS: ad segments were left out (#2320), so a renewed link leaves them out as well and its parts still match.
+    var skipsAds: Bool?
     var expected: Int64? {
         guard kind != .hls else { return nil }
         let lengths = files.map(\.length)
@@ -183,7 +185,8 @@ struct Transfer: Sendable {
     // MARK: Planning
 
     /// Works out what the resolved address is: DASH, an HLS playlist, or a plain file.
-    func prepare(_ channel: Channel) async throws -> TransferPlan {
+    /// `skipsAds`: leaves out the ad segments of an HLS playlist, as Skip Ad Segments does while streaming.
+    func prepare(_ channel: Channel, skipsAds: Bool = AdSkip.enabled) async throws -> TransferPlan {
         if let dash = DashStreams.files(for: channel.url) {
             var plan = try await prepare(dash)
             plan.danmakuFeed = DanmakuSource.feed(for: channel.url)
@@ -199,7 +202,7 @@ struct Transfer: Sendable {
             if Self.total(response).map({ $0 > Int64(head.count) }) ?? (head.count >= 65_536) {
                 text = String(decoding: try await get([channel.url], headers: headers, counts: false).0, as: UTF8.self)
             }
-            var plan = try await prepareHLS(text, base: base, headers: headers)
+            var plan = try await prepareHLS(text, base: base, headers: headers, skipsAds: skipsAds)
             plan.danmakuFeed = DanmakuSource.feed(for: channel.url)
             return plan
         }
@@ -227,7 +230,7 @@ struct Transfer: Sendable {
                             streamInfo: dash.streamInfo, label: dash.label, cid: dash.cid, duration: dash.duration)
     }
 
-    private func prepareHLS(_ playlist: String, base: URL, headers: [String: String]) async throws -> TransferPlan {
+    private func prepareHLS(_ playlist: String, base: URL, headers: [String: String], skipsAds: Bool) async throws -> TransferPlan {
         var text = playlist, base = base, label: String?
         // A master playlist: take the best variant (by bandwidth), which may itself be a master.
         for _ in 0..<3 {
@@ -237,8 +240,16 @@ struct Transfer: Sendable {
             guard Self.isPlaylist(data) else { throw TransferError.notMedia }
             text = String(decoding: data, as: UTF8.self); base = response.url ?? best.url
         }
+        var cut: Bool?
+        if skipsAds, let cleaned = HLS.withoutAds(text, base: base) {
+            Diagnostics.shared.record(.info, "download", "ads left out runs=\(cleaned.runs) seconds=\(Int(cleaned.seconds)) host=\(cleaned.host)")
+            text = cleaned.text
+            cut = true
+        }
         let local = try HLS.localize(text, base: base)
-        return TransferPlan(kind: .hls, headers: headers, parts: local.parts, playlist: local.playlist, label: label)
+        var plan = TransferPlan(kind: .hls, headers: headers, parts: local.parts, playlist: local.playlist, label: label)
+        plan.skipsAds = cut
+        return plan
     }
 
     /// Resolves the episode again after its links expired and carries the progress over when the
@@ -247,7 +258,10 @@ struct Transfer: Sendable {
         let channel = try await resolve()
         var plan: TransferPlan
         if old.kind == .dash, let dash = DashStreams.files(for: channel.url, quality: old.quality) { plan = try await prepare(dash) }
-        else { plan = try await prepare(channel) }
+        else {
+            // As the download started, whatever the switch says now: other segments would start it over.
+            plan = try await prepare(channel, skipsAds: old.kind == .hls ? old.skipsAds == true : AdSkip.enabled)
+        }
         // An encrypted episode came as a new clear copy.
         old.files.flatMap(\.urls).filter { url in !plan.files.contains { $0.urls.contains(url) } }.forEach(copies.discard)
         // A link renewed after the feed left the registry keeps the one the download started with (#4819).
@@ -583,6 +597,16 @@ enum HLS {
             }
         }
         return result
+    }
+
+    /// The playlist without the ad runs `AdSkip` clearly recognizes; nil when there are none. A film encrypted without
+    /// an IV of its own is left whole: its segments are then decrypted by their place in the playlist, which a cut
+    /// moves, and a download keeps the damage.
+    static func withoutAds(_ text: String, base: URL) -> AdSkip.Result? {
+        let keys = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("#EXT-X-KEY:") }
+            .map { attributes(String($0.dropFirst("#EXT-X-KEY:".count))) }
+        guard keys.allSatisfy({ $0["METHOD"] == "NONE" || $0["IV"] != nil }) else { return nil }
+        return AdSkip.clean(text, origin: base)
     }
 
     /// The playlist with every key, initialization section and segment pointed at a file under `parts/`,

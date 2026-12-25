@@ -1,5 +1,6 @@
 // The trailers for the cinema's screen: each asked for only once its title is up, muted until the viewer wants sound. Until
-// one plays, or where none can, the title's still picture stays.
+// one plays, or where none can, the title's still picture stays. `above`: never drawn with, always laid over the picture,
+// as where the app draws that.
 import { Color, LinearFilter, Matrix4, type PerspectiveCamera, VideoTexture } from "three";
 import { clamp } from "./util";
 
@@ -18,7 +19,7 @@ export class Trailers {
   private small = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
   private now = { tint: new Color(1, 1, 1), bright: 1 };
 
-  constructor(private keys: string[], private phone: boolean, private over: HTMLElement) {
+  constructor(private keys: string[], private phone: boolean, private over: HTMLElement, private above = false) {
     this.reels = keys.map(() => null);
     this.small.canvas.width = this.small.canvas.height = 8;
     document.addEventListener("visibilitychange", () => { if (document.hidden) this.rest(); });
@@ -61,7 +62,7 @@ export class Trailers {
     try {
       const answer = await fetch(`/y/trailer/${this.keys[i]}${this.phone ? "?small" : ""}`);
       if (!answer.ok) return;
-      this.load(i, ((await answer.json()) as { url: string }).url, true);
+      this.load(i, ((await answer.json()) as { url: string }).url, !this.above);
     } catch { /* the still stays */ }
   }
 

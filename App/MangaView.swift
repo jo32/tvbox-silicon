@@ -8,10 +8,19 @@ enum MangaCategoryLayout {
     static let rowSpacing: CGFloat = max(Layout.cardSpacing, Layout.sectionSpacing * 0.5)
 }
 
+/// The rows of the reader's own comics at the top of the Manga page, each hidden on its own (#9804, #6857) as Watch Now's
+/// are. Both show until switched off, and hiding one keeps what it lists.
+enum MangaPageRows {
+    static let historyKey = "manga.showsContinueReading"
+    static let favoritesKey = "manga.showsFavorites"
+}
+
 /// The Manga section: what the viewer is reading and saved, then the chosen Venera source's explore pages.
 struct MangaView: View {
     @State private var store = MangaStore.shared
     @Environment(\.openRoute) private var openRoute
+    @StoredSetting(MangaPageRows.historyKey) private var showsHistory = true
+    @StoredSetting(MangaPageRows.favoritesKey) private var showsFavorites = true
 
     var body: some View {
         Group {
@@ -20,7 +29,7 @@ struct MangaView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
-                        if !store.history.isEmpty {
+                        if showsHistory, !store.history.isEmpty {
                             let history = Array(store.history.prefix(20))
                             let captions = Dictionary(history.map { ($0.id, MangaProgressText.short($0)) }, uniquingKeysWith: { a, _ in a })
                             MangaShelfRow(title: L10n.text("Continue Reading"), comics: history.map(\.comic), captions: captions,
@@ -37,7 +46,7 @@ struct MangaView: View {
                                     }
                             }
                         }
-                        if !store.favorites.isEmpty {
+                        if showsFavorites, !store.favorites.isEmpty {
                             // Those with new chapters first, saying how many (#1105).
                             let favorites = store.favoritesByUpdates.prefix(30)
                             MangaShelfRow(title: L10n.text("Favorites"), comics: favorites.map(\.comic),
@@ -849,6 +858,12 @@ struct MangaSearchView: View {
     private var searchID: String { "\(submitted)|\(attempt)" }
     private var allFailed: Bool { total > 0 && searched >= total && comics.isEmpty && failures.count == total }
 
+    /// `asked`: words to search for as it opens (a book on someone's profile).
+    init(asked: String = "") {
+        _query = State(initialValue: asked)
+        _submitted = State(initialValue: asked)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: searchSpacing) {
@@ -1237,30 +1252,44 @@ struct MangaLibraryView: View {
     enum Kind { case favorites, history, bookmarks }
     let kind: Kind
     @State private var store = MangaStore.shared
+    /// Narrows the grid by title, author or tag (#4720): a long Favorites list was a scroll to find
+    /// one comic in, where the bookshelf already searches.
+    @State private var query = ""
+    /// How Favorites are ordered (#4720), kept across visits as the bookshelf's sort is.
+    @StoredSetting("manga.favoriteSort") private var sort = MangaLibrary.FavoriteSort.updates
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
     var body: some View {
+        // Worked out once for the grid and its empty state; with nothing typed every comic stays.
+        let favorites = kind == .favorites ? MangaLibrary.sorted(store.favoritesByUpdates, by: sort).filter { $0.comic.matches(query) } : []
+        let history = kind == .history ? store.history.filter { $0.comic.matches(query) } : []
+        let bookmarks = kind == .bookmarks ? MangaLibrary.bookmarkedComics(store.bookmarks).filter { $0.comic.matches(query) } : []
         ScrollView {
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                 switch kind {
                 case .favorites:
-                    ForEach(store.favoritesByUpdates) { favorite in
+                    ForEach(favorites) { favorite in
                         MangaComicLink(comic: favorite.comic, caption: MangaProgressText.updates([favorite.comic])[favorite.id], showsSource: true,
                                        newChapters: store.newChapters(favorite.comic))
                             .contextMenu { Button(L10n.text("Remove from Favorites"), systemImage: "heart.slash", role: .destructive) { store.toggleFavorite(favorite.comic) } }
                     }
                 case .history:
-                    ForEach(store.history) { progress in
+                    ForEach(history) { progress in
                         MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress))
                             .contextMenu { Button(L10n.text("Remove from History"), menuIcon: "trash", role: .destructive) { store.forget(progress) } }
                     }
                 case .bookmarks:
-                    ForEach(MangaLibrary.bookmarkedComics(store.bookmarks)) { bookmark in
+                    ForEach(bookmarks) { bookmark in
                         MangaComicLink(comic: bookmark.comic, caption: bookmark.chapterTitle)
                     }
                 }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+            if searching, favorites.isEmpty, history.isEmpty, bookmarks.isEmpty {
+                ContentUnavailableView.search(text: query).padding(.top, 40)
+            }
         }
+        .catalogSearchable(text: $query, prompt: L10n.text("Comic title or author"))
         .background { Backdrop() }
         .screenTitle(title)
         #if !os(tvOS)
@@ -1269,6 +1298,17 @@ struct MangaLibraryView: View {
                 Button(L10n.text("Clear"), role: .destructive) { store.clearHistory() }
             }
             if kind == .favorites, !store.favorites.isEmpty {
+                Menu {
+                    Picker(L10n.text("Sort By"), selection: $sort) {
+                        Text(L10n.text("New Chapters First")).tag(MangaLibrary.FavoriteSort.updates)
+                        Text(L10n.text("Title")).tag(MangaLibrary.FavoriteSort.title)
+                        Text(L10n.text("Recently Added")).tag(MangaLibrary.FavoriteSort.added)
+                    }
+                } label: {
+                    MenuIcon.toolbarImage("arrow.up.arrow.down")
+                }
+                .accessibilityLabel(L10n.text("Sort By"))
+                .accessibilityIdentifier("manga.favorites.sort")
                 // Ask every favorite's source now, past the six-hour wait: new chapters shouldn't
                 // have to wait for the next automatic round to be badged.
                 Button { store.checkUpdates(force: true) } label: {

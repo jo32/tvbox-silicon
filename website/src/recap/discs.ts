@@ -16,16 +16,27 @@ export class Discs {
   private slide = new Spring(110, 14.5);
   private clock = 0;
   beyond = 0;
+  // Thrown by a finger: runs on as far as that carries it, but at least one for a flick, and slows down onto an item.
+  free = false;
+  private goal = 0;
+  throw(from: number) {
+    const { slide } = this, flick = Math.abs(slide.speed) > 1.2 ? Math.sign(slide.speed) : 0, goal = Math.round(slide.thrown(3.4, 14)), least = Math.round(from) + flick;
+    this.goal = clamp(flick > 0 ? Math.max(goal, least) : flick < 0 ? Math.min(goal, least) : goal, 0, this.cases.length - 1);
+    slide.throwTo(this.goal);
+    this.free = true;
+  }
   private ray = new Raycaster();
   private phone = false;
 
-  constructor(private film: Film, renderer: WebGLRenderer) {
+  constructor(private film: Film, renderer: WebGLRenderer | null) {
     const { scene } = this;
     scene.background = new Color(0x000000);
-    const maker = new PMREMGenerator(renderer);
-    scene.environment = maker.fromScene(new RoomEnvironment(), 0.03).texture;
-    scene.environmentIntensity = 0.42;
-    maker.dispose();
+    if (renderer) {
+      const maker = new PMREMGenerator(renderer);
+      scene.environment = maker.fromScene(new RoomEnvironment(), 0.03).texture;
+      scene.environmentIntensity = 0.42;
+      maker.dispose();
+    }
     const key = new SpotLight(0xffffff, 38, 30, 0.6, 0.8), side = new DirectionalLight(0x9db8ff, 0.7);
     key.position.set(-2, 6, 7);
     side.position.set(6, 2, 2);
@@ -74,8 +85,11 @@ export class Discs {
     this.camera.updateProjectionMatrix();
   }
 
-  private get at() { return this.slide.at; }
+  get at() { return this.slide.at; }
   // The song a drag comes to rest on, by where it is and how fast it was going when let go.
+  get resting() { return clamp(this.slide.at, 0, this.cases.length - 1); }
+  // At an item at once, without passing the others.
+  put(item: number) { this.slide.rest(item); }
   landing() { return clamp(Math.round(this.slide.at + clamp(this.slide.speed * 0.2, -3, 3)), 0, this.cases.length - 1); }
 
   // Which song a place in the scene (0-1) is at, in fractions, and back.
@@ -95,6 +109,7 @@ export class Discs {
     const { slide } = this, passed = Math.min(0.05, time - this.clock), goal = Math.floor(pos) + smooth(0.22, 0.78, pos % 1);
     if (held) slide.follow(pos + this.beyond, passed);
     else if (time - this.clock > 0.25) slide.rest(goal);
+    else if (this.free) slide.glide(this.goal, passed);
     else slide.settle(goal, passed);
     this.clock = time;
     const shift = this.phone ? 0.35 : 0.8, arrive = 1 - smooth(0, 0.1, t);

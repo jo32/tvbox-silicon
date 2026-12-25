@@ -20,6 +20,7 @@ const PAGE_SECONDS = 300;
 const DETAILS_SECONDS = 86400;
 const PROFILE_RECS = 12;
 const PROFILE_WATCHED = 18;
+const PROFILE_ROW = 12; // songs, and books, on /u/<id>
 
 type Lang = "en" | "ja" | "ko" | "zh-Hant" | "zh-Hans";
 const LANGS: Lang[] = ["en", "ja", "ko", "zh-Hant", "zh-Hans"];
@@ -44,6 +45,8 @@ const STRINGS = {
   profileTitle: { en: "{name} on Yingxia", ja: "映匣の{name}さん", ko: "Yingxia의 {name}님", "zh-Hant": "{name} 在映匣", "zh-Hans": "{name} 在映匣" },
   recSection: { en: "Recommends", ja: "おすすめ", ko: "추천", "zh-Hant": "推薦", "zh-Hans": "推荐" },
   watchedSection: { en: "Watched Lately", ja: "最近観たもの", ko: "최근 본 작품", "zh-Hant": "最近看過", "zh-Hans": "最近看过" },
+  playedSection: { en: "Played Lately", ja: "最近聴いたもの", ko: "최근 들은 곡", "zh-Hant": "最近聽過", "zh-Hans": "最近听过" },
+  readSection: { en: "Read Lately", ja: "最近読んだもの", ko: "최근 읽은 작품", "zh-Hant": "最近讀過", "zh-Hans": "最近读过" },
   historyPrivate: {
     en: "{name} keeps their watch history private.", ja: "{name}さんは視聴履歴を非公開にしています。", ko: "{name}님은 시청 기록을 비공개로 해 두었습니다.",
     "zh-Hant": "{name} 未公開觀看記錄。", "zh-Hans": "{name} 未公开观看记录。",
@@ -111,9 +114,11 @@ function pickLang(request: Request): Lang {
 interface Person { id: string | null; name: string; avatar: string | null; tier: string }
 interface Rec { id: string; work: string; note: string; created: number; updated: number }
 interface Watched { work: string; last: number; progress: number | null; season: number | null; episode: number | null }
+interface Listened { key: string; last: number; plays: number; info: Song }
+interface Read { key: string; kind: "novel" | "comic"; title: string; author: string | null; cover: string | null; last: number; chapter: number | null; chapters: number | null }
 interface Profile {
   id: string; name: string; avatar: string | null; tier: string; memberSince: number | null; history?: boolean;
-  watched: { count: number; items: Watched[] } | null; recommendations?: { count: number; items: Rec[] };
+  watched: { count: number; items: Watched[] } | null; listened?: { count: number; items: Listened[] } | null; read?: { count: number; items: Read[] } | null; recommendations?: { count: number; items: Rec[] };
 }
 interface Song { title: string; artists: string[]; album?: string; duration?: number; artwork?: string }
 interface SharedPlaylist { id: string; name: string; count: number; tracks: Song[]; created: number; updated: number; person: Person }
@@ -228,6 +233,11 @@ section h2{font-size:28px;font-weight:600;letter-spacing:-.02em;margin:0 0 18px}
 .tile .poster{width:100%;box-shadow:0 6px 16px rgba(0,0,0,.12)}
 .tile .t{margin-top:8px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .s{font-size:13px;color:var(--sub)}
+.tile .s.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.sq .poster{aspect-ratio:1}
+.board{position:relative;overflow:hidden;background:linear-gradient(135deg,hsl(var(--h) 24% 36%),hsl(var(--h) 32% 20%))}
+.board span{position:absolute;inset:0;padding:14px;color:rgba(255,255,255,.9);font-size:15px;font-weight:600;line-height:1.3;overflow:hidden}
+.board img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .bar{height:3px;border-radius:2px;background:#e5e5ea;margin-top:6px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--blue)}
 .note{background:var(--card);border-radius:22px;padding:28px;text-align:center;color:var(--sub)}
@@ -416,6 +426,14 @@ async function profilePage(request: Request, id: string, lang: Lang): Promise<Re
     return `<a class="tile"${href}>${d.poster ? `<img class="poster" src="${esc(picture(d.poster, "w342"))}" alt="" loading="lazy">` : `<div class="poster"></div>`}<div class="t">${esc(d.name)}</div>${progressHTML(item, lang)}</a>`;
   }).join("");
 
+  // Songs and books, one row each; a cover that is missing leaves its title on the board.
+  const hue = (title: string) => [...title].reduce((sum, c) => (sum * 31 + c.codePointAt(0)!) % 3600, 0) % 360; // a title keeps its colour
+  const tile = (cover: string, title: string, sub: string, square: boolean) =>
+    `<div class="tile${square ? " sq" : ""}"><div class="poster board" style="--h:${hue(title)}"><span>${esc(title)}</span>${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</div><div class="t">${esc(title)}</div>${sub ? `<div class="s one">${esc(sub)}</div>` : ""}</div>`;
+  const songs = (person.listened?.items ?? []).slice(0, PROFILE_ROW).map((item) => tile(https(item.info.artwork), item.info.title, item.info.artists.join(" / "), true)).join("");
+  const books = (person.read?.items ?? []).slice(0, PROFILE_ROW).map((item) => tile(https(item.cover ?? undefined), item.title,
+    item.author ?? (item.chapter && item.chapters && item.chapters >= item.chapter ? `${item.chapter} / ${item.chapters}` : ""), false)).join("");
+
   const historyHidden = person.history === false || person.watched === null;
   const body = `
 <div class="who">${avatarHTML(person, 112, lang)}<h1>${esc(name)}${tierHTML(person.tier)}</h1><div class="facts">${esc(facts)}</div></div>
@@ -423,6 +441,8 @@ ${recCards ? `<section><h2>${esc(STRINGS.recSection[lang])}</h2><div class="recs
 <section><h2>${esc(STRINGS.watchedSection[lang])}</h2>${historyHidden
     ? `<div class="note">${esc(fill(STRINGS.historyPrivate[lang], { name }))}</div>`
     : tiles ? `<div class="grid">${tiles}</div>` : `<div class="note">${esc(STRINGS.nothingYet[lang])}</div>`}</section>
+${songs ? `<section><h2>${esc(STRINGS.playedSection[lang])}</h2><div class="grid">${songs}</div></section>` : ""}
+${books ? `<section><h2>${esc(STRINGS.readSection[lang])}</h2><div class="grid">${books}</div></section>` : ""}
 ${cta(lang)}`;
 
   const firstRec = recs.map((rec) => found.get(rec.work)).find(Boolean);
@@ -506,12 +526,29 @@ async function trailer(title: string, small: boolean): Promise<Response> {
   return none();
 }
 
-async function yearPage(request: Request, id: string, lang: Lang): Promise<Response> {
+// A recap's song and book covers, through the page's own address: the film can only draw with pictures it may read, and
+// whoever looks at the page doesn't show up at the covers' hosts. Only what the recap itself names: /y/<id>/art/s0.
+const ART_TYPES = /^image\/(jpeg|png|webp|gif|avif)\b/;
+async function recapArt(id: string, kind: string, index: number, version: string): Promise<{ response: Response; keep: boolean }> {
+  const none = (seconds: number) => new Response(null, { status: 404, headers: { "cache-control": `public, max-age=${seconds}` } });
+  try {
+    const recap = await getJSON<Recap>(`${ACCOUNTS}/v1/recaps/${id}${version ? `?v=${version}` : ""}`);
+    const from = https(kind === "s" ? recap.songs?.[index]?.artwork : recap.books?.[index]?.cover);
+    if (!from) return { response: none(60), keep: false };
+    const art = await fetch(from, { headers: { accept: "image/webp,image/jpeg,image/png", "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(10_000) });
+    const type = art.headers.get("content-type") ?? "";
+    if (!art.ok || !ART_TYPES.test(type) || Number(art.headers.get("content-length") ?? 0) > 12_000_000) return { response: none(300), keep: true };
+    return { response: new Response(art.body, { headers: { "content-type": type, "cache-control": "public, max-age=604800", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox" } }), keep: String(recap.updated ?? "") === version };
+  } catch { return { response: none(60), keep: false }; }
+}
+
+async function yearPage(request: Request, id: string, lang: Lang, version: string): Promise<Response> {
   const origin = new URL(request.url).origin;
   let recap: Recap;
-  try { recap = await getJSON(`${ACCOUNTS}/v1/recaps/${id}`); } catch (problem) { return gone(request, lang, problem instanceof Missing ? 404 : 502, problem instanceof Missing ? "gone" : "error"); }
+  try { recap = await getJSON(`${ACCOUNTS}/v1/recaps/${id}${version ? `?v=${version}` : ""}`); } catch (problem) { return gone(request, lang, problem instanceof Missing ? 404 : 502, problem instanceof Missing ? "gone" : "error"); }
   const { body, ...head } = await recapPage(recap, lang, {
-    esc, fill, picture, https, isCJK, local: localPicture, details: (work) => details(work, lang, origin), avatar: (person, size) => avatarHTML(person, size, lang),
+    esc, fill, picture, https, isCJK, local: localPicture,
+    art: (kind, i) => (https(kind === "s" ? recap.songs?.[i]?.artwork : recap.books?.[i]?.cover) ? `/y/${id}/art/${kind}${i}${recap.updated ? `?v=${recap.updated}` : ""}` : ""), details: (work) => details(work, lang, origin), avatar: (person, size) => avatarHTML(person, size, lang),
     tier: tierHTML, name: (name) => shownName(name, lang), cta: () => cta(lang),
   });
   return page({ ...head, image: head.image || `${origin}/og/${OG_IMAGE[lang]}.jpg`, url: `${origin}/y/${id}`, lang }, body);
@@ -534,6 +571,16 @@ export default {
       if (response.ok) await cache.put(key, response.clone());
       return response;
     }
+    const art = /^\/y\/([A-Za-z0-9]{10})\/art\/([sb])(\d{1,2})$/.exec(url.pathname);
+    if (art && request.method === "GET") {
+      if (env.ACCOUNTS_ORIGIN) ACCOUNTS = env.ACCOUNTS_ORIGIN;
+      const cache = (caches as unknown as { default: Cache }).default, version = /^\d{1,11}$/.exec(url.searchParams.get("v") ?? "")?.[0] ?? "", key = new Request(`${url.origin}${url.pathname}?v=${version}`);
+      const kept = await cache.match(key);
+      if (kept) return kept;
+      const { response, keep } = await recapArt(art[1], art[2], Number(art[3]), version);
+      if (keep) await cache.put(key, response.clone());
+      return response;
+    }
     const film = /^\/y\/trailer\/(tt[0-9]{5,12})$/.exec(url.pathname);
     if (film && request.method === "GET") {
       const small = url.searchParams.has("small"), cache = (caches as unknown as { default: Cache }).default, key = new Request(`${url.origin}${url.pathname}${small ? "?small" : ""}`);
@@ -550,11 +597,13 @@ export default {
     const lang = pickLang(request);
     // Kept per page and language; ?lang= and the Accept-Language header both lead to one key.
     const cache = (caches as unknown as { default: Cache }).default;
-    const key = new Request(`${url.origin}${url.pathname.replace(/\/$/, "")}?lang=${lang}`);
+    // The app opens a recap it just changed with ?v=<when>, past the copies of the one before.
+    const version = (year && /^\d{1,11}$/.exec(url.searchParams.get("v") ?? "")?.[0]) || "";
+    const key = new Request(`${url.origin}${url.pathname.replace(/\/$/, "")}?lang=${lang}${version ? `&v=${version}` : ""}`);
     const kept = await cache.match(key);
     if (kept) return kept;
     const response = profile ? await profilePage(request, profile[1], lang)
-      : year ? await yearPage(request, year[1], lang)
+      : year ? await yearPage(request, year[1], lang, version)
       : playlist ? await playlistPage(request, playlist[1], lang) : await recommendationPage(request, rec![1], lang);
     if (response.status === 200 || response.status === 404) await cache.put(key, response.clone());
     return response;

@@ -71,6 +71,7 @@ struct PlayerEpisodesSheet: View {
     @AppStorage("episodesShowCovers") private var showsEpisodeCovers = false
     /// Settings › Playback: leave the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     /// This sheet and the watch page's All sheet share a compact, image-free layout choice (#2071).
     @StoredSetting(EpisodeSheetLayoutButton.key, store: Profiles.shared.currentDefaults) private var listOnly = false
     /// The viewer chose an episode here: the sheet closes once it plays.
@@ -173,7 +174,8 @@ struct PlayerEpisodesSheet: View {
         var seen = Set<String>()
         let allFlags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
         let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
-        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.source.flag, hideFast: hideFastLines) ?? ""
+        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.source.flag, hideFast: hideFastLines,
+                                                    cloud: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard) ?? ""
         let items = allItems.filter { $0.source.flag == flag }
         let pages = EpisodePages.pages(count: items.count)
         let index = current.flatMap { current in items.firstIndex { $0.id == current.id } }
@@ -332,7 +334,8 @@ struct PlayerEpisodesSheet: View {
         let allFlags = episodes.map(\.flag).filter { seen.insert($0).inserted }
         let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
         let current = playing.historyContext?.episode(in: episodes)
-        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines) ?? ""
+        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines,
+                                                    cloud: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard) ?? ""
         let items = episodes.filter { $0.flag == flag }
         let marks = watchMarks(items)
         // A long series in pages of 50 or 100, opening at the one with the episode playing (#1464).
@@ -343,10 +346,10 @@ struct PlayerEpisodesSheet: View {
         // TMDB hasn't answered, tiles with the episodes' numbers, also as on the page, so its stills fade into the same
         // tiles: even the answer this device kept arrives a moment after the sheet opens, and rows turning into tiles
         // then drew every tile at a row's width, shrinking, over the others.
-        let tiles = !listOnly && (showsEpisodeCovers || !tmdb.episodeTiles(items).isEmpty || (tmdbPending(catalog) && items.count <= 60))
+        let tiles = !listOnly && (showsEpisodeCovers || !tmdb.episodeTiles(items, among: episodes).isEmpty || (tmdbPending(catalog) && items.count <= 60))
         return ScrollView {
             EpisodePagesColumn {
-                header(catalog, title: SeasonTitles.title(catalog.video.name, following: flag, among: allFlags), count: items.count, offersCovers: !listOnly && items.count > 1 && !tmdbPending(catalog) && tmdb.episodeTiles(items).isEmpty)
+                header(catalog, title: SeasonTitles.title(catalog.video.name, following: flag, among: allFlags), count: items.count, offersCovers: !listOnly && items.count > 1 && !tmdbPending(catalog) && tmdb.episodeTiles(items, among: episodes).isEmpty)
                 if flags.count > 1 {
                     SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: flag) {
                         selectedFlag = $0; page = nil
@@ -362,7 +365,7 @@ struct PlayerEpisodesSheet: View {
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                grid(shownPage.map { Array(items[pages[$0]]) } ?? items, tiles: tiles, labels: catalog.labels, details: catalog.details, current: current?.id,
+                grid(shownPage.map { Array(items[pages[$0]]) } ?? items, among: episodes, tiles: tiles, labels: catalog.labels, details: catalog.details, current: current?.id,
                      marks: marks, poster: catalog.video.poster, posterHeaders: catalog.video.posterHeaders)
             }
             .padding(16)
@@ -435,9 +438,9 @@ struct PlayerEpisodesSheet: View {
         tmdb.phase == .looking || (tmdb.phase == .idle && TMDBLookup.applies(to: catalog.client.site))
     }
 
-    private func grid(_ items: [Episode], tiles showsStills: Bool, labels: [Episode.ID: String], details: [Episode.ID: EpisodeFileInfo.Detail],
+    private func grid(_ items: [Episode], among all: [Episode], tiles showsStills: Bool, labels: [Episode.ID: String], details: [Episode.ID: EpisodeFileInfo.Detail],
                       current: Episode.ID?, marks: EpisodeWatchMarks, poster: URL?, posterHeaders: [String: String]) -> some View {
-        let stills = listOnly ? [:] : tmdb.episodes(items)
+        let stills = listOnly ? [:] : tmdb.episodes(items, among: all)
         let titles = Dictionary(items.map {
             ($0.id, EpisodeLabels.displayLabel(labels[$0.id] ?? EpisodeRow.title($0.name)))
         }, uniquingKeysWith: { first, _ in first })
@@ -468,7 +471,7 @@ struct PlayerEpisodesSheet: View {
                                         backdrops: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
                                             ? [poster].compactMap { $0 } : tmdb.episodeBackdrops,
                                         backdropHeaders: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers ? posterHeaders : [:],
-                                        watch: marks.state(episode.id))
+                                        watch: marks.state(episode.id), source: episode.name)
                     } else {
                         if listOnly {
                             FullEpisodeListLabel(name: episode.name, detail: details[episode.id], current: isCurrent, loading: loading,

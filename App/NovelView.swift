@@ -36,11 +36,28 @@ struct NovelView: View {
                         .tvFocusSection()
                         #endif
                         if !store.shelf.isEmpty {
+                            // The shelf in a frame of its own (#9647): it is the viewer's own books, and among
+                            // the source's explore rows below it read as just another of the source's lists.
                             NovelShelfRow(title: L10n.text("Bookshelf"), items: Array(NovelLibrary.shown(store.shelf).prefix(20)),
                                           route: Route { AnyView(NovelShelfView()) }) { entry in
                                 // Straight into the reader; its page and removal on a long press (right click on the Mac).
                                 NovelShelfBookLink(entry: entry, reading: $reading)
                             }
+                            #if !os(tvOS)
+                            // The frame reaches past the covers on both sides; they stay in line with the rows below.
+                            .padding(.horizontal, -DiscoverLayout.gutter / 2)
+                            .padding(.vertical, 12)
+                            .background {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .fill(.primary.opacity(0.05))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                            .strokeBorder(.primary.opacity(0.08))
+                                    }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .padding(.horizontal, DiscoverLayout.gutter / 2)
+                            #endif
                         }
                         if let source = store.currentExplore {
                             NovelExploreBrowse(source: source).id(source.key + source.revision)
@@ -721,6 +738,12 @@ struct NovelSearchView: View {
     @Environment(\.openRoute) private var openRoute
     /// Bumped to search the same words again (after the scope changes).
     @State private var round = 0
+
+    /// `asked`: words to search for as it opens (a book on someone's profile).
+    init(asked: String = "") {
+        _query = State(initialValue: asked)
+        _submitted = State(initialValue: asked)
+    }
 
     var body: some View {
         ScrollView {

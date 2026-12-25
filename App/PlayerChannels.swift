@@ -162,7 +162,7 @@ struct PlayerChannelsSheet: View {
             }
             if browsed == nil, let live = store.liveChannel(for: playing), store.guide(for: playing) != nil, ProgramCatchup.supports(live) || playing.replay != nil {
                 HStack {
-                    ProgrammeCatchupButton(channel: live, line: playing.replay == nil ? session.line : 0) {
+                    ProgrammeCatchupButton(channel: live, line: playing.replay == nil ? session.playlistLine : 0) {
                         picked = true; store.playing = $0
                     }
                     if playing.replay != nil {
@@ -174,7 +174,7 @@ struct PlayerChannelsSheet: View {
             if session.lines.count > 1 {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.text("Lines")).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                    SourceStrip(items: session.lines.indices.map { .init(id: "\($0)", name: L10n.text("Line %@", "\($0 + 1)")) },
+                    SourceStrip(items: store.lineNames(session.lines, of: playing).enumerated().map { .init(id: "\($0.offset)", name: $0.element) },
                                 selection: "\(session.line)") { id in
                         if let index = Int(id) { session.choose(line: index) }
                     }
@@ -408,7 +408,7 @@ struct PlayerGuideSheet: View {
         NavigationStack {
             Group {
                 if let guide = store.guide(for: playing), let live {
-                    PlayerGuideList(guide: guide, live: live, playing: playing, line: session.line)
+                    PlayerGuideList(guide: guide, live: live, playing: playing, line: session.playlistLine)
                 } else {
                     EmptyResults(symbol: Self.symbol, title: L10n.text("No Programs"), fills: true)
                 }

@@ -212,6 +212,32 @@ struct WatchNowPhonePage: View {
                 }
                 .contextMenu { jumpMenu(in: section, jump: jump) }
             }
+        case .mangaFavorites:
+            let comics = MangaStore.shared.favorites
+            if !comics.isEmpty {
+                WatchNowPhoneShelf(title: HomeSection.mangaFavorites.title, action: { openSection(.manga) }) {
+                    ForEach(Array(comics.prefix(20))) { favorite in
+                        RouteLink { MangaDetailView(comic: favorite.comic) } label: {
+                            WatchNowPhoneCover(title: favorite.comic.title, detail: favorite.comic.subtitle, poster: nil, comic: favorite.comic)
+                        }
+                        .tmdbCardButton()
+                    }
+                }
+                .contextMenu { jumpMenu(in: section, jump: jump) }
+            }
+        case .novelFavorites:
+            let novels = NovelLibrary.shown(NovelStore.shared.shelf)
+            if !novels.isEmpty {
+                WatchNowPhoneShelf(title: HomeSection.novelFavorites.title, action: { openSection(.novels) }) {
+                    ForEach(Array(novels.prefix(20))) { entry in
+                        RouteLink { NovelDetailView(book: entry.book) } label: {
+                            WatchNowPhoneCover(title: entry.book.name, detail: entry.book.author, poster: nil, book: entry.book)
+                        }
+                        .tmdbCardButton()
+                    }
+                }
+                .contextMenu { jumpMenu(in: section, jump: jump) }
+            }
         case .liveTV:
             if !store.liveSources.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -295,18 +321,30 @@ private struct WatchNowPhoneBackdrop: View {
 }
 
 /// Feeds the hero pager's fractional page and whether a swipe is moving it to the backdrop's blend (#7840), on
-/// systems with scroll geometry and phase. Before them the backdrop keeps its selection crossfade.
+/// systems with scroll geometry and phase. Before them the backdrop keeps its selection crossfade. There too, a pull on
+/// past the last page goes on to the first (`HeroLoop`), once the pages are back in place.
 private struct WatchNowHeroScrollFeed: ViewModifier {
     let width: CGFloat
     let state: WatchNowHeroState
+    let goRound: () -> Void
+    @State private var dragStart = 0.0
+    @State private var goesRound = false
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 18, macOS 15, *) {
             content
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     width > 0 ? (geometry.contentOffset.x + geometry.contentInsets.leading) / width : 0
                 } action: { _, value in state.pageProgress = value }
-                .onScrollPhaseChange { _, phase in
+                .onScrollPhaseChange { old, phase, context in
                     state.dragging = phase == .interacting || phase == .decelerating
+                    let offset = Double(context.geometry.contentOffset.x + context.geometry.contentInsets.leading)
+                    if phase == .interacting {
+                        dragStart = offset; goesRound = false
+                    } else if old == .interacting {
+                        goesRound = HeroLoop.goesRound(from: dragStart, released: offset,
+                                                       end: Double(context.geometry.contentSize.width - width))
+                    }
+                    if phase == .idle, goesRound { goesRound = false; goRound() }
                 }
         } else {
             content
@@ -330,6 +368,7 @@ private struct WatchNowPhoneHero: View {
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
+    @StoredSetting(WatchNowHeroTitle.key) private var titleStyle = WatchNowHeroTitle.logo
     let entries: [PlaybackHistoryEntry]
     let state: WatchNowHeroState
     let width: CGFloat
@@ -379,7 +418,10 @@ private struct WatchNowPhoneHero: View {
                 else { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = id } }
             }))
             .scrollIndicators(.hidden)
-            .modifier(WatchNowHeroScrollFeed(width: width, state: state))
+            .modifier(WatchNowHeroScrollFeed(width: width, state: state) {
+                guard let first = entries.first else { return }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = first.id }
+            })
             // The whole banner, as Discover's: its picture is the page's backdrop.
             .zoomCover(cornerRadius: 0).environment(\.coverZoom, cover)
             #endif
@@ -395,9 +437,10 @@ private struct WatchNowPhoneHero: View {
         return VStack(alignment: leads ? .leading : .center, spacing: 0) {
             Spacer(minLength: 0)
             Group {
+                let logo = titleStyle.preferredLogo(details?.logo)
                 if leads {
-                    HeroLeadingLogo(name: entry.context.displayVideoName, logo: details?.logo).id(details?.logo)
-                } else if let logo = details?.logo {
+                    HeroLeadingLogo(name: entry.context.displayVideoName, logo: logo).id(logo)
+                } else if let logo {
                     TMDBArtwork(url: logo, maxPixels: 1000, fill: false).accessibilityLabel(entry.context.displayVideoName)
                 } else {
                     Text(entry.context.displayVideoName).font(.system(size: 34, weight: .bold))
@@ -561,10 +604,21 @@ struct WatchNowPhoneCover: View {
     var headers: [String: String] = [:]
     /// A source whose covers are wider than tall (`Site.landscapeCovers`): Discover's 16:9 card.
     var landscape = false
+    /// A comic's or a book's own cover, which its source may need asking for, in place of `poster`.
+    var comic: MangaComic?
+    var book: NovelBook?
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.aspectRatio(landscape ? 16.0 / 9 : 2.0 / 3, contentMode: .fit)
-                .overlay { PosterImage(url: poster, headers: headers) }
+                .overlay {
+                    if let comic {
+                        MangaCover(source: comic.sourceKey, url: comic.cover)
+                    } else if let book {
+                        NovelCover(book: book)
+                    } else {
+                        PosterImage(url: poster, headers: headers)
+                    }
+                }
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 .zoomCover(cornerRadius: 12)
