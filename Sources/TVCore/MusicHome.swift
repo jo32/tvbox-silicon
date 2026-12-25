@@ -121,17 +121,27 @@ public struct MusicHomeFeed: MusicBrowseSource {
     }
 }
 
-/// The Music page's homes, a model for each source, kept for the session: switching back shows the shelves at once.
+/// The Music page's homes, a model for each source, kept for the session: switching back shows the shelves at once. What
+/// they show is kept on the device too, for the next launch (#2121).
 @MainActor @Observable public final class MusicHomes {
     /// Changes when the sources a home can come from change: a source marked or unmarked, an extension added or turned off.
     public private(set) var revision = 0
     @ObservationIgnored private var models: [String: MusicBrowseModel] = [:]
 
+    /// The kinds of source changed in this run: what was kept may not be what they list now, so it shows only until they answer.
+    @ObservationIgnored private var changed: Set<MusicPlatform> = []
+
     public init() {}
+
+    /// By profile, as extensions and marked sources are its own, and by language, as the shelves' names are. A marked
+    /// source's ID holds its subscription's address, so it goes in hashed.
+    static func key(_ source: MusicHomeSource) -> String {
+        AnswerCache.key("musicHome", Profiles.shared.currentID, PluginChecksum.sha256(Data(source.id.utf8)), TMDBMatch.language)
+    }
 
     public func model(_ source: MusicHomeSource) -> MusicBrowseModel {
         if let model = models[source.id] { return model }
-        let model = MusicBrowseModel(sources: [MusicHomeFeed(source)])
+        let model = MusicBrowseModel(sources: [MusicHomeFeed(source)], keptAs: Self.key(source), asksAgain: changed.contains(source.platform))
         models[source.id] = model
         return model
     }
@@ -139,6 +149,7 @@ public struct MusicHomeFeed: MusicBrowseSource {
     /// `platform`'s sources changed: their homes load again when next shown.
     public func sourcesChanged(_ platform: MusicPlatform) {
         models = models.filter { MusicHomeSource(id: $0.key)?.platform != platform }
+        changed.insert(platform)
         revision += 1
     }
 }

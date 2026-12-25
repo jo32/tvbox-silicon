@@ -89,6 +89,32 @@ private final class FakeBrowse: MusicBrowseSource, @unchecked Sendable {
     #expect(qq.calls == 2 && netease.calls == 3)
 }
 
+@MainActor @Test func aHomesShelvesShowAtOnceAfterARestart() async throws {
+    // #2121: they were kept for the session only, so every launch waited for them again.
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let cache = AnswerCache(media: MediaCache(root: root))
+    let start = Date()
+    let first = FakeBrowse(.qq)
+    await MusicBrowseModel(sources: [first], keptAs: "home", cache: cache).load(now: start)
+    for _ in 0..<200 where cache.kept([MusicBrowseSection].self, for: "home") == nil { try await Task.sleep(for: .milliseconds(10)) }
+    // The next launch, within hours: shown as they were, and nothing is asked.
+    let second = FakeBrowse(.qq)
+    let model = MusicBrowseModel(sources: [second], keptAs: "home", cache: cache)
+    await model.load(now: start.addingTimeInterval(60))
+    #expect(second.calls == 0 && model.loaded && model.sections.first?.collections.map(\.id) == ["qq:playlist:1"])
+    // A day later the source is down: the kept shelves stay.
+    let down = FakeBrowse(.qq, fails: true)
+    let offline = MusicBrowseModel(sources: [down], keptAs: "home", cache: cache)
+    await offline.load(now: start.addingTimeInterval(86_400))
+    #expect(down.calls == 1 && offline.sections.first?.collections.count == 1)
+    // Its sources changed: asked again however fresh.
+    let changed = FakeBrowse(.qq)
+    let again = MusicBrowseModel(sources: [changed], keptAs: "home", asksAgain: true, cache: cache)
+    await again.load(now: start.addingTimeInterval(60))
+    #expect(changed.calls == 1 && again.sections.count == 1)
+}
+
 // A music source providing MVs: the `getMusicVideo` answer in `getSongInfo`'s shape, and a
 // `getMusicVideos` shelf list. `null` and `{}` are a source saying it has no MV for the song.
 @Test func extensionMusicVideoAnswersParse() throws {
