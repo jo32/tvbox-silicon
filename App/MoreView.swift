@@ -327,6 +327,12 @@ struct MoreView: View {
                             Label(L10n.text("Edit Tab Bar"), menuIcon: "arrow.up.arrow.down")
                         }
                         .accessibilityIdentifier("more.editTabBar")
+                        #if os(iOS)
+                        Button { openRoute?(Route { AnyView(SectionVisibilitySettingsView()) }) } label: {
+                            Label(L10n.text("Hide or Show Sections"), menuIcon: "eye.slash")
+                        }
+                        .accessibilityIdentifier("more.hiddenSections")
+                        #endif
                     }
                 } label: {
                     Label(L10n.text("Layout"), systemImage: layout == .tiles ? "list.bullet" : "square.grid.2x2")
@@ -351,10 +357,17 @@ struct MoreView: View {
                     .accessibilityAddTraits(.isToggle)
                     .accessibilityValue(L10n.text(on ? "On" : "Off"))
                     .accessibilityIdentifier("more.incognito")
+                    #if os(iOS)
+                    .contextMenu { MoreSectionContextMenu(section: section) }
+                    #else
                     .contextMenu { IncognitoScopeToggles() }
+                    #endif
             } else {
                 NavigationLink(value: section) { row(on: nil) }
                     .buttonStyle(LiftButtonStyle())
+                    #if os(iOS)
+                    .contextMenu { MoreSectionContextMenu(section: section) }
+                    #endif
             }
         }
 
@@ -437,6 +450,36 @@ struct MoreView: View {
     }
 }
 
+#if os(iOS)
+/// Long-press menu on More tiles and rows: open the tab bar editor or hide the section directly (#4707, #4884).
+private struct MoreSectionContextMenu: View {
+    @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
+    let section: AppSection
+
+    private var canHide: Bool {
+        section != .settings && section != .festival && !AppSection.activities.contains(section)
+    }
+
+    var body: some View {
+        if section == .incognito {
+            IncognitoScopeToggles()
+            Divider()
+        }
+        Button { openRoute?(Route { AnyView(TabBarEditorPage()) }) } label: {
+            Label(L10n.text("Edit Tab Bar"), menuIcon: "arrow.up.arrow.down")
+        }
+        if canHide {
+            Button(role: .destructive) {
+                withAnimation(.smooth) { _ = store.userHiddenSections.insert(section) }
+            } label: {
+                Label(L10n.text("Hide"), menuIcon: "eye.slash")
+            }
+        }
+    }
+}
+#endif
+
 /// Reminders-style tile: icon and count on top, name below, washed in the section's colour.
 private struct MoreTile: View {
     let section: AppSection
@@ -458,10 +501,17 @@ private struct MoreTile: View {
                 .accessibilityAddTraits(.isToggle)
                 .accessibilityValue(L10n.text(on ? "On" : "Off"))
                 .accessibilityIdentifier("more.incognito")
+                #if os(iOS)
+                .contextMenu { MoreSectionContextMenu(section: section) }
+                #else
                 .contextMenu { IncognitoScopeToggles() }
+                #endif
         } else {
             NavigationLink(value: section) { tile(switchedOn: nil) }
                 .buttonStyle(LiftButtonStyle())
+                #if os(iOS)
+                .contextMenu { MoreSectionContextMenu(section: section) }
+                #endif
         }
     }
 
