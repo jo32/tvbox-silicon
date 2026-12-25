@@ -485,13 +485,10 @@ struct MobilePlayerView: View {
                     }
             } else {
                 controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
-                    .opacity(chromeVisible && !locked && !panelDocked ? 1 : 0).allowsHitTesting(!locked && !panelDocked)
-                    // The controls fade in and out (#4530) instead of appearing and vanishing at once, as the
-                    // new controls already do. Only the opacity animates: hit testing still isn't toggled as
-                    // they fade (#1449).
-                    .animation(.easeInOut(duration: 0.25), value: chromeVisible)
-                    .animation(.easeInOut(duration: 0.25), value: locked)
-                    .animation(.easeInOut(duration: 0.25), value: panelDocked)
+                    // They fade in as they fade out (#4530), as the new controls do: a tap showed them at once. Only the
+                    // opacity: the rows inside must not animate with it (#5119).
+                    .animation(.easeInOut(duration: 0.25)) { $0.opacity(chromeVisible && !locked && !panelDocked ? 1 : 0) }
+                    .allowsHitTesting(!locked && !panelDocked)
                 if !inline && !panelDocked { lockButton }
                 if !inline && !panelDocked && showsSaveFrameButton { saveFrameButton }
             }
