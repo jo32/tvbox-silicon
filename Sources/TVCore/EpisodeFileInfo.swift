@@ -6,6 +6,13 @@ import Foundation
 public enum EpisodeFileInfo {
     private static let videoExtensions: Set<String> = ["mkv", "mp4", "ts", "m2ts", "mov", "avi", "flv", "wmv", "iso", "rmvb", "webm"]
 
+    /// The name to show for the video playing (#9596): its episode's, else the address's when that is a video file's.
+    public static func playingName(episode: String?, url: URL) -> String? {
+        if let name = episode?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
+        let file = url.lastPathComponent
+        return videoExtensions.contains((file as NSString).pathExtension.lowercased()) ? file : nil
+    }
+
     /// The source-supplied name of a line's only episode. Unlike the compact episode label, keep the full original
     /// name, including any tags or size it gives. A source may supply only a display name: do not infer a filename
     /// from the playback URL, and never use an episode from another line.

@@ -4569,13 +4569,10 @@ struct PlaybackInfoPanel: View {
     private struct Row: Identifiable { let id: String; let text: String }
 
     #if os(tvOS)
-    /// The playing file or item name shown at the top of the tvOS video info panel (#9596).
+    /// The playing file's or episode's name, at the top of the Apple TV panel (#9596). None for a live channel.
     private var fileName: String {
-        guard let channel = session.castChannel else { return "" }
-        let name = channel.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !name.isEmpty { return name }
-        let pathName = channel.url.lastPathComponent.removingPercentEncoding ?? channel.url.lastPathComponent
-        return pathName == "/" ? "" : pathName
+        guard !session.isLive, let channel = session.castChannel else { return "" }
+        return EpisodeFileInfo.playingName(episode: channel.historyContext?.episodeName, url: channel.url) ?? ""
     }
     #endif
 
