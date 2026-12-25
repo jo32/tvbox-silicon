@@ -2412,12 +2412,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         videoSearches += 1
         section = .search
     }
-    /// Adds a video search to Recent Searches: Global Search's, which a source's own search shares (#3854).
+    /// Adds a video search to Recent Searches. Global Search's list is its own; a source's
+    /// own search is kept on that source's page (#9380), not added to Global Search's.
     /// Incognito (#3021): searched, but not added.
-    func rememberVideoSearch(_ text: String) {
+    func rememberVideoSearch(_ text: String, site: (origin: URL, key: String)? = nil) {
         guard Incognito.remembers else { return }
-        let old = SearchHistory.decode(defaults.data(forKey: "videoSearchHistory") ?? Data())
-        defaults.set(SearchHistory.encode(SearchHistory.adding(text, to: old)), forKey: "videoSearchHistory")
+        let key = site.map { SearchHistory.siteKey(origin: $0.origin, siteKey: $0.key) } ?? "videoSearchHistory"
+        let old = SearchHistory.decode(defaults.data(forKey: key) ?? Data())
+        defaults.set(SearchHistory.encode(SearchHistory.adding(text, to: old)), forKey: key)
     }
     func toggleFavorite(_ channel: Channel) { favorites.toggle(.live(channel)) }
     func isFavorite(_ channel: Channel) -> Bool { favorites.contains(.live(channel)) }
