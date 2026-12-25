@@ -411,6 +411,11 @@ extension MusicHomeSection {
 struct MusicHomeLayoutEditor: View {
     @StoredSetting(MusicHomeSection.orderKey) private var order = ""
     @StoredSetting(MusicHomeSection.hiddenKey) private var hidden = ""
+    #if os(iOS)
+    @StoredSetting(MusicContinueDock.key) private var docksContinue = false
+    #else
+    @State private var docksContinue = false
+    #endif
 
     var body: some View {
         let sections = MusicHomeSection.ordered(order), ids = sections.map(\.rawValue)
@@ -434,9 +439,16 @@ struct MusicHomeLayoutEditor: View {
             } footer: {
                 Text(L10n.text("Drag a shelf to move it."))
             }
+            #if os(iOS)
             Section {
-                Button(L10n.text("Restore Defaults")) { order = ""; hidden = "" }
-                    .disabled(order.isEmpty && hidden.isEmpty)
+                Toggle(L10n.text("Continue Playing at the Bottom"), isOn: $docksContinue)
+                    .settingsSwitch()
+                    .accessibilityIdentifier("music.layout.docksContinue")
+            }
+            #endif
+            Section {
+                Button(L10n.text("Restore Defaults")) { order = ""; hidden = ""; docksContinue = false }
+                    .disabled(order.isEmpty && hidden.isEmpty && !docksContinue)
                     .accessibilityIdentifier("music.layout.reset")
             }
         }

@@ -146,6 +146,9 @@ struct MusicView: View {
         }
         .scrolledDown(past: 120, into: $scrolled)
         .screenBackdrop()
+        #if os(iOS)
+        .modifier(MusicContinueDock(shows: showsHome))
+        #endif
         .modifier(MusicSearchField(query: $query, isSearchPage: isSearchPage))
         #if os(macOS)
         .searchBackButton(!search.query.isEmpty) { query = ""; search.clear() }
@@ -553,6 +556,12 @@ private struct MusicHome: View {
     @StoredSetting(MusicHomeSection.orderKey) private var sectionOrder = ""
     @StoredSetting(MusicHomeSection.hiddenKey) private var hiddenSections = ""
     #endif
+    #if os(iOS)
+    /// The card stays at the foot of the screen instead (`MusicContinueDock`).
+    @StoredSetting(MusicContinueDock.key) private var docksContinue = false
+    #else
+    private let docksContinue = false
+    #endif
     let source: MusicHomeSource
     let openSettings: () -> Void
 
@@ -590,7 +599,7 @@ private struct MusicHome: View {
         .padding(.bottom, 20)
         #endif
         // Its space closes as it goes, and its cover travels into the player's bar (`MusicCoverFlight`).
-        if let point = continuing ?? resumable, let track = point.queue.current {
+        if !docksContinue, let point = continuing ?? resumable, let track = point.queue.current {
             MusicContinueCard(point: point, track: track).padding(.bottom, 20).transition(ContinuousMotion.panelTransition)
         }
         #if os(tvOS)
@@ -716,6 +725,29 @@ private struct MusicHome: View {
         }
     }
 }
+
+#if os(iOS)
+/// Continue Playing at the foot of the Music page, in a thumb's reach and always in view, where the player's strip comes
+/// once the song plays (#8778). Edit Layout turns it on.
+struct MusicContinueDock: ViewModifier {
+    static let key = "music.home.docksContinue"
+    /// The page shows its shelves, not a search.
+    let shows: Bool
+    @Environment(Store.self) private var store
+    @StoredSetting(MusicContinueDock.key) private var docks = false
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            if docks, shows, store.music.track == nil, let point = store.music.library.resumePoint, let track = point.queue.current {
+                MusicContinueCard(point: point, track: track)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .padding(.horizontal, Layout.gutter).padding(.bottom, 8)
+                    .transition(ContinuousMotion.barTransition)
+            }
+        }
+    }
+}
+#endif
 
 private struct MusicContinueCard: View {
     @Environment(Store.self) private var store
