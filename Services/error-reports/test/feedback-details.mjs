@@ -103,7 +103,8 @@ try {
   r = await add(9001, mine.key, "More: @jo32 see <!-- hidden --> this", { attachments: [THEIRS] });
   check(r.status === 400, "someone else's upload is refused", r.status);
   r = await add(9001, mine.key, "More", { attachments: [VIDEO] });
-  check(r.status === 400, "a video is refused (pictures only)", r.status);
+  check(r.status === 201, "a video is added too (#8800)", r.status);
+  check((comments.get(9001)?.[0]?.body ?? "").includes(`[Video 1](https://download.getmegaportal.com/yingxia/feedback/${VIDEO}.mp4)`), "the video is linked", comments.get(9001)?.[0]?.body);
   r = await add(9001, mine.key, "More: @jo32 see <!-- hidden --> this", { attachments: [PIC] });
   check(r.status === 201, "the sender's key adds a comment", r.status);
   const body = comments.get(9001)?.[0]?.body ?? "";
@@ -122,17 +123,17 @@ try {
   issues.get(9001).labels.push("fixed");
   let found = (await status("9001,700")).find((issue) => issue.number === 9001);
   check(found?.replies?.length === 1 && found.replies[0].text.startsWith("Thanks, fixed.") && found.replies[0].text.includes("已修复"), "replies: only the developer's, bilingual as posted", JSON.stringify(found));
-  check(found?.details?.length === 1 && found.details[0].text.startsWith("More: @\u200bjo32 see") && !found.details[0].text.includes("<sub>"), "details: what the sender added, without the mark and footnote", JSON.stringify(found?.details));
+  check(found?.details?.length === 2 && found.details[1].text.startsWith("More: @\u200bjo32 see") && !found.details[1].text.includes("<sub>"), "details: what the sender added, without the mark and footnote", JSON.stringify(found?.details));
   check(found?.state === "open" && found?.resolution === "fixed", "state stays one of the old three; resolution says fixed", JSON.stringify(found));
   issues.get(700).labels.push("adopted"); issues.get(700).state = "closed";
 
-  // Caps: 5 a day per issue (one went up above).
+  // Caps: 5 a day per issue (two went up above).
   let refused = null;
   for (let i = 0; i < 10 && !refused; i++) {
     r = await add(9001, mine.key, `detail ${i}`);
     if (r.status !== 201) refused = { i, status: r.status, body: await r.json().catch(() => null) };
   }
-  check(refused?.i === 4 && refused.status === 429 && refused.body?.limit === "issue" && refused.body?.max === 5, "the 6th detail on one issue in a day is refused", JSON.stringify(refused));
+  check(refused?.i === 3 && refused.status === 429 && refused.body?.limit === "issue" && refused.body?.max === 5, "the 6th detail on one issue in a day is refused", JSON.stringify(refused));
   d1(["--command", `DELETE FROM feedback_details; INSERT INTO feedback_details (received, install, issue, comment) VALUES ${Array.from({ length: 10 }, (_, i) => `(${t - 60}, '${ME}', ${800 + i}, ${i})`).join(", ")};`]);
   r = await add(9001, mine.key, "over my own cap");
   check(r.status === 429 && (await r.json()).limit === "install", "the 11th detail from one install in a day is refused", r.status);
