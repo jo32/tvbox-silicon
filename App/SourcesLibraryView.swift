@@ -195,6 +195,8 @@ struct SourcesLibraryView: View {
     private var subscriptionOrder: SubscriptionDisplaySort {
         SubscriptionDisplaySort(rawValue: subscriptionSort) ?? .custom
     }
+    /// Leaves out the cards of subscriptions whose sources are all in the viewer's own groups (#9935). Off unless chosen.
+    @StoredSetting("sources.hideGroupedSubscriptions") private var hidesGrouped = false
     /// Not saved: a filter forgotten from last time would look like lost subscriptions.
     @State private var subscriptionStatus = SubscriptionStatusFilter.all
     /// Signed-out drives take room on the page without ever holding anything (#4010).
@@ -634,6 +636,18 @@ struct SourcesLibraryView: View {
     /// How many subscriptions the shelf shows before See All: the most recently used.
     private static let shelfCount = 8
 
+    /// Leaves out the subscriptions filed in the viewer's groups, when asked to. One that failed to update stays, to be seen.
+    /// Not on Apple TV, which has no menu to ask for it.
+    private func ungrouped(_ subscriptions: [SubscriptionEntry]) -> [SubscriptionEntry] {
+        #if os(tvOS)
+        return subscriptions
+        #else
+        guard hidesGrouped, !selecting else { return subscriptions }
+        let filed = SubscriptionFiling.filedAddresses(entries: subscriptions, documents: store.documents, folders: store.sourceFolders.folders)
+        return subscriptions.filter { !filed.contains($0.address) || store.subscriptionErrors[$0.address] != nil }
+        #endif
+    }
+
     /// Leaves out the subscriptions whose sources are all hidden (#8963); when that is every one, they all stay.
     private func unhidden(_ subscriptions: [SubscriptionEntry], groups: [SourceGroup]) -> [SubscriptionEntry] {
         let hidden = store.sourceGroups(includeHidden: true).first { $0.kind == .hidden }?.sites ?? []
@@ -675,12 +689,15 @@ struct SourcesLibraryView: View {
             }
         } else {
             let groups = store.sourceGroups(includeHidden: false)
+            let showing = unhidden(subscriptions, groups: groups), loose = ungrouped(showing)
+            // With every one filed, the shelf stays as it was rather than standing empty.
+            let onShelf = loose.isEmpty ? showing : loose
             let size = OverviewMetrics.cover(roomy: overviewRoomy)
             VStack(alignment: .leading, spacing: 12) {
                 shelfHeader(off: off, seeAll: L10n.text("See All (%lld)", subscriptions.count))
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: OverviewMetrics.shelfSpacing) {
-                        ForEach(shelfSubscriptions(unhidden(subscriptions, groups: groups)), id: \.address) { entry in
+                        ForEach(shelfSubscriptions(onShelf), id: \.address) { entry in
                             shelfCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
                         }
                     }
@@ -872,7 +889,7 @@ struct SourcesLibraryView: View {
     private func subscriptionSection(groups: [SourceGroup], collections: [SourceGroup]) -> some View {
         // The switched-off view gathers the subscriptions the viewer turned off, regardless of their own groups (#6443).
         let off = filter == .off || page == .off
-        let all = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
+        let all = off ? store.subscriptions.filter { !$0.enabled } : subscriptionStatus == .all ? ungrouped(store.subscriptions) : store.subscriptions
         // The status filter (#6467) narrows what shows; selecting then acts on the shown subscriptions.
         let subscriptions = off ? all : all.filter { subscriptionStatus.keeps($0, hasError: store.subscriptionErrors[$0.address] != nil) }
         // Only the display order changes (#7955): `store.subscriptions` itself stays in its merge order.
@@ -1003,6 +1020,10 @@ struct SourcesLibraryView: View {
                 }
             }
             .pickerStyle(.inline)
+            if hidesGrouped || !store.sourceFolders.isEmpty {
+                Toggle(L10n.text("Hide Grouped Subscriptions"), isOn: $hidesGrouped.animation(ContinuousMotion.rows))
+                    .accessibilityIdentifier("sources.subscriptions.hideGrouped")
+            }
         } label: {
             Label(L10n.text("Sort By"), systemImage: subscriptionStatus == .all ? "arrow.up.arrow.down" : "line.3.horizontal.decrease")
                 .labelStyle(.iconOnly)

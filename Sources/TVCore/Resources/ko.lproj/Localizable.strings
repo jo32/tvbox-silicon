@@ -3766,6 +3766,7 @@
 "List" = "목록";
 "Jump to" = "이동";
 "Hide Duplicate Sources (%lld)" = "중복 소스 숨기기(%lld)";
+"Hide Grouped Subscriptions" = "그룹에 넣은 구독 숨기기";
 "Turn Subscriptions On or Off" = "구독 일괄 켜기/끄기";
 "Select Turned-On Subscriptions" = "켜진 구독 선택";
 "Turn Off %lld Subscriptions" = "구독 %lld개 끄기";

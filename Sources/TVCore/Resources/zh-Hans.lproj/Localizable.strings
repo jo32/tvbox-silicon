@@ -3772,6 +3772,7 @@
 "List" = "列表";
 "Jump to" = "跳转到";
 "Hide Duplicate Sources (%lld)" = "隐藏重复来源（%lld）";
+"Hide Grouped Subscriptions" = "隐藏已分组的订阅";
 "Turn Subscriptions On or Off" = "批量开关订阅";
 "Select Turned-On Subscriptions" = "选择已开启的订阅";
 "Turn Off %lld Subscriptions" = "关闭 %lld 个订阅";
