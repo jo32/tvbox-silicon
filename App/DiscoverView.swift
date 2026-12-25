@@ -2831,7 +2831,7 @@ private struct DoubanListView: View {
                 Label(L10n.text("Rating ↓"), menuIcon: sortsByRating ? "checkmark" : "arrow.down")
             }
         } label: {
-            Label(L10n.text(sortsByRating ? "Rating ↓" : "Sort By"), menuIcon: "arrow.up.arrow.down")
+            Label(L10n.text(sortsByRating ? "Rating ↓" : "Sort By"), toolbarIcon: "arrow.up.arrow.down")
                 #if !os(tvOS)
                 .labelStyle(.iconOnly)
                 #endif
