@@ -2142,6 +2142,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         CoverShapePreference.key: .string, HeroTintPreference.key: .bool,
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
         // Discover's Edit Layout (#6890)
+        MusicHomeSection.orderKey: .string, MusicHomeSection.hiddenKey: .string,
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
         "discover.doubanMoviesShown": .bool, "discover.doubanSeriesShown": .bool, "discover.doubanVarietyShown": .bool,
         "discover.autoplayTrailers": .bool, "discover.autoSearchSources": .bool, "favorites.discoverMovies": .bool,
@@ -2192,6 +2193,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     continue
                 }
                 accepted[key] = value
+                continue
+            }
+            // The Music page's Edit Layout (#9128), outside the catalog too. Names it doesn't know are left out as it is read.
+            if key == MusicHomeSection.orderKey || key == MusicHomeSection.hiddenKey {
+                if case .string = value { accepted[key] = value } else { refused.insert(key) }
                 continue
             }
             if discoverLayoutSwitches.contains(key) {
