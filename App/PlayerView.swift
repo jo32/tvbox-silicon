@@ -3858,7 +3858,9 @@ private struct DesktopPlaybackView: View {
                 .chromeGroup()
             }
             Button { window.toggleFullScreen(nil) } label: {
-                Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 15, weight: .semibold))
+                // Inward arrows once the window fills the screen, as on iPhone and iPad (#7049).
+                Image(systemName: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 15, weight: .semibold))
             }
             .buttonStyle(PlayerCircleStyle(size: 36))
             .help(L10n.text("Enter / Exit Full Screen") + " (F)")
