@@ -4,14 +4,6 @@ import CryptoKit
 import WebKit
 #endif
 
-/// Runs Legado book sources (github.com/LegadoTeam/legado) in-process on QuickJS, with Legado's rule engine
-/// ported to ScriptAssets/legado/engine.js. Requests are synchronous inside a runtime, as in Legado's Rhino
-/// scripts, so a runtime answers one call at a time.
-///
-/// Two kinds of runtime: a pool of up to `poolSize` shared ones that switch source with `__legado.load` for
-/// searching and exploring (a search fans out over hundreds of sources), and one kept runtime per source for
-/// reading a book (details, table of contents, chapters). Sources keep their variables and cookies in
-/// NovelStore and NovelHTTP, whichever runtime runs them.
 /// Which of a sign-in page's cookies belong to the source (#7503). The page is often on
 /// `www.` while the account API the source calls lives on `api.` of the same site, and the
 /// session cookie is set for that host: keeping only cookies for the page's own host dropped
@@ -38,6 +30,14 @@ public enum NovelSignInCookies {
     }
 }
 
+/// Runs Legado book sources (github.com/LegadoTeam/legado) in-process on QuickJS, with Legado's rule engine
+/// ported to ScriptAssets/legado/engine.js. Requests are synchronous inside a runtime, as in Legado's Rhino
+/// scripts, so a runtime answers one call at a time.
+///
+/// Two kinds of runtime: a pool of up to `poolSize` shared ones that switch source with `__legado.load` for
+/// searching and exploring (a search fans out over hundreds of sources), and one kept runtime per source for
+/// reading a book (details, table of contents, chapters). Sources keep their variables and cookies in
+/// NovelStore and NovelHTTP, whichever runtime runs them.
 public actor NovelRuntime {
     public static let shared = NovelRuntime()
     /// What the engine's requests say they are (engine.js `UA`): a phone's browser.
