@@ -3913,12 +3913,6 @@ struct AddSourceSheet: View {
                 .padding(.horizontal, sheetGutter).padding(.vertical, 20)
                 .frame(maxWidth: 640).frame(maxWidth: .infinity)
                 .animation(.smooth(duration: 0.25), value: links)
-                #if os(iOS)
-                // Return makes a new line in the box, so the keyboard needs a way out: a tap beside the fields, or Done
-                // over it (#9786).
-                .contentShape(Rectangle())
-                .onTapGesture { focused = false; naming = false }
-                #endif
             }
             .scrollDismissesKeyboard(.interactively)
             .background { Backdrop() }
@@ -3929,6 +3923,7 @@ struct AddSourceSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
                 #if os(iOS)
+                // Return makes a new line in the box, so the keyboard needs a way out (#9786).
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button(L10n.text("Done")) { focused = false; naming = false }

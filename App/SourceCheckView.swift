@@ -47,7 +47,6 @@ extension Store {
         }
         #endif
     }
-    
 
     #if os(iOS)
     private func pauseSourceCheck() {

@@ -1895,7 +1895,7 @@ struct NovelReaderView: View {
             // out of the remote's reach.
             .focusSection()
             #endif
-            // The page's own colour fades in behind the bar, so the text never runs under the buttons.
+            // The theme's page colour fades in behind the bar, so the text never runs under the buttons.
             .background {
                 LinearGradient(stops: [.init(color: controlColors.background, location: 0), .init(color: controlColors.background, location: 0.8),
                                        .init(color: controlColors.background.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
