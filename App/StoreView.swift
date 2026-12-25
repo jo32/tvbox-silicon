@@ -78,6 +78,11 @@ struct StoreView: View {
     @State private var closer = false
     @State private var ready = false
     @State private var broken = false
+    /// The shirt turns round by itself until someone turns it.
+    @State private var turnsItself = true
+    @State private var turns = 0
+    @State private var held = false
+    @Environment(\.scenePhase) private var phase
     @AppStorage("storeHintSeen") private var hintSeen = false
     @Environment(\.accessibilityReduceMotion) private var still
 
@@ -94,7 +99,7 @@ struct StoreView: View {
             LinearGradient(colors: [item.wall, item.floor], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             #if os(iOS)
             if in3D {
-                StoreStage(item: $item, turned: $turned, closer: $closer, still: still, ready: { ready = true }, failed: { broken = true }, touched: { hintSeen = true })
+                StoreStage(item: $item, turned: $turned, closer: $closer, still: still, ready: { ready = true }, failed: { broken = true }, touched: { held = $0; if $0 { hintSeen = true } })
                     .opacity(ready ? 1 : 0).animation(.easeOut(duration: 0.35), value: ready)
                     .ignoresSafeArea()
                     .accessibilityElement()
@@ -111,9 +116,15 @@ struct StoreView: View {
         }
         .animation(still ? nil : .easeInOut(duration: 0.45), value: item)
         .environment(\.colorScheme, item == .shirt ? .light : .dark)
+        // Anything that happens starts the wait again; held or seen up close, it stays as it is.
+        .task(id: Pose(item: item, turned: turned, waits: waits)) {
+            guard waits else { return }
+            guard (try? await Task.sleep(for: .seconds(5))) != nil else { return }
+            turned.toggle()
+        }
         #if os(iOS)
         .sensoryFeedback(.selection, trigger: item)
-        .sensoryFeedback(.impact(weight: .light), trigger: turned)
+        .sensoryFeedback(.impact(weight: .light), trigger: turns)
         #endif
         #if os(tvOS)
         .focusable()
@@ -124,6 +135,9 @@ struct StoreView: View {
         .onKeyPress(.rightArrow) { go(1); return .handled }
         #endif
     }
+
+    private var waits: Bool { turnsItself && in3D && ready && item != .pro && !held && !closer && !still && phase == .active }
+    private struct Pose: Equatable { let item: StoreItem, turned: Bool, waits: Bool }
 
     private func go(_ by: Int) {
         guard let next = StoreItem(rawValue: item.rawValue + by) else { return }
@@ -158,13 +172,13 @@ struct StoreView: View {
                 Text(L10n.text("Pull it, or swipe to see the next one")).font(.system(size: Self.small, weight: .medium)).multilineTextAlignment(.center)
                     .opacity(0.7).padding(.bottom, 14).transition(.opacity)
             }
+            // Over the buttons, so that a longer one grows upwards and they stay where they are.
+            Text(item.note).font(.system(size: Self.small, weight: .medium)).multilineTextAlignment(.center).contentTransition(.opacity).opacity(closer ? 0 : 0.8)
+                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 420).padding(.bottom, 18)
             #if !os(tvOS)
-            controls.padding(.bottom, 20)
+            controls.padding(.bottom, 18)
             #endif
-            VStack(spacing: 14) {
-                Text(item.note).font(.system(size: Self.small, weight: .medium)).multilineTextAlignment(.center).contentTransition(.opacity).opacity(closer ? 0 : 0.8)
-                offer
-            }
+            offer
         }
         .foregroundStyle(item.ink)
         .padding(.horizontal, Self.edge).padding(.top, 12).padding(.bottom, 16)
@@ -201,7 +215,7 @@ struct StoreView: View {
             button("chevron.left", L10n.text("Previous")) { go(-1) }.disabled(item == StoreItem.allCases.first).opacity(item == StoreItem.allCases.first ? 0.35 : 1)
             Spacer(minLength: 0)
             if in3D {
-                button("arrow.triangle.2.circlepath", L10n.text(turned ? "Show Front" : "Show Back")) { turned.toggle() }.accessibilityIdentifier("store.turn")
+                button("arrow.triangle.2.circlepath", L10n.text(turned ? "Show Front" : "Show Back")) { turnsItself = false; turns += 1; turned.toggle() }.accessibilityIdentifier("store.turn")
                 button(closer ? "minus.magnifyingglass" : "plus.magnifyingglass", L10n.text(closer ? "Step Back" : "Look Closer")) { closer.toggle() }.accessibilityIdentifier("store.closer")
             } else {
                 dots
@@ -274,7 +288,7 @@ private struct StoreStage: UIViewRepresentable {
     let still: Bool
     let ready: () -> Void
     let failed: () -> Void
-    let touched: () -> Void
+    let touched: (Bool) -> Void
 
     func makeUIView(context: Context) -> StageView { StageView() }
     func updateUIView(_ view: StageView, context: Context) {
@@ -290,7 +304,7 @@ private struct StoreStage: UIViewRepresentable {
 
     /// Fingers go to the scene as they are; it decides what they do.
     final class StageView: UIView {
-        var ready: (() -> Void)?, failed: (() -> Void)?, touched: (() -> Void)?
+        var ready: (() -> Void)?, failed: (() -> Void)?, touched: ((Bool) -> Void)?
         var heard: ((Int, Bool, Bool) -> Void)?
         private let film = RecapFilmView()
         private var shown: (index: Int, turned: Bool, closer: Bool)?
@@ -331,10 +345,10 @@ private struct StoreStage: UIViewRepresentable {
             guard let place = touches.first?.location(in: self), bounds.width > 0, bounds.height > 0 else { return }
             film.send(String(format: "{\"type\":\"film\",\"%@\":[%.4f,%.4f]}", locale: Locale(identifier: "en_US_POSIX"), name, place.x / bounds.width * 2 - 1, 1 - place.y / bounds.height * 2))
         }
-        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { touched?(); send("down", touches) }
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { touched?(true); send("down", touches) }
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { send("move", touches) }
-        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { film.send(#"{"type":"film","up":true}"#) }
-        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { film.send(#"{"type":"film","up":true}"#) }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { touched?(false); film.send(#"{"type":"film","up":true}"#) }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { touched?(false); film.send(#"{"type":"film","up":true}"#) }
     }
 }
 
