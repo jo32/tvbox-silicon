@@ -4,6 +4,32 @@ import CryptoKit
 import WebKit
 #endif
 
+/// Which of a sign-in page's cookies belong to the source (#7503). The page is often on
+/// `www.` while the account API the source calls lives on `api.` of the same site, and the
+/// session cookie is set for that host: keeping only cookies for the page's own host dropped
+/// it, so the source's requests went out as a guest and the API answered 401. Cookies are
+/// kept for the page's registrable domain, the same grouping the engine's cookie store uses.
+public enum NovelSignInCookies {
+    public static func applies(cookieDomain: String, pageHost: String) -> Bool {
+        let domain = cookieDomain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        let host = pageHost.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard !domain.isEmpty, !host.isEmpty else { return false }
+        if host == domain || host.hasSuffix("." + domain) { return true }
+        return registrable(domain) == registrable(host)
+    }
+
+    /// The last two labels, or three under a second-level suffix like `com.cn` — mirroring the
+    /// engine's `subDomain`, so a cookie kept here is found where the engine looks for it. An
+    /// address or a single label is its own domain.
+    static func registrable(_ host: String) -> String {
+        let labels = host.split(separator: ".").map(String.init)
+        guard labels.count > 2, labels.contains(where: { Int($0) == nil }) else { return host }
+        let secondLevel: Set<String> = ["com", "net", "org", "gov", "edu", "ac", "co"]
+        let count = secondLevel.contains(labels[labels.count - 2]) && labels[labels.count - 1].count == 2 ? 3 : 2
+        return labels.suffix(count).joined(separator: ".")
+    }
+}
+
 /// Runs Legado book sources (github.com/LegadoTeam/legado) in-process on QuickJS, with Legado's rule engine
 /// ported to ScriptAssets/legado/engine.js. Requests are synchronous inside a runtime, as in Legado's Rhino
 /// scripts, so a runtime answers one call at a time.
@@ -73,7 +99,23 @@ public actor NovelRuntime {
     /// A chapter's text. `next` is the following chapter (not a volume heading), which tells a source whose
     /// chapters run over several pages where this one ends.
     public func content(_ source: NovelSource, book: NovelBook, chapter: NovelChapter, next: NovelChapter?) async throws -> NovelContent {
-        let value = try await readingCall(source, "content", [Self.object(book), Self.object(chapter), next.map(Self.object) ?? NSNull()], budget: 45) as? [String: Any]
+        try await content(source, book: book, chapter: chapter, next: next, pooled: false)
+    }
+
+    /// A chapter's text for a whole-book download, run in a pooled runtime instead of the source's one
+    /// reading runtime: that one answers a single call at a time, so chapters fetched through it queue
+    /// however many the download asks for at once. The pooled runtimes are the search lanes; a source's
+    /// variables and cookies live in NovelStore and NovelHTTP, not in a runtime, so the same source
+    /// loaded into a lane reads the same chapter. Reading itself stays on the reading runtime, which
+    /// keeps whatever state a sign-in left there.
+    public func downloadContent(_ source: NovelSource, book: NovelBook, chapter: NovelChapter, next: NovelChapter?) async throws -> NovelContent {
+        try await content(source, book: book, chapter: chapter, next: next, pooled: true)
+    }
+
+    private func content(_ source: NovelSource, book: NovelBook, chapter: NovelChapter, next: NovelChapter?, pooled: Bool) async throws -> NovelContent {
+        let arguments: [Any] = [Self.object(book), Self.object(chapter), next.map(Self.object) ?? NSNull()]
+        let value = try await (pooled ? pooledCall(source, "content", arguments, budget: 45)
+                                      : readingCall(source, "content", arguments, budget: 45)) as? [String: Any]
         let content = try decode(NovelContent.self, value)
         // Illustrations (#3584): only web addresses are fetched, and a marker without its picture is dropped
         // rather than shown as a stray private-use character.
@@ -121,10 +163,16 @@ public actor NovelRuntime {
         try await signInStep(source, "keepCookies", [page, cookies])
     }
 
+    /// The verification code the viewer typed for a script waiting in `java.getVerificationCode` (#5384):
+    /// the rest of that script.
+    public func verificationCode(_ source: NovelSource, code: String) async throws -> NovelSignInOutcome {
+        try await signInStep(source, "verificationCode", [code])
+    }
+
     /// A script that opened a page waits for it in its runtime: that one stays while the viewer signs in there.
     private func signInStep(_ source: NovelSource, _ function: String, _ arguments: [Any]) async throws -> NovelSignInOutcome {
         let outcome = try decode(NovelSignInOutcome.self, try await readingCall(source, function, arguments, budget: 60))
-        if outcome.browser != nil { signingIn = source.key } else if signingIn == source.key { signingIn = nil }
+        if outcome.browser != nil || outcome.captcha != nil { signingIn = source.key } else if signingIn == source.key { signingIn = nil }
         return outcome
     }
 

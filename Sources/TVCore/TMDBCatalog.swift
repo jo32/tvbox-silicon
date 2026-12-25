@@ -4,7 +4,7 @@ import Foundation
 public enum TMDBCatalog {
     public enum Feed: String, Codable, CaseIterable, Sendable {
         case trending, movies, television, onTheAir, nowPlaying, upcoming, topMovies, topTelevision, animation, chinese, korean, variety
-        case family, kids, netflix, disney, appleTV, hbo, primeVideo, warner, universal, paramount, sony, waltDisney
+        case family, kids, netflix, disney, appleTV, hbo, primeVideo, paramountPlus, warner, universal, paramount, sony, waltDisney
         /// Discover's featured carousel: IMDb's popular charts mixed with Douban's hot lists, as TMDB titles (#631).
         case featured
     }
@@ -88,7 +88,7 @@ public enum TMDBCatalog {
     /// `reload`: past the device's HTTP cache (pull to refresh).
     public static func collections(language: String = TMDBMatch.language, reload: Bool = false, session: URLSession = .shared) async throws -> Collections {
         var parts = URLComponents(url: TMDBMatch.base.appending(path: "catalog/collections"), resolvingAgainstBaseURL: false)!
-        // `brands=2`: this build skips brands it doesn't know, so the Worker may send the later ones (Prime Video, Disney).
+        // `brands=2`: this build skips brands it doesn't know, so the Worker may send the later ones (Prime Video, Paramount+, Disney).
         parts.queryItems = [URLQueryItem(name: "language", value: language), URLQueryItem(name: "brands", value: "2")]
         let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy, timeoutInterval: 30)))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
