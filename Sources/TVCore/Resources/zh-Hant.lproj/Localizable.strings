@@ -5078,3 +5078,6 @@
 "Its link stops working for everyone within a few minutes." = "幾分鐘內，所有人都無法再打開它的連結。";
 "Couldn't open the page." = "無法打開頁面。";
 "Episodes Watched" = "集";
+"Tap the center to show controls" = "輕點畫面中央顯示控制列";
+"Click the page to show controls" = "點擊頁面顯示控制列";
+"Press Back to show controls" = "按返回鍵顯示控制列";

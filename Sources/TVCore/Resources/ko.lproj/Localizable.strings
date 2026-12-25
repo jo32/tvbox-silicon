@@ -5080,3 +5080,6 @@
 "Its link stops working for everyone within a few minutes." = "몇 분 안에 누구도 링크를 열 수 없게 됩니다.";
 "Couldn't open the page." = "페이지를 열 수 없습니다.";
 "Episodes Watched" = "화";
+"Tap the center to show controls" = "화면 중앙을 탭하여 컨트롤 표시";
+"Click the page to show controls" = "페이지를 클릭하여 컨트롤 표시";
+"Press Back to show controls" = "뒤로 버튼을 눌러 컨트롤 표시";

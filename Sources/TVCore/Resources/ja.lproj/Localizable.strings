@@ -5080,3 +5080,6 @@
 "Its link stops working for everyone within a few minutes." = "数分以内にリンクは誰も開けなくなります。";
 "Couldn't open the page." = "ページを開けませんでした。";
 "Episodes Watched" = "話";
+"Tap the center to show controls" = "中央をタップしてコントロールを表示";
+"Click the page to show controls" = "ページをクリックしてコントロールを表示";
+"Press Back to show controls" = "戻るを押してコントロールを表示";
