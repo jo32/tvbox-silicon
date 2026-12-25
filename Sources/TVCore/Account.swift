@@ -54,6 +54,11 @@ public struct Account: Codable, Sendable, Equatable {
         /// Pro days each adopted message gives; 0 when adopting gives none.
         public var rewardDays: Int
         public var issues: [Issue]
+        /// The account's messages that aren't among `numbers`, newest first: what its other devices sent (#9435).
+        public func issues(besides numbers: [Int]) -> [Issue] {
+            let known = Set(numbers)
+            return issues.filter { !known.contains($0.number) }.sorted { $0.sent > $1.sent }
+        }
     }
 
     /// Points (yingxia-accounts src/points.ts): what the person's help is worth, with the rules so the app can explain
@@ -190,6 +195,8 @@ public struct Account: Codable, Sendable, Equatable {
         /// Whether their profile lists what they watched (nil from a server from before: shown).
         public var history: Bool?
         public var showsHistory: Bool { history ?? true }
+        /// Whether their profile lists their songs and books: off until they turn it on. Nil from a server from before.
+        public var shelf: Bool?
     }
 
     public func has(_ provider: String) -> Bool { identities.contains { $0.provider == provider } }
@@ -291,7 +298,7 @@ public enum AccountService {
                 case "current": L10n.text("This is already your Yingxia Pro address.")
                 case "too_soon":
                     L10n.text("Your address can be changed from %@.",
-                              Date(timeIntervalSince1970: changeFrom ?? 0).formatted(date: .abbreviated, time: .omitted))
+                              Date(timeIntervalSince1970: changeFrom ?? 0).formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale)))
                 case "taken": L10n.text("This address is already used by another Pro account.")
                 case "wait": L10n.text("A code was just sent. Wait a minute before asking for another.")
                 case "too_many": L10n.text("Too many codes today. Try again tomorrow.")
@@ -532,6 +539,12 @@ public enum AccountService {
     /// Whether the profile others open lists what they watched; off keeps them in audiences.
     public static func setHistoryShown(_ shown: Bool, token: String) async throws -> Account {
         let (data, _) = try await call("v1/me/sharing", json: try JSONEncoder().encode(["history": shown]), token: token)
+        return try JSONDecoder().decode(SupporterBody.self, from: data).account
+    }
+
+    /// Whether the profile lists the songs they played and the books they read; off also forgets the books.
+    public static func setShelfShown(_ shown: Bool, token: String) async throws -> Account {
+        let (data, _) = try await call("v1/me/sharing", json: try JSONEncoder().encode(["shelf": shown]), token: token)
         return try JSONDecoder().decode(SupporterBody.self, from: data).account
     }
 
