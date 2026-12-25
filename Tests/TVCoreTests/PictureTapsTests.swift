@@ -291,3 +291,10 @@ import Testing
     #expect(oldEntries.map(\.aspect) == [.standard, .original, .original, .original])
     #expect(oldEntries.first?.fill == .fill)
 }
+
+@Test func pipButtonShowsUnlessTurnedOff() {
+    let defaults = UserDefaults(suiteName: "pip-button-test-" + UUID().uuidString)!
+    #expect(PlayerButtons.showsPiPButton(defaults))
+    defaults.set(false, forKey: PlayerButtons.pipKey)
+    #expect(!PlayerButtons.showsPiPButton(defaults))
+}

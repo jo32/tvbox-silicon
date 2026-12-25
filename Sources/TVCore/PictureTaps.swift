@@ -178,6 +178,12 @@ public enum PlayerButtons {
     public static let skipKey = "player.button.skip"
     /// The Audio page in one tap while a video has several tracks (#8974). Off unless turned on, as the others are.
     public static let audioKey = "player.button.audio"
+    /// The Picture in Picture button in the top capsule (#6877). On unless turned off; hiding it leaves
+    /// Picture in Picture itself (and starting it when leaving the app) as `PictureInPicturePreference` says.
+    public static let pipKey = "player.button.pip"
+    public static func showsPiPButton(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: pipKey) == nil || defaults.bool(forKey: pipKey)
+    }
 
     public static func offersSkipSettings(enabled: Bool, canSkip: Bool, isLive: Bool) -> Bool {
         enabled && canSkip && !isLive
