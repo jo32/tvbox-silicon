@@ -95,13 +95,9 @@ private struct RefreshFailureRow: View {
             }
         #else
         RouteLink { destination } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(failure.name)
-                    Text(failure.reason).font(.caption).foregroundStyle(Brand.amber).lineLimit(3)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(failure.name)
+                Text(failure.reason).font(.caption).foregroundStyle(Brand.amber).lineLimit(3)
             }
             .accessibilityElement(children: .combine)
         }
