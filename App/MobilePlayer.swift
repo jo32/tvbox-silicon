@@ -583,13 +583,13 @@ struct MobilePlayerView: View {
             nowPlaying.release(session, keepsPlaying: FloatingPlayback.shared.holds(session))
             tvBrowser.stop(); CastController.shared.detach()
             // After the cast detach above, which restores the idle timer it saved (#7481).
+            UIApplication.shared.isIdleTimerDisabled = false
+            if let brightnessBefore { screen?.brightness = brightnessBefore }
+        }
     }
 
     private var playbackView: some View {
         pictureView
-            UIApplication.shared.isIdleTimerDisabled = false
-            if let brightnessBefore { screen?.brightness = brightnessBefore }
-        }
         // The picture plays in a layer of our own, so nothing holds auto-lock off while it plays
         // (#7481): hold it while playing or loading, let it go on pause or failure.
         .onChange(of: !session.paused && session.error == nil, initial: true) { _, playing in
@@ -1902,6 +1902,8 @@ struct MobilePlayerView: View {
             state.channels = PlayerChannelsSheet.offered(for: channel, session: session, in: store)
             state.guide = PlayerGuideSheet.offered(for: channel, in: store)
             state.backToLive = PlayerBackToLiveButton<EmptyView>.offered(for: channel, in: store)
+        }
+        if !inline {
             state.danmaku = showsDanmakuButton ? showsDanmaku : nil
             state.subtitles = showsSubtitlesButton ? subtitlesShow : nil
             if showsSaveFrameButton {
@@ -1917,8 +1919,6 @@ struct MobilePlayerView: View {
             // A kept boost is the speed playing, so the button says that (#4622).
             state.speed = .init(chosen: speed, playing: session.boost ?? PlaybackSpeed.playable(speed, limit: session.speedLimit), boosted: session.boost != nil, limit: session.speedLimit)
         }
-        }
-        if !inline {
         state.rotated = rotates ? verticalSizeClass == .compact : nil
         state.fullScreen = toggleFullScreen == nil ? nil : layout == .pageFullScreen
         return state

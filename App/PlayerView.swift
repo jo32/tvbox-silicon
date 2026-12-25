@@ -5153,13 +5153,13 @@ struct TVPlayerTitleRow: View {
             }
             .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
             .shadow(color: .black.opacity(0.6), radius: 3)
-            .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
             .padding(.top, Metrics.clockTop)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             // Kept on the picture while the controls are hidden, when chosen (#7942); the rest of the row
             // still comes and goes with the transport bar.
             .opacity(session.showsPicture && session.error == nil
                      && TVPlayerClock.shows(always: alwaysShowsClock, controls: transportBar.visible) ? 1 : 0)
+            .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 80)
