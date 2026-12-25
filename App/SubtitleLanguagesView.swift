@@ -94,7 +94,7 @@ struct SubtitleLanguagesView: View {
 
     /// The language in the app's language: "Chinese, Traditional", "日语".
     static func name(_ code: String) -> String {
-        Locale.current.localizedString(forIdentifier: code) ?? code
+        L10n.locale.localizedString(forIdentifier: code) ?? code
     }
 
     /// The language in its own words ("繁體中文", "日本語"), when that reads differently.

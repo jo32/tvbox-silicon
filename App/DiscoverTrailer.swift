@@ -180,8 +180,24 @@ enum MutedPreviewAudio {
                 }
             }
         }
-        MutedPreviewAudio.prepare()
+        if player.isMuted { MutedPreviewAudio.prepare() }
         player.play()
+    }
+    func setMuted(_ muted: Bool) {
+        if !muted {
+            #if os(iOS)
+            let session = AVAudioSession.sharedInstance()
+            if session.category != .playback {
+                do {
+                    try session.setCategory(.playback, mode: .moviePlayback)
+                    try session.setActive(true)
+                } catch {
+                    Diagnostics.shared.failure("player", "trailer audio session", error)
+                }
+            }
+            #endif
+        }
+        player.isMuted = muted
     }
     /// Looks at a frame every half second for the first few seconds, keeping the thinnest bars seen: a dark scene
     /// can make a bar look taller than it is, never shorter.
@@ -230,6 +246,8 @@ struct DiscoverTrailer: View {
     /// Mac: the leading part of the frame that lies under the floating sidebar. It shows a mirrored, blurred copy of
     /// the video, as `backgroundExtensionEffect()` does for SwiftUI content, which can't reach this layer.
     var mirrorWidth: CGFloat = 0
+    /// Hero trailers start muted so opening Discover never interrupts background audio (#6914).
+    var muted: Bool = true
     var readyChanged: (Bool) -> Void = { _ in }
     @State private var playback = DiscoverTrailerPlayback()
     var body: some View {
@@ -238,9 +256,12 @@ struct DiscoverTrailer: View {
             .opacity(playback.ready && playback.framed ? 1 : 0)
             .animation(.easeOut(duration: 0.4), value: playback.ready && playback.framed)
             .accessibilityHidden(true)
+            .onAppear { playback.setMuted(muted) }
+            .onChange(of: muted) { _, value in playback.setMuted(value) }
             .onChange(of: playback.ready && playback.framed) { _, ready in readyChanged(ready) }
             .task(id: trailer) { await playback.load(trailer) }
-            .onDisappear { playback.stop() }
+            // Swiped away, the trailer is gone without another word: the sound button must not stay behind.
+            .onDisappear { playback.stop(); readyChanged(false) }
     }
 }
 

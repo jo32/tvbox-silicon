@@ -32,7 +32,8 @@ extension Store {
     #endif
 
     private let store: Store
-    private var active = false
+    /// Music has the system's Now Playing: its song and its commands.
+    private(set) var active = false
     private var targets: [(MPRemoteCommand, Any)] = []
     private var artworkURL: URL?
     /// Made once per cover: every new artwork object makes the Dynamic Island animate the cover again (#4099).
