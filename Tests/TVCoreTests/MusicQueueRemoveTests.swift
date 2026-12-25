@@ -18,3 +18,19 @@ private func song(_ id: String) -> MusicTrack {
     #expect(!current && !played && !outside)
     #expect(queue.tracks.count == 3)
 }
+
+/// Cached Songs' queue is known by a mark of its own, not by its name, which a playlist can share (#9913).
+@Test func cachedSongsQueueIsKnownByItsMarkNotItsName() throws {
+    let songs = [song("a"), song("b"), song("c")]
+    let cached = MusicQueue.cachedSongs(songs, start: 1, source: "Cached Songs")
+    #expect(cached.fromCachedSongs == true)
+    #expect(cached.current?.title == "b")
+    #expect(MusicQueue(tracks: songs, source: "Cached Songs").fromCachedSongs == nil)
+    // Shuffled, put back in order, and saved for the next launch.
+    let reordered = cached.reordered([song("b"), song("c"), song("a")], start: 0)
+    #expect(reordered.fromCachedSongs == true)
+    #expect(reordered.source == "Cached Songs")
+    #expect(reordered.current?.title == "b")
+    let reopened = try JSONDecoder().decode(MusicQueue.self, from: JSONEncoder().encode(reordered))
+    #expect(reopened == reordered)
+}

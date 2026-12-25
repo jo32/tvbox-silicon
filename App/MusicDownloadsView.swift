@@ -47,7 +47,7 @@ struct MusicDownloadsView: View {
             // `-qaPlayDownloaded 1` plays the newest saved song as soon as there is one.
             .task(id: tracks.first?.id) {
                 if UserDefaults.standard.bool(forKey: "qaPlayDownloaded"), store.music.track == nil, !tracks.isEmpty {
-                    store.music.play(MusicQueue(tracks: tracks, start: 0, source: Self.title))
+                    store.music.play(MusicQueue.cachedSongs(tracks, source: Self.title))
                 }
             }
             #endif
@@ -103,7 +103,7 @@ struct MusicDownloadsView: View {
                     }
                     ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                         MusicTrackRow(track: track, picker: picker, pickable: tracks) {
-                            store.music.play(MusicQueue(tracks: tracks, start: index, source: Self.title))
+                            store.music.play(MusicQueue.cachedSongs(tracks, start: index, source: Self.title))
                         }
                     }
                 }
@@ -156,12 +156,12 @@ struct MusicDownloadsView: View {
             MusicHeaderButtonRow { playTitled, shuffleTitled in
                 HStack(spacing: 10) {
                     Group {
-                        Button { store.music.play(MusicQueue(tracks: tracks, start: 0, source: Self.title)) } label: {
+                        Button { store.music.play(MusicQueue.cachedSongs(tracks, source: Self.title)) } label: {
                             Label(L10n.text("Play"), systemImage: "play.fill")
                         }
                         .labelStyle(TitledLabelStyle(titled: playTitled))
                         .controlButton(prominent: true)
-                        Button { store.music.play(MusicQueue.shuffled(tracks, source: Self.title)) } label: {
+                        Button { store.music.play(MusicQueue.cachedSongs(tracks.shuffled(), source: Self.title)) } label: {
                             Label(L10n.text("Shuffle"), systemImage: "shuffle")
                         }
                         .labelStyle(TitledLabelStyle(titled: shuffleTitled))

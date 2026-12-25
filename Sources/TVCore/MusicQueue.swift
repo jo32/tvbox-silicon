@@ -10,6 +10,23 @@ public struct MusicQueue: Codable, Equatable, Sendable {
     public var source: String?
     /// The album or playlist it plays, which the history records instead of each song.
     public var collection: MusicCollection?
+    /// Started from the Cached Songs list. A mark of its own: `source` is a name to show, which a playlist can share
+    /// (#9913). Optional, so queues saved before it still open.
+    public private(set) var fromCachedSongs: Bool?
+
+    /// The Cached Songs list, called `source`, from the song at `start`.
+    public static func cachedSongs(_ tracks: [MusicTrack], start: Int = 0, source: String) -> MusicQueue {
+        var queue = MusicQueue(tracks: tracks, start: start, source: source)
+        queue.fromCachedSongs = true
+        return queue
+    }
+
+    /// This queue with its songs in another order, at `start`: what it was started from stays.
+    public func reordered(_ tracks: [MusicTrack], start: Int) -> MusicQueue {
+        var queue = MusicQueue(tracks: tracks, start: start, source: source, collection: collection)
+        queue.fromCachedSongs = fromCachedSongs
+        return queue
+    }
 
     public init(tracks: [MusicTrack], start: Int = 0, source: String? = nil, collection: MusicCollection? = nil) {
         self.tracks = tracks
