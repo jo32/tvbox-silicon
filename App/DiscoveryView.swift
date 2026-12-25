@@ -1423,6 +1423,12 @@ struct GlobalSearchView: View {
                         Label(L10n.text("Don't Search These Sources"), systemImage: "minus.circle")
                     }
                     .accessibilityIdentifier("search.failures.leaveOut")
+                    // Stronger than leaving them out of search: hide them everywhere until shown again
+                    // from Hidden Sources (#9515).
+                    Button { hideUnavailableSources() } label: {
+                        Label(L10n.text("Hide These Sources"), systemImage: "eye.slash")
+                    }
+                    .accessibilityIdentifier("search.failures.hide")
                 }
             }
             .screenTitle(L10n.text("Unavailable Sources"))
@@ -1480,6 +1486,11 @@ struct GlobalSearchView: View {
                     }
                     .glassRow()
                     .accessibilityIdentifier("search.failures.leaveOut")
+                    Button { hideUnavailableSources() } label: {
+                        tvFailureAction(L10n.text("Hide These Sources"), symbol: "eye.slash")
+                    }
+                    .glassRow()
+                    .accessibilityIdentifier("search.failures.hide")
                 }
                 // The buttons' text lines up with the column; their glass reaches into the gutter.
                 .padding(.leading, -28)
@@ -1543,6 +1554,15 @@ struct GlobalSearchView: View {
     private func leaveOutUnavailableSources() {
         guard let config = store.subscription else { return }
         store.searchSources.set(model.failures.map(\.site) + model.paused, origin: config.origin, included: false)
+        showFailures = false
+        resubmitAfterScopeChange()
+    }
+
+    /// Hides every source the sheet lists, in one change, and asks the words on screen again without
+    /// them (#9515). Reversible from Hidden Sources, like any other hide.
+    private func hideUnavailableSources() {
+        guard let config = store.subscription else { return }
+        store.hiddenSources.setHidden(model.failures.map(\.site) + model.paused, origin: config.origin, hidden: true)
         showFailures = false
         resubmitAfterScopeChange()
     }
