@@ -166,20 +166,22 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     /// `vod_duration` as minutes: a bare number is minutes, `1:42:10` and `42:10` are clock time, and
     /// `102分钟` / `1小时42分` say it in words. Anything else, and nothing, is nil.
     static func durationMinutes(_ text: String) -> Int? {
-        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !value.isEmpty else { return nil }
-        if let minutes = Int(value) { return minutes > 0 ? minutes : nil }
+        // Past ten hours a bare number is more likely seconds, or no length at all.
+        if let minutes = Int(value) { return (1...600).contains(minutes) ? minutes : nil }
         let clock = value.split(separator: ":").map { Int($0) }
         if clock.count == 2 || clock.count == 3, clock.allSatisfy({ $0 != nil }) {
             let parts = clock.compactMap { $0 }
+            guard parts.allSatisfy({ (0...600).contains($0) }) else { return nil }
             let minutes = parts.count == 3 ? parts[0] * 60 + parts[1] : parts[0]
             return minutes > 0 ? minutes : nil
         }
         var rest = value, total = 0
-        for (unit, scale) in [("小时", 60), ("時", 60), ("h", 60), ("分钟", 1), ("分鐘", 1), ("分", 1), ("min", 1)] {
+        for (unit, scale) in [("小时", 60), ("小時", 60), ("时", 60), ("時", 60), ("h", 60), ("分钟", 1), ("分鐘", 1), ("分", 1), ("min", 1), ("m", 1)] {
             guard let range = rest.range(of: unit) else { continue }
             let head = rest[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
-            guard let amount = Int(head) else { return nil }
+            guard let amount = Int(head), (0...600).contains(amount) else { return nil }
             total += amount * scale
             rest = String(rest[range.upperBound...]).trimmingCharacters(in: .whitespaces)
             if rest.isEmpty { break }
