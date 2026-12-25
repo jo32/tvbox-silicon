@@ -278,14 +278,17 @@ private struct MusicFloatingScrollingText: View {
 #endif
 
 #if os(iOS)
-/// Floating lyrics on iPhone and iPad (#5169): Picture in Picture fed with still pictures of the lyric lines, drawn
-/// into a small sample buffer only when the line, the play state or the look changes, so it costs next to nothing while
-/// a song plays in the background; only a line too wide for the card is drawn at 60 frames a second, while it scrolls. It may start when Yingxia goes to the background while a song plays; never while a
-/// video plays (that player has Picture in Picture of its own), and it ends when Yingxia comes back.
+/// Floating lyrics on iPhone and iPad (#5169, #9692): Picture in Picture fed with still pictures of the lyric lines,
+/// drawn into a small sample buffer only when the line, the play state or the look changes, so it costs next to nothing
+/// while a song plays in the background; only a line too wide for the window is drawn at 60 frames a second, while it
+/// scrolls. No dark plate sits behind the words (#9692): they are drawn with a soft shadow, as on the Mac's floating
+/// lyrics. It may start when Yingxia goes to the background while a song plays; never while a video plays (that player
+/// has Picture in Picture of its own), and it ends when Yingxia comes back.
 @MainActor final class MusicPictureLyrics: NSObject {
     static let shared = MusicPictureLyrics()
-    /// Pixels: small, wide enough for a long line at a readable size in the smallest Picture in Picture window.
-    private nonisolated static let pixels = CGSize(width: 720, height: 270)
+    /// Pixels: a slim strip instead of a wide dark card (#9692), still wide enough for a long line at a readable size
+    /// in the smallest Picture in Picture window.
+    private nonisolated static let pixels = CGSize(width: 720, height: 240)
     private var store: Store?
     private let layer = AVSampleBufferDisplayLayer()
     private var host: UIView?
@@ -307,7 +310,7 @@ private struct MusicFloatingScrollingText: View {
         }
     }
 
-    /// Moves the line being sung when it is too wide for the card (#9434), only while the window floats.
+    /// Moves the line being sung when it is too wide for the window (#9434), only while the window floats.
     private var scrollTask: Task<Void, Never>?
     /// Seconds this line has scrolled for, and where that left it (nil: still at its start, cut with an ellipsis). Kept
     /// over a pause.
@@ -452,7 +455,7 @@ private struct MusicFloatingScrollingText: View {
     }
 
     #if DEBUG
-    /// `-qaPictureLyricsCard <path.png>` writes each card drawn to that file, as the simulator has no Picture in Picture.
+    /// `-qaPictureLyricsCard <path.png>` writes each frame drawn to that file, as the simulator has no Picture in Picture.
     private static var qaCardPath: String? { UserDefaults.standard.string(forKey: "qaPictureLyricsCard") }
     private static func qaWriteCard(_ frame: Frame) {
         guard let path = qaCardPath else { return }
@@ -471,7 +474,7 @@ private struct MusicFloatingScrollingText: View {
 
     // MARK: Drawing
 
-    /// Buffers are used again: a line that scrolls draws sixty cards a second.
+    /// Buffers are used again: a line that scrolls draws sixty frames a second.
     private lazy var buffers: CVPixelBufferPool? = {
         let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:], kCVPixelBufferCGImageCompatibilityKey: true,
                           kCVPixelBufferCGBitmapContextCompatibilityKey: true, kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
@@ -512,8 +515,9 @@ private struct MusicFloatingScrollingText: View {
         return sample
     }
 
-    /// A dark card: the song's title small at the top, the line being sung large and the next line under it, centred. The
-    /// lines are set once and drawn as often as the one being sung moves.
+    /// The floating lines without a plate (#9692): the song's title small at the top, the line being sung large and the
+    /// next line under it, centred, with soft shadows so they read over any app. The lines are set once and drawn as
+    /// often as the one being sung moves.
     private struct Card {
         private struct Line {
             /// Cut with an ellipsis when it is too wide.
@@ -523,10 +527,10 @@ private struct MusicFloatingScrollingText: View {
             var width: CGFloat, ascent: CGFloat, descent: CGFloat
             var scrolls: Bool
         }
-        private static let margin: CGFloat = 24
+        private static let margin: CGFloat = 16
         private let lines: [Line]
         private let gap: CGFloat
-        /// How much wider the line being sung is than the card.
+        /// How much wider the line being sung is than the room between the margins.
         let overflow: CGFloat
 
         init(_ frame: Frame) {
@@ -560,14 +564,16 @@ private struct MusicFloatingScrollingText: View {
                 lines.append(line(next, face.boldFont(size: 36 * scale), cg(appearance.upcomingColor, CGColor(gray: 1, alpha: 0.6))))
             }
             self.lines = lines
-            gap = 14 * CGFloat(appearance.lineSpacing)
+            // Capped so three lines at the widest line spacing still fit the slim strip (#9692).
+            gap = min(14 * CGFloat(appearance.lineSpacing), 20)
             overflow = max(0, current.width - room)
         }
 
         /// `shift`: how far the line being sung has moved; nil draws it standing still, cut with an ellipsis.
         func draw(in context: CGContext, size: CGSize, shift: CGFloat?) {
-            context.setFillColor(CGColor(red: 0.06, green: 0.07, blue: 0.1, alpha: 1))
-            context.fill(CGRect(origin: .zero, size: size))
+            context.setShadow(offset: .zero, blur: 0, color: nil)
+            // Buffers are reused while a line scrolls: clear the previous frame so the words leave no trail.
+            context.clear(CGRect(origin: .zero, size: size))
             let total = lines.reduce(0) { $0 + $1.ascent + $1.descent } + gap * CGFloat(max(0, lines.count - 1))
             var top = (size.height + total) / 2
             for line in lines {
@@ -575,16 +581,25 @@ private struct MusicFloatingScrollingText: View {
                 if line.scrolls, overflow > 0, let shift {
                     context.saveGState()
                     context.clip(to: CGRect(x: Self.margin, y: 0, width: size.width - Self.margin * 2, height: size.height))
-                    context.textPosition = CGPoint(x: Self.margin - shift, y: y)
-                    CTLineDraw(line.whole, context)
+                    draw(line.whole, in: context, at: CGPoint(x: Self.margin - shift, y: y))
                     context.restoreGState()
                 } else {
                     let width = CGFloat(CTLineGetTypographicBounds(line.fitted, nil, nil, nil))
-                    context.textPosition = CGPoint(x: (size.width - width) / 2, y: y)
-                    CTLineDraw(line.fitted, context)
+                    draw(line.fitted, in: context, at: CGPoint(x: (size.width - width) / 2, y: y))
                 }
                 top -= line.ascent + line.descent + gap
             }
+        }
+
+        /// Two soft shadows, like the Mac's floating lyrics, keep the words readable over a bright desktop without a
+        /// plate behind them (#9692).
+        private func draw(_ line: CTLine, in context: CGContext, at position: CGPoint) {
+            context.textPosition = position
+            context.setShadow(offset: CGSize(width: 0, height: -1), blur: 7, color: CGColor(gray: 0, alpha: 0.55))
+            CTLineDraw(line, context)
+            context.setShadow(offset: CGSize(width: 0, height: -0.5), blur: 2, color: CGColor(gray: 0, alpha: 0.9))
+            CTLineDraw(line, context)
+            context.setShadow(offset: .zero, blur: 0, color: nil)
         }
     }
 }
