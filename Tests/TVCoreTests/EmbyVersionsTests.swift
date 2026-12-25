@@ -22,6 +22,24 @@ struct EmbyVersionsTests {
         #expect(CloudFilesSource.versionEpisode(files[1]).hasPrefix("1080P$f|m1%40s2|"))
     }
 
+    /// A season's episodes, each in several files (#9643): a line per version, every line with every episode.
+    @Test func aSeasonsVersionsAreLinesThatKeepEveryEpisode() {
+        func episode(_ number: Int, _ sources: [[String: Any]]) -> [String: Any] {
+            ["Id": "e\(number)", "Name": "Part", "Type": "Episode", "IndexNumber": number, "SeriesName": "Show", "IsFolder": false, "MediaSources": sources]
+        }
+        let items = [episode(1, [source("a", width: 3840, height: 2160, range: "HDR10", name: "Show.S01E01.DV"), source("b", width: 3840, height: 2160, range: "HDR10", name: "Show.S01E01.HDR"),
+                                 source("c", width: 1920, height: 1080)]),
+                     episode(2, [source("d", width: 1920, height: 1080)]),
+                     episode(3, [source("e", width: 3840, height: 2160, range: "HDR10"), source("f", width: 1920, height: 1080)])]
+        let folder = Emby.folder(items, server: server)
+        // The folder's own line is as it was, so what was watched on it resumes.
+        #expect(folder.files.map(\.id) == ["e1", "e2", "e3"] && folder.files.map(\.name) == ["1. Part.mkv", "2. Part.mkv", "3. Part.mkv"])
+        #expect(folder.versions.map(\.label) == ["4K HDR", "4K HDR (2)", "1080P"])
+        #expect(folder.versions.map { $0.files.map(\.id) } == [["e1@a", "e2", "e3@e"], ["e1@b", "e2", "e3"], ["e1@c", "e2", "e3@f"]])
+        #expect(folder.versions.allSatisfy { $0.files.map(\.name) == folder.files.map(\.name) })
+        #expect(Emby.folder([items[1]], server: server).versions.isEmpty)
+    }
+
     @Test func oneVersionStaysOneFile() {
         let item: [String: Any] = ["Id": "m1", "Name": "Heat", "Type": "Movie", "IsFolder": false, "MediaSources": [source("m1", width: 3840, height: 2160)]]
         #expect(Emby.files(item, server: server).map(\.id) == ["m1"])

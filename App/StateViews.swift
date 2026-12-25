@@ -251,6 +251,9 @@ struct ErrorState: View {
         } footer: { EmptyView() }
         .appControlSize(.large)
         .frame(maxWidth: .infinity)
+        // Down from a page's header or filters reaches Retry, as it reaches EmptyResults' button:
+        // a source that failed to load on Apple TV left its Retry with no way to focus it (#9642).
+        .tvFocusSection()
         .accessibilityElement(children: .contain)
     }
 }
