@@ -423,7 +423,7 @@ extension TMDBMatch.Step {
 }
 
 extension TMDBMatch.Details {
-    /// Year, genres and length (or seasons); the scores show as badges beside it (`ratingValues`).
+    /// Year, genres and length (or seasons and episodes); the scores show as badges beside it (`ratingValues`).
     var facts: String {
         var parts: [String] = []
         if let year { parts.append(String(year)) }
@@ -431,6 +431,9 @@ extension TMDBMatch.Details {
         if mediaType == .tv {
             let count = seasons.filter { $0.number > 0 }.count
             if count > 1 { parts.append(L10n.text("%lld Seasons", count)) }
+            // How long the series is, all seasons together (#9437).
+            let episodes = totalEpisodes
+            if episodes > 1 { parts.append(L10n.text("%lld episodes", episodes)) }
         } else if let runtime, runtime > 0 {
             let minutes = Int(runtime.rounded())
             parts.append(minutes >= 60 ? L10n.text("%lldh %lldm", minutes / 60, minutes % 60) : L10n.text("%lld min", minutes))
@@ -783,7 +786,7 @@ struct TMDBInfoGrid: View {
         if !makers.isEmpty { rows.append((L10n.text(details.mediaType == .tv ? "Created By" : "Directed By"), makers)) }
         if !studiosShown, !details.networks.isEmpty { rows.append((L10n.text(details.mediaType == .tv ? "Network" : "Studio"), details.networks.joined(separator: "、"))) }
         if let date = details.date { rows.append((L10n.text(details.mediaType == .tv ? "First Aired" : "Released"), date)) }
-        let countries = details.countries.compactMap { Locale.current.localizedString(forRegionCode: $0) }
+        let countries = details.countries.compactMap { L10n.locale.localizedString(forRegionCode: $0) }
         if !countries.isEmpty { rows.append((L10n.text("Country or Region"), countries.joined(separator: "、"))) }
         return rows
     }
@@ -1268,7 +1271,10 @@ struct TMDBEpisodeTile: View {
             // TMDB's scraped title is the primary line when there is one; the resource's name moves to the caption,
             // so the episode is still found by its file name. With file names picked (#1981) the two swap places.
             let lines = EpisodeTitleStyle.lines(tmdbTitle: episodeTitle, label: shownName, source: source, style: style)
-            let primary = lines.primary
+            // The number leads the line where nothing else on the tile says it (#5087); a file name stands as it is.
+            let number = lines.primary == (episodeTitle ?? shownName)
+                ? TMDBMatch.tileNumber(info?.number, name: shownName, titled: episodeTitle != nil) : nil
+            let primary = [number.map { L10n.text("Episode %1$@", String($0)) }, lines.primary].compactMap { $0 }.joined(separator: " · ")
             let resourceName = lines.secondary
             if oneLine {
                 HStack(spacing: 4) {
@@ -1312,7 +1318,7 @@ struct TMDBEpisodeTile: View {
 
     /// TMDB's stand-in for an episode it has no title for yet (第08集, Episode 8), which only repeats the number.
     static func isPlaceholder(_ name: String) -> Bool {
-        name.wholeMatch(of: /(?:第\s*\d+\s*[集话話]|[Ee]pisode\s*\d+|[Ee][Pp]\.?\s*\d+)/) != nil
+        TMDBMatch.isPlaceholderTitle(name)
     }
 }
 

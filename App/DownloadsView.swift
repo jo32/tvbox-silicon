@@ -610,6 +610,7 @@ enum DownloadFormat {
     static func rate(_ bytes: Double) -> String { L10n.text("%@/s", size(Int64(bytes))) }
     static func remaining(_ seconds: Double) -> String {
         let formatter = DateComponentsFormatter()
+        formatter.calendar?.locale = L10n.locale
         formatter.unitsStyle = .abbreviated
         formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute] : seconds >= 60 ? [.minute] : [.second]
         formatter.maximumUnitCount = 2

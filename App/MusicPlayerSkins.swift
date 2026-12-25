@@ -387,6 +387,8 @@ struct MusicSkinLyrics: View {
     var lit: Color
     var dim: Color
     var empty: String? = nil
+    /// Opt in only for the skin that wants word timing in its compact lyric window (#9234).
+    var timedSkin: MusicPlayerSkin? = nil
 
     var body: some View {
         let music = store.music
@@ -423,10 +425,20 @@ struct MusicSkinLyrics: View {
         let scale: CGFloat = (line.isBackground == true ? 0.72 : 1) * look.scale
         let dim = look.upcoming(dim)
         return VStack(alignment: alignment.horizontal, spacing: 3) {
-            Text(text.isEmpty ? "♪" : text)
-                .font(look.font(size: (now ? currentSize : size) * scale, weight: now ? .semibold : .regular))
-                .foregroundStyle(now ? look.sung(lit) : dim)
-                .lineLimit(2)
+            if let timedSkin, now, synced, let words = line.words,
+               words.contains(where: { $0.time.isFinite && $0.endTime.isFinite && $0.endTime > $0.time }) {
+                // Use the shared media-clock renderer, not inferred timings from plain LRC.
+                MusicLyricText(line: line, fontSize: currentSize * scale, active: true, synced: true,
+                               color: look.sung(lit), music: music, alignment: alignment,
+                               followsPlayer: true, dim: dim, highlight: look.highlight,
+                               requiredSkin: timedSkin, maximumRows: 2)
+                    .id(line)
+            } else {
+                Text(text.isEmpty ? "♪" : text)
+                    .font(look.font(size: (now ? currentSize : size) * scale, weight: now ? .semibold : .regular))
+                    .foregroundStyle(now ? look.sung(lit) : dim)
+                    .lineLimit(2)
+            }
             if now, showsRomanization, let romanization = line.romanization, !romanization.isEmpty {
                 Text(romanization).font(look.font(size: size * 0.9 * scale, weight: .regular)).foregroundStyle(dim).lineLimit(1)
             }

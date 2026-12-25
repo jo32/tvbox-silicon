@@ -178,6 +178,29 @@ private let missing = MusicHTTPResponse(status: 404, body: Data())
         #expect(playlist.total == 50)
     }
 
+    /// Migu serves at most 50 a page whatever pageSize asks, but counts the offset by the size asked, so asking 100
+    /// imported 50 of a 96-song playlist and page 2 came back empty (#9597).
+    @Test func miguReadsPastTheFirstFifty() async throws {
+        let transport = RoutedTransport { request in
+            if request.url!.path.contains("resource/playlist") {
+                return MusicHTTPResponse(status: 200, body: Data(#"{"code":"000000","data":{"title":"九十六首","musicNum":96}}"#.utf8))
+            }
+            let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let page = Int(query.first { $0.name == "pageNo" }?.value ?? "") ?? 1
+            let size = Int(query.first { $0.name == "pageSize" }?.value ?? "") ?? 50
+            let offset = (page - 1) * size
+            let list = (offset..<min(offset + min(size, 50), 96)).map {
+                ["contentId": "c\($0)", "copyrightId": "r\($0)", "songName": "歌\($0)", "singer": "歌手"]
+            }
+            let body = try JSONSerialization.data(withJSONObject: ["code": "000000", "totalCount": list.isEmpty ? 0 : 96, "list": list])
+            return MusicHTTPResponse(status: 200, body: body)
+        }
+        let playlist = try await MusicPlaylistReader(transport: transport).read("https://music.migu.cn/v3/music/playlist/222694839")
+        #expect(playlist.songs.count == 96)
+        #expect(playlist.songs.last?.title == "歌95")
+        #expect(transport.requests.count == 3)
+    }
+
     @Test func kugou() async throws {
         let transport = RoutedTransport { request in
             let url = request.url!

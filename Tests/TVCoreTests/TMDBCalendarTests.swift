@@ -22,3 +22,28 @@ import Testing
     #expect(week.today(at(29))?.weekday == 7)
     #expect(week.today(at(30)) == nil)
 }
+
+@Test func discoverSeriesRegionDefaultsAndSeparateCacheKeys() throws {
+    let a = "DiscoverSeriesRegionTests." + UUID().uuidString
+    let b = "DiscoverSeriesRegionTests." + UUID().uuidString
+    let first = try #require(UserDefaults(suiteName: a))
+    let second = try #require(UserDefaults(suiteName: b))
+    defer { first.removePersistentDomain(forName: a); second.removePersistentDomain(forName: b) }
+    typealias Region = TMDBCalendar.Region
+    #expect(Region.saved(in: first) == .all)
+    first.set(Region.us.rawValue, forKey: Region.preferenceKey)
+    #expect(Region.saved(in: first) == .us)
+    #expect(Region.saved(in: second) == .all)
+    second.set(Region.hktw.rawValue, forKey: Region.preferenceKey)
+    #expect(Region.saved(in: second) == .hktw)
+    #expect(Region.saved(in: first) == .us)
+    first.set("unknown", forKey: Region.preferenceKey)
+    #expect(Region.saved(in: first) == .all)
+    #expect(first.string(forKey: Region.preferenceKey) == "unknown")
+    #expect(Region.all.discoverCacheList == "calendar.tv.all")
+    #expect(Set(Region.allCases.map(\.discoverCacheList)).count == Region.allCases.count)
+    #expect(AnswerCache.discoverKey(Region.us.discoverCacheList, language: "en")
+            != AnswerCache.discoverKey(Region.us.discoverCacheList, language: "zh-Hant"))
+    #expect(AnswerCache.discoverKey(Region.us.discoverCacheList, language: "en")
+            != AnswerCache.discoverKey(Region.hktw.discoverCacheList, language: "en"))
+}
