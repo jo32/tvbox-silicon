@@ -485,15 +485,17 @@ struct MobilePlayerView: View {
             .animation(.snappy(duration: 0.3), value: showsSync)
             // The player panel docked beside the picture (`PlayerPanel`); upright and on a watch page it is a sheet.
             if showsPanel && !panelInSheet {
-                PlayerPanelBackdrop(close: closePanel).transition(.opacity)
+                // `zIndex`: a view on its way out is drawn under the ones that stay. The closing panel went behind the
+                // picture at once and showed only beside it, a strip by the Dynamic Island (#9778).
+                PlayerPanelBackdrop(close: closePanel).transition(.opacity).zIndex(1)
                 PlayerPanelDock(close: closePanel) { panel(docked: true) }
-                    .transition(.move(edge: .trailing))
+                    .transition(.move(edge: .trailing)).zIndex(1)
             }
             // The live channels in the same place (#7302): in landscape their sheet covered the whole picture.
             if showsChannels && !panelInSheet {
-                PlayerPanelBackdrop(close: closeChannels).transition(.opacity)
+                PlayerPanelBackdrop(close: closeChannels).transition(.opacity).zIndex(1)
                 PlayerPanelDock(close: closeChannels) { PlayerChannelsSheet(channel: channel, session: session, undock: closeChannels) }
-                    .transition(.move(edge: .trailing))
+                    .transition(.move(edge: .trailing)).zIndex(1)
             }
         }
         // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
