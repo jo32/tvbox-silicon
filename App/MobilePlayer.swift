@@ -2810,6 +2810,21 @@ private struct PlayerTitle: View {
     @State private var played: Double = 0
     @State private var since: Date?
     private static let font = Font.headline
+    /// The file name after the video's name ("新聊斋（臻彩） · [3.8GB]S01E01.mp3…", #9621): smaller and
+    /// dimmer than the video's name, so a long file name shows more of itself in the same line and the
+    /// video's name still leads.
+    private var styled: AttributedString {
+        var text = AttributedString(name)
+        text.font = Self.font
+        if let split = name.range(of: " · ") {
+            let file = AttributedString.Index(split.upperBound, within: text)
+            if let file {
+                text[file...].font = .subheadline
+                text[file...].foregroundColor = .white.opacity(0.65)
+            }
+        }
+        return text
+    }
 
     private var scroll: TitleScroll? {
         reduceMotion ? nil : TitleScroll(titleWidth: Double(whole), shownWidth: Double(room))
@@ -2817,12 +2832,12 @@ private struct PlayerTitle: View {
     private var moving: Bool { shown && scroll != nil }
 
     var body: some View {
-        Text(name).font(Self.font).lineLimit(1)
+        Text(styled).lineLimit(1)
             .opacity(scroll == nil ? 1 : 0)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
             .background {
                 // The whole name on one line, measured and never drawn.
-                Text(name).font(Self.font).lineLimit(1).fixedSize().hidden()
+                Text(styled).lineLimit(1).fixedSize().hidden()
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { whole = $0 }
             }
             .overlay {
@@ -2831,7 +2846,7 @@ private struct PlayerTitle: View {
                     TimelineView(.animation(paused: since == nil)) { context in
                         let moved = CGFloat(scroll.offset(at: elapsed(at: context.date)))
                         Color.clear.overlay(alignment: .leading) {
-                            Text(name).font(Self.font).lineLimit(1).fixedSize()
+                            Text(styled).lineLimit(1).fixedSize()
                                 .offset(x: direction == .rightToLeft ? moved : -moved)
                         }
                         .clipped()
