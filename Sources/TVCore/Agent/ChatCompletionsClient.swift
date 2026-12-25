@@ -81,6 +81,11 @@ public struct ChatCompletionsClient: AgentModelClient {
     static func body(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String? = nil, reasoningEffort: String? = nil) -> JSONValue {
         var list: [JSONValue] = []
         if !instructions.isEmpty { list.append(["role": "system", "content": .string(instructions)]) }
+        // DeepSeek's thinking models (and others served the same way) refuse a request with tools once an earlier answer
+        // comes back without its `reasoning_content`: the first question worked and every later one failed (#9876). Only
+        // a model that sent some gets it back, for some servers refuse a field they don't know; an answer that has none
+        // (from another model, or saved before it was kept) says so with an empty one.
+        let thinks = messages.contains { $0.reasoning?.model == model }
         for message in AgentConversation.wireMessages(messages) {
             switch message.role {
             case .user:
@@ -93,6 +98,7 @@ public struct ChatCompletionsClient: AgentModelClient {
                          "function": ["name": .string($0.name), "arguments": .string($0.arguments.isEmpty ? "{}" : $0.arguments)]]
                     })
                 }
+                if thinks { item["reasoning_content"] = .string(message.reasoning.flatMap { $0.model == model ? $0.text : nil } ?? "") }
                 list.append(.object(item))
             case .tool:
                 list.append(["role": "tool", "tool_call_id": .string(message.toolCallID ?? ""), "content": .string(message.text)])
@@ -142,6 +148,7 @@ struct ChatCompletionsDecoder: AgentStreamDecoder, Sendable {
         var events: [AgentEvent] = []
         for choice in json["choices"]?.array ?? [] {
             let delta = choice["delta"] ?? choice["message"]
+            if case .string(let text)? = delta?["reasoning_content"], !text.isEmpty { events.append(.reasoning(text)) }
             if case .string(let text)? = delta?["content"], !text.isEmpty { events.append(.text(text)) }
             for (position, piece) in (delta?["tool_calls"]?.array ?? []).enumerated() {
                 let index = piece["index"]?.int ?? position

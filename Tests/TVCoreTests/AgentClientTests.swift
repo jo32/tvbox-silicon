@@ -161,6 +161,31 @@ private let history: [AgentMessage] = [
                            .finished(inputTokens: 30, outputTokens: 9)])
     }
 
+    /// A thinking model's `reasoning_content` goes back with the answer it came with (#9876), to that model alone.
+    @Test func reasoningGoesBackToTheModelThatSentIt() throws {
+        var decoder = ChatCompletionsDecoder()
+        let stream = #"data: {"choices":[{"delta":{"content":null,"reasoning_content":"Look it up."}}]}"# + "\n\n"
+            + #"data: {"choices":[{"delta":{"content":"Sure"},"finish_reason":"stop"}]}"# + "\n\ndata: [DONE]\n\n"
+        #expect(try decodeAll(&decoder, stream) == [.reasoning("Look it up."), .text("Sure"), .finished(inputTokens: nil, outputTokens: nil)])
+
+        let call = AgentToolCall(id: "call_a", name: "app_state", arguments: "{}")
+        let messages = [AgentMessage(role: .user, text: "Hi"), AgentMessage(role: .assistant, text: "Hello"),
+                        AgentMessage(role: .user, text: "What plays?"),
+                        AgentMessage(role: .assistant, text: "", toolCalls: [call], reasoning: .init(model: "thinker", text: "Look it up.")),
+                        AgentMessage(role: .tool, text: "{}", toolCallID: "call_a")]
+        func sent(_ model: String) -> [JSONValue?] {
+            (ChatCompletionsClient.body(model: model, instructions: "", messages: messages, tools: [])["messages"]?.array ?? []).map { $0["reasoning_content"] }
+        }
+        #expect(sent("thinker") == [nil, "", nil, "Look it up.", nil])
+        #expect(sent("other") == [nil, nil, nil, nil, nil])
+        // Kept with the conversation; one saved before it was kept still opens.
+        let saved = try JSONDecoder().decode(AgentMessage.self, from: JSONEncoder().encode(messages[3]))
+        #expect(saved.reasoning == messages[3].reasoning)
+        var old = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(messages[3])) as? [String: Any])
+        old["reasoning"] = nil
+        #expect(try JSONDecoder().decode(AgentMessage.self, from: JSONSerialization.data(withJSONObject: old)).reasoning == nil)
+    }
+
     @Test func chatCompletionsErrorsAndCutStreams() {
         do {
             var decoder = ChatCompletionsDecoder()

@@ -17,11 +17,20 @@ public struct AgentMessage: Codable, Equatable, Sendable, Identifiable {
     /// For a tool turn: what it found, drawn as cards for the viewer. Never sent to the model.
     public var cards: [AgentCard]?
     public var date: Date
+    /// For an assistant turn: what the model thought before it, when its server sent that. Never shown; only sent back
+    /// to the same model, as some servers ask (#9876).
+    public var reasoning: Reasoning?
+
+    public struct Reasoning: Codable, Equatable, Sendable {
+        public var model: String
+        public var text: String
+        public init(model: String, text: String) { self.model = model; self.text = text }
+    }
 
     public init(id: UUID = UUID(), role: Role, text: String, toolCalls: [AgentToolCall] = [], toolCallID: String? = nil,
-                cards: [AgentCard]? = nil, date: Date = Date()) {
+                cards: [AgentCard]? = nil, date: Date = Date(), reasoning: Reasoning? = nil) {
         self.id = id; self.role = role; self.text = text; self.toolCalls = toolCalls; self.toolCallID = toolCallID
-        self.cards = cards; self.date = date
+        self.cards = cards; self.date = date; self.reasoning = reasoning
     }
 }
 
@@ -145,6 +154,8 @@ public struct AgentToolError: Error, Equatable, Sendable, LocalizedError {
 public enum AgentEvent: Equatable, Sendable {
     /// More of the answer's words.
     case text(String)
+    /// More of what the model thinks before it answers (`reasoning_content`).
+    case reasoning(String)
     /// A finished tool call (its arguments complete).
     case toolCall(AgentToolCall)
     /// The request finished; `inputTokens`/`outputTokens` when the server said.
