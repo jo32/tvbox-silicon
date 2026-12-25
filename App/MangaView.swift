@@ -1009,7 +1009,7 @@ struct MangaSearchView: View {
     /// twenty deep, as on the video, music and live pages. Incognito searches are not noted (#3021);
     /// the tvOS settle timer submits without `force`, so half-typed words are not noted either.
     private func remember(_ text: String) {
-        guard Incognito.remembers else { return }
+        guard Incognito.remembers(.manga) else { return }
         historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 
@@ -1135,7 +1135,7 @@ struct MangaSourceSearchView: View {
     /// The same past searches as the all-sources page (one history for comic searching), noted the
     /// same way: Return or a picked word, never in incognito (#3021).
     private func remember(_ text: String) {
-        guard Incognito.remembers else { return }
+        guard Incognito.remembers(.manga) else { return }
         historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 

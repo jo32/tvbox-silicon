@@ -11,6 +11,16 @@ extension Incognito {
     }
 }
 
+extension Incognito.Scope {
+    var title: String {
+        switch self {
+        case .video: L10n.text("Video")
+        case .manga: L10n.text("Comics")
+        case .novels: L10n.text("Novels")
+        }
+    }
+}
+
 extension View {
     /// A section's page while incognito is on: a small crossed-out eye at the top, so nobody forgets it is on.
     /// iPhone, iPad and Mac: in the toolbar's leading place, a menu that says what it means and turns it off.
@@ -57,6 +67,12 @@ struct IncognitoMenu: View {
     var body: some View {
         Menu {
             Text(Incognito.summary)
+            // One kind at a time (#4749): narrowing the cover here leaves the other kinds remembered.
+            ForEach(Incognito.Scope.allCases, id: \.self) { scope in
+                Toggle(scope.title, isOn: Binding(
+                    get: { Incognito.shared.covers(scope) },
+                    set: { Incognito.shared.set(scope, covered: $0) }))
+            }
             Button(L10n.text("Turn Off Incognito"), menuIcon: "eye") { withAnimation(.smooth) { Incognito.shared.isOn = false } }
         } label: {
             if iconOnly {
