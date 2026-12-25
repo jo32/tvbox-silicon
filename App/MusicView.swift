@@ -470,7 +470,7 @@ struct MusicView: View {
     }
 }
 
-/// Year, genre and language menus after the kind chips (#649), as many as the kind's results can be narrowed by.
+/// Year, genre, language and platform menus after the kind chips (#649), as many as the kind's results can be narrowed by.
 /// A menu names its choice once one is made; the cross clears them all.
 private struct MusicFilterMenus: View {
     let search: MusicSearchModel
@@ -482,6 +482,12 @@ private struct MusicFilterMenus: View {
             case .decade: menu("decade", L10n.text("Year"), filter.decade, MusicDecade.allCases, \.name) { $0.decade = $1 }
             case .genre: menu("genre", L10n.text("Genre"), filter.genre, MusicGenre.allCases, \.name) { $0.genre = $1 }
             case .language: menu("language", L10n.text("Language"), filter.language, MusicLanguage.allCases, \.name) { $0.language = $1 }
+            case .platform:
+                // Only the platforms that answered, and the one chosen, so that a search it has nothing for can leave it.
+                let offered = MusicPlatform.allCases.filter { search.platforms.contains($0) || $0 == filter.platform }
+                if offered.count > 1 || filter.platform != nil {
+                    menu("platform", L10n.text("Music Platforms"), filter.platform, offered, \.name) { $0.platform = $1 }
+                }
             }
         }
         if !filter.isEmpty, !MusicSearchFilter.facets(for: search.kind).isEmpty {
