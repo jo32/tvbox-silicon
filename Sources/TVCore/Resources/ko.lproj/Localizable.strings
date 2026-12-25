@@ -672,7 +672,7 @@
 "This favorite's source is no longer in the current subscription. Restore that subscription to open it." = "이 즐겨찾기의 소스가 현재 구독에 더 이상 없습니다. 열려면 해당 구독을 복원하세요.";
 "The saved episode %@ at %@ is no longer available from this source. Choose an episode again." = "저장된 회차를 이 소스에서 더 이상 사용할 수 없습니다: %@ (%@까지 시청). 회차를 다시 선택하세요.";
 "The saved episode %@ is no longer available from this source. Choose an episode again." = "저장된 회차를 이 소스에서 더 이상 사용할 수 없습니다: %@. 회차를 다시 선택하세요.";
-"Unable to resume playback: %@" = "이어서 재생할 수 없습니다: %@";
+"Unable to resume playback: %@" = "이어서 듣기할 수 없습니다: %@";
 "The player could not restore the saved position. Try again." = "플레이어가 저장된 위치를 복원하지 못했습니다. 다시 시도하세요.";
 "Automatically match the current episode" = "현재 회차 자동 매칭";
 "Matching comments appear automatically. If none match or the service is unavailable, the video stays clear." = "일치하는 탄막이 자동으로 표시됩니다. 일치하는 탄막이 없거나 서비스를 사용할 수 없으면 영상에 아무것도 표시되지 않습니다.";
@@ -960,7 +960,7 @@
 "QQ Music" = "QQ Music";
 "NetEase Cloud Music" = "NetEase Cloud Music";
 "This Mac's sound output isn't working. Choose another output in System Settings › Sound, or restart the Mac." = "이 Mac의 사운드 출력이 작동하지 않습니다. 시스템 설정 › 사운드에서 다른 출력을 선택하거나 Mac을 재시동하세요.";
-"Playback stopped, and no other channel could continue it." = "재생이 중단되었으며 다른 채널에서도 이어서 재생할 수 없습니다.";
+"Playback stopped, and no other channel could continue it." = "재생이 중단되었으며 다른 채널에서도 이어서 듣기할 수 없습니다.";
 "The other channel has a different version. Choose a channel to continue." = "다른 채널에는 다른 버전이 있습니다. 계속하려면 채널을 선택하세요.";
 "Live" = "라이브";
 "Instrumental" = "인스트루멘탈";
@@ -1036,7 +1036,7 @@
 "Kuwo Music" = "Kuwo Music";
 "None of the catalogs has lyrics for this song." = "어느 카탈로그에도 이 노래의 가사가 없습니다.";
 "Nothing Up Next" = "다음 재생 항목 없음";
-"Play a song from search results, an album or a playlist, and the songs after it play next." = "검색 결과, 앨범 또는 재생목록에서 노래를 재생하면 그 뒤의 노래가 이어서 재생됩니다.";
+"Play a song from search results, an album or a playlist, and the songs after it play next." = "검색 결과, 앨범 또는 재생목록에서 노래를 재생하면 그 뒤의 노래가 이어서 듣기됩니다.";
 "Playback Position" = "재생 위치";
 "Volume" = "음량";
 // Music on the Mac
@@ -3619,6 +3619,7 @@
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "‘편집’을 탭한 다음 행을 드래그해 순서를 바꿉니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";
 "Press and hold a shelf to move it." = "섹션을 길게 눌러 이동할 수 있습니다.";
 "Drag a shelf to move it." = "섹션을 드래그해 순서를 바꿉니다.";
+"Continue Playing at the Bottom" = "‘이어서 듣기’을 하단에 고정";
 "Play Music Video" = "뮤직비디오 재생";
 "No music video was found for this song." = "이 노래의 뮤직비디오를 찾지 못했습니다.";
 "Play Similar Songs" = "비슷한 곡 재생";

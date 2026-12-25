@@ -3619,6 +3619,7 @@
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "「編集」をタップして列をドラッグで並べ替えます。オフにした項目は「今すぐ観る」に表示されなくなるだけです。";
 "Press and hold a shelf to move it." = "棚を長押しすると移動できます。";
 "Drag a shelf to move it." = "棚をドラッグして並べ替えます。";
+"Continue Playing at the Bottom" = "「再生を続ける」を下部に固定";
 "Play Music Video" = "MV を再生";
 "No music video was found for this song." = "この曲の MV は見つかりませんでした。";
 "Play Similar Songs" = "似た曲を再生";
