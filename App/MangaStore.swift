@@ -48,7 +48,14 @@ import TVCore
         didSet { profileDefaults.set(selectedSource, forKey: "manga.source") }
     }
     var readerMode: MangaReaderMode {
-        didSet { UserDefaults.standard.set(readerMode.rawValue, forKey: "manga.readerMode") }
+        didSet {
+            UserDefaults.standard.set(readerMode.rawValue, forKey: "manga.readerMode")
+            if readerMode.paged { scrollsRightToLeft = readerMode == .rightToLeft }
+        }
+    }
+    /// Which way Horizontal Scroll runs: as the pages last turned, so a reader of Japanese comics keeps their direction.
+    private(set) var scrollsRightToLeft: Bool {
+        didSet { UserDefaults.standard.set(scrollsRightToLeft, forKey: "manga.scrollsRightToLeft") }
     }
     /// How a paged screen turns: the slide the reader already had, UIKit's paper curl, or an overlay (#8408). Kept
     /// across comics and launches; the vertical reader keeps its own scrolling whatever this says.
@@ -137,6 +144,7 @@ import TVCore
         #else
         readerMode = MangaReaderMode(rawValue: UserDefaults.standard.string(forKey: "manga.readerMode") ?? "") ?? .vertical
         #endif
+        scrollsRightToLeft = UserDefaults.standard.object(forKey: "manga.scrollsRightToLeft") as? Bool ?? (readerMode == .rightToLeft)
         turnStyle = MangaTurnStyle(rawValue: UserDefaults.standard.string(forKey: "manga.turnStyle") ?? "") ?? .slide
         let shelf = shelfStore.load()
         favorites = shelf.favorites; history = shelf.history; bookmarks = shelf.bookmarks; readChapters = shelf.read; updates = shelf.updates
@@ -460,7 +468,7 @@ import TVCore
 enum MangaReaderMode: String, CaseIterable, Identifiable {
     /// Pages one under another, scrolled continuously (webtoons, and most Chinese comics).
     case vertical
-    /// Pages side by side, scrolled continuously left to right (#5322).
+    /// Pages side by side, scrolled continuously (#5322), the way the paged reader last turned.
     case horizontal
     /// One page at a time, turned to the right (Western comics, manhua).
     case leftToRight
@@ -478,7 +486,7 @@ enum MangaReaderMode: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .vertical: "arrow.down.to.line.compact"
-        case .horizontal: "arrow.right.and.line.vertical.and.arrow.left"
+        case .horizontal: "arrow.left.and.right"
         case .leftToRight: "arrow.right.to.line.compact"
         case .rightToLeft: "arrow.left.to.line.compact"
         }
