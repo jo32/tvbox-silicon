@@ -22,6 +22,16 @@ extension Store {
         false
         #endif
     }
+    #if !os(macOS)
+    /// The video on screen's playback, or the one in its floating window.
+    var videoSession: PlaybackSession? {
+        #if os(iOS)
+        FloatingPlayback.shared.parked?.session ?? PlaybackSession.current
+        #else
+        TVFloatingPlayback.shared.parked?.session ?? PlaybackSession.current
+        #endif
+    }
+    #endif
 }
 
 struct PicturePresentation: Equatable {
