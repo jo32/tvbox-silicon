@@ -30,6 +30,8 @@ public class BitmapFactory {
     public static Bitmap decodeByteArray(byte[] data, int offset, int length, Options options) {
         if (data == null || offset < 0 || length < 0 || offset + length > data.length) throw new ArrayIndexOutOfBoundsException();
         byte[] bytes = offset == 0 && length == data.length ? data : java.util.Arrays.copyOfRange(data, offset, offset + length);
+        Bitmap page = PageDrawing.decode(bytes, options);
+        if (page != null) return options != null && options.inJustDecodeBounds ? null : page;
         try { return png(bytes, options); } catch (RuntimeException | DataFormatException broken) { return null; }
     }
     public static Bitmap decodeStream(InputStream stream) { return decodeStream(stream, null, null); }

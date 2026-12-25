@@ -477,7 +477,7 @@ struct LiveRoomGrid: View {
         let unique = rooms.filter { seen.insert($0.id).inserted }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.tileMin), spacing: Layout.cardSpacing)], spacing: Layout.gridRowSpacing) {
             ForEach(unique) { room in
-                LiveRoomCard(room: room, menuGuard: $menuGuard).onAppear { appeared(room) }
+                LiveRoomCard(room: room, rooms: unique, menuGuard: $menuGuard).onAppear { appeared(room) }
             }
         }
     }
@@ -497,8 +497,13 @@ struct LiveSearchResults: View {
     private var playlistSources: [LiveSource] { sources.filter { !$0.isBuiltIn } }
     private var channels: [Channel] {
         var seen = Set<String>()
+        // With Merge Channels Across Playlists on, the same channel from every playlist is
+        // one result (#7618): playback already gathers its lines from the other playlists
+        // and moves to the next on failure, so the repeats only bury the other channels.
+        let merging = LiveLineIndex.isOn
         return playlistSources.flatMap { playlists[$0.id] ?? [] }
-            .filter { $0.name.localizedCaseInsensitiveContains(query) && seen.insert($0.id).inserted }
+            .filter { $0.name.localizedCaseInsensitiveContains(query)
+                && seen.insert(merging ? LiveChannelName.key($0.name) : $0.id).inserted }
     }
     private var finished: Bool { !loadingPlaylists && platforms.allSatisfy { found[$0] != nil || failures[$0] != nil } }
 
@@ -584,6 +589,9 @@ struct LiveSearchResults: View {
 struct LiveRoomCard: View {
     @Environment(Store.self) private var store
     let room: LiveRoom
+    /// The rooms around this one, which travel with it into the player (#9135): its channel list and Previous/Next
+    /// Channel switch rooms without leaving, as a playlist's channels do.
+    var rooms: [LiveRoom] = []
     /// Set by the grid so a tap that only leaves the favorite menu doesn't open this room (#7324).
     @Binding var menuGuard: MenuDismissGuard
 
@@ -594,7 +602,16 @@ struct LiveRoomCard: View {
             // Leaving the long-press favorite menu is one tap; don't let it start playback too (#7324).
             if menuGuard.consumesTap() { return }
             #endif
-            store.playing = room.channel
+            // A favorite streamer switches among the favorites (#9135, #4995): in landscape the
+            // channel list is then the favorites, ready to hop between them. Any other room
+            // switches among the rooms it was picked from.
+            if store.favorites.liveChannels.contains(where: { $0.id == room.channel.id }) {
+                store.watchFavorite(room.channel)
+            } else if rooms.count > 1 {
+                store.watch(room.channel, in: LiveLineup(title: L10n.text("Live Rooms"), channels: rooms.map(\.channel)))
+            } else {
+                store.playing = room.channel
+            }
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
@@ -610,7 +627,7 @@ struct LiveRoomCard: View {
                     }
                     .coverOverlay(alignment: .bottomTrailing) {
                         if room.online > 0 {
-                            Label(room.online.formatted(.number.notation(.compactName)), systemImage: "person.2.fill")
+                            Label(room.online.formatted(.number.notation(.compactName).locale(L10n.locale)), systemImage: "person.2.fill")
                                 .font(.caption2.weight(.semibold)).foregroundStyle(.white).labelStyle(.titleAndIcon)
                                 .padding(.horizontal, 7).padding(.vertical, 3)
                                 .glassSurface(.regular.tint(.black.opacity(0.45)), in: Capsule()).padding(8)
@@ -756,7 +773,7 @@ struct LivePlatformCard: View {
                     // A phone's card has room for the audience only.
                     if !Self.compact || room.online == 0 { Text(ContentText.display(room.host.isEmpty ? room.title : room.host)).lineLimit(1) }
                     if room.online > 0 {
-                        Label(room.online.formatted(.number.notation(.compactName)), systemImage: "person.2.fill")
+                        Label(room.online.formatted(.number.notation(.compactName).locale(L10n.locale)), systemImage: "person.2.fill")
                             .labelStyle(.titleAndIcon).lineLimit(1).layoutPriority(1)
                     }
                 } else {

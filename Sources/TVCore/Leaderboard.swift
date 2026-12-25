@@ -63,6 +63,13 @@ public struct Leaderboard: Codable, Sendable, Equatable {
         return me
     }
 
+    /// The viewer's place among everyone ranked, as "23 of 4812" (#8491); nil without a place. Everyone ranked is who has
+    /// points in the period and shows on the leaderboards, which isn't everyone who uses the app.
+    public var standing: String? {
+        guard let me, me.shown, let rank = me.rank, count >= rank else { return nil }
+        return L10n.text("%lld of %lld", rank, count)
+    }
+
     /// Whether a row is the viewer's own.
     public func isMine(_ entry: Entry) -> Bool { me?.id == entry.id }
 

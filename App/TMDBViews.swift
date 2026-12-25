@@ -379,20 +379,39 @@ struct CatalogRatings: View {
         }
     }
 
-    /// TMDB's episode for each of the line's episodes, when the season lines up.
-    func episodes(_ items: [Episode]) -> [Episode.ID: TMDBMatch.EpisodeInfo] {
+    /// TMDB's episode for each of the line's episodes, when the season lines up. A line none of whose names line up takes
+    /// them from the video's other lines (`all`, every line's episodes), by the number each name states (#8564).
+    func episodes(_ items: [Episode], among all: [Episode] = []) -> [Episode.ID: TMDBMatch.EpisodeInfo] {
         guard let details, details.season != nil else { return [:] }
-        let mapped = details.episodes(for: items.map(\.name), numbering: numbering, offset: offset)
+        let names = items.map(\.name)
+        var mapped = details.episodes(for: names, numbering: numbering, offset: offset)
+        if all.count > items.count, mapped.allSatisfy({ $0 == nil }) {
+            mapped = details.episodes(for: names, sharing: sharedEpisodes(all, details: details))
+        }
         var result: [Episode.ID: TMDBMatch.EpisodeInfo] = [:]
         for (episode, info) in zip(items, mapped) { result[episode.id] = info }
         return result
     }
 
+    /// `numberedEpisodes` of the video's lines, worked out once: a page asks with every redraw, and a drive's lines can hold
+    /// hundreds of names.
+    @ObservationIgnored private var shared: (lines: [Episode.ID], details: TMDBMatch.Details, numbering: TMDBMatch.Numbering, offset: Int,
+                                             episodes: [Int: TMDBMatch.EpisodeInfo])?
+
+    private func sharedEpisodes(_ all: [Episode], details: TMDBMatch.Details) -> [Int: TMDBMatch.EpisodeInfo] {
+        let lines = all.map(\.id)
+        if let shared, shared.lines == lines, shared.details == details, shared.numbering == numbering, shared.offset == offset { return shared.episodes }
+        let names = Dictionary(grouping: all, by: \.flag).sorted { $0.key < $1.key }.map { $0.value.map(\.name) }
+        let episodes = details.numberedEpisodes(in: names, numbering: numbering, offset: offset)
+        shared = (lines, details, numbering, offset, episodes)
+        return episodes
+    }
+
     /// TMDB's episodes for picture tiles: when TMDB lined up any of the line's episodes and has a picture to
     /// show (#6537). An episode without its own still (TMDB is often days behind on a show still airing, and many
     /// shows have none) shows the show's backdrop with its number, as other players do. Empty for the small chips.
-    func episodeTiles(_ items: [Episode]) -> [Episode.ID: TMDBMatch.EpisodeInfo] {
-        let mapped = episodes(items)
+    func episodeTiles(_ items: [Episode], among all: [Episode] = []) -> [Episode.ID: TMDBMatch.EpisodeInfo] {
+        let mapped = episodes(items, among: all)
         guard TMDBMatch.showsEpisodeTiles(itemCount: items.count, mappedCount: mapped.count,
                                           hasPicture: mapped.values.contains(where: { $0.still != nil }) || !episodeBackdrops.isEmpty)
         else { return [:] }
@@ -423,7 +442,7 @@ extension TMDBMatch.Step {
 }
 
 extension TMDBMatch.Details {
-    /// Year, genres and length (or seasons); the scores show as badges beside it (`ratingValues`).
+    /// Year, genres and length (or seasons and episodes); the scores show as badges beside it (`ratingValues`).
     var facts: String {
         var parts: [String] = []
         if let year { parts.append(String(year)) }
@@ -431,6 +450,9 @@ extension TMDBMatch.Details {
         if mediaType == .tv {
             let count = seasons.filter { $0.number > 0 }.count
             if count > 1 { parts.append(L10n.text("%lld Seasons", count)) }
+            // How long the series is, all seasons together (#9437).
+            let episodes = totalEpisodes
+            if episodes > 1 { parts.append(L10n.text("%lld episodes", episodes)) }
         } else if let runtime, runtime > 0 {
             let minutes = Int(runtime.rounded())
             parts.append(minutes >= 60 ? L10n.text("%lldh %lldm", minutes / 60, minutes % 60) : L10n.text("%lld min", minutes))
@@ -783,7 +805,7 @@ struct TMDBInfoGrid: View {
         if !makers.isEmpty { rows.append((L10n.text(details.mediaType == .tv ? "Created By" : "Directed By"), makers)) }
         if !studiosShown, !details.networks.isEmpty { rows.append((L10n.text(details.mediaType == .tv ? "Network" : "Studio"), details.networks.joined(separator: "、"))) }
         if let date = details.date { rows.append((L10n.text(details.mediaType == .tv ? "First Aired" : "Released"), date)) }
-        let countries = details.countries.compactMap { Locale.current.localizedString(forRegionCode: $0) }
+        let countries = details.countries.compactMap { L10n.locale.localizedString(forRegionCode: $0) }
         if !countries.isEmpty { rows.append((L10n.text("Country or Region"), countries.joined(separator: "、"))) }
         return rows
     }
@@ -1261,7 +1283,9 @@ struct TMDBEpisodeTile: View {
                 .flatMap { $0.isEmpty || $0 == shownName || Self.isPlaceholder($0) ? nil : $0 }
             // TMDB's scraped title is the primary line when there is one; the resource's name moves to the caption,
             // so the episode is still found by its file name.
-            let primary = episodeTitle ?? shownName
+            // The number leads the line where nothing else on the tile says it (#5087).
+            let number = TMDBMatch.tileNumber(info?.number, name: shownName, titled: episodeTitle != nil)
+            let primary = [number.map { L10n.text("Episode %1$@", String($0)) }, episodeTitle ?? shownName].compactMap { $0 }.joined(separator: " · ")
             let resourceName: String? = episodeTitle == nil ? nil : shownName
             if oneLine {
                 HStack(spacing: 4) {
@@ -1297,7 +1321,7 @@ struct TMDBEpisodeTile: View {
 
     /// TMDB's stand-in for an episode it has no title for yet (第08集, Episode 8), which only repeats the number.
     static func isPlaceholder(_ name: String) -> Bool {
-        name.wholeMatch(of: /(?:第\s*\d+\s*[集话話]|[Ee]pisode\s*\d+|[Ee][Pp]\.?\s*\d+)/) != nil
+        TMDBMatch.isPlaceholderTitle(name)
     }
 }
 
