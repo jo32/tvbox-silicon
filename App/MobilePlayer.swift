@@ -1818,7 +1818,8 @@ struct MobilePlayerView: View {
                                            timeBeside: state.timeBeside)
         }
         // On a watch page the episodes are listed under the picture, so only Speed and Full Screen show.
-        if !inline {
+        // A live room in the small player keeps them, as the classic controls do (#6022).
+        if !inline || session.isLive {
             if let next = store.step(back: false, from: channel, session: session) { state.next = .init(title: next.title(back: false), busy: next.busy) }
             state.episodes = PlayerEpisodesSheet.offered(for: channel, in: store)
             state.channels = PlayerChannelsSheet.offered(for: channel, session: session, in: store)
@@ -2053,12 +2054,15 @@ struct MobilePlayerView: View {
     /// (#1217, #1222). On a watch page the episodes are listed under the picture, so only Speed and Full Screen show.
     /// Beside the time while there is room; on an iPhone held upright, a row of their own under the seek bar.
     @ViewBuilder private var stepButtons: some View {
-        let next = inline ? nil : store.step(back: false, from: channel, session: session)
-        // On a watch page the episodes are on the page itself.
-        let episodes = !inline && showsEpisodesButton && PlayerEpisodesSheet.offered(for: channel, in: store)
-        let channels = !inline && PlayerChannelsSheet.offered(for: channel, session: session, in: store)
-        let guide = !inline && PlayerGuideSheet.offered(for: channel, in: store)
-        let backToLive = !inline && PlayerBackToLiveButton<EmptyView>.offered(for: channel, in: store)
+        // A live room in the small player keeps its lists and its next step: there is no page under it listing
+        // them, so without these the only way on was back out to the tab (#6022). A watch page's video keeps
+        // them on the page itself, as before.
+        let listsHere = !inline || session.isLive
+        let next = listsHere ? store.step(back: false, from: channel, session: session) : nil
+        let episodes = listsHere && showsEpisodesButton && PlayerEpisodesSheet.offered(for: channel, in: store)
+        let channels = listsHere && PlayerChannelsSheet.offered(for: channel, session: session, in: store)
+        let guide = listsHere && PlayerGuideSheet.offered(for: channel, in: store)
+        let backToLive = listsHere && PlayerBackToLiveButton<EmptyView>.offered(for: channel, in: store)
         // The speed keeps its place while the next episode loads, too: without it the capsule shrank for
         // the load and grew back when the timeline arrived (#5364). A replay never offers it.
         let speeds = showsSpeedButton && !session.isBroadcast && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil))
