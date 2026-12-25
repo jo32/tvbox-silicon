@@ -418,6 +418,11 @@ extension MusicTrack {
     /// are found by matching it against the catalogs by title and artist (#8358, #8048).
     public var needsCatalogMatch: Bool { ids[.spider] != nil || ids[.ext] != nil }
 
+    /// Such a song with neither length nor album: nothing tells its recording from another of the same name (#9543).
+    public var matchesOnlyByName: Bool {
+        needsCatalogMatch && duration == nil && MusicMatching.normalize(album ?? "").isEmpty
+    }
+
     /// A spider or a music extension may list only the title and artist. Use the stream length to identify
     /// the recording (#6744).
     public func forCatalogMatch(playbackDuration: Double?) -> MusicTrack {

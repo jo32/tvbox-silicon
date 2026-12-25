@@ -1,0 +1,35 @@
+#!/bin/bash
+# Xcode build phase of the iPhone and iPad app: embeds ThreeRT with the yearly recap's 3D scenes, if
+# Scripts/build-apple-threert.sh has made it, and signs it before Xcode signs the app. Without it the app shows a recap's
+# film as the website draws it (App/RecapFilm.swift), so nobody needs to build ThreeRT.
+set -euo pipefail
+APP="$TARGET_BUILD_DIR/$WRAPPER_NAME"
+case "$PLATFORM_NAME" in
+  iphoneos) SLICE=ios-arm64 ;;
+  iphonesimulator) SLICE=ios-arm64-simulator ;;
+  *) exit 0 ;;
+esac
+FRAMEWORK="$SRCROOT/build/ThreeRTFilm/$SLICE/ThreeRT.framework"
+COPY="$APP/Frameworks/ThreeRT.framework"
+STAMP="${DERIVED_FILE_DIR:-$TARGET_TEMP_DIR}/embed-threert.stamp"
+if [ ! -f "$FRAMEWORK/ThreeRT" ]; then
+  echo "note: No ThreeRT in this build (Scripts/build-apple-threert.sh); recaps show the website's film."
+  rm -rf "$COPY" "$STAMP"
+  exit 0
+fi
+SIGN=
+if [ "${CODE_SIGNING_ALLOWED:-YES}" = YES ] && [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then SIGN=yes; fi
+KEY=$({
+  echo "$APP|$SIGN|${EXPANDED_CODE_SIGN_IDENTITY:-}|${OTHER_CODE_SIGN_FLAGS:-}"
+  find "$FRAMEWORK" -exec stat -f '%m %z %N' {} +
+} | md5 -q)
+if [ "$(cat "$STAMP" 2>/dev/null)" = "$KEY" ] && [ -f "$COPY/ThreeRT" ] && { [ -z "$SIGN" ] || [ -d "$COPY/_CodeSignature" ]; }; then exit 0; fi
+rm -f "$STAMP"
+mkdir -p "$APP/Frameworks" "$(dirname "$STAMP")"
+rsync -a --delete "$FRAMEWORK/" "$COPY/"
+# A privacy manifest, as the other embedded runtimes carry.
+cp "$SRCROOT/Config/Python/PrivacyInfo.xcprivacy" "$COPY/"
+if [ -n "$SIGN" ]; then
+  /usr/bin/codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" ${OTHER_CODE_SIGN_FLAGS:-} --timestamp=none "$COPY"
+fi
+echo "$KEY" > "$STAMP"
