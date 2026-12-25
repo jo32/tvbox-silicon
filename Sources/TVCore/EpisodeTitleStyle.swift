@@ -69,7 +69,8 @@ public enum EpisodeTitleStyle: String, CaseIterable, Sendable {
     /// rate usually stand. Nil for a name that is empty or only spaces.
     public static func fileName(_ source: String?) -> String? {
         guard let source else { return nil }
-        let line = source.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        // Without the empty pieces: a Windows line break is two characters, and gave two spaces.
+        let line = source.components(separatedBy: .newlines).filter { !$0.isEmpty }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
         guard !line.isEmpty else { return nil }
         guard line.count > maxLength else { return line }
         let kept = maxLength - 1
