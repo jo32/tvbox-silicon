@@ -16,8 +16,8 @@ public enum LiveLineRanking {
         lines.indices.map { index -> (index: Int, time: Int) in
             switch result(lines[index].url) {
             case .answered(let milliseconds): (index, milliseconds)
-            case nil: (index, .max - 1)
-            case .failed: (index, .max)
+            case nil: (index, Int.max - 1)
+            case .failed: (index, Int.max)
             }
         }.sorted { $0.time < $1.time }.map(\.index)
     }
