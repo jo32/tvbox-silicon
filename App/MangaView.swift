@@ -869,7 +869,7 @@ struct MangaSearchView: View {
                         submit(force: true)
                     }
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Comics"),
-                                 message: L10n.text("Searches all %d installed sources.", store.sources.count))
+                                 message: L10n.text("Searches all %d installed sources.", store.visibleSources.count))
                 } else if store.sources.isEmpty {
                     EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                  message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
@@ -943,7 +943,7 @@ struct MangaSearchView: View {
             #endif
             guard !submitted.isEmpty, !store.sources.isEmpty, loadedID != searchID else { return }
             loadedID = searchID
-            comics = []; failures = []; searched = 0; total = store.sources.count; loading = true
+            comics = []; failures = []; searched = 0; total = store.visibleSources.count; loading = true
             // The replaced search is cancelled now, but not drained: generations share one
             // `SearchWidths` lane (`MangaSearchLane`), so the two groups together never hold more
             // runtimes than the width allows (#8116), and each place an old source frees goes to the
@@ -1044,7 +1044,7 @@ struct MangaSearchView: View {
     /// source. The shared lane bounds both operations across replacement searches.
     private func search(keyword: String, mine: Int) async {
         guard !Task.isCancelled, generation == mine else { return }
-        let sources = store.sources
+        let sources = store.visibleSources
         defer { if generation == mine { loading = false } }
         let width = SearchWidths.width(.javascript)
         await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>)?.self) { group in

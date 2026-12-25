@@ -10,6 +10,18 @@ import TVCore
     static let shared = MangaStore()
 
     private(set) var sources: [MangaInstalledSource] = MangaSources.shared.installed
+    /// Sources the viewer hid (#7182): still installed and listed under Comic Sources, but left out of
+    /// searching and browsing until shown again. The open profile's, as its sources are.
+    private(set) var hiddenSourceKeys: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "manga.hiddenSources") ?? [])
+    /// The sources searching and browsing ask: the installed ones not hidden.
+    var visibleSources: [MangaInstalledSource] { sources.filter { !hiddenSourceKeys.contains($0.key) } }
+    func setHidden(_ hidden: Bool, _ keys: [String]) {
+        if hidden { hiddenSourceKeys.formUnion(keys) } else { hiddenSourceKeys.subtract(keys) }
+        profileDefaults.set(Array(hiddenSourceKeys).sorted(), forKey: "manga.hiddenSources")
+        if let selectedSource, hiddenSourceKeys.contains(selectedSource) {
+            self.selectedSource = visibleSources.first?.key
+        }
+    }
     private(set) var cloudLibraries = CloudComicLibraries()
     private(set) var repositories: [URL] = MangaSources.shared.repositories
     /// Where the open profile keeps its comics; the main profile's until the store opens another (`open`).
@@ -143,7 +155,7 @@ import TVCore
         if selectedSource == nil || !sources.contains(where: { $0.key == selectedSource }) { selectedSource = sources.first?.key }
     }
 
-    var currentSource: MangaInstalledSource? { sources.first { $0.key == selectedSource } ?? sources.first }
+    var currentSource: MangaInstalledSource? { visibleSources.first { $0.key == selectedSource } ?? visibleSources.first }
 
     // MARK: Profiles (#7714, #7700)
 
@@ -165,6 +177,7 @@ import TVCore
         favorites = shelf.favorites; history = shelf.history; bookmarks = shelf.bookmarks; readChapters = shelf.read; updates = shelf.updates
         modes = defaults.dictionary(forKey: "manga.readerModes") as? [String: String] ?? [:]
         MangaSources.shared.open(root: next.root)
+        hiddenSourceKeys = Set(defaults.stringArray(forKey: "manga.hiddenSources") ?? [])
         selectedSource = defaults.string(forKey: "manga.source")
         reloadSources()
         Diagnostics.shared.record(.info, "manga", "opened profile comics sources=\(sources.count) favorites=\(favorites.count) history=\(history.count)")
