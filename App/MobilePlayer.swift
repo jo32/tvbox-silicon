@@ -81,6 +81,7 @@ struct MobilePlayerView: View {
     /// The time and battery kept on the picture while the controls are hidden (#3061, #2089).
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
+    @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     /// Settings › Playback › New Player Controls: the UIKit controls (`PlayerControlsController`), on unless turned off.
     @StoredSetting(NewPlayerControls.key) private var newControls = NewPlayerControls.standard
@@ -235,6 +236,12 @@ struct MobilePlayerView: View {
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     /// Locking the device pauses the video even with either of those on (#8520). Off unless turned on.
     @StoredSetting(LockPause.key) private var pausesOnLock = false
+    /// Pauses non-live playback while the player's settings panel is open (#9089). Off unless turned on.
+    @StoredSetting("player.pauseOnSettings") private var pausesOnSettings = false
+    @State private var pausedForPanel = false
+    /// The playing episode's title, and the episode it is of (`readEpisodeTitle`).
+    @State private var episodeTitle: String?
+    @State private var titledEpisode: String?
     /// Paused by leaving the app with Picture in Picture and Play Sound in Background both off (#6454), or by
     /// locking the device with Pause When Locked on (#8520): coming back plays on, as the viewer left it.
     @State private var pausedWhenLeft = false
@@ -250,6 +257,8 @@ struct MobilePlayerView: View {
     /// Full screen, the controls and every touch on the picture can be locked, so a hand on the screen doesn't skip or
     /// pause. A tap then shows the lock button alone for a moment.
     @State private var locked = false
+    /// Incremented on each touch-triggered skip forward/back to fire a soft haptic (#9231).
+    @State private var skipHaptic = 0
     @State private var showsLock = false
     @State private var lockTask: Task<Void, Never>?
     /// The episode that Next, or the end of this one, asked for and its source couldn't give: said over the picture for
@@ -423,9 +432,9 @@ struct MobilePlayerView: View {
                 && session.error == nil && !pip.active && playingOn == nil {
                 PlaybackSpeedReadout(session: session)
                     .padding(inline ? 8 : 16)
-                    // Under the time and battery when Always Show keeps them in that corner.
+                    // Under the time and battery when Always Show keeps them in the top-right corner.
                     .padding(.top, inline ? 0 : chromeVisible && !locked ? topRowHeight + 12
-                             : showsStatus && alwaysShowsStatus ? 40 : 0)
+                             : showsStatus && alwaysShowsStatus && !statusOnTopLeft ? 40 : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .animation(.smooth(duration: 0.25), value: chromeVisible)
             }
@@ -596,6 +605,7 @@ struct MobilePlayerView: View {
         }
         #endif
         .sensoryFeedback(.impact(weight: .medium), trigger: locked)
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: skipHaptic)
         // Full screen, the status bar stays hidden, controls or not: with it came the Dynamic Island's Now Playing
         // activity over the picture each time the controls showed (#1149). The controls have the time and battery of
         // their own (`statusBadge`, `titleStatus`), so a long video doesn't hide the time (#901). A watch page shows
@@ -667,7 +677,13 @@ struct MobilePlayerView: View {
         }
         .driveTVSignIn($tvSignIn) {}
         // A sheet or prompt over the player holds the controls, as the seek bar does while held (#2341).
-        .onChange(of: presentationOpen) { _, open in hold(open) }
+        .task(id: EpisodeTitleRead(episode: channel.historyContext?.episodeID, shown: chromeVisible)) { await readEpisodeTitle() }
+        .onChange(of: presentationOpen) { _, open in
+            hold(open)
+            if !open { resumeAfterPanel() }
+        }
+        // Played by hand with the panel open: a pause after that is the viewer's own.
+        .onChange(of: session.paused) { _, paused in if !paused { pausedForPanel = false } }
     }
 
     // MARK: Hardware keyboard
@@ -805,6 +821,7 @@ struct MobilePlayerView: View {
             // Hidden whether the controls were up or not.
             hideChrome()
             session.skip(seconds)
+            skipHaptic += 1
             nowPlaying.update(title: channel.name, session: session)
             withAnimation(.snappy(duration: 0.25)) { skipped = (seconds > 0, total) }
             skippedTask?.cancel()
@@ -1411,23 +1428,27 @@ struct MobilePlayerView: View {
         if showsStatus && alwaysShowsStatus && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
             PlayerStatusCorner()
                 .padding(.horizontal, 16).padding(.top, 10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: statusOnTopLeft ? .topLeading : .topTrailing)
                 .allowsHitTesting(false)
                 .transition(.opacity)
         }
     }
 
     /// With Always Show Video Tags on, the tags stay in the bottom corner while the controls are hidden (#6850). While
-    /// the controls show, their own row over the seek bar has them, so there are never two.
+    /// the controls show, their own row over the seek bar has them, so there are never two. On a phone held sideways
+    /// they sit low, just over the mini progress bar at the screen's foot rather than above the home indicator, so they
+    /// cover less of the picture and its subtitles (#9546); upright, the screen's round corner would cut them.
     @ViewBuilder private var tagsCorner: some View {
         if showsTags && alwaysShowsTags && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
             PlaybackBadges(session: session, active: true)
-                .padding(.horizontal, 20).padding(.bottom, 16)
+                .padding(.horizontal, 20).padding(.bottom, phoneSideways ? 8 : 16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .playerBleed(phoneSideways, edges: .bottom)
                 .allowsHitTesting(false)
                 .transition(.opacity)
         }
     }
+    private var phoneSideways: Bool { UIDevice.current.userInterfaceIdiom == .phone && verticalSizeClass == .compact }
 
     /// Play, skip and the seek bar wait for the stream: while it connects or after it fails, only the top row shows —
     /// except while loading with no timeline yet, when the bottom row's step buttons (full screen included) show.
@@ -1488,12 +1509,32 @@ struct MobilePlayerView: View {
 
     /// Both old and new controls use the same current channel. A collection named for its first video shouldn't
     /// keep that name at the start of the title marquee after the next, independently named video begins (#9012).
-    private var playerTitle: String {
-        guard let context = channel.historyContext else { return channel.name }
+    private var playerTitle: PlayerTitleText {
+        guard let context = channel.historyContext else { return PlayerTitleText(name: channel.name) }
         guard channel.url.scheme != DownloadLibrary.scheme, !CloudFiles.isFile(channel.url),
-              let catalog = store.catalog(for: channel), catalog.video.name == context.videoName else { return context.displayName }
-        return context.playerTitle(linesNamedAfterFirstEpisode: catalog.linesNamedAfterFirstEpisode)
+              let catalog = store.catalog(for: channel), catalog.video.name == context.videoName else {
+            return context.playerTitleText(keepsFileName: CloudFiles.isFile(channel.url))
+        }
+        return context.playerTitleText(linesNamedAfterFirstEpisode: catalog.linesNamedAfterFirstEpisode,
+                                       label: catalog.labels[context.episodeID],
+                                       episodeTitle: titledEpisode == context.episodeID ? episodeTitle : nil)
     }
+
+    /// The episode's title from what this device keeps of the video's TMDB match (#9446), without asking for it.
+    private func readEpisodeTitle() async {
+        guard TMDBMatch.enabled, let context = channel.historyContext, titledEpisode != context.episodeID,
+              let catalog = store.catalog(for: channel), TMDBLookup.applies(to: catalog.client.site),
+              let episode = context.episode(in: catalog.video.episodes) else { return }
+        let line = catalog.playlist.episodes(for: episode.flag)
+        guard let index = line.firstIndex(where: { $0.id == episode.id }) else { return }
+        let key = TMDBMatchStore.key(source: catalog.client.site.key, video: catalog.video.id)
+        let title = await TMDBMatchStore.shared.episodeTitle(for: key, at: index, of: line.map(\.name), line: episode.flag)
+        guard !Task.isCancelled, let title else { return }
+        episodeTitle = title
+        titledEpisode = context.episodeID
+    }
+    /// Read again when the controls show: the match may have come while the episode played.
+    private struct EpisodeTitleRead: Equatable { let episode: String?, shown: Bool }
 
     private var screenTopRow: some View {
         PlayerTopBar(fitsButtons: offersAudioButton) {
@@ -1507,7 +1548,7 @@ struct MobilePlayerView: View {
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
-                PlayerTitle(name: playerTitle,
+                PlayerTitle(title: playerTitle,
                             shown: chromeVisible && !locked && !panelDocked)
                 if titleStatus { Spacer(minLength: 0); PlayerStatusBadge(grouped: false) }
             }
@@ -1687,12 +1728,13 @@ struct MobilePlayerView: View {
     }
 
     /// Before iOS 26 SwiftUI's host of a UIKit view keeps the touches its view doesn't want, so the new controls take the
-    /// picture's gestures themselves. Whatever else under them takes a touch (a slow load's line hint, the casting panel,
-    /// the playback info) would never get it: the previous controls show then.
+    /// picture's gestures themselves. Whatever else under them takes a touch (a slow load's line hint, the casting panel)
+    /// would never get it: the previous controls show then. Not for Video Info, which takes no touches: opening or closing
+    /// it swapped the whole set of controls, and the title's logo and the video tags loaded and faded in again (#9636).
     private var usesNewControls: Bool {
         guard newControls else { return false }
         guard NewPlayerControls.ownsPicture else { return true }
-        return waiting == nil && playingOn == nil && !pip.active && !showsPlaybackInfo && session.error == nil
+        return waiting == nil && playingOn == nil && !pip.active && session.error == nil
     }
 
     private var statusShown: Bool { showsStatus && !inline }
@@ -1888,6 +1930,10 @@ struct MobilePlayerView: View {
 
     private func openPanel(_ page: PlayerPanelPage? = nil) {
         cancelPendingTap()
+        if pausesOnSettings, !session.isLive, !session.paused {
+            session.pausePlayback()
+            pausedForPanel = true
+        }
         panelStart = page
         withAnimation(.snappy(duration: 0.3)) { showsPanel = true }
     }
@@ -1898,6 +1944,13 @@ struct MobilePlayerView: View {
         withAnimation(.snappy(duration: 0.3)) { showsPanel = false }
         // The sheet runs it once it has gone (`onDismiss`); docked, nothing is in the way.
         if !panelInSheet { runPanelAction() }
+    }
+
+    /// Plays on once the panel has closed, and the sheet it opened too (#9089).
+    private func resumeAfterPanel() {
+        guard pausedForPanel, panelAction == nil else { return }
+        pausedForPanel = false
+        if session.paused { session.togglePlayback() }
     }
 
     /// A sheet or prompt the panel asked for: the panel closes first.
@@ -1916,7 +1969,8 @@ struct MobilePlayerView: View {
         case .danmakuSettings: showsDanmakuSettings = true
         case .subtitleSettings: showsSubtitleSettings = true
         case .skipTimes: showsSkip = true
-        case .sync(let kind): openSync(kind)
+        // Lining up subtitles or sound needs the video playing.
+        case .sync(let kind): openSync(kind); resumeAfterPanel()
         case .addSubtitleFile(let slot): subtitleSlot = slot; importsSubtitleFile = true
         case .addSubtitleAddress(let slot): subtitleSlot = slot; asksSubtitleAddress = true
         case .searchSubtitles(let slot): subtitleSlot = slot; searchesSubtitles = true
@@ -1939,7 +1993,7 @@ struct MobilePlayerView: View {
         HStack(spacing: 20) {
             if seekable && !tapsSkip {
                 let step = SkipInterval.seconds(skipInterval)
-                Button { session.skip(-step); sought() } label: { Image(systemName: SkipInterval.symbol(forward: false, seconds: step)) }
+                Button { session.skip(-step); skipHaptic += 1; sought() } label: { Image(systemName: SkipInterval.symbol(forward: false, seconds: step)) }
                     .buttonStyle(PlayerCircleStyle(size: inline ? 40 : 52))
                     .accessibilityLabel(L10n.text("Back %@ seconds", String(Int(step))))
             }
@@ -1952,7 +2006,7 @@ struct MobilePlayerView: View {
                 .accessibilityIdentifier("player.playPause")
             if seekable && !tapsSkip {
                 let step = SkipInterval.seconds(skipInterval)
-                Button { session.skip(step); sought() } label: { Image(systemName: SkipInterval.symbol(forward: true, seconds: step)) }
+                Button { session.skip(step); skipHaptic += 1; sought() } label: { Image(systemName: SkipInterval.symbol(forward: true, seconds: step)) }
                     .buttonStyle(PlayerCircleStyle(size: inline ? 40 : 52))
                     .accessibilityLabel(L10n.text("Forward %@ seconds", String(Int(step))))
             }
@@ -2725,7 +2779,8 @@ struct SlideScrubBar: View {
 }
 
 /// The mini progress bar along the bottom edge while the controls are hidden (#8240, #7799): the seek bar's
-/// colours without its handle or time — what has played in white, what is buffered paler behind it. It
+/// colours without its handle or time — what has played in white, what is buffered much paler behind it, so the two
+/// tell apart on so thin a line (#9547). A dark backing keeps the three shades apart over a bright picture too. It
 /// follows the clock as the seek bar does, drawn each time the fill moves about half a point and not at
 /// all while paused, so a hidden-controls film costs no per-frame work.
 struct MiniProgressBar: View {
@@ -2746,8 +2801,9 @@ struct MiniProgressBar: View {
             let duration = clock.duration
             let value = min(max(0, position), max(0, duration))
             ZStack(alignment: .leading) {
+                Rectangle().fill(.black.opacity(0.45))
                 Rectangle().fill(.white.opacity(0.25))
-                BufferedTrack(ranges: clock.bufferedRanges, duration: duration).fill(.white.opacity(0.65))
+                BufferedTrack(ranges: clock.bufferedRanges, duration: duration).fill(.white.opacity(0.45))
                 Rectangle().fill(.white)
                     .frame(width: duration > 0 ? proxy.size.width * value / duration : 0)
             }
@@ -2773,7 +2829,7 @@ struct MiniProgressBar: View {
 /// or a line of another width (the phone turned, the status moving into the row), starts from the beginning. With
 /// Reduce Motion the name stays still, cut at its end as before.
 private struct PlayerTitle: View {
-    let name: String
+    let title: PlayerTitleText
     /// The controls show: the name moves only while it can be seen.
     let shown: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2784,7 +2840,14 @@ private struct PlayerTitle: View {
     /// Seconds of rounds run while the controls showed before, and when the present showing started.
     @State private var played: Double = 0
     @State private var since: Date?
-    private static let font = Font.headline
+    /// The episode or file name after the video's name, smaller and gray, so the video's name leads (#9446, #9621).
+    private var styled: AttributedString {
+        var name = AttributedString(title.name), tail = AttributedString(title.tail)
+        name.font = .headline
+        tail.font = .subheadline
+        tail.foregroundColor = .white.opacity(0.65)
+        return name + tail
+    }
 
     private var scroll: TitleScroll? {
         reduceMotion ? nil : TitleScroll(titleWidth: Double(whole), shownWidth: Double(room))
@@ -2792,12 +2855,13 @@ private struct PlayerTitle: View {
     private var moving: Bool { shown && scroll != nil }
 
     var body: some View {
-        Text(name).font(Self.font).lineLimit(1)
+        Text(styled).lineLimit(1)
+            .accessibilityLabel(title.whole)
             .opacity(scroll == nil ? 1 : 0)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
             .background {
                 // The whole name on one line, measured and never drawn.
-                Text(name).font(Self.font).lineLimit(1).fixedSize().hidden()
+                Text(styled).lineLimit(1).fixedSize().hidden()
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { whole = $0 }
             }
             .overlay {
@@ -2806,7 +2870,7 @@ private struct PlayerTitle: View {
                     TimelineView(.animation(paused: since == nil)) { context in
                         let moved = CGFloat(scroll.offset(at: elapsed(at: context.date)))
                         Color.clear.overlay(alignment: .leading) {
-                            Text(name).font(Self.font).lineLimit(1).fixedSize()
+                            Text(styled).lineLimit(1).fixedSize()
                                 .offset(x: direction == .rightToLeft ? moved : -moved)
                         }
                         .clipped()
@@ -2824,7 +2888,7 @@ private struct PlayerTitle: View {
                 }
             }
             .onChange(of: scroll) { _, _ in restart() }
-            .onChange(of: name) { _, _ in restart() }
+            .onChange(of: title) { _, _ in restart() }
     }
 
     private func elapsed(at date: Date) -> Double {
@@ -3218,6 +3282,8 @@ struct PlayerStatusBadge: View {
     static let alwaysKey = "player.timeAndBatteryAlways"
     /// The corner readout without its tinted capsule (#5401); off unless chosen.
     static let transparentKey = "player.timeAndBatteryTransparent"
+    /// Show the always-on corner readout on the top left instead of the top right (#6327); off unless chosen.
+    static let topLeftKey = "player.timeAndBatteryTopLeft"
     /// The Mac player's own switch, off unless chosen: the Mac had no readout before (#3327), and the menu bar has
     /// the time and battery outside full screen.
     static let macKey = "player.mac.showsTimeAndBattery"

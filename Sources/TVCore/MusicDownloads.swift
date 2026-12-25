@@ -296,9 +296,9 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         let task = Task { [weak self] in
             do {
                 let media = try await transfer.run()
-                // Lyrics and the cover are extras: the song is saved without them if they fail.
+                // Lyrics and the cover are extras: the song is saved without them if they fail. Talk has no lyrics to look for.
                 let platform = self?.item(id: id)?.candidate?.platform
-                if let lyrics = await MusicLyricsLoader().lyrics(for: track, playing: platform), let data = try? JSONEncoder().encode(lyrics) {
+                if track.source?.podcastKey == nil, let lyrics = await MusicLyricsLoader().lyrics(for: track, playing: platform), let data = try? JSONEncoder().encode(lyrics) {
                     try? data.write(to: folder.appending(path: "lyrics.json"), options: .atomic)
                 }
                 await Self.saveArtwork(track.artwork)
@@ -355,6 +355,25 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
             let channel = try await resolver(track)
             guard running[id]?.run == run else { throw CancellationError() }
             return channel
+        }
+        // A podcast episode downloads straight from its enclosure (#8140): no channel to find,
+        // and the candidate/probe a downloaded song carries so playback can use the file.
+        if let source = track.source, source.podcastKey != nil,
+           let url = URL(string: source.address), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            let codec: MusicCodec = switch url.pathExtension.lowercased() {
+            case "mp3", "mpga": .mp3
+            case "m4a", "m4b", "aac": .aac
+            case "flac": .flac
+            case "ogg", "oga", "opus": .vorbis
+            case "wav": .wav
+            default: .unknown
+            }
+            update(id) {
+                $0.candidate = MusicCandidate(platform: .spider, songID: track.id, provider: MusicProviderID(rawValue: "podcast"))
+                $0.probe = MusicProbeResult(format: MusicAudioFormat(codec: codec), duration: track.duration,
+                                            completeness: .complete, evidence: [.header])
+            }
+            return Channel(name: track.title, url: url)
         }
         let preferences = MusicPreferences.load()
         // A song of the listener's own server downloads the original file from there.
@@ -425,6 +444,11 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         guard item.status == .completed, let media = item.media else { return nil }
         let file = folder(item.id).appending(path: media)
         return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
+    /// The saved file of a podcast episode (`MusicSourceEpisode.podcastKey`), when it is on this device.
+    public func episodeFile(_ key: String) -> URL? {
+        items.first { $0.status == .completed && $0.track.source?.podcastKey == key }.flatMap(file(for:))
     }
 
     /// The saved file as the song's channel, when it is on this device.
