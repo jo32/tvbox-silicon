@@ -919,6 +919,8 @@ private struct ShelfReader: ViewModifier {
 #endif
 
 struct NovelShelfView: View {
+    /// From Music's Audiobooks tile (#8044): the shelf's audiobooks only, under their own title.
+    var onlyAudio = false
     @State private var store = NovelStore.shared
     @State private var reading: NovelReading?
     /// While on, a card ticks instead of opening, so a full shelf can be emptied at once (#1845).
@@ -936,7 +938,7 @@ struct NovelShelfView: View {
         let all = shelf, audio = all.filter(\.book.isAudio).count
         // With one kind left the chips go, so its choice goes with them.
         let mixed = audio > 0 && audio < all.count
-        let entries = all.filter { !mixed || kind == .all || $0.book.isAudio == (kind == .audio) }
+        let entries = all.filter { onlyAudio ? $0.book.isAudio : (!mixed || kind == .all || $0.book.isAudio == (kind == .audio)) }
         let typed = SourceNameMatch.Query(query)
         guard !typed.isEmpty else { return entries }
         SourceNameMatch.warm(entries.flatMap { [$0.book.name, $0.book.author] })
@@ -947,7 +949,7 @@ struct NovelShelfView: View {
         let all = shelf
         let books = all.filter { !$0.book.isAudio }.count
         ScrollView {
-            if books > 0 && books < all.count {
+            if !onlyAudio && books > 0 && books < all.count {
                 ChipRow {
                     HStack(spacing: 10) {
                         Chip(title: L10n.text("All (%lld)", all.count), selected: kind == .all) { withAnimation(ContinuousMotion.rows) { kind = .all } }
@@ -960,6 +962,10 @@ struct NovelShelfView: View {
                 .tvFocusSection()
             }
             if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
+            if shown.isEmpty && query.isEmpty && onlyAudio {
+                EmptyResults(symbol: "headphones", title: L10n.text("No Audiobooks Yet"),
+                             message: L10n.text("Audiobooks you add to the Bookshelf from a book source appear here.")) { EmptyView() }
+            }
             LazyVGrid(columns: NovelLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                 ForEach(shown) { entry in
                     if editing {
@@ -987,7 +993,7 @@ struct NovelShelfView: View {
         }
         .catalogSearchable(text: $query, prompt: L10n.text("Title or author"))
         .background { Backdrop() }
-        .screenTitle(L10n.text("Bookshelf"))
+        .screenTitle(L10n.text(onlyAudio ? "Audiobooks" : "Bookshelf"))
         .shelfReader($reading)
         #if !os(tvOS)
         .toolbar {
