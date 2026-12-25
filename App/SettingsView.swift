@@ -1174,6 +1174,7 @@ struct FormSettingsView: View {
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
+    @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -5072,6 +5073,8 @@ struct TVSettingsView: View {
                     TVSettingsToggle(title: L10n.text("Always Show"), isOn: $alwaysShowsNetworkSpeed)
                         .accessibilityIdentifier("settings.networkSpeedAlways")
                 }
+                TVSettingsToggle(title: L10n.text("Always Show Clock"), isOn: $alwaysShowsClock)
+                    .accessibilityIdentifier("settings.tvClockAlways")
                 TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
                     .accessibilityIdentifier("settings.videoTags")
                 if showsTags {

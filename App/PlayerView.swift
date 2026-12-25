@@ -5129,6 +5129,7 @@ struct TVPlayerTitleRow: View {
     let channel: Channel
     let session: PlaybackSession
     let transportBar: TransportBarVisibility
+    @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
 
     var body: some View {
         let shows = transportBar.visible && session.showsPicture && session.error == nil
@@ -5139,9 +5140,11 @@ struct TVPlayerTitleRow: View {
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
             PlayerTitleLogo(channel: channel)
+                .opacity(shows ? 1 : 0)
                 .padding(.bottom, Metrics.logoBottom)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             PlaybackBadges(session: session, active: shows)
+                .opacity(shows ? 1 : 0)
                 .padding(.bottom, Metrics.tagsBottom)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             TimelineView(.everyMinute) { context in
@@ -5152,10 +5155,14 @@ struct TVPlayerTitleRow: View {
             .shadow(color: .black.opacity(0.6), radius: 3)
             .padding(.top, Metrics.clockTop)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            // Kept on the picture while the controls are hidden, when chosen (#7942); the rest of the row
+            // still comes and goes with the transport bar.
+            .opacity(session.showsPicture && session.error == nil
+                     && TVPlayerClock.shows(always: alwaysShowsClock, controls: transportBar.visible) ? 1 : 0)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 80)
-        .opacity(shows ? 1 : 0)
+        .opacity(1)
         .animation(.easeInOut(duration: 0.3), value: shows)
         .allowsHitTesting(false)
     }

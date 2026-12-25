@@ -270,3 +270,9 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     #expect(!NetworkSpeedReadout.shows(shown: true, always: false, controls: false))
     #expect(NetworkSpeedReadout.alwaysStandard)
 }
+
+@Test func tvPlayerClockAlwaysShow() {
+    #expect(TVPlayerClock.shows(always: false, controls: true))
+    #expect(!TVPlayerClock.shows(always: false, controls: false))
+    #expect(TVPlayerClock.shows(always: true, controls: false))
+}
