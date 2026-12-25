@@ -112,10 +112,12 @@ struct MangaImageRequest: Hashable, Sendable {
     let page: Bool
     let comic: String?
     let chapter: String?
+    /// A Mihon extension's page: under keys of its own since #9668, as pages kept before then may be scrambled.
+    var extensionPage = false
     var maximumBytes: Int { page ? 64 << 20 : 8 << 20 }
     /// The cache's key, as before: pages under keys of their own since #836 (some kept before then were stored
     /// still scrambled), covers by source and address.
-    var key: String { (page ? "page\n" : "") + source + "\n" + url }
+    var key: String { (extensionPage ? "extension-page\n" : page ? "page\n" : "") + source + "\n" + url }
 }
 
 /// Upscales comic pages, one at a time (a page's feature maps take a few hundred MB, and the GPU does one at a time
