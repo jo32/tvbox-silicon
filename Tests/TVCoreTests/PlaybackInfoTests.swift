@@ -209,6 +209,33 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     #expect(PlaybackTagStyle.look(stored: "badges", badgeAddress: "") == .badges)
 }
 
+/// #9123: finer badge sizes use the existing setting and preserve the three legacy presets.
+@Test func tagStyleSizeSliderPreservesSavedPresets() throws {
+    typealias Size = PlaybackTagStyle.Size
+    #expect(Size(rawValue: "small")?.scale == 0.85)
+    #expect(Size(rawValue: "standard")?.scale == 1)
+    #expect(Size(rawValue: "large")?.scale == 1.25)
+    #expect(Size.allCases.map(\.percentage) == Array(stride(from: 85.0, through: 150.0, by: 5.0)))
+    for value in Size.allCases {
+        #expect(Size.nearest(to: value.percentage) == value)
+        #expect(Size(rawValue: value.rawValue) == value)
+    }
+    #expect(Size.nearest(to: 139) == .p140)
+    #expect(Size.nearest(to: -100) == .small)
+    #expect(Size.nearest(to: 999) == .p150)
+    #expect(Size.nearest(to: .nan) == .standard)
+    let defaults = try #require(UserDefaults(suiteName: "tag-size-\(UUID().uuidString)"))
+    #expect(PlaybackTagStyle.load(defaults).size == .standard)
+    for value in Size.allCases {
+        defaults.set(value.rawValue, forKey: PlaybackTagStyle.sizeKey)
+        #expect(PlaybackTagStyle.load(defaults).size == value)
+    }
+    for invalid in ["invalid", "999", "nan", "137", "-1"] {
+        defaults.set(invalid, forKey: PlaybackTagStyle.sizeKey)
+        #expect(PlaybackTagStyle.load(defaults).size == .standard)
+    }
+}
+
 /// A stream that declares no frame rate is measured, and the measure wanders (#6130): the tag settles on the standard
 /// rate it is near and keeps it, instead of going 60FPS, 59FPS and gone, which made a badge pack's 60FPS badge blink.
 @Test func aMeasuredFrameRateHoldsSteady() {
