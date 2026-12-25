@@ -164,6 +164,8 @@ struct SourcesLibraryView: View {
     @State private var adding = false
     @State private var hidingSources = false
     @State private var arrangingOrder = false
+    /// Edit, by the overview's Library heading: which of its tiles show, and in what order (#9428).
+    @State private var editingTiles = false
     /// How the Subscriptions section orders its cards (#7955); a display choice, never the merge order in the store.
     @StoredSetting(Self.subscriptionSortKey) private var subscriptionSort = SubscriptionDisplaySort.custom.rawValue
     static let subscriptionSortKey = "sources.subscriptionSort"
@@ -708,27 +710,40 @@ struct SourcesLibraryView: View {
         .accessibilityIdentifier("sources.subscription." + entry.title)
     }
 
-    /// Every other part of the library as a tile, two to four across, with Manage as a quiet row under them.
+    /// Every other part of the library as a tile, two to four across, with Manage as a quiet row under them. In the
+    /// viewer's order, without the tiles they hid (#9428); until they edit it, all of them as they come. A hidden tile's
+    /// page still opens from everywhere else that leads to it.
     private func overviewLibrary(sourceCount: Int) -> some View {
-        let pages = shownPages.filter { $0 != .subscriptions && $0 != .off && $0 != .manage }
+        let there = shownPages.filter { $0 != .subscriptions && $0 != .off && $0 != .manage }.map(LibraryTileKind.page)
+        let kinds = LibraryTileKind.arranged(store.tabLayout).filter { $0 == .all ? sourceCount > 0 : there.contains($0) }
         let columns = [GridItem(.adaptive(minimum: OverviewMetrics.tileMin(roomy: overviewRoomy)), spacing: OverviewMetrics.tileSpacing)]
         return VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.text("Library")).font(OverviewMetrics.heading).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text(L10n.text("Library")).font(OverviewMetrics.heading).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button(L10n.text("Edit")) { editingTiles = true }
+                    .buttonStyle(.plain)
+                    .font(LibraryFont.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("sources.library.edit")
+            }
             LazyVGrid(columns: columns, spacing: OverviewMetrics.tileSpacing) {
-                if sourceCount > 0 {
-                    RouteLink { SitesView() } label: {
-                        LibraryTile(symbol: "k-grid-indigo", tint: SourcesPage.allSourcesTint, title: L10n.text("All Sources"),
-                                    value: L10n.text("%lld sources", sourceCount))
+                ForEach(kinds.filter { !$0.isHidden(store.tabLayout) }) { kind in
+                    switch kind {
+                    case .all:
+                        RouteLink { SitesView() } label: {
+                            LibraryTile(symbol: "k-grid-indigo", tint: SourcesPage.allSourcesTint, title: kind.title,
+                                        value: L10n.text("%lld sources", sourceCount))
+                        }
+                        .buttonStyle(OverviewPressStyle())
+                        .accessibilityIdentifier("sources.row.all")
+                    case .page(let page):
+                        RouteLink { SourcesLibraryView(page: page) } label: {
+                            LibraryTile(symbol: page.icon, tint: page.tint, title: kind.title, value: summary(page))
+                        }
+                        .buttonStyle(OverviewPressStyle())
+                        .accessibilityIdentifier("sources.row." + page.rawValue)
                     }
-                    .buttonStyle(OverviewPressStyle())
-                    .accessibilityIdentifier("sources.row.all")
-                }
-                ForEach(pages) { page in
-                    RouteLink { SourcesLibraryView(page: page) } label: {
-                        LibraryTile(symbol: page.icon, tint: page.tint, title: page.title, value: summary(page))
-                    }
-                    .buttonStyle(OverviewPressStyle())
-                    .accessibilityIdentifier("sources.row." + page.rawValue)
                 }
             }
             if shownPages.contains(.manage) {
@@ -741,6 +756,7 @@ struct SourcesLibraryView: View {
                 .padding(.top, 4)
             }
         }
+        .sheet(isPresented: $editingTiles) { LibraryTilesEditor(there: kinds.map(\.id)) }
     }
 
     /// A row's count: what the section's header counted.
@@ -2237,6 +2253,85 @@ enum SourcesPage: String, CaseIterable, Identifiable, Hashable {
     /// All Sources' tile, which opens the sources list rather than a page here.
     static let allSourcesTint = Color(red: 0.40, green: 0.40, blue: 0.95)
 }
+
+#if !os(tvOS)
+/// A tile under the overview's Library heading: All Sources, or a page of the library. The viewer's order and the tiles
+/// they hid are kept as a category row's are (`TabLayout`): per profile, in backups and in iCloud (#9428).
+private enum LibraryTileKind: Hashable, Identifiable {
+    case all, page(SourcesPage)
+
+    @MainActor static let scope = PinnedTabs.scope(kind: "library", owner: "tiles")
+    /// Every tile there can be, as the overview orders them.
+    static let every: [Self] = [.all] + ([.drives, .local, .accounts, .live, .music, .manga, .novels, .rss] as [SourcesPage]).map { .page($0) }
+
+    var id: String {
+        switch self {
+        case .all: "all"
+        case .page(let page): page.rawValue
+        }
+    }
+    var title: String {
+        switch self {
+        case .all: L10n.text("All Sources")
+        case .page(let page): page.title
+        }
+    }
+
+    @MainActor static func arranged(_ layout: TabLayout) -> [Self] { layout.arrange(every, scope: scope, id: \.id) }
+    @MainActor func isHidden(_ layout: TabLayout) -> Bool { layout.isHidden(scope: Self.scope, id: id) }
+}
+
+/// Edit by the Library heading: each tile's switch, in order. A tile moves by dragging, or from its menu, as a shelf does
+/// in Discover's Edit Layout.
+private struct LibraryTilesEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    /// The tiles with something to show now; the others keep their places unseen.
+    let there: [String]
+
+    var body: some View {
+        let layout = store.tabLayout
+        let all = LibraryTileKind.arranged(layout), row = all.map(\.id)
+        let kinds = all.filter { there.contains($0.id) }, ids = kinds.map(\.id)
+        let save: ([String]) -> Void = { layout.saveOrder(scope: LibraryTileKind.scope, ids: $0, among: row) }
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(kinds) { kind in
+                        Toggle(kind.title, isOn: Binding(get: { !kind.isHidden(layout) }, set: {
+                            layout.setHidden(scope: LibraryTileKind.scope, id: kind.id, !$0, current: row)
+                        }))
+                        .settingsSwitch()
+                        .accessibilityIdentifier("sources.library.edit." + kind.id)
+                        .contextMenu {
+                            Button { save(RowOrder.step(ids, kind.id, by: -1)) } label: { Label(L10n.text("Move Up"), menuIcon: "arrow.up") }
+                                .disabled(ids.first == kind.id)
+                            Button { save(RowOrder.step(ids, kind.id, by: 1)) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
+                                .disabled(ids.last == kind.id)
+                        }
+                    }
+                    .onMove { save(RowOrder.move(ids, fromOffsets: $0, toOffset: $1)) }
+                }
+                Section {
+                    Button(L10n.text("Restore Defaults")) { withAnimation(.smooth) { layout.reset(scope: LibraryTileKind.scope) } }
+                        .disabled(!layout.hasOrder(scope: LibraryTileKind.scope))
+                        .accessibilityIdentifier("sources.library.edit.reset")
+                }
+            }
+            #if os(iOS)
+            // The drag handles from the start: this page is only for arranging.
+            .environment(\.editMode, .constant(.active))
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .navigationTitle(L10n.text("Library"))
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } } }
+        }
+        #if os(macOS)
+        .frame(minWidth: 340, idealWidth: 420, minHeight: 420, idealHeight: 520)
+        #endif
+    }
+}
+#endif
 
 extension EnvironmentValues {
     /// A library section shown on a page of its own, whose navigation title names it (`LibrarySection`).
