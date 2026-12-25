@@ -4985,6 +4985,8 @@
 "Plain Title" = "純文字標題";
 "Use the title logo when available, or always show the title as text on Watch Now's featured cover." = "在立即觀看的大海報上，有劇名圖示時優先顯示圖示，或一律顯示文字標題。";
 
+"Sources on Top" = "來源在頂部";
+"Sources on the Left" = "來源在左側";
 "Pause While Settings Open" = "開啟設定時暫停播放";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "開啟播放器設定面板時暫停影片，關閉後恢復播放。";
 "Hide Unchecked Sources" = "隱藏未檢測的源";

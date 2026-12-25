@@ -4987,6 +4987,8 @@
 "Plain Title" = "Plain Title";
 "Use the title logo when available, or always show the title as text on Watch Now's featured cover." = "Use the title logo when available, or always show the title as text on Watch Now's featured cover.";
 
+"Sources on Top" = "Sources on Top";
+"Sources on the Left" = "Sources on the Left";
 "Pause While Settings Open" = "Pause While Settings Open";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "Pauses the video when you open the player's settings panel, and resumes when you close it.";
 "Hide Unchecked Sources" = "Hide Unchecked Sources";
