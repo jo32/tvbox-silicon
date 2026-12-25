@@ -120,7 +120,7 @@ import TVCore
     func status(item: SleepTimerItem) -> String {
         switch mode {
         case .off: L10n.text("Off")
-        case .at(let deadline): L10n.text("Until %@", deadline.formatted(date: .omitted, time: .shortened))
+        case .at(let deadline): L10n.text("Until %@", deadline.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale)))
         case .endOfItem: item.title
         case .afterItems(1): item.title
         case .afterItems(let left): item.afterTitle(left)

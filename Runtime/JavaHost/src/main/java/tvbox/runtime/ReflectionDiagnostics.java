@@ -22,6 +22,12 @@ public final class ReflectionDiagnostics {
             if (method.getName().equals("load")) { AndroidNativeRuntime.load(path); return null; }
             if (method.getName().equals("loadLibrary")) { AndroidNativeRuntime.loadLibrary(path); return null; }
         }
+        if ((method.getDeclaringClass() == System.class || method.getDeclaringClass() == Runtime.class)
+            && (method.getName().equals("exit") || method.getName().equals("halt"))
+            && arguments != null && arguments.length == 1 && arguments[0] instanceof Integer status) {
+            try { PluginExit.exit(status); }
+            catch (IllegalStateException refused) { throw new InvocationTargetException(refused); }
+        }
         try { return method.invoke(receiver, arguments); }
         catch (InvocationTargetException failure) {
             System.err.println("PLUGIN_REFLECTION " + method + ": " + failure.getCause());

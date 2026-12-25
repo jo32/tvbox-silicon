@@ -30,3 +30,10 @@ import Testing
     #expect(SearchHistory.removing("没搜过", from: ["三体"]) == ["三体"])
     #expect(SearchHistory.removing("三体", from: ["三体"]) == [])
 }
+
+@Test func searchHistorySiteKeyIsStableAndPerSource() {
+    let origin = URL(string: "https://example.com/a.json")!
+    #expect(SearchHistory.siteKey(origin: origin, siteKey: "one") == SearchHistory.siteKey(origin: origin, siteKey: "one"))
+    #expect(SearchHistory.siteKey(origin: origin, siteKey: "one") != SearchHistory.siteKey(origin: origin, siteKey: "two"))
+    #expect(!SearchHistory.siteKey(origin: origin, siteKey: "one").contains("example.com"))
+}
