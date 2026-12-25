@@ -25,3 +25,12 @@ import Testing
     }
     #expect(forms > 25, "too few forms found (\(forms)): did the scan break?")
 }
+
+/// Settings searches from the same drawer as the catalog pages, so its field is glass on iOS 26 like theirs
+/// (#4122); only the source shows the placement.
+@Test func settingsSearchUsesTheCatalogDrawer() throws {
+    let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let text = try String(contentsOf: root.appending(path: "App/SettingsView.swift"), encoding: .utf8)
+    #expect(text.contains(".navigationBarDrawer(displayMode: .always)"), "Settings search no longer uses the catalog drawer")
+    #expect(text.contains("placement: searchPlacement"), "Settings search no longer asks for its placement")
+}

@@ -1280,6 +1280,15 @@ struct FormSettingsView: View {
     #endif
     @State private var searchQuery = ""
     @State private var searching = false
+    /// The drawer the catalog pages search from (`catalogSearchable`), whose field is glass on iOS 26;
+    /// automatic placement drew Settings' field flat at the top (#4122).
+    private var searchPlacement: SearchFieldPlacement {
+        #if os(iOS)
+        .navigationBarDrawer(displayMode: .always)
+        #else
+        .automatic
+        #endif
+    }
     /// The row a search result asked for, scrolled to once the page shows again.
     @State private var jumpRequest: SettingsJumpRequest?
     /// Temporarily highlights the jumped-to row and clears automatically.
@@ -1407,7 +1416,7 @@ struct FormSettingsView: View {
         }
         }
         .settingsForm(pageTitle, glow: true)
-        .pageSearchable(text: $searchQuery, isPresented: $searching, prompt: L10n.text("Search settings"))
+        .pageSearchable(text: $searchQuery, isPresented: $searching, placement: searchPlacement, prompt: L10n.text("Search settings"))
         // Refreshed whenever Settings reappears, so a sign-in on the account page shows here.
         #if os(iOS)
         .task(id: store.profile.id) { traktSignedIn = await TraktAccount.shared.tokens != nil }
