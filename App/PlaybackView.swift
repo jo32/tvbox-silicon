@@ -748,6 +748,14 @@ import CoreAudio
     private var playing: Channel?
     /// What plays now, its live room or plugin address already resolved: what a TV is sent (#749).
     var castChannel: Channel? { playing }
+    /// Whether the video comes through a server a plugin runs in this app, directly or behind the app's own reader.
+    func playsThroughPlugin() async -> Bool {
+        for url in [playing?.url, proxyOrigin].compactMap(\.self) {
+            if LoopbackPlaylist.isLoopback(url) { return true }
+            if let source = await CloudStreams.source(for: url), LoopbackPlaylist.isLoopback(source.url) { return true }
+        }
+        return false
+    }
     /// The episode plays from a download on this device, which no server or connection holds up.
     private var savedDownload = false
     private var automatic: URL?
