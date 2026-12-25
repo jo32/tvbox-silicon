@@ -18,3 +18,38 @@ private func song(_ id: String) -> MusicTrack {
     #expect(!current && !played && !outside)
     #expect(queue.tracks.count == 3)
 }
+
+/// Cached Songs' queue is known by a mark of its own, not by its name, which a playlist can share (#9913).
+@Test func cachedSongsQueueIsKnownByItsMarkNotItsName() throws {
+    let songs = [song("a"), song("b"), song("c")]
+    let cached = MusicQueue.cachedSongs(songs, start: 1, source: "Cached Songs")
+    #expect(cached.fromCachedSongs == true)
+    #expect(cached.current?.title == "b")
+    #expect(MusicQueue(tracks: songs, source: "Cached Songs").fromCachedSongs == nil)
+    // Shuffled, put back in order, and saved for the next launch.
+    let reordered = cached.reordered([song("b"), song("c"), song("a")], start: 0)
+    #expect(reordered.fromCachedSongs == true)
+    #expect(reordered.source == "Cached Songs")
+    #expect(reordered.current?.title == "b")
+    let reopened = try JSONDecoder().decode(MusicQueue.self, from: JSONEncoder().encode(reordered))
+    #expect(reopened == reordered)
+}
+
+/// A search result added to a Cached Songs queue isn't one of its songs; a song the list holds already stays one.
+@Test func songsAddedToCachedSongsAreNotItsOwn() throws {
+    var queue = MusicQueue.cachedSongs([song("a"), song("b")], source: "Cached Songs")
+    #expect(queue.playsCachedSong)
+    queue.insertNext([song("found"), song("b")])
+    queue.append([song("later")])
+    #expect(queue.advance()?.title == "found")
+    #expect(!queue.playsCachedSong)
+    #expect(!queue.reordered(queue.tracks, start: queue.index).playsCachedSong)
+    #expect(try !JSONDecoder().decode(MusicQueue.self, from: JSONEncoder().encode(queue)).playsCachedSong)
+    #expect(queue.advance()?.title == "b")
+    #expect(queue.playsCachedSong)
+    #expect(queue.jump(to: queue.tracks.count - 1)?.title == "later")
+    #expect(!queue.playsCachedSong)
+    var album = MusicQueue(tracks: [song("a")], source: "Album")
+    album.append([song("b")])
+    #expect(!album.playsCachedSong && album.addedSongs == nil)
+}

@@ -579,7 +579,7 @@ typealias MusicTrack = TVCore.MusicTrack
             unshuffled = queue.tracks
             var others = queue.tracks
             others.remove(at: queue.index)
-            self.queue = MusicQueue(tracks: [current] + others.shuffled(), start: 0, source: queue.source, collection: queue.collection)
+            self.queue = queue.reordered([current] + others.shuffled(), start: 0)
             shuffled = true
         } else {
             self.queue = queue
@@ -688,12 +688,12 @@ typealias MusicTrack = TVCore.MusicTrack
     func toggleShuffle() {
         guard let queue, let current = queue.current else { return }
         if shuffled, let original = unshuffled {
-            self.queue = MusicQueue(tracks: original, start: original.firstIndex(of: current) ?? 0, source: queue.source, collection: queue.collection)
+            self.queue = queue.reordered(original, start: original.firstIndex(of: current) ?? 0)
             unshuffled = nil
         } else {
             unshuffled = queue.tracks
             let upcoming = queue.tracks[(queue.index + 1)...].shuffled()
-            self.queue = MusicQueue(tracks: Array(queue.tracks[...queue.index]) + upcoming, start: queue.index, source: queue.source, collection: queue.collection)
+            self.queue = queue.reordered(Array(queue.tracks[...queue.index]) + upcoming, start: queue.index)
         }
         shuffled.toggle()
         // Turned on or off while songs play, it's how the next list starts too (#5180).
@@ -1003,6 +1003,14 @@ typealias MusicTrack = TVCore.MusicTrack
         position = 0; duration = nil; seekingTo = nil; lyrics = nil; lyricsFor = nil
         dropPrepared()
         library.flush()
+    }
+
+    /// Deletes cached songs as the listener asked. The song playing out of Cached Songs stops when it is one of them
+    /// (#9913); played from anywhere else, or added to that queue from elsewhere, it goes on, only its saved copy is gone.
+    func deleteCached(_ ids: [String]) {
+        let downloads = MusicDownloadLibrary.shared
+        if let track, queue?.playsCachedSong == true, let playing = downloads.item(for: track), ids.contains(playing.id) { stop() }
+        downloads.remove(ids)
     }
 
     // MARK: - The next song, ready early (#834)

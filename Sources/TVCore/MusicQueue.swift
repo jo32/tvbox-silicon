@@ -10,6 +10,41 @@ public struct MusicQueue: Codable, Equatable, Sendable {
     public var source: String?
     /// The album or playlist it plays, which the history records instead of each song.
     public var collection: MusicCollection?
+    /// Started from the Cached Songs list. A mark of its own: `source` is a name to show, which a playlist can share
+    /// (#9913). Optional, so queues saved before it still open.
+    public private(set) var fromCachedSongs: Bool?
+    /// The songs put into a Cached Songs queue from elsewhere (Play Next, Up Next), by id: search results, say, which play
+    /// on without their saved copy. Only kept for such a queue.
+    public private(set) var addedSongs: Set<String>?
+
+    /// Whether the current song came from the Cached Songs list itself.
+    public var playsCachedSong: Bool {
+        guard fromCachedSongs == true, let current else { return false }
+        return addedSongs?.contains(current.id) != true
+    }
+
+    /// One that the list holds already stays the list's.
+    private mutating func noteAdded(_ new: [MusicTrack]) {
+        guard fromCachedSongs == true else { return }
+        let listed = Set(tracks.map(\.id)).subtracting(addedSongs ?? [])
+        let added = new.map(\.id).filter { !listed.contains($0) }
+        if !added.isEmpty { addedSongs = (addedSongs ?? []).union(added) }
+    }
+
+    /// The Cached Songs list, called `source`, from the song at `start`.
+    public static func cachedSongs(_ tracks: [MusicTrack], start: Int = 0, source: String) -> MusicQueue {
+        var queue = MusicQueue(tracks: tracks, start: start, source: source)
+        queue.fromCachedSongs = true
+        return queue
+    }
+
+    /// This queue with its songs in another order, at `start`: what it was started from stays.
+    public func reordered(_ tracks: [MusicTrack], start: Int) -> MusicQueue {
+        var queue = MusicQueue(tracks: tracks, start: start, source: source, collection: collection)
+        queue.fromCachedSongs = fromCachedSongs
+        queue.addedSongs = addedSongs
+        return queue
+    }
 
     public init(tracks: [MusicTrack], start: Int = 0, source: String? = nil, collection: MusicCollection? = nil) {
         self.tracks = tracks
@@ -49,11 +84,15 @@ public struct MusicQueue: Codable, Equatable, Sendable {
 
     /// Puts `new` right after the current song.
     public mutating func insertNext(_ new: [MusicTrack]) {
+        noteAdded(new)
         tracks.insert(contentsOf: new, at: tracks.isEmpty ? 0 : index + 1)
     }
 
     /// Puts `new` at the end.
-    public mutating func append(_ new: [MusicTrack]) { tracks.append(contentsOf: new) }
+    public mutating func append(_ new: [MusicTrack]) {
+        noteAdded(new)
+        tracks.append(contentsOf: new)
+    }
 
     /// Puts a fuller copy of a queued song, found after it was queued (its cover, other catalogs' IDs), in the place
     /// of every copy of it (#3865). False when nothing changed.

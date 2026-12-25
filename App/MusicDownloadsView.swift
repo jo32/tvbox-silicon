@@ -31,7 +31,7 @@ struct MusicDownloadsView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in library.forgetMissing() }
             #endif
             .confirmationDialog(L10n.text("Delete all cached songs?"), isPresented: $confirmsDeleteAll, titleVisibility: .visible) {
-                Button(L10n.text("Delete Cached Items"), role: .destructive) { library.remove(library.items.map(\.id)) }
+                Button(L10n.text("Delete Cached Items"), role: .destructive) { store.music.deleteCached(library.items.map(\.id)) }
             }
             .confirmationDialog(
                 duplicateCount == 1 ? L10n.text("Remove 1 duplicate cached song?") : L10n.text("Remove %lld duplicate cached songs?", Int64(duplicateCount)),
@@ -47,7 +47,7 @@ struct MusicDownloadsView: View {
             // `-qaPlayDownloaded 1` plays the newest saved song as soon as there is one.
             .task(id: tracks.first?.id) {
                 if UserDefaults.standard.bool(forKey: "qaPlayDownloaded"), store.music.track == nil, !tracks.isEmpty {
-                    store.music.play(MusicQueue(tracks: tracks, start: 0, source: Self.title))
+                    store.music.play(MusicQueue.cachedSongs(tracks, source: Self.title))
                 }
             }
             #endif
@@ -103,7 +103,7 @@ struct MusicDownloadsView: View {
                     }
                     ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                         MusicTrackRow(track: track, picker: picker, pickable: tracks) {
-                            store.music.play(MusicQueue(tracks: tracks, start: index, source: Self.title))
+                            store.music.play(MusicQueue.cachedSongs(tracks, start: index, source: Self.title))
                         }
                     }
                 }
@@ -156,12 +156,12 @@ struct MusicDownloadsView: View {
             MusicHeaderButtonRow { playTitled, shuffleTitled in
                 HStack(spacing: 10) {
                     Group {
-                        Button { store.music.play(MusicQueue(tracks: tracks, start: 0, source: Self.title)) } label: {
+                        Button { store.music.play(MusicQueue.cachedSongs(tracks, source: Self.title)) } label: {
                             Label(L10n.text("Play"), systemImage: "play.fill")
                         }
                         .labelStyle(TitledLabelStyle(titled: playTitled))
                         .controlButton(prominent: true)
-                        Button { store.music.play(MusicQueue.shuffled(tracks, source: Self.title)) } label: {
+                        Button { store.music.play(MusicQueue.cachedSongs(tracks.shuffled(), source: Self.title)) } label: {
                             Label(L10n.text("Shuffle"), systemImage: "shuffle")
                         }
                         .labelStyle(TitledLabelStyle(titled: shuffleTitled))
@@ -476,6 +476,7 @@ struct MusicDownloadsLink: View {
 
 /// Download, or Remove Download once every song is saved or on its way, for songs' menus.
 struct MusicDownloadMenuItems: View {
+    @Environment(Store.self) private var store
     let tracks: [MusicTrack]
 
     var body: some View {
@@ -486,7 +487,7 @@ struct MusicDownloadMenuItems: View {
             // Cloud Files streams from its drive (#7896).
             EmptyView()
         } else if !tracks.isEmpty, saved.count == tracks.count {
-            Button(role: .destructive) { library.remove(saved.map(\.id)) } label: {
+            Button(role: .destructive) { store.music.deleteCached(saved.map(\.id)) } label: {
                 Label(L10n.text(saved.allSatisfy { $0.status == .completed } ? "Remove from Cache" : "Cancel Caching"), menuIcon: "trash")
             }
         } else {
