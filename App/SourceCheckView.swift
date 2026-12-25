@@ -143,6 +143,12 @@ struct SourceCheckView: View {
                 TVSettingsAction(title: runTitle(check), action: toggle)
                     .accessibilityIdentifier("sourceCheck.run")
             }
+            // The other kinds' checks, one tap away instead of buried in their own pages (#9235).
+            TVSettingsSection(title: L10n.text("Other Source Checks")) {
+                TVSettingsLink(title: L10n.text("Check Book Sources"),
+                               value: NovelSourceCheck.shared.summary(NovelStore.shared.sources)) { NovelSourceCheckView() }
+                TVSettingsLink(title: L10n.text("Check Live Sources"), value: store.liveSourceCheckSummary) { LiveSourceCheckView() }
+            }
             if !failing.isEmpty {
                 TVSettingsSection(title: L10n.text("Not Responding")) {
                     TVSettingsAction(title: L10n.text(againRunning ? "Checking…" : "Check These Again"), value: "\(failing.count)",
@@ -194,6 +200,19 @@ struct SourceCheckView: View {
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("sourceCheck.deadline")
             } footer: { Text(Self.note) }
+            // The other kinds' checks, one tap away instead of buried in their own pages (#9235).
+            Section {
+                RouteLink { NovelSourceCheckView() } label: {
+                    FormLabel(symbol: "text.book.closed.fill", tint: .green, title: L10n.text("Check Book Sources"),
+                              subtitle: NovelSourceCheck.shared.summary(NovelStore.shared.sources))
+                }
+                .accessibilityIdentifier("sourceCheck.books")
+                RouteLink { LiveSourceCheckView() } label: {
+                    FormLabel(symbol: "antenna.radiowaves.left.and.right", tint: .orange, title: L10n.text("Check Live Sources"),
+                              subtitle: store.liveSourceCheckSummary)
+                }
+                .accessibilityIdentifier("sourceCheck.live")
+            } header: { Text(L10n.text("Other Source Checks")) }
             if !failing.isEmpty {
                 Section {
                     SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text(againRunning ? "Checking…" : "Check These Again"),
