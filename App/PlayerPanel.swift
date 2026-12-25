@@ -16,7 +16,7 @@ enum PlayerPanelPage: Hashable {
         case .danmaku: L10n.text("Danmaku")
         case .picture: L10n.text("Picture")
         case .skip: L10n.text("Skip intro / outro")
-        case .episodes: L10n.text("Episodes")
+        case .episodes: L10n.text("Episodes & Precache")
         case .engine: L10n.text("Player Engine")
         case .info: L10n.text("On-Screen Info")
         case .speed: L10n.text("Playback Speed")
