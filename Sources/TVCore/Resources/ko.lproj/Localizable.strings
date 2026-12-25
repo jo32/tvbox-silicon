@@ -4936,6 +4936,8 @@
 "Turn Off %lld Book Sources?" = "책 소스 %lld개를 끄시겠습니까?";
 "They stay in their lists, where they can be turned on again." = "목록에 그대로 남아 있으며 다시 켤 수 있습니다.";
 "Mini Progress Bar" = "미니 진행 막대";
+"Time Beside the Progress Bar" = "진행 막대 양 끝에 시간 표시";
+"In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "전체 화면에서 재생한 시간과 남은 시간을 진행 막대의 양 끝에 표시합니다. ‘새 플레이어 컨트롤’이 필요합니다.";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "컨트롤이 숨겨져 있는 동안 화면 아래의 가는 선으로 재생 위치를 표시합니다.";
 "Turn Holidays off to hide all of it." = "‘명절’을 끄면 모두 숨겨집니다.";
 "Return to Video Page at End" = "재생이 끝나면 비디오 페이지로 돌아가기";
@@ -5080,5 +5082,3 @@
 "Its link stops working for everyone within a few minutes." = "몇 분 안에 누구도 링크를 열 수 없게 됩니다.";
 "Couldn't open the page." = "페이지를 열 수 없습니다.";
 "Episodes Watched" = "화";
-"Time Beside the Progress Bar" = "진행 막대 양 끝에 시간 표시";
-"In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "전체 화면에서 재생한 시간과 남은 시간을 진행 막대의 양 끝에 표시합니다. ‘새 플레이어 컨트롤’이 필요합니다.";

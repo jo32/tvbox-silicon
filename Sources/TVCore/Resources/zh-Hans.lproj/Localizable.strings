@@ -4934,6 +4934,8 @@
 "Turn Off %lld Book Sources?" = "关闭 %lld 个书源？";
 "They stay in their lists, where they can be turned on again." = "它们仍保留在列表里，可以随时重新打开。";
 "Mini Progress Bar" = "迷你进度条";
+"Time Beside the Progress Bar" = "时间显示在进度条两端";
+"In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "全屏播放时，已播放时间和剩余时间显示在进度条的左右两端。需要开启“新播放器控件”。";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "控件隐藏时，画面底部用一条细线显示播放进度。";
 "Turn Holidays off to hide all of it." = "关闭“节日”可隐藏所有节日内容。";
 "Return to Video Page at End" = "播完返回视频详情页";
@@ -5078,5 +5080,3 @@
 "Its link stops working for everyone within a few minutes." = "几分钟内，所有人都无法再打开它的链接。";
 "Couldn't open the page." = "无法打开页面。";
 "Episodes Watched" = "集";
-"Time Beside the Progress Bar" = "时间显示在进度条两端";
-"In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "全屏播放时，已播放时间和剩余时间显示在进度条的左右两端。需要开启“新播放器控件”。";
