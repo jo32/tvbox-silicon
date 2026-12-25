@@ -15,6 +15,10 @@ struct DanmakuOverlay: View {
     /// The mpv/AetherEngine playback, while it plays the file instead of AVPlayer (#7156): the player's item is
     /// nil then (Apple TV's stand-in aside), so the comments follow the engine's clock, not the player's.
     var engine: MPVPlayback? = nil
+    /// SDR to HDR (#4334): the picture's highlights lift past SDR white, so comments drawn at SDR white
+    /// read dim against it. While conversion is on they are multiplied past white by the strength's lift.
+    @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
+    @AppStorage(HDRStrength.key) private var hdrStrength = ""
     @State private var jumps = 0
     /// The clock runs: paused or waiting for the download, the comments stand still and nothing needs drawing again.
     @State private var running = true
@@ -28,6 +32,11 @@ struct DanmakuOverlay: View {
 
     var body: some View {
         drawing
+            .colorMultiply(convertsToHDR
+                ? Color(red: 1 + Double(HDRStrength.stored(hdrStrength).lift),
+                        green: 1 + Double(HDRStrength.stored(hdrStrength).lift),
+                        blue: 1 + Double(HDRStrength.stored(hdrStrength).lift))
+                : .white)
             .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.timeJumpedNotification)) { notification in
                 guard let item = notification.object as? AVPlayerItem, item === player.currentItem else { return }
                 jumps += 1
