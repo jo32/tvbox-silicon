@@ -5080,3 +5080,6 @@
 "Its link stops working for everyone within a few minutes." = "Its link stops working for everyone within a few minutes.";
 "Couldn't open the page." = "Couldn't open the page.";
 "Episodes Watched" = "Episodes";
+
+/* Source picker locate current source (#9625) */
+"Locate Current Source" = "Locate Current Source";

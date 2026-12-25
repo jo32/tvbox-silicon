@@ -5078,3 +5078,6 @@
 "Its link stops working for everyone within a few minutes." = "几分钟内，所有人都无法再打开它的链接。";
 "Couldn't open the page." = "无法打开页面。";
 "Episodes Watched" = "集";
+
+/* Source picker locate current source (#9625) */
+"Locate Current Source" = "定位到当前源";
