@@ -102,7 +102,8 @@ public enum SearchTitleGroups {
             let text = text.lowercased()
             // Cheap first: nearly every title has none of the words, and a search checks them all.
             guard extraWords.contains(where: { text.contains($0) }) else { return false }
-            return text.contains(/(花絮|预告|預告|采访|採訪|专访|專訪|(幕后|幕後|制作|製作)(特辑|特輯))片?(合集|集锦|集錦)?(?!\p{Han})/)
+            // The range, not \p{Han}: that takes 】 in too, so "【预告】…" passed for a work.
+            return text.contains(/(花絮|预告|預告|采访|採訪|专访|專訪|(幕后|幕後|制作|製作)(特辑|特輯))片?(合集|集锦|集錦)?(?![\u{4E00}-\u{9FFF}])/)
                 || text.contains(/\b(trailer|teaser|featurette|bloopers|behind the scenes)\s*\d*\s*([\]\)】）|｜]|$)/)
         }
         return names(title) && !extraWords.contains { keyword.lowercased().contains($0) }
