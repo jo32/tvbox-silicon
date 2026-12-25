@@ -472,6 +472,12 @@ struct MobilePlayerView: View {
             } else {
                 controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
                     .opacity(chromeVisible && !locked && !panelDocked ? 1 : 0).allowsHitTesting(!locked && !panelDocked)
+                    // The controls fade in and out (#4530) instead of appearing and vanishing at once, as the
+                    // new controls already do. Only the opacity animates: hit testing still isn't toggled as
+                    // they fade (#1449).
+                    .animation(.easeInOut(duration: 0.25), value: chromeVisible)
+                    .animation(.easeInOut(duration: 0.25), value: locked)
+                    .animation(.easeInOut(duration: 0.25), value: panelDocked)
                 if !inline && !panelDocked { lockButton }
                 if !inline && !panelDocked && showsSaveFrameButton { saveFrameButton }
             }
