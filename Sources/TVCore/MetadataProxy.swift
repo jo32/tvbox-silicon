@@ -39,14 +39,28 @@ public enum MetadataProxy {
         return try await session.data(for: request)
     }
 
-    /// How long the Worker has a picture to itself before its own host is asked as well.
-    public static let patience: Duration = .seconds(5)
+    /// How long the Worker has a picture to itself before its own host is asked as well: a second and a half, and no
+    /// time at all for ten minutes after a host answered first. On one viewer's network the Worker was slow for every
+    /// cover while the host was quick, so each new cover of a shelf waited (#9556).
+    public final class Pace: @unchecked Sendable {
+        public static let shared = Pace()
+        static let standard: Duration = .seconds(1.5), memory: Duration = .seconds(600)
+        private let lock = NSLock()
+        private var hostWon: ContinuousClock.Instant?
+        public init() {}
+        func patience(now: ContinuousClock.Instant = .now) -> Duration {
+            lock.withLock { hostWon.map { now - $0 < Self.memory } == true ? .zero : Self.standard }
+        }
+        /// The Worker answering first says it is quick again.
+        func answered(byHost: Bool, now: ContinuousClock.Instant = .now) { lock.withLock { hostWon = byHost ? now : nil } }
+    }
 
-    /// A picture from the Worker (`relay`), or from its own host once the Worker fails or has taken `patience`: a
+    /// A picture from the Worker (`relay`), or from its own host once the Worker fails or has taken `patience` (`pace`'s): a
     /// request that stalled there held its cover back for the whole 25 s timeout before the host was asked (#9556).
     /// The first to answer wins and the other is called off; when both fail, the host's error is thrown.
-    public static func first(patience: Duration = patience, relay: @escaping @Sendable () async throws -> Data,
+    public static func first(patience: Duration? = nil, pace: Pace = .shared, relay: @escaping @Sendable () async throws -> Data,
                              host: @escaping @Sendable () async throws -> Data) async throws -> Data {
+        let patience = patience ?? pace.patience()
         enum Event: Sendable { case relay(Data?), waited, host(Result<Data, Error>) }
         return try await withThrowingTaskGroup(of: Event.self) { group in
             defer { group.cancelAll() }
@@ -61,10 +75,10 @@ public enum MetadataProxy {
             while let event = try await group.next() {
                 try Task.checkCancellation()
                 switch event {
-                case .relay(let data?): return data
+                case .relay(let data?): pace.answered(byHost: false); return data
                 case .relay(nil): relayFailed = true; askHost()
                 case .waited: askHost()
-                case .host(.success(let data)): return data
+                case .host(.success(let data)): pace.answered(byHost: true); return data
                 case .host(.failure(let error)): failure = error
                 }
                 if relayFailed, let failure { throw failure }
