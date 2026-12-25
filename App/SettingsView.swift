@@ -1295,6 +1295,22 @@ struct FormSettingsView: View {
     private var version: String? {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap { $0.isEmpty ? nil : L10n.text("Version %@", $0) }
     }
+    #if os(macOS)
+    private var pageTitle: String { store.macSettingsCategory.title }
+    /// Whether a section belongs to the category picked in the Mac Settings sidebar.
+    private func showing(_ category: MacSettingsCategory) -> Bool {
+        store.macSettingsCategory == category
+    }
+    /// Selects the sidebar category that owns `anchor`, so a search result, the assistant or QA lands on the right page.
+    private func selectMacCategory(forAnchor anchor: String) {
+        guard let target = searchItems.first(where: { $0.id.anchor == anchor })?.id else { return }
+        let category = MacSettingsCategory.for(target)
+        guard store.macSettingsCategory != category else { return }
+        withAnimation(ContinuousMotion.settle) { store.macSettingsCategory = category }
+    }
+    #else
+    private var pageTitle: String { L10n.text("Settings") }
+    #endif
 
     var body: some View {
         @Bindable var store = store
@@ -1353,6 +1369,9 @@ struct FormSettingsView: View {
         .onChange(of: store.agentSettingsAnchor, initial: true) { _, anchor in
             guard let anchor else { return }
             store.agentSettingsAnchor = nil
+            #if os(macOS)
+            selectMacCategory(forAnchor: anchor)
+            #endif
             jumpRequest = SettingsJumpRequest(anchor: anchor)
         }
         #if DEBUG
@@ -1367,6 +1386,9 @@ struct FormSettingsView: View {
             }
             guard let target = defaults.string(forKey: "qaScrollTo") ?? (defaults.bool(forKey: "qaScrollBottom") ? "settings.end" : nil)
             else { return }
+            #if os(macOS)
+            selectMacCategory(forAnchor: target)
+            #endif
             // Twice: the first lands by estimated row heights, the second once the rows on the way are laid out.
             for _ in 0..<2 {
                 try? await Task.sleep(for: .seconds(1))
@@ -1384,7 +1406,7 @@ struct FormSettingsView: View {
             .settingsRows()
         }
         }
-        .settingsForm(L10n.text("Settings"), glow: true)
+        .settingsForm(pageTitle, glow: true)
         .pageSearchable(text: $searchQuery, isPresented: $searching, prompt: L10n.text("Search settings"))
         // Refreshed whenever Settings reappears, so a sign-in on the account page shows here.
         #if os(iOS)
@@ -2457,6 +2479,7 @@ struct FormSettingsView: View {
 
 enum SettingsSearchTarget: Hashable, Sendable {
     case account
+    case appLock
     case feedback
     case telegram
     /// The row that opens the Sources tab, where everything below up to `cloudDrive` now lives.
@@ -2533,7 +2556,9 @@ enum SettingsSearchTarget: Hashable, Sendable {
     case privacy
     case errorReports
     case tmdbLookup
+    case keepSourceIntro
     case metadataProxy
+    case holdToQuit
     case softwareUpdate
     case autoInstallUpdates
     case releaseNotes
@@ -2615,11 +2640,11 @@ extension SettingsSearchTarget {
 enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
-            .account, .feedback, .telegram, .sources, .profiles, .backup,
+            .account, .appLock, .feedback, .telegram, .sources, .profiles, .backup,
             .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
-            .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
+            .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .keepSourceIntro, .metadataProxy, .holdToQuit,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses,
         ]
         // A row of the Playback rows by its key ("playback.liveOnAirBadges"), where the Mac's form draws it.
@@ -2718,7 +2743,7 @@ private struct SettingsAnchorModifier: ViewModifier {
     }
 }
 
-private extension View {
+extension View {
     /// Marks the row a search result for `target` scrolls to and gently highlights when jumped to.
     func settingsAnchor(_ target: SettingsSearchTarget) -> some View {
         modifier(SettingsAnchorModifier(anchor: target.anchor))
@@ -2791,7 +2816,12 @@ private extension FormSettingsView {
                     Button { jump(to: item.id) } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title).foregroundStyle(.primary).lineLimit(1)
+                            #if os(macOS)
+                            Text(item.id.inSourcesTab ? L10n.text("Sources") : MacSettingsCategory.for(item.id).title)
+                                .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                            #else
                             Text(item.section).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                            #endif
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -2807,6 +2837,12 @@ private extension FormSettingsView {
     func jump(to target: SettingsSearchTarget) {
         searching = false
         searchQuery = ""
+        #if os(macOS)
+        let category = MacSettingsCategory.for(target)
+        if store.macSettingsCategory != category {
+            withAnimation(ContinuousMotion.settle) { store.macSettingsCategory = category }
+        }
+        #endif
         if target.inSourcesTab {
             openSection(.sites)
             return
