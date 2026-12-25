@@ -509,7 +509,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         return { context in
             guard context.sourceKey != CloudFiles.sourceKey else { return true }
             if context.origin.scheme == "tvbox-offline" { return true }
-            return present.contains("\(context.origin.absoluteString)|\(context.sourceKey)")
+            if present.contains("\(context.origin.absoluteString)|\(context.sourceKey)") { return true }
+            // The line can still open when this device has the same source under another address (#9821).
+            return subscription?.site(forHistory: context) != nil
         }
     }
     /// Bumped when Sources in History's merge switch changes, so the lists read from it are drawn again.
@@ -3224,11 +3226,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
 
     /// The source a watched title came from. Any enabled subscription can hold it: it is found by its own origin
-    /// and original key. Nil for Cloud Files, and once the source is gone.
+    /// and original key, or by that key alone when this device reaches the subscription at another address
+    /// (#2064, #9821). Nil for Cloud Files, and once the source is gone.
     func historyClient(_ entry: PlaybackHistoryEntry) -> CatalogClient? {
         guard entry.context.sourceKey != CloudFiles.sourceKey else { return nil }
-        if let config = subscription,
-           let site = config.sites.first(where: { $0.origin(or: config.origin) == entry.context.origin && $0.sourceKey == entry.context.sourceKey }) {
+        if let config = subscription, let site = config.site(forHistory: entry.context) {
             return CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL).applying(config)
         }
         // A title of a drive that isn't among the subscription's sources: a WebDAV share's, opened from Cloud Files' posters.
