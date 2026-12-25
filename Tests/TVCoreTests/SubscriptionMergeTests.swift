@@ -144,3 +144,13 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
         try subscription(["code": 1, "msg": "ok"], origin: URL(string: "https://d.example/api")!)
     }
 }
+
+@Test func subscriptionEntryPartsDefaultOnAndRoundTrip() throws {
+    let old = try JSONDecoder().decode(SubscriptionEntry.self, from: Data(#"{"address":"https://example.com/a.json"}"#.utf8))
+    #expect(old.sitesEnabled)
+    #expect(old.liveEnabled)
+    let entry = SubscriptionEntry(address: "https://example.com/a.json", sitesEnabled: false)
+    let round = try JSONDecoder().decode(SubscriptionEntry.self, from: JSONEncoder().encode(entry))
+    #expect(!round.sitesEnabled)
+    #expect(round.liveEnabled)
+}

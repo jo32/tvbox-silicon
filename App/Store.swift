@@ -1517,6 +1517,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             rebuildSubscription()
         }
     }
+    /// Switches one part of a subscription in or out of the merge (#5790).
+    func setSubscriptionPart(_ entry: SubscriptionEntry, sites: Bool? = nil, live: Bool? = nil) {
+        guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { return }
+        if let sites { subscriptions[index].sitesEnabled = sites }
+        if let live { subscriptions[index].liveEnabled = live }
+        saveSubscriptionList()
+        rebuildSubscription()
+    }
     /// Sets the viewer's own note on a subscription (#6275); empty clears it.
     func noteSubscription(_ entry: SubscriptionEntry, to note: String) {
         guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { return }
@@ -2345,7 +2353,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Shows every enabled subscription that has a copy, merged in list order.
     private func rebuildSubscription(resetting: Bool = true) {
         if resetting { searchModel.reset(); recommendationModel.reset() }
-        let enabled = subscriptions.filter(\.enabled).compactMap { documents[$0.address] }
+        let enabled = subscriptions.filter(\.enabled).compactMap { entry in
+            documents[entry.address]?.filtered(sites: entry.sitesEnabled, live: entry.liveEnabled)
+        }
         // Only an explicitly enabled subscription may supply service metadata. Ignore the old automatic cache.
         CloudSources.current = enabled.first(where: CloudSources.accepts)
         // Sources under the viewer's own names (#7202), so every place that names one says it.

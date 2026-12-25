@@ -3997,6 +3997,24 @@ struct SubscriptionDetailView: View {
                 }
                 .settingsSwitch()
                 .disabled(store.importing)
+                if let copy, !copy.sites.isEmpty {
+                    Toggle(isOn: Binding(get: { current.sitesEnabled },
+                                         set: { store.setSubscriptionPart(current, sites: $0) })) {
+                        FormLabel(symbol: "play.rectangle.fill", tint: .blue, title: L10n.text("Sources"))
+                    }
+                    .settingsSwitch()
+                    .disabled(store.importing || !current.enabled)
+                    .accessibilityIdentifier("settings.subscription.sites")
+                }
+                if let copy, !copy.lives.isEmpty {
+                    Toggle(isOn: Binding(get: { current.liveEnabled },
+                                         set: { store.setSubscriptionPart(current, live: $0) })) {
+                        FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Live Playlists"))
+                    }
+                    .settingsSwitch()
+                    .disabled(store.importing || !current.enabled)
+                    .accessibilityIdentifier("settings.subscription.live")
+                }
                 LabeledContent {
                     // Empty shows the name it would otherwise have.
                     TextField(L10n.text("Name"), text: Binding(get: { current.name }, set: { store.renameSubscription(current, to: $0) }),
@@ -5421,6 +5439,16 @@ struct TVSubscriptionPage: View {
                 TVSettingsToggle(title: L10n.text("Use This Subscription"),
                                  isOn: Binding(get: { current.enabled }, set: { on in Task { await store.setSubscription(current, enabled: on) } }))
                     .disabled(store.importing)
+                if let copy, !copy.sites.isEmpty {
+                    TVSettingsToggle(title: L10n.text("Sources"),
+                                     isOn: Binding(get: { current.sitesEnabled }, set: { store.setSubscriptionPart(current, sites: $0) }))
+                        .disabled(store.importing || !current.enabled)
+                }
+                if let copy, !copy.lives.isEmpty {
+                    TVSettingsToggle(title: L10n.text("Live Playlists"),
+                                     isOn: Binding(get: { current.liveEnabled }, set: { store.setSubscriptionPart(current, live: $0) }))
+                        .disabled(store.importing || !current.enabled)
+                }
                 TVSettingsField(title: L10n.text("Name"), text: Binding(get: { current.name }, set: { store.renameSubscription(current, to: $0) }))
                 TVSettingsField(title: L10n.text("Note"), text: Binding(get: { current.note }, set: { store.noteSubscription(current, to: $0) }), prose: true)
                 if !ImportedFiles.isImported(current.address) {
