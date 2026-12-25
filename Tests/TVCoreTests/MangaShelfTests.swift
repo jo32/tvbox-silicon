@@ -372,3 +372,15 @@ func comicShelfSaveCost() throws {
     #expect(!comic.matches("one naruto"))
     #expect(!comic.matches("bleach"))
 }
+
+/// Favorites sort (#4720): updates keeps the order passed in, title and recently-added reorder.
+@Test func mangaFavoritesSortByTitleAndAdded() {
+    func favorite(_ title: String, daysAgo: Double) -> MangaLibrary.Favorite {
+        MangaLibrary.Favorite(comic: MangaComic(id: title, sourceKey: "s", title: title),
+                              added: Date(timeIntervalSinceNow: -daysAgo * 86_400))
+    }
+    let favorites = [favorite("Bleach", daysAgo: 1), favorite("Akira", daysAgo: 9), favorite("Naruto", daysAgo: 5)]
+    #expect(MangaLibrary.sorted(favorites, by: .updates).map(\.comic.title) == ["Bleach", "Akira", "Naruto"])
+    #expect(MangaLibrary.sorted(favorites, by: .title).map(\.comic.title) == ["Akira", "Bleach", "Naruto"])
+    #expect(MangaLibrary.sorted(favorites, by: .added).map(\.comic.title) == ["Bleach", "Naruto", "Akira"])
+}
