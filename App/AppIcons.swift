@@ -97,6 +97,10 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     private static let profileKey = "profile.appIcon"
     private static let customName = "Custom"
 
+    /// The profile whose icon has yet to come back, and the icon shown meanwhile. While that one still shows it is another
+    /// profile's, so leaving again (within the second it takes, or when the change failed) mustn't keep it as this one's.
+    @ObservationIgnored private var waiting: (profile: Profile, shown: AppIconChoice?)?
+
     /// Keeps the icon in use as `profile`'s own.
     func remember(for profile: Profile) {
         Profiles.shared.defaults(for: profile).set(current?.rawValue ?? Self.customName, forKey: Self.profileKey)
@@ -106,12 +110,16 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     /// own keeps the icon in use.
     func switched(from old: Profile, to new: Profile) {
         guard UserDefaults.standard.bool(forKey: Self.perProfileKey) else { return }
-        remember(for: old)
+        if waiting?.profile.id != old.id || waiting?.shown != current { remember(for: old) }
+        waiting = nil
         guard let saved = Profiles.shared.defaults(for: new).string(forKey: Self.profileKey) else { return }
+        let shown = current
+        if saved != (shown?.rawValue ?? Self.customName) { waiting = (new, shown) }
         Task {
             // The new profile's pages first: iOS says it changed the icon in an alert of its own.
             try? await Task.sleep(for: .seconds(1))
-            guard Profiles.shared.current.id == new.id else { return }
+            // Nor over an icon picked meanwhile.
+            guard Profiles.shared.current.id == new.id, current == shown else { return }
             if let choice = AppIconChoice(rawValue: saved) {
                 if choice != current, !choice.proOnly || AccountStore.shared.isPro { await choose(choice) }
             } else {
