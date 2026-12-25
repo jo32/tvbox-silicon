@@ -457,8 +457,11 @@ extension MusicSourceCheck {
     func summary(_ sources: [LXSource]) -> String {
         if running { return L10n.text("Checking %lld of %lld", done, total) }
         guard finishedAt != nil else { return L10n.text("Find sources that stopped working") }
-        let failing = failing(in: sources).count
-        return failing == 0 ? L10n.text("All responding") : L10n.text("%lld not responding", failing)
+        let failing = failing(in: sources).count, unchecked = unchecked(in: sources).count
+        if failing > 0 { return L10n.text("%lld not responding", failing) }
+        // Offline or out of requests, a check can end knowing nothing: that is no "All responding".
+        if unchecked == sources.count { return L10n.text("Not checked yet") }
+        return unchecked == 0 ? L10n.text("All responding") : L10n.text("%lld responding", sources.count - unchecked)
     }
 }
 
@@ -552,11 +555,13 @@ struct MusicSourceCheckView: View {
     }
     private var status: String {
         if check.running { return L10n.text("Checking %lld of %lld", check.done, check.total) }
-        guard let date = check.finishedAt else { return L10n.text("Not checked yet") }
+        guard let date = check.finishedAt, check.unchecked(in: store.lxSources).count < store.lxSources.count else { return L10n.text("Not checked yet") }
         return L10n.text("Last checked %@", date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))
     }
     private func counts(_ responding: Int, _ failing: Int) -> String {
-        L10n.text("%lld responding", responding) + " · " + L10n.text("%lld not responding", failing)
+        let known = L10n.text("%lld responding", responding) + " · " + L10n.text("%lld not responding", failing)
+        let unchecked = check.unchecked(in: store.lxSources).count
+        return check.running || check.finishedAt == nil || unchecked == 0 ? known : known + " · " + L10n.text("%lld not checked", unchecked)
     }
     private var runTitle: String { L10n.text(check.running ? "Stop" : check.finishedAt == nil ? "Check Now" : "Check Again") }
     private func toggle() { if check.running { check.stop() } else { check.start(store.lxSources) } }

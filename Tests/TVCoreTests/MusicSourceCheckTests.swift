@@ -48,3 +48,16 @@ private func musicSource(_ name: String, enabled: Bool = true) -> LXSource {
 @Test func aMusicSourceWithNoSongToAskForIsSkipped() async {
     #expect(await MusicSourceCheck.probe(musicSource("a"), [:]) == .skipped)
 }
+
+@Test @MainActor func aMusicSourceCheckThatLearnedNothingSaysSo() async throws {
+    // Offline or out of requests: every source is skipped, which is not every source working.
+    let sources = ["a", "b"].map { musicSource($0) }
+    let check = MusicSourceCheck()
+    #expect(check.unchecked(in: sources).count == 2)
+    check.start(sources, songs: { _ in [:] }) { _, _ in .skipped }
+    try await finish(check)
+    #expect(check.finishedAt != nil && check.failing(in: sources).isEmpty && check.unchecked(in: sources).count == 2)
+    check.start(sources, songs: { _ in [:] }) { source, _ in source.id == "a" ? .working(seconds: 1) : .skipped }
+    try await finish(check)
+    #expect(check.unchecked(in: sources).map(\.id) == ["b"])
+}

@@ -29,6 +29,8 @@ import Observation
 
     public func outcome(_ source: LXSource) -> SourceCheck.Outcome? { answers[source.id] }
     public func failing(in sources: [LXSource]) -> [LXSource] { sources.filter { outcome($0)?.isFailure == true } }
+    /// The sources nothing is known about: added since, or skipped because the device was offline or out of requests.
+    public func unchecked(in sources: [LXSource]) -> [LXSource] { sources.filter { outcome($0) == nil } }
     /// The sources that answered, quickest first, with how long each took.
     public func responding(in sources: [LXSource]) -> [(source: LXSource, seconds: Double)] {
         sources.compactMap { source -> (source: LXSource, seconds: Double)? in
