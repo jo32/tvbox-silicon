@@ -2,6 +2,7 @@ import SwiftUI
 import AVKit
 import VideoToolbox
 import CoreImage
+import ImageIO
 import QuartzCore
 #if os(iOS)
 import Photos
@@ -22,6 +23,16 @@ extension Store {
         false
         #endif
     }
+    #if !os(macOS)
+    /// The video on screen's playback, or the one in its floating window.
+    var videoSession: PlaybackSession? {
+        #if os(iOS)
+        FloatingPlayback.shared.parked?.session ?? PlaybackSession.current
+        #else
+        TVFloatingPlayback.shared.parked?.session ?? PlaybackSession.current
+        #endif
+    }
+    #endif
 }
 
 struct PicturePresentation: Equatable {
@@ -2574,6 +2585,8 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     static let shared = PlayerWindowController()
     private var window: PlaybackWindow?
     private let session = PlaybackSession()
+    // PiP hides the view without closing the playback window. Keep its remote alive until close.
+    private let remote = MacNowPlaying()
     /// Owned here so hiding the window for Picture in Picture never stops it (#2533, #2318, #1847).
     private let pip = DesktopPictureInPicture()
     private var pipWindow = MacPiPWindowState()
@@ -2637,10 +2650,14 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
             target.seekHUD.show(from: start, to: end, duration: duration)
         }
         // The next episode updates the view in place: a new one would rebuild the player view, a flash between episodes.
-        let root = DesktopPlaybackRoot(channel: channel, session: session, pip: pip, window: target, store: store)
+        let root = DesktopPlaybackRoot(channel: channel, session: session, pip: pip, window: target, store: store, remote: remote)
         if let host = target.contentView as? DesktopHostingView<DesktopPlaybackRoot> { host.rootView = root }
         else { target.contentView = DesktopHostingView(rootView: root) }
         startCatalogPlayback(session, channel: channel, store: store)
+        remote.step = { [weak store, session] back in
+            store?.step(back: back, from: channel, session: session)
+        }
+        remote.start(session, title: channel.name)
         let continuing = isContinuing(channel, after: previous, store: store)
         switch pipWindow.willPresent(continuing: continuing) {
         case .restoreWindow:
@@ -2718,6 +2735,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
 
     func windowWillClose(_ notification: Notification) {
         presented = nil
+        remote.stop()
         pipWindow.windowClosed()
         pip.reset()
         session.stop()
@@ -3328,10 +3346,15 @@ private struct DesktopPlaybackRoot: View {
     let pip: DesktopPictureInPicture
     let window: PlaybackWindow
     let store: Store
+    let remote: MacNowPlaying
     var body: some View {
         DesktopPlaybackView(channel: channel, session: session, pip: pip, window: window).environment(store)
             // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
             .playerControlsStyle()
+            .onChange(of: session.paused) { _, _ in remote.refresh(session, title: nil) }
+            .onChange(of: session.chosenSpeed) { _, _ in remote.refresh(session, title: nil) }
+            .onChange(of: session.boost) { _, _ in remote.refresh(session, title: nil) }
+            .onChange(of: session.hasTimeline) { _, _ in remote.refresh(session, title: nil) }
     }
 }
 
@@ -3357,6 +3380,7 @@ private struct DesktopPlaybackView: View {
     /// The time and battery in full screen, where the menu bar with its own is hidden (#3327).
     @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
     @State private var fullScreen = false
     /// Save Frame in the options (#1342).
     @State private var frames = FrameSaver()
@@ -3458,8 +3482,8 @@ private struct DesktopPlaybackView: View {
                 Group {
                     if fullScreen && showsStatus && alwaysShowsStatus && !showsChrome && !pip.active && playingOn == nil {
                         PlayerStatusCorner()
-                            .padding(.top, 14).padding(.trailing, 16)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                            .padding(.top, 14).padding(statusOnTopLeft ? .leading : .trailing, 16)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: statusOnTopLeft ? .topLeading : .topTrailing)
                             .allowsHitTesting(false)
                             .transition(.opacity)
                     }
@@ -3493,7 +3517,7 @@ private struct DesktopPlaybackView: View {
                                               controls: showsChrome) && session.error == nil && playingOn == nil {
                     PlaybackSpeedReadout(session: session)
                         .padding(.trailing, 16)
-                        .padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !pip.active) ? 60 : 16)
+                        .padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !statusOnTopLeft && !pip.active) ? 60 : 16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .animation(.easeOut(duration: 0.2), value: showsChrome)
                 }
@@ -3999,6 +4023,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
 
     /// The bindings and settings reach the menu by themselves; only these decide what it is built from.
     nonisolated static func == (a: Self, b: Self) -> Bool {
@@ -4053,6 +4078,9 @@ private struct DesktopOptionsMenu: View, Equatable {
             Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage)
             Toggle(L10n.text("Show Network Type"), isOn: $showsNetworkType)
             Toggle(L10n.text("Always Show"), isOn: $alwaysShowsStatus)
+            if alwaysShowsStatus {
+                Toggle(L10n.text("Show on Top Left"), isOn: $statusOnTopLeft)
+            }
         }
         if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
         if VideoEnhancement.canSmooth { Toggle(L10n.text("Smooth Motion (60 fps)"), isOn: $smoothsVideo) }
@@ -4563,23 +4591,37 @@ struct PlaybackInfoPanel: View {
 
     private struct Row: Identifiable { let id: String; let text: String }
 
+    #if os(tvOS)
+    /// The playing file's or episode's name, at the top of the Apple TV panel (#9596). None for a live channel.
+    private var fileName: String {
+        guard !session.isLive, let channel = session.castChannel else { return "" }
+        return EpisodeFileInfo.playingName(episode: channel.historyContext?.episodeName, url: channel.url) ?? ""
+    }
+    #endif
+
     var body: some View {
-        let rows = [Row(id: "film", text: info.video ?? ""), Row(id: "waveform", text: info.audio ?? ""),
+        #if os(tvOS)
+        let titleRow = [Row(id: "doc.text", text: fileName)]
+        #else
+        let titleRow: [Row] = []
+        #endif
+        let rows = (titleRow + [Row(id: "film", text: info.video ?? ""), Row(id: "waveform", text: info.audio ?? ""),
                     Row(id: "speedometer", text: info.network() ?? ""),
                     // The file's size, where it's known (#3636).
                     Row(id: "doc", text: info.file() ?? ""),
                     // A drive's transcoded copy plays, not the file: what the file had is gone (Dolby Vision, HDR).
                     Row(id: "icloud.slash", text: info.driveCopy ?? ""),
                     // A reminder that this play won't be in the history (#3021).
-                    Row(id: "eye.slash", text: Incognito.shared.isOn ? L10n.text("Incognito: not saved to history") : "")].filter { !$0.text.isEmpty }
+                    Row(id: "eye.slash", text: Incognito.shared.covers(.video) ? L10n.text("Incognito: not saved to history") : "")]).filter { !$0.text.isEmpty }
         VStack(alignment: .leading, spacing: Metrics.spacing) {
             ForEach(rows) { row in
                 HStack(spacing: Metrics.spacing * 2.5) {
                     Image(systemName: row.id).foregroundStyle(.white.opacity(0.75)).frame(width: Metrics.icon)
-                    Text(row.text).lineLimit(1)
+                    Text(row.text).lineLimit(1).truncationMode(row.id == "doc.text" ? .middle : .tail)
                 }
             }
         }
+        .frame(maxWidth: Metrics.maxWidth, alignment: .leading)
         .font(.system(size: Metrics.font, weight: .medium)).monospacedDigit()
         .foregroundStyle(.white.opacity(0.92))
         .padding(.horizontal, Metrics.padding * 1.3).padding(.vertical, Metrics.padding)
@@ -4617,8 +4659,10 @@ struct PlaybackInfoPanel: View {
     private enum Metrics {
         #if os(tvOS)
         static let font: CGFloat = 21, spacing: CGFloat = 6, padding: CGFloat = 14, icon: CGFloat = 28, edge: CGFloat = 1.4
+        static let maxWidth: CGFloat? = 960
         #else
         static let font: CGFloat = 11.5, spacing: CGFloat = 3, padding: CGFloat = 8, icon: CGFloat = 15, edge: CGFloat = 0.8
+        static let maxWidth: CGFloat? = nil
         #endif
     }
 }
@@ -4698,7 +4742,7 @@ struct PlaybackBadges: View {
         let shown = style.shown(tags)
         let pictures = style.look == .badges && !badgePack.isEmpty ? badges : []
         content(shown, pictures)
-            .opacity(shown.isEmpty && pictures.isEmpty && !Incognito.shared.isOn ? 0 : 1)
+            .opacity(shown.isEmpty && pictures.isEmpty && !Incognito.shared.covers(.video) ? 0 : 1)
             .animation(.smooth(duration: 0.25), value: shown)
             .animation(.smooth(duration: 0.25), value: pictures)
             .task(id: active) {
@@ -4733,9 +4777,9 @@ struct PlaybackBadges: View {
 
     @ViewBuilder private func row(_ shown: [PlaybackInfo.Tag], _ pictures: [BadgePack.Badge]) -> some View {
         if pictures.isEmpty {
-            PlaybackTagRow(tags: shown, style: style, incognito: Incognito.shared.isOn)
+            PlaybackTagRow(tags: shown, style: style, incognito: Incognito.shared.covers(.video))
         } else {
-            PlaybackBadgeRow(badges: pictures, tags: shown, style: style, incognito: Incognito.shared.isOn)
+            PlaybackBadgeRow(badges: pictures, tags: shown, style: style, incognito: Incognito.shared.covers(.video))
         }
     }
 
@@ -5416,7 +5460,8 @@ struct PlayerChaptersView: View {
 /// screen, so the controls, danmaku and subtitles stay out of it, and an HDR frame is saved as HDR.
 @MainActor @Observable final class FrameSaver {
     enum Outcome: Equatable {
-        case saved(String)
+        /// Saved, with a small JPEG of the frame to show in the notice (#4065).
+        case saved(String, Data?)
         case failed(String)
     }
     private(set) var busy = false
@@ -5433,7 +5478,10 @@ struct PlayerChaptersView: View {
             if let frame = await Self.frame(of: item, paused: player.rate == 0) {
                 nonisolated(unsafe) let pixels = frame
                 let encoded = await Task.detached(priority: .userInitiated) { Self.encode(pixels) }.value
-                if let encoded { result = await Self.keep(encoded.data, named: Self.fileName(title, at: position, type: encoded.type)) }
+                if let encoded {
+                    result = await Self.keep(encoded.data, named: Self.fileName(title, at: position, type: encoded.type))
+                    if case .saved(let text, _) = result { result = .saved(text, encoded.thumbnail) }
+                }
             }
             busy = false
             show(result)
@@ -5483,19 +5531,24 @@ struct PlayerChaptersView: View {
     }
 
     /// HEIF in the frame's own color space: 10 bits for HDR (PQ or HLG), else 8. JPEG where HEIF can't be written.
-    nonisolated private static func encode(_ buffer: CVPixelBuffer) -> (data: Data, type: String)? {
+    nonisolated private static func encode(_ buffer: CVPixelBuffer) -> (data: Data, type: String, thumbnail: Data?)? {
         let image = CIImage(cvPixelBuffer: buffer)
         let context = CIContext()
         let transfer = CVBufferCopyAttachment(buffer, kCVImageBufferTransferFunctionKey, nil) as? String
         let hdr: CFString? = transfer == kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String ? CGColorSpace.itur_2100_PQ
             : transfer == kCVImageBufferTransferFunction_ITU_R_2100_HLG as String ? CGColorSpace.itur_2100_HLG : nil
+        // The notice's thumbnail (#4065): the frame small, in sRGB whatever the frame's own space.
+        let scale = min(1, 320 / max(image.extent.width, 1))
+        let small = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let thumbnail = context.jpegRepresentation(of: small, colorSpace: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                                                   options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.7])
         if let hdr, let space = CGColorSpace(name: hdr), let data = try? context.heif10Representation(of: image, colorSpace: space, options: [:]) {
-            return (data, "heic")
+            return (data, "heic", thumbnail)
         }
         let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         let quality = [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.95]
-        if let data = context.heifRepresentation(of: image, format: .RGBA8, colorSpace: space, options: quality) { return (data, "heic") }
-        return context.jpegRepresentation(of: image, colorSpace: space, options: quality).map { ($0, "jpg") }
+        if let data = context.heifRepresentation(of: image, format: .RGBA8, colorSpace: space, options: quality) { return (data, "heic", thumbnail) }
+        return context.jpegRepresentation(of: image, colorSpace: space, options: quality).map { ($0, "jpg", thumbnail) }
     }
 
     /// `Title 12.34.heic`: the video's name and where in it the frame is.
@@ -5513,7 +5566,7 @@ struct PlayerChaptersView: View {
         guard access == .authorized || access == .limited else { return .failed(L10n.text("Allow Yingxia to add photos in Settings, then try again.")) }
         do {
             try await addToPhotos(data, named: name)
-            return .saved(L10n.text("Saved to Photos"))
+            return .saved(L10n.text("Saved to Photos"), nil)
         } catch {
             return .failed(L10n.text("Couldn't save this frame"))
         }
@@ -5540,7 +5593,7 @@ struct PlayerChaptersView: View {
         }
         do {
             try data.write(to: url, options: .atomic)
-            return .saved(L10n.text("Saved to Pictures"))
+            return .saved(L10n.text("Saved to Pictures"), nil)
         } catch {
             return .failed(L10n.text("Couldn't save this frame"))
         }
@@ -5557,10 +5610,22 @@ struct FrameSaverNotice: View {
         Group {
             if let outcome = saver.outcome {
                 let (text, symbol) = switch outcome {
-                case .saved(let text): (text, "checkmark.circle.fill")
+                case .saved(let text, _): (text, "checkmark.circle.fill")
                 case .failed(let text): (text, "exclamationmark.triangle.fill")
                 }
-                Label(text, systemImage: symbol)
+                HStack(spacing: 10) {
+                    // The frame itself, small (#4065): proof of what was saved, as Photos' own notice shows.
+                    if case .saved(_, let thumbnail?) = outcome,
+                       let source = CGImageSourceCreateWithData(thumbnail as CFData, nil),
+                       let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
+                        Image(decorative: image, scale: 1)
+                            .resizable().scaledToFill()
+                            .frame(width: 64, height: 36)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .accessibilityHidden(true)
+                    }
+                    Label(text, systemImage: symbol)
+                }
                     .font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16).padding(.vertical, 10)
@@ -5613,7 +5678,11 @@ private extension View {
     var step: ((_ back: Bool) -> PlayerStep?)?
 
     func start(_ session: PlaybackSession, title: String) {
-        guard targets.isEmpty else { return }
+        guard targets.isEmpty else {
+            // The desktop window reuses its session for subsequent episodes.
+            refresh(session, title: title)
+            return
+        }
         let commands = MPRemoteCommandCenter.shared()
         func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor (PlaybackSession) -> Void) {
             command.isEnabled = true
@@ -5628,7 +5697,7 @@ private extension View {
             targets.append((command, target))
         }
         on(commands.playCommand) { if $0.paused { $0.togglePlayback() } }
-        on(commands.pauseCommand) { $0.player.pause() }
+        on(commands.pauseCommand) { $0.pausePlayback() }
         on(commands.togglePlayPauseCommand) { $0.togglePlayback() }
         commands.skipForwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
         commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: SkipInterval.current())]
@@ -5662,7 +5731,7 @@ private extension View {
     func refresh(_ session: PlaybackSession, title: String?) {
         guard !targets.isEmpty else { return }
         let center = MPNowPlayingInfoCenter.default()
-        var info = center.nowPlayingInfo ?? [:]
+        var info: [String: Any] = title == nil ? (center.nowPlayingInfo ?? [:]) : [:]
         if let title { info[MPMediaItemPropertyTitle] = title }
         info[MPNowPlayingInfoPropertyPlaybackRate] = session.paused ? 0.0 : Double(session.boost ?? (session.mpv == nil ? session.player.rate : session.chosenSpeed))
         let commands = MPRemoteCommandCenter.shared()
@@ -5680,8 +5749,11 @@ private extension View {
     func stop() {
         for (command, target) in targets { command.removeTarget(target) }
         targets = []
+        step = nil
         if let jumps { NotificationCenter.default.removeObserver(jumps) }
         jumps = nil
+        // Closed from the app, music may hear of it first and have its song back there already: leave that.
+        guard MusicRemoteControl.shared?.active != true else { return }
         let center = MPNowPlayingInfoCenter.default()
         center.nowPlayingInfo = nil
         if #available(macOS 10.15, *) { center.playbackState = .stopped }
