@@ -1089,6 +1089,7 @@ struct MusicSettingsView: View {
     @StoredSetting(MusicRemoteControl.lyricModeKey) private var lyricMode = "full"
     @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
     @StoredSetting(MusicCoverLyrics.key) private var lyricsUnderCover = false
+    @StoredSetting(MusicTrackRow.coverOpensAlbumKey) private var coverOpensAlbum = false
     #endif
 
     private static var qualityNote: String {
@@ -1221,6 +1222,15 @@ struct MusicSettingsView: View {
                 } footer: {
                     Text(L10n.text("Previous goes to the song before however far into this one you are, instead of restarting it once a few seconds have played."))
                 }
+                #if os(iOS)
+                // #9269: one tap target for the text, so a tap never lands on the wrong name. Off unless switched on.
+                Section {
+                    Toggle(L10n.text("Song Text Plays, Cover Opens Album"), isOn: $coverOpensAlbum).settingsSwitch()
+                        .accessibilityIdentifier("music.rowCoverOpensAlbum")
+                } footer: {
+                    Text(L10n.text("In song lists, tapping the title, artist or album name plays the song, and tapping the cover opens its album. The artist's page stays in the song's menu."))
+                }
+                #endif
                 // The order music sources are asked in (owner 12-16), also from the Audio Source sheet.
                 Section {
                     #if os(iOS)

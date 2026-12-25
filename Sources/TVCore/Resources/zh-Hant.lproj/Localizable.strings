@@ -5207,3 +5207,5 @@
 "Up %lld%%" = "上移 %lld%%";
 "Down %lld%%" = "下移 %lld%%";
 "Video Tags on Bottom Left" = "影片標籤在左下角";
+"Song Text Plays, Cover Opens Album" = "點文字播放，點封面進專輯";
+"In song lists, tapping the title, artist or album name plays the song, and tapping the cover opens its album. The artist's page stays in the song's menu." = "在歌曲列表裡，點歌名、歌手或專輯名都會播放這首歌，點封面則打開所在專輯。歌手頁面仍可從歌曲選單進入。";

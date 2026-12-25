@@ -5209,3 +5209,5 @@
 "Up %lld%%" = "上へ %lld%%";
 "Down %lld%%" = "下へ %lld%%";
 "Video Tags on Bottom Left" = "ビデオタグを左下に";
+"Song Text Plays, Cover Opens Album" = "文字で再生、ジャケットでアルバムを開く";
+"In song lists, tapping the title, artist or album name plays the song, and tapping the cover opens its album. The artist's page stays in the song's menu." = "曲のリストで、曲名・アーティスト名・アルバム名をタップすると曲を再生し、ジャケットをタップするとアルバムを開きます。アーティストのページは曲のメニューから開けます。";
