@@ -3597,9 +3597,9 @@ extension Store {
             if CloudFiles.isGone(context.episodeID, from: files) {
                 return self.cloudFileGone(channel, name: context.episodeName, stoppedAt: entry.position)
             }
-            let kind = CloudFile.kind(of: context.episodeName)
+            let kind = CloudFile.kind(of: context.episodeName), named = CloudFiles.renamed(files, like: context.episodeName)
             self.filesFolder = CloudFilesFolder(drive: drive, id: context.videoID, name: context.videoName,
-                                                files: files.filter { $0.kind == kind && drive.plays($0) },
+                                                files: named.filter { $0.kind == kind && drive.plays($0) },
                                                 subtitles: CloudFiles.subtitles(files, in: drive))
         }
     }

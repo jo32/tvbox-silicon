@@ -223,6 +223,21 @@ struct SectionGlyph: View {
     }
 }
 
+/// A section's icon in a list row, in the Icon Style chosen, as More's own rows draw it. Edit Tab Bar's rows kept the
+/// system symbols with Kubai icons on (#9955).
+private struct SectionRowGlyph: View {
+    let section: AppSection
+    @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
+    @AppStorage(TabIconChoices.key) private var storedIcons = ""
+    var body: some View {
+        if iconStyle == .kubai {
+            GlyphTile(symbol: section.tileGlyph(in: TabIconChoices(stored: storedIcons)), tint: section.glyphTint, size: 30)
+        } else {
+            SectionGlyph(section: section, size: 30)
+        }
+    }
+}
+
 /// A miniature of the tab bar, so the order being edited is visible at a glance.
 struct TabBarPreview: View {
     let bar: [AppSection]
@@ -797,7 +812,7 @@ private struct TabBarEditor: View {
                     Section {
                         ForEach(tabs.bar + tabs.more) { section in
                             HStack(spacing: 12) {
-                                SectionGlyph(section: section, size: 30)
+                                SectionRowGlyph(section: section)
                                 Text(section.title).font(.body.weight(.medium)).lineLimit(1)
                             }
                             .padding(.vertical, 3)
@@ -1213,7 +1228,7 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
             let sectionReg = UICollectionView.CellRegistration<UICollectionViewListCell, AppSection> { cell, _, section in
                 cell.contentConfiguration = UIHostingConfiguration {
                     HStack(spacing: 12) {
-                        SectionGlyph(section: section, size: 30)
+                        SectionRowGlyph(section: section)
                         Text(section.title).font(.body.weight(.medium)).lineLimit(1)
                         Spacer(minLength: 0)
                     }
