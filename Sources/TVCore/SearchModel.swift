@@ -323,13 +323,13 @@ import Observation
         return sites.filter { $0.id == chosen }
     }
 
-    /// The source chosen in an earlier search, for this one to show again. Only where the page shows that choice: with
-    /// the source chips (by source), or as the whole search (`restrictsKey`). By title has no chips, so a chip kept from
-    /// an earlier search, or from a build before By Title, narrowed the results to that one source with nothing on the
-    /// page to say so or undo it: hundreds of results counted, a few or none shown, or "Searching…" until that one
-    /// source answered (#5065, #5075, #5107).
+    /// The source chosen in an earlier search, for this one to show again: only as the whole search
+    /// (`restrictsKey`, #3307), where the viewer asked for that one source every time. A chip picked to look at one
+    /// source's results is for that search alone: carried into the next, it narrowed the new search to that source
+    /// whatever the scope said (#6874), and by title, which has no chips, hid every other source's results with
+    /// nothing on the page to say so or undo it (#5065, #5075, #5107).
     static func carriedChoice(_ defaults: UserDefaults = .standard) -> String? {
-        guard defaults.bool(forKey: bySourceKey) || defaults.bool(forKey: restrictsKey) else { return nil }
+        guard defaults.bool(forKey: restrictsKey) else { return nil }
         return defaults.string(forKey: sourceKey)
     }
 
