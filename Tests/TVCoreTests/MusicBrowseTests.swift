@@ -108,11 +108,27 @@ private final class FakeBrowse: MusicBrowseSource, @unchecked Sendable {
     let offline = MusicBrowseModel(sources: [down], keptAs: "home", cache: cache)
     await offline.load(now: start.addingTimeInterval(86_400))
     #expect(down.calls == 1 && offline.sections.first?.collections.count == 1)
-    // Its sources changed: asked again however fresh.
+    // Its sources changed after they were kept: asked again however fresh. A change from before counts for nothing.
     let changed = FakeBrowse(.qq)
-    let again = MusicBrowseModel(sources: [changed], keptAs: "home", asksAgain: true, cache: cache)
+    let again = MusicBrowseModel(sources: [changed], keptAs: "home", changedAt: start.addingTimeInterval(30), cache: cache)
     await again.load(now: start.addingTimeInterval(60))
     #expect(changed.calls == 1 && again.sections.count == 1)
+    for _ in 0..<200 where cache.kept([MusicBrowseSection].self, for: "home")?.fetched ?? start < start.addingTimeInterval(59) {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    let settled = FakeBrowse(.qq)
+    await MusicBrowseModel(sources: [settled], keptAs: "home", changedAt: start.addingTimeInterval(30), cache: cache).load(now: start.addingTimeInterval(90))
+    #expect(settled.calls == 0)
+}
+
+@MainActor @Test func aSourceChangeIsRememberedAcrossARestart() throws {
+    let suite = "MusicHomes-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(MusicHomes(defaults: defaults).changedAt(.ext) == nil)
+    MusicHomes(defaults: defaults).sourcesChanged(.ext)
+    let next = MusicHomes(defaults: defaults)
+    #expect(next.changedAt(.ext).map { abs($0.timeIntervalSinceNow) < 60 } == true && next.changedAt(.spider) == nil)
 }
 
 // A music source providing MVs: the `getMusicVideo` answer in `getSongInfo`'s shape, and a

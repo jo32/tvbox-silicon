@@ -84,16 +84,16 @@ public enum MusicBrowse {
     static let lifetime: TimeInterval = 6 * 60 * 60
     private let keptAs: String?
     private let cache: AnswerCache
-    private let asksAgain: Bool
+    private let changedAt: Date?
     /// The kept shelves have been looked for.
     private var restored = false
 
-    /// `keptAs`: the key one source's shelves are kept under; nil keeps them for the session only. `asksAgain`: new ones
-    /// are asked for however fresh those kept are.
-    public init(sources: [any MusicBrowseSource]? = nil, keptAs: String? = nil, asksAgain: Bool = false, cache: AnswerCache = .shared) {
+    /// `keptAs`: the key one source's shelves are kept under; nil keeps them for the session only. `changedAt`: when
+    /// what the source lists last changed; shelves kept from before that show only until new ones arrive.
+    public init(sources: [any MusicBrowseSource]? = nil, keptAs: String? = nil, changedAt: Date? = nil, cache: AnswerCache = .shared) {
         self.sources = sources ?? Self.defaultSources()
         self.keptAs = self.sources.count == 1 ? keptAs : nil
-        self.asksAgain = asksAgain
+        self.changedAt = changedAt
         self.cache = cache
     }
 
@@ -107,7 +107,7 @@ public enum MusicBrowse {
               !kept.value.isEmpty, answers[0] == nil else { return }
         answers[0] = kept.value
         sections = MusicBrowse.merge([kept.value])
-        loadedAt = asksAgain ? .distantPast : kept.fetched
+        loadedAt = changedAt.map { $0 >= kept.fetched } == true ? .distantPast : kept.fetched
         loaded = true
     }
 

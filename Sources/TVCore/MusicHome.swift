@@ -128,10 +128,16 @@ public struct MusicHomeFeed: MusicBrowseSource {
     public private(set) var revision = 0
     @ObservationIgnored private var models: [String: MusicBrowseModel] = [:]
 
-    /// The kinds of source changed in this run: what was kept may not be what they list now, so it shows only until they answer.
-    @ObservationIgnored private var changed: Set<MusicPlatform> = []
+    /// When each kind of source last changed. On the device, as the kept shelves are: the app can quit before a changed
+    /// source's new shelves were fetched, and the old ones must not pass for fresh at the next launch.
+    nonisolated static let changedKey = "musicHomeSourcesChanged"
+    @ObservationIgnored private let defaults: UserDefaults
 
-    public init() {}
+    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    func changedAt(_ platform: MusicPlatform) -> Date? {
+        (defaults.dictionary(forKey: Self.changedKey)?[platform.rawValue] as? Double).map(Date.init(timeIntervalSince1970:))
+    }
 
     /// By profile, as extensions and marked sources are its own, and by language, as the shelves' names are. A marked
     /// source's ID holds its subscription's address, so it goes in hashed.
@@ -141,7 +147,7 @@ public struct MusicHomeFeed: MusicBrowseSource {
 
     public func model(_ source: MusicHomeSource) -> MusicBrowseModel {
         if let model = models[source.id] { return model }
-        let model = MusicBrowseModel(sources: [MusicHomeFeed(source)], keptAs: Self.key(source), asksAgain: changed.contains(source.platform))
+        let model = MusicBrowseModel(sources: [MusicHomeFeed(source)], keptAs: Self.key(source), changedAt: changedAt(source.platform))
         models[source.id] = model
         return model
     }
@@ -149,7 +155,9 @@ public struct MusicHomeFeed: MusicBrowseSource {
     /// `platform`'s sources changed: their homes load again when next shown.
     public func sourcesChanged(_ platform: MusicPlatform) {
         models = models.filter { MusicHomeSource(id: $0.key)?.platform != platform }
-        changed.insert(platform)
+        var changes = defaults.dictionary(forKey: Self.changedKey) ?? [:]
+        changes[platform.rawValue] = Date().timeIntervalSince1970
+        defaults.set(changes, forKey: Self.changedKey)
         revision += 1
     }
 }
