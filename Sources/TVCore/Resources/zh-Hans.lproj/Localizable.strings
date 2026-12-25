@@ -4975,6 +4975,7 @@
 "Clear plugin sign-ins & data" = "清除插件登录状态与数据";
 "Clear plugin sign-ins & data?" = "清除插件登录状态与数据？";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "所有插件的登录状态和设置会在下次打开 App 时删除，之后需要重新登录。音乐源会保留。删除后无法恢复。";
+"Check Hidden Sources" = "检测已隐藏的源";
 
 "Pause While Settings Open" = "打开设置时暂停播放";
 "Pauses the video when you open the player's settings panel, and resumes when you close it." = "打开播放器设置面板时暂停视频，关闭后恢复播放。";

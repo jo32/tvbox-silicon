@@ -33,6 +33,19 @@ extension Store {
         keepCheckRunningInBackground()
     }
 
+    /// The sources the viewer hid, less the Cloud Files drives a check leaves out.
+    var hiddenCheckableSources: [Site] {
+        guard let config = subscription else { return [] }
+        return config.sites.filter { !$0.isCloudFiles && hiddenSources.contains($0, origin: config.origin) }
+    }
+
+    /// Check Hidden Sources (#4580): the usual check leaves them out, so one that works again was never found. Asked for
+    /// on its own, so hundreds of hidden sources don't slow the usual check.
+    func checkHiddenSources() {
+        let hidden = hiddenCheckableSources
+        if !hidden.isEmpty { checkSources(hidden) }
+    }
+
     /// A check of a hundred sources runs for minutes; leaving the app suspended it where it stood, and the requests cut
     /// off counted as failures (#4705). iOS gives about half a minute more: the check goes on for that long, then waits,
     /// and asks the rest once the app is back.
@@ -192,6 +205,9 @@ struct SourceCheckView: View {
     @ViewBuilder
     private func page(check: SourceCheck, failing: [Site], shown: [Site]) -> some View {
         let againRunning = check.running && check.rechecking
+        let hiddenSites = store.hiddenCheckableSources
+        // Hidden ones that answered, to bring back all at once (#4580); nothing is shown again by itself.
+        let working = check.responding.map(\.site).filter { isHidden($0) }
         #if os(tvOS)
         TVSettingsSubpage(symbol: "checkmark.circle", title: L10n.text("Check Sources")) {
             TVSettingsSection(footer: Self.note) {
@@ -202,6 +218,11 @@ struct SourceCheckView: View {
                 }
                 TVSettingsAction(title: runTitle(check), action: toggle)
                     .accessibilityIdentifier("sourceCheck.run")
+                if !hiddenSites.isEmpty {
+                    TVSettingsAction(title: L10n.text("Check Hidden Sources"), value: "\(hiddenSites.count)") { store.checkHiddenSources() }
+                        .disabled(check.running)
+                        .accessibilityIdentifier("sourceCheck.checkHidden")
+                }
             }
             // The other kinds' checks, one tap away instead of buried in their own pages (#9235).
             if checksBooks || checksComics || checksLive {
@@ -247,6 +268,11 @@ struct SourceCheckView: View {
             }
             if !check.responding.isEmpty {
                 TVSettingsSection(title: L10n.text("Response Times")) {
+                    if !working.isEmpty {
+                        TVSettingsAction(title: L10n.text("Unhide"), value: "\(working.count)") { setHidden(working, false) }
+                            .disabled(check.running)
+                            .accessibilityIdentifier("sourceCheck.unhideAll")
+                    }
                     ForEach(check.responding) { response in
                         TVSettingsRowLabel(title: response.site.name, value: responseTime(response.seconds))
                     }
@@ -260,6 +286,11 @@ struct SourceCheckView: View {
                                     done: check.done, total: check.total, running: check.running)
                 SettingsActionRow(symbol: check.running ? "stop.circle" : "arrow.clockwise", title: runTitle(check), action: toggle)
                     .accessibilityIdentifier("sourceCheck.run")
+                if !hiddenSites.isEmpty {
+                    SettingsActionRow(symbol: "eye", title: L10n.text("Check Hidden Sources") + " (\(hiddenSites.count))") { store.checkHiddenSources() }
+                        .disabled(check.running)
+                        .accessibilityIdentifier("sourceCheck.checkHidden")
+                }
                 // #5793: over a hundred sources, the twenty seconds each failing one waits adds up; a check under way
                 // keeps the deadline it started with, so this counts from the next one.
                 Picker(selection: $deadline) {
@@ -310,6 +341,11 @@ struct SourceCheckView: View {
             }
             if !check.responding.isEmpty {
                 Section {
+                    if !working.isEmpty {
+                        SettingsActionRow(symbol: "eye", title: L10n.text("Unhide") + " (\(working.count))") { setHidden(working, false) }
+                            .disabled(check.running)
+                            .accessibilityIdentifier("sourceCheck.unhideAll")
+                    }
                     ForEach(check.responding) { response in
                         HStack(spacing: 12) {
                             Text(response.site.name).lineLimit(1)
