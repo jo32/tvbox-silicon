@@ -36,6 +36,18 @@ import WebKit
         let years = kind == .year ? [logs.log(year ?? 0)] : logs.years.map(logs.log)
         var made = await Recap.material(years) { await RecapTitles.shared.resolve($0) }
         if let year { made.year = year }
+        // What they watched on their other devices, or this one couldn't match, is on their account.
+        if let id = AccountStore.shared.account?.social?.id {
+            var watched: [Audience.Profile.Watched] = [], next: Int? = 0
+            while let offset = next, watched.count < 200, let page = try? await Audience.history(id, offset: offset), !page.items.isEmpty {
+                watched += page.items
+                next = page.next
+            }
+            await Recap.add(watched, years: kind == .year ? year.map { $0...$0 } : nil, to: &made) { item in
+                guard let work = item.title else { return nil }
+                return await RecapTitles.shared.details(work.type, work.id)
+            }
+        }
         if kind == .profile, let id = AccountStore.shared.account?.social?.id,
            let list = try? await Audience.recommendations(id, fresh: true).items {
             for item in list.prefix(20) {
@@ -503,7 +515,10 @@ private struct RecapStage: View {
 /// One film, song or book to pick.
 private struct RecapTile: Identifiable, Hashable {
     let id: String, title: String, detail: String, cover: URL?, symbol: String
+    /// Whether the app picks it by itself.
+    var automatic = true
     init(_ title: Recap.Title) {
+        automatic = !title.partly
         id = title.id; self.title = title.name; cover = title.poster; symbol = "film"
         detail = title.note ?? (title.episodes > 0 ? L10n.text("%lld episodes", title.episodes) : "")
     }
@@ -558,9 +573,9 @@ private struct RecapPicker: View {
     let tiles: [RecapTile]
     @Binding var draft: Recap.Draft
 
-    private var limit: Int { section.limit ?? 0 }
+    private var limit: Int { min(section.limit ?? 0, tiles.count) }
     /// Picked by the person, or what the app would show.
-    private var picks: [String] { draft[picked: section]?.filter { id in tiles.contains { $0.id == id } } ?? tiles.prefix(limit).map(\.id) }
+    private var picks: [String] { draft[picked: section]?.filter { id in tiles.contains { $0.id == id } } ?? tiles.filter(\.automatic).prefix(limit).map(\.id) }
 
     var body: some View {
         let picks = picks
