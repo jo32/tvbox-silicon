@@ -101,6 +101,7 @@ struct PodcastsView: View {
     #if !os(tvOS)
     /// New-episode alerts for the subscriptions (#8219): off until the listener turns them on in this page's menu.
     @AppStorage(PodcastNotifications.alertsEnabledKey) private var alerts = false
+    @StoredSetting(PodcastLibrary.deleteAfterPlayedKey) private var deletesPlayed = false
     #else
     /// Apple TV: this is the search page a Search button on Podcasts opens. The search keyboard sat over the top of
     /// Podcasts itself and the page's title ran into its rows (owner, 12-22), so only this page has it.
@@ -176,10 +177,14 @@ struct PodcastsView: View {
                         })) {
                             Label(L10n.text("New Episode Alerts"), menuIcon: "bell")
                         }
+                        // For every show's downloaded episodes (#8140).
+                        Toggle(isOn: $deletesPlayed) {
+                            Label(L10n.text("Delete Downloads After Playing"), menuIcon: "trash")
+                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
-                    .accessibilityLabel(L10n.text("New Episode Alerts"))
+                    .accessibilityLabel(L10n.text("More"))
                     .accessibilityIdentifier("podcasts.alerts")
                 }
             }
@@ -763,6 +768,11 @@ struct PodcastShowView: View {
             Menu {
                 Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { await load(force: true) } }
                 if subscribed {
+                    // The newest ten: a show can have hundreds of long episodes.
+                    Button(L10n.text("Download 10 Latest Unplayed Episodes"), menuIcon: "arrow.down.circle") {
+                        MusicDownloadLibrary.shared.download(library.latestUnplayed(episodes).map { PodcastPlayer.track(for: $0, store: store, preview: show) })
+                    }
+                    .disabled(episodes.isEmpty)
                     Button(L10n.text("Mark All as Played"), menuIcon: "text.badge.checkmark") { library.setPlayed(true, episodes) }
                         .disabled(episodes.isEmpty)
                     Divider()
@@ -912,5 +922,108 @@ struct PodcastNewEpisodesView: View {
     static func track(for episode: PodcastEpisode, store: Store, preview: PodcastShow? = nil) -> MusicTrack {
         let show = store.podcasts.show(episode.feed) ?? preview
         return episode.track(show: show?.title ?? "", cover: show?.image)
+    }
+}
+
+/// Radio (#9083): stations the listener added by stream address, played live in the music player.
+/// A station is a name and a stream; there are no episodes, no places and nothing to mark played.
+struct RadioView: View {
+    @Environment(Store.self) private var store
+    @State private var stations = RadioStation.load()
+    @State private var name = ""
+    @State private var address = ""
+    @State private var refused = false
+
+    private var candidate: RadioStation? { RadioStation.make(name: name, address: address) }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                #if os(tvOS)
+                MusicNowPlayingButton()
+                #endif
+                if stations.isEmpty {
+                    EmptyResults(symbol: "antenna.radiowaves.left.and.right", title: L10n.text("No Radio Stations Yet"),
+                                 message: L10n.text("Add a station by its stream address, and it plays live here."))
+                }
+                ForEach(stations) { station in
+                    row(station)
+                }
+                #if !os(tvOS)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(L10n.text("Add Station")).font(.title3.weight(.bold))
+                    TextField(L10n.text("Station Name"), text: $name)
+                        .textFieldStyle(.roundedBorder)
+                    TextField(L10n.text("Stream Address"), text: $address)
+                        .textFieldStyle(.roundedBorder)
+                        #if os(iOS)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        #endif
+                    if refused {
+                        Label(L10n.text("That isn't a web stream address."), systemImage: "exclamationmark.triangle")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Button(L10n.text("Add Station")) { add() }
+                        .controlButton(prominent: true)
+                        .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                .padding(.top, 24)
+                #endif
+            }
+            .glassRowInsets()
+            .pageContainer()
+        }
+        .screenBackdrop()
+        .screenTitle(L10n.text("Radio"))
+        .musicPlayerInset()
+    }
+
+    private func row(_ station: RadioStation) -> some View {
+        let current = store.music.track?.source?.isRadio == true
+            && store.music.track?.source?.address == station.stream.absoluteString
+        return Button {
+            if current, store.music.failure == nil {
+                store.music.toggle()
+            } else {
+                store.music.play(MusicQueue(tracks: [station.track], start: 0, source: L10n.text("Radio")))
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: current && store.music.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.title2).foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(station.name).font(.body.weight(.medium)).lineLimit(1)
+                    Text(station.stream.host() ?? station.stream.absoluteString)
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if current {
+                    Image(systemName: "waveform").foregroundStyle(.orange)
+                }
+            }
+            .padding(.horizontal, 14).frame(minHeight: 56)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.06)) }
+            .contentShape(.rect(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(L10n.text("Remove Station"), menuIcon: "trash", role: .destructive) {
+                stations.removeAll { $0.stream == station.stream }
+                RadioStation.save(stations)
+            }
+        }
+        .accessibilityIdentifier("radio.station")
+    }
+
+    private func add() {
+        guard let candidate else { refused = true; return }
+        refused = false
+        stations = RadioStation.adding(candidate, to: stations)
+        RadioStation.save(stations)
+        name = ""
+        address = ""
     }
 }
