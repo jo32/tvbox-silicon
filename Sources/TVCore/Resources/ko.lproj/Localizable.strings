@@ -4815,6 +4815,8 @@
 "Add as Comic Library" = "만화 라이브러리로 추가";
 "Remove Comic Library" = "만화 라이브러리 제거";
 "Show on Source Home" = "소스 홈에 표시";
+"Search Only Source Home Folders" = "소스 홈의 폴더만 검색";
+"Search the Whole Drive" = "드라이브 전체 검색";
 "Remove from Source Home" = "소스 홈에서 제거";
 "The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again." = "이 소스 홈으로 선택한 폴더 '%@'을(를) 열 수 없습니다. 이동되었거나 삭제되었을 수 있습니다. 클라우드 파일에서 폴더를 길게 눌러 다른 폴더를 선택하거나, 거기서 제거해 전체 드라이브를 다시 탐색하세요.";
 "No Comics in This Folder" = "이 폴더에 만화가 없습니다";

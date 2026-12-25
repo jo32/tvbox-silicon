@@ -1267,3 +1267,25 @@ private actor Listings {
     private(set) var all: [String] = []
     func add(_ folder: String) { all.append(folder) }
 }
+
+/// #8450: a search kept to the chosen folders asks each of them, and one that is gone doesn't hide the others.
+@Test func searchCanStayInTheChosenFolders() async throws {
+    let answers = ["a": [CloudFile(id: "1", name: "Film", isFolder: false), CloudFile(id: "2", name: "Film 2", isFolder: false)],
+                   "b": [CloudFile(id: "2", name: "Film 2", isFolder: false), CloudFile(id: "3", name: "Film 3", isFolder: false)]]
+    func walk(_ folder: String) throws -> (files: [CloudFile], pages: Int) {
+        guard let files = answers[folder] else { throw TVError.invalidURL }
+        return (files, folder == "b" ? 3 : 1)
+    }
+    let found = try await CloudFilesSource.searchFolders("film", folders: ["a", "gone", "b"], page: 1) { try walk($0) }
+    #expect(found.files.map(\.id) == ["1", "2", "3"] && found.pages == 3)
+    await #expect(throws: TVError.self) { try await CloudFilesSource.searchFolders("film", folders: ["gone"], page: 1) { try walk($0) } }
+
+    let suite = "cloudHomeSearch." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(!CloudHomeFolders.searchesOnly(drive: .quark, defaults: defaults))
+    CloudHomeFolders.toggleSearchesOnly(drive: .quark, defaults: defaults)
+    #expect(CloudHomeFolders.searchesOnly(drive: .quark, defaults: defaults) && !CloudHomeFolders.searchesOnly(drive: .uc, defaults: defaults))
+    CloudHomeFolders.toggleSearchesOnly(drive: .quark, defaults: defaults)
+    #expect(!CloudHomeFolders.searchesOnly(drive: .quark, defaults: defaults))
+}

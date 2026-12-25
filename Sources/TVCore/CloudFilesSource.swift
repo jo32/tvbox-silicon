@@ -19,6 +19,18 @@ public struct CloudHomeFolder: Codable, Hashable, Identifiable, Sendable {
 /// libraries, so one profile's chosen folders do not show on another's home pages.
 public enum CloudHomeFolders {
     static let key = "cloudHomeFolders.v1"
+    /// The drives, by key, whose searches stay in the chosen folders (#8450); every other drive is searched whole.
+    static let searchKey = "cloudHomeFolders.searchesOnly.v1"
+
+    public static func searchesOnly(drive: CloudFilesDrive, defaults: UserDefaults) -> Bool {
+        defaults.stringArray(forKey: searchKey)?.contains(drive.key) == true
+    }
+
+    public static func toggleSearchesOnly(drive: CloudFilesDrive, defaults: UserDefaults) {
+        var drives = defaults.stringArray(forKey: searchKey) ?? []
+        if let index = drives.firstIndex(of: drive.key) { drives.remove(at: index) } else { drives.append(drive.key) }
+        defaults.set(drives, forKey: searchKey)
+    }
 
     public static func all(defaults: UserDefaults) -> [CloudHomeFolder] {
         defaults.data(forKey: key)
@@ -131,12 +143,12 @@ public enum CloudFilesSource {
         }
         let page = max(1, Int(params["pg"] ?? "") ?? 1)
         if let query = params["wd"], !query.isEmpty {
-            let found = try await search(query, in: drive, page: page)
+            let found = try await scopedSearch(query, in: drive, page: page)
             return ["list": .array(found.files.map { .object(video($0, opensAsListing: false)) }), "pagecount": .number(Double(found.pages))]
         }
         // Folders chosen for this source's home page (#8450, #5070): one opens as the home page, several
-        // list as its folders. Browsing only — search above still asks the whole drive, as before, so a
-        // chosen folder does not hide the rest of the drive from search.
+        // list as its folders. Search above still asks the whole drive, so a chosen folder does not hide the rest of the
+        // drive from search, unless the viewer said it should stay in them.
         let chosen = params["t"] == nil ? await chosenHomeFolders(drive) : []
         if case .folders(let folders) = home(chosen) {
             guard page == 1 else { return ["list": .array([]), "pagecount": .number(1)] }
@@ -196,6 +208,37 @@ public enum CloudFilesSource {
             guard let home, !(error is CancellationError), !(error is CloudFilesError) else { throw error }
             throw TVError.unsupported(L10n.text("The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again.", home.name))
         }
+    }
+
+    /// `search`, or a walk of the chosen folders alone where the viewer asked for that (#8450). No drive's own search takes
+    /// a folder, so they are walked as a share without an index is, within the same bounds.
+    private static func scopedSearch(_ query: String, in drive: CloudFilesDrive, page: Int) async throws -> (files: [CloudFile], pages: Int) {
+        let only = await MainActor.run { CloudHomeFolders.searchesOnly(drive: drive, defaults: Profiles.shared.currentDefaults) }
+        let chosen = only ? await chosenHomeFolders(drive) : []
+        guard !chosen.isEmpty else { return try await search(query, in: drive, page: page) }
+        return try await searchFolders(query, folders: chosen.map(\.folder), page: page) { root in
+            try await walkSearch(query, root: root, page: page,
+                                 plays: { drive.plays($0) },
+                                 kept: { await ShareListings.shared.kept(drive, folder: $0) },
+                                 list: { try await ShareListings.shared.list(drive, folder: $0) })
+        }
+    }
+
+    /// One page of each folder's matches together, a file in two of them once. A folder that can't be opened is passed over
+    /// while another answers.
+    static func searchFolders(_ query: String, folders: [String], page: Int,
+                              walk: (String) async throws -> (files: [CloudFile], pages: Int)) async throws -> (files: [CloudFile], pages: Int) {
+        var files: [CloudFile] = [], pages = 1, seen = Set<String>(), answered = false, failure: Error?
+        for folder in folders {
+            do {
+                let found = try await walk(folder)
+                answered = true
+                pages = max(pages, found.pages)
+                files += found.files.filter { seen.insert($0.id).inserted }
+            } catch let error as CancellationError { throw error } catch { failure = failure ?? error }
+        }
+        if !answered, let failure { throw failure }
+        return (files, pages)
     }
 
     /// Folders and the files that play here, whose names hold `query`.

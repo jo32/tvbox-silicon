@@ -4815,6 +4815,8 @@
 "Add as Comic Library" = "漫画ライブラリにする";
 "Remove Comic Library" = "漫画ライブラリを外す";
 "Show on Source Home" = "ソースのホームに表示";
+"Search Only Source Home Folders" = "ソースのホームのフォルダだけを検索";
+"Search the Whole Drive" = "ドライブ全体を検索";
 "Remove from Source Home" = "ソースのホームから外す";
 "The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again." = "このソースのホームに選んだフォルダ「%@」を開けませんでした。移動または削除された可能性があります。クラウドファイルでフォルダを長押しして別のフォルダを選ぶか、そこで外してドライブ全体を再び表示してください。";
 "No Comics in This Folder" = "このフォルダに漫画がありません";

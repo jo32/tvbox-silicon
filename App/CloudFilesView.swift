@@ -438,6 +438,13 @@ struct CloudFolderView: View {
                              ? "Remove from Source Home" : "Show on Source Home"), menuIcon: "rectangle.tophalf.inset.filled") {
                 CloudHomeFolders.toggle(drive: drive, folder: file.id, name: file.name, defaults: defaults)
             }
+            // Beside the folders it is about, once the drive has one (#8450). Not for a drive that has no search to narrow.
+            if drive.answersSearch, CloudHomeFolders.contains(drive: drive, folder: file.id, defaults: defaults) {
+                Button(L10n.text(CloudHomeFolders.searchesOnly(drive: drive, defaults: defaults)
+                                 ? "Search the Whole Drive" : "Search Only Source Home Folders"), menuIcon: "magnifyingglass") {
+                    CloudHomeFolders.toggleSearchesOnly(drive: drive, defaults: defaults)
+                }
+            }
         }
     }
 

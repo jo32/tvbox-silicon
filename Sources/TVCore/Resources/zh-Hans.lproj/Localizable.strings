@@ -4813,6 +4813,8 @@
 "Add as Comic Library" = "设为漫画库";
 "Remove Comic Library" = "移除漫画库";
 "Show on Source Home" = "设为点播源首页目录";
+"Search Only Source Home Folders" = "只搜索点播源首页的文件夹";
+"Search the Whole Drive" = "搜索整个网盘";
 "Remove from Source Home" = "移出点播源首页目录";
 "The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again." = "为点播源首页选定的目录「%@」打不开了，可能已被移动或删除。在网盘文件中长按一个文件夹可改选其他目录，或在那里移出它以恢复浏览整个网盘。";
 "No Comics in This Folder" = "此文件夹没有漫画";
