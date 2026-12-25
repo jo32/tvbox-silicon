@@ -215,6 +215,26 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     let numbered = context(Episode(id: "e", name: "Episode 2", address: "e", flag: "line"))
     #expect(numbered.playerTitle(linesNamedAfterFirstEpisode: matching) == "The Garden · Episode 2")
     #expect(second.playerTitle(linesNamedAfterFirstEpisode: []) == second.displayName)
+    // The catalog title is the first video's name without its date, and the rest are other videos (#7889):
+    // the title follows the video playing instead of keeping the first one's name in front.
+    let dated = EpisodePlaylist([
+        Episode(id: "a", name: "先出发再说 · 20261204(正片加码)", address: "a", flag: "line"),
+        Episode(id: "b", name: "诛仙4 · 第23集", address: "b", flag: "line"),
+    ])
+    let datedLines = dated.linesNamedAfterFirstEpisode(videoName: "先出发再说")
+    #expect(datedLines == ["line"])
+    #expect(context(dated.episodes[1], video: "先出发再说").playerTitle(linesNamedAfterFirstEpisode: datedLines) == "诛仙4 · 第23集")
+    // A series naming every episode after the show, and a longer name the title only starts, are not collections.
+    let named = EpisodePlaylist([
+        Episode(id: "a", name: "Show · 第1集", address: "a", flag: "line"),
+        Episode(id: "b", name: "Show · 第2集", address: "b", flag: "line"),
+    ])
+    #expect(named.linesNamedAfterFirstEpisode(videoName: "Show").isEmpty)
+    let longer = EpisodePlaylist([
+        Episode(id: "a", name: "先出发再说吧 · 20261204", address: "a", flag: "line"),
+        Episode(id: "b", name: "诛仙4", address: "b", flag: "line"),
+    ])
+    #expect(longer.linesNamedAfterFirstEpisode(videoName: "先出发再说").isEmpty)
 }
 
 @Test func shownTitleFollowsTheSeasonLineBeingWatched() {
@@ -729,4 +749,20 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(WatchNowQueue.continueWatching(all).count == 7)
     #expect(WatchNowQueue.upNext(all).map(\.context.episodeID) == ["1", "2", "3", "4", "5"])
     #expect(WatchNowQueue.upNext(all, limit: 2).map(\.context.episodeID) == ["1", "2"])
+}
+
+/// Medium is the grid Playback History always had; Large and Small each change how many posters fit on an iPhone (#6227).
+@Test func historyPosterSizesFitDifferentCounts() {
+    /// Posters to a row, as an adaptive grid fits them: the page's width less its gutters, with the grid's gap.
+    func perRow(_ size: HistoryPosterSize, page: Double, gutter: Double, gap: Double, standard: Double) -> Int {
+        Int((page - gutter * 2 + gap) / (size.minimumWidth(standard: standard) + gap))
+    }
+    #expect(HistoryPosterSize.medium.minimumWidth(standard: 104) == 104)
+    #expect(HistoryPosterSize.medium.minimumWidth(standard: 174) == 174)
+    for phone in [375.0, 393, 402, 440] {
+        #expect(HistoryPosterSize.allCases.map { perRow($0, page: phone, gutter: 16, gap: 10, standard: 104) } == [2, 3, 4])
+    }
+    let mac = HistoryPosterSize.allCases.map { perRow($0, page: 1240, gutter: 24, gap: 18, standard: 174) }
+    #expect(mac == [4, 6, 8])
+    #expect(HistoryPosterSize(rawValue: "huge") == nil)
 }

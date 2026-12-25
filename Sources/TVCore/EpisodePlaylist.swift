@@ -11,13 +11,23 @@ public struct EpisodePlaylist: Sendable {
     }
     public func episodes(for flag: String) -> [Episode] { episodes.filter { $0.flag == flag } }
     /// Some collections use the first playable video's name as the catalog title rather than a series name (#9012).
-    /// Recognize only an exact first-episode name on its own line, not a similar title or a match on another line.
+    /// Recognize an exact first-episode name on its own line, or that name with a suffix the catalog title dropped
+    /// (a date, a note after a separator) when the line's later videos are named independently of it (#7889): a
+    /// series whose episodes carry the show's name ("Show 第2集") is not one of these, and neither is a match on
+    /// another line.
     public func linesNamedAfterFirstEpisode(videoName: String) -> Set<String> {
         let title = videoName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return [] }
         var seen = Set<String>(), matching = Set<String>()
         for episode in episodes where seen.insert(episode.flag).inserted {
-            if episode.name.trimmingCharacters(in: .whitespacesAndNewlines) == title { matching.insert(episode.flag) }
+            let first = episode.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if first == title { matching.insert(episode.flag); continue }
+            guard first.hasPrefix(title) else { continue }
+            let rest = first.dropFirst(title.count)
+            // A suffix, not a longer name the title happens to start: "先出发再说 · 20261204", not "先出发再说吧".
+            guard let mark = rest.first, !mark.isLetter, !mark.isNumber else { continue }
+            let later = episodes(for: episode.flag).dropFirst()
+            if !later.isEmpty, later.allSatisfy({ !$0.name.contains(title) }) { matching.insert(episode.flag) }
         }
         return matching
     }
