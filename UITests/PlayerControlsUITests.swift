@@ -280,10 +280,15 @@ final class PlayerControlsUITests: XCTestCase {
                 picker.tap()
                 let option = app.buttons[title].firstMatch
                 XCTAssertTrue(option.waitForExistence(timeout: 5))
-                option.tap()
-                // Not under the menu that still closes.
-                wait("the panel can close") { app.buttons["player.panel.close"].isHittable }
-                app.buttons["player.panel.close"].tap()
+                // A tap while the menu still opens is lost, and nothing under an open menu can be touched.
+                let close = app.buttons["player.panel.close"]
+                for _ in 0..<4 {
+                    if option.exists && option.isHittable { option.tap() }
+                    Thread.sleep(forTimeInterval: 1.5)
+                    if close.isHittable { break }
+                }
+                XCTAssertTrue(close.isHittable, "the menu closes")
+                close.tap()
                 wait("the panel closes") { !app.buttons["player.panel.close"].exists }
             }
             // A later launch goes on at the episode watched last.
