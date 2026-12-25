@@ -156,7 +156,9 @@ import AVKit
         inputs.top = top / size.height
         inputs.bottom = bottom / size.height
         stage.inputs = inputs
-        focused = stage.focused
+        // Progress ticks call sync while the shelf stays on the same record. Writing that index again still
+        // notifies Observation, so the skin and its open Record Player menu redrew (#9794).
+        noteFocus(stage.focused)
         loadCovers(around: [focused, music.queue?.index ?? 0])
     }
 
@@ -193,18 +195,24 @@ import AVKit
 
     func scroll(by records: Double) {
         stage?.drag(by: records)
-        focused = stage?.focused ?? focused
+        noteFocus(stage?.focused ?? focused)
     }
 
     func endScroll(velocity: Double) {
         stage?.endDrag(velocity: velocity)
-        focused = stage?.focused ?? focused
+        noteFocus(stage?.focused ?? focused)
     }
 
     func focus(_ index: Int) {
         guard tracks.indices.contains(index) else { return }
         stage?.focus(index)
-        focused = index
+        noteFocus(index)
+    }
+
+    /// Publishes the shelf's front record only when it changed, so Observation does not redraw the menu.
+    private func noteFocus(_ next: Int) {
+        guard let published = TurntableShelfFocus.published(current: focused, next: next) else { return }
+        focused = published
     }
 
     /// A click or tap: a sleeve at the side comes to the front; the one in front plays (or, playing, pauses); the deck plays
@@ -704,6 +712,7 @@ extension TurntableDeck {
 /// Tells the stage what it follows, from a view of its own. Read in the skin's body, the song's position (ticking every
 /// quarter second) made the whole skin draw again on every tick, its top buttons and the Record Player menu with it: an
 /// open menu flickered, and picking a deck or a style lagged (#6290, #6400). Here a tick redraws only this empty view.
+/// The sync still writes the shelf's front record; that write is skipped when the record has not changed (#9794).
 private struct TurntableStageSync: View {
     @Environment(Store.self) private var store
     @StoredSetting(TurntableRotation.key) private var rotation = TurntableRotation.standard
