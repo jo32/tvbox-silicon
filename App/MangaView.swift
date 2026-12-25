@@ -1242,7 +1242,15 @@ struct MangaLibraryView: View {
                     ForEach(store.favoritesByUpdates) { favorite in
                         MangaComicLink(comic: favorite.comic, caption: MangaProgressText.updates([favorite.comic])[favorite.id], showsSource: true,
                                        newChapters: store.newChapters(favorite.comic))
-                            .contextMenu { Button(L10n.text("Remove from Favorites"), systemImage: "heart.slash", role: .destructive) { store.toggleFavorite(favorite.comic) } }
+                            .contextMenu {
+                                #if !os(tvOS)
+                                // Cache the whole comic without opening it first, as the chapter list's Cache All does.
+                                if ComicDownloadSupport.allows(favorite.comic) {
+                                    Button(L10n.text("Cache All"), menuIcon: "arrow.down.circle") { cacheAll(favorite.comic) }
+                                }
+                                #endif
+                                Button(L10n.text("Remove from Favorites"), systemImage: "heart.slash", role: .destructive) { store.toggleFavorite(favorite.comic) }
+                            }
                     }
                 case .history:
                     ForEach(store.history) { progress in
@@ -1259,6 +1267,8 @@ struct MangaLibraryView: View {
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
         .background { Backdrop() }
+        // Cache All below reports a source that can't be reached here, instead of failing silently.
+        .modifier(MangaNoticeBanner())
         .screenTitle(title)
         #if !os(tvOS)
         .toolbar {
@@ -1278,6 +1288,23 @@ struct MangaLibraryView: View {
         #endif
         .onAppear { if kind == .favorites { store.checkUpdates() } }
     }
+
+    #if !os(tvOS)
+    /// A favorite's chapters aren't known until its source is asked, as its page asks: fetch the details, then
+    /// cache every chapter. A comic with no chapters is a one-shot, cached whole by the empty list.
+    private func cacheAll(_ comic: MangaComic) {
+        Task { @MainActor in
+            do {
+                let details = try await MangaRuntime.shared.details(comic.sourceKey, id: comic.id)
+                ComicDownloadLibrary.shared.download(details.chapters, of: details.comic.merged(comic), in: details.chapters)
+            } catch is CancellationError {
+                return
+            } catch {
+                store.notice = error.mangaMessage
+            }
+        }
+    }
+    #endif
 }
 
 extension MangaLibraryView {
