@@ -393,10 +393,13 @@ private struct StudioWaveform: View {
         let shown = dragging ?? (music.seekingTo ?? music.position)
         VStack(alignment: .leading, spacing: 0) {
             // The lyrics over the wave: the line being sung large, the ones before and after in grey.
-            MusicSkinLyrics(lines: lyricLines, before: 1, size: 13, currentSize: currentSize, lit: Studio.ink, dim: Studio.grey,
-                            empty: music.track?.displayAlbum ?? L10n.text("No Lyrics"))
-                .frame(height: lyricsHeight, alignment: .top)
-                .clipped()
+            // Apple TV can turn off lyrics entirely. Don't mount a word clock under a zero-height window.
+            if lyricLines > 0, lyricsHeight > 0 {
+                MusicSkinLyrics(lines: lyricLines, before: 1, size: 13, currentSize: currentSize, lit: Studio.ink, dim: Studio.grey,
+                                empty: music.track?.displayAlbum ?? L10n.text("No Lyrics"), timedSkin: .studio)
+                    .frame(height: lyricsHeight, alignment: .top)
+                    .clipped()
+            }
             GeometryReader { proxy in
                 let size = proxy.size
                 let grid = HeroDotGrid(box: size, pitch: Self.pitch, noiseScale: 70)
