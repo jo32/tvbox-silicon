@@ -37,6 +37,7 @@ private struct AgentPageFollower: ViewModifier {
         (.home, "watch_now"), (.discover, "discover"), (.live, "live_tv"), (.music, "music"), (.manga, "manga"),
         (.novels, "novels"), (.search, "global_search"), (.sites, "sources"), (.files, "cloud_files"),
         (.history, "history"), (.favorites, "favorites"), (.downloads, "downloads"), (.settings, "settings"), (.rss, "rss"),
+        (.festival, "holidays"),
     ]
 
     static func name(_ section: AppSection) -> String {
@@ -48,7 +49,12 @@ private struct AgentPageFollower: ViewModifier {
     /// The sections the viewer can open now: what the App Store build hides until a subscription is added (Music),
     /// and Manga, Novels and RSS with nothing subscribed, stay out. RSS is a page on Sources, opened there (`open`).
     static func sections(_ store: Store) -> [AppSection] {
-        names.map(\.0).filter { $0 == .rss ? !FeedStore.shared.feeds.isEmpty : !store.hiddenSections.contains($0) }
+        names.map(\.0).filter {
+            if $0 == .rss { return !FeedStore.shared.feeds.isEmpty }
+            // Holidays is a page only while one lasts and its tab is placed (#9639).
+            if $0 == .festival { return Festivals.shared.tab != nil }
+            return !store.hiddenSections.contains($0)
+        }
     }
 
     static func open(_ section: AppSection, in store: Store) throws {

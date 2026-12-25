@@ -6,6 +6,7 @@ import TVCore
 /// deck. Rose once liked, or the style's own red.
 struct MusicLikeCurrentButton<Plate: View>: View {
     @Environment(Store.self) private var store
+    @State private var celebrating = false
     var size: CGFloat = 15
     var frame: CGFloat = 30
     var on: Color = Brand.rose
@@ -15,11 +16,16 @@ struct MusicLikeCurrentButton<Plate: View>: View {
     var body: some View {
         if let track = store.music.track {
             let liked = store.favorites.contains(.music(track))
-            Button { store.favorites.toggle(.music(track)) } label: {
+            Button {
+                guard !celebrating else { return }
+                store.favorites.toggle(.music(track))
+                if !liked { celebrating = true }
+            } label: {
                 Image(systemName: liked ? "heart.fill" : "heart")
                     .font(.system(size: size, weight: .semibold))
                     .foregroundStyle(liked ? on : off)
                     .contentTransition(.symbolEffect(.replace))
+                    .modifier(HeartCelebration(running: $celebrating, subject: track.id, on: liked, heartSize: size))
                     .frame(width: frame, height: frame)
                     .background { plate() }
                     .contentShape(Circle())
