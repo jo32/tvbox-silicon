@@ -620,6 +620,7 @@ struct MangaReaderView: View {
     @ViewBuilder private var pages: some View {
         switch model.mode {
         case .vertical: MangaVerticalReader(model: model)
+        case .horizontal: MangaHorizontalReader(model: model)
         case .leftToRight, .rightToLeft: MangaPagedReader(model: model)
         }
     }
@@ -990,6 +991,126 @@ struct MangaVerticalReader: View {
         }
         return model.loaded.first(where: { $0.index > position.chapter && !$0.pages.isEmpty })
             .map { .init(chapter: $0.index, page: 0) }
+    }
+}
+
+/// Pages side by side, scrolled continuously left to right and on into the next chapter (#5322):
+/// the vertical reader turned on its side. A tap on the left third goes back a page, the right
+/// third forward, the middle shows the controls.
+struct MangaHorizontalReader: View {
+    let model: MangaReaderModel
+    @State private var store = MangaStore.shared
+    @Environment(\.displayScale) private var scale
+    @Environment(\.mangaToggleChrome) private var toggleChrome
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 0) {
+                        if model.hasPrevious, model.loaded.first?.index == model.position.chapter, let first = model.loaded.first {
+                            Button { Task { await model.open(first.index - 1, page: -1) } } label: {
+                                Label(L10n.text("Previous Chapter"), systemImage: "chevron.left")
+                                    .padding(.horizontal, 24).frame(maxHeight: .infinity)
+                            }
+                            .buttonStyle(.plain).foregroundStyle(.white.opacity(0.7))
+                            .id("previous")
+                        }
+                        ForEach(model.loaded) { chapter in
+                            ForEach(Array(chapter.pages.enumerated()), id: \.offset) { index, url in
+                                let aspect = model.aspects[url] ?? 0.7
+                                let width = min(proxy.size.height * aspect, proxy.size.width)
+                                Group {
+                                    if chapter.released {
+                                        Color.clear
+                                            .onAppear { model.restore(chapter.index) }
+                                    } else {
+                                        MangaPageImage(model: model, chapter: chapter.index, index: index, url: url,
+                                                       pixelWidth: min(width * scale * 1.5, 2400))
+                                            .onAppear { model.seen(.init(chapter: chapter.index, page: index)) }
+                                            #if os(tvOS)
+                                            .focusable()
+                                            #endif
+                                    }
+                                }
+                                .frame(width: width, height: proxy.size.height)
+                                .id(MangaReaderModel.Position(chapter: chapter.index, page: index))
+                            }
+                            MangaChapterEnd(model: model, chapter: chapter.index)
+                                .frame(width: proxy.size.width * 0.7, height: proxy.size.height)
+                        }
+                    }
+                }
+                .onChange(of: model.target) { _, target in
+                    guard let target else { return }
+                    reader.scrollTo(target, anchor: .leading)
+                    model.target = nil
+                }
+                .onAppear {
+                    if let target = model.target { reader.scrollTo(target, anchor: .leading); model.target = nil }
+                }
+                .task(id: advanceInterval) {
+                    guard let duration = advanceInterval else { return }
+                    while !Task.isCancelled, advanceInterval == duration {
+                        var next = nextPage(after: model.position)
+                        if next == nil {
+                            await model.loadNext()
+                            guard !Task.isCancelled, advanceInterval == duration else { return }
+                            next = nextPage(after: model.position)
+                        }
+                        if let next {
+                            withAnimation(.linear(duration: duration)) { reader.scrollTo(next, anchor: .leading) }
+                            do { try await Task.sleep(for: .seconds(duration)) } catch { return }
+                        } else if !model.loadingNext {
+                            model.autoAdvance = false
+                            return
+                        } else {
+                            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                        }
+                    }
+                }
+            }
+            .onTapGesture(coordinateSpace: .global) { point in
+                let across = (point.x - proxy.frame(in: .global).minX) / max(proxy.size.width, 1)
+                if across < 1 / 3 { turn(-1) }
+                else if across > 2 / 3 { turn(1) }
+                else { toggleChrome?() }
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    private var advanceInterval: TimeInterval? {
+        MangaAutoAdvance.interval(enabled: model.autoAdvance, opening: model.opening, pagesPerMinute: store.autoAdvancePagesPerMinute)
+    }
+
+    private func nextPage(after position: MangaReaderModel.Position) -> MangaReaderModel.Position? {
+        guard let chapter = model.loaded.first(where: { $0.index == position.chapter }) else { return nil }
+        if position.page + 1 < chapter.pages.count {
+            return .init(chapter: position.chapter, page: position.page + 1)
+        }
+        return model.loaded.first(where: { $0.index > position.chapter && !$0.pages.isEmpty })
+            .map { .init(chapter: $0.index, page: 0) }
+    }
+
+    /// One page back or forward from the page being read, through the same target the slider uses.
+    private func turn(_ direction: Int) {
+        let base = model.position
+        let pages = model.pages(base.chapter)
+        guard !pages.isEmpty else { return }
+        let next = base.page + direction
+        if next < 0 {
+            guard base.chapter > 0 else { return }
+            let previous = model.pages(base.chapter - 1)
+            if !previous.isEmpty { model.target = .init(chapter: base.chapter - 1, page: previous.count - 1) }
+            else { Task { await model.open(base.chapter - 1, page: -1) } }
+        } else if next >= pages.count {
+            guard base.chapter + 1 < model.chapters.count else { return }
+            if !model.pages(base.chapter + 1).isEmpty { model.target = .init(chapter: base.chapter + 1, page: 0) }
+            else { Task { await model.open(base.chapter + 1) } }
+        } else {
+            model.target = .init(chapter: base.chapter, page: next)
+        }
     }
 }
 
