@@ -1286,14 +1286,23 @@ struct NovelReaderView: View {
                             .offset(x: frame.leading + CGFloat(column) * (frame.columnWidth + frame.gap), y: frame.top)
                     }
                 }
-                // The running head stays off a chapter's first page, where its title is printed large.
-                if spread > 0 {
-                    Text(model.title(of: place.chapter))
-                        .font(.system(size: chromeFont, weight: chromeWeight))
-                        .lineLimit(1)
-                        .opacity(chrome ? 0 : chromeOpacity)
-                        .frame(width: frame.textWidth)
-                        .position(x: frame.midX, y: frame.headY)
+                // Running head: chapter title stays off a chapter's first page (where it is printed large),
+                // and the time/battery badge sits cleanly at the trailing edge (#7956, #8153).
+                if spread > 0 || store.showTimeAndBattery {
+                    HStack(spacing: 8) {
+                        if spread > 0 {
+                            Text(model.title(of: place.chapter))
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        if store.showTimeAndBattery {
+                            NovelReaderStatusStrip()
+                        }
+                    }
+                    .font(.system(size: chromeFont, weight: chromeWeight).monospacedDigit())
+                    .opacity(chrome ? 0 : chromeOpacity)
+                    .frame(width: frame.textWidth)
+                    .position(x: frame.midX, y: frame.headY)
                 }
                 HStack(spacing: 12) {
                     Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: model.remainingChapters(after: place.chapter), hasPrevious: model.previous(place.chapter) != nil))
@@ -3026,6 +3035,15 @@ struct NovelReaderView: View {
                     .padding(.trailing, 8)
             }
             #endif
+            HStack(spacing: 12) {
+                Text(L10n.text("Show Time and Battery")).font(.caption).opacity(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Toggle(L10n.text("Show Time and Battery"), isOn: $store.showTimeAndBattery)
+                    .labelsHidden()
+                    .fixedSize()
+                    .padding(.trailing, 8)
+            }
             #if !os(tvOS)
             backgroundSettings
             #endif
@@ -3770,4 +3788,63 @@ extension View {
         sheet(isPresented: isPresented, onDismiss: onDismiss, content: content)
         #endif
     }
+}
+
+/// Subtle time and (on iOS) battery indicator drawn inside the full-screen reader's running head (#7956, #8153).
+private struct NovelReaderStatusStrip: View {
+    #if os(iOS)
+    @State private var priorBatteryMonitoring = false
+    #endif
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            HStack(spacing: 6) {
+                Text(context.date.formatted(date: .omitted, time: .shortened))
+                #if os(iOS)
+                if let battery = Self.batteryInfo() {
+                    HStack(spacing: 3) {
+                        Image(systemName: battery.symbol)
+                        Text("\(battery.percent)%")
+                    }
+                }
+                #endif
+            }
+            .lineLimit(1)
+        }
+        #if os(iOS)
+        .onAppear {
+            priorBatteryMonitoring = UIDevice.current.isBatteryMonitoringEnabled
+            UIDevice.current.isBatteryMonitoringEnabled = true
+        }
+        .onDisappear {
+            if !priorBatteryMonitoring {
+                UIDevice.current.isBatteryMonitoringEnabled = false
+            }
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    @MainActor private static func batteryInfo() -> (symbol: String, percent: Int)? {
+        let level = UIDevice.current.batteryLevel
+        guard level >= 0 else { return nil }
+        let percent = min(100, max(0, Int(round(level * 100))))
+        let state = UIDevice.current.batteryState
+        let symbol: String
+        if state == .charging || state == .full {
+            symbol = "battery.100percent.bolt"
+        } else if percent >= 88 {
+            symbol = "battery.100percent"
+        } else if percent >= 63 {
+            symbol = "battery.75percent"
+        } else if percent >= 38 {
+            symbol = "battery.50percent"
+        } else if percent >= 13 {
+            symbol = "battery.25percent"
+        } else {
+            symbol = "battery.0percent"
+        }
+        return (symbol, percent)
+    }
+    #endif
 }
