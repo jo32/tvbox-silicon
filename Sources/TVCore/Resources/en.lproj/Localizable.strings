@@ -4940,7 +4940,7 @@
 "Check Music Sources" = "Check Music Sources";
 "Turn Off These Music Sources (%lld)" = "Turn Off These Music Sources (%lld)";
 "Turn Off %lld Music Sources?" = "Turn Off %lld Music Sources?";
-"Each LX Music source is asked for one song's address, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "Each LX Music source is asked for one song's address, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to.";
+"Each LX Music source is asked for the address of up to three well-known songs, %lld sources at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "Each LX Music source is asked for the address of up to three well-known songs, %lld sources at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to.";
 "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to.";
 "Turn Off These (%lld)" = "Turn Off These (%lld)";
 "Turn Off %lld Book Sources?" = "Turn Off %lld Book Sources?";

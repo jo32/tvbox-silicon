@@ -563,7 +563,7 @@ struct MusicSourceCheckView: View {
     }
 
     private static var note: String {
-        L10n.text("Each LX Music source is asked for one song's address, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to.", MusicSourceCheck.width)
+        L10n.text("Each LX Music source is asked for the address of up to three well-known songs, %lld sources at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to.", MusicSourceCheck.width)
     }
     private var status: String {
         if check.running { return L10n.text("Checking %lld of %lld", check.done, check.total) }
