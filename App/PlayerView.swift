@@ -3342,6 +3342,8 @@ private struct DesktopPlaybackView: View {
     let pip: DesktopPictureInPicture
     let window: PlaybackWindow
     @State private var fillsFrame = false
+    /// Turned by hand (#1912), until another video plays.
+    @State private var turn = PictureTurn.none
     @StoredSetting(PictureAspect.key) private var pictureAspect = PictureAspect.original
     @State private var floats = false
     @State private var idle = ChromeIdle()
@@ -3426,8 +3428,9 @@ private struct DesktopPlaybackView: View {
         ZStack(alignment: .top) {
             ZStack {
                 Color.black
-                DesktopVideoView(player: session.player, presentation: picture, pip: pip) { session.setDisplayReady($0) }
+                DesktopVideoView(player: session.player, presentation: picture, turn: turn, pip: pip) { session.setDisplayReady($0) }
                     .contextMenu { optionsContextMenu }
+                    .onChange(of: channel.id) { turn = .none }
                 // The mpv engine's picture, when it plays the file instead of AVPlayer (`MPVPlayback`).
                 if let mpv = session.mpv { MPVSurface(playback: mpv, gravity: picture.gravity).pictureFrame(picture).allowsHitTesting(false) }
                 // Over the picture and under everything else, and the mouse goes through them to the picture, whose
@@ -3437,6 +3440,8 @@ private struct DesktopPlaybackView: View {
                                          stretches: picture.gravity == .resize, bleeds: false)
                         .pictureFrame(picture)
                         .clipped()
+                        // It draws the picture upright: turned (#1912), the player's own shows.
+                        .opacity(turn == .none ? 1 : 0)
                         .allowsHitTesting(false)
                     PlaybackWaitLayer(waiting: waitContent) { $0.view } stall: { $0.view }
                 }
@@ -3912,14 +3917,14 @@ private struct DesktopPlaybackView: View {
 
     private var optionsMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
-                           fillsFrame: $fillsFrame, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
+                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
                            importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot, tvSignIn: $tvSignIn)
             .equatable()
     }
 
     private var optionsContextMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
-                           fillsFrame: $fillsFrame, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
+                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
                            importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot, tvSignIn: $tvSignIn,
                            asContextMenu: true)
             .equatable()
@@ -3979,6 +3984,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     /// The video plays on another screen (Play On, AirPlay): there is no frame here to save.
     let playsElsewhere: Bool
     @Binding var fillsFrame: Bool
+    @Binding var turn: PictureTurn
     @Binding var pictureAspect: PictureAspect
     @Binding var floats: Bool
     @Binding var showsSkip: Bool
@@ -4036,6 +4042,10 @@ private struct DesktopOptionsMenu: View, Equatable {
         }
         SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
         Toggle(L10n.text("Fill Window"), isOn: $fillsFrame)
+        // A quarter turn clockwise each time (#1912). Not for the mpv engine's picture, which draws itself.
+        if session.mpv == nil {
+            Button(L10n.text("Rotate")) { turn = turn.next }.accessibilityIdentifier("player.turnPicture")
+        }
         Picker(L10n.text("Picture Aspect Ratio"), selection: $pictureAspect) {
             ForEach(PictureAspect.allCases, id: \.self) { aspect in
                 Text(aspect.title).tag(aspect)
@@ -4128,6 +4138,7 @@ private struct MacSubtitleFiles: View {
 private struct DesktopVideoView: NSViewRepresentable {
     let player: AVPlayer
     let presentation: PicturePresentation
+    let turn: PictureTurn
     let pip: DesktopPictureInPicture
     var onReadyForDisplay: @MainActor (Bool) -> Void = { _ in }
     @MainActor final class Coordinator {
@@ -4149,6 +4160,7 @@ private struct DesktopVideoView: NSViewRepresentable {
         context.coordinator.onReadyForDisplay = onReadyForDisplay
         let view = DesktopVideoNSView()
         view.presentation = presentation
+        view.turn = turn
         view.playerLayer.player = player
         context.coordinator.pip = pip
         pip.attach(view.playerLayer)
@@ -4159,6 +4171,7 @@ private struct DesktopVideoView: NSViewRepresentable {
         context.coordinator.onReadyForDisplay = onReadyForDisplay
         if view.playerLayer.player !== player { view.playerLayer.player = player }
         view.presentation = presentation
+        view.turn = turn
         context.coordinator.pip = pip
         context.coordinator.watch(view.playerLayer)
     }
@@ -4181,6 +4194,9 @@ private final class DesktopVideoNSView: NSView {
     var presentation = PicturePresentation() {
         didSet { if presentation != oldValue { needsLayout = true } }
     }
+    var turn = PictureTurn.none {
+        didSet { if turn != oldValue { needsLayout = true } }
+    }
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
@@ -4192,7 +4208,12 @@ private final class DesktopVideoNSView: NSView {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        playerLayer.frame = presentation.frame(in: bounds)
+        // Laid out upright in the turned space, then turned about the middle (#1912).
+        let size = presentation.frame(in: CGRect(origin: .zero, size: turn.area(in: bounds.size))).size
+        playerLayer.setAffineTransform(.identity)
+        playerLayer.bounds = CGRect(origin: .zero, size: size)
+        playerLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        playerLayer.setAffineTransform(CGAffineTransform(rotationAngle: turn.angle))
         let gravity = presentation.gravity
         if playerLayer.videoGravity != gravity { playerLayer.videoGravity = gravity }
         CATransaction.commit()
