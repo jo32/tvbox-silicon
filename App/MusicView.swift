@@ -772,6 +772,9 @@ struct MusicTrackRow: View {
     #if os(iOS)
     /// A finger is on `songTapArea`: the whole row dims, as when it is pressed elsewhere.
     @State private var textPressed = false
+    /// All the text plays the song and the cover opens the album (#9269); off unless chosen in Music Settings.
+    nonisolated static let coverOpensAlbumKey = "music.rowCoverOpensAlbum"
+    @StoredSetting(MusicTrackRow.coverOpensAlbumKey) private var coverOpensAlbum = false
     #endif
 
     var body: some View {
@@ -835,7 +838,14 @@ struct MusicTrackRow: View {
                 Text("\(number)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     .frame(width: MusicLayout.art * 0.6, alignment: .trailing)
             } else {
+                #if os(iOS)
+                // Only the art where the song names no album to open, or the row is on that album's page (#9269).
+                MusicTrackLink(.album, track: coverOpensAlbum && !picking ? track : nil, inList: true) {
+                    MusicArtwork(url: track.artwork, size: MusicLayout.art)
+                }
+                #else
                 MusicArtwork(url: track.artwork, size: MusicLayout.art)
+                #endif
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.displayTitle).font(.headline).lineLimit(1)
@@ -849,7 +859,7 @@ struct MusicTrackRow: View {
                 // likely to land on the artist; `songTapArea` keeps the links to their own text. The cover is 48 pt and the two lines with
                 // the wider gap are 48, so the row is no taller. A numbered row's line names only the artist
                 // and its height is the text's, so it keeps its place.
-                MusicBylineLinks(track: track, inList: true, separator: " · ", showsArtist: !soloOnPage, showsAlbum: number == nil, linked: !picking)
+                MusicBylineLinks(track: track, inList: true, separator: " · ", showsArtist: !soloOnPage, showsAlbum: number == nil, linked: !picking && linksByline)
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     .padding(.top, bylineTopPadding)
                 #endif
@@ -902,6 +912,15 @@ struct MusicTrackRow: View {
             .accessibilityHidden(true)
     }
     #endif
+
+    /// The artist and the album under the title open their pages, unless the text is chosen to play the song (#9269).
+    private var linksByline: Bool {
+        #if os(iOS)
+        !coverOpensAlbum
+        #else
+        true
+        #endif
+    }
 
     /// The dead ground above the byline in a cover row on iOS (see the line itself); none elsewhere.
     private var bylineTopPadding: CGFloat {
