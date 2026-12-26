@@ -370,6 +370,12 @@ public enum PictureSlide: String, CaseIterable, Sendable {
     }
 }
 
+/// Where the player's episodes open in landscape (#9430): docked at the picture's side, as now, or
+/// in the sheet from below that upright already uses, which some find easier to scan.
+public enum EpisodePanelPlace {
+    public static let belowKey = "player.episodesBelow"
+}
+
 /// Sliding up or down the picture sets the screen's brightness on its left half and the volume on its right (Bilibili,
 /// Tencent Video): three quarters of the picture's height is the whole range.
 public enum PictureLevel {

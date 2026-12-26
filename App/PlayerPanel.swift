@@ -93,6 +93,7 @@ struct PlayerPanel: View {
     // The same two settings as Playback Settings and MobilePlayer, not a separate player preference.
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
+    @StoredSetting(EpisodePanelPlace.belowKey) private var episodesBelow = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
@@ -461,6 +462,14 @@ struct PlayerPanel: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("player.panel.slide")
+                Picker(selection: $episodesBelow) {
+                    Text(L10n.text("At the Side")).tag(false)
+                    Text(L10n.text("From Below")).tag(true)
+                } label: {
+                    Label(L10n.text("Episodes Panel"), menuIcon: "list.bullet.rectangle")
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("player.panel.episodesPlace")
             }
             // iPhone and iPad on OS 26: Sharper Picture, SDR to HDR and Smooth Motion.
             if VideoEnhancement.offered {
