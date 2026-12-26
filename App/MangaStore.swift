@@ -352,14 +352,15 @@ import TVCore
     /// Mark as Read Up to Here (#3720): `chapter` and those before it in `list` (its group, in reading order). Continue
     /// then goes on after it, unless reading had already got further: and a comic read elsewhere joins Continue Reading,
     /// which also keeps the marks from going with comics that are neither there nor favorites.
-    func markChaptersRead(upTo chapter: MangaChapter, in list: [MangaChapter], chapters: [MangaChapter], of comic: MangaComic) {
+    func markChaptersRead(upTo chapter: MangaChapter, in list: [MangaChapter], chapters: [MangaChapter], groupEnds: [Int], of comic: MangaComic) {
         if readChapters.mark(upTo: chapter.id, in: list.map(\.id), of: comic.identity) { shelfStore.save(read: readChapters) }
         guard let marked = chapters.firstIndex(of: chapter) else { return }
         let current = progress(comic).flatMap { progress in chapters.firstIndex { $0.id == progress.chapterID } }
         let next = marked + 1
         guard next < chapters.count, current.map({ $0 <= marked }) ?? true else { return }
         record(MangaLibrary.Progress(comic: comic, chapterID: chapters[next].id, chapterTitle: chapters[next].title, chapterIndex: next,
-                                     chapterCount: chapters.count, page: 0, pageCount: 0))
+                                     chapterCount: chapters.count, page: 0, pageCount: 0,
+                                     chaptersLeft: MangaLibrary.Progress.chaptersLeft(after: next, groupEnds: groupEnds)))
     }
 
     // MARK: Bookmarked chapters (#3721)
@@ -573,6 +574,13 @@ struct MangaCard: View {
     /// New chapters since the viewer last looked, badged on the cover's corner: the "%d new" caption
     /// under the title is easy to walk past on a shelf of covers.
     var newChapters = 0
+    /// Chapters left after the one being read (#10023), badged on the opposite corner from `newChapters`,
+    /// so a cover can say both. Zero where no progress is known.
+    var remainingChapters = 0
+    /// How far through the comic reading has got, 0...1, drawn as a bar along the cover's foot
+    /// (KiokuYomi keeps progress on the library entry itself): a shelf of covers then says at a
+    /// glance which are nearly done. Nil where no progress is known.
+    var progress: Double? = nil
     var body: some View {
         #if os(tvOS)
         // Watch Now's and Discover's card (WatchNowTVCover): a 2:3 cover the focus lift grows, and one line of title and
@@ -581,18 +589,24 @@ struct MangaCard: View {
         VStack(spacing: 5) {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
                 .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
+                .coverOverlay(alignment: .topLeading) { remainingBadge }
                 .coverOverlay(alignment: .topTrailing) { newBadge }
+                .coverOverlay(alignment: .bottom) { progressBar }
             TVCoverCaption(title: comic.title, detail: detail)
         }
         .accessibilityElement(children: .combine)
-        // The badge is painted into the cover, so its count is said here.
-        .accessibilityValue(newChapters > 0 ? L10n.text("%d new", newChapters) : "")
+        // The badges are painted into the cover, so their counts are said here.
+        .accessibilityValue([remainingChapters > 0 ? L10n.text("%d chapters left", remainingChapters) : nil,
+                             newChapters > 0 ? L10n.text("%d new", newChapters) : nil]
+            .compactMap { $0 }.joined(separator: ", "))
         #else
         VStack(alignment: .leading, spacing: 8) {
             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(alignment: .topLeading) { remainingBadge }
                 .overlay(alignment: .topTrailing) { newBadge }
+                .overlay(alignment: .bottom) { progressBar }
                 .zoomCover(cornerRadius: 10)
             VStack(alignment: .leading, spacing: 2) {
                 Text(comic.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
@@ -608,6 +622,31 @@ struct MangaCard: View {
 }
 
 extension MangaCard {
+    @ViewBuilder private var remainingBadge: some View {
+        if remainingChapters > 0 {
+            Text(L10n.text("%d chapters left", remainingChapters))
+                .font(.caption2.weight(.bold)).foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(.black.opacity(0.65), in: Capsule())
+                .padding(6)
+                .accessibilityLabel(L10n.text("%d chapters left", remainingChapters))
+        }
+    }
+
+    @ViewBuilder private var progressBar: some View {
+        if let progress, progress > 0 {
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(.black.opacity(0.45))
+                    Rectangle().fill(.white).frame(width: proxy.size.width * min(max(progress, 0), 1))
+                }
+            }
+            .frame(height: 4)
+            .accessibilityHidden(true)
+        }
+    }
+
     @ViewBuilder private var newBadge: some View {
         if newChapters > 0 {
             Text(L10n.text("%d new", newChapters))
@@ -626,8 +665,13 @@ struct MangaComicLink: View {
     var caption: String? = nil
     var showsSource = false
     var newChapters = 0
+    var remainingChapters = 0
+    var progress: Double? = nil
     var body: some View {
-        RouteLink { MangaDetailView(comic: comic) } label: { MangaCard(comic: comic, caption: caption, showsSource: showsSource, newChapters: newChapters) }
+        RouteLink { MangaDetailView(comic: comic) } label: {
+            MangaCard(comic: comic, caption: caption, showsSource: showsSource, newChapters: newChapters,
+                      remainingChapters: remainingChapters, progress: progress)
+        }
             .cardButton()
     }
 }
@@ -672,6 +716,10 @@ struct MangaShelfRow<Content: View>: View {
     var showsSource = false
     /// New-chapter counts by comic identity, badged on the covers (the Favorites shelf).
     var newChapters: [String: Int] = [:]
+    /// Chapters left by comic identity, badged as well (#10023).
+    var remainingChapters: [String: Int] = [:]
+    /// Reading progress by comic identity, drawn along the covers' feet.
+    var progresses: [String: Double] = [:]
     var route: Route? = nil
     let link: (MangaComic) -> Content
     @Environment(\.openRoute) private var openRoute
@@ -719,15 +767,20 @@ struct MangaShelfRow<Content: View>: View {
 /// Shelves that only open comics keep the default link; others can add their own content (a removal menu, say).
 extension MangaShelfRow where Content == MangaComicLink {
     init(title: String, comics: [MangaComic], captions: [String: String] = [:], showsSource: Bool = false,
-         newChapters: [String: Int] = [:], route: Route? = nil) {
+         newChapters: [String: Int] = [:], remainingChapters: [String: Int] = [:], progresses: [String: Double] = [:],
+         route: Route? = nil) {
         self.title = title
         self.comics = comics
         self.captions = captions
         self.showsSource = showsSource
         self.newChapters = newChapters
+        self.remainingChapters = remainingChapters
+        self.progresses = progresses
         self.route = route
         self.link = { comic in MangaComicLink(comic: comic, caption: captions[comic.identity], showsSource: showsSource,
-                                               newChapters: newChapters[comic.identity] ?? 0) }
+                                               newChapters: newChapters[comic.identity] ?? 0,
+                                               remainingChapters: remainingChapters[comic.identity] ?? 0,
+                                               progress: progresses[comic.identity]) }
     }
 }
 
