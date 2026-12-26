@@ -299,6 +299,9 @@ public enum CloudFiles {
     /// (#8779), so those subfolders are listed too, one level down. A subfolder that won't list is skipped, never
     /// the folder's own files with it. Empty for any other channel.
     public static func subtitles(beside channel: Channel) async -> [ExternalSubtitle] {
+        if let context = channel.historyContext, let drive = CloudFilesSource.drive(sourceKey: context.sourceKey) {
+            return await subtitles(besideSource: context, in: drive) { try await list(drive, folder: $0) }
+        }
         guard let context = channel.historyContext, context.sourceKey == sourceKey, let drive = drive(key: context.episodeFlag),
               let files = try? await list(drive, folder: context.videoID) else { return [] }
         let inner = await subtitles(inSubfoldersOf: files, in: drive)
@@ -317,10 +320,36 @@ public enum CloudFiles {
         return await subtitles(inSubfoldersOf: files, in: drive)
     }
 
+    /// The subtitle files beside a video played from a drive's own source (`CloudFilesSource`: Watch Now, Sources, Global
+    /// Search), which only names the folder its page is about: none were looked for there (#10164). The line playing is
+    /// that folder's own files or one of its subfolders'. A video opened by itself has its folder in its path on a
+    /// server; on the other drives it is not known. Media servers send their own subtitles.
+    static func subtitles(besideSource context: PlaybackHistoryContext, in drive: CloudFilesDrive,
+                          list: (String) async throws -> [CloudFile]) async -> [ExternalSubtitle] {
+        guard let entry = CloudFilesSource.Entry(context.videoID) else { return [] }
+        var folder = entry.id
+        if case .alist(let server) = drive {
+            guard !server.isEmby, !server.isPlex, !server.isFnOS else { return [] }
+            if !entry.isFolder, entry.id.hasPrefix("/") { folder = (entry.id as NSString).deletingLastPathComponent } else if !entry.isFolder { return [] }
+        } else if !entry.isFolder { return [] }
+        guard var files = try? await list(folder) else { return [] }
+        if entry.isFolder, context.episodeFlag != CloudFilesSource.lineName(entry.name),
+           let line = files.first(where: { $0.isFolder && CloudFilesSource.lineName($0.name) == context.episodeFlag }) {
+            guard let inner = try? await list(line.id) else { return [] }
+            files = inner
+        }
+        return boundedSubtitles(subtitles(files, in: drive) + (await subtitles(inSubfoldersOf: files, in: drive, list: list)))
+    }
+
     private static func subtitles(inSubfoldersOf files: [CloudFile], in drive: CloudFilesDrive) async -> [ExternalSubtitle] {
+        await subtitles(inSubfoldersOf: files, in: drive) { try await list(drive, folder: $0) }
+    }
+
+    private static func subtitles(inSubfoldersOf files: [CloudFile], in drive: CloudFilesDrive,
+                                  list: (String) async throws -> [CloudFile]) async -> [ExternalSubtitle] {
         var found: [ExternalSubtitle] = []
         for folder in subtitleFolders(files) {
-            if let inner = try? await list(drive, folder: folder.id) { found += subtitles(inner, in: drive) }
+            if let inner = try? await list(folder.id) { found += subtitles(inner, in: drive) }
         }
         return boundedSubtitles(found)
     }
