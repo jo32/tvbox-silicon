@@ -248,7 +248,7 @@ struct DiscoverCalendarView: View {
         .navigationBarTitleDisplayMode(.inline)
         // The page paints itself dark whatever the system setting: the bar takes the dark scheme's ink in both modes,
         // and keeps its background, so the grid doesn't run under the clock once scrolled (as DiscoverListView, #3972).
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         .toolbarBackground(navigationBarBackground, for: .navigationBar)
         #endif
     }

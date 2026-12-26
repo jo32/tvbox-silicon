@@ -95,6 +95,14 @@ private func signed(_ json: String, by key: Curve25519.Signing.PrivateKey) throw
     #expect(pull.small == true && pull.points == 100)
 }
 
+@Test func anOpenedYearIsNotTheDevelopersDoing() throws {
+    // The server counts its points in `adjusted` as well, for the apps that know nothing else.
+    let points = try JSONDecoder().decode(Account.Points.self, from: Data(
+        #"{"total":15,"days":0,"sent":0,"adopted":0,"pullRequests":0,"adjusted":15,"recaps":10,"rules":{"daily":1,"sent":1,"sentPerDay":3,"adopted":100,"pullRequest":500,"recapOpened":10}}"#.utf8))
+    #expect(points.adjusted == 5 && points.recaps == 10 && points.rules.recapOpened == 10)
+    #expect(try JSONDecoder().decode(Account.Points.self, from: JSONEncoder().encode(points)) == points, "kept on the device and read again")
+}
+
 @Test func feedbackSummaryCountsFixedBugsWithAdoptedIdeas() throws {
     // The account page's "sent · adopted" counts what the points page's Feedback Adopted counts: fixed bugs too (#2419).
     let feedback = try JSONDecoder().decode(Account.Feedback.self, from: Data(
