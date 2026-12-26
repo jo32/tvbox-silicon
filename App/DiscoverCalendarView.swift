@@ -234,7 +234,14 @@ struct DiscoverCalendarView: View {
             .frame(minHeight: proxy.size.height, alignment: .top)
         }
         }
+        #if os(macOS)
+        // `preferredColorScheme` doesn't reach the page in a light window: the filters not chosen were black on it (#9904).
+        .environment(\.colorScheme, .dark)
+        #endif
         .navigationTitle(L10n.text("Airing Schedule"))
+        #if os(macOS)
+        .darkToolbarTitle()
+        #endif
         // The size menu the other See All pages carry (#5484): the day's grid and its neighbours share one choice.
         .toolbar { ToolbarItem(placement: .primaryAction) { DiscoverGridSizeMenu(size: $gridSize) } }
         #if os(iOS)
@@ -472,7 +479,7 @@ struct DiscoverAiringLink<Label: View>: View {
 }
 
 /// An anime without a TMDB ID opens as the TMDB series of the same name. Without one it keeps the calendar's
-/// card, and Search Sources looks for it by name.
+/// card, and Global Search looks for it by name.
 struct DiscoverAiringTitleView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -521,8 +528,8 @@ struct DiscoverAiringTitleView: View {
     }
 }
 
-/// Search Sources (Add Subscription without one) as the detail page draws it: a white capsule, or the TV's
-/// action button.
+/// Global Search (Add Subscription without one) as the detail page draws it: a white capsule, or the TV's
+/// action button. It always opens the search page, so it is named for that (#9717).
 struct DiscoverFindSourcesButton: View {
     @Environment(Store.self) private var store
     let title: String
@@ -530,7 +537,7 @@ struct DiscoverFindSourcesButton: View {
         Button {
             if store.subscription == nil { store.section = .settings } else { store.searchVideos(title) }
         } label: {
-            Label(L10n.text(store.subscription == nil ? "Add Subscription" : "Search Sources"), systemImage: "magnifyingglass")
+            Label(L10n.text(store.subscription == nil ? "Add Subscription" : "Global Search"), systemImage: "magnifyingglass")
                 #if os(tvOS)
                 .frame(width: 380)
                 #else

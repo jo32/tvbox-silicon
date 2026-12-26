@@ -452,6 +452,12 @@ struct MusicNowPlayingScreen: View {
                     audioFormat(format, music: music, belowScrubber: false)
                         .padding(.top, 2)
                 }
+                // Its row is kept while the channel is still being looked for, so the title and the cover don't move up
+                // once the sound starts (#9896).
+                if panel != .lyrics, music.track != nil, MusicSkinParts.format(music) == nil {
+                    Text(" ").font(.caption2.weight(.semibold)).lineLimit(1).padding(.vertical, 2).padding(.top, 2)
+                        .accessibilityHidden(true)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let track = music.track {

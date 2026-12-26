@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// An episode of a TVBox source that plays in the music player (#289): a chapter of an audiobook, a radio
 /// show, a song. Its stream comes from the source, as a video's does, not from a music channel.
@@ -30,6 +31,75 @@ extension MusicTrack {
         evidence = []
         source = MusicSourceEpisode(context: context, address: address)
     }
+}
+
+/// A radio station the listener added by its stream address (#9083, #6714, #5003, #4575, #2200):
+/// live sound with no episodes, played in the music player like a podcast episode, except there is
+/// no place to resume and nothing to mark played.
+public struct RadioStation: Codable, Hashable, Sendable, Identifiable {
+    public var name: String
+    public var stream: URL
+    public var id: String { stream.absoluteString }
+    public init(name: String, stream: URL) { self.name = name; self.stream = stream }
+
+    /// A station from what the listener typed: the address must be a web stream, and an unnamed
+    /// station takes its host's name. Nil for anything else, so a typo adds nothing.
+    public static func make(name: String, address: String) -> RadioStation? {
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https", let host = url.host(), !host.isEmpty else { return nil }
+        let named = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return RadioStation(name: named.isEmpty ? host : named, stream: url)
+    }
+
+    /// The station as the music player plays it: its name, Radio as its artist, its stream as the
+    /// address. The context's source key is what `Store` resolves and records by.
+    public var track: MusicTrack {
+        let context = PlaybackHistoryContext(origin: stream, sourceKey: Self.sourceKey, sourceName: "Radio",
+                                             videoID: stream.absoluteString, videoName: name, poster: nil,
+                                             episodeID: stream.absoluteString, episodeName: name, episodeFlag: "")
+        var track = MusicTrack(source: context, address: stream.absoluteString)
+        track.artists = [L10n.text("Radio")]
+        return track
+    }
+    public static let sourceKey = "yingxia.radio"
+    /// Where the stations are kept, as JSON in the defaults.
+    public static let storageKey = "radio.stations"
+    public static func load(from defaults: UserDefaults = .standard) -> [RadioStation] {
+        guard let data = defaults.data(forKey: storageKey),
+              let stations = try? JSONDecoder().decode([RadioStation].self, from: data) else { return [] }
+        return stations
+    }
+    public static func save(_ stations: [RadioStation], to defaults: UserDefaults = .standard) {
+        defaults.set(try? JSONEncoder().encode(stations), forKey: storageKey)
+    }
+    /// The stations with `station` added, or as they were when its stream is already there.
+    public static func adding(_ station: RadioStation, to stations: [RadioStation]) -> [RadioStation] {
+        stations.contains { $0.stream == station.stream } ? stations : stations + [station]
+    }
+}
+
+/// The listener's stations, for the Radio page and its count in Music's library.
+@MainActor @Observable public final class RadioStations {
+    public static let shared = RadioStations()
+    public private(set) var all: [RadioStation]
+    @ObservationIgnored private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) { self.defaults = defaults; all = RadioStation.load(from: defaults) }
+
+    public func add(_ station: RadioStation) { keep(RadioStation.adding(station, to: all)) }
+    public func remove(_ station: RadioStation) { keep(all.filter { $0.stream != station.stream }) }
+    private func keep(_ stations: [RadioStation]) {
+        guard stations != all else { return }
+        all = stations
+        RadioStation.save(stations, to: defaults)
+    }
+}
+
+extension MusicSourceEpisode {
+    /// Whether this is a radio station's live stream, which plays straight from its address and
+    /// keeps no place.
+    public var isRadio: Bool { context.sourceKey == RadioStation.sourceKey }
 }
 
 /// TVBox sources for listening rather than watching: audiobooks (听书), radio (电台) and music.
