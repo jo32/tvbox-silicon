@@ -438,17 +438,25 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Sections the viewer switched off (#8740). Settings can't be one: without it the page itself is unreachable. Nor can
     /// Holidays, whose switch sets Holiday Page (`Festivals.placement`).
     /// The key is written only on iOS, where the switches are; everywhere else the set stays empty.
-    var userHiddenSections: Set<AppSection> = Set((UserDefaults.standard.string(forKey: Store.userHiddenSectionsKey) ?? "")
-        .split(separator: ",").compactMap { AppSection(rawValue: String($0)) }).subtracting([.settings, .festival]) {
+    var userHiddenSections: Set<AppSection> = {
+        var hidden = Set((UserDefaults.standard.string(forKey: Store.userHiddenSectionsKey) ?? "")
+            .split(separator: ",").compactMap { AppSection(rawValue: String($0)) })
+        // The Podcasts switch lived in `ListeningPage` before Podcasts became a section (#10079, #10091).
+        if ListeningPage.hidden(from: UserDefaults.standard.string(forKey: ListeningPage.hiddenKey) ?? "").contains(.podcasts) {
+            hidden.insert(.podcasts)
+        }
+        return hidden.subtracting([.settings, .festival])
+    }() {
         didSet {
             let sections = userHiddenSections.subtracting([.settings, .festival])
             UserDefaults.standard.set(sections.map(\.rawValue).sorted().joined(separator: ","), forKey: Self.userHiddenSectionsKey)
         }
     }
-    /// Podcasts and Audiobooks switched off in Hide or Show Sections (#10079, #10033): pages More
-    /// lists beside the sections, with no section of their own to switch. Per device, as above.
+    /// Audiobooks switched off in Hide or Show Sections (#10079, #10033): a page More lists beside the sections,
+    /// with no section of its own to switch. Per device, as above. Podcasts' old value was migrated into
+    /// `userHiddenSections` when Podcasts became a section (#10091).
     var hiddenListeningPages: Set<ListeningPage> = ListeningPage.hidden(
-        from: UserDefaults.standard.string(forKey: ListeningPage.hiddenKey) ?? "") {
+        from: UserDefaults.standard.string(forKey: ListeningPage.hiddenKey) ?? "").subtracting([.podcasts]) {
         didSet { UserDefaults.standard.set(ListeningPage.stored(hiddenListeningPages), forKey: ListeningPage.hiddenKey) }
     }
     /// The open profile's defaults: the main defaults for the main profile.
