@@ -266,7 +266,7 @@ struct NovelDetailView: View {
         .ignoresSafeArea(edges: .top)
         .navigationTitle("")
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         .animation(.smooth(duration: 0.3), value: chapters.isEmpty)
     }
 
@@ -836,6 +836,8 @@ struct NovelHeroBackdrop: View {
     let image: CGImage?
     /// How much of the backdrop lies above the screen (Apple TV): the cover starts under it, so its top shows.
     var above: CGFloat = 0
+    /// Off where the page shows the cover itself (a comic's book).
+    var showsCover = true
     var body: some View {
         // Black at exactly the hero's size, the pictures over it: a filled picture as the base grew the backdrop past
         // the hero (a background is centred on its view), over the chapters below.
@@ -848,7 +850,7 @@ struct NovelHeroBackdrop: View {
                 }
             }
             .overlay {
-                if let image {
+                if showsCover, let image {
                     GeometryReader { proxy in
                         // Its own size, so the fades run across the picture and not a wider box around it.
                         let aspect = CGFloat(image.width) / CGFloat(max(1, image.height))

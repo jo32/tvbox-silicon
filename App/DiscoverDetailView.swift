@@ -403,7 +403,7 @@ struct DiscoverDetailView: View {
         .toolbar(.visible, for: .navigationBar)
         // The bar keeps its background, transparent over the art at the top: the synopsis and rails ran under its
         // buttons once scrolled (#3972).
-        .toolbarColorScheme(dark ? .dark : .light, for: .navigationBar)
+        .barsColorScheme(dark ? .dark : .light)
         #endif
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {

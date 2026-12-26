@@ -7,7 +7,7 @@ let package = Package(
     products: [.library(name: "TVCore", targets: ["TVCore"]), .library(name: "WidgetData", targets: ["WidgetData"]), .executable(name: "TVBoxProbe", targets: ["TVBoxProbe"])],
     // Read Aloud's GPU voice (KokoroMLX).
     dependencies: [.package(url: "https://github.com/ml-explore/mlx-swift.git", exact: "0.33.0")],
-    targets: [.executableTarget(name: "TVBoxProbe", dependencies: ["TVCore"]), .target(name: "TVCore", dependencies: ["DexRuntime", "QuickJS", "TVMedia", "TVMPV", "SMBClient", "CArchive", "WidgetData", "CrashSignal",
+    targets: [.executableTarget(name: "TVBoxProbe", dependencies: ["TVCore"]), .target(name: "TVCore", dependencies: ["OnnxRuntimeC", "DexRuntime", "QuickJS", "TVMedia", "TVMPV", "SMBClient", "CArchive", "WidgetData", "CrashSignal",
                                                  // Read Aloud's Kokoro voice; Apple TV has no ONNX Runtime (Sources/TVCore/KokoroVoice.swift).
                                                  .target(name: "SherpaOnnx", condition: .when(platforms: [.iOS, .macOS])),
                                                  .target(name: "KokoroMLX", condition: .when(platforms: [.iOS, .macOS]))], resources: [.process("Resources"), .copy("ScriptAssets")]),
@@ -25,6 +25,9 @@ let package = Package(
         .binaryTarget(name: "MPV", path: "Vendor/MPV/MPV.xcframework"),
         // Scripts/build-apple-sherpa-onnx.sh makes the library Vendor/SherpaOnnx links to: sherpa-onnx's C API and ONNX Runtime.
         .binaryTarget(name: "SherpaOnnx", path: "Vendor/SherpaOnnx/SherpaOnnx.xcframework"),
+        // ONNX Runtime's own C API over the same library, for AI Coloring's model (Vendor/OnnxRuntimeC/UPSTREAM.md).
+        .target(name: "OnnxRuntimeC", dependencies: [.target(name: "SherpaOnnx", condition: .when(platforms: [.iOS, .macOS]))], path: "Vendor/OnnxRuntimeC",
+                exclude: ["UPSTREAM.md"], publicHeadersPath: "include"),
         // Kokoro on the GPU (Read Aloud): mlx-audio-swift's Kokoro network on MLX, Docs/novel-read-aloud.md.
         // The products carry the platform condition too: without it Xcode links MLX into the Apple TV app as well.
         .target(name: "KokoroMLX", dependencies: [.product(name: "MLX", package: "mlx-swift", condition: .when(platforms: [.iOS, .macOS])),
