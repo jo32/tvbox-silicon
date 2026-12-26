@@ -310,10 +310,19 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     try JSONEncoder().encode(items).write(to: root.appending(path: "music-downloads.json"))
     let library = MusicDownloadLibrary(root: root)
     #expect(library.completed.count == items.count)
+    // The player stops a song the listener removed (#9913), not one of which another copy is kept.
+    nonisolated(unsafe) var removed: [String] = []
+    let observer = NotificationCenter.default.addObserver(forName: MusicDownloadLibrary.removedNotification, object: library, queue: nil) {
+        removed += $0.userInfo?[MusicDownloadLibrary.removedIDsKey] as? [String] ?? []
+    }
+    defer { NotificationCenter.default.removeObserver(observer) }
     #expect(library.removeDuplicates() == 1)
     let left = Set(library.items.map(\.id))
     #expect(left.isSuperset(of: items.dropFirst(2).map(\.id)))
     #expect(library.duplicateIDs.isEmpty)
+    #expect(removed.isEmpty)
+    library.remove([items[2].id])
+    #expect(removed == [items[2].id])
 }
 
 /// Songs past the channels' request budgets wait in the queue, and hold back the songs after them, rather than failing

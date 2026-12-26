@@ -262,8 +262,7 @@ struct CloudFolderView: View {
                         if case .alist(let server) = drive {
                             // A server adopted from another device arrives without its password (#2884),
                             // and this page offered no way to add one (#3426): the only path was backing
-                            // out to edit the server. Offer it here instead, for any failure: with the user
-                            // name synced, the empty password reads as a refused sign-in, not a missing one.
+                            // out to edit the server. Offer it here instead, for any failure.
                             Button(L10n.text("Edit Server")) { editingServer = server }.controlButton()
                         }
                     }
@@ -397,11 +396,9 @@ struct CloudFolderView: View {
                                     comicLibraryButton(file)
                                     homeFolderButton(file)
                                 }
-                                #if !os(tvOS)
                                 if let match = CloudPosterMatch(file, client: client) {
                                     Button { matching = match } label: { Label(L10n.text("Match This Title…"), menuIcon: "magnifyingglass") }
                                 }
-                                #endif
                             }
                         }
                     }
@@ -411,7 +408,12 @@ struct CloudFolderView: View {
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
             .padding(.horizontal, Layout.gutter).padding(.vertical, 16)
         }
-        #if !os(tvOS)
+        #if os(tvOS)
+        // A page of posters, as the title page's picker is on Apple TV (#6232).
+        .fullScreenCover(item: $matching) { match in
+            CloudPosterMatchSheet(match: match) { matches[match.file.id, default: 0] += 1 }
+        }
+        #else
         .sheet(item: $matching) { match in
             CloudPosterMatchSheet(match: match) { matches[match.file.id, default: 0] += 1 }
         }

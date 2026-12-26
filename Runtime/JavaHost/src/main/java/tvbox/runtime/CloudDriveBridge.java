@@ -39,6 +39,25 @@ public final class CloudDriveBridge implements AutoCloseable {
     private final Path activity;
     private volatile Proxy proxy;
     private final java.util.concurrent.atomic.AtomicInteger configurationReads = new java.util.concurrent.atomic.AtomicInteger();
+    /**
+     * The `thread` a source declared when unwrapping its own Go multi-thread proxy (#10081), by the CDN link it
+     * wrapped, so the app can read that file on several connections without changing how any other link is read.
+     * The last 256 links, never sent anywhere.
+     */
+    private static final int REVEALED_LIMIT = 256;
+    private static final Map<String, Integer> revealed = Collections.synchronizedMap(new LinkedHashMap<>() {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) { return size() > REVEALED_LIMIT; }
+    });
+
+    private static void rememberRevealed(String address, int thread) {
+        if (thread > 1) revealed.put(address, thread); else revealed.remove(address);
+    }
+
+    /** The declared `thread` for a link this bridge unwrapped, or 0 when the link was not unwrapped. */
+    public static int revealedThread(String address) {
+        Integer thread = address == null ? null : revealed.get(address);
+        return thread == null ? 0 : thread;
+    }
 
     public CloudDriveBridge(Path cache) throws IOException {
         activity = cache.resolve("proxy-active");
@@ -880,8 +899,13 @@ public final class CloudDriveBridge implements AutoCloseable {
             Map<String,String> parameters = queryParameters(query);
             if (!parameters.containsKey("do") && parameters.containsKey("url")) {
                 String inner = parameters.get("url").trim();
-                if ((inner.startsWith("http://") || inner.startsWith("https://")) && !inner.equals(address))
+                if ((inner.startsWith("http://") || inner.startsWith("https://")) && !inner.equals(address)) {
+                    // Keep the source's own concurrency hint for this exact CDN link. A `thread` of 1 or less
+                    // already means the bare link, so nothing is registered and playback stays untouched.
+                    try { rememberRevealed(inner, Integer.parseInt(parameters.getOrDefault("thread", "1").trim())); }
+                    catch (NumberFormatException ignored) { }
                     return rewriteAddress(inner, depth + 1);
+                }
             }
             return base() + "media?" + query;
         }

@@ -244,6 +244,8 @@ import TVCore
                           choices: { WatchNowHeroTitle.allCases.map { ($0.rawValue, $0.title()) } },
                           anchor: "watchNowHeroTitle", keywords: ["watch now", "hero", "title", "logo", "text", "剧名", "标题", "现在观看"],
                           available: notTV))
+        list.append(flag("rating_background", RatingBackground.key, "Rating Background", page: general, standard: true, anchor: "ratingSources",
+                         keywords: ["rating", "score", "background", "capsule", "评分", "背景", "胶囊"], available: notTV))
         list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
                          keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
         // The kinds turned off under it (#8169), as the page's switches keep them: a comma-separated list of kind names.

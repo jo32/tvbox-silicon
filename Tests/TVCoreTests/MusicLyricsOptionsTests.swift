@@ -313,6 +313,17 @@ private let apiTrack = MusicTrack(platform: .netease, songID: "42", title: "Silv
     #expect(await transport.urls.isEmpty)
 }
 
+@Test func lyricsAutoHideWaitsForTheSettingLyricsPlaybackAndLines() {
+    #expect(MusicLyricsAutoHide.key == "musicLyricsAutoHide")
+    #expect(MusicLyricsAutoHide.canHide(enabled: true, lyricsOpen: true, playing: true, hasLines: true))
+    #expect(!MusicLyricsAutoHide.canHide(enabled: false, lyricsOpen: true, playing: true, hasLines: true))
+    #expect(!MusicLyricsAutoHide.canHide(enabled: true, lyricsOpen: false, playing: true, hasLines: true))
+    #expect(!MusicLyricsAutoHide.canHide(enabled: true, lyricsOpen: true, playing: false, hasLines: true))
+    #expect(!MusicLyricsAutoHide.canHide(enabled: true, lyricsOpen: true, playing: true, hasLines: false))
+    #expect(!MusicLyricsAutoHide.canHide(enabled: true, lyricsOpen: true, playing: true, hasLines: true, timingShown: true))
+    #expect(!MusicLyricsAutoHide.canHide(enabled: true, lyricsOpen: true, playing: true, hasLines: true, voiceOver: true))
+}
+
 @Test func lyricsAPIGivesUpAfterItsShortTimeout() async throws {
     let transport = APITransport { url in
         if url.host == "lrc.example.com" { try await Task.sleep(for: .seconds(30)) }
