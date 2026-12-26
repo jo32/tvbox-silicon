@@ -71,7 +71,7 @@ differs in that it never encodes the picture again and does Dolby Vision Profile
   `check-weak-imports.sh` on every framework binary the app embeds with exactly that exemption
   (`ALLOW_BACKDEPLOYED_DATE=1` for YXAether only; its other checks still apply).
 - Licences: `Vendor/Aether/UPSTREAM.md` (exact tags and commits) and `Vendor/Aether/LICENSE`, `LICENSES/`, as mpv's
-  are kept in `Vendor/MPV`. AetherEngine is unmodified and dynamically linked.
+  are kept in `Vendor/MPV`. AetherEngine carries only the changes in `Vendor/Aether/Patches` and is dynamically linked.
 - **Optional traits.** Four of its optional, possibly patent-encumbered traits are on (`Packages/AetherBridge/
   Package.swift`), for Dolby Vision profile 7 FEL (`Docs/dolby-vision-fel.md`): `DualLayerDolbyVision` (both layers
   decoded and composed on the GPU) and `DolbyVisionFelCurves` (the enhancement layer folded into the 8.1 RPU's

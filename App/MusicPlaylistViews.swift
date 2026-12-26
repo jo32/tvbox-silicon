@@ -492,6 +492,12 @@ struct MusicPlaylistView: View {
                         }
                         .disabled(tracks.isEmpty)
                         Button { store.playlistPrompt = MusicPlaylistPrompt(.rename(id)) } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
+                        // Import another playlist into this one (#8174): a share link or a song list, merged in,
+                        // taking only the songs it doesn't have. The same page Sync from Link Again opens.
+                        Button { Task { try? await AgentNavigator.push(Route { AnyView(MusicPlaylistImportView(into: id)) }, in: .music, store: store) } } label: {
+                            Label(MusicPlaylistImportView.title, menuIcon: "square.and.arrow.down")
+                        }
+                        .accessibilityIdentifier("music.playlist.importInto")
                         // Imported from a share link: import it again to pick up new songs (#6234), into this
                         // playlist, which takes only the songs it doesn't have.
                         if let link = store.playlists.playlists.first(where: { $0.id == id })?.importedFrom {

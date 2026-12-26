@@ -28,6 +28,8 @@ enum QALaunch {
         case "history": .history
         case "settings": .settings
         case "messages": .messages
+        case "podcasts": .podcasts
+        case "audiobooks": .audiobooks
         case "festival": .festival
         case "activity": .activity1
         case "more": .more
