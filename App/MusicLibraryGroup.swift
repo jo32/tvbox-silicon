@@ -143,10 +143,10 @@ struct MusicLibraryItem: Identifiable {
         items.append(.init(kind: .radio, title: L10n.text("Radio"), short: L10n.text("Radio"), count: stations,
                            detail: stations == 0 ? L10n.text("Add a station by its stream address") : nil))
         #endif
-        // The audiobooks on the bookshelf (#8044), once there are any.
+        // The audiobooks on the bookshelf (#8044), once there are any or a source to find them in (#10045).
         let audiobooks = NovelLibrary.shown(NovelStore.shared.shelf).filter(\.book.isAudio).count
-        if audiobooks > 0 {
-            items.append(.init(kind: .audiobooks, title: L10n.text("Audiobooks"), short: L10n.text("Audiobooks"), count: audiobooks))
+        if store.hasAudiobooksPage {
+            items.append(.init(kind: .audiobooks, title: L10n.text("Audiobooks"), short: L10n.text("Audiobooks"), count: audiobooks > 0 ? audiobooks : nil))
         }
         // Always as well (#7952): the MVs of the songs the listener knows. Nothing to count, so a tile only, no chip.
         items.append(.init(kind: .videos, title: MusicVideosView.title, short: MusicVideosView.title, count: nil))

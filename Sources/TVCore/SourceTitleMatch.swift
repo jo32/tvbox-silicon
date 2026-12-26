@@ -105,6 +105,34 @@ public enum SourceTitleMatch {
         }
     }
 
+    /// The season a candidate is: the later season its title names, else the one its name says, else the first.
+    public static func season(of candidate: Candidate) -> Int {
+        candidate.laterSeason ?? SeasonTitles.parse(candidate.video.name).season ?? 1
+    }
+
+    /// Whether a candidate is a media server's series as a whole (an Emby or Plex item whose seasons are lines
+    /// inside its details), not one season of it: it can show any season the server holds (#10089).
+    public static func isWholeSeries(_ candidate: Candidate) -> Bool {
+        candidate.laterSeason == nil && CloudFilesSource.mediaServerKind(of: candidate.site) != nil
+    }
+
+    /// The candidate whose episodes show for `season`: the chosen one when it is that season, else that season
+    /// from the chosen one's source, else — when the viewer picked that source themselves and it holds the series
+    /// as a whole — the chosen one still, so picking a season never undoes picking the source, nor the other way
+    /// round (#10089). Without a pick of the viewer's own, another source's season stands in once every source
+    /// has answered, as before.
+    public static func pick(matches: [Candidate], chosen: Candidate?, season: Int?, finished: Bool,
+                            pickedByViewer: Bool) -> Candidate? {
+        guard let season else { return chosen }
+        if let chosen, Self.season(of: chosen) == season { return chosen }
+        if finished, let chosen,
+           let same = matches.first(where: { $0.site.key == chosen.site.key && Self.season(of: $0) == season }) {
+            return same
+        }
+        if pickedByViewer, let chosen, isWholeSeries(chosen) { return chosen }
+        return finished ? matches.first { Self.season(of: $0) == season } : nil
+    }
+
     /// The first four-digit year in a source's year field ("2008", "2008-01-20", "2008年").
     static func fit(_ text: String?, _ year: Int?) -> Year {
         guard let year, let text else { return .unknown }

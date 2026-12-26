@@ -41,6 +41,36 @@ public enum MusicBrowse {
         }
     }
 
+    /// A shelf the listener hid from the Music page (#6866): with music sources multiplying, a shelf they never open can
+    /// be put away from its heading's menu. Its title is kept to name it in Edit Layout, which brings it back.
+    public struct HiddenShelf: Codable, Hashable, Identifiable, Sendable {
+        public var id: String
+        public var title: String
+        public init(id: String, title: String) { self.id = id; self.title = title }
+    }
+    /// JSON, as a source's own category IDs are part of its shelves' and can hold any character.
+    public static let hiddenShelvesKey = "music.home.hiddenShelves"
+    public static func hiddenShelves(_ saved: String) -> [HiddenShelf] {
+        saved.isEmpty ? [] : (try? JSONDecoder().decode([HiddenShelf].self, from: Data(saved.utf8))) ?? []
+    }
+    public static func hidingShelf(_ section: MusicBrowseSection, in saved: String) -> String {
+        let hidden = hiddenShelves(saved)
+        return hidden.contains { $0.id == section.id } ? saved : stored(hidden + [HiddenShelf(id: section.id, title: section.title)])
+    }
+    public static func showingShelf(_ id: String, in saved: String) -> String {
+        stored(hiddenShelves(saved).filter { $0.id != id })
+    }
+    public static func shown(_ sections: [MusicBrowseSection], hidden saved: String) -> [MusicBrowseSection] {
+        let hidden = Set(hiddenShelves(saved).map(\.id))
+        return hidden.isEmpty ? sections : sections.filter { !hidden.contains($0.id) }
+    }
+    private static func stored(_ hidden: [HiddenShelf]) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard !hidden.isEmpty, let data = try? encoder.encode(hidden) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     /// One row per shelf ID, in the order the sources first list them. A shelf several sources share
     /// takes one item from each in turn, so no catalog fills the start of the row; repeats are dropped.
     public static func merge(_ answers: [[MusicBrowseSection]]) -> [MusicBrowseSection] {
@@ -52,7 +82,7 @@ public enum MusicBrowse {
                 parts[section.id, default: []].append(section)
             }
         }
-        return order.compactMap { id in
+        let merged: [MusicBrowseSection] = order.compactMap { id in
             guard let shelves = parts[id], let first = shelves.first else { return nil }
             var seen = Set<String>(), items: [MusicCollection] = []
             for index in 0..<(shelves.map(\.collections.count).max() ?? 0) {
@@ -62,6 +92,15 @@ public enum MusicBrowse {
                 }
             }
             return MusicBrowseSection(id: id, title: first.title, collections: items)
+        }
+        // A source's recommended shelf and its first chart shelf can hold the very same lists under different
+        // shelf IDs, so the Music page showed the row twice (#8361, #6099). A later shelf whose lists all
+        // already show on an earlier one adds nothing and is dropped; one with anything of its own stays.
+        var shown: [Set<String>] = []
+        return merged.filter { section in
+            let ids = Set(section.collections.map(\.id))
+            defer { shown.append(ids) }
+            return !shown.contains { ids.isSubset(of: $0) }
         }
     }
 }

@@ -32,6 +32,26 @@ public struct FollowUpdate: Hashable, Sendable, Identifiable {
     }
 }
 
+/// A followed series' coming episodes, handed to the system ahead of time as one notification for that day.
+public struct FollowAlert: Codable, Hashable, Sendable {
+    public let showID: Int
+    public let season: Int
+    public let isNewSeason: Bool
+    public let episodes: [Int]
+    /// How much of the season is out once these are: what the baseline counts after the alert came.
+    public let airedCount: Int
+    /// "yyyy-MM-dd", the day they air.
+    public let day: String
+
+    public var update: FollowUpdate {
+        FollowUpdate(showID: showID, season: season, isNewSeason: isNewSeason, episodes: episodes, airedCount: airedCount)
+    }
+    /// When the alert comes. TMDB names the day alone, so it is a fixed hour of the viewer's own.
+    public func date(timeZone: TimeZone = .current) -> Date? {
+        AirSchedule.date(day, timeZone: timeZone)?.addingTimeInterval(TimeInterval(FollowUpdates.alertHour - 12) * 3600)
+    }
+}
+
 /// The follow-update check's memory and arithmetic (#1186): which followed series aired new episodes since the
 /// last check, worked out from the air schedules against a baseline kept in user defaults of its own — the
 /// schedules' cache lives in Caches, where the system may clear it, so it cannot hold this. The comparison is a
@@ -52,6 +72,57 @@ public enum FollowUpdates {
     public static func saveBaseline(_ baseline: [Int: FollowUpdateEntry], to defaults: UserDefaults = .standard) {
         defaults.set(try? JSONEncoder().encode(baseline), forKey: storageKey)
     }
+
+    // MARK: Ahead of time
+
+    /// The hour of the air date an alert planned ahead comes at.
+    public static let alertHour = 10
+    static let planKey = "followUpdatePlan"
+
+    public static func loadPlan(from defaults: UserDefaults = .standard) -> [FollowAlert] {
+        defaults.data(forKey: planKey).flatMap { try? JSONDecoder().decode([FollowAlert].self, from: $0) } ?? []
+    }
+
+    public static func savePlan(_ plan: [FollowAlert], to defaults: UserDefaults = .standard) {
+        defaults.set(try? JSONEncoder().encode(plan), forKey: planKey)
+    }
+
+    /// The coming days' alerts, soonest first: a check only runs when the app is opened or iOS grants it a moment, so
+    /// an alert left to one came late or never (#9801, #10111). Two weeks ahead and at most `limit`, as the system keeps
+    /// 64 for an app; every check plans again. A day already counted by the baseline isn't announced again.
+    public static func plan(shows: [FollowedShow], schedules: [Int: AirSchedule], baseline: [Int: FollowUpdateEntry],
+                            now: Date, timeZone: TimeZone = .current, limit: Int = 40) -> [FollowAlert] {
+        let last = AirSchedule.day(now.addingTimeInterval(14 * 86_400), timeZone: timeZone)
+        let alerts = shows.flatMap { show -> [FollowAlert] in
+            guard let schedule = schedules[show.id] else { return [] }
+            var aired = 0
+            return schedule.days.compactMap { day in
+                let opens = aired == 0 && schedule.season > 1
+                aired += day.episodes.count
+                let alert = FollowAlert(showID: show.id, season: schedule.season, isNewSeason: opens, episodes: day.episodes,
+                                        airedCount: aired, day: day.date)
+                guard day.date <= last, let date = alert.date(timeZone: timeZone), date > now else { return nil }
+                if let seen = baseline[show.id], seen.season > schedule.season
+                    || seen.season == schedule.season && seen.airedCount >= aired { return nil }
+                return alert
+            }
+        }
+        return Array(alerts.sorted { ($0.day, $0.showID) < ($1.day, $1.showID) }.prefix(limit))
+    }
+
+    /// The baseline with the planned alerts that have come counted as seen, so a check doesn't announce them again.
+    public static func counting(_ plan: [FollowAlert], into baseline: [Int: FollowUpdateEntry], now: Date,
+                                timeZone: TimeZone = .current) -> [Int: FollowUpdateEntry] {
+        var next = baseline
+        for alert in plan {
+            guard let date = alert.date(timeZone: timeZone), date <= now else { continue }
+            if let old = next[alert.showID], (old.season, old.airedCount) >= (alert.season, alert.airedCount) { continue }
+            next[alert.showID] = FollowUpdateEntry(season: alert.season, airedCount: alert.airedCount, checkedDay: alert.day)
+        }
+        return next
+    }
+
+    // MARK: Checking
 
     /// Compares the followed series' schedules with the baseline. Returns the series with new episodes and the
     /// baseline as this check leaves it: every followed series written down as it stands now, series no longer

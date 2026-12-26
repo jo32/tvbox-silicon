@@ -958,13 +958,16 @@ struct TMDBPicker: View {
 /// as the viewer types, and None of These.
 struct TMDBTVPicker: View {
     let lookup: TMDBLookup
+    /// Called for a deliberate choice, including None of These, but never for Cancel, as `TMDBPicker`'s is.
+    let didChoose: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query: String
     @State private var results: [TMDBMatch.SearchResult] = []
     @State private var searching = false
 
-    init(lookup: TMDBLookup, title: String) {
+    init(lookup: TMDBLookup, title: String, didChoose: @escaping () -> Void = {}) {
         self.lookup = lookup
+        self.didChoose = didChoose
         _query = State(initialValue: title)
     }
 
@@ -986,7 +989,7 @@ struct TMDBTVPicker: View {
                         ProgressView().frame(maxWidth: .infinity)
                     }
                     HStack(spacing: 20) {
-                        Button(L10n.text("None of These")) { Task { await lookup.reject(); dismiss() } }.controlButton()
+                        Button(L10n.text("None of These")) { Task { await lookup.reject(); didChoose(); dismiss() } }.controlButton()
                         Button(L10n.text("Cancel")) { dismiss() }.controlButton()
                     }
                     .tvFocusSection()
@@ -1010,7 +1013,7 @@ struct TMDBTVPicker: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: TMDBMetrics.candidate), spacing: TMDBMetrics.spacing, alignment: .top)],
                       alignment: .leading, spacing: TMDBMetrics.spacing) {
                 ForEach(tiles, id: \.0) { tile in
-                    Button { Task { await lookup.choose(tile.2, id: tile.3, season: nil); dismiss() } } label: { tile.1 }
+                    Button { Task { await lookup.choose(tile.2, id: tile.3, season: nil); didChoose(); dismiss() } } label: { tile.1 }
                         .tmdbCardButton()
                 }
             }
