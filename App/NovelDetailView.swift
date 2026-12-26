@@ -297,7 +297,7 @@ struct NovelDetailView: View {
         Menu {
             Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { await load(refresh: true) } }
                 .keyboardShortcut("r", modifiers: .command)
-            Button(L10n.text("Change Source"), menuIcon: "arrow.left.arrow.right", action: changeSource)
+            Button(L10n.text("Change Source"), menuIcon: "arrow.triangle.branch", action: changeSource)
             if let entry { NovelCacheItem(entry: entry) }
             if entry?.started == true, !chapters.isEmpty {
                 Button(L10n.text("Start Over"), menuIcon: "arrow.counterclockwise") { read(at: readable.first?.index ?? 0, position: 0) }
