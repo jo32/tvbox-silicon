@@ -429,3 +429,45 @@ func comicShelfSaveCost() throws {
     saved["chaptersLeft"] = nil
     #expect(try JSONDecoder().decode(MangaLibrary.Progress.self, from: JSONSerialization.data(withJSONObject: saved)).remainingChapters == 0)
 }
+
+
+/// Moving a favorite to another source keeps its place, the day it was added and its reading
+/// position (by chapter number, clamped to the new list); a comic already favorited on the new
+/// source, or a favorite that is gone, moves nothing.
+@Test func mangaFavoriteMovesToAnotherSourceKeepingPlaceAndProgress() {
+    let added = Date(timeIntervalSince1970: 1_800_000_000)
+    let old = MangaComic(id: "1", sourceKey: "dead", title: "One Piece")
+    let other = MangaComic(id: "2", sourceKey: "dead", title: "Bleach")
+    let favorites = [MangaLibrary.Favorite(comic: other, added: added),
+                     MangaLibrary.Favorite(comic: old, added: added.addingTimeInterval(-86_400))]
+    let progress = MangaLibrary.Progress(comic: old, chapterID: "c9", chapterTitle: "Chapter 10",
+                                         chapterIndex: 9, chapterCount: 12, page: 4, pageCount: 20,
+                                         updated: added)
+    let target = MangaComic(id: "x", sourceKey: "live", title: "One Piece")
+    let chapters = (0..<8).map { MangaChapter(id: "n\($0)", title: "Chapter \($0 + 1)") }
+    let moved = MangaLibrary.migrated(favorites: favorites, history: [progress], from: old.identity,
+                                      to: target, chapters: chapters, groupEnds: [8])
+    #expect(moved?.favorites.map(\.id) == [other.identity, target.identity])
+    #expect(moved?.favorites.last?.added == favorites.last?.added)
+    #expect(moved?.history.first?.comic == target)
+    #expect(moved?.history.first?.chapterIndex == 7)
+    #expect(moved?.history.first?.chapterID == "n7")
+    #expect(moved?.history.first?.page == 4)
+    #expect(moved?.history.first?.remainingChapters == 0)
+    // Already a favorite there: nothing moves, nothing is merged away.
+    #expect(MangaLibrary.migrated(favorites: favorites + [MangaLibrary.Favorite(comic: target)],
+                                  history: [progress], from: old.identity, to: target, chapters: chapters) == nil)
+    // The old favorite is gone, and moving onto itself: likewise.
+    #expect(MangaLibrary.migrated(favorites: favorites, history: [], from: "gone@1",
+                                  to: target, chapters: chapters) == nil)
+    #expect(MangaLibrary.migrated(favorites: favorites, history: [], from: old.identity,
+                                  to: old, chapters: chapters) == nil)
+    // A position the new comic already has is not overwritten, and the old one is kept.
+    let existing = MangaLibrary.Progress(comic: target, chapterID: "n2", chapterTitle: "Chapter 3",
+                                         chapterIndex: 2, chapterCount: 8, page: 1, pageCount: 20,
+                                         updated: added)
+    let kept = MangaLibrary.migrated(favorites: favorites, history: [progress, existing], from: old.identity,
+                                     to: target, chapters: chapters, groupEnds: [8])
+    #expect(kept?.history == [progress, existing])
+    #expect(kept?.favorites.map(\.id) == [other.identity, target.identity])
+}

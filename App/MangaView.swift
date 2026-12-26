@@ -1246,6 +1246,8 @@ struct MangaLibraryView: View {
     @State private var query = ""
     /// How Favorites are ordered (#4720), kept across visits as the bookshelf's sort is.
     @StoredSetting("manga.favoriteSort") private var sort = MangaLibrary.FavoriteSort.updates
+    /// The favorite being moved to another source, while its sheet is up.
+    @State private var moving: MangaLibrary.Favorite?
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
     var body: some View {
         // Worked out once for the grid and its empty state; with nothing typed every comic stays.
@@ -1261,7 +1263,12 @@ struct MangaLibraryView: View {
                     ForEach(favorites) { favorite in
                         MangaComicLink(comic: favorite.comic, caption: MangaProgressText.updates([favorite.comic])[favorite.id], showsSource: true,
                                        newChapters: store.newChapters(favorite.comic), remainingChapters: remaining[favorite.id] ?? 0)
-                            .contextMenu { Button(L10n.text("Remove from Favorites"), systemImage: "heart.slash", role: .destructive) { store.toggleFavorite(favorite.comic) } }
+                            .contextMenu {
+                                if store.visibleSources.contains(where: { $0.key != favorite.comic.sourceKey }) {
+                                    Button(L10n.text("Move to Another Source"), systemImage: "arrow.left.arrow.right") { moving = favorite }
+                                }
+                                Button(L10n.text("Remove from Favorites"), systemImage: "heart.slash", role: .destructive) { store.toggleFavorite(favorite.comic) }
+                            }
                     }
                 case .history:
                     ForEach(history) { progress in
@@ -1313,6 +1320,100 @@ struct MangaLibraryView: View {
         }
         #endif
         .onAppear { if kind == .favorites { store.checkUpdates() } }
+        .sheet(item: $moving) { favorite in MangaMoveFavoriteView(favorite: favorite) }
+    }
+}
+
+/// Moving a favorite to the same comic on another source: pick a source, it is searched by title
+/// (as the detail page's Switch Source searches), then pick the match. The favorite only moves
+/// once the new source has answered with that comic's details, so a source that fails, a search
+/// with no match, or a comic already favorited there leaves the shelf exactly as it was.
+private struct MangaMoveFavoriteView: View {
+    let favorite: MangaLibrary.Favorite
+    @State private var store = MangaStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var candidates: [MangaComic] = []
+    @State private var busy = false
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let failure {
+                    Text(failure).foregroundStyle(.red)
+                }
+                if candidates.isEmpty {
+                    ForEach(store.visibleSources.filter { $0.key != favorite.comic.sourceKey }) { source in
+                        Button(source.name) { Task { await search(source) } }
+                            .disabled(busy)
+                    }
+                } else {
+                    ForEach(candidates) { comic in
+                        Button {
+                            Task { await move(to: comic) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(ContentText.display(comic.title))
+                                if !comic.subtitle.isEmpty {
+                                    Text(ContentText.display(comic.subtitle)).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .disabled(busy)
+                    }
+                }
+            }
+            .navigationTitle(L10n.text("Move to Another Source"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.text("Cancel")) { dismiss() }
+                }
+                if busy { ToolbarItem(placement: .primaryAction) { ProgressView() } }
+            }
+        }
+    }
+
+    private func search(_ source: MangaInstalledSource) async {
+        guard !busy else { return }
+        busy = true
+        failure = nil
+        defer { busy = false }
+        do {
+            let info = try await MangaRuntime.shared.info(source.key)
+            let page = try await MangaRuntime.shared.search(source.key, keyword: favorite.comic.title,
+                                                            options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil)
+            guard !page.comics.isEmpty else {
+                failure = L10n.text("No match for %@ in %@", favorite.comic.title, source.name)
+                return
+            }
+            candidates = page.comics
+        } catch is CancellationError {
+        } catch {
+            failure = error.mangaMessage
+        }
+    }
+
+    private func move(to comic: MangaComic) async {
+        guard !busy else { return }
+        if store.isFavorite(comic) {
+            failure = L10n.text("This comic is already in Favorites on that source. Nothing was changed.")
+            return
+        }
+        busy = true
+        failure = nil
+        defer { busy = false }
+        do {
+            // The new source must answer for this comic before anything moves.
+            let details = try await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: true)
+            if store.migrateFavorite(favorite, to: details.comic.merged(comic), chapters: details.chapters, groupEnds: details.groupEnds) {
+                dismiss()
+            } else {
+                failure = L10n.text("This comic is already in Favorites on that source. Nothing was changed.")
+            }
+        } catch is CancellationError {
+        } catch {
+            failure = error.mangaMessage
+        }
     }
 }
 

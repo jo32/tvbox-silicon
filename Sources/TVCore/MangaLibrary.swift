@@ -79,6 +79,40 @@ public enum MangaLibrary {
         }
     }
 
+    /// A favorite moved to the same comic on another source, as when its source dies: the favorite
+    /// keeps its place and the day it was added, and its reading position follows by chapter number
+    /// (the new source's chapter at the same index, clamped to its list). Nil — nothing changed —
+    /// when the old favorite is gone or the new comic is already a favorite, so a move never merges
+    /// two entries or drops one. A position the new comic already has is left as it is, and the old
+    /// one stays beside it rather than being overwritten.
+    public static func migrated(favorites: [Favorite], history: [Progress], from old: String,
+                                to comic: MangaComic, chapters: [MangaChapter],
+                                groupEnds: [Int] = []) -> (favorites: [Favorite], history: [Progress])? {
+        guard old != comic.identity, favorites.contains(where: { $0.id == old }),
+              !favorites.contains(where: { $0.id == comic.identity }) else { return nil }
+        let moved = favorites.map { $0.id == old ? Favorite(comic: comic, added: $0.added) : $0 }
+        guard !history.contains(where: { $0.id == comic.identity }) else { return (moved, history) }
+        let carried = history.map { progress -> Progress in
+            guard progress.id == old else { return progress }
+            var next = progress
+            next.comic = comic
+            if !chapters.isEmpty {
+                let index = min(max(progress.chapterIndex, 0), chapters.count - 1)
+                next.chapterIndex = index
+                next.chapterID = chapters[index].id
+                next.chapterTitle = chapters[index].title
+                next.chapterCount = chapters.count
+                next.chaptersLeft = Progress.chaptersLeft(after: index, groupEnds: groupEnds)
+            } else {
+                next.chapterID = nil
+                next.chaptersLeft = nil
+            }
+            next.part = nil
+            return next
+        }
+        return (moved, carried)
+    }
+
     /// One chapter of a comic kept to come back to (#3721).
     public struct Bookmark: Codable, Hashable, Sendable, Identifiable {
         public var comic: MangaComic

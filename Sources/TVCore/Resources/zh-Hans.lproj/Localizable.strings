@@ -3270,6 +3270,8 @@
 "Current Source" = "当前书源";
 "Search Other Sources" = "在其他来源中搜索";
 "Switch Source" = "换源";
+"Move to Another Source" = "移到其他来源";
+"This comic is already in Favorites on that source. Nothing was changed." = "该来源下这部漫画已在收藏中，未做任何更改。";
 "No match for %@ in %@" = "在 %2$@ 中没有找到 %1$@";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it." = "TVBox JSON 订阅、M3U / TXT 直播列表，或单个 Python（.py）或 JavaScript（.js）爬虫。选择 JSON 时，请同时选上它用到的脚本，让它们放在一起。";
 "Controls Hide After" = "控件自动隐藏";
@@ -5061,7 +5063,6 @@
 "All Copies" = "所有版本";
 "Best Copy Only" = "仅最佳版本";
 "The badges show when the style in Video Tag Style is Badges." = "“视频标签样式”中的样式设为“徽章”时才会显示这些徽章。";
-"Live Sources" = "直播源";
 "That source didn't load. The list is unchanged." = "该直播源加载失败，列表未改变。";
 "Live Rooms" = "直播间";
 "Cloud Files Is Locked" = "网盘文件已锁定";
@@ -5224,3 +5225,11 @@
 "You Got %lld Points" = "已获得 %lld 积分";
 "Someone opened the link to your Year in Review." = "有人打开了你的年度回顾链接。";
 "+%lld points" = "+%lld 积分";
+"Recent Channels" = "最近频道";
+"Edit Search Words…" = "修改搜索词…";
+"Edit Search Words" = "修改搜索词";
+"Read-Aloud Voices" = "朗读语音";
+"The natural voices that read novels aloud, and the sound they made. They need to be downloaded again after removal." = "朗读小说的自然语音，以及已生成的朗读音频。删除后需要重新下载。";
+"Delete Downloaded Voices" = "删除已下载的语音";
+"Delete Downloaded Voices?" = "删除已下载的语音？";
+"Reading in one of them stops. You can download them again at any time." = "正在使用这些语音的朗读会停止。之后可以随时重新下载。";

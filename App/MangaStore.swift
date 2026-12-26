@@ -240,6 +240,26 @@ import TVCore
         NotificationCenter.default.post(name: Self.favoritesChanged, object: nil)
     }
 
+    /// Moves a favorite to the same comic on another source (`MangaLibrary.migrated`), once the new
+    /// source has answered with that comic's details: a source that fails, or a comic already
+    /// favorited there, changes nothing. Says whether the move happened.
+    @discardableResult func migrateFavorite(_ favorite: MangaLibrary.Favorite, to comic: MangaComic,
+                                            chapters: [MangaChapter], groupEnds: [Int]) -> Bool {
+        guard let moved = MangaLibrary.migrated(favorites: favorites, history: history, from: favorite.id,
+                                                to: comic, chapters: chapters, groupEnds: groupEnds) else { return false }
+        favorites = moved.favorites
+        shelfStore.save(favorites: favorites)
+        NotificationCenter.default.post(name: Self.favoritesChanged, object: nil)
+        if moved.history != history {
+            history = moved.history
+            shelfStore.save(history: history)
+            NotificationCenter.default.post(name: Self.historyChanged, object: nil)
+        }
+        updates.keep(Set(favorites.map(\.id)))
+        shelfStore.save(updates: updates)
+        return true
+    }
+
     func progress(_ comic: MangaComic) -> MangaLibrary.Progress? { history.first { $0.id == comic.identity } }
     func record(_ progress: MangaLibrary.Progress) {
         // Incognito (#3021): where reading stopped isn't kept, and the comic doesn't join Continue Reading.
