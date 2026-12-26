@@ -6755,12 +6755,13 @@ extension VideoDetailView {
     /// The width of the small tiles when every name is short (第1集, 01, 4K国语), or nil for two-line cards. The tiles
     /// are as wide as the widest name, at least 64 points: a fixed 64 cut off names of four or five characters such as
     /// 4K国语 or 第100集 (#290). Measures one name, in the same pass that checks their lengths.
+    /// A watched tile draws a check before the name; without that room a three-digit label truncated (#10284).
     private func compactTileWidth(_ items: [Episode]) -> CGFloat? {
         var widest = "", widestUnits = 0, widestDetail = ""
         for item in items {
             let title = episodeTitle(item)
             // A number of any length is short: 第1000集 turned a long series' small tiles into cards (#8610).
-            guard title.count <= 5 || title.wholeMatch(of: /第\d+[集话話期回]/) != nil else { return nil }
+            guard EpisodeCompactTiles.isShortTitle(title) else { return nil }
             // The line as text: the separators stand in for the badges' outlines (`EpisodeFileDetail`).
             if let detail = episodeDetails[item.id]?.compact, detail.count > widestDetail.count { widestDetail = detail }
             // Chinese and other wide characters take about twice the room of digits and Latin letters.
@@ -6770,14 +6771,21 @@ extension VideoDetailView {
         #if os(macOS)
         let font = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
         let small = NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .regular)
+        let checkFont = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .bold)
+        let check = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: checkFont.pointSize, weight: .bold))?
+            .size.width ?? checkFont.pointSize
         #else
         let font = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
         let small = UIFont.monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .regular)
+        let checkFont = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .bold)
+        let check = UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(font: checkFont))?.size.width
+            ?? checkFont.pointSize
         #endif
         let text = max((widest as NSString).size(withAttributes: [.font: font]).width,
                        (widestDetail as NSString).size(withAttributes: [.font: small]).width)
-        // 8 points of padding on each side, and a little room for the bold of the episode playing.
-        return max(64, (text + 20).rounded(.up))
+        // Padding, the playing episode's bold, and the watched check with its spacing (#10284).
+        return EpisodeCompactTiles.width(measuredText: text, watchMark: check)
     }
 
     /// An episode: a small tile for short names (第1集, 01), a two-line card for long ones, TMDB's still above the name
