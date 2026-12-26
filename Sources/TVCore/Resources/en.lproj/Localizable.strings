@@ -1166,6 +1166,7 @@
 "Folders First" = "Folders First";
 "Cloud Drives" = "Cloud Drives";
 "Sign in to %@ to browse its files." = "Sign in to %@ to browse its files.";
+"%@ wouldn't send this file (HTTP %lld). Its sign-in may have expired: sign out of it in Cloud Files, sign in again, then try once more." = "%@ wouldn't send this file (HTTP %lld). Its sign-in may have expired: sign out of it in Cloud Files, sign in again, then try once more.";
 "This folder is protected by a password." = "This folder is protected by a password.";
 "Apple devices can't play %@ files." = "Apple devices can't play %@ files.";
 "This file's drive is no longer in Cloud Files." = "This file's drive is no longer in Cloud Files.";

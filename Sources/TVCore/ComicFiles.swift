@@ -567,7 +567,17 @@ public enum ComicFiles {
             }
         }
         let link = RangedLink(source) { try await CloudFiles.source(url) }
-        return CachedBytes(size: try await link.length()) { try await link.read($0, $1) }
+        return CachedBytes(size: try await naming(drive) { try await link.length() }) { offset, count in
+            try await naming(drive) { try await link.read(offset, count) }
+        }
+    }
+
+    /// A drive that refuses the file's own link (401 or 403) though its folders still list: part of its sign-in is gone, as
+    /// Baidu Netdisk's can be, and "HTTP 403" alone told the viewer nothing to do about it (#9956).
+    static func naming<T>(_ drive: CloudFilesDrive, _ read: () async throws -> T) async throws -> T {
+        do { return try await read() } catch TVError.http(let code) where code == 401 || code == 403 {
+            throw TVError.unsupported(L10n.text("%@ wouldn't send this file (HTTP %lld). Its sign-in may have expired: sign out of it in Cloud Files, sign in again, then try once more.", drive.name, code))
+        }
     }
 
     /// A picture file of a drive's folder, whole.
@@ -575,11 +585,14 @@ public enum ComicFiles {
         let url = location.fileURL
         let source = try await CloudFiles.source(url)
         if source.url.isFileURL { return try Data(contentsOf: source.url) }
-        if case .alist(let server) = CloudFiles.drive(key: location.drive), server.isSMB {
+        let drive = CloudFiles.drive(key: location.drive)
+        if case .alist(let server) = drive, server.isSMB {
             let bytes = try await bytes(location)
             return try await bytes.read(exactly: Int(bytes.size), at: 0)
         }
-        return try await RangedLink(source) { try await CloudFiles.source(url) }.whole()
+        let link = RangedLink(source) { try await CloudFiles.source(url) }
+        guard let drive else { return try await link.whole() }
+        return try await naming(drive) { try await link.whole() }
     }
 
     // MARK: Tokens

@@ -1165,6 +1165,7 @@
 "Folders First" = "フォルダを先頭に";
 "Cloud Drives" = "クラウドドライブ";
 "Sign in to %@ to browse its files." = "%@ にサインインするとファイルを閲覧できます。";
+"%@ wouldn't send this file (HTTP %lld). Its sign-in may have expired: sign out of it in Cloud Files, sign in again, then try once more." = "%@ がこのファイルの送信を拒否しました（HTTP %lld）。サインインの期限が切れている可能性があります。クラウドファイルでサインアウトしてからもう一度サインインし、再度お試しください。";
 "This folder is protected by a password." = "このフォルダはパスワードで保護されています。";
 "Apple devices can't play %@ files." = "Apple デバイスでは %@ ファイルを再生できません。";
 "This file's drive is no longer in Cloud Files." = "このファイルのドライブはクラウドファイルにもうありません。";
