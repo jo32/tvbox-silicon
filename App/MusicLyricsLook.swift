@@ -55,6 +55,27 @@ enum MusicLyricsFace: String, CaseIterable, Identifiable {
 
     private static let bold: Set<Font.Weight> = [.semibold, .bold, .heavy, .black]
 
+    /// The face for word-timed lines at a picked weight (#10038); book faces have only regular and bold.
+    func ctFont(size: CGFloat, weight: Font.Weight) -> CTFont {
+        guard book == nil else { return platformFont(size: size, bold: Self.bold.contains(weight)) as CTFont }
+        let uiWeight: NovelPlatformFont.Weight = switch weight {
+        case .light: .light
+        case .medium: .medium
+        case .semibold: .semibold
+        case .bold, .heavy, .black: .bold
+        default: .regular
+        }
+        var font = NovelPlatformFont.systemFont(ofSize: size, weight: uiWeight)
+        if self == .rounded, let rounded = font.fontDescriptor.withDesign(.rounded) {
+            #if os(macOS)
+            font = NSFont(descriptor: rounded, size: size) ?? font
+            #else
+            font = UIFont(descriptor: rounded, size: size)
+            #endif
+        }
+        return font as CTFont
+    }
+
     /// The face for word-timed lines, which CoreText draws (MusicLyricDrawing): always the bold weight.
     func boldFont(size: CGFloat) -> CTFont {
         switch self {
@@ -116,6 +137,13 @@ extension MusicLyricsColor {
         face.prepare()
     }
 
+    /// The CoreText face for word-timed lines: nil keeps the drawing's own bold system face, as before;
+    /// a picked face or a picked weight (#10038) is handed over explicitly.
+    func lineFont(size: CGFloat) -> CTFont? {
+        if let pickedWeight { return face.ctFont(size: size, weight: pickedWeight) }
+        return face == .standard ? nil : face.boldFont(size: size)
+    }
+
     var face: MusicLyricsFace {
         let face = MusicLyricsFace(rawValue: appearance.font) ?? .standard
         return face == .custom && !NovelFonts.shared.hasCustomFont ? .standard : face
@@ -128,11 +156,23 @@ extension MusicLyricsColor {
     /// download, so lines set in the stand-in are set again when it arrives.
     func font(size: CGFloat, weight: Font.Weight) -> Font {
         _ = NovelFonts.shared.generation
-        return face.font(size: size, weight: weight)
+        return face.font(size: size, weight: pickedWeight ?? weight)
+    }
+
+    /// The weight the listener picked for every line (#10038), or nil for each style's own.
+    var pickedWeight: Font.Weight? {
+        switch appearance.weight {
+        case "light": .light
+        case "regular": .regular
+        case "medium": .medium
+        case "semibold": .semibold
+        case "bold": .bold
+        default: nil
+        }
     }
 
     /// Changes when the face or a downloaded face does, for layouts kept between frames (MusicLyricDrawing).
-    var faceKey: String { "\(appearance.font)#\(NovelFonts.shared.generation)" }
+    var faceKey: String { "\(appearance.font)#\(appearance.weight)#\(NovelFonts.shared.generation)" }
 
     /// The line being sung: the listener's colour, or the style's own.
     func sung(_ style: Color) -> Color { appearance.sungColor.map(Color.init) ?? style }

@@ -30,3 +30,13 @@
 "Play Podcast" = "ポッドキャストを再生";
 "Carries on with the podcast you were listening to, or plays the newest unplayed episode." = "聴いていたポッドキャストを続けます。なければ、未再生の最新エピソードを再生します。";
 "No unplayed podcast episodes. Subscribe to a show in Music, Podcasts first." = "未再生のポッドキャストエピソードがありません。まず音楽のポッドキャストで番組を購読してください。";
+"Font Weight" = "フォントの太さ";
+"Light" = "細字";
+"Regular" = "標準";
+"Medium" = "中太";
+"Semibold" = "やや太字";
+"Bold" = "太字";
+"Text Alignment" = "文字の配置";
+"Left" = "左";
+"Center" = "中央";
+"Right" = "右";
