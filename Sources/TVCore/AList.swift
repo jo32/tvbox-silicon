@@ -68,6 +68,13 @@ public struct AListServer: Codable, Hashable, Identifiable, Sendable {
     /// the right password away (#8884).
     public var isOwnWebDAV: Bool { (kind == nil || kind == .alist) && (root == "/dav" || root.hasPrefix("/dav/")) }
 
+    /// Why the server turned this account away. iCloud sync never carries a password (`AListServers.adopt`), so on another
+    /// device the user name arrives without one: that asks to sign in, rather than calling the password wrong (#10083).
+    var signInRefused: Error {
+        username.isEmpty || password.isEmpty ? CloudFilesError.signInRequired(name)
+            : TVError.unsupported(L10n.text("%@ didn't accept the user name and password.", name))
+    }
+
     static func folder(_ path: String) -> String {
         let parts = path.split(separator: "/").map { $0.removingPercentEncoding ?? String($0) }
         return "/" + parts.joined(separator: "/")
@@ -339,7 +346,7 @@ public actor AList {
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         guard answer?["code"] as? Int == 200, let token = (answer?["data"] as? [String: Any])?["token"] as? String, !token.isEmpty else {
             Diagnostics.shared.record(.warning, "files", "alist login code=\(answer?["code"] ?? "-") \(answer?["message"] ?? "")")
-            throw TVError.unsupported(L10n.text("%@ didn't accept the user name and password.", server.name))
+            throw server.signInRefused
         }
         return token
     }

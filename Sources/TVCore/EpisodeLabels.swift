@@ -167,8 +167,8 @@ public enum EpisodeLabels {
     private static let leadingNumber = regex(#"^(\d{1,3})(?=[ ._~-])"#)
     /// A version at the end, "AAC2.0" or "DDP5.1", not an episode.
     private static let versionNumber = regex(#"[0-9]\.[0-9]$"#)
-    /// H.265, H 264, x265: the codec, whose number read as episode 265 where a film's name ends with it (#9968).
-    private static let codecNumber = regex(#"(?<![a-z0-9])([hx][ ._]?)26[3-6](?![0-9])"#)
+    /// H.265, H 264, H-265, x265: the codec, whose number read as episode 265 where a film's name ends with it (#9968).
+    private static let codecNumber = regex(#"(?<![a-z0-9])([hx][ ._-]?)26[3-6](?![0-9])"#)
     /// A date at the end, "2026.01.02", not an episode.
     private static let dateStamp = regex(#"(?:19|20)[0-9]{2}[._-][0-9]{1,2}[._-][0-9]{1,2}$"#)
     private static let qualityTag = regex(#"^(?:2160p|1080p|720p|480p|4k|8k|hdr\d*|dv|dovi|hevc|h26[45]|x26[45]|60fps|国语|粤语|英语|中字|双语)$"#)

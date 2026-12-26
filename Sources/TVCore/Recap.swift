@@ -17,6 +17,10 @@ public enum Recap {
         public var year: Int
         /// Unix seconds; it changes each time the recap does.
         public var updated: Int
+        /// 1 once someone opened a year's page, which earned the person its points; nil from a server from before that.
+        public var opened: Int?
+        /// Whether sharing it still earns points.
+        public var earns: Bool { kind == .year && opened == 0 }
         public var url: URL { Audience.website.appending(path: "y/\(id)") }
         /// Past the copies of the page before its last change.
         public var freshURL: URL { url.appending(queryItems: [URLQueryItem(name: "v", value: String(updated))]) }

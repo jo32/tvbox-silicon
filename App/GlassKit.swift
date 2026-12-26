@@ -353,7 +353,7 @@ extension View {
     /// Keep the canvas from `blendingTabBar` visible at the scroll edge so posters don't show through
     /// the tab bar (#2254, #8378). The floating bar on iOS 26 has its own material.
     @ViewBuilder func opaqueTabBar() -> some View {
-        if #available(iOS 26, *) { self } else { toolbarBackground(.visible, for: .tabBar) }
+        if #available(iOS 26, *) { self } else if FloatingTabBar.inUse { self } else { toolbarBackground(.visible, for: .tabBar) }
     }
 
     /// iOS 26: the tab bar shrinks to the current tab while scrolling down, unless switched off in Settings.
@@ -363,15 +363,28 @@ extension View {
     #endif
 
     /// Before iOS 26 the tab bar is a band of the system's grey chrome material, which clashed with the theme's canvas
-    /// under it (#3863); iOS 26's glass floats over the page instead. Here it takes the canvas's own colour.
+    /// under it (#3863); iOS 26's glass floats over the page instead. Here it takes the canvas's own colour on an iPad; on an
+    /// iPhone it has no band at all, and `FloatingTabBar` draws a floating capsule of glass behind the tabs.
     /// The tab bar reads this from the page on top of a tab's stack, so every stack's root and pushed pages get it.
     @ViewBuilder func blendingTabBar() -> some View {
         #if os(iOS)
-        if #available(iOS 26, *) { self } else { toolbarBackground(Backdrop.foot, for: .tabBar) }
+        if #available(iOS 26, *) { self } else if FloatingTabBar.inUse { toolbarBackground(.hidden, for: .tabBar) } else { toolbarBackground(Backdrop.foot, for: .tabBar) }
         #else
         self
         #endif
     }
+
+    #if !os(macOS)
+    /// Light or dark ink for the bars over a page that paints itself: the navigation bar, and the floating tab bar, whose
+    /// glass turns with it. The glass of iOS 26 sees for itself what lies under it.
+    @ViewBuilder func barsColorScheme(_ scheme: ColorScheme?) -> some View {
+        #if os(iOS)
+        if FloatingTabBar.inUse { toolbarColorScheme(scheme, for: .navigationBar).background { FloatingBarInk(scheme: scheme) } } else { toolbarColorScheme(scheme, for: .navigationBar) }
+        #else
+        toolbarColorScheme(scheme, for: .navigationBar)
+        #endif
+    }
+    #endif
 
     // iOS 17 and tvOS 17 stand-ins for iOS 18 and tvOS 18 APIs. macOS 15 always takes the first branch.
 

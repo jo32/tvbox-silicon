@@ -149,7 +149,12 @@ struct MusicCollectionTile: View {
 struct MusicBrowseShelves: View {
     let sections: [MusicBrowseSection]
     #if !os(tvOS)
+    /// On the Music page a shelf can be hidden from its heading's menu (#6866); a source's own page lists them all. Not on
+    /// Apple TV, which has no Edit Layout to bring one back.
+    var hides = false
+    @StoredSetting(MusicBrowse.hiddenShelvesKey) private var hiddenShelves = ""
     @State private var shuffled: [String: [MusicCollection]] = [:]
+    private var shown: [MusicBrowseSection] { hides ? MusicBrowse.shown(sections, hidden: hiddenShelves) : sections }
     #endif
 
     var body: some View {
@@ -167,10 +172,18 @@ struct MusicBrowseShelves: View {
         .padding(.horizontal, -MusicBrowseMetrics.inset)
         #else
         VStack(alignment: .leading, spacing: MusicBrowseMetrics.sectionSpacing) {
-            ForEach(sections) { section in
+            ForEach(shown) { section in
                 let items = shuffled[section.id] ?? section.collections
                 VStack(alignment: .leading, spacing: MusicBrowseMetrics.headerSpacing) {
                     MusicSectionLink(title: section.title) { MusicCollectionsPage(title: section.title, collections: items) }
+                        .contextMenu {
+                            if hides {
+                                Button { withAnimation(ContinuousMotion.rows) { hiddenShelves = MusicBrowse.hidingShelf(section, in: hiddenShelves) } } label: {
+                                    Label(L10n.text("Hide"), menuIcon: "eye.slash")
+                                }
+                                .accessibilityIdentifier("music.shelf.hide")
+                            }
+                        }
                         // Before the chevron, which stays in line with the other shelves' chevrons.
                         .overlay(alignment: .trailing) {
                             if section.id == MusicBrowse.playlists && items.count > 1 { shuffleButton(section.id, items) }

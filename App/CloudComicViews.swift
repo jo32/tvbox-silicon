@@ -70,7 +70,7 @@ private struct CloudComicReader: ViewModifier {
                 chapter = details.chapters.firstIndex { $0.id == progress.chapterID } ?? 0
                 page = progress.page
             }
-            reading = MangaReading(comic: details.comic, chapters: details.chapters, chapter: chapter, page: page)
+            reading = MangaReading(comic: details.comic, chapters: details.chapters, chapter: chapter, page: page, groupEnds: details.groupEnds)
         } catch is CancellationError {
         } catch {
             Diagnostics.shared.failure("comics", "open", error)
