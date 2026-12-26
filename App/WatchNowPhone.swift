@@ -91,7 +91,7 @@ struct WatchNowPhonePage: View {
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(entries.isEmpty ? .automatic : .hidden, for: .navigationBar)
         .opaqueTabBar()
-        .toolbarColorScheme(entries.isEmpty || !usesPosterTint ? nil : hero.paint?.isDark == false ? .light : .dark, for: .navigationBar)
+        .barsColorScheme(entries.isEmpty || !usesPosterTint ? nil : hero.paint?.isDark == false ? .light : .dark)
         #endif
         .toolbar {
             // Quick search from Watch Now (#2830): the capsule's magnifier opens Global Search, whose

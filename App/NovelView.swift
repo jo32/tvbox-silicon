@@ -1139,23 +1139,8 @@ struct NovelShelfView: View {
             }
             LazyVGrid(columns: NovelLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                 ForEach(shown) { entry in
-                    if editing {
-                        Button {
-                            if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
-                        } label: {
-                            NovelCard(entry: entry)
-                                .overlay(alignment: .topLeading) {
-                                    Image(systemName: selected.contains(entry.id) ? "checkmark.circle.fill" : "circle")
-                                        .font(.title3)
-                                        .foregroundStyle(selected.contains(entry.id) ? Brand.accent : .secondary)
-                                        .background(Circle().fill(.thinMaterial).padding(2))
-                                        .padding(6)
-                                }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("novel.shelf.select." + entry.id)
-                    } else {
-                        NovelShelfBookLink(entry: entry, reading: $reading)
+                    NovelShelfBookLink(entry: entry, reading: $reading, ticked: editing ? selected.contains(entry.id) : nil) {
+                        if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
                     }
                 }
             }
