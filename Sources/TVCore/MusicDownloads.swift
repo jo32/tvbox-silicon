@@ -63,8 +63,15 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     @ObservationIgnored private let collectionRows = DownloadIndex.List<MusicDownloadedCollection>("collections", id: \.id)
     /// Called each time a download starts running. The iOS app uses it to keep downloads going in the background.
     @ObservationIgnored public var onStart: (@MainActor () -> Void)?
+    /// Posted by `remove(_:)` with the removed song IDs under `removedIDsKey`, after their files are gone (#9913):
+    /// a song playing from its saved file would otherwise play on from the deleted file.
+    public static let removedNotification = Notification.Name("MusicDownloadLibrary.removed")
+    public static let removedIDsKey = "ids"
     /// Finds a song's channel; nil asks as playing would (`resolve`). Tests set it.
     @ObservationIgnored var resolver: ((MusicTrack) async throws -> Channel)?
+    /// The channels the listener picked by hand while playing, by song ID: a download asks that one first. Asking anew,
+    /// it saved the channel just turned away from, a version without the singer for one (#9948).
+    @ObservationIgnored private(set) var picked: [String: MusicCandidate] = [:]
     /// How many times each song waited for the channels' request budgets (`budgetWait`).
     @ObservationIgnored private var budgetWaits: [String: Int] = [:]
     /// No song starts before this: the channels' request budgets are spent (`hold`).
@@ -132,6 +139,9 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         save(); schedule()
     }
 
+    /// The listener switched `track` to `candidate`, and it plays.
+    public func remember(_ candidate: MusicCandidate, for track: MusicTrack) { picked[track.id] = candidate }
+
     /// Puts a failed download back in the queue.
     public func retry(_ id: String) {
         guard let item = item(id: id), item.status == .failed || item.status == .paused else { return }
@@ -157,6 +167,7 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
             return entry.trackIDs.isEmpty ? nil : entry
         }
         save(); saveCollections(); schedule()
+        NotificationCenter.default.post(name: Self.removedNotification, object: self, userInfo: [Self.removedIDsKey: ids])
     }
 
     /// Removes an album or playlist with its songs, except those another saved one also keeps.
@@ -381,6 +392,9 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         do {
             if let own = try await MusicOwnPlayback.selection(for: track, download: true) {
                 selection = own
+            } else if let choice = picked[id],
+                      let chosen = try? await resolver.refresh(choice, track: track, preference: preferences.downloadPreference, cache: MusicStreamCache()) {
+                selection = chosen
             } else {
                 // Downloads follow their own quality setting when set (#8155), else the default.
                 selection = try await resolver.select(track, preference: preferences.downloadPreference)
