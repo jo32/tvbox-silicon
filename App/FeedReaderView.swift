@@ -54,6 +54,9 @@ struct FeedReaderView: View {
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
                 }
+                Divider()
+                // Read to the end: keep it, or leave it for later, without going back to the list (#6881).
+                actions
                 if let link = article.item.link {
                     Divider()
                     #if os(tvOS)
@@ -135,6 +138,24 @@ struct FeedReaderView: View {
             }
             .disabled(store.fontSize >= FeedStore.fontRange.upperBound)
             .accessibilityLabel(L10n.text("Larger"))
+            Spacer(minLength: 0)
+        }
+        .controlButton()
+        .tvFocusSection()
+    }
+
+    /// Star and Mark as Unread, as the list's menu has them. Opening the article marked it read already.
+    private var actions: some View {
+        let starred = store.isStarred(article), read = store.isRead(article)
+        return HStack(spacing: 12) {
+            Button { store.setStarred(!starred, article: article) } label: {
+                Label(starred ? L10n.text("Unstar") : L10n.text("Star"), systemImage: starred ? "star.fill" : "star")
+            }
+            .accessibilityIdentifier("feed.reader.star")
+            Button { store.setRead(!read, article: article) } label: {
+                Label(read ? L10n.text("Mark as Unread") : L10n.text("Mark as Read"), systemImage: read ? "circle" : "checkmark.circle")
+            }
+            .accessibilityIdentifier("feed.reader.unread")
             Spacer(minLength: 0)
         }
         .controlButton()
