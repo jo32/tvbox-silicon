@@ -575,6 +575,20 @@ struct MangaReaderView: View {
                     .animation(ContinuousMotion.settle, value: musicRoom)
                     .allowsHitTesting(false)
             }
+            #if !os(tvOS)
+            // Chrome hidden, the page count stays as one small pill in the corner (KiokuYomi's
+            // immersion keeps position visible without the bars): where the reader is, nothing else.
+            if !chrome, !model.currentPages.isEmpty {
+                Text("\(min(model.position.page + 1, model.currentPages.count)) / \(model.currentPages.count)")
+                    .font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .glassSurface(MangaReaderChrome.glass, in: Capsule())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 16).padding(.bottom, 16 + musicRoom)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            #endif
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
         }
         .subtitleTranslation(active: model.translation.needsSession)
