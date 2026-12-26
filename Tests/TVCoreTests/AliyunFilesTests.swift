@@ -121,7 +121,8 @@ import Testing
     /// An original the drive sends too slowly (#10035) gives way to the transcoded copy; one that keeps up doesn't.
     @Test func aSlowOriginalGivesWayToTheTranscodedCopy() async throws {
         AliyunStub.reset()
-        let drive = AliyunFiles(session: AliyunStub.session, load: { "r1" }, store: { _, _ in })
+        let saved = AliyunSaved("r1")
+        let drive = AliyunFiles(session: AliyunStub.session, load: { saved.token }, store: { saved.replace($0, with: $1) })
         #expect(try await drive.stream("2:v1", name: "第1集.mkv").scheme == CloudStreams.scheme)
         // 1,234,567 bytes over 100 s want 12 KB/s.
         #expect(await !drive.playsCopy("2:v1", name: "第1集.mkv", speed: 20_000, duration: 100))
