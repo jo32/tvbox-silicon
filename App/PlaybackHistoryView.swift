@@ -654,13 +654,13 @@ struct HistoryCard: View {
                 .zoomCover(cornerRadius: 10)
             Text(cloudWork?.name ?? entry.context.displayVideoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                 .cardCaption()
-            // The source stays whole at the line's end and the episode gives way (#9927): joined in one
-            // text, a long episode name cut the source off, and Continue Watching showed no source at all.
+            // Two texts, so each keeps its share of the line (#9927): joined in one, a long episode name cut the source
+            // off, and Continue Watching showed no source at all.
             HStack(spacing: 4) {
                 Text(episodeLabel).lineLimit(1)
                 if !entry.context.sourceName.isEmpty {
                     Text("·").fixedSize()
-                    Text(SourceLabel(entry.context.sourceName).text).lineLimit(1).layoutPriority(1)
+                    Text(SourceLabel(entry.context.sourceName).text).lineLimit(1)
                 }
             }
             .font(.caption).foregroundStyle(.secondary).cardCaption()
