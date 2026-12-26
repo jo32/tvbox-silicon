@@ -716,6 +716,15 @@ enum SystemSpeech {
         }
     }
 
+    /// Deletes the downloaded voices and the sound they made (#10143). Reading in one stops first; the panel then offers
+    /// the download again.
+    func deleteVoices() {
+        stopPreview()
+        if voice.isKokoro { stop() }
+        KokoroModel.shared.remove()
+        NovelSpeechCache.removeAll()
+    }
+
     func stopPreview() {
         previewRun += 1
         guard previewing != nil || previewOutput != nil else { return }
@@ -1142,11 +1151,12 @@ enum SystemSpeech {
     }
 
     func start(paused: Bool) throws {
+        guard !paused else { return engine.prepare() }
         if !engine.isRunning {
             engine.prepare()
             try engine.start()
         }
-        if !paused { player.play() }
+        player.play()
     }
 
     func resume() throws {
@@ -1154,7 +1164,12 @@ enum SystemSpeech {
         player.play()
     }
 
-    func pause() { player.pause() }
+    /// The engine pauses too. With only the player paused it went on playing silence, so iOS took the app for one that
+    /// was still playing: a press on AirPods then said Pause again instead of Play (#10130).
+    func pause() {
+        player.pause()
+        engine.pause()
+    }
 
     /// Drops everything queued; their completions still arrive and are ignored by the caller.
     func stop() { player.stop() }
