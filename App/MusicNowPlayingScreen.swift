@@ -301,16 +301,6 @@ struct MusicNowPlayingScreen: View {
     /// AirPlay device set the volume, and the space went to the cover and the row.
     @ViewBuilder private func controls(_ music: MusicPlaybackSession) -> some View {
         MusicScrubber().padding(.top, 16)
-        if panel == .lyrics {
-            // Reserve the row while the format is unavailable so the scrubber and controls stay put.
-            ZStack {
-                if let format = MusicSkinParts.format(music) {
-                    audioFormat(format, music: music, belowScrubber: true)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 22)
-        }
         playbackStatus(music)
         transport(music)
         bottomBar(music).padding(.top, 18)
@@ -323,15 +313,9 @@ struct MusicNowPlayingScreen: View {
         return track.source == nil && music.sourceStream == nil && music.selection?.track.id == track.id
     }
 
-    @ViewBuilder private func audioFormat(_ format: String, music: MusicPlaybackSession, belowScrubber: Bool) -> some View {
+    @ViewBuilder private func audioFormat(_ format: String, music: MusicPlaybackSession) -> some View {
         let caption = Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
-        let capsule = Group {
-            if belowScrubber {
-                caption.minimumScaleFactor(0.75).truncationMode(.middle)
-            } else {
-                caption
-            }
-        }
+        let capsule = caption
         .padding(.horizontal, 7).padding(.vertical, 2)
         .background(.white.opacity(0.14), in: Capsule())
 
@@ -447,10 +431,17 @@ struct MusicNowPlayingScreen: View {
                 }
                 MusicTrackLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
                     .font(compact ? .subheadline : .title3).foregroundStyle(.secondary)
-                // What the channel is sending (#6644); in the lyrics panel it moves below the scrubber.
-                if panel != .lyrics, let format = MusicSkinParts.format(music) {
-                    audioFormat(format, music: music, belowScrubber: false)
+                // What the channel is sending (#6644), under the artist in every panel: below the scrubber in
+                // the lyrics panel it pushed the scrubber up and took a row from the lines (#9671).
+                if let format = MusicSkinParts.format(music) {
+                    audioFormat(format, music: music)
                         .padding(.top, 2)
+                }
+                // Its row is kept while the channel is still being looked for, so the title and the cover don't move up
+                // once the sound starts (#9896).
+                if music.track != nil, MusicSkinParts.format(music) == nil {
+                    Text(" ").font(.caption2.weight(.semibold)).lineLimit(1).padding(.vertical, 2).padding(.top, 2)
+                        .accessibilityHidden(true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
