@@ -5,8 +5,8 @@ import TVCore
 import WebKit
 #endif
 
-// Tabs the website adds (`tabs` in website/public/festivals.json): a yearly review, an activity. Each shows one web page,
-// which can ask the app who is signed in (Docs/DEVELOPMENT.md, "Website tabs").
+// Tabs the website adds (`tabs` in website/public/festivals.json): the viewer's Year in Review, which is the app's own page
+// (RecapViews.swift), or an activity: one web page, which can ask the app who is signed in (Docs/DEVELOPMENT.md, "Website tabs").
 
 extension AppSection {
     /// The slots the website's tabs fill, in the feed's order.
@@ -38,7 +38,14 @@ struct ActivitySectionPage: View {
         Color.clear
         #else
         if let activity = Festivals.shared.activity(in: section) {
-            ActivityPage(activity: activity).id(activity.id).onAppear { Festivals.shared.markOpened(activity) }
+            Group {
+                if activity.isYearInReview {
+                    RecapEditor(request: RecapRequest(kind: .year, year: RecapStore.tabYear), tab: activity.title.text())
+                } else {
+                    ActivityPage(activity: activity)
+                }
+            }
+            .id(activity.id).onAppear { Festivals.shared.markOpened(activity) }
         } else {
             // Only for the moment the tab ends.
             Color.clear.screenBackdrop()

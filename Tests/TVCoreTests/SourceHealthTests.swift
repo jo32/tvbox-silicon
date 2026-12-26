@@ -93,3 +93,10 @@ private struct Failure: Error {}
     #expect(redraws { health.record(site, origin: origin, seconds: 1, error: nil, now: now) })
     #expect(!health.failing(site, origin: origin, now: now))
 }
+
+/// Sort by Response Time (#6368): the quickest first, the ones without a time last, ties and those in their own order.
+@Test func quickestSourcesComeFirstAndUnknownOnesLast() {
+    #expect(SourceHealth.quickestFirst(["a", "b", "c", "d", "e"], seconds: [nil, 2, 0.5, nil, 2]) == ["c", "b", "e", "a", "d"])
+    #expect(SourceHealth.quickestFirst(["a", "b"], seconds: [nil, nil]) == ["a", "b"])
+    #expect(SourceHealth.quickestFirst([String](), seconds: []).isEmpty)
+}

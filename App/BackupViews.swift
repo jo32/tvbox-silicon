@@ -40,6 +40,12 @@ struct BackupSettingsView: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
     private var center: BackupCenter { BackupCenter.shared }
+    @State private var confirmsReset = false
+    #if os(tvOS)
+    @FocusState private var resetFocused: Bool
+    #endif
+    /// How many settings the last Restore Default Settings put back.
+    @State private var resetCount: Int?
     #if !os(tvOS)
     @State private var exportFile: BackupFile?
     @State private var exporting = false
@@ -76,8 +82,15 @@ struct BackupSettingsView: View {
                 SettingsLinkRow(symbol: "qrcode", tint: .green, title: L10n.text("Copy from iPhone or iPad")) { BackupReceiveView() }
             }
             webDAVGroup
+            resetGroup
         }
         #if !os(tvOS)
+        .confirmationDialog(L10n.text("Restore Default Settings?"), isPresented: $confirmsReset, titleVisibility: .visible) {
+            Button(L10n.text("Restore Defaults"), role: .destructive) { resetCount = Self.restoreDefaultSettings() }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: {
+            Text(Self.resetNote)
+        }
         .fileExporter(isPresented: $exporting, document: exportFile, contentType: .json,
                       defaultFilename: BackupFileName.export(date: Date())) { result in
             switch result {
@@ -93,6 +106,49 @@ struct BackupSettingsView: View {
         .copyingFileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in open(result) }
         .task { if QABackup.action == "export" { export() } }
         #endif
+    }
+
+    private static var resetNote: String {
+        L10n.text("Appearance, Discover's layout, playback, controls and danmaku go back to their defaults. Subscriptions, accounts, favorites, history, downloads and blocked words are kept.")
+    }
+
+    /// Restore Default Settings (#6292), for whoever has changed too much to find the way back.
+    private var resetGroup: some View {
+        SettingsGroup(footer: resetCount.map { L10n.text("%lld settings restored.", $0) } ?? Self.resetNote) {
+            #if os(tvOS)
+            // A second press confirms: a dialog on a page pushed on Apple TV hangs (#272).
+            SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text(confirmsReset ? "Press Again to Restore Defaults" : "Restore Default Settings"),
+                              destructive: true) {
+                if confirmsReset { resetCount = Self.restoreDefaultSettings(); confirmsReset = false } else { confirmsReset = true }
+            }
+            .focused($resetFocused)
+            .onChange(of: resetFocused) { _, focused in if !focused { confirmsReset = false } }
+            .accessibilityIdentifier("backup.resetSettings")
+            #else
+            SettingsActionRow(symbol: "arrow.counterclockwise", title: L10n.text("Restore Default Settings"), destructive: true) { confirmsReset = true }
+                .accessibilityIdentifier("backup.resetSettings")
+            #endif
+        }
+    }
+
+    /// How the player looks and plays, which a backup leaves out as a matter of the device. By name: some are of one
+    /// platform only. Only switches and choices belong here, never what the viewer typed, picked for a title or saved.
+    private static let playerSettings: Set<String> = [
+        "player.engine", "player.newControls", "player.videoFill", "player.pictureAspect", "player.pictureInPicture", "player.hideFastLines",
+        "player.button.airPlay", "player.loadingPattern", "player.loadingReveal", "player.loadingTuning",
+        "player.showsTimeAndBattery", "player.mac.showsTimeAndBattery", "player.timeAndBatteryAlways", "player.timeAndBatteryTransparent",
+        "player.timeAndBatteryTopLeft", "player.cornerCompact", "player.batteryPercentage", "player.showsNetworkType",
+        "player.networkSpeedAlways", "player.tagsAlways", "player.tags.hidden",
+    ]
+
+    /// The settings a backup carries and the player's own, less what isn't a matter of taste: the words the viewer blocked,
+    /// what the app may send or ask, and which subscriptions update and alert by themselves, which stay as they were chosen.
+    /// The colour theme is the open profile's (#1594), so another profile's stays.
+    private static func restoreDefaultSettings() -> Int {
+        let themed = ColorThemes.shared.resetChoice()
+        let count = SettingsReset.reset(.standard, keys: playerSettings.union(Store.backupSettings.keys),
+                                        keeping: ["danmakuBlockedWords", ColorThemes.key, SubscriptionAutoUpdate.key, FollowNotifications.alertsEnabledKey, ErrorReports.key, MetadataProxy.key, TMDBMatch.key, PlaybackSkipLookup.enabledKey])
+        return count + (themed ? 1 : 0)
     }
 
     @ViewBuilder private var webDAVGroup: some View {
