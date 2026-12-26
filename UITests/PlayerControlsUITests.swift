@@ -151,6 +151,14 @@ final class PlayerControlsUITests: XCTestCase {
         let shown = settings.waitForExistence(timeout: 5)
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "more-menu"; shot.lifetime = .keepAlways; add(shot)
         XCTAssertTrue(shown, "the menu lists More's pages")
+        XCTAssertTrue(more.exists, "the tab bar stays visible while More's menu is open")
+        XCTAssertTrue(app.tabBars.buttons.element(boundBy: 0).exists, "the other tabs stay visible too")
+        // Dismiss without choosing: the bar should already be showing, not blank until the animation ends (#10029).
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        XCTAssertFalse(settings.waitForExistence(timeout: 2), "tapping outside closes the menu")
+        XCTAssertTrue(more.exists, "the tab bar is back as soon as the menu closes")
+        more.press(forDuration: 1.2)
+        XCTAssertTrue(settings.waitForExistence(timeout: 5), "the menu lists More's pages")
         settings.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "the page opens")
     }
