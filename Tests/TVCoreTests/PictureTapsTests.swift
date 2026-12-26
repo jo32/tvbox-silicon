@@ -72,6 +72,21 @@ import Testing
     #expect(PictureSeek.secondsPerPoint(width: 900, duration: 2700, span: PictureSeek.span(for: 1200)) == 0.4)
 }
 
+@Test func aChosenSwipeSpanKeepsAccelerationAndClampsToTheVideo() {
+    #expect(PictureSeek.spanChoices == [60, 180, 300, 600])
+    #expect(PictureSeek.normalizedSpan(0) == 180)
+    #expect(PictureSeek.normalizedSpan(.nan) == 180)
+    #expect(PictureSeek.normalizedSpan(999) == 180)
+    #expect(PictureSeek.span(for: 300, base: 60) == 60)
+    #expect(PictureSeek.span(for: -1200, base: 300) == 600)
+    #expect(PictureSeek.span(for: .nan, base: 600) == 600)
+    #expect(PictureSeek.span(for: 1200, base: 999) == 360)
+    let span = PictureSeek.span(for: 0, base: 600)
+    #expect(PictureSeek.target(from: 600, moved: 450, width: 900, duration: 2700, span: span) == 900)
+    #expect(PictureSeek.target(from: 30, moved: -900, width: 900, duration: 120, span: span) == 0)
+    #expect(PictureSeek.secondsPerPoint(width: 600, duration: 120, span: span) == 0.2)
+}
+
 @Test func slidingUpOrDownSetsALevelAwayFromTheEdges() {
     #expect(PictureLevel.value(from: 0.5, moved: -300, height: 800) == 1)
     #expect(PictureLevel.value(from: 0.5, moved: 150, height: 800) == 0.25)
@@ -290,4 +305,25 @@ import Testing
     #expect(oldEntries.map(\.scope) == ["old", "new1", "new2", "new3"])
     #expect(oldEntries.map(\.aspect) == [.standard, .original, .original, .original])
     #expect(oldEntries.first?.fill == .fill)
+}
+
+@Test func pictureShiftSnapsToChoices() {
+    #expect(PictureShift.clamped(0) == 0)
+    #expect(PictureShift.clamped(-0.07) == -0.05)
+    #expect(PictureShift.clamped(0.4) == 0.1)
+    #expect(PictureShift.clamped(-0.4) == -0.1)
+}
+
+@Test func aMovedPictureShowsItsFootAndNeverAGap() throws {
+    let wide = CGSize(width: 1920, height: 1080), phone = CGSize(width: 874, height: 402)
+    let up = try #require(PictureShift.zoom(-0.05, picture: wide, in: phone))
+    #expect(up.scale == PictureZoom.fillScale(picture: wide, in: phone) && abs(up.offset.height + 20.1) < 0.01 && up.offset.width == 0)
+    // A picture hardly taller than the player moves only as far as its own edge.
+    let near = CGSize(width: 800, height: 402), edge = try #require(PictureShift.zoom(-0.1, picture: near, in: phone))
+    let shown = edge.rect(of: CGRect(origin: .zero, size: PictureZoom.fitted(near, in: phone)), in: phone)
+    #expect(abs(shown.maxY - phone.height) < 0.01)
+    // Centred, cropped at the sides instead, or of no known size: as Fill always was.
+    #expect(PictureShift.zoom(0, picture: wide, in: phone) == nil)
+    #expect(PictureShift.zoom(-0.1, picture: wide, in: CGSize(width: 402, height: 874)) == nil)
+    #expect(PictureShift.zoom(-0.1, picture: .zero, in: phone) == nil)
 }

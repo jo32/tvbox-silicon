@@ -1074,6 +1074,9 @@ struct MusicSettingsView: View {
     // Present from the page root: Form sections are flattened into multiple rows.
     @State private var editingLyricsMirror = false
     @State private var editingLyricsLook = false
+    #if os(macOS)
+    @State private var editsLayout = false
+    #endif
     @State private var editingLyricsServer = false
     @State private var showsSound = false
     @State private var showsOrder = false
@@ -1226,6 +1229,24 @@ struct MusicSettingsView: View {
                     Button { showsOrder = true } label: { MusicSearchOrderLabel() }.buttonStyle(.plain)
                     #endif
                 }
+                // The Music page's sections, in the viewer's own order (#9128).
+                Section {
+                    #if os(iOS)
+                    NavigationLink(L10n.text("Edit Layout")) { MusicHomeLayoutEditor() }
+                        .accessibilityIdentifier("music.settings.layout")
+                    #else
+                    Button { editsLayout = true } label: {
+                        HStack {
+                            Text(L10n.text("Edit Layout"))
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("music.settings.layout")
+                    #endif
+                }
                 // The lyrics' face, size, colours, next line and floating lyrics (#4604, #4848, #5169), with a preview.
                 Section {
                     Button { editingLyricsLook = true } label: {
@@ -1311,6 +1332,9 @@ struct MusicSettingsView: View {
         #if os(macOS)
         .sheet(isPresented: $showsSound) { MusicSoundView() }
         .sheet(isPresented: $showsOrder) { MusicSearchOrderPage() }
+        .sheet(isPresented: $editsLayout) {
+            MusicSheet(title: L10n.text("Edit Layout"), symbol: "rectangle.grid.1x2") { MusicHomeLayoutEditor() }
+        }
         #endif
         #if DEBUG
         // `-qaLyricsLook 1` opens Lyrics Appearance, `-qaLyricsServer 1` My Lyrics Server, for screenshots.

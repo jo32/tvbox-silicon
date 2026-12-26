@@ -52,6 +52,20 @@ import Testing
         #expect(try JSONDecoder().decode(Video.self, from: Data(saved.utf8)).tagIDs == nil)
     }
 
+    @Test func tagsOnlyTheDetailAnswerHasShowToo() throws {
+        func video(_ fields: [String: String]) throws -> Video {
+            try #require(Video(json: fields.mapValues { .string($0) }.merging(["vod_id": .string("x")]) { $1 }, origin: origin))
+        }
+        // #4696: the listing named none, so the page showed none.
+        let bare = try video([:]), detail = try video(["type_name": "电影", "vod_tag": "科幻,灾难，动作/冒险"])
+        #expect(bare.tags(with: nil).isEmpty)
+        #expect(bare.tags(with: detail) == ["电影", "科幻", "灾难", "动作", "冒险"])
+        // The listing's come first, a tag both give shows once, and a drive's marker never does.
+        let listed = try video(["vod_class": "动作, 科幻", "vod_tag": "folder"])
+        #expect(listed.tags(with: detail) == ["动作", "科幻", "电影", "灾难", "冒险"])
+        #expect(listed.tags(with: bare) == ["动作", "科幻"])
+    }
+
     @Test func spaceCategoriesNameTheirUP() {
         #expect(BilibiliAPI.creator(category: "up_546195") == 546195)
         #expect(BilibiliAPI.creator(category: "up_546195_click") == nil)
