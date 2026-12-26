@@ -1077,7 +1077,7 @@ struct MangaSearchView: View {
                                 await MangaImages.shared.prepareCovers(source: key, urls: urls, generation: mine, width: width)
                                 return nil
                             }
-                            comics += fresh
+                            comics = MangaComic.searchOrdered(comics + fresh, keyword: keyword)
                             continue
                         }
                     case .failure(let failure): failures.append(MangaSearchMiss(id: source.key, name: source.name, message: failure.message))

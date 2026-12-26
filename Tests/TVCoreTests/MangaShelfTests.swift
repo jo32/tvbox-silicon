@@ -373,6 +373,18 @@ func comicShelfSaveCost() throws {
     #expect(!comic.matches("bleach"))
 }
 
+/// All-sources search puts the titles matching the word first, in either Chinese script, and
+/// keeps every other hit behind them in the order the sources answered.
+@Test func mangaSearchOrdersMatchingTitlesFirst() {
+    let comics = [
+        MangaComic(id: "1", sourceKey: "fast", title: "鬼灭学园"),
+        MangaComic(id: "2", sourceKey: "slow", title: "鬼滅之刃"),
+        MangaComic(id: "3", sourceKey: "fast", title: "进击的巨人"),
+    ]
+    #expect(MangaComic.searchOrdered(comics, keyword: "鬼灭之刃").map(\.id) == ["2", "1", "3"])
+    #expect(MangaComic.searchOrdered(comics, keyword: "").map(\.id) == ["1", "2", "3"])
+}
+
 /// Favorites sort (#4720): updates keeps the order passed in, title and recently-added reorder.
 @Test func mangaFavoritesSortByTitleAndAdded() {
     func favorite(_ title: String, daysAgo: Double) -> MangaLibrary.Favorite {
