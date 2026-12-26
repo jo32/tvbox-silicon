@@ -481,19 +481,21 @@ actor MangaDecodeGate {
     }
 }
 
-/// Brightness and warmth of the page pictures (Page Adjustments): a colour multiply to dim and warm or cool, a lift to
-/// brighten. Only the picture is tinted, never the reader's controls, and nothing is added at the defaults.
+/// Brightness, warmth and contrast of the page pictures (Page Adjustments): a colour multiply to dim and warm or
+/// cool, a lift to brighten. Only the picture is tinted, never the reader's controls, and nothing is added at the
+/// defaults.
 struct MangaPageTint: ViewModifier {
     @State private var store = MangaStore.shared
     func body(content: Content) -> some View {
         let brightness = store.pageBrightness, warmth = min(1, max(-1, store.pageWarmth))
-        if abs(brightness - 1) < 0.001, abs(warmth) < 0.001 {
+        let contrast = MangaPageContrast.clamped(store.pageContrast)
+        if abs(brightness - 1) < 0.001, abs(warmth) < 0.001, abs(contrast - 1) < 0.001 {
             content
         } else {
             // Warm takes blue down, cool takes red down; a multiply can only darken, so brighter is a lift.
             let dim = min(1, brightness), lift = max(0, brightness - 1) * 0.3
             let red = dim * (1 - 0.18 * max(0, -warmth)), green = dim * (1 - 0.05 * abs(warmth)), blue = dim * (1 - 0.25 * max(0, warmth))
-            content.colorMultiply(Color(red: red, green: green, blue: blue)).brightness(lift)
+            content.colorMultiply(Color(red: red, green: green, blue: blue)).brightness(lift).contrast(contrast)
         }
     }
 }
@@ -2067,6 +2069,13 @@ private struct MangaPageAdjustments: View {
                             Image(systemName: "sun.min").foregroundStyle(.secondary)
                             Slider(value: $store.pageBrightness, in: 0.5...2, step: 0.05)
                             Image(systemName: "sun.max").foregroundStyle(.secondary)
+                        }
+                    }
+                    LabeledContent(L10n.text("Page Contrast")) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "circle.lefthalf.filled").foregroundStyle(.secondary)
+                            Slider(value: $store.pageContrast, in: MangaPageContrast.range, step: 0.05)
+                            Image(systemName: "circle.righthalf.filled").foregroundStyle(.secondary)
                         }
                     }
                     LabeledContent(L10n.text("Warmth")) {

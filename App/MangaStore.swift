@@ -97,14 +97,20 @@ import TVCore
         didSet { UserDefaults.standard.set(pageWarmth, forKey: "manga.pageWarmth") }
     }
 
+    /// Contrast for comic pages, 0.5 (faded) to 1.5 (deepened), 1 unchanged. Beside brightness and warmth:
+    /// a washed-out scan wants all three, and brightness alone cannot put the blacks back.
+    var pageContrast = MangaPageContrast.clamped(UserDefaults.standard.object(forKey: "manga.pageContrast") as? Double ?? 1) {
+        didSet { UserDefaults.standard.set(pageContrast, forKey: "manga.pageContrast") }
+    }
+
     /// What a double tap zooms to: the viewer's choice once made, else the platform's own (`builtIn`).
     func doubleTapZoom(builtIn: Double) -> Double {
         UserDefaults.standard.object(forKey: "manga.pageZoomFactor") == nil ? builtIn : pageZoomFactor
     }
     /// Page Adjustments' Reset: the reader as it is by default.
     func resetPageAdjustments() {
-        pageBrightness = 1; pageWarmth = 0; prefetchAhead = 0; pageZoomFactor = 2.5
-        for key in ["manga.pageBrightness", "manga.pageWarmth", "manga.prefetchAhead", "manga.pageZoomFactor"] {
+        pageBrightness = 1; pageWarmth = 0; pageContrast = 1; prefetchAhead = 0; pageZoomFactor = 2.5
+        for key in ["manga.pageBrightness", "manga.pageWarmth", "manga.pageContrast", "manga.prefetchAhead", "manga.pageZoomFactor"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
     }

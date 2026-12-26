@@ -33,6 +33,13 @@ public enum MangaAutoAdvance {
     }
 }
 
+/// Page contrast (Page Adjustments): 1 leaves the page as drawn, below fades it, above deepens it. Kept in
+/// the range the slider offers, whatever an older or hand-edited defaults value says.
+public enum MangaPageContrast {
+    public static let range = 0.5...1.5
+    public static func clamped(_ value: Double) -> Double { min(range.upperBound, max(range.lowerBound, value)) }
+}
+
 /// New chapters of the comics the viewer follows (#1105): the chapter count the source shows now, against the count the
 /// viewer last saw, on the comic's page or while reading. Both are kept by comic.
 public struct MangaUpdates: Codable, Equatable, Sendable {

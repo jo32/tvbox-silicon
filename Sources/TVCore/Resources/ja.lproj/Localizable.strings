@@ -1260,6 +1260,7 @@
 "Back to Normal Speed" = "通常の速度に戻す";
 "%lld s" = "%lld 秒";
 "Brightness" = "明るさ";
+"Page Contrast" = "ページのコントラスト";
 "Slide for Brightness and Volume" = "スライドで明るさと音量を調整";
 "Tab Bar Labels" = "タブバーのラベル";
 "Launch Page" = "起動ページ";

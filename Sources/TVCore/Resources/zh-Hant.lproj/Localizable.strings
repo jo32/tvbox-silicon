@@ -1260,6 +1260,7 @@
 "Back to Normal Speed" = "恢復正常速度";
 "%lld s" = "%lld 秒";
 "Brightness" = "亮度";
+"Page Contrast" = "頁面對比度";
 "Slide for Brightness and Volume" = "滑動調整亮度和音量";
 "Tab Bar Labels" = "標籤列文字";
 "Launch Page" = "啟動頁面";

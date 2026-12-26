@@ -27,6 +27,13 @@ struct MangaSpreadsTests {
         #expect(!MangaSpreads.fitsTwo(width: 100, height: 0))
     }
 
+    @Test func pageContrastStaysInTheSlidersRange() {
+        #expect(MangaPageContrast.clamped(1) == 1)
+        #expect(MangaPageContrast.clamped(0.8) == 0.8)
+        #expect(MangaPageContrast.clamped(0) == 0.5)
+        #expect(MangaPageContrast.clamped(3) == 1.5)
+    }
+
     @Test func newChaptersCountFromWhatTheViewerSaw() {
         var updates = MangaUpdates()
         // Following a comic doesn't make its chapters new.
