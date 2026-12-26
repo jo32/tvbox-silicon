@@ -18,9 +18,9 @@ private func line(_ marker: String, in text: String) throws -> Substring {
 @Test func listeningPagesStayAtTheEndOfMore() throws {
     let more = try source("App/MoreView.swift")
     // Last, where More listed them before they were sections; a saved order gets them there too (`PhoneTabs(stored:)`).
-    #expect(try line("static let standard = PhoneTabs(", in: more).hasSuffix(".settings, .podcasts, .audiobooks])"))
+    #expect(try line("static let standard = PhoneTabs(", in: more).hasSuffix(".settings, .rss, .podcasts, .audiobooks])"))
     #expect(try line("static let phoneOnly", in: more).contains("[.messages, .podcasts, .audiobooks]"))
-    #expect(more.contains(".messages, .settings, .podcasts, .audiobooks,\n"), "a long press on a tab can open them")
+    #expect(more.contains(".messages, .settings, .rss, .podcasts, .audiobooks,\n"), "a long press on a tab can open them")
 }
 
 @Test func listeningPagesStayOutOfTheSidebars() throws {
@@ -30,4 +30,11 @@ private func line(_ marker: String, in text: String) throws -> Substring {
         let list = try line(marker, in: try source(path))
         #expect(!list.contains(".podcasts") && !list.contains(".audiobooks"), "\(marker)")
     }
+}
+
+@Test func rssIsAnOrderableSectionAgain() throws {
+    let more = try source("App/MoreView.swift")
+    // RSS reading is a section Edit Tab Bar can place, like Podcasts and Audiobooks; a saved order keeps it.
+    #expect(try line("static let sidebarStandard", in: more).contains(".novels, .rss, .search"))
+    #expect(!more.contains("$0 != .rss"), "a saved tab order no longer drops RSS")
 }
