@@ -452,10 +452,10 @@ struct MoreView: View {
         ListeningPage.shows(.podcasts, hidden: store.hiddenListeningPages,
                             parentHidden: store.hiddenSections.contains(.music))
     }
-    /// As in Music's library, once the bookshelf holds one (#8044), and likewise switchable (#10033).
+    /// As in Music's library, once there is something on it (`hasAudiobooksPage`), and likewise switchable (#10033).
     private var showsAudiobooks: Bool {
         ListeningPage.shows(.audiobooks, hidden: store.hiddenListeningPages,
-                            parentHidden: store.hiddenSections.contains(.novels), hasContent: audiobookCount > 0)
+                            parentHidden: store.hiddenSections.contains(.novels), hasContent: store.hasAudiobooksPage)
     }
     /// The audiobooks on the bookshelf, as Music's Audiobooks tile counts them (#8044).
     private var audiobookCount: Int {
