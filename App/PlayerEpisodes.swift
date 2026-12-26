@@ -59,8 +59,11 @@ extension View {
 /// Half the screen on a phone, so the picture stays in view; the episode playing is marked and scrolled to.
 struct PlayerEpisodesSheet: View {
     let channel: Channel
+    /// At the side of the picture (`PlayerPanelDock`): what closes it. Nil in a sheet.
+    var undock: (() -> Void)? = nil
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    private func close() { if let undock { undock() } else { dismiss() } }
     @State private var tmdb = TMDBLookup()
     @State private var selectedFlag: String?
     /// The page of a long series shown (#1464); nil for the one with the episode playing.
@@ -119,7 +122,7 @@ struct PlayerEpisodesSheet: View {
                     if cachedEpisodes.count > 1 {
                         cachedContent(cachedEpisodes)
                     } else {
-                        Color.clear.onAppear { dismiss() }
+                        Color.clear.onAppear { close() }
                     }
                 } else if let folder = store.folder(for: playing), folder.files.count > 1 {
                     folderContent(folder)
@@ -127,7 +130,7 @@ struct PlayerEpisodesSheet: View {
                     content(catalog)
                 } else {
                     // The video stopped playing behind the sheet.
-                    Color.clear.onAppear { dismiss() }
+                    Color.clear.onAppear { close() }
                 }
             }
             .navigationTitle(L10n.text("Episodes"))
@@ -140,7 +143,7 @@ struct PlayerEpisodesSheet: View {
                 #else
                 ToolbarItem(placement: .automatic) { EpisodeSheetLayoutButton(listOnly: $listOnly) }
                 #endif
-                ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { close() } }
             }
         }
         .environment(\.glassControls, true)
@@ -151,7 +154,7 @@ struct PlayerEpisodesSheet: View {
         .frame(minWidth: 620, idealWidth: 720, minHeight: 460, idealHeight: 560)
         #endif
         // The chosen episode is playing: the sheet has done its job.
-        .onChange(of: store.playing) { _, _ in if picked { dismiss() } }
+        .onChange(of: store.playing) { _, _ in if picked { close() } }
         .task(id: store.catalog(for: playing)?.video.id) {
             guard playing.url.scheme != DownloadLibrary.scheme else { return }
             await lookUp()
@@ -233,7 +236,7 @@ struct PlayerEpisodesSheet: View {
                 let title = titles[item.id] ?? item.episode
                 let isCurrent = item.id == current
                 Button {
-                    guard !isCurrent else { dismiss(); return }
+                    guard !isCurrent else { close(); return }
                     picked = true
                     store.playing = store.savedChannel(item)
                 } label: {
@@ -308,7 +311,7 @@ struct PlayerEpisodesSheet: View {
                 let title = titles[file.id] ?? file.name
                 let isCurrent = file.id == current
                 Button {
-                    guard !isCurrent else { dismiss(); return }
+                    guard !isCurrent else { close(); return }
                     picked = true
                     store.playFile(file, in: folder)
                 } label: {
@@ -462,7 +465,7 @@ struct PlayerEpisodesSheet: View {
                 let loading = store.resolvingEpisode?.id == episode.id
                 Button {
                     // The episode playing keeps playing.
-                    guard !isCurrent else { dismiss(); return }
+                    guard !isCurrent else { close(); return }
                     picked = true
                     store.selectEpisode(episode, from: playing)
                 } label: {
