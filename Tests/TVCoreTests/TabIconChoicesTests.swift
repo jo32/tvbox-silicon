@@ -164,9 +164,9 @@ private func strings(in text: Substring, pattern: String = #""([^"]+)""#) -> [St
 
 @Test func everySectionNameCanTakeAnIcon() throws {
     let rootView = try source("App/RootView.swift")
-    let cases = rootView[try #require(rootView.range(of: "enum AppSection")).lowerBound...].prefix(1_600)
+    let cases = rootView[try #require(rootView.range(of: "enum AppSection")).lowerBound...].prefix(2_000)
     let names = strings(in: cases, pattern: #"= "([^"]+)""#)
-    #expect(names.contains("Watch Now") && names.contains("Playback History") && names.count >= 18)
+    #expect(names.contains("Watch Now") && names.contains("Playback History") && names.contains("Audiobooks") && names.count >= 20)
     for name in names { #expect(TabIconChoices.isSectionName(name), "\(name) can't take an icon") }
 }
 
@@ -181,5 +181,5 @@ private func strings(in text: Substring, pattern: String = #""([^"]+)""#) -> [St
     #expect(!more.contains("GlyphTile(symbol: section.kubai"))
     #expect(more.components(separatedBy: "GlyphTile(symbol: section.tileGlyph(in:").count - 1 >= 3)
     // Edit Tab Bar opens the icons; the picks are their own setting, not part of the tab order.
-    #expect(more.contains("TabIconsSheet(sections: tabs.bar + tabs.more)"))
+    #expect(more.contains("TabIconsSheet(sections: tabs.bar + tabs.more + (sidebar ? [] : [.more]))"))
 }

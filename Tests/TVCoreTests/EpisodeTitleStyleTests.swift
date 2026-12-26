@@ -57,7 +57,8 @@ private let file = "[5.4GB] 某剧.S01E01.2160p.WEB-DL.DV.HDR.60fps.H265.DDP5.1.
     #expect(EpisodeTitleStyle.normalized(" fileName ") == .fileName)
     for style in EpisodeTitleStyle.allCases { #expect(EpisodeTitleStyle.normalized(style.rawValue) == style) }
     #expect(EpisodeTitleStyle.summary.toggled == .fileName)
-    #expect(EpisodeTitleStyle.fileName.toggled == .summary)
+    #expect(EpisodeTitleStyle.fileName.toggled == .compact)
+    #expect(EpisodeTitleStyle.compact.toggled == .summary)
     // No dots, so `@AppStorage` redraws on iOS 17.
     #expect(!EpisodeTitleStyle.key.contains("."))
 }

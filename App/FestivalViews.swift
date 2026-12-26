@@ -267,7 +267,7 @@ struct FestivalPage: View {
         #if os(iOS)
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         #endif
         // The hero runs under the status and navigation bars, as Discover's does.
         .ignoresSafeArea(edges: .top)

@@ -20,6 +20,8 @@ struct RemuxPlan: Sendable, Equatable {
         /// FFmpeg's AVColorTransferCharacteristic: 16 is PQ, 18 is HLG.
         var colorTransfer = 2
         var doviProfile = -1, doviCompatibility = -1
+        /// The container declares no Dolby Vision (`TVMStream.doviUndeclared`): the profile was read from the picture.
+        var doviUndeclared = false
         /// Dolby Vision 7's enhancement layer, as its first RPU says (`TVMStream.doviEnhancement`): 2 full (FEL), 1
         /// minimal (MEL), 0 unknown.
         var doviEnhancement = 0
