@@ -176,10 +176,8 @@ enum MangaPageUpscaling: String, CaseIterable, Identifiable, Sendable {
 
     /// What separates decoded pages in the reader's cache: the choice, and Waifu2x's denoise level with it.
     static var cacheTag: String {
-        var base = current == .waifu2x ? "waifu2x-\(Waifu2xDenoise.current.rawValue)" : current.rawValue
-        if MangaMosaicSmoothing.isOn { base += "-smooth" }
-        if MangaPageColorizing.isOn { base += "-color" }
-        return base
+        let base = current == .waifu2x ? "waifu2x-\(Waifu2xDenoise.current.rawValue)" : current.rawValue
+        return MangaMosaicSmoothing.isOn ? base + "-smooth" : base
     }
 
     /// Any GPU at all: pictures don't need the video pipeline's OS 26.
@@ -198,31 +196,6 @@ struct MangaMosaicSmoothingToggle: View {
     @StoredSetting(MangaMosaicSmoothing.key) private var smooth = false
     var body: some View {
         Toggle(isOn: $smooth) { Label(L10n.text("Smooth Mosaic Blocks"), menuIcon: "wand.and.sparkles") }
-    }
-}
-
-/// Black-and-white pages coloured by ColorUNet-Manga before they're shown (`MangaColorizer`). Off unless
-/// chosen: the model is a 63 MB download the first time, and colours are the model's guess, not the author's.
-/// Not on Apple TV, which has no ONNX Runtime to run it on.
-enum MangaPageColorizing {
-    static let key = "manga.colorizePages"
-    static var isOn: Bool { MangaColorizer.isAvailable && UserDefaults.standard.bool(forKey: key) }
-}
-
-/// The reader menu's switch for `MangaPageColorizing`, under the Upscale Pages choice. Turning it on starts
-/// the model download; the reader's banner shows it and pages colour once it lands.
-struct MangaPageColorizingToggle: View {
-    @StoredSetting(MangaPageColorizing.key) private var colorize = false
-    var body: some View {
-        if MangaColorizer.isAvailable {
-            Toggle(isOn: Binding(get: { colorize }, set: { colorize = $0; if $0 { prepare() } })) {
-                Label(L10n.text("Colorize Pages"), menuIcon: "paintpalette")
-            }
-        }
-    }
-
-    private func prepare() {
-        Task { try? await MangaColorizeModel.shared.prepare(retry: true) }
     }
 }
 
@@ -302,26 +275,15 @@ actor MangaPageEnhancer {
 
     private lazy var context = CIContext()
     private var engine: AIUpscaleEngine?
-    private var colorizer: MangaColorizerEngine?
 
     private func run(_ image: CGImage, width: CGFloat, tag: String, stage: MangaEnhancementQueue.Stage) async -> MangaEnhancementQueue.Output? {
         guard tag == MangaPageUpscaling.cacheTag, width > 0, image.width * image.height <= 3_000_000 else { return nil }
         // Smoothing first, so an upscaler sharpens the softened blocks instead of their hard edges. It runs
         // whether or not upscaling does, and on pages already screen-sized that upscaling would skip.
-        var page = stage == .original && MangaMosaicSmoothing.isOn ? smoothed(image) ?? image : image
-        // Colour next, at the decoded size, so an upscaler then sharpens the coloured page. It runs whether
-        // or not upscaling does, and on pages already screen-sized that upscaling would skip. A page whose
-        // model is still downloading, or whose run fails, is shown as it is; the banner says why.
-        var colored = false
-        if MangaPageColorizing.isOn, let result = await colorize(page, tag: tag) {
-            page = result
-            colored = true
-        }
-        guard tag == MangaPageUpscaling.cacheTag else { return nil }
-        let fallback: MangaEnhancementQueue.Output? = colored ? (page, .colorized) : (page === image ? nil : (page, .smoothed))
+        let page = stage == .original && MangaMosaicSmoothing.isOn ? smoothed(image) ?? image : image
         guard let upscaler = MangaPageUpscaling.current.upscaler,
               CGFloat(page.width) < width * 0.85 else {
-            return fallback
+            return page === image ? nil : (page, .smoothed)
         }
         let ids = upscaler.chosenModels(for: .pages)
         do {
@@ -340,33 +302,14 @@ actor MangaPageEnhancer {
             }
             guard Self.looksAlike(result, page) else {
                 Diagnostics.shared.record(.warning, "manga", "page upscaling with \(ids.joined(separator: "+")) gave a different picture, page kept as it is")
-                return fallback
+                return page === image ? nil : (page, .smoothed)
             }
             let shown = Self.scaled(result, toWidth: min(width, CGFloat(result.width)))
             Diagnostics.shared.record(.debug, "manga", "upscaled page \(page.width)x\(page.height) to \(result.width)x\(result.height) with \(ids.joined(separator: "+")) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])))")
             return shown.map { ($0, .upscaled) }
         } catch {
             Diagnostics.shared.record(.warning, "manga", "page upscaling failed: \(Diagnostics.describe(error))")
-            return fallback
-        }
-    }
-
-    /// The page in colour, or nil to keep it as it is: the model is still downloading (the first page after
-    /// turning Colorize Pages on waits for it, shown meanwhile; pages waiting with it share the download),
-    /// the choice changed under it, or the run failed.
-    private func colorize(_ page: CGImage, tag: String) async -> CGImage? {
-        do {
-            let file = try await MangaColorizeModel.shared.prepare()
-            guard tag == MangaPageUpscaling.cacheTag else { return nil }
-            if colorizer == nil { colorizer = try MangaColorizerEngine(model: file) }
-            guard let colorizer else { return nil }
-            let start = ContinuousClock.now
-            let result = try colorizer.colorize(page)
-            Diagnostics.shared.record(.debug, "manga", "colorized page \(page.width)x\(page.height) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])))")
-            return result
-        } catch {
-            Diagnostics.shared.record(.warning, "manga", "page colorizing failed: \(Diagnostics.describe(error))")
-            return nil
+            return page === image ? nil : (page, .smoothed)
         }
     }
 
@@ -456,13 +399,32 @@ struct AIModelStatus: View {
 /// download only left pages as they were, and nothing said so.
 struct MangaUpscaleModelBanner: View {
     @StoredSetting(MangaPageUpscaling.key) private var stored = MangaPageUpscaling.off.rawValue
+    /// AI Coloring's model is spoken for here too, once the viewer switched it on.
+    var colors = false
+    @State private var wantsColors = false
+    var body: some View {
+        VStack(spacing: 8) {
+            if let upscaler = (MangaPageUpscaling(rawValue: stored) ?? .off).upscaler {
+                MangaModelBanner(ids: upscaler.chosenModels(for: .pages), name: upscaler.title, ready: L10n.text("Upscaling pages with %@", upscaler.title))
+            }
+            // Stays after a failure switched coloring off: that is when it is needed.
+            if wantsColors {
+                MangaModelBanner(ids: [MangaColorModel.modelID], name: L10n.text("AI Coloring"), ready: L10n.text("Coloring pages on this device"))
+            }
+        }
+        .onChange(of: colors, initial: true) { _, on in if on, MangaColoringEngine.current == .device { wantsColors = true } }
+    }
+}
+
+private struct MangaModelBanner: View {
+    let ids: [String]
+    let name: String
+    let ready: String
     @State private var arrived = false
     /// The failure closed with its X: hidden until the state changes (Try Again from Settings, or another failure).
     @State private var dismissed = false
 
     var body: some View {
-        if let upscaler = (MangaPageUpscaling(rawValue: stored) ?? .off).upscaler {
-            let ids = upscaler.chosenModels(for: .pages)
             let state = AIUpscaleModels.shared.state(of: ids)
             Group {
                 switch state {
@@ -475,13 +437,13 @@ struct MangaUpscaleModelBanner: View {
                         }
                         .frame(width: 16, height: 16)
                         .animation(.linear(duration: 0.2), value: done)
-                        Text(L10n.text("Downloading the %@ model… %@", upscaler.title, done.formatted(.percent.precision(.fractionLength(0)))))
+                        Text(L10n.text("Downloading the %@ model… %@", name, done.formatted(.percent.precision(.fractionLength(0)))))
                             .monospacedDigit()
                     }
                 case .failed(let message) where !dismissed:
                     banner {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(L10n.text("Couldn't download the %@ model", upscaler.title))
+                            Text(L10n.text("Couldn't download the %@ model", name))
                             Text(message).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
                         }
                         Button { retry(ids) } label: {
@@ -501,7 +463,7 @@ struct MangaUpscaleModelBanner: View {
                     if arrived {
                         banner {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                            Text(L10n.text("Upscaling pages with %@", upscaler.title))
+                            Text(ready)
                         }
                     }
                 }
@@ -526,7 +488,6 @@ struct MangaUpscaleModelBanner: View {
                 arrived = true
                 Task { try? await Task.sleep(for: .seconds(3)); arrived = false }
             }
-        }
     }
 
     private func retry(_ ids: [String]) {
@@ -538,69 +499,6 @@ struct MangaUpscaleModelBanner: View {
             .font(.footnote.weight(.semibold)).foregroundStyle(.white)
             .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).frame(minHeight: 40)
             // Dark glass: white words stay readable over a white page.
-            .glassOrFill(.regular.tint(.black.opacity(0.45)), Color.black.opacity(0.75), in: Capsule())
-            .environment(\.colorScheme, .dark)
-            .frame(maxWidth: 440)
-            .padding(.horizontal, 16)
-    }
-}
-
-
-/// Over the comic reader while Colorize Pages waits for its model: how far the 63 MB download has got, and
-/// why it failed with Try Again. Pages stay black-and-white meanwhile; once the model lands they colour
-/// (the page view's task watches the model's state, as it does the upscalers').
-struct MangaColorizeModelBanner: View {
-    @StoredSetting(MangaPageColorizing.key) private var colorize = false
-    @State private var dismissed = false
-
-    var body: some View {
-        if colorize, MangaColorizer.isAvailable {
-            let state = MangaColorizeModel.shared.state
-            Group {
-                switch state {
-                case .downloading(let done):
-                    banner {
-                        ProgressView(value: done).frame(maxWidth: 90)
-                        Text(L10n.text("Downloading the %@ model… %@", MangaColorizer.title,
-                                       done.formatted(.percent.precision(.fractionLength(0)))))
-                            .monospacedDigit()
-                    }
-                case .failed(let message) where !dismissed:
-                    banner {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(L10n.text("Couldn't download the %@ model", MangaColorizer.title))
-                            Text(message).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
-                        }
-                        Button { retry() } label: {
-                            Label(L10n.text("Try Again"), systemImage: "arrow.clockwise").fixedSize()
-                        }
-                        .controlButton(prominent: true).appControlSize(.small)
-                        Button { dismissed = true } label: {
-                            Image(systemName: "xmark").font(.caption.weight(.bold))
-                                .frame(width: 28, height: 28)
-                                .background(.white.opacity(0.14), in: Circle())
-                                .contentShape(Circle().inset(by: -8))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(L10n.text("Close"))
-                    }
-                default:
-                    EmptyView()
-                }
-            }
-            .transition(.opacity.combined(with: .move(edge: .bottom)))
-            .onChange(of: state) { _, _ in dismissed = false }
-        }
-    }
-
-    private func retry() {
-        Task { try? await MangaColorizeModel.shared.prepare(retry: true) }
-    }
-
-    private func banner<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        HStack(spacing: 10) { content() }
-            .font(.footnote.weight(.semibold)).foregroundStyle(.white)
-            .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).frame(minHeight: 40)
             .glassOrFill(.regular.tint(.black.opacity(0.45)), Color.black.opacity(0.75), in: Capsule())
             .environment(\.colorScheme, .dark)
             .frame(maxWidth: 440)
@@ -639,7 +537,6 @@ struct MangaPageUpscalingPicker: View {
         }
         if current == .waifu2x { Waifu2xDenoisePicker() }
         MangaMosaicSmoothingToggle()
-        MangaPageColorizingToggle()
     }
 
     private func prepare(_ choice: MangaPageUpscaling) {

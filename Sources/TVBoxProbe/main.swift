@@ -229,6 +229,18 @@ import TVCore
             try Kokoro.benchmark(Array(args[2...]))
             return
         }
+        if args[1] == "--manga-color", args.count >= 5 {
+            // --manga-color <model .onnx> <out folder> <long side> <page>...: comic pages through AI Coloring's network, timed.
+            setvbuf(stdout, nil, _IONBF, 0)
+            for page in args[5...] {
+                guard let source = CGImageSourceCreateWithURL(URL(filePath: page) as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
+                let started = Date()
+                let colored = try await MangaColorModel.shared.color(image, model: URL(filePath: args[2]), longSide: Int(args[4]) ?? 384)
+                print(URL(filePath: page).lastPathComponent, String(format: "%.2f s", Date().timeIntervalSince(started)))
+                try MangaColoring.jpeg(colored)?.write(to: URL(filePath: args[3]).appending(path: URL(filePath: page).lastPathComponent + ".jpg"))
+            }
+            return
+        }
         if args[1] == "--upscale", args.count >= 5 {
             // --upscale <out.png> <picture> <model>...: a picture through Anime4K (.a4k) or Waifu2x (.mlpackage or
             // .mlmodelc) models as the app runs them, timed (the second run, after the models load).
