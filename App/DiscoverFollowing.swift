@@ -1088,7 +1088,7 @@ struct DiscoverFollowingView: View {
     @Environment(Store.self) private var store
     @State private var schedules: [Int: AirSchedule]
     @State private var loading = false
-    /// Opened at this week, last week's episodes just above it.
+    /// Opened at today (or the next day with episodes), earlier days just above it.
     @State private var placed = false
     /// New-episode alerts for the followed series (#1186): on unless the viewer turns them off here.
     @AppStorage(FollowNotifications.alertsEnabledKey) private var followAlerts = true
@@ -1102,8 +1102,7 @@ struct DiscoverFollowingView: View {
         let agenda = AirSchedule.agenda(shows, schedules: schedules, today: today, from: weeks.first?.start, days: weeks.count * 7)
         let listed = Set(agenda.flatMap { $0.entries.map(\.show.id) })
         let quiet = shows.filter { !listed.contains($0.id) }.map { AirSchedule.Upcoming(show: $0, schedule: schedules[$0.id], day: nil) }
-        let thisWeek = weeks.first { $0.offset == 0 }
-        let pastShown = agenda.contains { $0.date < (thisWeek?.start ?? today) }
+        let pastShown = agenda.contains { $0.date < today }
         ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -1148,9 +1147,9 @@ struct DiscoverFollowingView: View {
             .padding(.bottom, 40)
         }
         .onChange(of: pastShown, initial: true) {
-            guard pastShown, !placed, let target = weeks.first(where: { week in week.offset >= 0 && agenda.contains { $0.date >= week.start && $0.date <= week.end } }) else { return }
+            guard pastShown, !placed, let target = agenda.first(where: { $0.date >= today }) else { return }
             placed = true
-            Task { @MainActor in proxy.scrollTo(target.start, anchor: .top) }
+            Task { @MainActor in proxy.scrollTo("day-\(target.date)", anchor: .top) }
         }
         }
         .navigationTitle(L10n.text("Following Calendar"))
@@ -1226,6 +1225,7 @@ struct DiscoverFollowingView: View {
             }
         }
         .opacity(day.date < today ? 0.7 : 1)
+        .id("day-\(day.date)")
     }
 }
 
