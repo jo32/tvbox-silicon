@@ -29,6 +29,12 @@ public enum MangaLibrary {
         public var part: String?
         public var updated: Date
         public var id: String { comic.identity }
+        /// Chapters after the one being read, for the cover's corner badge (#10023): the chapter in hand
+        /// isn't counted, and an unknown or finished list leaves none.
+        public var remainingChapters: Int {
+            guard chapterCount > 0, chapterIndex >= 0 else { return 0 }
+            return max(0, chapterCount - chapterIndex - 1)
+        }
         public init(comic: MangaComic, chapterID: String?, chapterTitle: String, chapterIndex: Int, chapterCount: Int, page: Int, pageCount: Int, part: String? = nil, updated: Date = Date()) {
             self.comic = comic; self.chapterID = chapterID; self.chapterTitle = chapterTitle; self.chapterIndex = chapterIndex
             self.chapterCount = chapterCount; self.page = page; self.pageCount = pageCount; self.part = part; self.updated = updated

@@ -32,9 +32,11 @@ struct MangaView: View {
                         if showsHistory, !store.history.isEmpty {
                             let history = Array(store.history.prefix(20))
                             let captions = Dictionary(history.map { ($0.id, MangaProgressText.short($0)) }, uniquingKeysWith: { a, _ in a })
+                            let remaining = Dictionary(history.map { ($0.id, $0.remainingChapters) }, uniquingKeysWith: { a, _ in a })
                             MangaShelfRow(title: L10n.text("Continue Reading"), comics: history.map(\.comic), captions: captions,
                                           route: Route { AnyView(MangaLibraryView(kind: .history)) }) { comic in
-                                MangaComicLink(comic: comic, caption: captions[comic.identity])
+                                MangaComicLink(comic: comic, caption: captions[comic.identity],
+                                               remainingChapters: remaining[comic.identity] ?? 0)
                                     // The same removal the full Continue Reading list offers: long press on iOS/tvOS,
                                     // right click on the Mac. Without it this shelf could only open a comic, never remove one.
                                     .contextMenu {
@@ -1275,7 +1277,8 @@ struct MangaLibraryView: View {
                     }
                 case .history:
                     ForEach(history) { progress in
-                        MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress))
+                        MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress),
+                                       remainingChapters: progress.remainingChapters)
                             .contextMenu { Button(L10n.text("Remove from History"), menuIcon: "trash", role: .destructive) { store.forget(progress) } }
                     }
                 case .bookmarks:

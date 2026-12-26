@@ -573,6 +573,9 @@ struct MangaCard: View {
     /// New chapters since the viewer last looked, badged on the cover's corner: the "%d new" caption
     /// under the title is easy to walk past on a shelf of covers.
     var newChapters = 0
+    /// Chapters left after the one being read (#10023), badged on the opposite corner from `newChapters`,
+    /// so a cover can say both. Zero where no progress is known.
+    var remainingChapters = 0
     var body: some View {
         #if os(tvOS)
         // Watch Now's and Discover's card (WatchNowTVCover): a 2:3 cover the focus lift grows, and one line of title and
@@ -581,17 +584,21 @@ struct MangaCard: View {
         VStack(spacing: 5) {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
                 .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
+                .coverOverlay(alignment: .topLeading) { remainingBadge }
                 .coverOverlay(alignment: .topTrailing) { newBadge }
             TVCoverCaption(title: comic.title, detail: detail)
         }
         .accessibilityElement(children: .combine)
-        // The badge is painted into the cover, so its count is said here.
-        .accessibilityValue(newChapters > 0 ? L10n.text("%d new", newChapters) : "")
+        // The badges are painted into the cover, so their counts are said here.
+        .accessibilityValue([remainingChapters > 0 ? L10n.text("%d chapters left", remainingChapters) : nil,
+                             newChapters > 0 ? L10n.text("%d new", newChapters) : nil]
+            .compactMap { $0 }.joined(separator: ", "))
         #else
         VStack(alignment: .leading, spacing: 8) {
             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(alignment: .topLeading) { remainingBadge }
                 .overlay(alignment: .topTrailing) { newBadge }
                 .zoomCover(cornerRadius: 10)
             VStack(alignment: .leading, spacing: 2) {
@@ -608,6 +615,18 @@ struct MangaCard: View {
 }
 
 extension MangaCard {
+    @ViewBuilder private var remainingBadge: some View {
+        if remainingChapters > 0 {
+            Text(L10n.text("%d chapters left", remainingChapters))
+                .font(.caption2.weight(.bold)).foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(.black.opacity(0.65), in: Capsule())
+                .padding(6)
+                .accessibilityLabel(L10n.text("%d chapters left", remainingChapters))
+        }
+    }
+
     @ViewBuilder private var newBadge: some View {
         if newChapters > 0 {
             Text(L10n.text("%d new", newChapters))
@@ -626,8 +645,12 @@ struct MangaComicLink: View {
     var caption: String? = nil
     var showsSource = false
     var newChapters = 0
+    var remainingChapters = 0
     var body: some View {
-        RouteLink { MangaDetailView(comic: comic) } label: { MangaCard(comic: comic, caption: caption, showsSource: showsSource, newChapters: newChapters) }
+        RouteLink { MangaDetailView(comic: comic) } label: {
+            MangaCard(comic: comic, caption: caption, showsSource: showsSource, newChapters: newChapters,
+                      remainingChapters: remainingChapters)
+        }
             .cardButton()
     }
 }

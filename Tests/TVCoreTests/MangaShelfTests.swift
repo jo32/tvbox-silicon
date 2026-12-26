@@ -403,3 +403,17 @@ func comicShelfSaveCost() throws {
     #expect(MangaLibrary.sorted(favorites, by: .recentlyRead).map(\.comic.title)
             == ["Bleach", "Naruto", "Akira"])
 }
+
+/// The cover's chapters-left badge (#10023) counts the chapters after the one being read, and shows
+/// nothing for the last chapter or a list whose length isn't known.
+@Test func mangaProgressCountsChaptersLeftAfterTheOneBeingRead() {
+    func progress(index: Int, count: Int) -> MangaLibrary.Progress {
+        MangaLibrary.Progress(comic: MangaComic(id: "1", sourceKey: "s", title: "One Piece"), chapterID: "c\(index)",
+                              chapterTitle: "Chapter \(index + 1)", chapterIndex: index, chapterCount: count, page: 0, pageCount: 20)
+    }
+    #expect(progress(index: 99, count: 200).remainingChapters == 100)
+    #expect(progress(index: 199, count: 200).remainingChapters == 0)
+    #expect(progress(index: 200, count: 200).remainingChapters == 0)
+    #expect(progress(index: 0, count: 0).remainingChapters == 0)
+    #expect(progress(index: -1, count: 200).remainingChapters == 0)
+}
