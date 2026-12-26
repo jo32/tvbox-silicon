@@ -137,7 +137,8 @@ typealias MusicTrack = TVCore.MusicTrack
     /// a radio or podcast episode, a TVBox listening source's — and never a song, whose source is nil.
     /// #2540's speed covered only novel audiobooks, so a TVBox audiobook source, the report's own path,
     /// never showed the menu and always played at 1× (#4986, #4873).
-    var offersSpeed: Bool { track?.source != nil }
+    /// Nor a live radio station (#9083): there is nothing ahead to play faster.
+    var offersSpeed: Bool { track?.source.map { !$0.isRadio } ?? false }
     /// Whether the track playing is a podcast episode (#7406): the transport skips back 15 and ahead 30 seconds instead of
     /// going to the previous or next track.
     var isPodcast: Bool { track?.source?.podcastKey != nil }
@@ -910,6 +911,8 @@ typealias MusicTrack = TVCore.MusicTrack
                 guard self.generation == run else { return }
                 chosen.untried = self.alternatives.filter { $0 != candidate }
                 self.record(chosen.attempts)
+                MusicDownloadLibrary.shared.remember(candidate, for: track)
+                MusicSongCache.shared.replace(track, with: candidate)
                 self.start(chosen, at: previous.flatMap { MusicRecovery.canResume(from: $0, to: chosen.probe) ? at : nil }, run: run)
             } catch {
                 guard self.generation == run else { return }
@@ -978,6 +981,12 @@ typealias MusicTrack = TVCore.MusicTrack
         track != nil && !videoPlaying
         #endif
     }
+
+    #if os(iOS)
+    /// A page with buttons of its own where the tab bar was (Edit Tab Bar) is open: the system floats the mini player
+    /// there, over them (#9952). It comes back with the page's end; the music plays on.
+    var stripGivesWay = false
+    #endif
 
     /// Stops and hides the player. Where listening was stays saved, to continue from the Music page.
     func stop() {
@@ -1527,7 +1536,8 @@ typealias MusicTrack = TVCore.MusicTrack
                 else { throw CancellationError() }
                 guard self.generation == run else { return }
                 // The source's own place to continue from (a podcast episode's, #7406), unless the listener asked for one.
-                self.startSource(stream, track: track, at: resumeAt ?? (given == nil ? stream.resumePosition : nil), run: run)
+                // Live radio (#9083) always plays from now.
+                self.startSource(stream, track: track, at: source.isRadio ? nil : resumeAt ?? (given == nil ? stream.resumePosition : nil), run: run)
             } catch {
                 guard self.generation == run else { return }
                 self.songFailed(MusicProviderError(error), run: run, message: error.localizedDescription)
@@ -2034,7 +2044,7 @@ typealias MusicTrack = TVCore.MusicTrack
     }
 
     /// Whether the book playing keeps intro and outro times: a source's, not a song.
-    var canSkip: Bool { track?.source != nil && sourceStream != nil }
+    var canSkip: Bool { track?.source.map { !$0.isRadio } ?? false && sourceStream != nil }
     var skipPosition: Double { position }
     var skipDuration: Double { duration ?? 0 }
 

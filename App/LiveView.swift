@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import TVCore
 
@@ -1605,15 +1606,25 @@ struct ChannelLogo: View {
         Self.palette[channel.name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) } % Self.palette.count]
     }
     @State private var loaded: ChannelLogoArt?
+    @StoredSetting(ChannelLogoAddress.key) private var logoAddress = ""
+    /// The playlist's own logo, then, for a playlist's channel, where the viewer's logo address may have one (#6846).
+    private var addresses: [URL] {
+        let own = channel.logo.map { [$0] } ?? []
+        guard !logoAddress.isEmpty, !LiveCatalog.isRoom(channel.url) else { return own }
+        return own + ChannelLogoAddress.addresses(for: channel.name, typed: logoAddress)
+    }
     /// The loaded logo or, until it arrives, the one already decoded for this address, so a row made again draws it at once.
-    private var art: ChannelLogoArt? {
-        if let loaded, loaded.url == channel.logo { return loaded }
-        return channel.logo.flatMap(ChannelLogoArt.cached)
+    private func art(_ addresses: [URL]) -> ChannelLogoArt? {
+        if let loaded, addresses.contains(loaded.url) { return loaded }
+        return addresses.lazy.compactMap(ChannelLogoArt.cached).first
     }
     var body: some View {
         #if os(tvOS)
         let size: CGFloat = 72
         #endif
+        let addresses = self.addresses
+        let art = self.art(addresses)
+        let shown = art?.url
         ZStack {
             LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(String(channel.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
@@ -1625,12 +1636,55 @@ struct ChannelLogo: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-        .task(id: channel.logo) {
-            guard !cachedOnly, let url = channel.logo, art == nil else { return }
-            loaded = await ChannelLogoArt.load(url)
+        .task(id: addresses) {
+            // A logo from further down the list shows meanwhile, but the ones before it are still tried: the playlist's
+            // own takes its place once it loads again.
+            guard !cachedOnly, shown != addresses.first else { return }
+            for url in addresses where !ChannelLogoArt.isMissing(url) {
+                if let found = ChannelLogoArt.cached(url) { loaded = found; return }
+                if let found = await ChannelLogoArt.load(url) { loaded = found; return }
+                guard !Task.isCancelled else { return }
+                // The playlist's own logo is asked for again on each visit, as before.
+                if url != channel.logo { ChannelLogoArt.setMissing(url) }
+            }
         }
     }
 }
+
+#if !os(tvOS)
+/// Settings › Live TV › Channel Logo Address (#6846): the address, typed in an alert as a playlist's guide address is.
+struct ChannelLogoAddressRow: View {
+    @StoredSetting(ChannelLogoAddress.key) private var address = ""
+    @State private var editing = false
+    @State private var text = ""
+
+    private var status: String {
+        if address.isEmpty { return L10n.text("Off") }
+        guard let template = ChannelLogoAddress.template(address) else { return L10n.text("The address needs http(s) and {name} in it.") }
+        return URL(string: template.replacingOccurrences(of: "{name}", with: "name"))?.host() ?? template
+    }
+
+    var body: some View {
+        Button { text = address; editing = true } label: {
+            FormLabel(symbol: "photo.fill", tint: .orange, title: L10n.text("Channel Logo Address"), subtitle: status)
+                .foregroundStyle(.primary)
+        }
+        .accessibilityIdentifier("settings.liveLogoAddress")
+        .alert(L10n.text("Channel Logo Address"), isPresented: $editing) {
+            TextField("https://…/{name}.png", text: $text)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+                #endif
+            Button(L10n.text("Save")) { address = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("For channels whose playlist gives no logo: an address with {name} where the channel's name goes. Leave it empty to look nothing up."))
+        }
+    }
+}
+#endif
 
 /// A channel's logo and the plate it sits on: light grey, or dark grey for a light logo with a transparent background,
 /// whose white lettering vanished on the light plate (#3643).
@@ -1642,6 +1696,12 @@ struct ChannelLogoArt {
 
     /// NSCache is safe from any thread; the tone is worked out once per logo.
     private nonisolated(unsafe) static let tones = NSCache<NSURL, NSNumber>()
+
+    /// Addresses that had no logo, and when they were asked: a logo address has none for many channels, and a list
+    /// would ask for them again each time a row comes on screen.
+    private static let missing = OSAllocatedUnfairLock(initialState: [URL: Date]())
+    static func isMissing(_ url: URL) -> Bool { missing.withLock { $0[url].map { Date().timeIntervalSince($0) < 600 } ?? false } }
+    static func setMissing(_ url: URL) { missing.withLock { $0[url] = Date() } }
 
     static func cached(_ url: URL) -> ChannelLogoArt? {
         guard let image = PosterPalette.cachedImage(url), let light = tones.object(forKey: url as NSURL) else { return nil }
@@ -1743,6 +1803,12 @@ struct LiveSourcesEditor: View {
     private let presented: Bool
     init(presented: Bool) { self.presented = presented }
     @State private var removing: SubscriptionEntry?
+    #if !os(tvOS)
+    /// A playlist added as its own subscription being renamed here (#7947), and the name being typed. Not on Apple TV, whose
+    /// pushed pages hang with an alert: Settings › Subscriptions renames it there.
+    @State private var renaming: SubscriptionEntry?
+    @State private var renameDraft = ""
+    #endif
     /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
     @State private var conflictPresenter = UUID()
     /// Groups folded away in the Hide or Show Live TV list, by section id, like Hide or Show Sources (#5568).
@@ -1872,6 +1938,7 @@ struct LiveSourcesEditor: View {
             }
         }
         .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible) { removeActions } message: { removeMessage }
+        .background { renameAlert }
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             store.importConflicts.start(conflictPresenter) { await store.importSubscriptionFiles(result, presenter: conflictPresenter) }
         }
@@ -1890,6 +1957,15 @@ struct LiveSourcesEditor: View {
     private var removeMessage: some View { Text(L10n.text("It was added as a subscription of its own, so the subscription is removed too.")) }
 
     #if !os(tvOS)
+    /// Renaming writes the subscription's name, as its settings page does; empty brings back its own title.
+    private var renameAlert: some View {
+        Color.clear.alert(L10n.text("Rename"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField(L10n.text("Name"), text: $renameDraft)
+            Button(L10n.text("Cancel"), role: .cancel) {}
+            Button(L10n.text("Rename")) { if let renaming { store.renameSubscription(renaming, to: renameDraft) } }
+        }
+    }
+
     private func row(_ source: LiveSource) -> some View {
         let isShown = shown(source)
         let entry = store.playlistSubscription(source)
@@ -1919,6 +1995,7 @@ struct LiveSourcesEditor: View {
         }
         .contextMenu {
             if let entry {
+                Button { renaming = entry; renameDraft = entry.name } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
                 Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove Playlist"), menuIcon: "trash") }
             }
         }

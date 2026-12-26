@@ -7,9 +7,10 @@ The app embeds them all and links none of them (`App/AetherEngineLoader.swift` l
 
 | Component | Version | Commit | License | How it ships |
 |---|---|---|---|---|
-| [AetherEngine](https://github.com/superuser404notfound/AetherEngine) | 7.83.1 | `83ca75107dd41c6925bcefb479accccac3ded7d7` | LGPL-3.0 with an App Store / DRM exception (`LICENSE`) | Compiled into `YXAether.framework`, a dynamic framework, unmodified. Optional traits on: `DualLayerDolbyVision` (Dolby Vision 7 FEL composer) and `DolbyVisionFelCurves` (FEL curve fold); off: TrueHD objects, DTS:X objects, Dolby Vision stills. See the licence note below. |
+| [AetherEngine](https://github.com/superuser404notfound/AetherEngine) | 7.83.1 | `83ca75107dd41c6925bcefb479accccac3ded7d7` | LGPL-3.0 with an App Store / DRM exception (`LICENSE`) | Compiled into `YXAether.framework`, a dynamic framework, unmodified. Optional traits on: `DualLayerDolbyVision` (Dolby Vision 7 FEL composer) and `DolbyVisionFelCurves` (FEL curve fold), `TrueHDObjectAudio` and `DTSXObjectAudio` (object sound, `Docs/object-audio.md`); off: Dolby Vision stills. See the licence note below. |
 | [FFmpegBuild](https://github.com/superuser404notfound/FFmpegBuild) (FFmpeg n9.1, dav1d, zimg, libzvbi) | 4.1.3 | `ed3acf56523c8f8559994484ca5207faee103b0c` | FFmpeg LGPL-2.1-or-later, dav1d BSD-2-Clause, zimg WTFPL, libzvbi LGPL-2.0-or-later (its `ure.c` MIT) (`LICENSES/`) | The published prebuilt `AetherLib*.xcframework`s, copied unchanged (minus the visionOS slices), embedded as dynamic frameworks. Their source and build record: the FFmpegBuild tag, `BUILD-INFO.txt`. |
 | [LibDovi](https://github.com/superuser404notfound/LibDovi) (quietvoid's `dolby_vision` crate from dovi_tool) | 2.2.0 | `caff700968700467c089a3f38c8b4180620518b5` | MIT (`LICENSES/libdovi.MIT.txt`) | Static library inside `YXAether.framework`. |
+| [LibTrueHD](https://github.com/superuser404notfound/LibTrueHD) (the `truehd` crate) | 3.2.1 | `75d2090039f09a52ac7bcc81e78fb2dafb1371af` | MIT (`LICENSES/libtruehd.MIT.txt`), the crate Apache-2.0 (`LICENSES/truehd.Apache-2.0.txt`, `LICENSES/truehd.NOTICE.txt`) | Static library inside `YXAether.framework`. |
 | Anime4K (bloc97), the line-art scaler's weights | in AetherEngine | | MIT, notice in AetherEngine's `Sources/AetherEngine/Video/Metal/LineArtShaderSource.swift` | Compiled into AetherEngine. |
 
 `Packages/AetherBridge/Package.resolved` pins all of them; SMBClient appears there only because AetherEngine's
@@ -26,6 +27,8 @@ package declares it (its `AetherEngineSMB` product is not linked).
   `Docs/dolby-vision-fel.md` says the composer's MMR and enhancement-layer steps are "covered by live Dolby patents
   (the MMR family runs to 2032)" and recommends the curve fold for a host without a Dolby Vision licence. Whether
   either ships in a release is the owner's decision (`Docs/dolby-vision-fel.md`).
+- **Object audio traits.** `TrueHDObjectAudio` and `DTSXObjectAudio` carry the same warning from AetherEngine about
+  third-party patents (Dolby, DTS). Whether they ship is the owner's decision too (`Docs/object-audio.md`).
 - **FFmpeg** stays in its own dynamic frameworks (`AetherLib*`), as FFmpegBuild's README asks, next to the app's
   own static FFmpeg (`Vendor/FFmpeg`) for TVMedia and mpv. The two never mix: `YXAether` is linked against the
   `AetherLib*` frameworks, and with two-level namespaces each of its FFmpeg calls is bound to them (checked with

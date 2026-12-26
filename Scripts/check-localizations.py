@@ -31,7 +31,7 @@ english_labels = {"Recently Read by Them": "Recently Read", "Episodes Watched": 
                   "Following Calendar": "My Shows", "Episode %@ / %@": "Ep %@ of %@", "Unfollowed Show": "Unfollowed",
                   "New episodes show up in Following Calendar": "New episodes show up in My Shows",
                   "Pull request: merged": "Merged", "Pull request: easy": "Easy change",
-                  "Feedback status: closed": "Closed", "Feedback status: open": "Open",
+                  "On Sale Soon": "Coming Soon", "Feedback status: closed": "Closed", "Feedback status: open": "Open",
                   "Pro until %@": "Until %@", "Studio (Player Style)": "Studio"}
 for language, table in tables.items():
     assert table.keys() == source.keys(), f"Mismatched keys: {language}"
