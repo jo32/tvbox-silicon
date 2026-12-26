@@ -322,7 +322,7 @@ private struct WatchNowPhoneBackdrop: View {
 
 /// Feeds the hero pager's fractional page and whether a swipe is moving it to the backdrop's blend (#7840), on
 /// systems with scroll geometry and phase. Before them the backdrop keeps its selection crossfade. There too, a pull on
-/// past the last page goes on to the first (`HeroLoop`), once the pages are back in place.
+/// past the last page goes round to the first (`HeroLoop`), once the pages are back in place.
 private struct WatchNowHeroScrollFeed: ViewModifier {
     let width: CGFloat
     let state: WatchNowHeroState
@@ -363,6 +363,8 @@ private struct WatchNowPhoneHero: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var cover = CoverZoom()
+    /// How many times the pages have gone round: each time, a new pager opens on the first page (#9995).
+    @State private var rounds = 0
     #else
     @State private var hovering = false
     #endif
@@ -401,6 +403,7 @@ private struct WatchNowPhoneHero: View {
                 }
                 .onHover { hovering = $0 }
             #else
+            let round = rounds
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(entries) { entry in
@@ -410,8 +413,10 @@ private struct WatchNowPhoneHero: View {
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.paging)
-            .scrollPosition(id: Binding(get: { selectedID }, set: { id in
-                guard let id, id != state.selected else { return }
+            // A pager on its way out stays on the last page: following the selection, it would scroll back to the first
+            // as it fades (#9995).
+            .scrollPosition(id: Binding(get: { round == rounds ? selectedID : entries.last?.id }, set: { id in
+                guard round == rounds, let id, id != state.selected else { return }
                 // Mid-swipe the backdrop follows the finger (`pageProgress`), so the selection flipping needs no
                 // timed crossfade of its own (#7840).
                 if state.dragging { state.selected = id }
@@ -420,8 +425,12 @@ private struct WatchNowPhoneHero: View {
             .scrollIndicators(.hidden)
             .modifier(WatchNowHeroScrollFeed(width: width, state: state) {
                 guard let first = entries.first else { return }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = first.id }
+                // Not a scroll back to the first page: that swept past every page between, and the next swipe stopped
+                // halfway between two (#9995). The last page fades into a new pager, which opens on the first.
+                state.pageProgress = 0
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = first.id; rounds += 1 }
             })
+            .id(rounds).transition(.opacity)
             // The whole banner, as Discover's: its picture is the page's backdrop.
             .zoomCover(cornerRadius: 0).environment(\.coverZoom, cover)
             #endif
