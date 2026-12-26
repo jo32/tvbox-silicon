@@ -38,7 +38,19 @@ struct MangaColoringEnginePicker: View {
     var asks = false
     var needsKey = false
     private(set) var looks: [String: Look] = [:]
-    @ObservationIgnored private var order: [String] = []
+    /// Pages known to be on disk or to need nothing, and pages that couldn't be fetched or coloured: not tried ahead again.
+    @ObservationIgnored private var stored: Set<String> = []
+    @ObservationIgnored private var skipped: Set<String> = []
+    /// Pictures of pages that came on screen while they were being fetched to colour ahead, should that fetch fail.
+    @ObservationIgnored private var arrived: [String: CGImage] = [:]
+    /// Until when nothing is coloured ahead: memory ran short.
+    @ObservationIgnored private var tight = Date.distantPast
+    #if os(macOS)
+    /// The Mac's word that memory is short; the other devices send the app a warning, which the reader passes on.
+    @ObservationIgnored private var pressure: DispatchSourceMemoryPressure?
+    #endif
+    /// The page each kept look and each task is for.
+    @ObservationIgnored private var places: [String: (chapter: Int, page: Int)] = [:]
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored weak var reader: MangaReaderModel?
     private static let agreedKey = "manga.coloringAgreed"
@@ -63,16 +75,28 @@ struct MangaColoringEnginePicker: View {
     }
     func engineChanged() {
         let was = on
-        stop(); looks = [:]; order = []
+        stop(); looks = [:]; places = [:]; stored = []
         if was { toggle() }
     }
     private func start() {
         // The switch is a wish for the model too, also after a download that failed.
         if MangaColoringEngine.current == .device { Task { try? await AIUpscaleModels.shared.prepare(MangaColorModel.modelID, retry: true) } }
+        skipped = []
         message = nil; looks = looks.filter { if case .colored = $0.value { true } else { false } }; on = true
+        #if os(macOS)
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.memoryLow() } }
+        source.resume()
+        pressure?.cancel(); pressure = source
+        #endif
+        // After the pages on screen, which ask for themselves as this change reaches them.
+        Task { try? await Task.sleep(for: .milliseconds(300)); ahead() }
     }
     func stop() {
         on = false
+        #if os(macOS)
+        pressure?.cancel(); pressure = nil
+        #endif
         tasks.values.forEach { $0.cancel() }
         tasks = [:]
         Task { await MangaColorModel.shared.close() }
@@ -81,56 +105,125 @@ struct MangaColoringEnginePicker: View {
 
     static func key(_ url: String, part: MangaPiece.Part, trim: Bool) -> String { "\(part.rawValue)|\(trim)|\(url)" }
 
-    /// A page is on show: colours it unless it was, or is in colour already. Only the page being read and the next one;
-    /// pages a list builds further ahead cost nothing.
+    /// How far past the page being read a picture is kept in memory: the pages on screen and the ones the next turn shows.
+    /// With an API key only the next page, which is what the viewer agreed to send.
+    var reach: Int {
+        guard MangaColoringEngine.current == .device, let reader else { return 1 }
+        return reader.mode.singlePage ? (reader.showsTwo ? 3 : 1) : 2
+    }
+    /// Scrolled, the page before the one being read is often still partly on screen.
+    var behind: Int { MangaColoringEngine.current == .device && reader?.mode.singlePage == false ? -1 : 0 }
+    /// Coloured beyond that, onto disk only.
+    private static let furthest = 4
+
+    /// A page is on show: colours it unless it was, or is in colour already. Pages a list builds further ahead cost nothing.
     func show(_ image: CGImage, url: String, part: MangaPiece.Part, trim: Bool, chapter: Int, page: Int) {
-        guard on, let reader, chapter == reader.position.chapter, (0...1).contains(page - reader.position.page) else { return }
+        guard on, let reader, chapter == reader.position.chapter, (behind...reach).contains(page - reader.position.page) else { return }
+        let key = Self.key(url, part: part, trim: trim)
+        if tasks[key] != nil { arrived[key] = image }
+        color(image, url: url, part: part, trim: trim, chapter: chapter, page: page)
+    }
+
+    /// Colours the next pages before they are turned to, in every reading mode: two facing pages are both on screen, and
+    /// colouring only "the next page" left every turn waiting. One at a time and only while nothing else is being coloured,
+    /// so the page on screen never queues behind these. With an API key no further than `reach`: a service charges for each.
+    func ahead() {
+        guard on, let reader else { return }
+        let at = reader.position, device = MangaColoringEngine.current == .device, furthest = device ? Self.furthest : reach
+        // Turned past before it was done.
+        for (key, task) in tasks { if let place = places[key], place.chapter != at.chapter || !(behind...furthest).contains(place.page - at.page) { task.cancel() } }
+        guard tasks.isEmpty, reader.pictureWidth > 0 else { return }
+        let trim = MangaStore.shared.trimsMargins, reach = reach, roomy = MangaColorModel.free > 600 << 20
+        // Short of memory, only what is on screen.
+        for piece in reader.piecesAhead(tight.timeIntervalSinceNow > 0 ? onScreen.upperBound : furthest) {
+            let key = Self.key(piece.url, part: piece.part, trim: trim), near = piece.page - at.page <= reach
+            if looks[key] != nil || skipped.contains(key) || !near && (!roomy || stored.contains(key)) { continue }
+            color(nil, url: piece.url, part: piece.part, trim: trim, chapter: at.chapter, page: piece.page)
+            return
+        }
+    }
+
+    /// Pages on screen, counted from the one being read.
+    private var onScreen: ClosedRange<Int> { behind...(reader.map { $0.mode.singlePage && !$0.showsTwo } == true ? 0 : 1) }
+
+    /// The system is short of memory: only the pages on screen stay, and nothing is coloured ahead for a minute.
+    func memoryLow() {
+        guard on, let at = reader?.position else { return }
+        tight = Date(timeIntervalSinceNow: 60)
+        let held = looks.count
+        defer { Diagnostics.shared.record(.info, "manga", "memory short: \(held - looks.count) of \(held) colored pages let go") }
+        for (key, place) in places where place.chapter != at.chapter || !onScreen.contains(place.page - at.page) {
+            if let task = tasks[key] { task.cancel() } else { looks[key] = nil; places[key] = nil }
+        }
+        if tasks.isEmpty { Task { await MangaColorModel.shared.close() } }
+    }
+
+    /// `image` nil: a page ahead, taken from the reader once it is known not to be on disk.
+    private func color(_ image: CGImage?, url: String, part: MangaPiece.Part, trim: Bool, chapter: Int, page: Int) {
+        guard let reader else { return }
         let key = Self.key(url, part: part, trim: trim)
         guard looks[key] == nil, tasks[key] == nil else { return }
         let engine = MangaColoringEngine.current, service = engine == .service ? Self.service : nil
         guard engine == .device || service != nil else { return }
         looks[key] = .working
+        places[key] = (chapter, page)
         let kept = (engine == .device ? MangaColorModel.modelID : "") + reader.renderKey(url) + "|" + Self.key("", part: part, trim: trim)
+        let disk = engine == .device ? MangaColoredPages.device : .shared
         tasks[key] = Task {
-            defer { tasks[key] = nil }
-            let saved = await Task.detached(priority: .userInitiated) { MangaColoredPages.shared.image(kept) }.value
-            if let saved { keep(.colored(saved), key); return }
-            guard await !Task.detached(priority: .userInitiated, operation: { MangaColoring.isColored(image) }).value else { keep(.plain, key); return }
+            defer { tasks[key] = nil; arrived[key] = nil; ahead() }
+            // Far ahead there is nothing to show yet: that it is on disk is enough.
+            if !isNear(key), await Task.detached(priority: .utility, operation: { disk.has(kept) }).value { stored.insert(key); keep(nil, key); return }
+            let saved = await Task.detached(priority: .userInitiated) { disk.image(kept) }.value
+            if let saved { stored.insert(key); keep(.colored(saved), key); return }
+            var page = image
+            if page == nil { page = await reader.picture(url, part: part, chapter: chapter) ?? arrived[key] }
+            guard let page else { if !Task.isCancelled { skipped.insert(key) }; keep(nil, key); return }
+            guard await !Task.detached(priority: .userInitiated, operation: { MangaColoring.isColored(page) }).value else { stored.insert(key); keep(.plain, key); return }
             do {
                 #if DEBUG
                 if service != nil, UserDefaults.standard.bool(forKey: "qaMangaColor") {
                     // `-qaMangaColor 1`: a made-up colouring after 3 s, to see the sparkle and the reveal without a key.
                     try await Task.sleep(for: .seconds(3))
-                    if let fake = MangaColoring.sample(image) { keep(.colored(fake), key) }
+                    if let fake = MangaColoring.sample(page) { keep(.colored(fake), key) }
                     return
                 }
                 #endif
                 let colored: CGImage
-                if let service { colored = try await MangaColoring.color(image, with: service) } else {
+                if let service { colored = try await MangaColoring.color(page, with: service) } else {
                     let model = try await AIUpscaleModels.shared.prepare(MangaColorModel.modelID)
-                    colored = try await MangaColorModel.shared.color(image, model: model)
+                    try Task.checkCancellation()
+                    colored = try await MangaColorModel.shared.color(page, model: model)
                 }
-                try Task.checkCancellation()
-                keep(.colored(colored), key)
-                Task.detached(priority: .utility) { MangaColoredPages.shared.keep(colored, kept) }
+                // Shown first, unless it is far ahead: then the file is all there is of it.
+                if !Task.isCancelled, isNear(key) { keep(.colored(colored), key) }
+                await Task.detached(priority: .utility) { disk.keep(colored, kept) }.value
+                stored.insert(key)
+                if case .working = looks[key] { keep(isNear(key) && !Task.isCancelled ? .colored(colored) : nil, key) }
             } catch {
                 looks[key] = nil
                 // The model didn't arrive: its banner says why, with Try Again.
                 if error is AIUpscaleError || error is URLError { stop(); return }
                 guard let failure = error as? AgentFailure, failure.kind != .cancelled, !Task.isCancelled else { return }
-                message = failure.message
                 // One page that can't be coloured stays as it is; anything else would fail for every page after it too.
-                if failure.kind == .unsupported, failure.status == nil { looks[key] = .plain } else { stop() }
+                if failure.kind == .unsupported, failure.status == nil {
+                    skipped.insert(key)
+                    // Said about the page being read, not one still to come.
+                    if places[key]?.page == self.reader?.position.page { message = failure.message }
+                    keep(.plain, key)
+                } else { message = failure.message; stop() }
             }
         }
     }
 
-    private func keep(_ look: Look, _ key: String) {
+    /// Held in memory: on screen, one turn on, or just left.
+    private func isNear(_ key: String) -> Bool {
+        guard let place = places[key], let at = reader?.position else { return false }
+        return place.chapter == at.chapter && (-1...reach).contains(place.page - at.page)
+    }
+
+    private func keep(_ look: Look?, _ key: String) {
         looks[key] = look
-        order.removeAll { $0 == key }
-        order.append(key)
-        // A few pages stay in memory; the rest come back from disk.
-        while order.count > 6 { looks[order.removeFirst()] = nil }
+        for old in looks.keys where (tasks[old] == nil || old == key) && !isNear(old) { looks[old] = nil; places[old] = nil }
     }
 }
 
@@ -143,23 +236,25 @@ struct MangaColorLayer: View {
     let chapter: Int
     let index: Int
     @State private var spread: CGFloat = 0
+    /// Seen in black and white: a page coloured before it was turned to is in colour from its first frame.
+    @State private var waited = false
     @State private var store = MangaStore.shared
 
     var body: some View {
         let coloring = model.coloring, trim = store.trimsMargins
         let look = coloring.on ? coloring.looks[MangaPageColoring.key(url, part: part, trim: trim)] : nil
-        let near = coloring.on && chapter == model.position.chapter && (0...1).contains(index - model.position.page)
+        let near = coloring.on && chapter == model.position.chapter && (coloring.behind...coloring.reach).contains(index - model.position.page)
         Color.clear
             .overlay {
                 switch look {
                 case .working:
-                    MangaSparkle().transition(.opacity.animation(.easeOut(duration: 0.4)))
+                    MangaSparkle().transition(.opacity.animation(.easeOut(duration: 0.4))).onAppear { waited = true }
                 case .colored(let picture):
                     Image(decorative: picture, scale: 1).resizable().interpolation(.high)
                         .modifier(MangaPageTint())
-                        .mask { MangaColorEdge(spread: spread) }
+                        .mask { MangaColorEdge(spread: waited ? spread : 1) }
                         .onAppear {
-                            guard spread == 0 else { return }
+                            guard waited, spread == 0 else { return }
                             if ContinuousMotion.reduced { withAnimation(.easeInOut(duration: 0.3)) { spread = 1 } }
                             else { withAnimation(.timingCurve(0.4, 0, 0.3, 1, duration: 1.5)) { spread = 1 } }
                         }

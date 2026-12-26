@@ -53,6 +53,10 @@ import TVCore
     var shapes: [String: CGFloat] = [:]
     /// The width the paged reader decodes pages for, in pixels; its next pages are decoded ahead at it.
     @ObservationIgnored var pagedWidth: CGFloat = 0
+    /// The width the scrolled readers decode for.
+    @ObservationIgnored var stripWidth: CGFloat = 0
+    /// Two facing pages show at a time.
+    @ObservationIgnored var showsTwo = false
     /// The paged reader shows spreads as two halves now (a portrait view, and the setting on): the halves are decoded ahead.
     @ObservationIgnored var pagedSplit = false
     /// The target was the chapter's last page, reached going back: a split last page opens on its second half.
@@ -295,6 +299,7 @@ import TVCore
         }
         for (key, task) in prefetchTasks where next[key] == nil { task.cancel() }
         prefetchTasks = next
+        coloring.ahead()
         if position.page >= pages.count - 3, !mode.singlePage { Task { await loadNext() } }
     }
 
@@ -371,6 +376,31 @@ import TVCore
     func decodedPage(_ url: String, width: CGFloat, part: MangaPiece.Part, trim: Bool) -> DecodedPage? {
         let key = Self.decodedKey(url, width, part, trim)
         return decoded.last { $0.key == key }
+    }
+
+    /// The page being read and the `count` after it, nearest first, each as the parts it shows as: for AI Coloring.
+    func piecesAhead(_ count: Int) -> [(url: String, part: MangaPiece.Part, page: Int)] {
+        let pages = currentPages, split = mode.singlePage && pagedSplit
+        guard pages.indices.contains(position.page) else { return [] }
+        return (position.page...min(pages.count - 1, position.page + count)).flatMap { page -> [(url: String, part: MangaPiece.Part, page: Int)] in
+            let url = pages[page]
+            // Halves or whole isn't known until its shape is.
+            if split, shapes[url] == nil { return [] }
+            guard split, MangaSpreads.isSpread(aspect: shapes[url].map(Double.init)) else { return [(url, .whole, page)] }
+            return (mode == .rightToLeft ? [MangaPiece.Part.right, .left] : [.left, .right]).map { (url, $0, page) }
+        }
+    }
+
+    /// The width pages are decoded for now; 0 until the reader is laid out.
+    var pictureWidth: CGFloat { mode.singlePage ? pagedWidth : stripWidth }
+
+    /// A page's picture at the size the reader shows it: decoded already, or decoded now after the pages on screen, and not kept.
+    func picture(_ url: String, part: MangaPiece.Part, chapter: Int) async -> CGImage? {
+        let width = pictureWidth, trim = MangaStore.shared.trimsMargins, key = renderKey(url)
+        guard width > 0 else { return nil }
+        if mode.singlePage, let kept = decodedPage(url, width: width, part: part, trim: trim) { return kept.image }
+        guard let data = try? await pageData(url, chapter: chapter) else { return nil }
+        return await MangaDecodeGate.shared.decode(foreground: false) { MangaPageRender.page(data, width: width, part: part, trim: trim, key: key)?.image }
     }
 
     func keepDecoded(_ image: CGImage, stage: MangaEnhancementQueue.Stage = .original, url: String, chapter: Int, page: Int, width: CGFloat, part: MangaPiece.Part, trim: Bool) {
@@ -642,6 +672,21 @@ struct MangaReaderView: View {
         }
         .onDisappear { model.cancelPrefetch(); model.coloring.stop(); model.save(force: true) }
         #if DEBUG
+        // `-qaMangaColorDevice 1`: AI Coloring on from the start.
+        .task { if UserDefaults.standard.bool(forKey: "qaMangaColorDevice"), !model.coloring.on { model.coloring.toggle() } }
+        #if canImport(UIKit)
+        // `-qaMemoryWarning <n>`: the system's low-memory warning after n seconds.
+        .task {
+            let wait = UserDefaults.standard.integer(forKey: "qaMemoryWarning")
+            guard wait > 0, (try? await Task.sleep(for: .seconds(wait))) != nil else { return }
+            NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: UIApplication.shared)
+        }
+        #endif
+        #endif
+        #if canImport(UIKit)
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in model.coloring.memoryLow() }
+        #endif
+        #if DEBUG
         .task { await MangaQA.translate(model) }
         #endif
         .environment(\.mangaToggleChrome, MangaChromeToggle { withAnimation(.smooth(duration: 0.2)) { chrome.toggle() } })
@@ -817,6 +862,7 @@ struct MangaPageImage: View {
         guard pixelWidth > 0 else { return }
         let tag = MangaPageUpscaling.cacheTag
         let width = pixelWidth, part = part, trim = trim, key = model.renderKey(url)
+        if !fitsScreen, model.stripWidth != width { model.stripWidth = width; model.coloring.ahead() }
         if fitsScreen, let decoded = model.decodedPage(url, width: width, part: part, trim: trim) {
             image = decoded.image
             // Turned to while it was still being upscaled ahead: it waits for that run (`enhance` shares it).
@@ -1458,8 +1504,9 @@ struct MangaPagedReader: View {
                 #endif
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
-            .onChange(of: pixelWidth, initial: true) { _, width in model.pagedWidth = width }
+            .onChange(of: pixelWidth, initial: true) { _, width in model.pagedWidth = width; model.coloring.ahead() }
             .onChange(of: split, initial: true) { _, split in model.pagedSplit = split }
+            .onChange(of: twoUp, initial: true) { _, twoUp in model.showsTwo = twoUp }
             .task(id: "\(model.autoAdvance)-\(store.autoAdvancePagesPerMinute)-\(model.position.chapter)-\(screens.count)") {
                 guard model.autoAdvance else { return }
                 while !Task.isCancelled, model.autoAdvance {
