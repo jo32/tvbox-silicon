@@ -118,6 +118,7 @@ $WIDGET_DEPENDENCIES
       - path: ../../AppTests/HDRConversionTests.swift
       - path: ../../AppTests/MusicLyricsRenderingTests.swift
       - path: ../../AppTests/TabBarMenuPreviewTests.swift
+      - path: ../../AppTests/TabBarRestoreTests.swift
       - path: subtitles.mkv
         buildPhase: resources
       - path: reordered.mkv
