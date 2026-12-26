@@ -3268,6 +3268,8 @@
 "Current Source" = "현재 소스";
 "Search Other Sources" = "다른 소스에서 검색";
 "Switch Source" = "소스 전환";
+"Move to Another Source" = "다른 소스로 이동";
+"This comic is already in Favorites on that source. Nothing was changed." = "이 소스에서는 이미 이 만화가 즐겨찾기에 있습니다. 아무것도 변경되지 않았습니다.";
 "No match for %@ in %@" = "%2$@에서 %1$@에 대한 결과 없음";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider. Pick a JSON together with the scripts it names, so they sit beside it." = "TVBox JSON 구독, M3U 또는 TXT 라이브 재생목록, 또는 Python(.py)이나 JavaScript(.js) 스파이더 하나. JSON을 선택할 때는 JSON에서 사용하는 스크립트도 함께 선택하여 같은 위치에 두세요.";
 "Controls Hide After" = "컨트롤 자동 숨김";

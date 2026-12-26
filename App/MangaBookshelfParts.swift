@@ -320,6 +320,12 @@ struct MangaShelfMenu: View {
         Button(saved ? L10n.text("Remove from Favorites") : L10n.text("Add to Favorites"), menuIcon: "heart", role: saved ? .destructive : nil) {
             withAnimation(ContinuousMotion.rows) { store.toggleFavorite(comic) }
         }
+        if saved, let favorite = store.favorites.first(where: { $0.id == comic.identity }),
+           store.visibleSources.contains(where: { $0.key != comic.sourceKey }) {
+            Button(L10n.text("Move to Another Source"), menuIcon: "arrow.left.arrow.right") {
+                openRoute?(Route { AnyView(MangaMoveFavoriteView(favorite: favorite)) })
+            }
+        }
         if let progress = entry.progress {
             Button(L10n.text("Remove from History"), menuIcon: "trash", role: .destructive) {
                 withAnimation(ContinuousMotion.rows) { store.forget(progress) }
