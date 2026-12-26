@@ -108,6 +108,13 @@ struct PodcastsView: View {
     var searchPage = false
     #endif
 
+    /// A topic chip on the empty page opens this page with its word already searched (#10041), so Back
+    /// returns to the topics instead of leaving Podcasts altogether.
+    init(query: String = "") { _query = State(initialValue: query) }
+    #if os(tvOS)
+    init(searchPage: Bool) { self.searchPage = searchPage }
+    #endif
+
     static var title: String { L10n.text("Podcasts") }
     /// Up Next holds this many cards: one per show.
     static let cards = 10
@@ -209,6 +216,7 @@ struct PodcastsView: View {
         .navigationDestination(item: $opened) { PodcastShowView(feed: $0, hint: openedHint?.feed == $0 ? openedHint : nil) }
         .refreshable { await library.refreshAll(force: true) }
         .task {
+            if !typed.isEmpty { runSearch(immediately: true) }
             await library.reloadRecent()
             await library.refreshAll()
         }
@@ -332,7 +340,7 @@ struct PodcastsView: View {
     }
 
     private func topic(_ term: String) -> some View {
-        Button { query = term } label: {
+        RouteLink { PodcastsView(query: term) } label: {
             Text(term).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
                 .padding(.horizontal, 16).frame(height: 36)
                 .glassSurface(.regular, in: Capsule())
