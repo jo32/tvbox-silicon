@@ -262,8 +262,7 @@ struct CloudFolderView: View {
                         if case .alist(let server) = drive {
                             // A server adopted from another device arrives without its password (#2884),
                             // and this page offered no way to add one (#3426): the only path was backing
-                            // out to edit the server. Offer it here instead, for any failure: with the user
-                            // name synced, the empty password reads as a refused sign-in, not a missing one.
+                            // out to edit the server. Offer it here instead, for any failure.
                             Button(L10n.text("Edit Server")) { editingServer = server }.controlButton()
                         }
                     }

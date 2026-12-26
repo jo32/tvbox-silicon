@@ -136,6 +136,20 @@ final class PlayerControlsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["player.episodes"].isHittable, "the episodes button isn't covered")
     }
 
+    /// Holding a tab with a page picked under Long Press Actions offers that page (#9361, #9998).
+    @MainActor func testHoldingATabOffersItsPickedPage() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let app = launch(["-tabLongPressActions", #"{"Discover":"Settings"}"#], playing: false)
+        let tab = app.tabBars.buttons["Discover"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 30))
+        if app.alerts.firstMatch.waitForExistence(timeout: 3) { app.alerts.firstMatch.buttons["OK"].tap() }
+        tab.press(forDuration: 1.2)
+        let settings = app.collectionViews.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 5), "the picked page is offered")
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "the page opens")
+    }
+
     /// Holding the More tab lists its pages (#6509); a tap on one opens it. Another tab's hold does nothing.
     @MainActor func testHoldingMoreListsItsPages() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)

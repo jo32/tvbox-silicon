@@ -1437,9 +1437,9 @@ struct SidebarStatus: View {
                 .foregroundStyle(regions.map { AnyShapeStyle($0.onStatus) } ?? AnyShapeStyle(.tertiary))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20).frame(height: 40)
-                // Opaque under the version, so sidebar rows scrolling past a short window do not
-                // show through and overlap it (#10022); a mixed theme keeps its status colour.
-                .background { if let regions { regions.status } else { Color(.windowBackgroundColor) } }
+                // Rows scrolling past in a short window don't show through the version (#10022); a mixed theme keeps
+                // its status colour.
+                .background { if let regions { regions.status } else { Rectangle().fill(.regularMaterial) } }
                 .overlay(alignment: .top) { if regions == nil { Divider().padding(.horizontal, 12) } }
                 .selectable()
         }
@@ -2091,10 +2091,11 @@ private struct TabShortcuts: UIViewRepresentable {
                                                           identifierOnly: true) {
                 return section
             }
-            // Fall back to an exact title for More on systems that don't expose the item's identifier (#6509).
-            if isHit(.more, at: location, in: bar, items: items, pointInScreen: pointInScreen,
-                     barFrame: barFrame, identifierOnly: false) { return .more }
-            return nil
+            // Fall back to an exact title, carried by one item only, on systems that don't expose the items' identifiers
+            // (#6509). Only More had this, so on those a page picked for any other tab was never offered (#9998).
+            return AppSection.allCases.first {
+                isHit($0, at: location, in: bar, items: items, pointInScreen: pointInScreen, barFrame: barFrame, identifierOnly: false)
+            }
         }
 
         func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
