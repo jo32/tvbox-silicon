@@ -358,11 +358,15 @@ struct MusicNowPlayingScreen: View {
     private func wakeLyrics() {
         lyricsIdle?.cancel()
         if lyricsAlone { withAnimation(.smooth(duration: 0.3)) { lyricsAlone = false } }
-        guard lyricsAutoHide, panel == .lyrics, store.music.isPlaying, store.music.lyrics?.lines.isEmpty == false, !showsTiming,
-              !UIAccessibility.isVoiceOverRunning else { return }
+        guard MusicLyricsAutoHide.canHide(enabled: lyricsAutoHide, lyricsOpen: panel == .lyrics, playing: store.music.isPlaying,
+                                          hasLines: store.music.lyrics?.lines.isEmpty == false, timingShown: showsTiming,
+                                          voiceOver: UIAccessibility.isVoiceOverRunning) else { return }
         lyricsIdle = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, lyricsAutoHide, panel == .lyrics, store.music.isPlaying, store.music.lyrics?.lines.isEmpty == false, !showsTiming else { return }
+            guard !Task.isCancelled, MusicLyricsAutoHide.canHide(enabled: lyricsAutoHide, lyricsOpen: panel == .lyrics,
+                                                                playing: store.music.isPlaying,
+                                                                hasLines: store.music.lyrics?.lines.isEmpty == false,
+                                                                timingShown: showsTiming) else { return }
             withAnimation(.smooth(duration: 0.6)) { lyricsAlone = true }
         }
     }
@@ -1306,12 +1310,6 @@ struct MusicCoverLyrics: View {
 
     /// A small iPhone (SE) has room for two under a cover still worth looking at.
     private static var count: Int { UIScreen.main.bounds.height < 700 ? 2 : 3 }
-}
-
-/// Whether the title, scrubber and buttons fade over the lyrics while a song plays (#8165). Off by default: the
-/// controls stay as they always were until the listener switches it on in Music Settings.
-enum MusicLyricsAutoHide {
-    static let key = "musicLyricsAutoHide"
 }
 
 /// The title, scrubber and buttons beside the lyrics, faded while the lines are left alone (#8165): they keep their
