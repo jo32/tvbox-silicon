@@ -160,7 +160,8 @@ import UniformTypeIdentifiers
         // files are looked for now. One opened from the listing already carries the folder's own, but not any
         // kept in a `Subs` or `字幕` subfolder (#8779): those are looked for too, or a single subtitle beside
         // the episodes would hide every one in the subfolder.
-        if channel.historyContext?.sourceKey == CloudFiles.sourceKey {
+        // A drive's own source never lists them (#10164).
+        if let key = channel.historyContext?.sourceKey, key == CloudFiles.sourceKey || CloudFilesSource.drive(sourceKey: key) != nil {
             let listed = !channel.subtitles.isEmpty
             Task { [weak self] in
                 let found = listed ? await CloudFiles.subtitlesInSubfolders(beside: channel)
