@@ -147,6 +147,13 @@ extension AppSection {
         }
     }
 
+    /// Sections a long-press tab shortcut can open (#9361): places one browses from, plus Search, History and Settings.
+    /// Switches and system tabs (More, Incognito, Now Playing, RSS, website tabs) are not destinations.
+    static let longPressTargets: [AppSection] = [
+        .home, .discover, .live, .search, .music, .manga, .novels, .sites,
+        .files, .history, .favorites, .downloads, .messages, .settings,
+    ]
+
     /// The SF Symbol the tab bar, the sidebar and the System Symbols tiles draw: the one picked in Edit Tab Bar › Icons
     /// (#5525), the symbol a picked Kubai artwork stands for, or the section's own. A name this system doesn't have
     /// (a pick saved on a newer one) falls back to the section's own.
@@ -216,6 +223,21 @@ struct SectionGlyph: View {
     }
 }
 
+/// A section's icon in a list row, in the Icon Style chosen, as More's own rows draw it. Edit Tab Bar's rows kept the
+/// system symbols with Kubai icons on (#9955).
+private struct SectionRowGlyph: View {
+    let section: AppSection
+    @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
+    @AppStorage(TabIconChoices.key) private var storedIcons = ""
+    var body: some View {
+        if iconStyle == .kubai {
+            GlyphTile(symbol: section.tileGlyph(in: TabIconChoices(stored: storedIcons)), tint: section.glyphTint, size: 30)
+        } else {
+            SectionGlyph(section: section, size: 30)
+        }
+    }
+}
+
 /// A miniature of the tab bar, so the order being edited is visible at a glance.
 struct TabBarPreview: View {
     let bar: [AppSection]
@@ -276,6 +298,16 @@ struct MoreView: View {
                         ForEach(tabs.more) { section in
                             MoreRow(section: section, count: count(section), badge: badge(section))
                         }
+                        // Podcasts and Audiobooks have pages of their own but no section (#9218, #5201, #2945):
+                        // they were reachable only through Music's library, so More lists them beside the sections.
+                        if showsPodcasts {
+                            MoreListeningRow(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
+                                             tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
+                        }
+                        if showsAudiobooks {
+                            MoreListeningRow(title: L10n.text("Audiobooks"), symbol: "headphones",
+                                             tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
+                        }
                     }
                     .padding(.horizontal, 2)
                 } else {
@@ -286,6 +318,19 @@ struct MoreView: View {
                             ForEach(row) { section in
                                 MoreTile(section: section, count: count(section),
                                          badge: badge(section), wide: row.count == 1)
+                            }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if showsPodcasts || showsAudiobooks {
+                        HStack(spacing: 12) {
+                            if showsPodcasts {
+                                MoreListeningTile(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
+                                                  tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
+                            }
+                            if showsAudiobooks {
+                                MoreListeningTile(title: L10n.text("Audiobooks"), symbol: "headphones",
+                                                  tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
                             }
                         }
                         .fixedSize(horizontal: false, vertical: true)
@@ -327,6 +372,12 @@ struct MoreView: View {
                             Label(L10n.text("Edit Tab Bar"), menuIcon: "arrow.up.arrow.down")
                         }
                         .accessibilityIdentifier("more.editTabBar")
+                        #if os(iOS)
+                        Button { openRoute?(Route { AnyView(SectionVisibilitySettingsView()) }) } label: {
+                            Label(L10n.text("Hide or Show Sections"), menuIcon: "eye.slash")
+                        }
+                        .accessibilityIdentifier("more.hiddenSections")
+                        #endif
                     }
                 } label: {
                     Label(L10n.text("Layout"), systemImage: layout == .tiles ? "list.bullet" : "square.grid.2x2")
@@ -351,10 +402,17 @@ struct MoreView: View {
                     .accessibilityAddTraits(.isToggle)
                     .accessibilityValue(L10n.text(on ? "On" : "Off"))
                     .accessibilityIdentifier("more.incognito")
+                    #if os(iOS)
+                    .contextMenu { MoreSectionContextMenu(section: section) }
+                    #else
                     .contextMenu { IncognitoScopeToggles() }
+                    #endif
             } else {
                 NavigationLink(value: section) { row(on: nil) }
                     .buttonStyle(LiftButtonStyle())
+                    #if os(iOS)
+                    .contextMenu { MoreSectionContextMenu(section: section) }
+                    #endif
             }
         }
 
@@ -386,6 +444,15 @@ struct MoreView: View {
 
         @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
         @AppStorage(TabIconChoices.key) private var storedIcons = ""
+    }
+
+    /// Podcasts are part of Music, and stay out while it does.
+    private var showsPodcasts: Bool { !store.hiddenSections.contains(.music) }
+    /// As in Music's library, once the bookshelf holds one (#8044).
+    private var showsAudiobooks: Bool { !store.hiddenSections.contains(.novels) && audiobookCount > 0 }
+    /// The audiobooks on the bookshelf, as Music's Audiobooks tile counts them (#8044).
+    private var audiobookCount: Int {
+        NovelLibrary.shown(NovelStore.shared.shelf).filter(\.book.isAudio).count
     }
 
     private func badge(_ section: AppSection) -> Bool {
@@ -437,6 +504,36 @@ struct MoreView: View {
     }
 }
 
+#if os(iOS)
+/// Long-press menu on More tiles and rows: open the tab bar editor or hide the section directly (#4707, #4884).
+private struct MoreSectionContextMenu: View {
+    @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
+    let section: AppSection
+
+    private var canHide: Bool {
+        section != .settings && section != .festival && !AppSection.activities.contains(section)
+    }
+
+    var body: some View {
+        if section == .incognito {
+            IncognitoScopeToggles()
+            Divider()
+        }
+        Button { openRoute?(Route { AnyView(TabBarEditorPage()) }) } label: {
+            Label(L10n.text("Edit Tab Bar"), menuIcon: "arrow.up.arrow.down")
+        }
+        if canHide {
+            Button {
+                withAnimation(ContinuousMotion.rows) { _ = store.userHiddenSections.insert(section) }
+            } label: {
+                Label(L10n.text("Hide"), menuIcon: "eye.slash")
+            }
+        }
+    }
+}
+#endif
+
 /// Reminders-style tile: icon and count on top, name below, washed in the section's colour.
 private struct MoreTile: View {
     let section: AppSection
@@ -458,10 +555,17 @@ private struct MoreTile: View {
                 .accessibilityAddTraits(.isToggle)
                 .accessibilityValue(L10n.text(on ? "On" : "Off"))
                 .accessibilityIdentifier("more.incognito")
+                #if os(iOS)
+                .contextMenu { MoreSectionContextMenu(section: section) }
+                #else
                 .contextMenu { IncognitoScopeToggles() }
+                #endif
         } else {
             NavigationLink(value: section) { tile(switchedOn: nil) }
                 .buttonStyle(LiftButtonStyle())
+                #if os(iOS)
+                .contextMenu { MoreSectionContextMenu(section: section) }
+                #endif
         }
     }
 
@@ -513,6 +617,70 @@ private struct MoreTile: View {
     }
 }
 
+/// A listening page with no section of its own (Podcasts, Audiobooks), as a More tile (#9218).
+private struct MoreListeningTile<Destination: View>: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+    let count: Int
+    @ViewBuilder let destination: () -> Destination
+    var body: some View {
+        RouteLink(destination: { destination() }) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 8) {
+                    GlyphTile(symbol: symbol, tint: tint, size: 42)
+                    Spacer(minLength: 0)
+                    Text(count, format: count < 10_000 ? .number : .number.notation(.compactName))
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .monospacedDigit().lineLimit(1)
+                        .foregroundStyle(.primary)
+                        .contentTransition(.numericText())
+                }
+                Spacer(minLength: 0)
+                Text(title)
+                    .font(.body.weight(.semibold)).foregroundStyle(.primary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(LinearGradient(colors: [tint.opacity(0.24), tint.opacity(0.03)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+            .contentPanel(cornerRadius: 22)
+            .contentShape(.rect(cornerRadius: 22))
+        }
+        .buttonStyle(LiftButtonStyle())
+    }
+}
+
+/// The same listening page as a More list row (#9218).
+private struct MoreListeningRow<Destination: View>: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+    let count: Int
+    @ViewBuilder let destination: () -> Destination
+    var body: some View {
+        RouteLink(destination: { destination() }) {
+            HStack(spacing: 12) {
+                GlyphTile(symbol: symbol, tint: tint, size: 30)
+                Text(title).font(.body.weight(.medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(count, format: .number).font(.subheadline).monospacedDigit()
+                    .foregroundStyle(.secondary).lineLimit(1)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 14).frame(height: 52)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.06)) }
+            .contentShape(.rect(cornerRadius: 14))
+        }
+        .buttonStyle(LiftButtonStyle())
+    }
+}
+
 /// Settings' row for the tab bar editor. On an iPad's sidebar, which has no More, the editor is one list.
 struct EditTabBarRow: View {
     #if DEBUG
@@ -546,16 +714,24 @@ struct TabBarEditorPage: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     private var slots: Int { PhoneTabs.slots(horizontal: horizontalSizeClass, vertical: verticalSizeClass) }
 
+    /// The Holidays tab is in the editor like any other while a holiday lasts, wherever Holiday Page puts it
+    /// (in More when it is on Watch Now or off, so it can be dragged into the bar); where it is dropped sets
+    /// Holiday Page. Left where it was in More, a Watch Now row or Off stays as it was.
+    private var phoneArrangement: PhoneTabs {
+        var initial = Festivals.shared.placing(
+            PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
+        if Festivals.shared.current != nil, !initial.bar.contains(.festival), !initial.more.contains(.festival) {
+            initial.more.append(.festival)
+        }
+        return initial
+    }
+    private var sidebarArrangement: [AppSection] {
+        Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
+    }
+
     var body: some View {
         if PhoneTabs.inUse(horizontal: horizontalSizeClass) {
-            // The Holidays tab is in the editor like any other while a holiday lasts, wherever Holiday Page puts it
-            // (in More when it is on Watch Now or off, so it can be dragged into the bar); where it is dropped sets
-            // Holiday Page. Left where it was in More, a Watch Now row or Off stays as it was.
-            var initial = Festivals.shared.placing(
-                PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
-            if Festivals.shared.current != nil, !initial.bar.contains(.festival), !initial.more.contains(.festival) {
-                initial.more.append(.festival)
-            }
+            var initial = phoneArrangement
             let place = initial.bar.firstIndex(of: .festival)
             return AnyView(TabBarEditor(tabs: initial, slots: slots) { tabs in
                 // Only a tab that was moved: other drags leave a new holiday's tab to go to More by itself.
@@ -571,7 +747,7 @@ struct TabBarEditorPage: View {
                 storedTabs = tabs.stored
             })
         } else {
-            let sidebar = Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
+            let sidebar = sidebarArrangement
             return AnyView(TabBarEditor(
                 sidebar: sidebar
             ) { tabs in
@@ -592,11 +768,14 @@ struct TabBarEditorPage: View {
 /// one into More leaves the bar shorter, down to one section besides More.
 /// For the iPad's sidebar there is no More section: every section is listed in one SwiftUI list.
 private struct TabBarEditor: View {
+    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var tabs: PhoneTabs
     @State private var done = false
     /// Edit Tab Bar › Icons (#5525), over the editor so leaving it doesn't end the editor's own Done or Cancel.
     @State private var showsIcons = false
+    /// Edit Tab Bar › Long Press (#9361), over the editor for the same reason.
+    @State private var showsLongPress = false
     private let slots: Int
     private let sidebar: Bool
     private let standard: PhoneTabs
@@ -633,7 +812,7 @@ private struct TabBarEditor: View {
                     Section {
                         ForEach(tabs.bar + tabs.more) { section in
                             HStack(spacing: 12) {
-                                SectionGlyph(section: section, size: 30)
+                                SectionRowGlyph(section: section)
                                 Text(section.title).font(.body.weight(.medium)).lineLimit(1)
                             }
                             .padding(.vertical, 3)
@@ -662,7 +841,11 @@ private struct TabBarEditor: View {
         .navigationBarBackButtonHidden(true)
         // Done saves once the page is gone: on iOS 17 a new tab set rebuilds the tab view (`RootView`), and doing
         // that while this page was still on More's path brought it back, or crashed when it was mid-pop (#1231).
-        .onDisappear { if done { save(tabs) } }
+        .onDisappear {
+            if done { save(tabs) }
+            store.music.stripGivesWay = false
+        }
+        .onAppear { if !sidebar { store.music.stripGivesWay = true } }
         // The real tab bar covered Reset in the bottom toolbar, and a tap on it left the page mid-edit. The preview
         // above stands in for it; the iPad's sidebar has no tab bar to hide (#355).
         .toolbar(sidebar ? .automatic : .hidden, for: .tabBar)
@@ -677,12 +860,22 @@ private struct TabBarEditor: View {
                 Button(L10n.text("Icons")) { showsIcons = true }
                     .accessibilityIdentifier("editTabBar.icons")
             }
+            // Only the iPhone's tab bar takes the long press.
+            if !sidebar, UIDevice.current.userInterfaceIdiom == .phone {
+                ToolbarItem(placement: .bottomBar) {
+                    Button(L10n.text("Long Press")) { showsLongPress = true }
+                        .accessibilityIdentifier("editTabBar.longPress")
+                }
+            }
             ToolbarItem(placement: .bottomBar) {
                 Button(L10n.text("Reset")) { withAnimation(.smooth) { tabs = standard } }
                     .disabled(tabs == standard)
             }
         }
-        .sheet(isPresented: $showsIcons) { TabIconsSheet(sections: tabs.bar + tabs.more) }
+        // More itself too (#9955): its tab draws the picked symbol as any other tab does. The iPad sidebar
+        // has no More tab, so there the list is the sections alone.
+        .sheet(isPresented: $showsIcons) { TabIconsSheet(sections: tabs.bar + tabs.more + (sidebar ? [] : [.more])) }
+        .sheet(isPresented: $showsLongPress) { TabLongPressSheet(sections: tabs.bar + tabs.more) }
     }
 
     private func heading(_ title: String, symbol: String) -> some View {
@@ -821,6 +1014,111 @@ private struct TabIconPicker: View {
     }
 }
 
+/// Edit Tab Bar › Long Press (#9361): pick what a long press on each tab opens. Saved as it is made, like Tab Icons;
+/// Done only closes the sheet. More keeps its own menu of sections in More.
+private struct TabLongPressSheet: View {
+    let sections: [AppSection]
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(TabLongPressActions.key) private var storedActions = ""
+
+    var body: some View {
+        let actions = TabLongPressActions(stored: storedActions)
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(sections) { section in
+                        if section != .more {
+                            NavigationLink { TabLongPressPicker(section: section) } label: {
+                                HStack(spacing: 12) {
+                                    SectionGlyph(section: section, size: 26).frame(width: 30, height: 30)
+                                    Text(section.title).font(.body.weight(.medium)).lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    if let target = actions.action(for: section.rawValue),
+                                       let destination = AppSection(rawValue: target) {
+                                        Text(destination.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                    } else {
+                                        Text(L10n.text("None")).font(.subheadline).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .padding(.vertical, 3)
+                            }
+                            .listRowBackground(Surface().clipShape(.rect(cornerRadius: 16, style: .continuous)))
+                        }
+                    }
+                } footer: {
+                    Text(L10n.text("Choose what a long press on each tab opens. More keeps its own menu."))
+                }
+                Section {
+                    Button(L10n.text("Reset Long Press Actions"), role: .destructive) { storedActions = "" }
+                        .disabled(actions == .builtIn)
+                }
+            }
+            .listRowSpacing(8)
+            .scrollContentBackground(.hidden)
+            .background { Backdrop() }
+            .navigationTitle(L10n.text("Long Press Actions"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Done")) { dismiss() }.fontWeight(.semibold)
+                }
+            }
+        }
+    }
+}
+
+/// One tab's long-press destination: None, or any browsable section other than the tab itself.
+private struct TabLongPressPicker: View {
+    let section: AppSection
+    @Environment(Store.self) private var store
+    @AppStorage(TabLongPressActions.key) private var storedActions = ""
+
+    var body: some View {
+        let picked = TabLongPressActions(stored: storedActions).action(for: section.rawValue)
+        List {
+            Section {
+                option(nil, title: L10n.text("None"), picked: picked) {
+                    Image(systemName: "xmark.circle").font(.system(size: 21, weight: .semibold))
+                        .foregroundStyle(.secondary).frame(width: 30, height: 30)
+                }
+                ForEach(AppSection.longPressTargets.filter { $0 != section && !store.hiddenSections.contains($0) }) { target in
+                    option(target.rawValue, title: target.title, picked: picked) {
+                        SectionGlyph(section: target, size: 26).frame(width: 30, height: 30)
+                    }
+                }
+            }
+        }
+        .listRowSpacing(8)
+        .scrollContentBackground(.hidden)
+        .background { Backdrop() }
+        .navigationTitle(section.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func option(_ target: String?, title: String, picked: String?,
+                        @ViewBuilder icon: () -> some View) -> some View {
+        let selected = picked == target
+        return Button { pick(target) } label: {
+            HStack(spacing: 12) {
+                icon()
+                Text(title).font(.body.weight(.medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                if selected { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
+            }
+            .padding(.vertical, 3)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .listRowBackground(Surface().clipShape(.rect(cornerRadius: 16, style: .continuous)))
+    }
+
+    private func pick(_ target: String?) {
+        var actions = TabLongPressActions(stored: storedActions)
+        actions.set(target, for: section.rawValue)
+        storedActions = actions.stored
+    }
+}
+
 @MainActor @Observable private final class TabBarPreviewModel {
     var bar: [AppSection]
     init(bar: [AppSection]) { self.bar = bar }
@@ -932,7 +1230,7 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
             let sectionReg = UICollectionView.CellRegistration<UICollectionViewListCell, AppSection> { cell, _, section in
                 cell.contentConfiguration = UIHostingConfiguration {
                     HStack(spacing: 12) {
-                        SectionGlyph(section: section, size: 30)
+                        SectionRowGlyph(section: section)
                         Text(section.title).font(.body.weight(.medium)).lineLimit(1)
                         Spacer(minLength: 0)
                     }
