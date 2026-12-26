@@ -116,35 +116,79 @@ struct PlayerEpisodesSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if playing.url.scheme == DownloadLibrary.scheme {
-                    if cachedEpisodes.count > 1 {
-                        cachedContent(cachedEpisodes)
-                    } else {
-                        Color.clear.onAppear { close() }
-                    }
-                } else if let folder = store.folder(for: playing), folder.files.count > 1 {
-                    folderContent(folder)
-                } else if let catalog = store.catalog(for: playing) {
-                    content(catalog)
-                } else {
-                    // The video stopped playing behind the sheet.
-                    Color.clear.onAppear { close() }
+        Group { if let undock { docked(undock) } else { sheet } }
+            // The chosen episode is playing: the sheet has done its job.
+            .onChange(of: store.playing) { _, _ in if picked { close() } }
+            .task(id: store.catalog(for: playing)?.video.id) {
+                guard playing.url.scheme != DownloadLibrary.scheme else { return }
+                await lookUp()
+            }
+            .sheet(isPresented: $showsSeasons) {
+                let origin = playing
+                if let catalog = store.catalog(for: origin) {
+                    SeasonsSheet(video: catalog.video, client: catalog.client, appColorScheme: nil,
+                                 play: { video, episode in
+                                     picked = true
+                                     store.selectEpisode(episode, from: origin, season: video)
+                                 }, open: nil, inPlayer: true)
+                        .playerSheet()
+                        .environment(store)
                 }
             }
-            .navigationTitle(L10n.text("Episodes"))
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                #if os(iOS)
-                ToolbarItem(placement: .topBarLeading) { EpisodeSheetLayoutButton(listOnly: $listOnly) }
-                #else
-                ToolbarItem(placement: .automatic) { EpisodeSheetLayoutButton(listOnly: $listOnly) }
-                #endif
-                ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { close() } }
+    }
+
+    /// Under a small heading of its own, as the docked channel list: a navigation bar's page would cover the panel's glass.
+    private func docked(_ close: @escaping () -> Void) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text(L10n.text("Episodes")).font(.headline).lineLimit(1)
+                Spacer(minLength: 0)
+                EpisodeSheetLayoutButton(listOnly: $listOnly).buttonStyle(DockedCircleStyle())
+                Button(action: close) { Image(systemName: "xmark") }
+                    .buttonStyle(DockedCircleStyle())
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityLabel(L10n.text("Close"))
+                    .accessibilityIdentifier("player.episodes.close")
             }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
+            list.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .environment(\.colorScheme, .dark)
+    }
+
+    @ViewBuilder private var list: some View {
+        if playing.url.scheme == DownloadLibrary.scheme {
+            if cachedEpisodes.count > 1 {
+                cachedContent(cachedEpisodes)
+            } else {
+                Color.clear.onAppear { close() }
+            }
+        } else if let folder = store.folder(for: playing), folder.files.count > 1 {
+            folderContent(folder)
+        } else if let catalog = store.catalog(for: playing) {
+            content(catalog)
+        } else {
+            // The video stopped playing behind the sheet.
+            Color.clear.onAppear { close() }
+        }
+    }
+
+    private var sheet: some View {
+        NavigationStack {
+            list
+                .navigationTitle(L10n.text("Episodes"))
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    #if os(iOS)
+                    ToolbarItem(placement: .topBarLeading) { EpisodeSheetLayoutButton(listOnly: $listOnly) }
+                    #else
+                    ToolbarItem(placement: .automatic) { EpisodeSheetLayoutButton(listOnly: $listOnly) }
+                    #endif
+                    ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { close() } }
+                }
         }
         .environment(\.glassControls, true)
         #if os(iOS)
@@ -153,23 +197,6 @@ struct PlayerEpisodesSheet: View {
         #else
         .frame(minWidth: 620, idealWidth: 720, minHeight: 460, idealHeight: 560)
         #endif
-        // The chosen episode is playing: the sheet has done its job.
-        .onChange(of: store.playing) { _, _ in if picked { close() } }
-        .task(id: store.catalog(for: playing)?.video.id) {
-            guard playing.url.scheme != DownloadLibrary.scheme else { return }
-            await lookUp()
-        }
-        .sheet(isPresented: $showsSeasons) {
-            let origin = playing
-            if let catalog = store.catalog(for: origin) {
-                SeasonsSheet(video: catalog.video, client: catalog.client, appColorScheme: nil,
-                             play: { video, episode in
-                                 picked = true
-                                 store.selectEpisode(episode, from: origin, season: video)
-                             }, open: nil, inPlayer: true)
-                    .environment(store)
-            }
-        }
     }
 
     private func cachedContent(_ allItems: [DownloadItem]) -> some View {
@@ -537,6 +564,17 @@ struct EpisodeSheetLayoutButton: View {
         .help(title)
         .accessibilityLabel(title)
         .accessibilityIdentifier("episodes.sheet.layout")
+    }
+}
+
+/// The round buttons over the episodes docked beside the picture, as the docked channel list's Close.
+private struct DockedCircleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.system(size: 14, weight: .semibold))
+            .frame(width: 30, height: 30)
+            .background(.white.opacity(0.14), in: Circle())
+            .contentShape(Circle())
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 

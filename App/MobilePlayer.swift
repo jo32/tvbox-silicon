@@ -135,7 +135,9 @@ struct MobilePlayerView: View {
     private var waitingWithLines: PlaybackWaitContent? {
         guard var content = waiting else { return nil }
         let episodes = $showsEpisodes, channels = $showsChannels, inChannelList = content.linesInChannelList
-        content.openLines = { if inChannelList { channels.wrappedValue = true } else { episodes.wrappedValue = true } }
+        content.openLines = {
+            withAnimation(.snappy(duration: 0.3)) { if inChannelList { channels.wrappedValue = true } else { episodes.wrappedValue = true } }
+        }
         // The wait's words keep off the controls' bottom rows while they show, the first load's as well as a stall's
         // (`PlaybackWaitContent.controlsTop`, #8439).
         if let top = PlaybackWaitPlacement.wordsTop(controlsShow: chromeVisible && !locked, bottomRows: showsTransport,
@@ -1952,7 +1954,7 @@ struct MobilePlayerView: View {
         actions.playPause = { session.togglePlayback() }
         actions.skip = { session.skip($0); sought() }
         actions.next = { store.step(back: false, from: channel, session: session)?.go() }
-        actions.episodes = { showsEpisodes = true }
+        actions.episodes = { withAnimation(.snappy(duration: 0.3)) { showsEpisodes = true } }
         actions.channels = { withAnimation(.snappy(duration: 0.3)) { showsChannels = true } }
         actions.guide = { showsGuide = true }
         actions.backToLive = { if let live = store.liveChannel(for: channel) { store.playing = live } }
@@ -2044,7 +2046,7 @@ struct MobilePlayerView: View {
     /// Docked beside the picture on an iPad and an iPhone held sideways; a sheet on an iPhone held upright and under a
     /// watch page's player, which are too narrow for the picture and the panel side by side.
     private var panelInSheet: Bool { inline || upright }
-    /// The panel or the channel list docked and open: the controls hide behind it and take no taps.
+    /// The panel, the channel list or the episodes docked and open: the controls hide behind it and take no taps.
     private var panelDocked: Bool { (showsPanel || showsChannels || showsEpisodes) && !panelInSheet }
 
     private func closeChannels() { withAnimation(.snappy(duration: 0.3)) { showsChannels = false } }
@@ -2086,7 +2088,7 @@ struct MobilePlayerView: View {
         guard let action = panelAction else { return }
         panelAction = nil
         switch action {
-        case .episodes: showsEpisodes = true
+        case .episodes: withAnimation(.snappy(duration: 0.3)) { showsEpisodes = true }
         case .sources: showsSources = true
         case .danmakuList: showsDanmakuList = true
         case .danmakuSettings: showsDanmakuSettings = true
@@ -2174,7 +2176,7 @@ struct MobilePlayerView: View {
                                 .accessibilityLabel(next.title(back: false))
                         }
                         if episodes {
-                            PlayerEpisodesButton(channel: channel, isPresented: $showsEpisodes) {
+                            PlayerEpisodesButton(channel: channel, isPresented: $showsEpisodes.animation(.snappy(duration: 0.3))) {
                                 HStack(spacing: 6) {
                                     Image(systemName: PlayerEpisodesSheet.symbol)
                                     Text(L10n.text("Episodes"))
