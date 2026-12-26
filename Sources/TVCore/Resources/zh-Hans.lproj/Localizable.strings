@@ -867,6 +867,7 @@
 "Bit Depth" = "位深";
 "Bitrate" = "比特率";
 "Duration" = "时长";
+"Time Left" = "剩余时间";
 "Completeness" = "完整度";
 "Complete" = "完整版";
 "Preview" = "试听片段";
@@ -1326,6 +1327,7 @@
 "Country or Region" = "国家或地区";
 "Information" = "信息";
 "Hide Grouped Subscriptions" = "隐藏已分组的订阅";
+"Details" = "详情";
 "Details from TMDB" = "详情来自 TMDB";
 "Not This Title?" = "不是这部？";
 "This product uses the TMDB API but is not endorsed or certified by TMDB." = "本产品使用 TMDB API，但未获 TMDB 认可或认证。";
@@ -5035,6 +5037,7 @@
 "How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "缓慢横向滑动整个视频画面的宽度所对应的时间。快速滑动仍会移动更远。";
 "Compact Corner Readout" = "角落信息合并一行";
 "File Names" = "文件名";
+"Compact Episodes" = "短剧模式";
 
 "Sources on Top" = "来源在顶部";
 "Sources on the Left" = "来源在左侧";

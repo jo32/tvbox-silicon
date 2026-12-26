@@ -278,34 +278,22 @@ struct MangaSourceBrowse: View {
     }
 
     #if !os(tvOS)
-    /// As the Music page's source bar: a heading, then the source's name as a glass capsule (its chevron opens the
-    /// categories), the round switch beside it for another source, and Search This Source at the end. A source with
-    /// several explore pages lists them under it. Until the source answers it has its installed name and the switch.
+    /// As the Novels page's source bar: a heading, then the source's name as a glass capsule that switches
+    /// source, its categories as a labelled chip beside it, and Search This Source at the end. The capsule
+    /// used to open the categories too, so the first two buttons did the same thing and switching sat third
+    /// as a bare icon (#9914). A source with several explore pages lists them under it. Until the source
+    /// answers it has its installed name and the switch.
     private var phoneHeader: some View {
         let hasCategories = info.map { !$0.categoryParts.isEmpty || !$0.rankingOptions.isEmpty } ?? false
         return VStack(alignment: .leading, spacing: 10) {
             Text(L10n.text("Browse Comics")).font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 8) {
-                Button {
-                    if hasCategories { openRoute?(Route { AnyView(MangaCategoriesView(source: source)) }) }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(ContentText.display(info?.name ?? MangaStore.shared.name(of: source))).lineLimit(1)
-                        if hasCategories { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
-                    .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .layoutPriority(1)
-                .accessibilityIdentifier("manga.source.open")
-                // The capsule above also opens categories, but nothing on it says so: a source whose
-                // explore is a single page (47O: only 推荐, its 22 categories in category.parts) shows
-                // no strip either, so the categories look absent. A labelled chip beside it is the
-                // discoverable way in (#8151, lost in the header redesign).
+                MangaSourceSwitch(name: ContentText.display(info?.name ?? MangaStore.shared.name(of: source)))
+                // A source whose explore is a single page (47O: only 推荐, its 22 categories in
+                // category.parts) shows no strip either, so the categories look absent. A labelled chip
+                // beside the source is the discoverable way in (#8151, lost in the header redesign), and
+                // now the only one (#9914).
                 if hasCategories {
                     Button { openRoute?(Route { AnyView(MangaCategoriesView(source: source)) }) } label: {
                         Label(info?.ownCategoryTitle ?? L10n.text("Categories"),
@@ -319,7 +307,6 @@ struct MangaSourceBrowse: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("manga.source.categories")
                 }
-                MangaSourceSwitch()
                 Spacer(minLength: 8)
                 // Search this source alone, not every installed one (#4098).
                 Button { openRoute?(Route { AnyView(MangaSourceSearchView(source: source)) }) } label: {
@@ -1410,8 +1397,10 @@ struct MangaFlow: SwiftUI.Layout {
 }
 
 #if !os(tvOS)
-/// The switch beside the source, as Watch Now's: another installed source (they are managed in Settings).
+/// The source's name as a capsule that switches to another installed source (they are managed in
+/// Settings), as the Novels page's capsule does (#9914).
 private struct MangaSourceSwitch: View {
+    let name: String
     @State private var store = MangaStore.shared
     var body: some View {
         Menu {
@@ -1420,13 +1409,18 @@ private struct MangaSourceSwitch: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Image(systemName: "arrow.left.arrow.right").font(.subheadline.weight(.semibold))
-                .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
-                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Circle())
-                .contentShape(Circle())
+            HStack(spacing: 6) {
+                Text(name).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
+            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+            .contentShape(Capsule())
         }
         .menuStyle(.button).buttonStyle(.plain).tint(.primary)
-        .fixedSize()
+        .layoutPriority(1)
+        .accessibilityValue(name)
         #if os(macOS)
         .help(L10n.text("Switch Source"))
         #endif

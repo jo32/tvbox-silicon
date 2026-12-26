@@ -1489,10 +1489,13 @@ struct MusicLyricsTiming: View {
 }
 
 #if !os(tvOS)
-/// A thin bar that thickens while dragged, with elapsed and remaining time under it, as in Music.
+/// A thin bar that thickens while dragged, with elapsed and the song's whole length under it (#10047). A tap on the
+/// length counts down what is left instead, and back; the choice is kept.
 /// The position follows the finger and holds at the target until the seek lands.
 struct MusicScrubber: View {
     @Environment(Store.self) private var store
+    /// No dots: a dotted `@AppStorage` key doesn't redraw on iOS 17.
+    @AppStorage("musicShowsTimeLeft") private var showsTimeLeft = false
     @State private var dragging: Double?
     /// Where a drag began: the song's place on the bar and the finger's x. A drag moves from there by the finger's
     /// travel, as the video player's bar does, instead of jumping to where the finger landed (#2485); a tap still
@@ -1540,7 +1543,17 @@ struct MusicScrubber: View {
             HStack {
                 Text(MusicTime.text(position))
                 Spacer()
-                Text(total > 0 ? "-" + MusicTime.text(total - position) : "--:--")
+                let end = total <= 0 ? "--:--" : showsTimeLeft ? "-" + MusicTime.text(total - position) : MusicTime.text(total)
+                Button { showsTimeLeft.toggle() } label: {
+                    // Room for a thumb around the small digits, without moving anything.
+                    Text(end).padding(.leading, 24).padding(.vertical, 10).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, -24).padding(.vertical, -10)
+                .disabled(total <= 0)
+                .accessibilityLabel(L10n.text(showsTimeLeft ? "Time Left" : "Duration"))
+                .accessibilityValue(end)
+                .accessibilityIdentifier("music.timeLeft")
             }
             .font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
         }

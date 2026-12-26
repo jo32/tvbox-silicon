@@ -868,6 +868,7 @@
 "Bit Depth" = "Bit Depth";
 "Bitrate" = "Bitrate";
 "Duration" = "Duration";
+"Time Left" = "Time Left";
 "Completeness" = "Completeness";
 "Complete" = "Complete";
 "Preview" = "Preview";
@@ -1326,6 +1327,7 @@
 "Country or Region" = "Country or Region";
 "Information" = "Information";
 "Hide Grouped Subscriptions" = "Hide Grouped Subscriptions";
+"Details" = "Details";
 "Details from TMDB" = "Details from TMDB";
 "Not This Title?" = "Not This Title?";
 "This product uses the TMDB API but is not endorsed or certified by TMDB." = "This product uses the TMDB API but is not endorsed or certified by TMDB.";
@@ -5037,6 +5039,7 @@
 "How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "How much time a slow swipe across the width of the video moves. Faster swipes still move farther.";
 "Compact Corner Readout" = "Compact Corner Readout";
 "File Names" = "File Names";
+"Compact Episodes" = "Compact Episodes";
 
 "Sources on Top" = "Sources on Top";
 "Sources on the Left" = "Sources on the Left";

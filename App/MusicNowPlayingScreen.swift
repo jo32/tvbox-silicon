@@ -172,7 +172,10 @@ struct MusicNowPlayingScreen: View {
                 }
             }
         }
+        // Over a whole iPad the scrubber, the buttons and the lines would run from edge to edge: they keep a column.
+        .frame(maxWidth: sideways ? nil : Self.column)
         .overlay { artwork(music).opacity(lyricsAlone ? 0 : 1) }
+        .frame(maxWidth: .infinity)
         // Any touch on the page wakes the faded controls, the buttons under it still taking theirs.
         // The whole page is the tap area, blank ground included, not only the lines and buttons.
         .contentShape(.rect)
@@ -221,6 +224,8 @@ struct MusicNowPlayingScreen: View {
     /// An iPhone turned sideways: in its few hundred points of height the portrait stack's controls alone left the
     /// square cover a dot (#4228).
     private var sideways: Bool { verticalSizeClass == .compact }
+    /// The widest the standard layout grows on an iPad, about the page-sized sheet it came in before.
+    private static let column: CGFloat = 720
 
     /// Upright lyrics whose controls hide by themselves take the whole height; with the controls always up, the lines
     /// stay between the title and them.
@@ -301,16 +306,6 @@ struct MusicNowPlayingScreen: View {
     /// AirPlay device set the volume, and the space went to the cover and the row.
     @ViewBuilder private func controls(_ music: MusicPlaybackSession) -> some View {
         MusicScrubber().padding(.top, 16)
-        if panel == .lyrics {
-            // Reserve the row while the format is unavailable so the scrubber and controls stay put.
-            ZStack {
-                if let format = MusicSkinParts.format(music) {
-                    audioFormat(format, music: music, belowScrubber: true)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 22)
-        }
         playbackStatus(music)
         transport(music)
         bottomBar(music).padding(.top, 18)
@@ -323,15 +318,11 @@ struct MusicNowPlayingScreen: View {
         return track.source == nil && music.sourceStream == nil && music.selection?.track.id == track.id
     }
 
-    @ViewBuilder private func audioFormat(_ format: String, music: MusicPlaybackSession, belowScrubber: Bool) -> some View {
+    @ViewBuilder private func audioFormat(_ format: String, music: MusicPlaybackSession) -> some View {
         let caption = Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
-        let capsule = Group {
-            if belowScrubber {
-                caption.minimumScaleFactor(0.75).truncationMode(.middle)
-            } else {
-                caption
-            }
-        }
+            // Beside the heart and the menu a long format shrinks a little before it is cut.
+            .minimumScaleFactor(0.75).truncationMode(.middle)
+        let capsule = caption
         .padding(.horizontal, 7).padding(.vertical, 2)
         .background(.white.opacity(0.14), in: Capsule())
 
@@ -451,14 +442,15 @@ struct MusicNowPlayingScreen: View {
                 }
                 MusicTrackLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
                     .font(compact ? .subheadline : .title3).foregroundStyle(.secondary)
-                // What the channel is sending (#6644); in the lyrics panel it moves below the scrubber.
-                if panel != .lyrics, let format = MusicSkinParts.format(music) {
-                    audioFormat(format, music: music, belowScrubber: false)
+                // What the channel is sending (#6644), under the artist in every panel: below the scrubber in
+                // the lyrics panel it pushed the scrubber up and took a row from the lines (#9671).
+                if let format = MusicSkinParts.format(music) {
+                    audioFormat(format, music: music)
                         .padding(.top, 2)
                 }
                 // Its row is kept while the channel is still being looked for, so the title and the cover don't move up
                 // once the sound starts (#9896).
-                if panel != .lyrics, music.track != nil, MusicSkinParts.format(music) == nil {
+                if music.track != nil, MusicSkinParts.format(music) == nil {
                     Text(" ").font(.caption2.weight(.semibold)).lineLimit(1).padding(.vertical, 2).padding(.top, 2)
                         .accessibilityHidden(true)
                 }
@@ -978,9 +970,9 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// An iPhone on iOS 18 and later zooms out of the mini player. On iPad Turntable opens full screen (#5167),
-    /// while other styles keep their page-sized sheet. The two iPad presentations are attached throughout:
-    /// changing style inside one doesn't dismiss it or present the other until the next opening.
+    /// An iPhone on iOS 18 and later zooms out of the mini player. On iPad every style opens full screen, as
+    /// Turntable already did (#5167): the page-sized sheet left the player short of the screen in the other
+    /// styles, which iPad listeners kept reporting (#5341, #1439, #5998).
     @ViewBuilder func musicNowPlaying(isPresented: Binding<Bool>, zoom: Namespace.ID, store: Store) -> some View {
         if #available(iOS 18, *), MusicNowPlayingScreen.phoneCoversScreen {
             fullScreenCover(isPresented: isPresented) {
@@ -990,29 +982,19 @@ extension View {
             }
             .environment(\.nowPlayingZoom, zoom)
         } else if UIDevice.current.userInterfaceIdiom == .pad {
-            let turntable = MusicSkinAccess.shared.openingSkin == .turntable
-            fullScreenCover(isPresented: Binding(
-                get: { isPresented.wrappedValue && turntable },
-                set: { if turntable && MusicSkinAccess.shared.openingSkin == .turntable { isPresented.wrappedValue = $0 } }
-            )) {
+            fullScreenCover(isPresented: isPresented) {
                 MusicNowPlayingStack()
                     .environment(\.nowPlayingCoversScreen, true)
                     .environment(store)
                     .growsFromMusicBar(in: zoom)
             }
-            .sheet(isPresented: Binding(
-                get: { isPresented.wrappedValue && !turntable },
-                set: { if !turntable && MusicSkinAccess.shared.openingSkin != .turntable { isPresented.wrappedValue = $0 } }
-            )) {
-                MusicNowPlayingStack().nowPlayingSheetSize().growsFromMusicBar(in: zoom)
-            }
             .environment(\.nowPlayingZoom, zoom)
         } else {
-            sheet(isPresented: isPresented) { MusicNowPlayingStack().nowPlayingSheetSize() }
+            sheet(isPresented: isPresented) { MusicNowPlayingStack() }
         }
     }
 
-    /// On iPad too the player grows out of the music bar, whichever of its two presentations it comes in.
+    /// On iPad too the player grows out of the music bar, from iOS 26; before it the cover slides up.
     @ViewBuilder fileprivate func growsFromMusicBar(in zoom: Namespace.ID) -> some View {
         if #available(iOS 26, *) { navigationTransition(.zoom(sourceID: MusicNowPlayingScreen.zoomSource, in: zoom)) } else { self }
     }
@@ -1024,11 +1006,6 @@ extension View {
     /// their own grounds on the same sheet, and the loop was the sheet's, not the standard layout's.
     @ViewBuilder func nowPlayingSheetGround<Ground: View>(@ViewBuilder _ ground: () -> Ground) -> some View {
         if #available(iOS 18, *) { presentationBackground(content: ground) } else { self }
-    }
-
-    /// On iPad the sheet is page-sized from iOS 18, so the cover is large as in Music, not a small form (#3664).
-    @ViewBuilder fileprivate func nowPlayingSheetSize() -> some View {
-        if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad { presentationSizing(.page) } else { self }
     }
 }
 
