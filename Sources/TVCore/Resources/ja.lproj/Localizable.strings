@@ -1321,6 +1321,7 @@
 "Released" = "公開";
 "Country or Region" = "国または地域";
 "Information" = "情報";
+"Hide Grouped Subscriptions" = "グループ化したサブスクリプションを隠す";
 "Details from TMDB" = "詳細は TMDB から";
 "Not This Title?" = "この作品ではない？";
 "This product uses the TMDB API but is not endorsed or certified by TMDB." = "本製品は TMDB API を使用していますが、TMDB による承認や認定を受けたものではありません。";

@@ -1321,6 +1321,7 @@
 "Released" = "개봉";
 "Country or Region" = "국가 또는 지역";
 "Information" = "정보";
+"Hide Grouped Subscriptions" = "그룹화된 구독 숨기기";
 "Details from TMDB" = "TMDB 제공 정보";
 "Not This Title?" = "이 작품이 아닌가요?";
 "This product uses the TMDB API but is not endorsed or certified by TMDB." = "이 제품은 TMDB API를 사용하지만 TMDB의 보증이나 인증을 받지 않았습니다.";
