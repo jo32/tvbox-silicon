@@ -240,13 +240,17 @@ struct GlobalSearchView: View {
     /// (`VideoQualityHint.tier`), read from what the results already say — no site is asked anything more. Off, the
     /// page keeps the order the sources answered in.
     @AppStorage("searchSortsByQuality") private var sortsByQuality = false
-    /// Sort By › Newest (#2565): by the year a copy gives, latest first; the ones that give none go last. It stands before
-    /// Quality when both are on, and choosing one in the menu turns the other off.
+    /// Sort By › Newest (#2565): by the year a copy gives, latest first; the ones that give none go last. Quality
+    /// goes before it when both are on, and choosing one in the menu turns the other off.
     @AppStorage("searchSortsByNewest") private var sortsByNewest = false
     private enum SortOrder: Hashable { case standard, quality, newest }
     private var sortOrder: Binding<SortOrder> {
-        Binding(get: { sortsByNewest ? .newest : sortsByQuality ? .quality : .standard },
-                set: { sortsByNewest = $0 == .newest; sortsByQuality = $0 == .quality })
+        Binding(get: { sortsByQuality ? .quality : sortsByNewest ? .newest : .standard },
+                set: { order in
+                    // The kept cards don't tell this order from the default one.
+                    cardCache.key = nil
+                    sortsByNewest = order == .newest; sortsByQuality = order == .quality
+                })
     }
     /// Only the sharpest copy of each work (#9273): the merged card keeps its best copy alone, so
     /// tapping it opens that copy instead of the list of sources.
@@ -336,12 +340,12 @@ struct GlobalSearchView: View {
     /// titles that are new since the last one (#3993).
     private var displayed: (cards: [SearchCard], others: Int) {
         let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
-                   "\(showsOthers)", "\(sortsByQuality)", "\(sortsByNewest)", "\(bestCopyOnly)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
+                   "\(showsOthers)", "\(sortsByQuality)", "\(bestCopyOnly)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
         let listing = listing
         var cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
-        if sortsByNewest { cards = Self.byYear(cards) }
-        else if sortsByQuality { cards = Self.byQuality(cards, tier: cardCache.tier) }
+        if sortsByQuality { cards = Self.byQuality(cards, tier: cardCache.tier) }
+        else if sortsByNewest { cards = Self.byYear(cards) }
         if bestCopyOnly, merged { cards = cards.map { SearchCard(id: $0.id, posters: [$0.best], showsYear: $0.showsYear) } }
         let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
         cardCache.key = key; cardCache.value = value
@@ -1200,12 +1204,13 @@ struct GlobalSearchView: View {
         Button { exactTitles.toggle() } label: { searchActionLabel(L10n.text("Exact Titles"), symbol: "text.magnifyingglass") }
             .searchAction(selected: exactTitles)
             .accessibilityAddTraits(exactTitles ? .isSelected : [])
-        Button { sortOrder.wrappedValue = sortsByNewest ? .standard : .newest } label: { searchActionLabel(L10n.text("Newest First"), symbol: "calendar") }
-            .searchAction(selected: sortsByNewest)
-            .accessibilityAddTraits(sortsByNewest ? .isSelected : [])
-        Button { sortOrder.wrappedValue = sortsByQuality ? .standard : .quality } label: { searchActionLabel(L10n.text("Sort by Quality"), symbol: "arrow.up.arrow.down") }
+        Button { sortsByQuality.toggle() } label: { searchActionLabel(L10n.text("Sort by Quality"), symbol: "arrow.up.arrow.down") }
             .searchAction(selected: sortsByQuality)
             .accessibilityAddTraits(sortsByQuality ? .isSelected : [])
+        let newest = sortOrder.wrappedValue == .newest
+        Button { sortOrder.wrappedValue = newest ? .standard : .newest } label: { searchActionLabel(L10n.text("Newest First"), symbol: "calendar") }
+            .searchAction(selected: newest)
+            .accessibilityAddTraits(newest ? .isSelected : [])
         if merged {
             Button { bestCopyOnly.toggle() } label: { searchActionLabel(L10n.text("Best Copy Only"), symbol: "sparkles") }
                 .searchAction(selected: bestCopyOnly)
