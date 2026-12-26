@@ -403,6 +403,7 @@ private struct WatchNowPhoneHero: View {
                 }
                 .onHover { hovering = $0 }
             #else
+            let round = rounds
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(entries) { entry in
@@ -412,8 +413,10 @@ private struct WatchNowPhoneHero: View {
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.paging)
-            .scrollPosition(id: Binding(get: { selectedID }, set: { id in
-                guard let id, id != state.selected else { return }
+            // A pager on its way out stays on the last page: following the selection, it would scroll back to the first
+            // as it fades (#9995).
+            .scrollPosition(id: Binding(get: { round == rounds ? selectedID : entries.last?.id }, set: { id in
+                guard round == rounds, let id, id != state.selected else { return }
                 // Mid-swipe the backdrop follows the finger (`pageProgress`), so the selection flipping needs no
                 // timed crossfade of its own (#7840).
                 if state.dragging { state.selected = id }
