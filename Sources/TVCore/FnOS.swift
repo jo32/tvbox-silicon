@@ -185,7 +185,7 @@ public actor FnOS {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", server.name))
         }
         let path = "/v/api/v1/media/range/" + media
-        guard let url = URL(string: server.address + path), let token = tokens[server.id] else { throw TVError.invalidURL }
+        guard let url = URL(string: server.address + path).map({ ServerAddresses.live($0, server) }), let token = tokens[server.id] else { throw TVError.invalidURL }
         let stored = file["file_name"] as? String ?? ""
         return CloudStreams.Source(url: url, headers: Self.headers(path: path, signed: nil, token: token),
                                    length: (file["size"] as? NSNumber)?.intValue ?? 0, name: stored.isEmpty ? name : stored,
@@ -213,7 +213,7 @@ public actor FnOS {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         Self.headers(path: path, signed: signed, token: token).forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await ServerAddresses.data(for: request, of: server, session: session)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         let code = (answer?["code"] as? NSNumber)?.intValue, message = answer?["msg"] as? String ?? ""
@@ -241,7 +241,7 @@ public actor FnOS {
         request.httpMethod = "POST"; request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         Self.headers(path: path, signed: body, token: nil).forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await ServerAddresses.data(for: request, of: server, session: session)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         guard (answer?["code"] as? NSNumber)?.intValue == 0, let token = (answer?["data"] as? [String: Any])?["token"] as? String,

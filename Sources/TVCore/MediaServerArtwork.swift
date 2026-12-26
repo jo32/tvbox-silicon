@@ -21,13 +21,21 @@ public enum MediaServerArtwork {
     /// The saved Emby, Jellyfin or Plex server an address is at: the same scheme, host and port, under the path the
     /// server is served at.
     static func server(for url: URL, in servers: [AListServer]) -> AListServer? {
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        return servers.first { server in
-            guard server.isEmby || server.isPlex, let base = URLComponents(string: server.address) else { return false }
-            let path = base.path.hasSuffix("/") ? String(base.path.dropLast()) : base.path
-            return base.scheme?.lowercased() == parts.scheme?.lowercased() && base.host?.lowercased() == parts.host?.lowercased()
-                && port(base) == port(parts) && (path.isEmpty || parts.path == path || parts.path.hasPrefix(path + "/"))
-        }
+        servers.first { ($0.isEmby || $0.isPlex) && isAt(url, $0.address) }
+    }
+
+    private static func isAt(_ url: URL, _ address: String) -> Bool {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), let base = URLComponents(string: address) else { return false }
+        let path = base.path.hasSuffix("/") ? String(base.path.dropLast()) : base.path
+        return base.scheme?.lowercased() == parts.scheme?.lowercased() && base.host?.lowercased() == parts.host?.lowercased()
+            && port(base) == port(parts) && (path.isEmpty || parts.path == path || parts.path.hasPrefix(path + "/"))
+    }
+
+    /// Where a media server's picture loads from now: at the backup address while the server is on it (#2552). Any other
+    /// address as it is.
+    public static func live(_ url: URL, servers: [AListServer]? = nil) -> URL {
+        (servers ?? AListServers.load()).first { $0.isMediaLibrary && ServerAddresses.usesBackup($0) && isAt(url, $0.address) }
+            .map { ServerAddresses.live(url, $0) } ?? url
     }
 
     private static func port(_ parts: URLComponents) -> Int? {
