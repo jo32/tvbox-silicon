@@ -93,6 +93,10 @@ public final class YXAetherBridge: NSObject, AetherBridging {
             Task.detached(priority: .userInitiated) { _ = await AetherEngine.prewarmDualLayerDolbyVision() }
         }
         load.foldsDolbyVisionFEL = options["dolbyVisionFEL"] as? Bool ?? true
+        // TrueHD Atmos, DTS:X and (with both Dolby Vision layers composed) E-AC-3 Atmos: their objects and heights rendered
+        // to 7.1.4, which the system plays as spatial audio or sends to an Atmos receiver (Docs/object-audio.md). iOS, tvOS
+        // and macOS 26 or later; the engine keeps its channel bridge where it can't.
+        if options["objectAudio"] as? Bool == true { load.objectAudioRendering = .render(.l714) }
         dualLayer = nil
         observe()
         loading = Task { [weak self] in

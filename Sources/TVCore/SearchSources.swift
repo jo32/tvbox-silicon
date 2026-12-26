@@ -91,6 +91,17 @@ import Observation
         save()
     }
 
+    /// Search just these sources (#6859): the viewer's own drives, without re-ticking every other source off.
+    /// A source added later waits until it is ticked, as under the whitelist rule.
+    public func only(_ sites: [Site], origin: URL) {
+        var seen = Set<String>()
+        let next = sites.map { key($0, origin: origin) }.filter { seen.insert($0).inserted }
+        guard mode != .only || next != keys else { return }
+        mode = .only
+        keys = next
+        save()
+    }
+
     /// Every source searched again.
     public func reset() {
         guard isLimited || mode != .except else { return }

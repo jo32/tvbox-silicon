@@ -11,13 +11,16 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
     public var tabs: [WebTab]
     public init(festivals: [Festival], tabs: [WebTab] = []) { self.festivals = festivals; self.tabs = tabs }
 
-    /// A tab of the app that shows a web page while it is on. iPhone, iPad and Mac only: Apple TV has no web view.
+    /// A tab of the app that shows a web page, or one of the app's own, while it is on. iPhone, iPad and Mac only: Apple TV
+    /// has no web view.
     public struct WebTab: Codable, Sendable, Equatable, Identifiable, FeedAudience {
         /// Never reuse one: where the viewer moved the tab, that they hid it and that they opened it are remembered by it.
         public var id: String
         public var title: LocalizedText
         /// The page, over https.
-        public var url: String
+        public var url: String?
+        /// One of the app's own pages in place of `url`: `yearInReview`. A build that doesn't know it shows `url`, or no tab.
+        public var page: String?
         /// `sparkles`, `calendar`, `star`, `party`, `gift` or `megaphone`; anything else is `sparkles`.
         public var icon: String?
         /// Where it goes until the viewer moves it: `first`, `last` or `more` (the end of a sidebar). More without it.
@@ -33,10 +36,13 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         public var start: String?
         public var end: String?
 
+        /// The viewer's year, which the app puts together itself (App/RecapViews.swift).
+        public var isYearInReview: Bool { page == "yearInReview" }
+
         /// The page's address; nil when it isn't one the app opens. `local` also takes a test server on this
         /// machine or its network (a phone testing pages from a Mac).
         public func address(local: Bool = false) -> URL? {
-            guard let address = URL(string: url), let host = address.host(), !host.isEmpty, address.user() == nil else { return nil }
+            guard let address = url.flatMap(URL.init(string:)), let host = address.host(), !host.isEmpty, address.user() == nil else { return nil }
             if address.scheme == "https" { return address }
             return local && address.scheme == "http" && Self.isNearby(host) ? address : nil
         }
@@ -59,7 +65,7 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
 
     /// The tabs on now for `build`, at most `limit`, in the feed's order.
     public func tabs(for build: MessageFeed.Build, at now: Date = Date(), limit: Int = 3, local: Bool = false) -> [WebTab] {
-        Array(tabs.filter { $0.applies(to: build, at: now) && $0.address(local: local) != nil }.prefix(limit))
+        Array(tabs.filter { $0.applies(to: build, at: now) && ($0.isYearInReview || $0.address(local: local) != nil) }.prefix(limit))
     }
 
     /// A holiday this build knows how to draw. A style added later is skipped by older builds, not a broken feed.

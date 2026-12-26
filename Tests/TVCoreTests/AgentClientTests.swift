@@ -161,6 +161,44 @@ private let history: [AgentMessage] = [
                            .finished(inputTokens: 30, outputTokens: 9)])
     }
 
+    /// A thinking model's `reasoning_content` goes back with the answer it came with (#9876), to that model on that server alone.
+    @Test func reasoningGoesBackToTheModelThatSentIt() throws {
+        var decoder = ChatCompletionsDecoder()
+        let stream = #"data: {"choices":[{"delta":{"content":null,"reasoning_content":"Look it up."}}]}"# + "\n\n"
+            + #"data: {"choices":[{"delta":{"content":"Sure"},"finish_reason":"stop"}]}"# + "\n\ndata: [DONE]\n\n"
+        #expect(try decodeAll(&decoder, stream) == [.reasoning("Look it up."), .text("Sure"), .finished(inputTokens: nil, outputTokens: nil)])
+
+        func relay(_ address: String) throws -> ChatCompletionsClient {
+            ChatCompletionsClient(baseURL: try #require(URL(string: address))) { nil }
+        }
+        let first = try relay("https://one.example/v1"), second = try relay("https://two.example/v1")
+        let origin = first.reasoningOrigin(model: "thinker")
+        let call = AgentToolCall(id: "call_a", name: "app_state", arguments: "{}")
+        let messages = [AgentMessage(role: .user, text: "Hi"), AgentMessage(role: .assistant, text: "Hello"),
+                        AgentMessage(role: .user, text: "What plays?"),
+                        AgentMessage(role: .assistant, text: "", toolCalls: [call], reasoning: .init(origin: origin, text: "Look it up.")),
+                        AgentMessage(role: .tool, text: "{}", toolCallID: "call_a")]
+        func sent(_ client: ChatCompletionsClient, _ model: String) -> [JSONValue?] {
+            (ChatCompletionsClient.body(model: model, instructions: "", messages: messages, tools: [], origin: client.reasoningOrigin(model: model))["messages"]?.array ?? []).map { $0["reasoning_content"] }
+        }
+        #expect(sent(first, "thinker") == [nil, "", nil, "Look it up.", nil])
+        #expect(sent(first, "other") == [nil, nil, nil, nil, nil])
+        // The conversation goes on after a switch to another relay that serves a model of the same name.
+        #expect(sent(second, "thinker") == [nil, nil, nil, nil, nil])
+        // The same server written another way is the same one, and a key in its address is never kept.
+        #expect(try relay("https://ONE.example/v1/").reasoningOrigin(model: "thinker") == origin)
+        #expect(try relay("https://user:secret@one.example/v1?key=secret").reasoningOrigin(model: "thinker") == origin)
+        // Kept with the conversation; one saved before it was kept still opens.
+        let data = try JSONEncoder().encode(messages[3])
+        let saved = try JSONDecoder().decode(AgentMessage.self, from: data)
+        #expect(saved.reasoning == messages[3].reasoning)
+        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        var old = try #require(object)
+        old["reasoning"] = nil
+        let before = try JSONDecoder().decode(AgentMessage.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(before.reasoning == nil)
+    }
+
     @Test func chatCompletionsErrorsAndCutStreams() {
         do {
             var decoder = ChatCompletionsDecoder()
