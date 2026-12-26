@@ -418,6 +418,7 @@ struct RootView: View {
             #endif
             #if os(iOS)
             .minimizesTabBarOnScroll(collapsesTabBar)
+            .background { if FloatingTabBar.inUse { FloatingTabBar(section: store.section) } }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tabsWidth = $0 }
             .background {
                 if #available(iOS 26, *), collapsesTabBar, phoneTabs {
