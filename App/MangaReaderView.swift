@@ -41,7 +41,12 @@ import TVCore
     private var generation = 0
     /// The chapter and page the last failed `open` was for, which Try Again opens.
     private var failedOpen: (chapter: Int, page: Int)?
-    var mode: MangaReaderMode { didSet { MangaStore.shared.setMode(mode, for: comic) } }
+    var mode: MangaReaderMode {
+        didSet { if !applyingAutomaticMode { MangaStore.shared.setMode(mode, for: comic) } }
+    }
+    /// Automatic mode is deciding: its choice is not a hand-picked mode, so it is not remembered for the comic
+    /// (remembering it would make every later chapter keep the first chapter's shape, and block re-deciding).
+    private var applyingAutomaticMode = false
     var autoAdvance = false
     /// Translating the page on screen, on request (`MangaPageTranslation`).
     let translation = MangaPageTranslation()
@@ -104,6 +109,8 @@ import TVCore
         do {
             let pages = try await fetch(chapter)
             guard mine == generation else { return }
+            await applyAutomaticMode(pages: pages, chapter: chapter)
+            guard mine == generation else { return }
             loaded = [Chapter(index: chapter, pages: pages)]
             let start = page < 0 ? max(0, pages.count + page) : min(page, max(0, pages.count - 1))
             position = Position(chapter: chapter, page: start)
@@ -118,6 +125,23 @@ import TVCore
             failure = error.mangaMessage
             failedOpen = (chapter, page)
         }
+    }
+
+    /// Automatic reading mode, for a comic with no hand-picked mode: the chapter's first page decides between
+    /// the vertical strip and paged turning. The page is fetched the way prefetching fetches it, so it is in
+    /// hand when the reader shows it; a page that will not load or measure leaves the mode as it was.
+    private func applyAutomaticMode(pages: [String], chapter: Int) async {
+        let store = MangaStore.shared
+        guard store.automaticReadingMode, !store.hasMode(for: comic), let first = pages.first else { return }
+        // A first page already shown this session is already measured; only a new chapter's is fetched to measure.
+        let aspect: Double?
+        if let known = shapes[first] { aspect = Double(known) }
+        else if let data = try? await pageData(first, chapter: chapter) { aspect = MangaPageRender.aspect(data) }
+        else { aspect = nil }
+        guard let layout = MangaAutoLayout.decide(aspect: aspect) else { return }
+        applyingAutomaticMode = true
+        mode = layout == .vertical ? .vertical : store.automaticPagedMode
+        applyingAutomaticMode = false
     }
 
     /// Opens again the chapter that failed to open.
@@ -1893,6 +1917,14 @@ private struct MangaReaderChrome: View {
                 }
                 #endif
                 Section {
+                    Toggle(L10n.text("Automatic Reading Mode"), menuIcon: "wand.and.stars",
+                           isOn: Binding(get: { store.automaticReadingMode }, set: { on in
+                               store.automaticReadingMode = on
+                               // Turning it on decides for the chapter on screen too, at the page being read.
+                               if on, !store.hasMode(for: model.comic) {
+                                   Task { await model.open(model.position.chapter, page: model.position.page) }
+                               }
+                           }))
                     Toggle(L10n.text(model.mode.singlePage ? "Auto Turn Pages" : "Auto Scroll"),
                            menuIcon: model.autoAdvance ? "pause.fill" : "play.fill",
                            isOn: Binding(get: { model.autoAdvance }, set: { model.autoAdvance = $0 }))

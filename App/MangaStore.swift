@@ -61,6 +61,11 @@ import TVCore
     }
     /// How a paged screen turns: the slide the reader already had, UIKit's paper curl, or an overlay (#8408). Kept
     /// across comics and launches; the vertical reader keeps its own scrolling whatever this says.
+    /// Automatic reading mode: a comic with no mode of its own opens vertically for tall webtoon strips and
+    /// paged otherwise, judged from its first page. Off by default; a mode picked by hand for a comic always wins.
+    var automaticReadingMode = UserDefaults.standard.object(forKey: "manga.automaticMode") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(automaticReadingMode, forKey: "manga.automaticMode") }
+    }
     var turnStyle: MangaTurnStyle {
         didSet { UserDefaults.standard.set(turnStyle.rawValue, forKey: "manga.turnStyle") }
     }
@@ -387,6 +392,12 @@ import TVCore
     }
 
     func mode(for comic: MangaComic) -> MangaReaderMode { modes[comic.identity].flatMap(MangaReaderMode.init(rawValue:)) ?? readerMode }
+    /// Whether the viewer picked a mode for this comic by hand; automatic mode leaves those comics alone.
+    func hasMode(for comic: MangaComic) -> Bool { modes[comic.identity] != nil }
+    /// The paged direction automatic mode turns in: the last paged mode chosen, else the way pages last turned.
+    var automaticPagedMode: MangaReaderMode {
+        readerMode.paged ? readerMode : (scrollsRightToLeft ? .rightToLeft : .leftToRight)
+    }
     func setMode(_ mode: MangaReaderMode, for comic: MangaComic) {
         // The last mode chosen is the default a new comic opens in (#4565), not only this comic's.
         readerMode = mode

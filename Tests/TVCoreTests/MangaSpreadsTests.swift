@@ -27,6 +27,18 @@ struct MangaSpreadsTests {
         #expect(!MangaSpreads.fitsTwo(width: 100, height: 0))
     }
 
+    @Test func automaticModeReadsTallStripsVerticallyAndPagesOtherwise() {
+        // A webtoon slice is several times taller than wide; a manga page is about 0.7, a spread over 1.
+        #expect(MangaAutoLayout.decide(aspect: 0.25) == .vertical)
+        #expect(MangaAutoLayout.decide(aspect: 0.49) == .vertical)
+        #expect(MangaAutoLayout.decide(aspect: 0.5) == .paged)
+        #expect(MangaAutoLayout.decide(aspect: 0.7) == .paged)
+        #expect(MangaAutoLayout.decide(aspect: 1.4) == .paged)
+        // Unmeasured or degenerate pages decide nothing.
+        #expect(MangaAutoLayout.decide(aspect: nil) == nil)
+        #expect(MangaAutoLayout.decide(aspect: 0) == nil)
+    }
+
     @Test func newChaptersCountFromWhatTheViewerSaw() {
         var updates = MangaUpdates()
         // Following a comic doesn't make its chapters new.

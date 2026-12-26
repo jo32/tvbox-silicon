@@ -1261,6 +1261,7 @@
 "Back to Normal Speed" = "일반 속도로 돌아가기";
 "%lld s" = "%lld초";
 "Brightness" = "밝기";
+"Automatic Reading Mode" = "자동 읽기 모드";
 "Slide for Brightness and Volume" = "밀어서 밝기 및 음량 조절";
 "Tab Bar Labels" = "탭 막대 레이블";
 "Launch Page" = "시작 페이지";
