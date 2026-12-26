@@ -37,7 +37,8 @@ public enum AIUpscaleUse: Sendable { case pages, video }
 
 /// Where the upscalers' models come from and where they are kept. The CDN lists them in `models.json`: each model is one
 /// Anime4K weights file (`.a4k`, a few KB), or the files of a Core ML package (Waifu2x, about 1 MB) that is compiled
-/// on the device once downloaded. Every file is checked against the SHA-256 the list gives.
+/// on the device once downloaded. Every file is checked against the SHA-256 the list gives. AI Coloring's network
+/// (`MangaColorModel`) isn't on the CDN: it comes from where its maker publishes it, at one fixed revision.
 @MainActor @Observable public final class AIUpscaleModels {
     public static let shared = AIUpscaleModels()
     public nonisolated static let catalogURL = URL(string: "https://download.getmegaportal.com/yingxia/models/v1/models.json")!
@@ -61,7 +62,7 @@ public enum AIUpscaleUse: Sendable { case pages, video }
 
     /// Where a downloaded model is: an `.a4k` file or a compiled `.mlmodelc` folder; nil until downloaded.
     public nonisolated static func installed(_ id: String) -> URL? {
-        for name in [id + ".a4k", id + ".mlmodelc"] {
+        for name in [id + ".a4k", id + ".mlmodelc", id + ".onnx"] {
             let url = folder.appending(path: name)
             if FileManager.default.fileExists(atPath: url.path) { return url }
         }
@@ -106,8 +107,8 @@ public enum AIUpscaleUse: Sendable { case pages, video }
         }
         states[id] = .downloading(0)
         let task = Task { () throws -> URL in
-            let catalog = try await self.loadCatalog()
-            guard let model = catalog.models.first(where: { $0.id == id }) else { throw AIUpscaleError.unknownModel(id) }
+            let listed = Self.published[id] == nil ? try await self.loadCatalog().models.first(where: { $0.id == id }) : Self.published[id]
+            guard let model = listed else { throw AIUpscaleError.unknownModel(id) }
             return try await Self.download(model) { done in
                 Task { @MainActor in if case .downloading = self.states[id] { self.states[id] = .downloading(done) } }
             }
@@ -147,6 +148,13 @@ public enum AIUpscaleUse: Sendable { case pages, video }
         let version: Int
         let models: [Model]
     }
+
+    /// Models published by their makers, not listed on the CDN.
+    nonisolated static let published: [String: Catalog.Model] = [
+        MangaColorModel.modelID: .init(id: MangaColorModel.modelID, kind: "onnx", files: [
+            .init(path: "https://huggingface.co/lookx2/manga-colorization/resolve/9b421e3e89598aa3563be53f94cfd58b65b49702/manga-colorizer-int8.onnx",
+                  name: "manga-colorizer-int8.onnx", size: 32_536_990, sha256: "cbf5f19c289107f37de2add52b03c6ed713800a33ac2baf80ad3188c22c152f3")])
+    ]
 
     private func loadCatalog() async throws -> Catalog {
         if let catalog { return catalog }
@@ -195,7 +203,8 @@ public enum AIUpscaleUse: Sendable { case pages, video }
             // Never from the URL cache: the files are served as immutable, so a copy cached before a model was replaced
             // would fail its digest for good.
             let (temporary, response) = try await URLSession.shared.download(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
-                                                                                         timeoutInterval: 60))
+                                                                                         timeoutInterval: 60),
+                                                                              delegate: Progress { [done] part in progress((Double(done) + part * Double(file.size)) / Double(total)) })
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AIUpscaleError.download(file.name) }
             let data = try Data(contentsOf: temporary)
             try? manager.removeItem(at: temporary)
@@ -219,6 +228,12 @@ public enum AIUpscaleUse: Sendable { case pages, video }
             progress(Double(done) / Double(total))
         }
         switch model.kind {
+        case "onnx":
+            guard let file = model.files.first else { throw AIUpscaleError.corrupt(model.id) }
+            let target = folder.appending(path: model.id + ".onnx")
+            try? manager.removeItem(at: target)
+            try manager.moveItem(at: staging.appending(path: file.name), to: target)
+            return target
         case "anime4k":
             guard let file = model.files.first else { throw AIUpscaleError.corrupt(model.id) }
             let target = folder.appending(path: model.id + ".a4k")
@@ -243,6 +258,16 @@ public enum AIUpscaleUse: Sendable { case pages, video }
         default:
             throw AIUpscaleError.unknownModel(model.id)
         }
+    }
+}
+
+/// How far one file has got: a large model would otherwise stand at 0% until it was here.
+private final class Progress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let report: @Sendable (Double) -> Void
+    private var watch: NSKeyValueObservation?
+    init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        watch = task.progress.observe(\.fractionCompleted) { [report] progress, _ in report(progress.fractionCompleted) }
     }
 }
 
