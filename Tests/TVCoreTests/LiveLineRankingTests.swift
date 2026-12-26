@@ -143,3 +143,18 @@ private func rankingLine(_ name: String, _ address: String) -> Channel {
     #expect(LiveLineLabel.text(index: 1, quality: "4K", playlist: "My TV", url: url, milliseconds: 90).hasSuffix("4K · My TV · 90 ms"))
     #expect(!LiveLineLabel.text(index: 1, quality: "4K", url: url, milliseconds: nil).contains("cdn"))
 }
+
+@Test func sortedLinesOpenOnTheQuickestUnlessTheViewerChose() {
+    func kept(_ source: LiveLineMemory.Source, locked: Bool = false) -> LiveLineMemory.Remembered {
+        LiveLineMemory.Remembered(url: "https://live.example/slow", index: 0, source: source, locked: locked)
+    }
+    // #9991: the line that merely played last time gives way once lines are sorted and one has answered.
+    #expect(!LiveLineRanking.keepsRemembered(kept(.automatic), sorts: true, measured: true))
+    // The viewer's own choice and a locked line stay.
+    #expect(LiveLineRanking.keepsRemembered(kept(.manual), sorts: true, measured: true))
+    #expect(LiveLineRanking.keepsRemembered(kept(.automatic, locked: true), sorts: true, measured: true))
+    // Nothing measured, or sorting off: as before.
+    #expect(LiveLineRanking.keepsRemembered(kept(.automatic), sorts: true, measured: false))
+    #expect(LiveLineRanking.keepsRemembered(kept(.automatic), sorts: false, measured: true))
+    #expect(LiveLineRanking.keepsRemembered(nil, sorts: true, measured: true))
+}

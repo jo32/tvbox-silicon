@@ -2577,6 +2577,13 @@ import CoreAudio
         linesOfReplay = channel.replay != nil; lineChosenByHand = false
         let remembered = lineScope.flatMap { LiveLineMemory.startIndex(for: $0, lines: playlistLines, defaults: skipDefaults) }
             .flatMap { lineOrder.firstIndex(of: $0) }
+            .flatMap { (place: Int) -> Int? in
+                // The first of the sorted lines is the quickest when any answered.
+                var measured = false
+                if let first = lines.first, case .answered? = ChannelProbe.shared.cachedResult(first.url) { measured = true }
+                let kept = lineScope.flatMap { LiveLineMemory.remembered(for: $0, defaults: skipDefaults) }
+                return LiveLineRanking.keepsRemembered(kept, sorts: sorts, measured: measured) ? place : nil
+            }
         let start = LiveLineRanking.startIndex(remembered: remembered, lines: lines, replay: linesOfReplay,
                                                speed: { ChannelProbe.shared.cachedSpeed($0) })
         line = start; triedLines = [start]; slowLines = []
