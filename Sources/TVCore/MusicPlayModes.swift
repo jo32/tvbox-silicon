@@ -1,8 +1,7 @@
 import Foundation
 
-/// How the player picks the next song (#7890): through the list in its order, in a random order, or the same song again.
-/// One button steps through these; the other button only says whether the list starts over after its last song
-/// (`MusicPlayModes.listRepeats`). Repeat One used to be the repeat button's third state.
+/// The play-order choices used by menus and separate controls (#7890). The Now Playing mode button combines these with
+/// list repeat; Repeat One used to be the repeat button's third state.
 public enum MusicPlayOrder: String, CaseIterable, Sendable {
     case inOrder, shuffle, repeatOne
 
@@ -36,8 +35,59 @@ public enum MusicPlayOrder: String, CaseIterable, Sendable {
     }
 }
 
-/// The repeat settings behind the two buttons (#7890): whether the song playing repeats, and whether the list starts over
-/// after its last song. Remembered across launches.
+/// The four exclusive modes shown by the Now Playing button. The menu and external controls keep their existing
+/// separate play-order and repeat settings.
+public enum MusicPlaybackMode: String, CaseIterable, Sendable {
+    case inOrder, shuffle, repeatOne, repeatAll
+
+    public func next(canShuffle: Bool, canRepeat: Bool) -> MusicPlaybackMode {
+        var mode = self
+        for _ in MusicPlaybackMode.allCases {
+            mode = switch mode {
+            case .inOrder: .shuffle
+            case .shuffle: .repeatOne
+            case .repeatOne: .repeatAll
+            case .repeatAll: .inOrder
+            }
+            if (mode == .shuffle && !canShuffle) || ((mode == .repeatOne || mode == .repeatAll) && !canRepeat) { continue }
+            return mode
+        }
+        return self
+    }
+
+    public var symbol: String {
+        switch self {
+        case .inOrder, .shuffle: "shuffle"
+        case .repeatOne: "repeat.1"
+        case .repeatAll: "repeat"
+        }
+    }
+
+    public var label: String {
+        switch self {
+        case .inOrder: L10n.text("In Order")
+        case .shuffle: L10n.text("Shuffle")
+        case .repeatOne: L10n.text("Repeat One")
+        case .repeatAll: L10n.text("Repeat All")
+        }
+    }
+
+    public static func current(
+        shuffled: Bool, modes: MusicPlayModes, canRepeat: Bool
+    ) -> MusicPlaybackMode {
+        if canRepeat && modes.repeatsOne { return .repeatOne }
+        if shuffled { return .shuffle }
+        if canRepeat && modes.listRepeats { return .repeatAll }
+        return .inOrder
+    }
+
+    public var settings: MusicPlayModes {
+        MusicPlayModes(repeatsOne: self == .repeatOne, listRepeats: self == .repeatAll)
+    }
+}
+
+/// The repeat settings used by menus and separate controls (#7890): whether the song playing repeats, and whether the list
+/// starts over after its last song. The Now Playing mode button writes the same persisted settings. Remembered across launches.
 public struct MusicPlayModes: Equatable, Sendable {
     public var repeatsOne: Bool
     public var listRepeats: Bool

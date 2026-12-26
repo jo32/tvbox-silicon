@@ -28,6 +28,26 @@ private func json(_ text: String) throws -> JSONValue { try JSONDecoder().decode
     #expect(Set(MusicPlayOrder.allCases.map(\.menuSymbol)).count == MusicPlayOrder.allCases.count)
 }
 
+@Test func playbackModeStepsThroughAllFourModes() {
+    #expect(MusicPlaybackMode.inOrder.next(canShuffle: true, canRepeat: true) == .shuffle)
+    #expect(MusicPlaybackMode.shuffle.next(canShuffle: true, canRepeat: true) == .repeatOne)
+    #expect(MusicPlaybackMode.repeatOne.next(canShuffle: true, canRepeat: true) == .repeatAll)
+    #expect(MusicPlaybackMode.repeatAll.next(canShuffle: true, canRepeat: true) == .inOrder)
+    #expect(MusicPlaybackMode.inOrder.next(canShuffle: false, canRepeat: true) == .repeatOne)
+    #expect(MusicPlaybackMode.shuffle.next(canShuffle: true, canRepeat: false) == .inOrder)
+    #expect(MusicPlaybackMode.inOrder.symbol == "shuffle" && MusicPlaybackMode.shuffle.symbol == "shuffle")
+    #expect(MusicPlaybackMode.repeatOne.symbol == "repeat.1" && MusicPlaybackMode.repeatAll.symbol == "repeat")
+}
+
+@Test func playbackModesPreserveExistingRepeatSettings() {
+    #expect(MusicPlaybackMode.inOrder.settings == MusicPlayModes())
+    #expect(MusicPlaybackMode.shuffle.settings == MusicPlayModes())
+    #expect(MusicPlaybackMode.repeatOne.settings == MusicPlayModes(repeatsOne: true))
+    #expect(MusicPlaybackMode.repeatAll.settings == MusicPlayModes(listRepeats: true))
+    #expect(MusicPlaybackMode.current(shuffled: true, modes: MusicPlayModes(listRepeats: true), canRepeat: true) == .shuffle)
+    #expect(MusicPlaybackMode.current(shuffled: false, modes: MusicPlayModes(repeatsOne: true), canRepeat: true) == .repeatOne)
+}
+
 @Test func repeatOneAndTheListRepeatAreSeparate() {
     var modes = MusicPlayModes()
     #expect(modes.repeatMode == .off && modes.queueRepeat == .off)

@@ -157,6 +157,9 @@ typealias MusicTrack = TVCore.MusicTrack
         if offersRepeat && playModes.repeatsOne { return .repeatOne }
         return shuffled ? .shuffle : .inOrder
     }
+    var playbackMode: MusicPlaybackMode {
+        MusicPlaybackMode.current(shuffled: shuffled, modes: playModes, canRepeat: offersRepeat)
+    }
     /// Whether a tap on the play order button changes anything: something to shuffle, or a song that can repeat.
     var changesPlayOrder: Bool { (queue?.tracks.count ?? 0) > 1 || offersRepeat }
     /// The speed the track playing goes at: the chosen speed for a listening chapter, 1x for a song.
@@ -658,6 +661,15 @@ typealias MusicTrack = TVCore.MusicTrack
     /// The play order button (#7890): In Order, Shuffle, Repeat One, and back to In Order.
     func cyclePlayOrder() {
         setPlayOrder(playOrder.next(canShuffle: (queue?.tracks.count ?? 0) > 1, canRepeatOne: offersRepeat))
+    }
+
+    func cyclePlaybackMode() {
+        setPlaybackMode(playbackMode.next(canShuffle: (queue?.tracks.count ?? 0) > 1, canRepeat: offersRepeat))
+    }
+
+    func setPlaybackMode(_ mode: MusicPlaybackMode) {
+        if mode.settings != playModes { applyPlayModes(mode.settings) }
+        if shuffled != (mode == .shuffle) { toggleShuffle() }
     }
 
     /// Repeat One plays the list in its order: Shuffle and Repeat One are one button's two settings, not both at once.
