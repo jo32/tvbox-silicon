@@ -259,4 +259,30 @@ struct DriveAccessTests {
         // Not a Source Variable: Source Variables doesn't list it.
         #expect(await access.entries(config: config.absoluteString).isEmpty)
     }
+
+    @Test func subscriptionAuthModeClassifiesUnifiedConfigCenterAndMixed() {
+        let js = Site(key: "js", name: "JS Source", type: 3, api: "spider.js", raw: [:])
+        let py = Site(key: "py", name: "Py Source", type: 3, api: "spider.py", raw: [:])
+        let jar = Site(key: "jar", name: "JAR Source", type: 3, api: "csp_Demo", raw: [:])
+        let jarConfig = Site(key: "jar_cfg", name: "我的云盘┃配置中心", type: 3, api: "csp_Config", raw: [:])
+        let catPaw = Site(key: "cat", name: "CatPaw Source", type: 3, api: "https://example.com/index.js", raw: ["catPawOpen": .string("/spider/demo/3")])
+        let catPawConfig = Site(key: "catpaw_config", name: "CatPawOpen", type: 3, api: "https://example.com/index.js", raw: ["catPawOpen": .string("")])
+        let api = Site(key: "api", name: "API Source", type: 1, api: "https://example.com/api", raw: [:])
+        let builtIn = Site(key: "builtin.files.demo", name: "Cloud Files", type: 3, api: "cloudFiles", raw: [:])
+
+        #expect(SubscriptionAuthMode.mode(for: []) == nil)
+        #expect(SubscriptionAuthMode.mode(for: [api, builtIn]) == nil)
+        #expect(SubscriptionAuthMode.mode(for: [js, py, api]) == .unified)
+        #expect(SubscriptionAuthMode.mode(for: [jar, jarConfig]) == .configCenter)
+        #expect(SubscriptionAuthMode.mode(for: [catPaw, catPawConfig]) == .configCenter)
+        #expect(SubscriptionAuthMode.mode(for: [js, jar, jarConfig]) == .mixed)
+        // JAR sources without a Config Center have none to send the viewer to.
+        #expect(SubscriptionAuthMode.mode(for: [jar]) == nil)
+        #expect(SubscriptionAuthMode.mode(for: [js, jar]) == .unified)
+        #expect(SubscriptionAuthMode.mode(for: [py, catPaw]) == .mixed)
+
+        #expect(SubscriptionAuthMode.configCenterSite(in: [catPaw, catPawConfig])?.key == "catpaw_config")
+        #expect(SubscriptionAuthMode.configCenterSite(in: [jar, jarConfig])?.key == "jar_cfg")
+        #expect(SubscriptionAuthMode.configCenterSite(in: [js, py, jar]) == nil)
+    }
 }

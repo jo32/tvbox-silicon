@@ -20,3 +20,15 @@ import Testing
     #expect(MusicHomeSource.chosen("catalog:netease") == .catalog(.netease))
     #expect(MusicHomeSource.chosen("") == .catalog(.qq))
 }
+
+@Test @MainActor func musicHomeShowsMoreSourcesOnlyOncePicked() {
+    let qq = MusicHomeSource.catalog(.qq), netease = MusicHomeSource.catalog(.netease)
+    #expect(MusicHomeSource.extras("", besides: qq) == [])
+    let saved = MusicHomeSource.togglingExtra(netease, in: "", besides: qq)
+    #expect(MusicHomeSource.extras(saved, besides: qq) == [netease])
+    // The chosen source is on the page already, and one that is gone is left out.
+    #expect(MusicHomeSource.extras(saved, besides: netease) == [])
+    #expect(MusicHomeSource.togglingExtra(qq, in: "", besides: qq) == "")
+    #expect(MusicHomeSource.extras("ext:missing\ncatalog:netease\ncatalog:netease", besides: qq) == [netease])
+    #expect(MusicHomeSource.togglingExtra(netease, in: saved, besides: qq) == "")
+}

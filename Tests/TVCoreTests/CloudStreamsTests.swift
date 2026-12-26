@@ -385,6 +385,31 @@ struct CloudStreamsTests {
         await stream.clear()
     }
 
+    /// #9958: a drive serving one slow connection refused the piece the video needed until its tries ran out, while the
+    /// other piece was still arriving. It waits for that one to end.
+    @Test func aRefusedPieceWaitsForTheOneStillArriving() async throws {
+        let chunk = CloudByteStream.chunkSize, size = chunk * 4
+        let bytes = Data(repeating: 7, count: chunk * 3) + Data(repeating: 9, count: chunk)
+        let url = RangeServer.add("one-slow.mkv", bytes, connections: 1, trickle: true, pause: 600)
+        let stream = CloudByteStream(source: .init(url: url, headers: [:], length: size, name: "one-slow.mkv"), session: RangeServer.session) { nil }
+        // As the repackager reads: bytes are handed over as they arrive, so the first piece is still coming at the second read.
+        await stream.keepSampleEntries()
+        #expect(try await stream.peek(at: 0, count: 4) == bytes.prefix(4))
+        #expect(try await stream.peek(at: chunk * 3, count: 4) == bytes[chunk * 3..<chunk * 3 + 4])
+        #expect(RangeServer.refusals("one-slow.mkv") > 6)
+        await stream.clear()
+    }
+
+    /// #9958: an MPEG-TS file named .mp4 is repackaged from the start; AVPlayer opens that container only inside HLS.
+    @Test func aTransportStreamNamedMP4IsRepackaged() async throws {
+        var packets = Data(count: 188 * 40)
+        for packet in 0..<40 { packets[packet * 188] = 0x47 }
+        let url = RangeServer.add("ts-inside.mp4", packets)
+        let stream = CloudStreams.register(.init(url: url, headers: [:], length: packets.count, name: "ts-inside.mp4"), session: RangeServer.session) { nil }
+        #expect(await CloudStreams.needsRemux(stream))
+        CloudStreams.stop(stream)
+    }
+
     /// A link refused before it sent anything is not waited on: it failed, as an expired one does.
     @Test func aLinkRefusedFromTheStartFails() async throws {
         let url = RangeServer.add("refused.mkv", Data(count: 64), connections: 0)
@@ -515,6 +540,8 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var faults: [String: (empty: Int, cap: Int?)] = [:]
     /// Files whose bytes come in small pieces, a little apart, and how many of their connections still break off halfway.
     nonisolated(unsafe) private static var trickles: [String: Int] = [:]
+    /// Milliseconds between those pieces, for files slower than the usual 3.
+    nonisolated(unsafe) private static var pauses: [String: Int] = [:]
     /// Files that answer at most this many requests at once, each a little later, and refuse the rest with 403 (115's CDN).
     nonisolated(unsafe) private static var limits: [String: Int] = [:]
     nonisolated(unsafe) private static var active: [String: Int] = [:]
@@ -531,8 +558,9 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
     static let session = URLSession(configuration: configuration)
     /// `restOfFile` answers every range with everything from its start, as a plugin's drive proxy does.
     static func add(_ name: String, _ data: Data, restOfFile: Bool = false, empty: Int = 0, cap: Int? = nil, connections: Int? = nil,
-                    trickle: Bool = false, breaks: Int = 0, wholeFile: Bool = false, starTotal: Bool = false) -> URL {
+                    trickle: Bool = false, breaks: Int = 0, wholeFile: Bool = false, starTotal: Bool = false, pause: Int? = nil) -> URL {
         lock.withLock {
+            pauses[name] = pause
             if trickle { trickles[name] = breaks }
             files[name] = data
             if wholeFile { Self.wholeFile.insert(name); trickles[name] = 0 }
@@ -599,10 +627,13 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
             client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!, cacheStoragePolicy: .notAllowed)
             let body = data.subdata(in: range), piece = 128 * 1024
             let end = breaks > 0 ? body.count / 2 : body.count
+            let pause = Self.lock.withLock { Self.pauses[name] ?? 3 }
+            let release = { if limited { RangeServer.lock.withLock { RangeServer.active[name, default: 1] -= 1 } } }
             func send(_ at: Int) {
-                DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(3)) { [self] in
-                    guard let client = self.client else { return }
+                DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(pause)) { [self] in
+                    guard let client = self.client else { release(); return }
                     if at >= end {
+                        release()
                         if breaks > 0 { client.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) }
                         else { RangeServer.lock.withLock { self.answered = true }; client.urlProtocolDidFinishLoading(self) }
                         return

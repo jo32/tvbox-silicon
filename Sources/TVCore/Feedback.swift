@@ -413,8 +413,8 @@ public enum Feedback {
     }
 
     // MARK: Add Details
-    // The sender adds text and pictures to an issue it sent (#7234, #6980): a comment on it, posted by the server with
-    // the issue's key, which only this app was given. Pictures go up first, as a message's do.
+    // The sender adds text, pictures and videos to an issue it sent (#7234, #6980, #8800): a comment on it, posted
+    // by the server with the issue's key, which only this app was given. Attachments go up first, as a message's do.
 
     struct DetailsPayload: Encodable {
         let install, platform, app, build, key, message: String
@@ -439,7 +439,6 @@ public enum Feedback {
         let base = endpoint
         #endif
         let install = ErrorReports.shared.install
-        let pictures = pictures.filter { $0.kind == .image }
         let meter = UploadMeter(total: pictures.reduce(0) { $0 + $1.size }, report: progress)
         var uploaded: [String] = []
         for picture in pictures {

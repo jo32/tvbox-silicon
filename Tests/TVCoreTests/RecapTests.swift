@@ -55,6 +55,23 @@ import Testing
         #expect(try JSONDecoder().decode(Recap.Draft.self, from: JSONEncoder().encode(draft)) == draft)
     }
 
+    @Test func theAccountAddsWhatTheDeviceMissed() async throws {
+        var material = await material([logs()[1]])
+        func item(_ work: String, _ progress: Double, _ date: Date, episode: Int? = nil) throws -> Audience.Profile.Watched {
+            try JSONDecoder().decode(Audience.Profile.Watched.self, from: JSONSerialization.data(withJSONObject:
+                ["work": work, "last": date.timeIntervalSince1970, "progress": progress, "episode": episode as Any? ?? NSNull()]))
+        }
+        let watched = try [item("tv:1", 100, day(12, 1), episode: 9), item("tv:3", 100, day(12, 20), episode: 1), item("movie:4", 17, day(12, 21)),
+                           item("tv:5", 5, day(12, 2), episode: 4), item("movie:6", 90, day(12, 3, year: 2025)), item("movie:7", 90, day(12, 4))]
+        await Recap.add(watched, years: 2026...2026, to: &material, calendar: calendar) { $0.work == "movie:7" ? nil : Recap.Title(work: $0.work, name: $0.work, poster: URL(string: "https://image.tmdb.org/\($0.work).jpg")) }
+        #expect(material.titles.map(\.work) == ["tv:1", "tv:3", "tv:5", "movie:2", "movie:4"], "last year's and unknown ones stay out, a barely started one is last")
+        #expect(material.titles[0].episodes == 3 && material.titles[1].episodes == 0, "the device's own count stays")
+        #expect(material.shows == 3 && material.movies == 2 && material.months[11] == 2)
+        #expect(!Recap.titles(.wall, of: material, draft: Recap.Draft()).contains { $0.work == "movie:4" }, "never picked by itself")
+        var draft = Recap.Draft(); draft[picked: .top] = ["movie:4"]
+        #expect(Recap.titles(.top, of: material, draft: draft).map(\.work) == ["movie:4"])
+    }
+
     @Test func aSearchTakesOnlyTheOneClearAnswer() {
         func result(_ id: Int, _ name: String, _ year: Int?) -> TMDBMatch.SearchResult {
             TMDBMatch.SearchResult(mediaType: .movie, id: id, name: name, originalName: nil, year: year, poster: nil, backdrop: nil, overview: nil, sources: 0)
