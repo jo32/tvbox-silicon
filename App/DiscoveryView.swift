@@ -240,6 +240,18 @@ struct GlobalSearchView: View {
     /// (`VideoQualityHint.tier`), read from what the results already say — no site is asked anything more. Off, the
     /// page keeps the order the sources answered in.
     @AppStorage("searchSortsByQuality") private var sortsByQuality = false
+    /// Sort By › Newest (#2565): by the year a copy gives, latest first; the ones that give none go last. Quality
+    /// goes before it when both are on, and choosing one in the menu turns the other off.
+    @AppStorage("searchSortsByNewest") private var sortsByNewest = false
+    private enum SortOrder: Hashable { case standard, quality, newest }
+    private var sortOrder: Binding<SortOrder> {
+        Binding(get: { sortsByQuality ? .quality : sortsByNewest ? .newest : .standard },
+                set: { order in
+                    // The kept cards don't tell this order from the default one.
+                    cardCache.key = nil
+                    sortsByNewest = order == .newest; sortsByQuality = order == .quality
+                })
+    }
     /// Only the sharpest copy of each work (#9273): the merged card keeps its best copy alone, so
     /// tapping it opens that copy instead of the list of sources.
     @AppStorage("searchBestCopyOnly") private var bestCopyOnly = false
@@ -333,6 +345,7 @@ struct GlobalSearchView: View {
         let listing = listing
         var cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
         if sortsByQuality { cards = Self.byQuality(cards, tier: cardCache.tier) }
+        else if sortsByNewest { cards = Self.byYear(cards) }
         if bestCopyOnly, merged { cards = cards.map { SearchCard(id: $0.id, posters: [$0.best], showsYear: $0.showsYear) } }
         let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
         cardCache.key = key; cardCache.value = value
@@ -344,6 +357,13 @@ struct GlobalSearchView: View {
     static func byQuality(_ cards: [SearchCard], tier: (String) -> Int = VideoQualityHint.tier) -> [SearchCard] {
         VideoQualityHint.sorted(cards, titles: { $0.posters.map { $0.video.name + " " + $0.video.remarks } },
                                 sources: { $0.posters.map(\.site.name) }, tier: tier)
+    }
+
+    /// The cards latest first, for Sort By › Newest, by the year `SearchCard` shows. Within a year, and among the ones
+    /// that name none, they keep the order they came in.
+    static func byYear(_ cards: [SearchCard]) -> [SearchCard] {
+        cards.enumerated().map { (offset: $0.offset, year: $0.element.year.flatMap(Int.init) ?? 0, card: $0.element) }
+            .sorted { ($1.year, $0.offset) < ($0.year, $1.offset) }.map(\.card)
     }
 
     /// The rank each answering source's copies sort by within a card (2 failing, 1 unstable, 0 the rest), read once
@@ -1187,6 +1207,10 @@ struct GlobalSearchView: View {
         Button { sortsByQuality.toggle() } label: { searchActionLabel(L10n.text("Sort by Quality"), symbol: "arrow.up.arrow.down") }
             .searchAction(selected: sortsByQuality)
             .accessibilityAddTraits(sortsByQuality ? .isSelected : [])
+        let newest = sortOrder.wrappedValue == .newest
+        Button { sortOrder.wrappedValue = newest ? .standard : .newest } label: { searchActionLabel(L10n.text("Newest First"), symbol: "calendar") }
+            .searchAction(selected: newest)
+            .accessibilityAddTraits(newest ? .isSelected : [])
         if merged {
             Button { bestCopyOnly.toggle() } label: { searchActionLabel(L10n.text("Best Copy Only"), symbol: "sparkles") }
                 .searchAction(selected: bestCopyOnly)
@@ -1267,9 +1291,10 @@ struct GlobalSearchView: View {
             } label: { EmptyView() }
             .pickerStyle(.inline)
             // A submenu that shows the order in use, as Sort By does in Files.
-            Picker(selection: $sortsByQuality) {
-                Label(L10n.text("Default"), menuIcon: "list.number").tag(false)
-                Label(L10n.text("Quality"), menuIcon: "tv").tag(true)
+            Picker(selection: sortOrder) {
+                Label(L10n.text("Default"), menuIcon: "list.number").tag(SortOrder.standard)
+                Label(L10n.text("Quality"), menuIcon: "tv").tag(SortOrder.quality)
+                Label(L10n.text("Newest"), menuIcon: "calendar").tag(SortOrder.newest)
             } label: {
                 Label(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down")
             }
