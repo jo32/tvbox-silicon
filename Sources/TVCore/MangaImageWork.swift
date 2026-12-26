@@ -123,7 +123,7 @@ struct MangaImageRequest: Hashable, Sendable {
 /// Upscales comic pages, one at a time (a page's feature maps take a few hundred MB, and the GPU does one at a time
 /// anyway). A page waits for its models to download, shown as it is meanwhile.
 public actor MangaEnhancementQueue {
-    public enum Stage: Sendable { case original, smoothed, upscaled }
+    public enum Stage: Sendable { case original, smoothed, colorized, upscaled }
     public typealias Output = (image: CGImage, stage: Stage)
 
     private let currentTag: @MainActor @Sendable () -> String
@@ -171,7 +171,7 @@ public actor MangaEnhancementQueue {
     var queuedWidths: [CGFloat] { queue.map(\.width) }
 
     public func enhance(_ image: CGImage, width: CGFloat, tag: String, stage: Stage = .original, foreground: Bool = false) async -> Output? {
-        guard !Task.isCancelled, width > 0, stage != .upscaled else { return nil }
+        guard !Task.isCancelled, width > 0, stage != .upscaled, stage != .colorized else { return nil }
         let key = Key(picture: ObjectIdentifier(image), width: width, tag: tag, stage: stage)
         let waiter = UUID()
         return await withTaskCancellationHandler {

@@ -67,26 +67,33 @@ ios SIMULATORARM64 ios-arm64_x86_64-simulator
 MAC="$WORK/build-macos"
 MACOSX_DEPLOYMENT_TARGET=14.0 cmake -S "$SOURCE" -B "$MAC" -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 "${COMMON[@]}" >/dev/null
 cmake --build "$MAC" -j "$JOBS" >/dev/null
-# Yingxia's addition (Scripts/sherpa-onnx-extras): sherpa-onnx's text normalizer behind a small C API, for the app's
-# GPU Kokoro. Built against the same kaldifst and OpenFst as each build above and merged with them.
-extras() { # build-dir sdk clang-arguments...
-  local dir=$1 sdk=$2; shift 2
+# Yingxia's additions (Scripts/sherpa-onnx-extras): sherpa-onnx's text normalizer behind a small C API, for the app's
+# GPU Kokoro, and one ONNX Runtime session for the manga colorizer model. Built against the same kaldifst, OpenFst
+# and ONNX Runtime headers as each build above and merged with them.
+extras() { # build-dir sdk onnxruntime-include-dir clang-arguments...
+  local dir=$1 sdk=$2 ort=$3; shift 3
   xcrun --sdk "$sdk" clang++ -std=c++17 -O2 "$@" -I"$dir/_deps/kaldifst-src" -I"$dir/_deps/openfst-src/src/include" \
     -c Scripts/sherpa-onnx-extras/yingxia-text-normalizer.cc -o "$dir/yingxia-text-normalizer.o"
-  libtool -static -o "$dir/lib/libyingxia-extras.a" "$dir/yingxia-text-normalizer.o"
+  xcrun --sdk "$sdk" clang++ -std=c++17 -O2 "$@" -I"$ort" \
+    -c Scripts/sherpa-onnx-extras/yingxia-colorizer.cc -o "$dir/yingxia-colorizer.o"
+  libtool -static -o "$dir/lib/libyingxia-extras.a" "$dir/yingxia-text-normalizer.o" "$dir/yingxia-colorizer.o"
 }
-extras "$WORK/build-OS64" iphoneos -target arm64-apple-ios17.0
-extras "$WORK/build-SIMULATORARM64" iphonesimulator -target arm64-apple-ios17.0-simulator
-extras "$MAC" macosx -arch arm64 -arch x86_64 -mmacosx-version-min=14.0
+extras "$WORK/build-OS64" iphoneos "$ORT_IOS/ios-arm64/onnxruntime.framework/Headers" -target arm64-apple-ios17.0
+extras "$WORK/build-SIMULATORARM64" iphonesimulator "$ORT_IOS/ios-arm64_x86_64-simulator/onnxruntime.framework/Headers" -target arm64-apple-ios17.0-simulator
+# The Mac build's ONNX Runtime comes from sherpa-onnx's CMake files, headers and all, somewhere under _deps.
+MAC_ORT_INCLUDE="$(dirname "$(find "$MAC/_deps" -name onnxruntime_c_api.h | head -1)")"
+test -n "$MAC_ORT_INCLUDE" -a "$MAC_ORT_INCLUDE" != "."
+extras "$MAC" macosx "$MAC_ORT_INCLUDE" -arch arm64 -arch x86_64 -mmacosx-version-min=14.0
 # END
 
 STAGE="$CACHE/$SIGNATURE.stage"
 rm -rf "$STAGE"; mkdir -p "$STAGE/Headers"
-cp "$SOURCE/sherpa-onnx/c-api/c-api.h" Scripts/sherpa-onnx-extras/yingxia-text-normalizer.h "$STAGE/Headers/"
+cp "$SOURCE/sherpa-onnx/c-api/c-api.h" Scripts/sherpa-onnx-extras/yingxia-text-normalizer.h Scripts/sherpa-onnx-extras/yingxia-colorizer.h "$STAGE/Headers/"
 cat > "$STAGE/Headers/module.modulemap" <<'EOF'
 module SherpaOnnxC {
   header "c-api.h"
   header "yingxia-text-normalizer.h"
+  header "yingxia-colorizer.h"
   export *
 }
 EOF

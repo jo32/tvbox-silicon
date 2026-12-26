@@ -558,12 +558,16 @@ struct MangaReaderView: View {
                 }
             }
             #if !os(tvOS)
-            // Upscale Pages' model: its download, a failure with Try Again, and a moment's word once it's here.
-            MangaUpscaleModelBanner()
-                .padding(.bottom, chrome ? 112 + musicRoom : 24)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .animation(.smooth(duration: 0.2), value: chrome)
-                .animation(ContinuousMotion.settle, value: musicRoom)
+            // Upscale Pages' and Colorize Pages' models: their downloads, a failure with Try Again, and a
+            // moment's word once the upscaler's is here.
+            VStack(spacing: 8) {
+                MangaUpscaleModelBanner()
+                MangaColorizeModelBanner()
+            }
+            .padding(.bottom, chrome ? 112 + musicRoom : 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .animation(.smooth(duration: 0.2), value: chrome)
+            .animation(ContinuousMotion.settle, value: musicRoom)
             #endif
             if let status = model.translation.status {
                 MangaTranslationStatusView(status: status, engine: model.translation.engineName)
@@ -675,6 +679,7 @@ struct MangaPageImage: View {
     @StoredSetting(MangaPageUpscaling.key) private var upscaling = MangaPageUpscaling.off.rawValue
     @StoredSetting(Waifu2xDenoise.key) private var denoise = Waifu2xDenoise.low.rawValue
     @StoredSetting(MangaMosaicSmoothing.key) private var smooth = false
+    @StoredSetting(MangaPageColorizing.key) private var colorize = false
 
     init(model: MangaReaderModel, chapter: Int, index: Int, url: String, pixelWidth: CGFloat, part: MangaPiece.Part = .whole,
          fitsScreen: Bool = false, alignment: Alignment = .center) {
@@ -693,6 +698,10 @@ struct MangaPageImage: View {
     private var upscaleModelsReady: Bool {
         guard let upscaler = MangaPageUpscaling(rawValue: upscaling)?.upscaler else { return false }
         return AIUpscaleModels.shared.state(of: upscaler.chosenModels(for: .pages)) == .ready
+    }
+    /// Colorize Pages' model here: once it lands, the page goes through it, as with the upscalers'.
+    private var colorizeModelReady: Bool {
+        colorize && MangaColorizeModel.shared.state == .ready
     }
 
     var body: some View {
@@ -729,7 +738,7 @@ struct MangaPageImage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: fitsScreen ? .infinity : nil, alignment: alignment)
         // Once Upscale Pages' model is here (after a Try Again, say), the page goes through it.
-        .task(id: "\(url)#\(attempt)#\(Int(pixelWidth))#\(part.rawValue)#\(trim)#\(upscaling)#\(denoise)#\(smooth)#\(upscaleModelsReady)") { await load() }
+        .task(id: "\(url)#\(attempt)#\(Int(pixelWidth))#\(part.rawValue)#\(trim)#\(upscaling)#\(denoise)#\(smooth)#\(colorize)#\(upscaleModelsReady)#\(colorizeModelReady)") { await load() }
     }
 
     /// A page smaller than it shows, upscaled with the reader's choice (Upscale Pages): shown as it is first, then sharp.

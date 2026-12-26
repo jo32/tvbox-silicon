@@ -70,6 +70,10 @@ On iPhone, iPad and Mac GPUs the voice runs on [MLX Swift](https://github.com/ml
 
 The voice, [Kokoro-82M v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) by hexgrad (Apache-2.0), is not part of the app; it downloads when a reader asks for it.
 
+## Manga colorizing
+
+[ColorUNet-Manga-61M](https://huggingface.co/PianoNic/ColorUNet-Manga-61M) by PianoNic (MIT License; its encoder was initialised from timm's `convnext_tiny.fb_in1k`, Apache-2.0) colours black-and-white comic pages in the reader (Colorize Pages), running on the ONNX Runtime above through a small C API of ours (`Scripts/sherpa-onnx-extras/yingxia-colorizer.*`). The model is not part of the app: the fp16 graph (`onnx/colorizer-fp16.onnx`, 66,146,262 bytes, SHA-256 `6635a423146e10d3e253fd15c118b187c159a7916fa29b8c2c49ccc1c472a552`) downloads from its Hugging Face repository when a reader turns the switch on, and is checked against that size and digest before it is kept. Upstream notes its later training stages used copyrighted manga pages that are not redistributed and are not part of the model repository; whether training on them is permitted depends on jurisdiction, which matters before commercial use.
+
 ## Reference implementation
 
 The scripts of the recommended sources are not part of this app: the sources service serves them and the app

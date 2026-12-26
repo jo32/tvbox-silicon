@@ -4829,6 +4829,8 @@
 "No Comics in This Folder" = "No Comics in This Folder";
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "Put comic archives or folders of pictures in this folder and they show here, covered by their first page.";
 "Smooth Mosaic Blocks" = "Smooth Mosaic Blocks";
+"Colorize Pages" = "Colorize Pages";
+"Colorize Pages isn't available on this device." = "Colorize Pages isn't available on this device.";
 "What's New in Earlier Versions" = "What's New in Earlier Versions";
 "“%@” Is Already Added" = "“%@” Is Already Added";
 "%lld Files Are Already Added" = "%lld Files Are Already Added";
@@ -5063,7 +5065,6 @@
 "All Copies" = "All Copies";
 "Best Copy Only" = "Best Copy Only";
 "The badges show when the style in Video Tag Style is Badges." = "The badges show when the style in Video Tag Style is Badges.";
-"Live Sources" = "Live Sources";
 "That source didn't load. The list is unchanged." = "That source didn't load. The list is unchanged.";
 "Live Rooms" = "Live Rooms";
 "Cloud Files Is Locked" = "Cloud Files Is Locked";
@@ -5226,3 +5227,11 @@
 "You Got %lld Points" = "You Got %lld Points";
 "Someone opened the link to your Year in Review." = "Someone opened the link to your Year in Review.";
 "+%lld points" = "+%lld points";
+"Recent Channels" = "Recent Channels";
+"Edit Search Words…" = "Edit Search Words…";
+"Edit Search Words" = "Edit Search Words";
+"Read-Aloud Voices" = "Read-Aloud Voices";
+"The natural voices that read novels aloud, and the sound they made. They need to be downloaded again after removal." = "The natural voices that read novels aloud, and the sound they made. They need to be downloaded again after removal.";
+"Delete Downloaded Voices" = "Delete Downloaded Voices";
+"Delete Downloaded Voices?" = "Delete Downloaded Voices?";
+"Reading in one of them stops. You can download them again at any time." = "Reading in one of them stops. You can download them again at any time.";

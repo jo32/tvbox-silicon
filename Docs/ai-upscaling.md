@@ -1,4 +1,4 @@
-# AI upscaling (Anime4K, Waifu2x)
+# AI upscaling (Anime4K, Waifu2x) and colorizing (ColorUNet-Manga)
 
 Two machine-learning upscalers made for drawn pictures:
 - Comic pages: the reader menu's **Upscale Pages**, or Settings › Comic Sources on Apple TV.
@@ -68,3 +68,18 @@ The scripts are in `Scripts/ai-upscaling/`. They need a Python 3.12 venv with `c
 
 - In the Simulator, Waifu2x returns a black picture. The reader's `looksAlike` check rejects any result whose average colour is far from the page's, so the page stays as it was. Video upscaling with AI is off in the Simulator.
 - Changing Upscale Pages shows pages again with the new choice. Decoded pages are kept separately for each choice.
+
+## Colorizing pages
+
+The reader menu's **Colorize Pages** switch (under Upscale Pages, iPhone/iPad/Mac; Apple TV has no ONNX
+Runtime) colours black-and-white pages with PianoNic/ColorUNet-Manga-61M (MIT). It is not on the CDN: the
+fp16 graph (66,146,262 bytes) downloads from its Hugging Face repository the first time the switch is turned
+on, is checked against its pinned SHA-256, and is kept in `Application Support/MangaColorize`
+(`Sources/TVCore/MangaColorizer.swift`). It runs on the ONNX Runtime already linked for Read Aloud, through
+`Scripts/sherpa-onnx-extras/yingxia-colorizer.*`, on the same one-at-a-time enhancement queue as upscaling:
+smoothing, then colour at the decoded size, then upscaling. Inputs are the page's lightness at full size
+(`gray`) and shrunk to a 768 px long side padded to a multiple of 32 (`small`), both float32 in [0, 1]; the
+graph predicts colour from the small page and merges it onto the full-size lightness, so line art and
+lettering stay as drawn. The cover-reference graphs upstream (`ref-encoder`, `colorizer-ref`) are not used
+yet, so colours can drift between pages. Decoded pages are kept separately while the switch is on
+(`cacheTag` gains `-color`).

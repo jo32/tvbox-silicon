@@ -4829,6 +4829,8 @@
 "No Comics in This Folder" = "このフォルダに漫画がありません";
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "漫画アーカイブや画像フォルダをこのフォルダに入れると、最初のページを表紙としてここに表示されます。";
 "Smooth Mosaic Blocks" = "モザイクをなめらかに";
+"Colorize Pages" = "AIカラー化";
+"Colorize Pages isn't available on this device." = "このデバイスではAIカラー化を利用できません。";
 "What's New in Earlier Versions" = "以前のバージョンの新機能";
 "“%@” Is Already Added" = "「%@」はすでに追加されています";
 "%lld Files Are Already Added" = "%lld 個のファイルはすでに追加されています";
@@ -5063,7 +5065,6 @@
 "All Copies" = "すべてのバージョン";
 "Best Copy Only" = "最高画質のみ";
 "The badges show when the style in Video Tag Style is Badges." = "「ビデオタグのスタイル」のスタイルが「バッジ」のときに表示されます。";
-"Live Sources" = "ライブソース";
 "That source didn't load. The list is unchanged." = "このソースを読み込めませんでした。リストは変わっていません。";
 "Live Rooms" = "ライブルーム";
 "Cloud Files Is Locked" = "クラウドファイルはロックされています";
@@ -5226,3 +5227,11 @@
 "You Got %lld Points" = "%lld ポイント獲得済み";
 "Someone opened the link to your Year in Review." = "年間まとめのリンクが開かれました。";
 "+%lld points" = "+%lld ポイント";
+"Recent Channels" = "最近のチャンネル";
+"Edit Search Words…" = "検索ワードを編集…";
+"Edit Search Words" = "検索ワードを編集";
+"Read-Aloud Voices" = "読み上げの音声";
+"The natural voices that read novels aloud, and the sound they made. They need to be downloaded again after removal." = "小説を読み上げる自然な音声と、作成済みの読み上げ音声です。削除後は再ダウンロードが必要です。";
+"Delete Downloaded Voices" = "ダウンロードした音声を削除";
+"Delete Downloaded Voices?" = "ダウンロードした音声を削除しますか？";
+"Reading in one of them stops. You can download them again at any time." = "これらの音声での読み上げは停止します。いつでも再ダウンロードできます。";
