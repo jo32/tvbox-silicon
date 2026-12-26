@@ -878,10 +878,11 @@ struct SourcesLibraryView: View {
         // The status filter (#6467) narrows what shows; selecting then acts on the shown subscriptions.
         let subscriptions = off ? all : all.filter { subscriptionStatus.keeps($0, hasError: store.subscriptionErrors[$0.address] != nil) }
         // Only the display order changes (#7955): `store.subscriptions` itself stays in its merge order.
-        // Hiding grouped subscriptions (#9935) is display only too, and never while selecting or in the
-        // turned-off view, where every card is the way back to managing that subscription.
-        let away = hidesGrouped && !off && !selecting ? store.filedAway(subscriptions, groups: groups) : []
-        let visible = away.isEmpty ? subscriptions : subscriptions.filter { !away.contains($0.address) }
+        // Hiding grouped subscriptions (#9935) is display only too, and never while selecting, under a status or in the
+        // turned-off view, where every card is the way back to managing that subscription. One with a problem keeps its card.
+        let away = hidesGrouped && !off && !selecting && subscriptionStatus == .all ? store.filedAway(subscriptions, groups: groups) : []
+        let visible = away.isEmpty ? subscriptions
+            : subscriptions.filter { !away.contains($0.address) || store.subscriptionErrors[$0.address] != nil }
         let shown = subscriptionOrder.sorted(visible) { store.subscriptionErrors[$0.address] != nil }
         // Selecting, the header has Select All and Done in place of Refresh All and Add.
         LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
@@ -991,7 +992,7 @@ struct SourcesLibraryView: View {
                 }
             }
             .pickerStyle(.inline)
-            Toggle(L10n.text("Hide Grouped Subscriptions"), isOn: $hidesGrouped)
+            Toggle(L10n.text("Hide Grouped Subscriptions"), menuIcon: "eye.slash", isOn: $hidesGrouped)
         } label: {
             Label(subscriptionOrder.title, systemImage: "arrow.up.arrow.down")
                 .font(LibraryFont.subheadline.weight(.semibold))
@@ -1014,7 +1015,7 @@ struct SourcesLibraryView: View {
                 }
             }
             .pickerStyle(.inline)
-            Toggle(L10n.text("Hide Grouped Subscriptions"), isOn: $hidesGrouped.animation(ContinuousMotion.rows))
+            Toggle(L10n.text("Hide Grouped Subscriptions"), menuIcon: "eye.slash", isOn: $hidesGrouped.animation(ContinuousMotion.rows))
         } label: {
             Label(L10n.text("Sort By"), systemImage: subscriptionStatus == .all ? "arrow.up.arrow.down" : "line.3.horizontal.decrease")
                 .labelStyle(.iconOnly)
