@@ -1046,7 +1046,7 @@ struct DiscoverView: View {
             sectionHeading(L10n.text("Browse by Genre"))
             #if os(tvOS)
             DiscoverTVRow {
-                ForEach(tvGenres) { genre in
+                ForEach(genres) { genre in
                     RouteLink { DiscoverBrowseView(title: genre.title, filter: genre.filter) } label: {
                         DiscoverTVGenreCard(title: genre.title, posters: genre.posters)
                     }.panelCardButton(cornerRadius: 20).accessibilityIdentifier("discover.genre.\(genre.id)")
@@ -1056,19 +1056,20 @@ struct DiscoverView: View {
             DiscoverRail {
                 // Lazy, as the other rails: an eager stack laid out every card of the row each time it scrolled in.
                 LazyHStack(spacing: 13) {
-                    ForEach([TMDBCatalog.Feed.family, .animation, .kids], id: \.self) { feed in
-                        RouteLink { DiscoverBrowseView(title: feed.title, filter: .genre(feed == .family ? 10751 : feed == .kids ? 10762 : 16, type: feed == .family ? .movie : .tv)) } label: {
+                    // The same genres the TV row shows (#8447): the phone row stopped at three.
+                    ForEach(genres) { genre in
+                        RouteLink { DiscoverBrowseView(title: genre.title, filter: genre.filter) } label: {
                             HStack(spacing: 15) {
                                 ZStack {
-                                    ForEach(Array(model.items(feed).prefix(3).enumerated()).reversed(), id: \.element.key) { index, item in
-                                        PosterImage(url: item.poster).frame(width: 49, height: 73).clipShape(RoundedRectangle(cornerRadius: 6))
+                                    ForEach(Array(genre.posters.prefix(3).enumerated()).reversed(), id: \.offset) { index, url in
+                                        PosterImage(url: url).frame(width: 49, height: 73).clipShape(RoundedRectangle(cornerRadius: 6))
                                             .rotationEffect(.degrees(Double(index) * 5)).offset(x: CGFloat(index) * 9)
                                     }
                                 }.frame(width: 72, height: 80)
-                                Text(feed.title).font(.system(size: 19, weight: .semibold))
+                                Text(genre.title).font(.system(size: 19, weight: .semibold)).lineLimit(2)
                             }
                             .frame(width: 197, height: 92).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 22))
-                        }.tmdbCardButton()
+                        }.tmdbCardButton().accessibilityIdentifier("discover.genre.\(genre.id)")
                     }
                 }.padding(.horizontal, DiscoverLayout.gutter)
             }
@@ -1076,9 +1077,8 @@ struct DiscoverView: View {
         }
     }
 
-    #if os(tvOS)
     /// Family, animation and kids from their own feeds, then the common genres with covers from every loaded row.
-    private var tvGenres: [DiscoverTVGenre] {
+    private var genres: [DiscoverTVGenre] {
         let feeds: [(TMDBCatalog.Feed, Int, TMDBMatch.MediaType)] = [(.family, 10751, .movie), (.animation, 16, .tv), (.kids, 10762, .tv)]
         var genres = feeds.map { feed, id, type in DiscoverTVGenre(id: id, title: feed.title, filter: .genre(id, type: type), posters: model.items(feed).compactMap(\.poster)) }
         let loaded = model.pages.values.flatMap(\.items)
@@ -1090,7 +1090,6 @@ struct DiscoverView: View {
         }
         return genres
     }
-    #endif
 
     private func rankings(width: CGFloat) -> some View {
         #if os(tvOS)
@@ -1876,18 +1875,44 @@ private struct DiscoverHeroLogo: View {
     let logo: URL?
     var leads = false
     @State private var failed = false
+    @State private var aspect: CGFloat?
     var body: some View {
         Group {
             if leads {
                 HeroLeadingLogo(name: item.displayName, logo: logo)
             } else if let logo, !failed {
-                TMDBArtwork(url: logo, maxPixels: 1000, fill: false, onFailure: { failed = true })
+                TMDBArtwork(url: logo, maxPixels: 1000, fill: false, aspect: $aspect, onFailure: { failed = true })
                     .accessibilityLabel(item.name)
+                    .overlay(alignment: .bottom) {
+                        if aspect == nil, TMDBArtwork.cached(logo) == nil {
+                            HeroTitleWait(name: item.displayName, weight: .semibold, centred: true)
+                        }
+                    }
             } else {
                 Text(item.displayName).font(.system(size: 40, weight: .semibold))
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
             }
         }
+    }
+}
+
+/// The title in words while its logo is on its way (#10127): on a slow connection the poster had no name for many seconds.
+/// Most logos arrive at once, so the words wait a moment rather than flash by; the logo then fades in as they fade out.
+private struct HeroTitleWait: View {
+    let name: String
+    let weight: Font.Weight
+    let centred: Bool
+    @State private var shown = false
+    var body: some View {
+        Text(name).font(.system(size: 40, weight: weight))
+            .multilineTextAlignment(centred ? .center : .leading).lineLimit(2).minimumScaleFactor(0.6)
+            .opacity(shown ? 1 : 0)
+            .transition(.opacity)
+            .accessibilityHidden(true)
+            .task {
+                try? await Task.sleep(for: .milliseconds(500))
+                if !Task.isCancelled { withAnimation(.easeOut(duration: 0.25)) { shown = true } }
+            }
     }
 }
 
@@ -1908,6 +1933,9 @@ struct HeroLeadingLogo: View {
             TMDBArtwork(url: logo, maxPixels: 1000, fill: false, aspect: $aspect, onFailure: { failed = true })
                 .frame(width: width, height: width / shape)
                 .opacity(known == nil ? 0 : 1)
+                .overlay(alignment: .bottomLeading) {
+                    if known == nil { HeroTitleWait(name: name, weight: .bold, centred: false).frame(width: box.width, alignment: .leading) }
+                }
                 .accessibilityLabel(name)
         } else {
             Text(name).font(.system(size: 40, weight: .bold)).multilineTextAlignment(.leading).lineLimit(2).minimumScaleFactor(0.6)
