@@ -8,6 +8,7 @@ struct WatchNowPhonePage: View {
     @Environment(Store.self) private var store
     @Environment(\.colorScheme) private var systemScheme
     @StoredSetting(HeroTintPreference.key) private var usesPosterTint = HeroTintPreference.standard
+    @StoredSetting(HomeHeroPosterPreference.key) private var showsHomeHeroPoster = HomeHeroPosterPreference.standard
     @Environment(\.openRoute) private var openRoute
     private var openSection = SectionOpener()
     let config: Subscription
@@ -28,21 +29,25 @@ struct WatchNowPhonePage: View {
     private struct HeroCovers: Equatable {
         let ids: [PlaybackHistoryEntry.ID]
         let wide: Bool
+        let shown: Bool
     }
 
     var body: some View {
         let entries = upNext
+        let showHero = showsHomeHeroPoster && !entries.isEmpty
         GeometryReader { proxy in
             let heroHeight = DiscoverLayout.heroHeight(proxy.size.width)
             let words = DiscoverLayout.heroWords(proxy.size), leads = DiscoverLayout.heroLeads(proxy.size)
             ZStack(alignment: .top) {
-                WatchNowPhoneBackdrop(state: hero, entries: entries, width: proxy.size.width, height: heroHeight, leads: leads, usesPosterTint: usesPosterTint)
+                if showHero {
+                    WatchNowPhoneBackdrop(state: hero, entries: entries, width: proxy.size.width, height: heroHeight, leads: leads, usesPosterTint: usesPosterTint)
+                }
                 ScrollViewReader { scroller in
                 ScrollView {
                     // As Discover: the hero stays out of the lazy stack, or its pager was built again each time it
                     // scrolled back into view.
                     VStack(alignment: .leading, spacing: 30) {
-                        if !entries.isEmpty {
+                        if showHero {
                             WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: words, leads: leads, usesPosterTint: usesPosterTint)
                         }
                         LazyVStack(alignment: .leading, spacing: 30) {
@@ -51,10 +56,10 @@ struct WatchNowPhonePage: View {
                             rows { id in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
                         }
                     }
-                    .padding(.top, entries.isEmpty ? 8 : 0)
+                    .padding(.top, showHero ? 0 : 8)
                     .padding(.bottom, 28)
                     // As Discover: the whole page is on the cover colour, so its rows take the light or dark ink too.
-                    .modifier(WatchNowPhoneTheme(state: hero, on: !entries.isEmpty && usesPosterTint))
+                    .modifier(WatchNowPhoneTheme(state: hero, on: showHero && usesPosterTint))
                     // As Discover (#3412): the geometry reader only on iOS 17 and macOS 14. On later systems it changed on
                     // every frame of a scroll and evaluated the whole page again each time.
                     .modifier(DiscoverScrollReader(space: "watchNowScroll"))
@@ -67,16 +72,18 @@ struct WatchNowPhonePage: View {
                     let y = min(value, heroHeight)
                     if hero.scrollY != y { hero.scrollY = y }
                     // Only crossing the hero's foot changes the bar, so scrolling doesn't evaluate the page again.
-                    let past = value > words - 140
+                    let past = showHero && value > words - 140
                     if pastHero != past { pastHero = past }
                 })
                 .scrollIndicators(.hidden)
             }
             #if os(macOS)
             // As Discover: the hero from the window's top edge, not from below the toolbar.
-            .ignoresSafeArea(edges: entries.isEmpty ? [] : .top)
+            .ignoresSafeArea(edges: showHero ? .top : [])
             #endif
-            .task(id: HeroCovers(ids: entries.map(\.id), wide: proxy.size.width > heroHeight)) { await hero.load(entries, wide: proxy.size.width > heroHeight) }
+            .task(id: HeroCovers(ids: entries.map(\.id), wide: proxy.size.width > heroHeight, shown: showHero)) {
+                if showHero { await hero.load(entries, wide: proxy.size.width > heroHeight) }
+            }
         }
         .festivalCelebration()
         #if os(macOS)
@@ -84,14 +91,14 @@ struct WatchNowPhonePage: View {
         .navigationTitle("")
         #else
         // Over the hero the page has no title, as Discover; without one it keeps its name.
-        .navigationTitle(entries.isEmpty ? L10n.text("Watch Now") : "")
+        .navigationTitle(showHero ? "" : L10n.text("Watch Now"))
         #endif
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(entries.isEmpty ? .automatic : .hidden, for: .navigationBar)
+        .toolbarBackground(showHero ? .hidden : .automatic, for: .navigationBar)
         .opaqueTabBar()
-        .barsColorScheme(entries.isEmpty || !usesPosterTint ? nil : hero.paint?.isDark == false ? .light : .dark)
+        .barsColorScheme(!showHero || !usesPosterTint ? nil : hero.paint?.isDark == false ? .light : .dark)
         #endif
         .toolbar {
             // Quick search from Watch Now (#2830): the capsule's magnifier opens Global Search, whose
@@ -127,9 +134,9 @@ struct WatchNowPhonePage: View {
                 .accessibilityIdentifier("home.more")
             }
         }
-        .ignoresSafeArea(edges: entries.isEmpty ? [] : .top)
+        .ignoresSafeArea(edges: showHero ? .top : [])
         #if os(macOS)
-        .heroUnderToolbar(!entries.isEmpty && !pastHero, scheme: usesPosterTint ? hero.paint.map { $0.isDark ? .dark : .light } : systemScheme)
+        .heroUnderToolbar(showHero && !pastHero, scheme: usesPosterTint ? hero.paint.map { $0.isDark ? .dark : .light } : systemScheme)
         #endif
     }
 
