@@ -638,12 +638,7 @@ struct SourcesLibraryView: View {
     /// hiding a subscription, or turning it off, must not leave its card on the Recent shelf. When that is
     /// every one, the shelf shows no cards; See All still lists them all for managing.
     private func unhidden(_ subscriptions: [SubscriptionEntry], groups: [SourceGroup]) -> [SubscriptionEntry] {
-        let hidden = store.sourceGroups(includeHidden: true).first { $0.kind == .hidden }?.sites ?? []
-        return SubscriptionSourceVisibility.recentShelf(
-            subscriptions,
-            origin: { store.documents[$0.address]?.origin },
-            hiddenOrigins: Set(hidden.compactMap { $0.provenance?.origin }),
-            visibleOrigins: Set(groups.flatMap { $0.sites }.compactMap { $0.provenance?.origin }))
+        SubscriptionSourceVisibility.recentShelf(subscriptions, origin: { store.documents[$0.address]?.origin }, groups: groups)
     }
 
     /// The subscriptions on the shelf: the most recently used first, then the ones never used in their own order.
@@ -680,19 +675,19 @@ struct SourcesLibraryView: View {
             VStack(alignment: .leading, spacing: 12) {
                 shelfHeader(off: off, seeAll: L10n.text("See All (%lld)", subscriptions.count))
                 if !shelf.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: OverviewMetrics.shelfSpacing) {
-                        ForEach(shelf, id: \.address) { entry in
-                            shelfCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: OverviewMetrics.shelfSpacing) {
+                            ForEach(shelf, id: \.address) { entry in
+                                shelfCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
+                            }
                         }
+                        // Room for a pressed card's shadow and scale.
+                        .padding(.vertical, 6)
                     }
-                    // Room for a pressed card's shadow and scale.
-                    .padding(.vertical, 6)
-                }
-                // The shelf runs on past the page's margin, as a shelf in Music does.
-                .scrollClipDisabled()
-                .frame(height: size.height + 12)
-                .padding(.vertical, -6)
+                    // The shelf runs on past the page's margin, as a shelf in Music does.
+                    .scrollClipDisabled()
+                    .frame(height: size.height + 12)
+                    .padding(.vertical, -6)
                 }
             }
         }

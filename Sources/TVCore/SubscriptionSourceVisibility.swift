@@ -27,6 +27,18 @@ public enum SubscriptionSourceVisibility {
         }
     }
 
+    /// The same, from the page's groups made without the hidden sources (`SourceGroups.make`, `includeHidden: false`): only
+    /// those hold the Hidden group. Made with them there is none, so nothing read as hidden and every card stayed (#8963).
+    public static func recentShelf(_ entries: [SubscriptionEntry], origin: (SubscriptionEntry) -> URL?,
+                                   groups: [SourceGroup]) -> [SubscriptionEntry] {
+        var hidden = Set<URL>(), visible = Set<URL>()
+        for group in groups {
+            let origins = group.sites.compactMap { $0.provenance?.origin }
+            if group.kind == .hidden { hidden.formUnion(origins) } else { visible.formUnion(origins) }
+        }
+        return recentShelf(entries, origin: origin, hiddenOrigins: hidden, visibleOrigins: visible)
+    }
+
     /// A bounded page of the (possibly filtered) cached list. Every row is reachable, with no eager rendering
     /// of thousands of switches. Clamp an old page after a refresh removes sources.
     public static func page(of sites: [Site], index: Int) -> (sites: ArraySlice<Site>, index: Int, count: Int) {
