@@ -5207,3 +5207,6 @@
 "Up %lld%%" = "上移 %lld%%";
 "Down %lld%%" = "下移 %lld%%";
 "Video Tags on Bottom Left" = "视频标签在左下角";
+"Show Followed Shows in Favorites" = "在收藏页显示追剧";
+"Shows followed on Discover, finished ones included, also appear on the Favorites page." = "在「发现」中追的剧，包括已完结的，也会出现在收藏页。";
+"Followed Shows" = "追剧";

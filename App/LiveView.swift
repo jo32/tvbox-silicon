@@ -866,6 +866,7 @@ struct FavoritesView: View {
     /// shelf has anything on it.
     private var isEmpty: Bool {
         store.visibleFavorites.isEmpty && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty)
+            && (!showsFollowedShows || store.followedShows.shows.isEmpty)
             && store.videoPlaylists.playlists.isEmpty && !hasManga && !hasNovels
     }
     /// The comic favorites the page shows: with everything, or alone under their chip; in no folder
@@ -917,6 +918,17 @@ struct FavoritesView: View {
     }
     /// Whether the movies starred on Discover show here too (#6854). Off by default: then this page is as it was.
     @StoredSetting("favorites.discoverMovies") private var showsDiscoverMovies = false
+    /// Whether the shows followed on Discover show here too (#8574). Off by default, as the movies are.
+    @StoredSetting("favorites.followedShows") private var showsFollowedShows = false
+    /// The followed shows, where the starred movies show: with everything and with Films, in no folder.
+    private var followed: [FollowedShow] {
+        guard showsFollowedShows, !selecting, folder == nil, playlist == nil, !mangaOnly, !novelsOnly,
+              filter == nil || filter == .video else { return [] }
+        let shows = store.followedShows.shows
+        let typed = SourceNameMatch.Query(query)
+        guard !typed.isEmpty else { return shows }
+        return shows.filter { SourceNameMatch.matches(typed, $0.name) }
+    }
     /// The movies favorited from Discover (#2782) live in their own store, not among the hearted kinds above;
     /// when the viewer asks for them they show with everything, and with Films, which is what they are (#6854). They
     /// are in no folder.
@@ -946,6 +958,7 @@ struct FavoritesView: View {
             } else {
                 let shelf = shelf()
                 let movies = movies
+                let followed = followed
                 let manga = mangaFavorites
                 let books = shelfBooks
                 ScrollView {
@@ -959,7 +972,7 @@ struct FavoritesView: View {
                             // A playlist shows only its own entries, in their order, favorites or not.
                             VideoPlaylistSection(playlist: playlist, rename: renamePlaylist(playlist)) { filterKind = "" }
                         } else {
-                            if (shelf.isEmpty || mangaOnly || novelsOnly) && movies.isEmpty && manga.isEmpty && books.isEmpty {
+                            if (shelf.isEmpty || mangaOnly || novelsOnly) && movies.isEmpty && followed.isEmpty && manga.isEmpty && books.isEmpty {
                                 if !query.isEmpty {
                                     EmptyResults.search(query)
                                 } else if folder != nil {
@@ -972,6 +985,7 @@ struct FavoritesView: View {
                                 if shows(.live, in: shelf) { liveSection(shelf) }
                                 if shows(.video, in: shelf) { filmSection(shelf) }
                                 if !movies.isEmpty { movieSection(movies) }
+                                if !followed.isEmpty { followedSection(followed) }
                                 if shows(.episode, in: shelf) { episodeSection(shelf) }
                                 if shows(.music, in: shelf) { musicSection(shelf) }
                                 if shows(.cloud, in: shelf) { cloudSection(shelf) }
@@ -1359,6 +1373,20 @@ struct FavoritesView: View {
         .tvFocusSection()
         // The tiles' scores, as on Discover's shelf: kept without scores, the Worker has them.
         .task(id: titles.map(\.id)) { await LibraryRatings.shared.load(titles.map(\.ratingTitle)) }
+    }
+
+    private func followedSection(_ shows: [FollowedShow]) -> some View {
+        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            SectionHeader(title: L10n.text("Followed Shows"))
+            LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+                ForEach(shows) { show in
+                    DiscoverFollowingLink(show: show) {
+                        DiscoverFollowingTile(show: show, caption: show.year.map(String.init) ?? "", width: Layout.posterMin)
+                    }
+                }
+            }
+        }
+        .tvFocusSection()
     }
 
     private func episodeSection(_ shelf: [FavoriteItem]) -> some View {

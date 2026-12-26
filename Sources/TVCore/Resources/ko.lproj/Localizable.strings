@@ -5209,3 +5209,6 @@
 "Up %lld%%" = "위 %lld%%";
 "Down %lld%%" = "아래 %lld%%";
 "Video Tags on Bottom Left" = "비디오 태그 왼쪽 아래";
+"Show Followed Shows in Favorites" = "팔로우한 프로그램을 즐겨찾기에 표시";
+"Shows followed on Discover, finished ones included, also appear on the Favorites page." = "발견에서 팔로우한 프로그램은 완결된 것도 포함해 즐겨찾기 페이지에도 표시됩니다.";
+"Followed Shows" = "팔로우한 프로그램";

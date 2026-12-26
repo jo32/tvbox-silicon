@@ -2193,6 +2193,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
         "discover.doubanMoviesShown": .bool, "discover.doubanSeriesShown": .bool, "discover.doubanVarietyShown": .bool,
         "discover.autoplayTrailers": .bool, "discover.autoSearchSources": .bool, "favorites.discoverMovies": .bool,
+        "favorites.followedShows": .bool,
         // Playback
         "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
         "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, LiveChannelZap.selectKey: .bool, "live.mergePlaylists": .bool, ChannelLogoAddress.key: .string,
@@ -2278,9 +2279,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
 
     /// Edit Layout's on/off switches: Douban's shelf, Autoplay Trailers (#6905), Auto Search Sources (#6742) and
-    /// Show Favorite Movies in Favorites (#6854). Each is taken only as on or off.
+    /// Show Favorite Movies in Favorites (#6854) and Show Followed Shows in Favorites (#8574). Each is taken only as on or off.
     static let discoverLayoutSwitches: Set<String> = [
-        "discover.doubanShown", "discover.autoplayTrailers", "discover.autoSearchSources", "favorites.discoverMovies",
+        "discover.doubanShown", "discover.autoplayTrailers", "discover.autoSearchSources", "favorites.discoverMovies", "favorites.followedShows",
         "discover.doubanMoviesShown", "discover.doubanSeriesShown", "discover.doubanVarietyShown",
     ]
 
