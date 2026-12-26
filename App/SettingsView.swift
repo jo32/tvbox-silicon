@@ -4252,6 +4252,20 @@ struct SectionVisibilitySettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.sections." + section.rawValue)
                 }
+                // Podcasts and Audiobooks have pages in More but no section (#9218), so they were
+                // missing here and could not be hidden at all (#10079, #10033).
+                Toggle(isOn: Binding(get: { !store.hiddenListeningPages.contains(.podcasts) },
+                                     set: { on in if on { store.hiddenListeningPages.remove(.podcasts) } else { store.hiddenListeningPages.insert(.podcasts) } })) {
+                    FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Podcasts"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.sections.podcasts")
+                Toggle(isOn: Binding(get: { !store.hiddenListeningPages.contains(.audiobooks) },
+                                     set: { on in if on { store.hiddenListeningPages.remove(.audiobooks) } else { store.hiddenListeningPages.insert(.audiobooks) } })) {
+                    FormLabel(symbol: "headphones", tint: .purple, title: L10n.text("Audiobooks"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.sections.audiobooks")
                 // The website's tabs on now: hiding one is remembered for that tab, not for the next one.
                 ForEach(Array(zip(AppSection.activities, Festivals.shared.activities)), id: \.1.id) { section, activity in
                     Toggle(isOn: Binding(get: { Festivals.shared.isShown(activity) }, set: { Festivals.shared.show(activity, $0) })) {
