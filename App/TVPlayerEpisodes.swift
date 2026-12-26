@@ -311,8 +311,7 @@ struct TVPlayerChannelsPanel: View {
 
     private func content(_ lineup: LiveLineup) -> some View {
         let playing = playing
-        var seen = Set<String>()
-        let groups = lineup.channels.map(\.group).filter { seen.insert($0).inserted }
+        let groups = lineup.groups
         let group = selectedGroup.flatMap { groups.contains($0) ? $0 : nil } ?? playing.group
         let items = groups.count > 1 ? lineup.channels.filter { $0.group == group } : lineup.channels
         return VStack(alignment: .leading, spacing: 14) {
@@ -387,6 +386,7 @@ struct TVPlayerChannelsPanel: View {
                                 }
                                 .buttonStyle(TVEpisodePlateStyle(selected: current, capsule: false))
                                 .id(item.id)
+                                .onAppear { if item.id == items.last?.id { Task { await store.loadMoreRooms(in: lineup) } } }
                                 .accessibilityAddTraits(current ? .isSelected : [])
                             }
                         }
@@ -442,8 +442,7 @@ struct TVLiveChannelList: View {
 
     private func columns(_ lineup: LiveLineup) -> some View {
         let playing = playing
-        var seen = Set<String>()
-        let own = lineup.channels.map(\.group).filter { seen.insert($0).inserted }
+        let own = lineup.isRooms ? [""] : lineup.groups
         let shelves = Store.LiveShelf.allCases.filter { $0 == store.liveShelf || !store.channels(on: $0).isEmpty }
         let groups = shelves.map(Self.id) + own
         let start = store.liveShelf.map(Self.id) ?? (own.contains(playing.group) ? playing.group : own.first ?? "")
@@ -453,7 +452,7 @@ struct TVLiveChannelList: View {
             ?? (own.count > 1 ? lineup.channels.filter { $0.group == group } : lineup.channels)
         return HStack(spacing: 24) {
             if groups.count > 1 { groupColumn(groups, shown: group, title: own.count == 1 ? lineup.title : nil) }
-            channelColumn(items, playing: playing, shelf: shelf).id(group)
+            channelColumn(items, playing: playing, shelf: shelf, lineup: shelf == nil ? lineup : nil).id(group)
         }
         .padding(.leading, 80)
         // Moving left from a channel goes to its group, not to whichever group is beside it on screen.
@@ -505,7 +504,7 @@ struct TVLiveChannelList: View {
         } else { store.playing = item }
     }
 
-    private func channelColumn(_ items: [Channel], playing: Channel, shelf: Store.LiveShelf?) -> some View {
+    private func channelColumn(_ items: [Channel], playing: Channel, shelf: Store.LiveShelf?, lineup: LiveLineup?) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 12) {
@@ -530,6 +529,7 @@ struct TVLiveChannelList: View {
                         .buttonStyle(TVEpisodePlateStyle(selected: current, capsule: false))
                         .focused($focus, equals: .channel(item.id))
                         .id(item.id)
+                        .onAppear { if let lineup, item.id == items.last?.id { Task { await store.loadMoreRooms(in: lineup) } } }
                         .accessibilityAddTraits(current ? .isSelected : [])
                         .accessibilityIdentifier("live.list.\(item.name)")
                     }

@@ -72,3 +72,22 @@ private func channel(_ name: String, _ address: String, group: String = "News") 
     #expect(hint.edited(title: "  ", season: "", episode: "") == nil)
     #expect(hint.edited(title: "Old", season: "", episode: "")?.season == nil)
 }
+
+/// The player's list of a platform's rooms goes on past the page it was opened from, and isn't split by game (#10093).
+@MainActor @Test func aPlatformsRoomsGoOnInThePlayer() async {
+    @Sendable func room(_ id: Int, _ group: String = "") -> Channel { Channel(name: "\(id)", group: group, url: URL(string: "demo-live://room/\(id)")!) }
+    actor Pages { var asked: [Int] = []; func ask(_ page: Int) throws { asked.append(page); if asked.count == 1 { throw URLError(.timedOut) } } }
+    let pages = Pages()
+    let pager = LiveRoomPager(after: 2) { page in try await pages.ask(page); return page == 3 ? [room(2), room(3), room(3), room(4)] : [room(1)] }
+    var lineup = LiveLineup(title: "Rooms", channels: [room(1, "A"), room(2, "B")], isRooms: true, more: pager)
+    #expect(lineup.groups.isEmpty && LiveLineup(title: "", channels: lineup.channels).groups == ["A", "B"])
+    // A page that fails is asked for again.
+    #expect(await pager.next(after: lineup.channels).isEmpty)
+    lineup = lineup.adding(await pager.next(after: lineup.channels))
+    #expect(lineup.channels.map(\.name) == ["1", "2", "3", "4"] && lineup.isRooms && lineup.more === pager)
+    #expect(lineup.neighbor(of: room(2, "B"), back: false)?.name == "3")
+    // Rooms it already has: the end, not asked for again.
+    #expect(await pager.next(after: lineup.channels).isEmpty)
+    #expect(await pager.next(after: lineup.channels).isEmpty)
+    #expect(await pages.asked == [3, 3, 4])
+}
