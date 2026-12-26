@@ -29,8 +29,8 @@ extension Store {
         return withAnimation(.smooth) { sourceFolders.create(named: name, with: site.map { [$0] } ?? [], origin: origin) }
     }
 
-    /// A subscription whose every source the viewer moved into their own groups: its card gives way to theirs, which
-    /// is the point of the groups. Its sources' menus still open it.
+    /// A subscription whose every source the viewer filed into their own groups: its card gives way to theirs while Hide
+    /// Grouped Subscriptions is on (#9935). Its sources' menus still open it.
     func isFiledAway(_ entry: SubscriptionEntry, groups: [SourceGroup]) -> Bool {
         guard let config = subscription else { return false }
         return SubscriptionFiling.away(entry: entry, groups: groups, document: documents[entry.address],

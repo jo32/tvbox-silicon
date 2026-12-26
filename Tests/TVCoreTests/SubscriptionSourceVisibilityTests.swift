@@ -33,3 +33,46 @@ import Testing
     #expect(SubscriptionSourceVisibility.page(of: [], index: 2).sites.isEmpty)
     #expect(SubscriptionSourceVisibility.page(of: sites, index: -1).index == 0)
 }
+
+/// Recent Subscriptions never shows a subscription switched off or with every source hidden (#10087), even
+/// when that leaves the shelf empty; one with a source still shown, and one whose copy hasn't loaded, stay.
+@Test func recentShelfLeavesOutOffAndAllHiddenSubscriptions() {
+    let hidden = URL(string: "https://hidden.example/config.json")!
+    let mixed = URL(string: "https://mixed.example/config.json")!
+    let plain = URL(string: "https://plain.example/config.json")!
+    let entries = [
+        SubscriptionEntry(address: "off", enabled: false),
+        SubscriptionEntry(address: "hidden"),
+        SubscriptionEntry(address: "mixed"),
+        SubscriptionEntry(address: "plain"),
+        SubscriptionEntry(address: "unloaded"),
+    ]
+    let origins = ["off": plain, "hidden": hidden, "mixed": mixed, "plain": plain]
+    let shown = SubscriptionSourceVisibility.recentShelf(entries, origin: { origins[$0.address] },
+                                                         hiddenOrigins: [hidden, mixed],
+                                                         visibleOrigins: [mixed, plain])
+    #expect(shown.map(\.address) == ["mixed", "plain", "unloaded"])
+    let allHidden = SubscriptionSourceVisibility.recentShelf(entries, origin: { origins[$0.address] ?? hidden },
+                                                             hiddenOrigins: [hidden, mixed, plain],
+                                                             visibleOrigins: [])
+    #expect(allHidden.isEmpty)
+}
+
+/// The shelf reads what is hidden from the groups the page itself makes (#8963, #10087).
+@Test func recentShelfFindsHiddenSourcesInThePagesGroups() throws {
+    func copy(_ name: String, _ keys: [String]) throws -> Subscription {
+        let sites = keys.map { #"{"key":"\#($0)","name":"\#($0)","type":1,"api":"https://api.example/\#($0)"}"# }.joined(separator: ",")
+        return try Subscription.parse(Data(#"{"sites":[\#(sites)]}"#.utf8), origin: URL(string: "https://\(name).example/a.json")!)
+    }
+    let documents = ["hidden": try copy("hidden", ["one", "two"]), "mixed": try copy("mixed", ["three", "four"]), "plain": try copy("plain", ["five"])]
+    let entries = ["hidden", "mixed", "plain"].map { SubscriptionEntry(address: $0) }
+    let merged = try #require(Subscription.merge(entries.compactMap { documents[$0.address] }))
+    func shelf(hiding keys: Set<String>) -> [String] {
+        let groups = SourceGroups.make(entries: entries, documents: documents, builtIns: [], builtInOrigin: merged.origin, mergedSites: merged.sites,
+                                       pinOrder: [], userHidden: { keys.contains($0.key) }, includeHidden: false, jarURL: nil)
+        return SubscriptionSourceVisibility.recentShelf(entries, origin: { documents[$0.address]?.origin }, groups: groups).map(\.address)
+    }
+    #expect(shelf(hiding: []) == ["hidden", "mixed", "plain"])
+    #expect(shelf(hiding: ["one", "two", "three"]) == ["mixed", "plain"])
+    #expect(shelf(hiding: ["one", "two", "three", "four", "five"]).isEmpty)
+}

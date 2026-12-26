@@ -370,6 +370,7 @@
 "Quark" = "Quark";
 "Try Anyway" = "それでも試す";
 "Dismiss" = "閉じる";
+"Dismiss This Time" = "今回は閉じる";
 "Signed In" = "サインイン済み";
 "Not Signed In" = "未サインイン";
 "Sign In" = "サインイン";
@@ -866,6 +867,7 @@
 "Bit Depth" = "ビット深度";
 "Bitrate" = "ビットレート";
 "Duration" = "長さ";
+"Time Left" = "残り時間";
 "Completeness" = "収録状態";
 "Complete" = "フルバージョン";
 "Preview" = "試聴版";
@@ -1321,6 +1323,8 @@
 "Released" = "公開";
 "Country or Region" = "国または地域";
 "Information" = "情報";
+"Hide Grouped Subscriptions" = "グループ化したサブスクリプションを隠す";
+"Details" = "詳細";
 "Details from TMDB" = "詳細は TMDB から";
 "Not This Title?" = "この作品ではない？";
 "This product uses the TMDB API but is not endorsed or certified by TMDB." = "本製品は TMDB API を使用していますが、TMDB による承認や認定を受けたものではありません。";
@@ -1513,6 +1517,9 @@
 "Popularity ↓" = "人気の高い順";
 "Popularity ↑" = "人気の低い順";
 "Rating Sources" = "評価ソース";
+"Rating Background" = "評価の背景";
+"The dark capsule behind scores on a picture. Off, the scores sit on the picture itself." = "写真の上の評価の後ろにある暗いカプセル。オフにすると評価が写真の上に直接表示されます。";
+
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "残したサイトの評価だけをこの順に表示します。1つを切ってもほかは変わりません。";
 "Rating ↓" = "評価の高い順";
 "Rating ↑" = "評価の低い順";
@@ -4461,6 +4468,8 @@
 "Transcoded copy, not the original" = "クラウド変換コピー（元のファイルではありません）";
 "Transcoded copy · original refused (%@)" = "クラウド変換コピー · 元のファイルは拒否（%@）";
 "Transcoded copy · original refused" = "クラウド変換コピー · 元のファイルは拒否";
+"%@ sends the original too slowly to play, so its transcoded copy plays instead." = "%@ から届く元のファイルが遅すぎて再生できないため、クラウドで変換したコピーを再生しています。";
+"Transcoded copy · original too slow" = "クラウド変換コピー · 元のファイルは低速";
 "Original Quality (Quark TV Sign-In)" = "オリジナル画質（Quark TV でサインイン）";
 "Original Quality (UC TV Sign-In)" = "オリジナル画質（UC TV でサインイン）";
 "Yingxia signs in as the drive's TV app, which plays original files for free accounts too." = "映匣はドライブの TV アプリとしてサインインします。無料アカウントでもオリジナルのファイルを再生できます。";
@@ -4472,6 +4481,8 @@
 "UC TV Sign-In" = "UC TV サインイン";
 "Full Dolby Vision (FEL)" = "完全な Dolby Vision（FEL）";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "Dolby Vision プロファイル 7 のフル拡張レイヤー（FEL、UHD ブルーレイの 2 層形式）を AetherEngine で 2 つのレイヤーを合成して、本来のグレーディングどおりに再生します。再生エンジンが「自動」のときも同じです。オフにするとベースレイヤーだけを再生します。";
+"Lossless Atmos & DTS:X" = "ロスレス Atmos と DTS:X";
+"TrueHD Atmos and DTS:X play in AetherEngine with their height channels, as spatial audio on headphones or as Dolby Atmos on a receiver. Off, they play as lossless 7.1. The sound is rendered on this device, not passed through." = "TrueHD Atmos と DTS:X を AetherEngine で再生し、高さチャンネルを保ちます。ヘッドフォンでは空間オーディオ、AV アンプでは Dolby Atmos になります。オフのときはロスレス 7.1 で再生します。音声はこのデバイスでレンダリングされ、パススルーではありません。";
 
 /* Music extension access (MusicExtensionAccess) */
 "Allow “%@” to Use Your Source Variables and Cookies?" = "“%@”にソース変数と Cookie の使用を許可しますか？";
@@ -4564,7 +4575,7 @@
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "「プレイリストをまたいでチャンネルを統合」をオンにすると、ほかのプレイリストにある同じ名前のチャンネルの回線も使われ、再生できない回線は自動で次に切り替わります。";
 "Check Lines" = "回線をチェック";
 "Sort Lines by Response Time" = "回線を応答時間順に並べる";
-"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "「回線を応答時間順に並べる」をオンにすると、直近5分間に「回線をチェック」または「応答時間」で測った結果をもとに、チャンネルの回線が速い順に並びます。";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens." = "「回線を応答時間順に並べる」をオンにすると、チャンネルの回線が速い順に並びます。直近5分間に測られていない回線は、チャンネルを開いたときに測られます。";
 "Show Hidden Lines" = "非表示の回線を表示";
 "Checking lines…" = "回線をチェック中…";
 "All %lld lines answered." = "%lld 本の回線すべてが応答しました。";
@@ -5028,6 +5039,7 @@
 "How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "動画の画面幅をゆっくり横にスワイプしたときに移動する時間。速くスワイプするとさらに移動します。";
 "Compact Corner Readout" = "隅の表示を1行にまとめる";
 "File Names" = "ファイル名";
+"Compact Episodes" = "コンパクト表示";
 
 "Sources on Top" = "ソースを上部に表示";
 "Sources on the Left" = "ソースを左側に表示";

@@ -225,6 +225,12 @@ public struct Account: Codable, Sendable, Equatable {
     }
 
     public func has(_ provider: String) -> Bool { identities.contains { $0.provider == provider } }
+
+    /// Whether revoking Sign in with Apple in the system's Settings signs this account out here (#10080):
+    /// only when Apple is its one way in. With Telegram beside it the account stays signed in that way, and
+    /// taking the Apple identity off the account is the server's to do.
+    public var appleRevocationSignsOut: Bool { identities.map(\.provider) == ["apple"] }
+
     /// Telegram's public profile picture, when its identity has a public username.
     public var telegramAvatar: URL? {
         guard let label = identities.first(where: { $0.provider == "telegram" })?.label,

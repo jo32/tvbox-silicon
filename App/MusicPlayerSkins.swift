@@ -60,10 +60,6 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
 
     /// What Now Playing shows while it's open.
     private(set) var showing = MusicPlayerSkin.standard
-    #if os(iOS)
-    /// The style at presentation time. Changing style inside Now Playing must not replace its presentation (#5167).
-    private(set) var openingSkin = MusicPlayerSkin.standard
-    #endif
     /// A try refused, for the toast (MusicSkinRefusalToast), and the style it was for.
     private(set) var refusal: UUID?
     private(set) var refused = MusicPlayerSkin.glass
@@ -112,9 +108,6 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
         open = true
         triedThisOpening = []
         showing = admit(chosen)
-        #if os(iOS)
-        openingSkin = showing
-        #endif
     }
 
     func closed() { open = false }
@@ -1526,7 +1519,7 @@ struct MusicGlassTV: View {
             HStack {
                 Text(MusicTime.text(elapsed))
                 Spacer()
-                Text("-" + MusicTime.text(max(0, total - elapsed)))
+                Text(total > 0 ? MusicTime.text(total) : "--:--")
             }
             .font(.system(size: 22, weight: .medium)).monospacedDigit().foregroundStyle(.white.opacity(0.6))
             .padding(.top, 10)

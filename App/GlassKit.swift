@@ -353,7 +353,7 @@ extension View {
     /// Keep the canvas from `blendingTabBar` visible at the scroll edge so posters don't show through
     /// the tab bar (#2254, #8378). The floating bar on iOS 26 has its own material.
     @ViewBuilder func opaqueTabBar() -> some View {
-        if #available(iOS 26, *) { self } else { toolbarBackground(.visible, for: .tabBar) }
+        if #available(iOS 26, *) { self } else if FloatingTabBar.inUse { self } else { toolbarBackground(.visible, for: .tabBar) }
     }
 
     /// iOS 26: the tab bar shrinks to the current tab while scrolling down, unless switched off in Settings.
@@ -363,11 +363,12 @@ extension View {
     #endif
 
     /// Before iOS 26 the tab bar is a band of the system's grey chrome material, which clashed with the theme's canvas
-    /// under it (#3863); iOS 26's glass floats over the page instead. Here it takes the canvas's own colour.
+    /// under it (#3863); iOS 26's glass floats over the page instead. Here it takes the canvas's own colour on an iPad; on an
+    /// iPhone it has no band at all, and `FloatingTabBar` draws a floating capsule of glass behind the tabs.
     /// The tab bar reads this from the page on top of a tab's stack, so every stack's root and pushed pages get it.
     @ViewBuilder func blendingTabBar() -> some View {
         #if os(iOS)
-        if #available(iOS 26, *) { self } else { toolbarBackground(Backdrop.foot, for: .tabBar) }
+        if #available(iOS 26, *) { self } else if FloatingTabBar.inUse { toolbarBackground(.hidden, for: .tabBar) } else { toolbarBackground(Backdrop.foot, for: .tabBar) }
         #else
         self
         #endif
@@ -1806,6 +1807,24 @@ private actor PosterLoader {
     }
 }
 
+/// Asks the covers that gave up to load again (#9904): on a refresh, and when Load Pictures and Info Through Yingxia is
+/// switched, which changes where they are fetched from.
+@MainActor @Observable final class PosterRetry {
+    static let shared = PosterRetry()
+    /// Only covers that failed read it, so a change evaluates none of the others.
+    private(set) var round = 1
+    @ObservationIgnored private var setting: NSKeyValueObservation?
+    private init() {
+        setting = UserDefaults.standard.observe(\.metadataProxy) { _, _ in Task { @MainActor in PosterRetry.shared.ask() } }
+    }
+    func ask() { round += 1 }
+}
+
+private extension UserDefaults {
+    /// `MetadataProxy.key`, for key-value observing.
+    @objc dynamic var metadataProxy: Bool { MetadataProxy.enabled }
+}
+
 struct PosterImage: View {
     let url: URL?
     var headers: [String: String] = [:]
@@ -1828,6 +1847,10 @@ struct PosterImage: View {
     /// (#5042: the History card falls back to the library's cover for the title).
     var onFailure: (@MainActor () -> Void)? = nil
     @State private var bitmap: PosterBitmap?
+    /// Both tries failed. The cover is asked for again when its card comes back on screen, and with `PosterRetry`: it
+    /// stayed a placeholder until the page was left and opened again (#9904).
+    @State private var failed = false
+    @State private var retries = 0
     #if os(macOS)
     @Environment(\.displayScale) private var displayScale
     #endif
@@ -1849,6 +1872,8 @@ struct PosterImage: View {
         let width: Int, height: Int
         var size: CGSize { CGSize(width: width, height: height) }
     }
+    /// The loading task's identity: the request, and how often it was asked for again after failing.
+    private struct Attempt: Hashable { let request: Request, retries: Int }
     private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat?, fill: Fill?, trim: Bool }
     /// A reference the view holds on to; writing it redraws nothing.
     private final class Kept {
@@ -1886,9 +1911,15 @@ struct PosterImage: View {
         let blank = drawn == nil
         return artwork(drawn)
         .contentShape(.rect)
-        .task(id: request) {
+        .onAppear { if failed { retries += 1 } }
+        .onChange(of: failed ? PosterRetry.shared.round : 0) { before, _ in
+            // From 0 it only just failed.
+            if failed, before > 0 { retries += 1 }
+        }
+        .task(id: Attempt(request: request, retries: retries)) {
             // Only real changes: each write here evaluates the cover again, and a rail's cards all appear at once.
             if bitmap != nil { bitmap = nil }
+            if failed { failed = false }
             guard let resource else { return }
             // The loader already holds it, and `shown` usually drew it in the first frame: nothing to load or to set,
             // only a reference to keep, as the loader may let it go.
@@ -1924,8 +1955,10 @@ struct PosterImage: View {
                 aspect?.wrappedValue = image.aspect
                 return
             }
+            if Task.isCancelled { return }
+            failed = true
             // Both tries failed: let a card with a fallback picture show it (#5042).
-            if !Task.isCancelled, let onFailure { await onFailure() }
+            onFailure?()
         }
     }
 

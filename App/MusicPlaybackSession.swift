@@ -307,6 +307,7 @@ typealias MusicTrack = TVCore.MusicTrack
     private var editingSkip = false
     private var resumeAfterEditing = false
     private let sleepFade = PlaybackSleepFade()
+    private var downloadRemovedObserver: NSObjectProtocol?
     private var sleepFadeRevision: UUID?
     private var sleepChangedObserver: NSObjectProtocol?
     private var sleepObserver: NSObjectProtocol?
@@ -323,6 +324,13 @@ typealias MusicTrack = TVCore.MusicTrack
             MainActor.assumeIsolated { self?.discardStaleQuality() }
         }
         configurePlayer()
+        // A cached song removed while it plays from its saved file stops (#9913): the file is gone, and
+        // AVPlayer would otherwise play on from it. A song streaming from a channel is untouched.
+        downloadRemovedObserver = NotificationCenter.default.addObserver(
+            forName: MusicDownloadLibrary.removedNotification, object: nil, queue: .main) { [weak self] note in
+            let ids = note.userInfo?[MusicDownloadLibrary.removedIDsKey] as? [String] ?? []
+            MainActor.assumeIsolated { self?.cachedSongsRemoved(ids) }
+        }
         sound.mixingChanged = { [weak self] in
             // Only the music's own session: a video, or nothing, playing keeps the one it has.
             if let self, self.isPlaying { self.activateAudioSession() }
@@ -911,6 +919,8 @@ typealias MusicTrack = TVCore.MusicTrack
                 guard self.generation == run else { return }
                 chosen.untried = self.alternatives.filter { $0 != candidate }
                 self.record(chosen.attempts)
+                MusicDownloadLibrary.shared.remember(candidate, for: track)
+                MusicSongCache.shared.replace(track, with: candidate)
                 self.start(chosen, at: previous.flatMap { MusicRecovery.canResume(from: $0, to: chosen.probe) ? at : nil }, run: run)
             } catch {
                 guard self.generation == run else { return }
@@ -978,6 +988,22 @@ typealias MusicTrack = TVCore.MusicTrack
         #else
         track != nil && !videoPlaying
         #endif
+    }
+
+    #if os(iOS)
+    /// A page with buttons of its own where the tab bar was (Edit Tab Bar) is open: the system floats the mini player
+    /// there, over them (#9952). It comes back with the page's end; the music plays on.
+    var stripGivesWay = false
+    #endif
+
+    /// Cached songs were removed (#9913): one prepared ahead is dropped, and the song playing stops when it
+    /// is playing from the saved file that was just deleted.
+    private func cachedSongsRemoved(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        dropPrepared()
+        guard let track, ids.contains(track.id), let url = selection?.stream.url, url.isFileURL,
+              url.path.hasPrefix(MusicDownloadLibrary.shared.root.path) else { return }
+        stop()
     }
 
     /// Stops and hides the player. Where listening was stays saved, to continue from the Music page.

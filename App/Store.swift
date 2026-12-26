@@ -416,6 +416,19 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
         hidden.append(.rss)
+        return Self.withListeningPages(hidden, audiobooks: hasAudiobooks)
+    }
+    /// Whether the Audiobooks page has anything to show: an audiobook on the bookshelf (#8044), or an audiobook source
+    /// to browse from it (#10045). `hiddenSections` asks this, so it can't ask back whether Novels is hidden.
+    var hasAudiobooks: Bool {
+        NovelLibrary.shown(NovelStore.shared.shelf).contains(where: \.book.isAudio) || !NovelStore.shared.audioExplorable.isEmpty
+    }
+    /// The listening pages go with the section they belong to: Podcasts with Music, Audiobooks with Novels, and
+    /// Audiobooks stays out too while there are none.
+    private nonisolated static func withListeningPages(_ hidden: [AppSection], audiobooks: Bool = true) -> [AppSection] {
+        var hidden = hidden
+        if hidden.contains(.music), !hidden.contains(.podcasts) { hidden.append(.podcasts) }
+        if !audiobooks || hidden.contains(.novels), !hidden.contains(.audiobooks) { hidden.append(.audiobooks) }
         return hidden
     }
     /// Whether Novels is kept out of the tab bar and More. A subscription that only offers book source
@@ -429,7 +442,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// off in Settings › Appearance & Tab Bar › Hide or Show Sections on iOS (#8740). The tab order keeps them,
     /// so one switched back on returns to the place it had.
     var hiddenSections: [AppSection] {
-        automaticHiddenSections + userHiddenSections.filter { !automaticHiddenSections.contains($0) }
+        let automatic = automaticHiddenSections
+        return Self.withListeningPages(automatic + userHiddenSections.filter { !automatic.contains($0) })
     }
     /// Where the viewer's own section switches are kept: comma-separated `AppSection` raw values, per device as the
     /// phone's tab order is — a Mac or Apple TV layout is unlike the phone's, and Apple TV has its own in Settings ›
@@ -444,6 +458,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             let sections = userHiddenSections.subtracting([.settings, .festival])
             UserDefaults.standard.set(sections.map(\.rawValue).sorted().joined(separator: ","), forKey: Self.userHiddenSectionsKey)
         }
+    }
+    /// Whether Music's library lists Audiobooks: as the section, but for one on the shelf also while Novels is hidden.
+    var hasAudiobooksPage: Bool {
+        NovelLibrary.shown(NovelStore.shared.shelf).contains(where: \.book.isAudio)
+            || !hiddenSections.contains(.novels) && !NovelStore.shared.audioExplorable.isEmpty
     }
     /// The open profile's defaults: the main defaults for the main profile.
     private var defaults: UserDefaults
@@ -2181,14 +2200,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     static let backupSettings: [String: BackupValue.Kind] = [
         "app.appearance": .string, DanmakuPreference.key: .bool, VideoEnhancement.upscaleKey: .bool, VideoEnhancement.smoothKey: .bool,
         VideoEnhancement.hdrKey: .bool, TMDBMatch.key: .bool, MetadataProxy.key: .bool, ErrorReports.key: .bool, PlaybackSkipLookup.enabledKey: .bool, PlaybackInfo.key: .bool,
-        DolbyVisionFEL.key: .bool,
+        DolbyVisionFEL.key: .bool, ObjectAudio.key: .bool,
         // General and appearance
         "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, MediaBadgeSetting.hiddenKey: .string, "content.appScript": .bool,
         CoverShapePreference.key: .string, HeroTintPreference.key: .bool, PosterTitlePreference.key: .bool,
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
         WatchNowHeroTitle.key: .string, BaiduQuality.key: .string,
         // The Music page's Edit Layout (#9128)
-        MusicHomeSection.orderKey: .string, MusicHomeSection.hiddenKey: .string,
+        MusicHomeSection.orderKey: .string, MusicHomeSection.hiddenKey: .string, MusicBrowse.hiddenShelvesKey: .string,
         // Discover's Edit Layout (#6890)
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
         "discover.doubanMoviesShown": .bool, "discover.doubanSeriesShown": .bool, "discover.doubanVarietyShown": .bool,
@@ -2253,7 +2272,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 continue
             }
             // The Music page's Edit Layout (#9128), outside the catalog too. Names it doesn't know are left out as it is read.
-            if key == MusicHomeSection.orderKey || key == MusicHomeSection.hiddenKey {
+            if key == MusicHomeSection.orderKey || key == MusicHomeSection.hiddenKey || key == MusicBrowse.hiddenShelvesKey {
                 if case .string = value { accepted[key] = value } else { refused.insert(key) }
                 continue
             }
@@ -3597,9 +3616,9 @@ extension Store {
             if CloudFiles.isGone(context.episodeID, from: files) {
                 return self.cloudFileGone(channel, name: context.episodeName, stoppedAt: entry.position)
             }
-            let kind = CloudFile.kind(of: context.episodeName)
+            let kind = CloudFile.kind(of: context.episodeName), named = CloudFiles.renamed(files, like: context.episodeName)
             self.filesFolder = CloudFilesFolder(drive: drive, id: context.videoID, name: context.videoName,
-                                                files: files.filter { $0.kind == kind && drive.plays($0) },
+                                                files: named.filter { $0.kind == kind && drive.plays($0) },
                                                 subtitles: CloudFiles.subtitles(files, in: drive))
         }
     }

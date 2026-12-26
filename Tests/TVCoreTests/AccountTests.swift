@@ -129,3 +129,16 @@ private func signed(_ json: String, by key: Curve25519.Signing.PrivateKey) throw
     #expect(feedback.issues(besides: []).map(\.number) == [2, 3, 1])
     #expect(feedback.issues(besides: [1, 2, 3, 4]).isEmpty)
 }
+
+/// Revoking Sign in with Apple signs out only an account whose one way in is Apple (#10080).
+@Test func appleRevocationSignsOutOnlyAnAppleOnlyAccount() throws {
+    func account(_ providers: [String]) throws -> Account {
+        let identities = providers.map { "{\"provider\":\"\($0)\",\"label\":\"x\",\"created\":1}" }.joined(separator: ",")
+        let json = "{\"id\":\"u_1\",\"name\":\"Ann\",\"identities\":[\(identities)],"
+            + "\"pro\":{\"active\":false,\"lifetime\":false},\"feedback\":{\"sent\":0,\"adopted\":0,\"declined\":0,\"points\":0,\"rewardDays\":0,\"issues\":[]}}"
+        return try JSONDecoder().decode(Account.self, from: Data(json.utf8))
+    }
+    #expect(try account(["apple"]).appleRevocationSignsOut)
+    #expect(try !account(["apple", "telegram"]).appleRevocationSignsOut)
+    #expect(try !account(["telegram"]).appleRevocationSignsOut)
+}

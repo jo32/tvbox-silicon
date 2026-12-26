@@ -32,10 +32,13 @@ struct PhoneTabs: Equatable {
     static func slots(horizontal: UserInterfaceSizeClass?, vertical: UserInterfaceSizeClass?) -> Int {
         horizontal == .regular && vertical == .regular ? wideBarSlots : barSlots
     }
-    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings])
-    /// The iPad sidebar's order until the viewer arranges it. Messages is left out: only the phone lists it.
+    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings, .podcasts, .audiobooks])
+    /// The iPad sidebar's order until the viewer arranges it, without the sections only the phone lists (`phoneOnly`).
     /// RSS (#6035) is not among them: it lives on the Sources page.
     static let sidebarStandard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
+    /// Pages the phone lists in More, or its tab bar, that the iPad's sidebar leaves out: Podcasts and Audiobooks are
+    /// in Music's library there, as on the Mac and Apple TV.
+    static let phoneOnly: Set<AppSection> = [.messages, .podcasts, .audiobooks]
     var bar: [AppSection]
     var more: [AppSection]
     /// The editor saved a bar with fewer sections than its screen had places for, so it keeps that many (#3488):
@@ -52,7 +55,7 @@ struct PhoneTabs: Equatable {
     /// The sections of the iPad's sidebar (iOS 18 and later, full width), in the tab bar editor's order (#427).
     static func sidebar(stored: String, hiding hidden: [AppSection] = []) -> [AppSection] {
         let order = stored.isEmpty ? sidebarStandard : { let tabs = PhoneTabs(stored: stored); return tabs.bar + tabs.more }()
-        return order.filter { $0 != .messages && !hidden.contains($0) }
+        return order.filter { !phoneOnly.contains($0) && !hidden.contains($0) }
     }
 
     init(stored: String) {
@@ -113,6 +116,8 @@ extension AppSection {
         case .favorites: Brand.rose
         case .downloads: Brand.teal
         case .messages: Color(red: 1.0, green: 0.60, blue: 0.20)
+        case .podcasts: .red
+        case .audiobooks: .purple
         case .files: Color(red: 0.25, green: 0.62, blue: 0.98)
         case .settings, .more: Color(white: 0.56)
         case .incognito: Color(red: 0.42, green: 0.40, blue: 0.62)
@@ -139,6 +144,8 @@ extension AppSection {
         case .favorites: "k-heart-rose"
         case .downloads: "k-download-teal"
         case .messages: "k-megaphone-orange"
+        case .podcasts: "k-radio-tower-red"
+        case .audiobooks: "k-headphones-purple"
         case .files: "k-folder-blue"
         case .settings, .more: "k-settings-gray"
         case .incognito: "k-eye-off-violet"
@@ -151,7 +158,7 @@ extension AppSection {
     /// Switches and system tabs (More, Incognito, Now Playing, RSS, website tabs) are not destinations.
     static let longPressTargets: [AppSection] = [
         .home, .discover, .live, .search, .music, .manga, .novels, .sites,
-        .files, .history, .favorites, .downloads, .messages, .settings,
+        .files, .history, .favorites, .downloads, .messages, .settings, .podcasts, .audiobooks,
     ]
 
     /// The SF Symbol the tab bar, the sidebar and the System Symbols tiles draw: the one picked in Edit Tab Bar › Icons
@@ -184,8 +191,8 @@ enum TabIconPalette {
         "k-play-cyan", "k-play-red", "k-play-green", "k-tv-cyan", "k-tv-pink", "k-film-blue", "k-film-teal",
         "k-clapperboard-indigo", "k-compass-violet", "k-compass-blue", "k-star-amber", "k-sparkles-purple",
         "k-radio-tower-coral", "k-radio-tower-red", "k-globe-mint", "k-music-pink", "k-music-slate", "k-playlist-indigo",
-        "k-audio-lines-pink", "k-book-open-orange", "k-book-green", "k-library-orange", "k-scroll-blue", "k-rss-orange",
-        "k-search-blue", "k-grid-violet", "k-grid-indigo", "k-layers-indigo", "k-folder-blue", "k-cloud-blue",
+        "k-audio-lines-pink", "k-headphones-purple", "k-book-open-orange", "k-book-green", "k-library-orange", "k-scroll-blue",
+        "k-rss-orange", "k-search-blue", "k-grid-violet", "k-grid-indigo", "k-layers-indigo", "k-folder-blue", "k-cloud-blue",
         "k-hard-drive-indigo", "k-image-blue", "k-history-amber", "k-heart-rose", "k-heart-pink", "k-pin-amber",
         "k-download-teal", "k-inbox-blue", "k-home-green", "k-user-round-blue", "k-megaphone-orange", "k-eye-off-violet",
         "k-gift-red", "k-zap-yellow", "k-sliders-indigo", "k-settings-gray",
@@ -220,6 +227,21 @@ struct SectionGlyph: View {
             .background(LinearGradient(colors: [tint.blend(with: .white, by: 0.12), tint.blend(with: .black, by: 0.2)], startPoint: .top, endPoint: .bottom),
                         in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
             .accessibilityHidden(true)
+    }
+}
+
+/// A section's icon in a list row, in the Icon Style chosen, as More's own rows draw it. Edit Tab Bar's rows kept the
+/// system symbols with Kubai icons on (#9955).
+private struct SectionRowGlyph: View {
+    let section: AppSection
+    @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
+    @AppStorage(TabIconChoices.key) private var storedIcons = ""
+    var body: some View {
+        if iconStyle == .kubai {
+            GlyphTile(symbol: section.tileGlyph(in: TabIconChoices(stored: storedIcons)), tint: section.glyphTint, size: 30)
+        } else {
+            SectionGlyph(section: section, size: 30)
+        }
     }
 }
 
@@ -283,16 +305,6 @@ struct MoreView: View {
                         ForEach(tabs.more) { section in
                             MoreRow(section: section, count: count(section), badge: badge(section))
                         }
-                        // Podcasts and Audiobooks have pages of their own but no section (#9218, #5201, #2945):
-                        // they were reachable only through Music's library, so More lists them beside the sections.
-                        if showsPodcasts {
-                            MoreListeningRow(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
-                                             tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
-                        }
-                        if showsAudiobooks {
-                            MoreListeningRow(title: L10n.text("Audiobooks"), symbol: "headphones",
-                                             tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
-                        }
                     }
                     .padding(.horizontal, 2)
                 } else {
@@ -303,19 +315,6 @@ struct MoreView: View {
                             ForEach(row) { section in
                                 MoreTile(section: section, count: count(section),
                                          badge: badge(section), wide: row.count == 1)
-                            }
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if showsPodcasts || showsAudiobooks {
-                        HStack(spacing: 12) {
-                            if showsPodcasts {
-                                MoreListeningTile(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
-                                                  tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
-                            }
-                            if showsAudiobooks {
-                                MoreListeningTile(title: L10n.text("Audiobooks"), symbol: "headphones",
-                                                  tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
                             }
                         }
                         .fixedSize(horizontal: false, vertical: true)
@@ -431,10 +430,6 @@ struct MoreView: View {
         @AppStorage(TabIconChoices.key) private var storedIcons = ""
     }
 
-    /// Podcasts are part of Music, and stay out while it does.
-    private var showsPodcasts: Bool { !store.hiddenSections.contains(.music) }
-    /// As in Music's library, once the bookshelf holds one (#8044).
-    private var showsAudiobooks: Bool { !store.hiddenSections.contains(.novels) && audiobookCount > 0 }
     /// The audiobooks on the bookshelf, as Music's Audiobooks tile counts them (#8044).
     private var audiobookCount: Int {
         NovelLibrary.shown(NovelStore.shared.shelf).filter(\.book.isAudio).count
@@ -455,6 +450,8 @@ struct MoreView: View {
         case .messages: announcements.all.count
         case .sites: store.subscription.map { store.orderedSites($0).count }
         case .music: musicSourceCount
+        case .podcasts: store.podcasts.shows.count
+        case .audiobooks: audiobookCount
         // Count actual installed comic sources and loaded, deduplicated book sources, not the lists advertising them.
         case .manga: MangaStore.shared.sources.count
         case .novels: NovelStore.shared.sources.count
@@ -602,70 +599,6 @@ private struct MoreTile: View {
     }
 }
 
-/// A listening page with no section of its own (Podcasts, Audiobooks), as a More tile (#9218).
-private struct MoreListeningTile<Destination: View>: View {
-    let title: String
-    let symbol: String
-    let tint: Color
-    let count: Int
-    @ViewBuilder let destination: () -> Destination
-    var body: some View {
-        RouteLink(destination: { destination() }) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 8) {
-                    GlyphTile(symbol: symbol, tint: tint, size: 42)
-                    Spacer(minLength: 0)
-                    Text(count, format: count < 10_000 ? .number : .number.notation(.compactName))
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                        .monospacedDigit().lineLimit(1)
-                        .foregroundStyle(.primary)
-                        .contentTransition(.numericText())
-                }
-                Spacer(minLength: 0)
-                Text(title)
-                    .font(.body.weight(.semibold)).foregroundStyle(.primary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(LinearGradient(colors: [tint.opacity(0.24), tint.opacity(0.03)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-            }
-            .contentPanel(cornerRadius: 22)
-            .contentShape(.rect(cornerRadius: 22))
-        }
-        .buttonStyle(LiftButtonStyle())
-    }
-}
-
-/// The same listening page as a More list row (#9218).
-private struct MoreListeningRow<Destination: View>: View {
-    let title: String
-    let symbol: String
-    let tint: Color
-    let count: Int
-    @ViewBuilder let destination: () -> Destination
-    var body: some View {
-        RouteLink(destination: { destination() }) {
-            HStack(spacing: 12) {
-                GlyphTile(symbol: symbol, tint: tint, size: 30)
-                Text(title).font(.body.weight(.medium)).lineLimit(1)
-                Spacer(minLength: 8)
-                Text(count, format: .number).font(.subheadline).monospacedDigit()
-                    .foregroundStyle(.secondary).lineLimit(1)
-                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 14).frame(height: 52)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.06)) }
-            .contentShape(.rect(cornerRadius: 14))
-        }
-        .buttonStyle(LiftButtonStyle())
-    }
-}
-
 /// Settings' row for the tab bar editor. On an iPad's sidebar, which has no More, the editor is one list.
 struct EditTabBarRow: View {
     #if DEBUG
@@ -753,6 +686,7 @@ struct TabBarEditorPage: View {
 /// one into More leaves the bar shorter, down to one section besides More.
 /// For the iPad's sidebar there is no More section: every section is listed in one SwiftUI list.
 private struct TabBarEditor: View {
+    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var tabs: PhoneTabs
     @State private var done = false
@@ -796,7 +730,7 @@ private struct TabBarEditor: View {
                     Section {
                         ForEach(tabs.bar + tabs.more) { section in
                             HStack(spacing: 12) {
-                                SectionGlyph(section: section, size: 30)
+                                SectionRowGlyph(section: section)
                                 Text(section.title).font(.body.weight(.medium)).lineLimit(1)
                             }
                             .padding(.vertical, 3)
@@ -825,7 +759,11 @@ private struct TabBarEditor: View {
         .navigationBarBackButtonHidden(true)
         // Done saves once the page is gone: on iOS 17 a new tab set rebuilds the tab view (`RootView`), and doing
         // that while this page was still on More's path brought it back, or crashed when it was mid-pop (#1231).
-        .onDisappear { if done { save(tabs) } }
+        .onDisappear {
+            if done { save(tabs) }
+            store.music.stripGivesWay = false
+        }
+        .onAppear { if !sidebar { store.music.stripGivesWay = true } }
         // The real tab bar covered Reset in the bottom toolbar, and a tap on it left the page mid-edit. The preview
         // above stands in for it; the iPad's sidebar has no tab bar to hide (#355).
         .toolbar(sidebar ? .automatic : .hidden, for: .tabBar)
@@ -852,7 +790,9 @@ private struct TabBarEditor: View {
                     .disabled(tabs == standard)
             }
         }
-        .sheet(isPresented: $showsIcons) { TabIconsSheet(sections: tabs.bar + tabs.more) }
+        // More itself too (#9955): its tab draws the picked symbol as any other tab does. The iPad sidebar
+        // has no More tab, so there the list is the sections alone.
+        .sheet(isPresented: $showsIcons) { TabIconsSheet(sections: tabs.bar + tabs.more + (sidebar ? [] : [.more])) }
         .sheet(isPresented: $showsLongPress) { TabLongPressSheet(sections: tabs.bar + tabs.more) }
     }
 
@@ -1208,7 +1148,7 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
             let sectionReg = UICollectionView.CellRegistration<UICollectionViewListCell, AppSection> { cell, _, section in
                 cell.contentConfiguration = UIHostingConfiguration {
                     HStack(spacing: 12) {
-                        SectionGlyph(section: section, size: 30)
+                        SectionRowGlyph(section: section)
                         Text(section.title).font(.body.weight(.medium)).lineLimit(1)
                         Spacer(minLength: 0)
                     }

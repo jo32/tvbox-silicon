@@ -244,6 +244,8 @@ import TVCore
                           choices: { WatchNowHeroTitle.allCases.map { ($0.rawValue, $0.title()) } },
                           anchor: "watchNowHeroTitle", keywords: ["watch now", "hero", "title", "logo", "text", "剧名", "标题", "现在观看"],
                           available: notTV))
+        list.append(flag("rating_background", RatingBackground.key, "Rating Background", page: general, standard: true, anchor: "ratingSources",
+                         keywords: ["rating", "score", "background", "capsule", "评分", "背景", "胶囊"], available: notTV))
         list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
                          keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
         // The kinds turned off under it (#8169), as the page's switches keep them: a comma-separated list of kind names.
@@ -483,6 +485,11 @@ import TVCore
                          anchor: AppTools.platform == "macOS" ? "playback.dolbyVisionFEL" : "playback",
                          keywords: ["dolby vision", "dv", "fel", "profile 7", "blu-ray", "杜比视界", "双层", "蓝光"],
                          available: { _ in DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) }))
+        // TrueHD Atmos and DTS:X rendered with their heights (Docs/object-audio.md); only where the switch is offered.
+        list.append(flag("lossless_atmos_dtsx", ObjectAudio.key, "Lossless Atmos & DTS:X", page: playback, standard: false,
+                         anchor: AppTools.platform == "macOS" ? "playback.objectAudio" : "playback",
+                         keywords: ["truehd", "atmos", "dts:x", "spatial audio", "passthrough", "全景声", "空间音频", "直通"],
+                         available: { _ in ObjectAudio.offered(aetherRuns: AetherEngineLoader.isAvailable) }))
         list.append(flag("airplay_button", PlayerButtons.airPlayKey, "AirPlay", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "投屏", "按钮"]))
         list.append(flag("picture_size_button", PlayerButtons.pictureSizeKey, "Picture Size", page: playerButtons, standard: false,

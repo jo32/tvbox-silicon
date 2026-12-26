@@ -24,6 +24,8 @@ import CoreAudio
     @ObservationIgnored private var mpvByChoice = false
     /// Automatic plays this file in AetherEngine for its Dolby Vision 7 FEL (`DolbyVisionFEL.playsInAether`).
     @ObservationIgnored private var aetherForFEL = false
+    /// Automatic plays this file in AetherEngine for its TrueHD Atmos or DTS:X (`ObjectAudio.playsInAether`).
+    @ObservationIgnored private var aetherForObjects = false
     /// This file plays in AetherEngine for its AV1 picture, which AVPlayer can't show here (`AV1Playback`, #8060).
     @ObservationIgnored private var aetherForAV1 = false
     /// The video player's volume, remembered across launches. Every change goes through the KVO observer below:
@@ -838,6 +840,8 @@ import CoreAudio
     private var refusalRenewedAt: ContinuousClock.Instant?
     /// How long a drive file has waited with no bytes coming (`reopenIfSilent`, #2109).
     @ObservationIgnored private var silentStall = SilentStall()
+    /// How long the player has waited for a drive's original lately (`playCopyIfSlow`, #10035).
+    @ObservationIgnored private var slowOriginal = SlowOriginal()
     /// How long the player has waited at one position while the video kept coming in (`leaveIfStuck`, #4716).
     @ObservationIgnored private var stuckPlayback = StuckPlayback()
     /// Remembers whether playback was already paused when a reconnect started, so it stays paused (#1641).
@@ -2032,7 +2036,7 @@ import CoreAudio
     /// A new generation is a new play: any sound held for the last one's picture comes back (#3582).
     private var generation = UUID() { didSet { releaseSound() } }
     init() {
-        let player = AVQueuePlayer()
+        let player = SwapSafePlayer()
         #if !os(macOS)
         _ = Self.routeLog
         #endif
@@ -2580,6 +2584,29 @@ import CoreAudio
         line = start; triedLines = [start]; slowLines = []
         // The remembered line, else the channel itself, unless Check Lines hid its first line.
         open(lines.indices.contains(start) ? lines[start] : all.first ?? channel)
+        if sorts { measureUnmeasuredLines() }
+    }
+
+    /// Sorting by response time (#9991) only had what Check Lines or Response Times measured in the last five
+    /// minutes: with nothing measured, every line tied and the list kept the playlists' order, so the switch
+    /// looked as if it did nothing. Measure the lines with no answer left as the channel opens (the probe closes
+    /// on the response head, three at a time), then list them quickest first around the line playing.
+    private func measureUnmeasuredLines() {
+        let unmeasured = playlistLines.filter { ChannelProbe.shared.cachedResult($0.url) == nil }
+        guard !unmeasured.isEmpty else { return }
+        let opened = playlistLines.map(\.url)
+        Task { @MainActor [weak self] in
+            _ = await ChannelLineCheck.check(unmeasured)
+            guard let self, playlistLines.map(\.url) == opened,
+                  UserDefaults.standard.bool(forKey: LiveLineRanking.sortsKey) else { return }
+            let order = LiveLineRanking.sortedIndices(playlistLines) { ChannelProbe.shared.cachedResult($0) }
+            guard order != lineOrder else { return }
+            line = LiveLineRanking.remapped([line], from: lineOrder, to: order).first ?? line
+            triedLines = Set(LiveLineRanking.remapped(Array(triedLines), from: lineOrder, to: order))
+            slowLines = Set(LiveLineRanking.remapped(Array(slowLines), from: lineOrder, to: order))
+            lineOrder = order
+            lines = order.map { playlistLines[$0] }
+        }
     }
 
     /// Plays line `index` of the live channel, as the viewer chose: the others are there to fall back on again.
@@ -3966,6 +3993,8 @@ import CoreAudio
             if (400..<600).contains(error.errorStatusCode) { next.httpStatus = error.errorStatusCode }
             next.failure = error.errorComment ?? "\(error.errorDomain) \(error.errorStatusCode)"
         }
+        playCopyIfSlow(channel, waiting: item.status == .unknown || item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+                           && player.reasonForWaitingToPlay != .waitingForCoordinatedPlayback, generation: activeGeneration)
         if reopenIfSilent(item, received: next.received, channel: channel, url: url, generation: activeGeneration) { return false }
         if leaveIfStuck(item, received: next.received, required: next.required, channel: channel) { return false }
         if !showsPicture || next.received == 0 { next.loaded = startEarlyIfKeepingUp(item, streamed: cloud != nil && liveTransfer == nil) }
@@ -4428,9 +4457,21 @@ extension PlaybackSession {
             }
             prepared.url = address
         }
-        // A cloud-drive file streams straight from its CDN: the plugin's proxy only reveals the
-        // address. Otherwise every range AVPlayer opens costs the plugin a set of threads.
-        if let media = await EmbeddedJarHost.shared.directMedia(address) {
+        // A source that wraps its CDN link in its own Go proxy says it is read on several connections (`thread`), and
+        // through one the drive sent 0.1 MB/s (#10081). That link streams like any other drive file; every other link
+        // keeps `Remux.httpSource`'s one connection.
+        if let thread = await EmbeddedJarHost.shared.revealedDirect(address) {
+            try Task.checkCancellation()
+            let revealed = address
+            if let direct = await EmbeddedJarHost.probeDirect(revealed, headers: channel.headers) {
+                try Task.checkCancellation()
+                address = CloudStreams.register(direct, parallel: thread < CloudStreams.usualConnections ? thread : nil, renewal: renewal(for: channel, length: direct.length, name: direct.name)) {
+                    await EmbeddedJarHost.probeDirect(revealed, headers: channel.headers)
+                }
+                prepared.url = address
+                Diagnostics.shared.record(.info, "player", "cloud revealed direct host=\(direct.url.host() ?? "-") length=\(direct.length) thread=\(thread)")
+            }
+        } else if let media = await EmbeddedJarHost.shared.directMedia(address) {
             try Task.checkCancellation()
             let proxied = address
             address = CloudStreams.register(media, renewal: renewal(for: channel, length: media.length, name: media.name)) {
@@ -4467,8 +4508,11 @@ extension PlaybackSession {
                 return prepared
             }
             try Task.checkCancellation()
-            prepared.matroska = true
-            return prepared
+            // An MPEG-TS file that couldn't be repackaged isn't an MKV to say so of: AVPlayer reports what is wrong with it.
+            if await !CloudStreams.isTransportStream(address) {
+                prepared.matroska = true
+                return prepared
+            }
         }
         // A downloaded episode plays from disk: its file, or its HLS through a loopback server.
         if address.scheme == DownloadLibrary.scheme {
@@ -5607,16 +5651,20 @@ extension PlaybackSession {
                                                     aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
         guard MPVPlayback.enabled || av1 else { return false }
         let input: MPVPlayback.Input, engine: PlayerEngine
-        var vision: DolbyVisionSource?, fel = false, converts = false
+        var vision: DolbyVisionSource?, fel = false, objects = false, converts = false
         if file {
             // Read before the hand-off, which forgets the file: what the tags say of its Dolby Vision, whichever engine plays.
             vision = Remux.dolbyVisionSource(url)
             // Dolby Vision 7 with a full enhancement layer: Automatic plays it in AetherEngine, which composes both layers.
             fel = DolbyVisionFEL.playsInAether(vision, engine: PlayerEngine.effective, isOn: DolbyVisionFEL.composes(),
                                                aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
-            guard let chosen = fel || av1 ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
             converts = Remux.convertsHDRPicture(url)
-            guard MPVPlayback.forced || converts || fel || av1 || refusedFile, let source = Remux.handOff(url) else { return false }
+            objects = ObjectAudio.playsInAether(Remux.hasLosslessObjects(url), engine: PlayerEngine.effective, isOn: ObjectAudio.isOn(),
+                                                aetherRuns: AetherEngineLoader.isAvailable, convertsPicture: converts, failed: failedEngines)
+            guard let chosen = fel || av1 || objects ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
+            // Dolby Vision 5 in an engine that would show it green and purple stays with AVPlayer, whatever is picked.
+            if !refusedFile, vision?.showsColors(in: chosen) == false { return false }
+            guard MPVPlayback.forced || converts || fel || av1 || objects || refusedFile, let source = Remux.handOff(url) else { return false }
             if refusedFile {
                 retrying(via: "container-mpv")
                 detachItem(); observation = nil
@@ -5630,8 +5678,9 @@ extension PlaybackSession {
                   let chosen = PlayerEngine.effective.engine(after: failedEngines), chosen != .aether else { return false }
             engine = chosen; input = .stream(url)
         }
-        mpvByChoice = !converts && !fel && !av1 && !refusedFile
+        mpvByChoice = !converts && !fel && !av1 && !objects && !refusedFile
         aetherForFEL = fel
+        aetherForObjects = objects
         aetherForAV1 = av1
         stopMPV()
         // Player Engine set to AetherEngine: every video it reads plays there (mpv once it failed); otherwise mpv.
@@ -5640,7 +5689,7 @@ extension PlaybackSession {
         let start = pendingResume ?? requestedResumePosition
         pendingResume = nil; restoringPosition = false; exactResume = false
         player.replaceCurrentItem(with: nil); item = nil
-        let reason = refusedFile ? "refused-file" : fel ? "dv7-fel" : av1 ? "av1" : converts ? "hdr-to-sdr" : input.isStream ? "chosen-stream" : "chosen"
+        let reason = refusedFile ? "refused-file" : fel ? "dv7-fel" : av1 ? "av1" : objects ? "object-audio" : converts ? "hdr-to-sdr" : input.isStream ? "chosen-stream" : "chosen"
         Diagnostics.shared.record(.info, "player", "engine=\(playback.engine.rawValue) \(reason) resume=\(Int(start ?? 0))s")
         do {
             try playback.start(input, start: start, speed: chosenSpeed, volume: player.volume, muted: player.isMuted)
@@ -5760,6 +5809,7 @@ extension PlaybackSession {
                 }
                 if tick % 4 == 0 {
                     self.sampleEngineTransfer(mpv, history: &history)
+                    self.playCopyIfSlow(channel, waiting: !mpv.paused && (!mpv.started || mpv.buffering), generation: active)
                     self.position = mpv.position; self.duration = mpv.duration
                     // The engine reports zero until its first clock sample, even when resuming mid-episode.
                     if mpv.started, !mpv.buffering, mpv.position > 0 {
@@ -5889,9 +5939,19 @@ extension PlaybackSession {
         // Switching while paused stays paused: the reopened item (either engine) must not start
         // playing by itself. The AVPlayer paths consume this where they would play; mpv's start does.
         recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
-        let resume = currentSeconds
+        Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(currentSeconds.isFinite ? Int(currentSeconds) : -1)s")
+        reopenInPlace(channel) { [weak self] in
+            // AVPlayer opened it again after all: `prepare` found nothing mpv or AetherEngine reads (a DASH stream,
+            // an address that sends no playlist and no MP4).
+            guard let self, self.mpv == nil, self.item != nil, PlayerEngine.effective.readsDirectly(failed: []) else { return }
+            self.noticeEngineKept(engine)
+        }
+    }
+
+    /// Opens the episode playing again where it is, prepared afresh, in whichever engine takes it.
+    private func reopenInPlace(_ channel: Channel, opened: @escaping @MainActor () -> Void = {}) {
+        let resume = pendingResume ?? currentSeconds
         let active = generation
-        Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(resume.isFinite ? Int(resume) : -1)s")
         stopMPV()
         failedEngines = []
         detachItem()
@@ -5911,9 +5971,23 @@ extension PlaybackSession {
             self.adoptHLSAdapter(prepared, channel: channel, generation: active)
             self.configure(channel, url: prepared.url, generation: active)
             self.automatic = prepared.url
-            // AVPlayer opened it again after all: `prepare` found nothing mpv or AetherEngine reads (a DASH stream,
-            // an address that sends no playlist and no MP4).
-            if self.mpv == nil, self.item != nil, PlayerEngine.effective.readsDirectly(failed: []) { self.noticeEngineKept(engine) }
+            opened()
+        }
+    }
+
+    /// A drive's original the player keeps waiting for because the drive slowed the account down (`SlowOriginal`,
+    /// #10035): the drive's own smaller copy plays from the same place, with a line saying so (`noticeDriveCopy`).
+    fileprivate func playCopyIfSlow(_ channel: Channel, waiting: Bool, generation active: UUID) {
+        guard !isLive, !savedDownload, CloudFiles.mayPlayCopy(channel.url), driveCopy == nil,
+              slowOriginal.update(waiting: waiting, file: channel.url, now: ProcessInfo.processInfo.systemUptime) else { return }
+        let speed = transfer.bytesPerSecond ?? 0, length = duration
+        Task { [weak self] in
+            let plays = await CloudFiles.playsCopy(channel.url, speed: speed, duration: length)
+            guard let self, self.generation == active, self.playing?.url == channel.url, self.error == nil else { return }
+            Diagnostics.shared.record(.warning, "player", "original too slow speed=\(Int(speed)) at=\(self.currentSeconds.isFinite ? Int(self.currentSeconds) : -1)s copy=\(plays)")
+            guard plays else { return }
+            self.recoveryPause.noteReconnect(currentlyPaused: self.paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
+            self.reopenInPlace(channel)
         }
     }
 
@@ -5933,7 +6007,7 @@ extension PlaybackSession {
             // AV1 that AVPlayer can't show stays in AetherEngine with either (`AV1Playback`).
             case .avPlayer: return !aetherForAV1
             // Automatic keeps mpv for a converted or refused file (`mpvByChoice` false).
-            case .automatic: return aetherForFEL || aetherForAV1 ? false : mpvByChoice || mpv.engine != .mpv
+            case .automatic: return aetherForFEL || aetherForAV1 || aetherForObjects ? false : mpvByChoice || mpv.engine != .mpv
             case .mpv, .aether: return mpv.engine != engine
             }
         }
@@ -5944,12 +6018,15 @@ extension PlaybackSession {
         }
         switch engine {
         case .avPlayer: return false
-        case .mpv: return true
-        case .aether: return AetherEngineLoader.isAvailable
+        case .mpv: return Remux.dolbyVisionSource(url)?.showsColors(in: .mpv) != false
+        case .aether: return AetherEngineLoader.isAvailable && Remux.dolbyVisionSource(url)?.showsColors(in: .aether) != false
         case .automatic:
             return !failedEngines.contains(.mpv) && Remux.convertsHDRPicture(url)
                 || DolbyVisionFEL.playsInAether(Remux.dolbyVisionSource(url), engine: .automatic, isOn: DolbyVisionFEL.composes(),
                                                 aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
+                || ObjectAudio.playsInAether(Remux.hasLosslessObjects(url), engine: .automatic, isOn: ObjectAudio.isOn(),
+                                             aetherRuns: AetherEngineLoader.isAvailable, convertsPicture: Remux.convertsHDRPicture(url),
+                                             failed: failedEngines)
                 || AV1Playback.playsInAether(unplayable: Remux.convertsAV1Picture(url), engine: .automatic,
                                              aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
         }

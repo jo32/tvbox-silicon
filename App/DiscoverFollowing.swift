@@ -814,8 +814,9 @@ struct DiscoverFollowingLink<Label: View>: View {
     let show: FollowedShow
     @ViewBuilder let label: Label
     #if !os(tvOS)
-    @State private var editingTime = false
-    @State private var editOrigin: SubscriptionImportCheck.Origin?
+    /// The profile opening captured when Set Air Time is chosen. Presented with `sheet(item:)` so the first
+    /// opening cannot show an empty sheet while this value is still nil (#10084).
+    @State private var airTimeEdit: FollowingAirTimeEdit?
     #endif
     var body: some View {
         RouteLink { DiscoverDetailView(item: show.catalogItem) } label: { label }
@@ -827,8 +828,7 @@ struct DiscoverFollowingLink<Label: View>: View {
         .contextMenu {
             #if !os(tvOS)
             Button {
-                editOrigin = store.importOrigin
-                editingTime = true
+                airTimeEdit = FollowingAirTimeEdit(origin: store.importOrigin)
             } label: {
                 SwiftUI.Label(L10n.text("Set Air Time"), menuIcon: "clock")
             }
@@ -838,17 +838,23 @@ struct DiscoverFollowingLink<Label: View>: View {
             }
         }
         #if !os(tvOS)
-        .sheet(isPresented: $editingTime) {
-            if let origin = editOrigin {
-                FollowingReferenceTimeEditor(show: show, origin: origin,
-                                             initial: AirSchedule.referenceTime(showID: show.id, defaults: store.playbackDefaults))
-                    .environment(store)
-            }
+        .sheet(item: $airTimeEdit) { edit in
+            FollowingReferenceTimeEditor(show: show, origin: edit.origin,
+                                         initial: AirSchedule.referenceTime(showID: show.id, defaults: store.playbackDefaults))
+                .environment(store)
         }
         #endif
         .accessibilityIdentifier("discover.following.\(show.id)")
     }
 }
+
+#if !os(tvOS)
+/// Identifies one Set Air Time presentation: the profile and opening the viewer was in when they asked.
+private struct FollowingAirTimeEdit: Identifiable {
+    let origin: SubscriptionImportCheck.Origin
+    var id: String { "\(origin.profileID).\(origin.generation)" }
+}
+#endif
 
 /// The viewer's own air times for the shows they follow (#7160), drawn beside each show's next episode. A note of this
 /// device and profile: it isn't synced, and alerts don't use it.

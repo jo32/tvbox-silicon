@@ -363,6 +363,8 @@ private struct WatchNowPhoneHero: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var cover = CoverZoom()
+    /// The loop back to the first page is landing: the pager's own reports are not a swipe (#9995).
+    @State private var wrapping = false
     #else
     @State private var hovering = false
     #endif
@@ -411,6 +413,12 @@ private struct WatchNowPhoneHero: View {
             }
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: Binding(get: { selectedID }, set: { id in
+                // While the loop back to the first page lands, the pager reporting a page on the way
+                // must not flip the selection back and fight the jump (#9995).
+                if wrapping {
+                    if id == state.selected { wrapping = false }
+                    return
+                }
                 guard let id, id != state.selected else { return }
                 // Mid-swipe the backdrop follows the finger (`pageProgress`), so the selection flipping needs no
                 // timed crossfade of its own (#7840).
@@ -419,9 +427,17 @@ private struct WatchNowPhoneHero: View {
             }))
             .scrollIndicators(.hidden)
             .modifier(WatchNowHeroScrollFeed(width: width, state: state) {
-                guard let first = entries.first else { return }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = first.id }
+                guard let first = entries.first, state.selected != first.id else { return }
+                // No timed animation on the selection here: with one, the pager scrolls back through
+                // every page to reach the first, the backdrop and title out of step on the way, and
+                // the next swipe judders (#9995). Without it the pages jump straight there, and the
+                // backdrop still crossfades on its own `.animation(value: state.selected)`.
+                wrapping = true
+                state.selected = first.id
             })
+            // The pager may never report the first page back (it is already the selection), so the
+            // guard in the setter cannot be the only way out: the next swipe ends the landing.
+            .onChange(of: state.dragging) { _, dragging in if dragging { wrapping = false } }
             // The whole banner, as Discover's: its picture is the page's backdrop.
             .zoomCover(cornerRadius: 0).environment(\.coverZoom, cover)
             #endif

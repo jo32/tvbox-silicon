@@ -566,6 +566,7 @@ import VideoToolbox
             let dovi = try #require(RemuxPlan.box("dvcC", in: initialization), "\(name)")
             #expect(RemuxPlan.doviCodec(dovi)?.codec == "dvh1.05.01" && Remux.isDolbyVision(url), "\(name)")
             #expect(Remux.hdrPicture(url)?.dolbyVision == true, "\(name)")
+            #expect(Remux.dolbyVisionSource(url)?.isDeclared == false, "\(name)")
         }
     }
 
@@ -839,6 +840,16 @@ import VideoToolbox
         #expect(try await source.read(at: 0, count: 16).count == 16)
     }
 
+    /// A link a source reads on several connections (#10081) streams like a drive file once it told its length; a playlist
+    /// behind such a link is no file to read in pieces.
+    @Test func aRevealedLinkIsAFileUnlessItIsAPlaylist() async throws {
+        let file = RangeServer.add("revealed-\(UUID().uuidString).mkv", Data([0x1A, 0x45, 0xDF, 0xA3]) + Data(count: 5000))
+        let source = try #require(await EmbeddedJarHost.probeDirect(file, headers: ["X-Test": "1"], configuration: RangeServer.configuration))
+        #expect(source.length == 5004 && source.url == file && source.headers == ["X-Test": "1"])
+        let list = RangeServer.add("revealed-\(UUID().uuidString)", Data("#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:4,\na.ts\n".utf8))
+        #expect(await EmbeddedJarHost.probeDirect(list, headers: [:], configuration: RangeServer.configuration) == nil)
+    }
+
     @Test func aLinkThatSendsTheRestOfTheFileIsReadThroughOneResponse() async throws {
         let size = 12 << 20
         var bytes = Data(count: size)
@@ -927,6 +938,23 @@ import VideoToolbox
         #expect(await Remux.sniffedSource(playlist, headers: [:], configuration: RangeServer.configuration) == nil)
         let missing = URL(string: "https://cloud.test/chunk-\(UUID().uuidString)")!
         #expect(await Remux.sniffedSource(missing, headers: [:], configuration: RangeServer.configuration) == nil)
+    }
+
+    /// #9489: a plugin's own server took 5 to 10 s for each request, and opening an MKV made four. The first is read on,
+    /// and one near the end of the file also serves the jump back to the index.
+    @Test func aPluginServerIsAskedOnceForTheStartAndOnceForTheEnd() async throws {
+        #expect(Remux.asksWholeFile(URL(string: "http://127.0.0.1:19979/chunk?id=1")!))
+        #expect(!Remux.asksWholeFile(URL(string: "https://example.com/film.mkv")!))
+        let head = try Data(contentsOf: fixture("remux-copy.mkv")).prefix(4096)
+        let size = 24 << 20, bytes = head + Data(count: size - 4096)
+        let name = "chunk-\(UUID().uuidString)", link = RangeServer.add(name, bytes, trickle: true, pause: 20)
+        let source = try #require(await Remux.sniffedSource(link, headers: [:], configuration: RangeServer.configuration, wholeFile: true))
+        #expect(try await source.read(at: 0, count: 4096) == head)
+        #expect(RangeServer.requests(name) == 1)
+        #expect(try await source.read(at: Int64(size - 6000), count: 100).count == 100)
+        #expect(try await source.read(at: Int64(size - 250_000), count: 100).count == 100)
+        #expect(RangeServer.requests(name) == 2)
+        await source.close()
     }
 
     /// A drive's slow stretch uses up AVPlayer's own buffer, and segments made one at a time as it asked then came
@@ -1550,7 +1578,7 @@ import VideoToolbox
     @Test func handOffKeepsTheSourceOpenAndLeavesDolbyVision5() async throws {
         let url = try await Remux.open(try Remux.fileSource(fixture("remux-dv5-reshape.mkv")), subtitles: [], headers: [:],
                                        session: RangeServer.session, translator: nil, device: .init(hdr: false))
-        #expect(!Remux.convertsHDRPicture(url))
+        #expect(!Remux.convertsHDRPicture(url) && Remux.dolbyVisionSource(url)?.isDeclared == true)
         let source = try #require(Remux.handOff(url))
         #expect(!Remux.isRemuxed(url) && Remux.handOff(url) == nil)
         // The repackager's thread winds down without closing the file.

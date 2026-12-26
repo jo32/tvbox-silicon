@@ -371,6 +371,7 @@
 "Quark" = "Quark";
 "Try Anyway" = "Try Anyway";
 "Dismiss" = "Dismiss";
+"Dismiss This Time" = "Dismiss This Time";
 "Signed In" = "Signed In";
 "Not Signed In" = "Not Signed In";
 "Sign In" = "Sign In";
@@ -867,6 +868,7 @@
 "Bit Depth" = "Bit Depth";
 "Bitrate" = "Bitrate";
 "Duration" = "Duration";
+"Time Left" = "Time Left";
 "Completeness" = "Completeness";
 "Complete" = "Complete";
 "Preview" = "Preview";
@@ -1324,6 +1326,8 @@
 "Released" = "Released";
 "Country or Region" = "Country or Region";
 "Information" = "Information";
+"Hide Grouped Subscriptions" = "Hide Grouped Subscriptions";
+"Details" = "Details";
 "Details from TMDB" = "Details from TMDB";
 "Not This Title?" = "Not This Title?";
 "This product uses the TMDB API but is not endorsed or certified by TMDB." = "This product uses the TMDB API but is not endorsed or certified by TMDB.";
@@ -1516,6 +1520,9 @@
 "Popularity ↓" = "Popularity ↓";
 "Popularity ↑" = "Popularity ↑";
 "Rating Sources" = "Rating Sources";
+"Rating Background" = "Rating Background";
+"The dark capsule behind scores on a picture. Off, the scores sit on the picture itself." = "The dark capsule behind scores on a picture. Off, the scores sit on the picture itself.";
+
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "Scores from the sites left on, in this order. Turning one off leaves the others as they are.";
 "Rating ↓" = "Rating ↓";
 "Rating ↑" = "Rating ↑";
@@ -4461,6 +4468,8 @@
 "Transcoded copy, not the original" = "Transcoded copy, not the original";
 "Transcoded copy · original refused (%@)" = "Transcoded copy · original refused (%@)";
 "Transcoded copy · original refused" = "Transcoded copy · original refused";
+"%@ sends the original too slowly to play, so its transcoded copy plays instead." = "%@ sends the original too slowly to play, so its transcoded copy plays instead.";
+"Transcoded copy · original too slow" = "Transcoded copy · original too slow";
 "Original Quality (Quark TV Sign-In)" = "Original Quality (Quark TV Sign-In)";
 "Original Quality (UC TV Sign-In)" = "Original Quality (UC TV Sign-In)";
 "Yingxia signs in as the drive's TV app, which plays original files for free accounts too." = "Yingxia signs in as the drive's TV app, which plays original files for free accounts too.";
@@ -4472,6 +4481,8 @@
 "UC TV Sign-In" = "UC TV Sign-In";
 "Full Dolby Vision (FEL)" = "Full Dolby Vision (FEL)";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays.";
+"Lossless Atmos & DTS:X" = "Lossless Atmos & DTS:X";
+"TrueHD Atmos and DTS:X play in AetherEngine with their height channels, as spatial audio on headphones or as Dolby Atmos on a receiver. Off, they play as lossless 7.1. The sound is rendered on this device, not passed through." = "TrueHD Atmos and DTS:X play in AetherEngine with their height channels, as spatial audio on headphones or as Dolby Atmos on a receiver. Off, they play as lossless 7.1. The sound is rendered on this device, not passed through.";
 
 /* Music extension access (MusicExtensionAccess) */
 "Allow “%@” to Use Your Source Variables and Cookies?" = "Allow “%@” to Use Your Source Variables and Cookies?";
@@ -4564,7 +4575,7 @@
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.";
 "Check Lines" = "Check Lines";
 "Sort Lines by Response Time" = "Sort Lines by Response Time";
-"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes.";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens." = "With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens.";
 "Show Hidden Lines" = "Show Hidden Lines";
 "Checking lines…" = "Checking lines…";
 "All %lld lines answered." = "All %lld lines answered.";
@@ -5028,6 +5039,7 @@
 "How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "How much time a slow swipe across the width of the video moves. Faster swipes still move farther.";
 "Compact Corner Readout" = "Compact Corner Readout";
 "File Names" = "File Names";
+"Compact Episodes" = "Compact Episodes";
 
 "Sources on Top" = "Sources on Top";
 "Sources on the Left" = "Sources on the Left";

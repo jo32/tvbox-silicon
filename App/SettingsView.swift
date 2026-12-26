@@ -473,7 +473,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
             case "liveLastChannel", "liveOnAirBadges", "liveSortLines", "liveMergePlaylists", "liveLogoAddress": .liveTV
             case "videoInfo", "infoHideAfter", "networkSpeed", "networkSpeedAlways", "tagStyle",
                  "controlsStyle", "keepControls", "controlsHideDelay": .player
-            case "dolbyVisionFEL": .picture
+            case "dolbyVisionFEL", "objectAudio": .picture
             case "subtitleStyle", "subtitleSources", "subtitleLanguages", "subtitlePriority", "translationEngine": .subtitles
             default: .playback
             }
@@ -1388,6 +1388,7 @@ struct FormSettingsView: View {
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
+    @StoredSetting(ObjectAudio.key) private var rendersObjectAudio = false
     // Settings the desktop player already obeys but this page never showed: ad skipping runs in the
     // HLS proxy, and the controls, skip buttons and held-arrow boost read the rest.
     @StoredSetting(AdSkip.key) private var skipsAds = true
@@ -2034,7 +2035,7 @@ struct FormSettingsView: View {
                 .settingsAnchor(.playbackRow("liveOnAirBadges"))
                 // A channel's lines quickest first, in the player's list (#5516).
                 Toggle(isOn: $sortsLines) {
-                    FormLabel(symbol: "speedometer", tint: .blue, title: L10n.text("Sort Lines by Response Time"), subtitle: L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes."))
+                    FormLabel(symbol: "speedometer", tint: .blue, title: L10n.text("Sort Lines by Response Time"), subtitle: L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens."))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.liveSortLines")
@@ -2070,6 +2071,15 @@ struct FormSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.dolbyVisionFEL")
                     .settingsAnchor(.playbackRow("dolbyVisionFEL"))
+                }
+                // TrueHD Atmos and DTS:X with their heights, in AetherEngine (Docs/object-audio.md).
+                if ObjectAudio.offered(aetherRuns: AetherEngineLoader.isAvailable) {
+                    Toggle(isOn: $rendersObjectAudio) {
+                        FormLabel(symbol: "waveform", tint: .pink, title: L10n.text("Lossless Atmos & DTS:X"), subtitle: ObjectAudio.note)
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.objectAudio")
+                    .settingsAnchor(.playbackRow("objectAudio"))
                 }
             } header: {
                 Text(L10n.text("Picture"))
@@ -2977,7 +2987,7 @@ private extension FormSettingsView {
         #endif
         add(.ratingSources, title: L10n.text("Rating Sources"), section: secGeneral,
             keywords: ["rating", "ratings", "score", "scores", "douban", "imdb", "tmdb", "trakt", "metacritic", "letterboxd",
-                       "评分", "评分来源", "豆瓣", "評分", "評価", "평점"])
+                       "评分", "评分来源", "豆瓣", "評分", "評価", "평점", "background", "capsule", "背景", "胶囊"])
 
         #if os(iOS)
         add(.playback, title: L10n.text("Playback"), section: secPlayback,
@@ -2990,6 +3000,10 @@ private extension FormSettingsView {
         if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
             add(.playbackRow("dolbyVisionFEL"), title: L10n.text("Full Dolby Vision (FEL)"), section: secPlayback,
                 keywords: ["dolby vision", "dv", "fel", "profile 7", "hdr", "aetherengine", "杜比视界", "杜比", "双层"])
+        }
+        if ObjectAudio.offered(aetherRuns: AetherEngineLoader.isAvailable) {
+            add(.playbackRow("objectAudio"), title: L10n.text("Lossless Atmos & DTS:X"), section: secPlayback,
+                keywords: ["truehd", "atmos", "dts:x", "dtsx", "spatial audio", "passthrough", "全景声", "空间音频", "源码", "直通", "音效"])
         }
         if UIDevice.current.userInterfaceIdiom == .phone {
             add(.playbackRow("fullScreenOrientation"), title: L10n.text("Full Screen Orientation"), section: secPlayback,
@@ -3195,6 +3209,10 @@ private extension FormSettingsView {
         if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
             add(.playbackRow("dolbyVisionFEL"), title: L10n.text("Full Dolby Vision (FEL)"), section: secPlayback,
                 keywords: ["dolby vision", "dv", "fel", "profile 7", "hdr", "杜比视界", "杜比", "双层"])
+        }
+        if ObjectAudio.offered(aetherRuns: AetherEngineLoader.isAvailable) {
+            add(.playbackRow("objectAudio"), title: L10n.text("Lossless Atmos & DTS:X"), section: secPlayback,
+                keywords: ["truehd", "atmos", "dts:x", "dtsx", "spatial audio", "passthrough", "全景声", "空间音频", "源码", "直通", "音效"])
         }
         add(.playbackRow("autoPlay"), title: L10n.text("Play Automatically"), section: secPlayback,
             subtitle: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens."),
@@ -3458,6 +3476,7 @@ struct PlaybackSettingsView: View {
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
+    @StoredSetting(ObjectAudio.key) private var rendersObjectAudio = false
     /// The speed every video starts at (Settings › Playback), saved on change.
     @State private var playbackSpeed = PlaybackSpeed.standard
     @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
@@ -3492,6 +3511,17 @@ struct PlaybackSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.dolbyVisionFEL")
                     .settingsAnchor(.playbackRow("dolbyVisionFEL"))
+                }
+            }
+            // TrueHD Atmos and DTS:X with their heights, in AetherEngine (Docs/object-audio.md).
+            if ObjectAudio.offered(aetherRuns: AetherEngineLoader.isAvailable) {
+                SettingsGroup(footer: ObjectAudio.note) {
+                    Toggle(isOn: $rendersObjectAudio) {
+                        FormLabel(symbol: "waveform", tint: .pink, title: L10n.text("Lossless Atmos & DTS:X"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.objectAudio")
+                    .settingsAnchor(.playbackRow("objectAudio"))
                 }
             }
             // iPhone only: the player turns the screen only there (`PlayerOrientation.available`).
@@ -3657,7 +3687,7 @@ struct PlaybackSettingsView: View {
             }
             // Live TV opens on the channel watched last, skipping the playlist and the channel list (#3985).
             SettingsGroup(title: L10n.text("Live TV"), footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
-                          + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes.")
+                          + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens.")
                           + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 Toggle(isOn: $playsLastChannel) {
                     FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"))
@@ -4394,6 +4424,7 @@ struct AddSubscriptionSheet: View {
 /// from. Every site the app knows is on until the viewer turns it off, so a new one arrives on.
 struct RatingSitesView: View {
     @State private var hidden = RatingSites.hidden()
+    @StoredSetting(RatingBackground.key) private var ratingBackground = true
     var body: some View {
         SettingsPage(title: L10n.text("Rating Sources"), symbol: "star.circle.fill") {
             SettingsGroup(footer: L10n.text("Scores from the sites left on, in this order. Turning one off leaves the others as they are.")) {
@@ -4408,6 +4439,13 @@ struct RatingSitesView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.ratingSite.\(kind.rawValue)")
                 }
+            }
+            SettingsGroup(footer: L10n.text("The dark capsule behind scores on a picture. Off, the scores sit on the picture itself.")) {
+                Toggle(isOn: $ratingBackground) {
+                    FormLabel(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Background"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.ratingBackground")
             }
         }
     }
@@ -5395,6 +5433,7 @@ struct TVSettingsView: View {
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
+    @StoredSetting(ObjectAudio.key) private var rendersObjectAudio = false
     @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
     @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
@@ -5532,7 +5571,7 @@ struct TVSettingsView: View {
             // Live TV opens on the channel watched last (#3985).
             TVSettingsSection(footer: L10n.text("With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls.")
                               + " " + L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
-                              + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes.")
+                              + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens.")
                               + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 TVSettingsToggle(title: L10n.text("Select Opens the Channel List"), isOn: $selectOpensChannels)
                     .accessibilityIdentifier("settings.live.selectOpensChannels")
@@ -5609,6 +5648,13 @@ struct TVSettingsView: View {
                 TVSettingsSection(footer: DolbyVisionFEL.note) {
                     TVSettingsToggle(title: L10n.text("Full Dolby Vision (FEL)"), isOn: $composesDolbyVisionFEL)
                         .accessibilityIdentifier("settings.dolbyVisionFEL")
+                }
+            }
+            // TrueHD Atmos and DTS:X with their heights, in AetherEngine (Docs/object-audio.md).
+            if ObjectAudio.offered(aetherRuns: AetherEngineLoader.isAvailable) {
+                TVSettingsSection(footer: ObjectAudio.note) {
+                    TVSettingsToggle(title: L10n.text("Lossless Atmos & DTS:X"), isOn: $rendersObjectAudio)
+                        .accessibilityIdentifier("settings.objectAudio")
                 }
             }
             if VideoEnhancement.offered {
