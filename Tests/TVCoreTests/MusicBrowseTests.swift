@@ -149,3 +149,10 @@ private final class FakeBrowse: MusicBrowseSource, @unchecked Sendable {
     let reference = MusicExtensionReference.decode(listings[0].id)
     #expect(reference?.extensionID == "ext-1" && reference?.ext == #"{"mvid":34755366}"#)
 }
+
+@Test func browseShelfRepeatingAnEarlierOneIsDropped() {
+    let recommended = [MusicBrowseSection(id: "playlists", title: "Recommended", collections: [list(.qq, "1"), list(.qq, "2")]),
+                       MusicBrowseSection(id: "spider:charts", title: "Charts", collections: [list(.qq, "2"), list(.qq, "1")]),
+                       MusicBrowseSection(id: "albums", title: "Albums", collections: [list(.qq, "2"), list(.qq, "a")])]
+    #expect(MusicBrowse.merge([recommended]).map(\.id) == ["playlists", "albums"])
+}

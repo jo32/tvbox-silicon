@@ -52,7 +52,7 @@ public enum MusicBrowse {
                 parts[section.id, default: []].append(section)
             }
         }
-        return order.compactMap { id in
+        let merged: [MusicBrowseSection] = order.compactMap { id in
             guard let shelves = parts[id], let first = shelves.first else { return nil }
             var seen = Set<String>(), items: [MusicCollection] = []
             for index in 0..<(shelves.map(\.collections.count).max() ?? 0) {
@@ -62,6 +62,15 @@ public enum MusicBrowse {
                 }
             }
             return MusicBrowseSection(id: id, title: first.title, collections: items)
+        }
+        // A source's recommended shelf and its first chart shelf can hold the very same lists under different
+        // shelf IDs, so the Music page showed the row twice (#8361, #6099). A later shelf whose lists all
+        // already show on an earlier one adds nothing and is dropped; one with anything of its own stays.
+        var shown: [Set<String>] = []
+        return merged.filter { section in
+            let ids = Set(section.collections.map(\.id))
+            defer { shown.append(ids) }
+            return !shown.contains { ids.isSubset(of: $0) }
         }
     }
 }
