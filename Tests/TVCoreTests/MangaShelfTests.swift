@@ -373,6 +373,18 @@ func comicShelfSaveCost() throws {
     #expect(!comic.matches("bleach"))
 }
 
+/// All-sources search puts the titles matching the word first, in either Chinese script, and
+/// keeps every other hit behind them in the order the sources answered.
+@Test func mangaSearchOrdersMatchingTitlesFirst() {
+    let comics = [
+        MangaComic(id: "1", sourceKey: "fast", title: "鬼灭学园"),
+        MangaComic(id: "2", sourceKey: "slow", title: "鬼滅之刃"),
+        MangaComic(id: "3", sourceKey: "fast", title: "进击的巨人"),
+    ]
+    #expect(MangaComic.searchOrdered(comics, keyword: "鬼灭之刃").map(\.id) == ["2", "1", "3"])
+    #expect(MangaComic.searchOrdered(comics, keyword: "").map(\.id) == ["1", "2", "3"])
+}
+
 /// Favorites sort (#4720): updates keeps the order passed in, title and recently-added reorder.
 @Test func mangaFavoritesSortByTitleAndAdded() {
     func favorite(_ title: String, daysAgo: Double) -> MangaLibrary.Favorite {
@@ -383,4 +395,49 @@ func comicShelfSaveCost() throws {
     #expect(MangaLibrary.sorted(favorites, by: .updates).map(\.comic.title) == ["Bleach", "Akira", "Naruto"])
     #expect(MangaLibrary.sorted(favorites, by: .title).map(\.comic.title) == ["Akira", "Bleach", "Naruto"])
     #expect(MangaLibrary.sorted(favorites, by: .added).map(\.comic.title) == ["Bleach", "Naruto", "Akira"])
+}
+
+/// Favorites by last read (#6857): the comic read most recently first, as the novel bookshelf's
+/// Recently Read; one never read sorts after them, newest added first among the unread.
+@Test func mangaFavoritesSortByRecentlyRead() {
+    func favorite(_ title: String, daysAgo: Double) -> MangaLibrary.Favorite {
+        MangaLibrary.Favorite(comic: MangaComic(id: title, sourceKey: "s", title: title),
+                              added: Date(timeIntervalSinceNow: -daysAgo * 86_400))
+    }
+    let favorites = [favorite("Bleach", daysAgo: 1), favorite("Akira", daysAgo: 9), favorite("Naruto", daysAgo: 5)]
+    let lastRead = ["Akira": Date(timeIntervalSinceNow: -3_600), "Naruto": Date(timeIntervalSinceNow: -86_400)]
+    // Identity is source + id; build the map the page builds, from progress identities.
+    let byIdentity = Dictionary(uniqueKeysWithValues: favorites.compactMap { favorite in
+        lastRead[favorite.comic.title].map { (favorite.id, $0) }
+    })
+    #expect(MangaLibrary.sorted(favorites, by: .recentlyRead, lastRead: byIdentity).map(\.comic.title)
+            == ["Akira", "Naruto", "Bleach"])
+    #expect(MangaLibrary.sorted(favorites, by: .recentlyRead).map(\.comic.title)
+            == ["Bleach", "Naruto", "Akira"])
+}
+
+/// The cover's chapters-left badge (#10023) counts the chapters after the one being read, and shows
+/// nothing for the last chapter or a list whose groups aren't known. Another group's chapters don't count.
+@Test func mangaProgressCountsChaptersLeftAfterTheOneBeingRead() throws {
+    func progress(index: Int, ends: [Int]) -> MangaLibrary.Progress {
+        MangaLibrary.Progress(comic: MangaComic(id: "1", sourceKey: "s", title: "One Piece"), chapterID: "c\(index)",
+                              chapterTitle: "Chapter \(index + 1)", chapterIndex: index, chapterCount: ends.last ?? 0, page: 0, pageCount: 20,
+                              chaptersLeft: MangaLibrary.Progress.chaptersLeft(after: index, groupEnds: ends))
+    }
+    #expect(progress(index: 99, ends: [200]).remainingChapters == 100)
+    #expect(progress(index: 199, ends: [200]).remainingChapters == 0)
+    #expect(progress(index: 200, ends: [200]).remainingChapters == 0)
+    #expect(progress(index: 0, ends: []).remainingChapters == 0)
+    #expect(progress(index: -1, ends: [200]).remainingChapters == 0)
+    // 200 chapters, then the same comic in 20 volumes.
+    #expect(progress(index: 199, ends: [200, 220]).remainingChapters == 0)
+    #expect(progress(index: 200, ends: [200, 220]).remainingChapters == 19)
+    let chapters = (0..<3).map { MangaChapter(id: "\($0)", title: "\($0)") }
+    let details = MangaDetails(comic: MangaComic(id: "1", sourceKey: "s", title: "One Piece"),
+                               groups: [MangaChapterGroup(title: "a", chapters: chapters), MangaChapterGroup(title: "b", chapters: Array(chapters.prefix(2)))])
+    #expect(details.groupEnds == [3, 5])
+    // Progress an earlier version saved has no count, and still reads.
+    var saved = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(progress(index: 1, ends: [9]))) as? [String: Any])
+    saved["chaptersLeft"] = nil
+    #expect(try JSONDecoder().decode(MangaLibrary.Progress.self, from: JSONSerialization.data(withJSONObject: saved)).remainingChapters == 0)
 }

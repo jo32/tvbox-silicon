@@ -35,6 +35,14 @@ public struct MangaComic: Codable, Hashable, Sendable, Identifiable {
         }
     }
 
+    /// All-sources search results with the titles that match the word first, each group in the
+    /// order its sources answered: a fast source's loosely related titles used to fill the first
+    /// screen while the comic actually searched for, from a slower source, sat below them.
+    /// Matching is `TitleMatch`'s, as the video search orders its results; nothing is dropped.
+    public static func searchOrdered(_ comics: [MangaComic], keyword: String) -> [MangaComic] {
+        TitleMatch.ordered(comics, keyword: keyword, title: \.title)
+    }
+
     init?(_ value: Any?, source: String) {
         guard let item = value as? [String: Any], let id = MangaValue.string(item["id"]), !id.isEmpty else { return nil }
         self.init(id: id, sourceKey: source, title: MangaValue.string(item["title"]) ?? "",
@@ -79,6 +87,12 @@ public struct MangaDetails: Sendable {
     public var chapterDates: [String: Date] = [:]
     /// Every chapter in reading order.
     public var chapters: [MangaChapter] { groups.flatMap(\.chapters) }
+    /// Where each group ends in `chapters`: groups are often the same comic told twice (chapters and volumes, two
+    /// translations), so what is left to read is counted in one of them.
+    public var groupEnds: [Int] {
+        var end = 0
+        return groups.map { end += $0.chapters.count; return end }
+    }
     /// A one-shot comic: Venera reads it with `loadEp(id, null)`.
     public var isSingle: Bool { chapters.isEmpty }
 
