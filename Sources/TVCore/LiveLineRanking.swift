@@ -58,6 +58,15 @@ public enum LiveLineRanking {
         return preferredIndex(lines, speed: speed) ?? 0
     }
 
+    /// Whether a channel opens on the line remembered for it (#9991). With Sort Lines by Response Time on, the line that
+    /// merely played last time gives way to the quickest one measured: it opened there again, and the sorting changed
+    /// nothing but the list. A line chosen by hand or locked is the viewer's own and stays, and with no answer measured
+    /// there is nothing to go by, so the one that played is still the best guess.
+    public static func keepsRemembered(_ remembered: LiveLineMemory.Remembered?, sorts: Bool, measured: Bool) -> Bool {
+        guard let remembered, sorts, measured else { return true }
+        return remembered.source == .manual || remembered.locked
+    }
+
     /// The order to fall back on `candidates` after a line failed: for a live channel the fastest measured first
     /// (`orderedIndices`); for a replay `candidates` as they are, the playlist's order from the line that failed,
     /// without asking `speed`.
