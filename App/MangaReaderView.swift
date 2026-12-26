@@ -20,6 +20,7 @@ import TVCore
 
     let comic: MangaComic
     let chapters: [MangaChapter]
+    let groupEnds: [Int]
     private(set) var loaded: [Chapter] = []
     var position: Position
     /// Where to scroll or page to; the views clear it once there.
@@ -74,6 +75,7 @@ import TVCore
     init(_ reading: MangaReading) {
         comic = reading.comic
         chapters = reading.chapters
+        groupEnds = reading.groupEnds
         position = Position(chapter: reading.chapter, page: reading.page, part: reading.part.flatMap { MangaPiece.Part(rawValue: $0) } ?? .whole)
         mode = MangaStore.shared.mode(for: reading.comic)
         translation.reader = self
@@ -306,7 +308,8 @@ import TVCore
         MangaStore.shared.record(MangaLibrary.Progress(comic: comic, chapterID: chapters.indices.contains(position.chapter) ? chapters[position.chapter].id : nil,
                                                        chapterTitle: title(position.chapter), chapterIndex: position.chapter,
                                                        chapterCount: chapters.count, page: position.page, pageCount: currentPages.count,
-                                                       part: position.part == .whole ? nil : position.part.rawValue))
+                                                       part: position.part == .whole ? nil : position.part.rawValue,
+                                                       chaptersLeft: MangaLibrary.Progress.chaptersLeft(after: position.chapter, groupEnds: groupEnds)))
     }
 
     /// The chapter is finished: the reader reached its end, in the vertical reader's end break or past the paged
@@ -505,6 +508,8 @@ struct MangaReaderView: View {
     @Environment(\.dismiss) private var dismiss
     #if os(macOS)
     @Environment(Store.self) private var store
+    #elseif os(iOS)
+    @Environment(Store.self) private var musicStore: Store?
     #endif
     private let start: MangaReading
 
@@ -555,9 +560,10 @@ struct MangaReaderView: View {
             #if !os(tvOS)
             // Upscale Pages' model: its download, a failure with Try Again, and a moment's word once it's here.
             MangaUpscaleModelBanner()
-                .padding(.bottom, chrome ? 112 : 24)
+                .padding(.bottom, chrome ? 112 + musicRoom : 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .animation(.smooth(duration: 0.2), value: chrome)
+                .animation(ContinuousMotion.settle, value: musicRoom)
             #endif
             if let status = model.translation.status {
                 MangaTranslationStatusView(status: status, engine: model.translation.engineName)
@@ -565,9 +571,24 @@ struct MangaReaderView: View {
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .glassSurface(MangaReaderChrome.glass, in: Capsule())
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, chrome ? 76 : 28)
+                    .padding(.bottom, chrome ? 76 + musicRoom : 28)
+                    .animation(ContinuousMotion.settle, value: musicRoom)
                     .allowsHitTesting(false)
             }
+            #if !os(tvOS)
+            // Chrome hidden, the page count stays as one small pill in the corner (KiokuYomi's
+            // immersion keeps position visible without the bars): where the reader is, nothing else.
+            if !chrome, !model.currentPages.isEmpty {
+                Text("\(min(model.position.page + 1, model.currentPages.count)) / \(model.currentPages.count)")
+                    .font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .glassSurface(MangaReaderChrome.glass, in: Capsule())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 16).padding(.bottom, 16 + musicRoom)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            #endif
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
         }
         .subtitleTranslation(active: model.translation.needsSession)
@@ -623,6 +644,15 @@ struct MangaReaderView: View {
         case .horizontal: MangaHorizontalReader(model: model)
         case .leftToRight, .rightToLeft: MangaPagedReader(model: model)
         }
+    }
+
+    /// What the music's strip takes above the bottom bar: the notes over the bar stand above it.
+    private var musicRoom: CGFloat {
+        #if os(iOS)
+        ReaderMusicStrip.shows(musicStore) ? ReaderMusicStrip.height : 0
+        #else
+        0
+        #endif
     }
 
     private func close() {
@@ -1751,6 +1781,10 @@ private struct MangaReaderChrome: View {
         VStack(spacing: 0) {
             top
             Spacer(minLength: 0)
+            #if os(iOS)
+            // The music playing (#3465).
+            ReaderMusicStrip(glass: MangaReaderChrome.glass)
+            #endif
             bottom
         }
         .opacity(visible ? 1 : 0)
@@ -2149,7 +2183,7 @@ private struct MangaChapterPicker: View {
         }
         if index > 0 {
             Button(L10n.text("Mark as Read Up to Here"), menuIcon: "text.badge.checkmark") {
-                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: model.chapters, chapters: model.chapters, of: model.comic) }
+                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: model.chapters, chapters: model.chapters, groupEnds: model.groupEnds, of: model.comic) }
             }
         }
         let bookmarked = store.isBookmarked(chapter.id, of: model.comic)
