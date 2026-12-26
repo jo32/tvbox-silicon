@@ -27,17 +27,22 @@ public enum MangaLibrary {
         /// Which half of a split spread was showing ("left"/"right"); nil for a whole page, and for
         /// progress saved before halves were kept.
         public var part: String?
+        /// Chapters after the one being read, in its own group (`MangaDetails.groupEnds`). Nil where the groups weren't
+        /// known, and for progress saved before it was kept: `chapterCount` counts every group.
+        public var chaptersLeft: Int?
         public var updated: Date
         public var id: String { comic.identity }
-        /// Chapters after the one being read, for the cover's corner badge (#10023): the chapter in hand
-        /// isn't counted, and an unknown or finished list leaves none.
-        public var remainingChapters: Int {
-            guard chapterCount > 0, chapterIndex >= 0 else { return 0 }
-            return max(0, chapterCount - chapterIndex - 1)
+        /// For the cover's corner badge (#10023): the chapter in hand isn't counted, and an unknown or finished list
+        /// leaves none.
+        public var remainingChapters: Int { max(0, chaptersLeft ?? 0) }
+        /// The chapters after `index` in its group; nil when `groupEnds` doesn't reach it.
+        public static func chaptersLeft(after index: Int, groupEnds: [Int]) -> Int? {
+            guard index >= 0, let end = groupEnds.first(where: { $0 > index }) else { return nil }
+            return end - index - 1
         }
-        public init(comic: MangaComic, chapterID: String?, chapterTitle: String, chapterIndex: Int, chapterCount: Int, page: Int, pageCount: Int, part: String? = nil, updated: Date = Date()) {
+        public init(comic: MangaComic, chapterID: String?, chapterTitle: String, chapterIndex: Int, chapterCount: Int, page: Int, pageCount: Int, part: String? = nil, chaptersLeft: Int? = nil, updated: Date = Date()) {
             self.comic = comic; self.chapterID = chapterID; self.chapterTitle = chapterTitle; self.chapterIndex = chapterIndex
-            self.chapterCount = chapterCount; self.page = page; self.pageCount = pageCount; self.part = part; self.updated = updated
+            self.chapterCount = chapterCount; self.page = page; self.pageCount = pageCount; self.part = part; self.chaptersLeft = chaptersLeft; self.updated = updated
         }
     }
 

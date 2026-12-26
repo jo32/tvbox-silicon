@@ -352,14 +352,15 @@ import TVCore
     /// Mark as Read Up to Here (#3720): `chapter` and those before it in `list` (its group, in reading order). Continue
     /// then goes on after it, unless reading had already got further: and a comic read elsewhere joins Continue Reading,
     /// which also keeps the marks from going with comics that are neither there nor favorites.
-    func markChaptersRead(upTo chapter: MangaChapter, in list: [MangaChapter], chapters: [MangaChapter], of comic: MangaComic) {
+    func markChaptersRead(upTo chapter: MangaChapter, in list: [MangaChapter], chapters: [MangaChapter], groupEnds: [Int], of comic: MangaComic) {
         if readChapters.mark(upTo: chapter.id, in: list.map(\.id), of: comic.identity) { shelfStore.save(read: readChapters) }
         guard let marked = chapters.firstIndex(of: chapter) else { return }
         let current = progress(comic).flatMap { progress in chapters.firstIndex { $0.id == progress.chapterID } }
         let next = marked + 1
         guard next < chapters.count, current.map({ $0 <= marked }) ?? true else { return }
         record(MangaLibrary.Progress(comic: comic, chapterID: chapters[next].id, chapterTitle: chapters[next].title, chapterIndex: next,
-                                     chapterCount: chapters.count, page: 0, pageCount: 0))
+                                     chapterCount: chapters.count, page: 0, pageCount: 0,
+                                     chaptersLeft: MangaLibrary.Progress.chaptersLeft(after: next, groupEnds: groupEnds)))
     }
 
     // MARK: Bookmarked chapters (#3721)
@@ -695,6 +696,8 @@ struct MangaShelfRow<Content: View>: View {
     var showsSource = false
     /// New-chapter counts by comic identity, badged on the covers (the Favorites shelf).
     var newChapters: [String: Int] = [:]
+    /// Chapters left by comic identity, badged as well (#10023).
+    var remainingChapters: [String: Int] = [:]
     var route: Route? = nil
     let link: (MangaComic) -> Content
     @Environment(\.openRoute) private var openRoute
@@ -742,15 +745,17 @@ struct MangaShelfRow<Content: View>: View {
 /// Shelves that only open comics keep the default link; others can add their own content (a removal menu, say).
 extension MangaShelfRow where Content == MangaComicLink {
     init(title: String, comics: [MangaComic], captions: [String: String] = [:], showsSource: Bool = false,
-         newChapters: [String: Int] = [:], route: Route? = nil) {
+         newChapters: [String: Int] = [:], remainingChapters: [String: Int] = [:], route: Route? = nil) {
         self.title = title
         self.comics = comics
         self.captions = captions
         self.showsSource = showsSource
         self.newChapters = newChapters
+        self.remainingChapters = remainingChapters
         self.route = route
         self.link = { comic in MangaComicLink(comic: comic, caption: captions[comic.identity], showsSource: showsSource,
-                                               newChapters: newChapters[comic.identity] ?? 0) }
+                                               newChapters: newChapters[comic.identity] ?? 0,
+                                               remainingChapters: remainingChapters[comic.identity] ?? 0) }
     }
 }
 

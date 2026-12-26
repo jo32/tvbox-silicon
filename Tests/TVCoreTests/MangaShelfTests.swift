@@ -405,15 +405,27 @@ func comicShelfSaveCost() throws {
 }
 
 /// The cover's chapters-left badge (#10023) counts the chapters after the one being read, and shows
-/// nothing for the last chapter or a list whose length isn't known.
-@Test func mangaProgressCountsChaptersLeftAfterTheOneBeingRead() {
-    func progress(index: Int, count: Int) -> MangaLibrary.Progress {
+/// nothing for the last chapter or a list whose groups aren't known. Another group's chapters don't count.
+@Test func mangaProgressCountsChaptersLeftAfterTheOneBeingRead() throws {
+    func progress(index: Int, ends: [Int]) -> MangaLibrary.Progress {
         MangaLibrary.Progress(comic: MangaComic(id: "1", sourceKey: "s", title: "One Piece"), chapterID: "c\(index)",
-                              chapterTitle: "Chapter \(index + 1)", chapterIndex: index, chapterCount: count, page: 0, pageCount: 20)
+                              chapterTitle: "Chapter \(index + 1)", chapterIndex: index, chapterCount: ends.last ?? 0, page: 0, pageCount: 20,
+                              chaptersLeft: MangaLibrary.Progress.chaptersLeft(after: index, groupEnds: ends))
     }
-    #expect(progress(index: 99, count: 200).remainingChapters == 100)
-    #expect(progress(index: 199, count: 200).remainingChapters == 0)
-    #expect(progress(index: 200, count: 200).remainingChapters == 0)
-    #expect(progress(index: 0, count: 0).remainingChapters == 0)
-    #expect(progress(index: -1, count: 200).remainingChapters == 0)
+    #expect(progress(index: 99, ends: [200]).remainingChapters == 100)
+    #expect(progress(index: 199, ends: [200]).remainingChapters == 0)
+    #expect(progress(index: 200, ends: [200]).remainingChapters == 0)
+    #expect(progress(index: 0, ends: []).remainingChapters == 0)
+    #expect(progress(index: -1, ends: [200]).remainingChapters == 0)
+    // 200 chapters, then the same comic in 20 volumes.
+    #expect(progress(index: 199, ends: [200, 220]).remainingChapters == 0)
+    #expect(progress(index: 200, ends: [200, 220]).remainingChapters == 19)
+    let chapters = (0..<3).map { MangaChapter(id: "\($0)", title: "\($0)") }
+    let details = MangaDetails(comic: MangaComic(id: "1", sourceKey: "s", title: "One Piece"),
+                               groups: [MangaChapterGroup(title: "a", chapters: chapters), MangaChapterGroup(title: "b", chapters: Array(chapters.prefix(2)))])
+    #expect(details.groupEnds == [3, 5])
+    // Progress an earlier version saved has no count, and still reads.
+    var saved = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(progress(index: 1, ends: [9]))) as? [String: Any])
+    saved["chaptersLeft"] = nil
+    #expect(try JSONDecoder().decode(MangaLibrary.Progress.self, from: JSONSerialization.data(withJSONObject: saved)).remainingChapters == 0)
 }

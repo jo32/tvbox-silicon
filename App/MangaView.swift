@@ -32,7 +32,7 @@ struct MangaView: View {
                         if showsHistory, !store.history.isEmpty {
                             let history = Array(store.history.prefix(20))
                             let captions = Dictionary(history.map { ($0.id, MangaProgressText.short($0)) }, uniquingKeysWith: { a, _ in a })
-                            let remaining = Dictionary(history.map { ($0.id, $0.remainingChapters) }, uniquingKeysWith: { a, _ in a })
+                            let remaining = MangaProgressText.remainingCounts()
                             MangaShelfRow(title: L10n.text("Continue Reading"), comics: history.map(\.comic), captions: captions,
                                           route: Route { AnyView(MangaLibraryView(kind: .history)) }) { comic in
                                 MangaComicLink(comic: comic, caption: captions[comic.identity],
@@ -53,7 +53,7 @@ struct MangaView: View {
                             let favorites = store.favoritesByUpdates.prefix(30)
                             MangaShelfRow(title: L10n.text("Favorites"), comics: favorites.map(\.comic),
                                           captions: MangaProgressText.updates(favorites.map(\.comic)), showsSource: store.sources.count > 1,
-                                          newChapters: MangaProgressText.newCounts(favorites.map(\.comic)),
+                                          newChapters: MangaProgressText.newCounts(favorites.map(\.comic)), remainingChapters: MangaProgressText.remainingCounts(),
                                           route: Route { AnyView(MangaLibraryView(kind: .favorites)) })
                         }
                         if !store.bookmarks.isEmpty {
@@ -1263,6 +1263,7 @@ struct MangaLibraryView: View {
     var body: some View {
         // Worked out once for the grid and its empty state; with nothing typed every comic stays.
         let lastRead = Dictionary(store.history.map { ($0.id, $0.updated) }, uniquingKeysWith: { first, _ in first })
+        let remaining = kind == .favorites ? MangaProgressText.remainingCounts() : [:]
         let favorites = kind == .favorites ? MangaLibrary.sorted(store.favoritesByUpdates, by: sort, lastRead: lastRead).filter { $0.comic.matches(query) } : []
         let history = kind == .history ? store.history.filter { $0.comic.matches(query) } : []
         let bookmarks = kind == .bookmarks ? MangaLibrary.bookmarkedComics(store.bookmarks).filter { $0.comic.matches(query) } : []
@@ -1272,7 +1273,7 @@ struct MangaLibraryView: View {
                 case .favorites:
                     ForEach(favorites) { favorite in
                         MangaComicLink(comic: favorite.comic, caption: MangaProgressText.updates([favorite.comic])[favorite.id], showsSource: true,
-                                       newChapters: store.newChapters(favorite.comic))
+                                       newChapters: store.newChapters(favorite.comic), remainingChapters: remaining[favorite.id] ?? 0)
                             .contextMenu { Button(L10n.text("Remove from Favorites"), systemImage: "heart.slash", role: .destructive) { store.toggleFavorite(favorite.comic) } }
                     }
                 case .history:
@@ -1351,6 +1352,10 @@ enum MangaProgressText {
             if count > 0 { counts[comic.identity] = count }
         }
         return counts
+    }
+    /// Chapters left by comic identity, for the covers' other badge (#10023).
+    @MainActor static func remainingCounts() -> [String: Int] {
+        Dictionary(MangaStore.shared.history.map { ($0.id, $0.remainingChapters) }, uniquingKeysWith: { first, _ in first })
     }
     /// "3 new" under the favorites that have new chapters, by comic.
     @MainActor static func updates(_ comics: [MangaComic]) -> [String: String] {
