@@ -183,6 +183,14 @@ struct MangaView: View {
                 // Leading: with nothing wider under it, the source's heading was centred on the page (#3851).
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            #if os(iOS)
+            // Pull to re-ask the browsed source: its explore shelves are kept ten minutes, so a
+            // source that just updated otherwise shows the old shelves with no way to sync them,
+            // as a comic's chapter list could before its own pull (#7169).
+            .refreshable {
+                if let source = store.currentSource { await MangaRuntime.shared.forgetExplore(source.key) }
+            }
+            #endif
         }
         .background { MangaTintedBackdrop(tint: featured == .off ? nil : tint.tint).underSectionBar() }
     }
