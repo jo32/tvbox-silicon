@@ -93,6 +93,7 @@ struct PlayerPanel: View {
     // The same two settings as Playback Settings and MobilePlayer, not a separate player preference.
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
+    @StoredSetting(PictureSlide.rightEpisodesKey) private var slidesRightEpisodes = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
@@ -451,10 +452,11 @@ struct PlayerPanel: View {
         form {
             // Change the existing gesture without leaving the player (#9101). Both control styles open this panel.
             Section {
-                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes) },
-                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes })) {
+                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes, rightEpisodes: slidesRightEpisodes) },
+                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes; slidesRightEpisodes = $0.switchesRightEpisodes })) {
                     Text(L10n.text("Brightness and Volume")).tag(PictureSlide.levels)
                     Text(L10n.text("Switch Episodes")).tag(PictureSlide.episodes)
+                    Text(L10n.text("Brightness Left, Episodes Right")).tag(PictureSlide.rightEpisodes)
                     Text(L10n.text("Off")).tag(PictureSlide.off)
                 } label: {
                     Label(L10n.text("Slide Up or Down"), menuIcon: "arrow.up.and.down")
