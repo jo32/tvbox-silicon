@@ -373,6 +373,20 @@ func comicShelfSaveCost() throws {
     #expect(!comic.matches("bleach"))
 }
 
+/// Searching the shelf across Simplified and Traditional Chinese: a title kept as the source
+/// spelled it is found by the other script, in the title, the author and a tag alike, while a
+/// different title in either script still stays out.
+@Test func mangaComicSearchMatchesAcrossChineseScripts() {
+    let traditional = MangaComic(id: "1", sourceKey: "s", title: "鬼滅之刃", subtitle: "吾峠呼世晴", tags: ["熱血"])
+    #expect(traditional.matches("鬼灭之刃"))
+    #expect(traditional.matches("鬼滅"))
+    #expect(traditional.matches("热血"))
+    #expect(!traditional.matches("进击的巨人"))
+    let simplified = MangaComic(id: "2", sourceKey: "s", title: "进击的巨人")
+    #expect(simplified.matches("進擊的巨人"))
+    #expect(!simplified.matches("鬼滅之刃"))
+}
+
 /// Favorites sort (#4720): updates keeps the order passed in, title and recently-added reorder.
 @Test func mangaFavoritesSortByTitleAndAdded() {
     func favorite(_ title: String, daysAgo: Double) -> MangaLibrary.Favorite {
