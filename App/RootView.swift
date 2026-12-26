@@ -1437,7 +1437,9 @@ struct SidebarStatus: View {
                 .foregroundStyle(regions.map { AnyShapeStyle($0.onStatus) } ?? AnyShapeStyle(.tertiary))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20).frame(height: 40)
-                .background { regions?.status }
+                // Opaque under the version, so sidebar rows scrolling past a short window do not
+                // show through and overlap it (#10022); a mixed theme keeps its status colour.
+                .background { if let regions { regions.status } else { Color(.windowBackgroundColor) } }
                 .overlay(alignment: .top) { if regions == nil { Divider().padding(.horizontal, 12) } }
                 .selectable()
         }
