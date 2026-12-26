@@ -5957,7 +5957,9 @@ struct VideoDetailView: View {
     /// 第四季 title): the page opens on that season's episodes, not the first season's (#5329).
     /// Lines that name no season (4K线) never match, so ordinary lines are unchanged.
     private var seasonFlag: String? {
-        guard let season = SeasonTitles.parse(video.name).season else { return nil }
+        // On Discover's page the season being looked at comes first: a media server's series holds every
+        // season as a line under a name that names none (#10089).
+        guard let season = embed?.season ?? SeasonTitles.parse(video.name).season else { return nil }
         return flags.first { SeasonTitles.parse($0).season == season }
     }
 
@@ -7034,6 +7036,10 @@ extension VideoDetailView {
         // updated. `known` already keys by season and its tag guard makes redundant calls cheap, so this is
         // safe even when a source gives each season its own video id.
         .task(id: "\(detail?.id ?? "")-\(embed.season)") { await embeddedTMDB(embed) }
+        // Changing season on a series kept as a whole moves to that season's line (#10089).
+        .onChange(of: embed.season) { _, _ in
+            if let flag = seasonFlag { preferenceChosenFlag = nil; selectedFlag = flag }
+        }
         .onDisappear { requestTask?.cancel() }
         #if os(tvOS)
         .fullScreenCover(item: $bundleSignIn) { pending in
