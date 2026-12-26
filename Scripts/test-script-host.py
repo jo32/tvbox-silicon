@@ -25,6 +25,11 @@ export default {
     if (params.k === 'address') return [200, 'text/plain', getProxy(true)];
     if (params.k === 'base64') return [200, 'image/png', 'iVBORw0=', null, 1];
     if (params.k === 'bytes') return [200, 'image/jpeg', Buffer.from([255, 216, 255])];
+    if (params.k === 'encoded') {
+      // Spiders can stringify bytes as comma-separated numbers if the view belongs to another realm.
+      const bytes = new TextEncoder().encode('A映🌱');
+      return [200, 'application/octet-stream', bytes instanceof Uint8Array ? bytes : String(bytes)];
+    }
     if (params.k === 'list') return [200, 'image/jpeg', [1, 2, 255]];
     return [302, 'text/plain', '', {Location: 'https://example.com/plain.jpg'}];
   },
@@ -65,6 +70,7 @@ export default {
                 assert base64.b64decode(proxied('address')['body']) == b'http://127.0.0.1:9978/proxy?do=js&siteKey=fixture'
                 assert proxied('base64') == {'status': 200, 'mime': 'image/png', 'body': 'iVBORw0='}
                 assert base64.b64decode(proxied('bytes')['body']) == bytes([255, 216, 255])
+                assert base64.b64decode(proxied('encoded')['body']) == 'A映🌱'.encode('utf-8')
                 assert base64.b64decode(proxied('list')['body']) == bytes([1, 2, 255])
                 assert proxied('moved') == {'status': 302, 'mime': 'text/plain', 'body': '', 'location': 'https://example.com/plain.jpg'}
                 call({'ids': 'chosen'})
