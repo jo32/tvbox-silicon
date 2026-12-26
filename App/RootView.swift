@@ -2052,10 +2052,14 @@ private struct TabShortcuts: UIViewRepresentable {
                                                           identifierOnly: true) {
                 return section
             }
-            // Fall back to an exact title for More on systems that don't expose the item's identifier (#6509).
-            if isHit(.more, at: location, in: bar, items: items, pointInScreen: pointInScreen,
-                     barFrame: barFrame, identifierOnly: false) { return .more }
-            return nil
+            // Fall back to an exact title where the system doesn't expose the item's identifier (#6509), which a
+            // sidebar-adaptable tab view can leave out. For More, and for a tab with an action of its own: without it a
+            // long press on those did nothing while More's menu still opened (#9998).
+            return AppSection.allCases.first { section in
+                (section == .more || actions.action(for: section.rawValue) != nil)
+                    && isHit(section, at: location, in: bar, items: items, pointInScreen: pointInScreen,
+                             barFrame: barFrame, identifierOnly: false)
+            }
         }
 
         func contextMenuInteraction(_ interaction: UIContextMenuInteraction,

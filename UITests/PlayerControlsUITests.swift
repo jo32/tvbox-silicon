@@ -155,6 +155,20 @@ final class PlayerControlsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "the page opens")
     }
 
+    /// Holding a tab with a long-press action offers it, and choosing it opens that page (#9361, #9998).
+    @MainActor func testHoldingATabOffersItsAction() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let app = launch(["-tabLongPressActions", #"{"Watch Now":"Settings"}"#], playing: false)
+        let home = app.tabBars.buttons["Watch Now"].firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 30))
+        if app.alerts.firstMatch.waitForExistence(timeout: 3) { app.alerts.firstMatch.buttons["OK"].tap() }
+        home.press(forDuration: 1.2)
+        let settings = app.collectionViews.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 5), "the tab's action shows")
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "the page opens")
+    }
+
     /// The small player at the top of a watch page, full screen and back (the project's local server's own source).
     @MainActor func testWatchPage() {
         let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
