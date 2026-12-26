@@ -393,6 +393,13 @@ enum HistoryFormat {
         entry.isWatched ? L10n.text("Watched")
             : entry.completed ? L10n.text("Finished · Watch again") : L10n.text("Continue from %@", EpisodeSkipSettings.formatTime(entry.position))
     }
+
+    /// The History page's line: how much of the episode was watched and how long it is, "16:18 / 46:00" (#4391); the
+    /// status when it is finished or its length isn't known.
+    static func watched(_ entry: PlaybackHistoryEntry) -> String {
+        guard !entry.isWatched, !entry.completed, entry.duration > 0 else { return status(entry) }
+        return EpisodeSkipSettings.formatTime(entry.position) + " / " + EpisodeSkipSettings.formatTime(entry.duration)
+    }
 }
 
 /// A watched title as a poster card, with progress along the poster's foot. Continue Watching shows
@@ -647,14 +654,20 @@ struct HistoryCard: View {
                 .zoomCover(cornerRadius: 10)
             Text(cloudWork?.name ?? entry.context.displayVideoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                 .cardCaption()
+            // The source stays whole at the line's end and the episode gives way (#9927): joined in one
+            // text, a long episode name cut the source off, and Continue Watching showed no source at all.
+            HStack(spacing: 4) {
+                Text(episodeLabel).lineLimit(1)
+                if !entry.context.sourceName.isEmpty {
+                    Text("·").fixedSize()
+                    Text(SourceLabel(entry.context.sourceName).text).lineLimit(1).layoutPriority(1)
+                }
+            }
+            .font(.caption).foregroundStyle(.secondary).cardCaption()
             if details {
-                Text("\(episodeLabel) · \(SourceLabel(entry.context.sourceName).text)")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
-                Text(HistoryFormat.status(entry)).font(.caption).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1)
+                Text(HistoryFormat.watched(entry)).font(.caption).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1)
                     .cardCaption()
-            } else {
-                // The poster already says how far; the line names the episode.
-                Text(episodeLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
+                    .accessibilityLabel(HistoryFormat.status(entry))
             }
         }
         .frame(width: details ? nil : cardWidth)
