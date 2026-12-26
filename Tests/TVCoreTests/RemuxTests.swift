@@ -566,6 +566,7 @@ import VideoToolbox
             let dovi = try #require(RemuxPlan.box("dvcC", in: initialization), "\(name)")
             #expect(RemuxPlan.doviCodec(dovi)?.codec == "dvh1.05.01" && Remux.isDolbyVision(url), "\(name)")
             #expect(Remux.hdrPicture(url)?.dolbyVision == true, "\(name)")
+            #expect(Remux.dolbyVisionSource(url)?.isDeclared == false, "\(name)")
         }
     }
 
@@ -837,6 +838,16 @@ import VideoToolbox
         let data = try await source.read(at: 65536, count: 65536)
         #expect(data.count == 65536 && data.allSatisfy { $0 == 0x5A })
         #expect(try await source.read(at: 0, count: 16).count == 16)
+    }
+
+    /// A link a source reads on several connections (#10081) streams like a drive file once it told its length; a playlist
+    /// behind such a link is no file to read in pieces.
+    @Test func aRevealedLinkIsAFileUnlessItIsAPlaylist() async throws {
+        let file = RangeServer.add("revealed-\(UUID().uuidString).mkv", Data([0x1A, 0x45, 0xDF, 0xA3]) + Data(count: 5000))
+        let source = try #require(await EmbeddedJarHost.probeDirect(file, headers: ["X-Test": "1"], configuration: RangeServer.configuration))
+        #expect(source.length == 5004 && source.url == file && source.headers == ["X-Test": "1"])
+        let list = RangeServer.add("revealed-\(UUID().uuidString)", Data("#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:4,\na.ts\n".utf8))
+        #expect(await EmbeddedJarHost.probeDirect(list, headers: [:], configuration: RangeServer.configuration) == nil)
     }
 
     @Test func aLinkThatSendsTheRestOfTheFileIsReadThroughOneResponse() async throws {
@@ -1567,7 +1578,7 @@ import VideoToolbox
     @Test func handOffKeepsTheSourceOpenAndLeavesDolbyVision5() async throws {
         let url = try await Remux.open(try Remux.fileSource(fixture("remux-dv5-reshape.mkv")), subtitles: [], headers: [:],
                                        session: RangeServer.session, translator: nil, device: .init(hdr: false))
-        #expect(!Remux.convertsHDRPicture(url))
+        #expect(!Remux.convertsHDRPicture(url) && Remux.dolbyVisionSource(url)?.isDeclared == true)
         let source = try #require(Remux.handOff(url))
         #expect(!Remux.isRemuxed(url) && Remux.handOff(url) == nil)
         // The repackager's thread winds down without closing the file.

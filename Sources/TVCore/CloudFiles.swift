@@ -422,6 +422,20 @@ public enum CloudFiles {
         return try await stream(drive, id: id, name: name)
     }
 
+    /// Whether `url` is a file whose drive may play its own smaller copy when the original comes in too slowly.
+    public static func mayPlayCopy(_ url: URL) -> Bool {
+        isFile(url) && URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "drive" }?.value == CloudFilesDrive.aliyun.key
+    }
+
+    /// Asks the drive for its smaller copy of `url`, the original coming in at `speed` bytes a second for a video of
+    /// `duration` seconds: true when the original is too slow and the copy is there, and `prepare` then gives it.
+    public static func playsCopy(_ url: URL, speed: Double, duration: Double) async -> Bool {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        guard mayPlayCopy(url), let id = value("id"), let name = value("name") else { return false }
+        return await AliyunFiles.shared.playsCopy(id, name: name, speed: speed, duration: duration)
+    }
+
     /// The address AVPlayer opens for a file of `drive`.
     static func stream(_ drive: CloudFilesDrive, id: String, name: String) async throws -> URL {
         switch drive {
