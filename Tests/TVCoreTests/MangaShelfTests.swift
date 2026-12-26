@@ -404,6 +404,25 @@ func comicShelfSaveCost() throws {
             == ["Bleach", "Naruto", "Akira"])
 }
 
+/// The Favorites filter: unread keeps the ones with no place in Continue Reading, new chapters
+/// keeps the badged ones, a source keeps its own, and a remembered source with no favorite left
+/// falls back to the whole shelf instead of an empty page.
+@Test func mangaFavoritesFilterByStateAndSource() {
+    func favorite(_ title: String, source: String) -> MangaLibrary.Favorite {
+        MangaLibrary.Favorite(comic: MangaComic(id: title, sourceKey: source, title: title))
+    }
+    let favorites = [favorite("Bleach", source: "a"), favorite("Akira", source: "b"), favorite("Naruto", source: "a")]
+    #expect(MangaLibrary.sourceKeys(of: favorites) == ["a", "b"])
+    #expect(MangaLibrary.filtered(favorites, by: .all).map(\.comic.title) == ["Bleach", "Akira", "Naruto"])
+    #expect(MangaLibrary.filtered(favorites, by: .unread, started: [favorites[0].id]).map(\.comic.title)
+            == ["Akira", "Naruto"])
+    #expect(MangaLibrary.filtered(favorites, by: .newChapters, newChapters: [favorites[1].id: 3, favorites[2].id: 0])
+            .map(\.comic.title) == ["Akira"])
+    #expect(MangaLibrary.filtered(favorites, by: .all, sourceKey: "a").map(\.comic.title) == ["Bleach", "Naruto"])
+    #expect(MangaLibrary.filtered(favorites, by: .unread, sourceKey: "gone", started: [favorites[0].id])
+            .map(\.comic.title) == ["Akira", "Naruto"])
+}
+
 /// The cover's chapters-left badge (#10023) counts the chapters after the one being read, and shows
 /// nothing for the last chapter or a list whose groups aren't known. Another group's chapters don't count.
 @Test func mangaProgressCountsChaptersLeftAfterTheOneBeingRead() throws {

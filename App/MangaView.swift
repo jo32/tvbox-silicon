@@ -44,6 +44,8 @@ struct MangaView: View {
     @StoredSetting(MangaPageRows.historyKey) private var showsHistory = true
     @StoredSetting(MangaShelfStyle.key) private var shelfStyle = MangaShelfStyle.covers
     @StoredSetting(MangaBookshelf.Category.key) private var category = MangaBookshelf.Category.all
+    @StoredSetting("manga.favoriteFilter") private var favoriteFilter = MangaLibrary.FavoriteFilter.all
+    @StoredSetting("manga.favoriteSource") private var favoriteSource = ""
     @StoredSetting(MangaFeaturedStyle.key) private var featured = MangaFeaturedStyle.hero
     @State private var tint = MangaFeaturedTint()
     @State private var confirmsClear = false
@@ -164,6 +166,11 @@ struct MangaView: View {
 
     @ViewBuilder private var libraryItems: some View {
         Menu(L10n.text("Category"), menuIcon: "tag") { MangaShelfCategoryPicker() }
+        if category == .favorites, !store.favorites.isEmpty {
+            Menu(L10n.text("Filter"), menuIcon: favoriteFilter == .all && favoriteSource.isEmpty
+                 ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") { MangaFavoritesFilterPicker() }
+                .accessibilityIdentifier("manga.favorites.filter")
+        }
         Menu(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down") { MangaShelfSortPicker() }
         Menu(L10n.text("Bookshelf Style"), menuIcon: "books.vertical") { MangaShelfStylePicker() }
         Section {

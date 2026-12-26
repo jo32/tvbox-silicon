@@ -79,6 +79,33 @@ public enum MangaLibrary {
         }
     }
 
+    /// Which favorites the page shows, beyond its search and sort: every one, the ones not started
+    /// (no place kept in Continue Reading), or the ones with chapters the viewer hasn't seen. The
+    /// sort only reorders, so a shelf of a hundred with three updated still scrolls past the rest.
+    public enum FavoriteFilter: String, CaseIterable, Sendable {
+        case all, unread, newChapters
+    }
+    /// The sources the favorites come from, each once, in the order they first appear: the page
+    /// offers a source filter only where more than one source is on the shelf.
+    public static func sourceKeys(of favorites: [Favorite]) -> [String] {
+        var seen = Set<String>()
+        return favorites.map(\.comic.sourceKey).filter { seen.insert($0).inserted }
+    }
+    /// `sourceKey`: empty, or a source no favorite comes from any more (its last one was removed
+    /// while the filter was remembered), keeps every favorite rather than an empty page.
+    /// `started`: identities with a place in Continue Reading. `newChapters`: unseen-chapter
+    /// counts by identity, as the covers' badges count them.
+    public static func filtered(_ favorites: [Favorite], by filter: FavoriteFilter, sourceKey: String = "",
+                                started: Set<String> = [], newChapters: [String: Int] = [:]) -> [Favorite] {
+        let fromSource = sourceKey.isEmpty || !favorites.contains { $0.comic.sourceKey == sourceKey }
+            ? favorites : favorites.filter { $0.comic.sourceKey == sourceKey }
+        return switch filter {
+        case .all: fromSource
+        case .unread: fromSource.filter { !started.contains($0.id) }
+        case .newChapters: fromSource.filter { (newChapters[$0.id] ?? 0) > 0 }
+        }
+    }
+
     /// One chapter of a comic kept to come back to (#3721).
     public struct Bookmark: Codable, Hashable, Sendable, Identifiable {
         public var comic: MangaComic
