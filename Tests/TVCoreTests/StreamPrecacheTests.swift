@@ -427,6 +427,30 @@ import Testing
         #expect(await precache.served(link) != nil)
     }
 
+
+    @Test func aCeilingOfTheViewersOwnCapsOnePrefix() {
+        // No ceiling: as before, minutes at the playing episode's rate, bounded by the platform.
+        #expect(StreamPrecache.megabytes(minutes: 5, bytesPerSecond: nil) == 250)
+        #expect(StreamPrecache.megabytes(minutes: 5, bytesPerSecond: Double(4 << 20)) > 300
+                || StreamPrecache.megabytes(minutes: 5, bytesPerSecond: Double(4 << 20)) == 300)
+        // A ceiling under what the minutes ask for is the size fetched, however fast the episode reads.
+        #expect(StreamPrecache.megabytes(minutes: 5, bytesPerSecond: nil, capMegabytes: 100) == 100)
+        #expect(StreamPrecache.megabytes(minutes: 5, bytesPerSecond: Double(4 << 20), capMegabytes: 50) == 50)
+        // A ceiling over the minutes changes nothing, and the probing floor still stands.
+        #expect(StreamPrecache.megabytes(minutes: 1, bytesPerSecond: nil, capMegabytes: 300) == 50)
+        #expect(StreamPrecache.megabytes(minutes: 1, bytesPerSecond: 1, capMegabytes: 100) == 20)
+        // The early few seconds obey it too.
+        #expect(StreamPrecache.megabytes(seconds: 5, bytesPerSecond: Double(40 << 20), capMegabytes: 100) == 100)
+        // Only the offered choices are read back; anything else is no ceiling, as before.
+        let defaults = UserDefaults(suiteName: "precache-cap-test")!
+        defaults.removePersistentDomain(forName: "precache-cap-test")
+        #expect(StreamPrecache.capMegabytes(defaults) == 0)
+        defaults.set(200, forKey: StreamPrecache.capKey)
+        #expect(StreamPrecache.capMegabytes(defaults) == 200)
+        defaults.set(123, forKey: StreamPrecache.capKey)
+        #expect(StreamPrecache.capMegabytes(defaults) == 0)
+    }
+
     private static func status(of local: URL) async throws -> Int? {
         var request = URLRequest(url: local)
         request.setValue("bytes=0-99", forHTTPHeaderField: "Range")

@@ -148,7 +148,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             } else {
                 lineFallback.reset()
             }
-            if let playing { rememberLiveChannel(playing) }
+            if let playing { rememberLiveChannel(playing); countRecentLive(playing); loadRoomsAhead(of: playing) }
         }
     }
     /// Set while a listening source's episode goes to the video player on purpose.
@@ -162,13 +162,75 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     private(set) var liveGuide: LiveGuide?
     /// Plays a live channel picked from `lineup`, with its playlist's guide.
     /// `source`: the playlist the list is, whose channel Play Last Channel opens next time (#3985).
-    func watch(_ channel: Channel, in lineup: LiveLineup, guide: LiveGuide? = nil, source: LiveSource? = nil) {
+    /// `shelf`: the list is the viewer's own (the favorites or the recent channels), not where channels come from.
+    func watch(_ channel: Channel, in lineup: LiveLineup, guide: LiveGuide? = nil, source: LiveSource? = nil, shelf: LiveShelf? = nil) {
+        if shelf == nil { liveBase = LiveBase(lineup: lineup, guide: guide, source: source) }
+        liveShelf = shelf
         liveLineup = lineup
         liveGuide = guide
         liveLineupSource = source?.id
         playing = channel
         refreshLiveLineIndex()
     }
+    /// The viewer's own lists of channels, which the player's channel list always offers beside the playlists (#10109).
+    enum LiveShelf: String, CaseIterable, Identifiable {
+        case favorites, recents
+        var id: String { rawValue }
+        var title: String { L10n.text(self == .favorites ? "Favorites" : "Recent Channels") }
+        var symbol: String { self == .favorites ? "heart.fill" : "clock.arrow.circlepath" }
+    }
+    /// Which of them `liveLineup` is.
+    private(set) var liveShelf: LiveShelf?
+    struct LiveBase { let lineup: LiveLineup, guide: LiveGuide?, source: LiveSource? }
+    /// The playlist or the rooms last watched from. It stays while a favorite or a recent channel plays, so the channel
+    /// list still leads back to it.
+    private(set) var liveBase: LiveBase?
+    /// The channels on a shelf now, whatever platform or playlist they are from.
+    func channels(on shelf: LiveShelf) -> [Channel] {
+        shelf == .favorites ? favorites.liveChannels : recentLive.map(\.channel)
+    }
+    /// Plays a channel of a shelf with the rest of it to switch through. The recent channels keep the order they were
+    /// picked in while they play, or Next Channel would go back and forth between two.
+    func watch(_ channel: Channel, on shelf: LiveShelf) {
+        let keeps = shelf == .recents && liveShelf == shelf && playing != nil && liveLineup?.position(of: channel) != nil
+        guard !keeps else { playing = channel; return }
+        watch(channel, in: LiveLineup(title: shelf.title, channels: channels(on: shelf)), shelf: shelf)
+    }
+    /// The list the channel plays from, even one of a single channel.
+    func openLineup(for channel: Channel) -> LiveLineup? {
+        guard channel.replay == nil, let liveLineup, liveLineup.position(of: channel) != nil else { return nil }
+        return liveLineup
+    }
+
+    /// The channels watched lately (`RecentLiveChannels`), without those of playlists removed or hidden since.
+    var recentLive: [LastLiveChannel] {
+        _ = recentLiveChanges
+        let list = RecentLiveChannels.load(from: Profiles.shared.currentDefaults)
+        guard list.contains(where: { !$0.source.isEmpty }) else { return list }
+        let sources = Set(liveSources.map(\.id))
+        return list.filter { $0.source.isEmpty || sources.contains($0.source) }
+    }
+    private var recentLiveChanges = 0
+    @ObservationIgnored private var recentLiveTask: Task<Void, Never>?
+    func removeRecentLive(_ channel: Channel? = nil) {
+        let defaults = Profiles.shared.currentDefaults
+        RecentLiveChannels.save(channel.map { gone in RecentLiveChannels.load(from: defaults).filter { $0.channel.id != gone.id } } ?? [], to: defaults)
+        recentLiveChanges += 1
+    }
+    /// Counts a live channel as watched once it has played for a moment.
+    private func countRecentLive(_ channel: Channel) {
+        recentLiveTask?.cancel()
+        guard channel.replay == nil, Incognito.remembers, liveLineup?.position(of: channel) != nil || LiveCatalog.isRoomAddress(channel.url) else { return }
+        let source = liveShelf == nil && liveLineup?.position(of: channel) != nil ? liveLineupSource ?? "" : ""
+        recentLiveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(RecentLiveChannels.settles))
+            guard let self, !Task.isCancelled, self.playing?.id == channel.id, Incognito.remembers else { return }
+            let defaults = Profiles.shared.currentDefaults
+            RecentLiveChannels.save(RecentLiveChannels.adding(LastLiveChannel(source: source, channel: channel), to: RecentLiveChannels.load(from: defaults)), to: defaults)
+            self.recentLiveChanges += 1
+        }
+    }
+
     /// The playlist `liveLineup` is (`LiveSource.id`); nil for the favorites and a search's list.
     @ObservationIgnored private(set) var liveLineupSource: String?
     /// Keeps a playlist's channel as it starts, and each one switched to in the player, for Play Last Channel (#3985).
@@ -179,8 +241,25 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// Plays a favorite live channel with the other favorite channels to switch through, wherever it was picked: the
     /// Live page, Watch Now or the Favorites page (#1172).
-    func watchFavorite(_ channel: Channel) {
-        watch(channel, in: LiveLineup(title: L10n.text("Favorites"), channels: favorites.liveChannels))
+    /// `rooms`: the platform's rooms it was picked among, which the channel list keeps a tap away.
+    func watchFavorite(_ channel: Channel, among rooms: LiveLineup? = nil) {
+        if let rooms { liveBase = LiveBase(lineup: rooms, guide: nil, source: nil) }
+        watch(channel, on: .favorites)
+    }
+    /// The list with its platform's next page of rooms, where it is playing too (#10093); nil when there are no more.
+    @discardableResult func loadMoreRooms(in lineup: LiveLineup) async -> LiveLineup? {
+        guard let pager = lineup.more else { return nil }
+        let fresh = await pager.next(after: lineup.channels)
+        guard !fresh.isEmpty else { return nil }
+        let longer = lineup.adding(fresh)
+        if let base = liveBase, base.lineup.more === pager { liveBase = LiveBase(lineup: longer, guide: base.guide, source: base.source) }
+        if liveShelf == nil, liveLineup?.more === pager { liveLineup = longer }
+        return longer
+    }
+    /// Next Channel goes on to the next page rather than back to the first room.
+    private func loadRoomsAhead(of channel: Channel) {
+        guard liveShelf == nil, let lineup = liveLineup, lineup.more != nil, let at = lineup.position(of: channel), at >= lineup.channels.count - 3 else { return }
+        Task { await loadMoreRooms(in: lineup) }
     }
     /// The guide of the list the channel was picked from.
     func guide(for channel: Channel) -> LiveGuide? {
@@ -245,6 +324,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// episode and ten of another); a playlist's first segments come whole either way.
     var precacheMinutes: Int {
         didSet { if persistsChanges { defaults.set(precacheMinutes, forKey: StreamPrecache.minutesKey) } }
+    }
+    /// A ceiling of the viewer's own on one precached prefix, in megabytes; 0 is none (#4166).
+    var precacheCapMegabytes: Int {
+        didSet { if persistsChanges { defaults.set(precacheCapMegabytes, forKey: StreamPrecache.capKey) } }
     }
     /// Playback reaches this percentage before the next episode's beginning is fetched, as Senplayer's
     /// precache does: fast-forwards and abandoned episodes pull nothing.
@@ -707,6 +790,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
+        precacheCapMegabytes = StreamPrecache.capMegabytes(library.defaults)
         precacheProgress = library.defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, library.defaults.integer(forKey: "precacheNextProgress")))
         guideAddresses = library.defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
         subscriptionAddress = ""
@@ -839,6 +923,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         cancelEpisodeSelection(); cancelResume()
         nextAheadTask?.task.cancel(); nextAheadTask = nil; nextAhead = nil
         precacheTask?.cancel(); precacheTask = nil; precacheFor = nil; precacheNeedsSignIn = nil; precacheProgressOwner = nil
+        recentLiveTask?.cancel(); liveBase = nil; liveShelf = nil
         liveLineup = nil; liveGuide = nil; playbackCatalog = nil; filesFolder = nil; watchPageScopes = []; fullScreenPlayers = 0; episodeError = nil
         // The main profile's last changes go up before iCloud stops listening to it.
         if profile.isMain { cloudSync?.flushPending() }
@@ -879,6 +964,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
+        precacheCapMegabytes = StreamPrecache.capMegabytes(library.defaults)
         precacheProgress = library.defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, library.defaults.integer(forKey: "precacheNextProgress")))
         guideAddresses = library.defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
         subscriptionAddress = ""; subscriptionName = ""; error = nil; notice = nil; importError = nil
@@ -2427,6 +2513,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 autoPlayNext = defaults.object(forKey: "autoPlayNextEpisode") == nil || defaults.bool(forKey: "autoPlayNextEpisode")
                 precacheNext = defaults.object(forKey: "precacheNextEpisode") == nil || defaults.bool(forKey: "precacheNextEpisode")
                 precacheMinutes = StreamPrecache.minutes(defaults)
+                precacheCapMegabytes = StreamPrecache.capMegabytes(defaults)
                 precacheProgress = defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, defaults.integer(forKey: "precacheNextProgress")))
                 guideAddresses = defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
                 launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
@@ -2939,8 +3026,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 }
                 guard precacheNext, !early || MusicNetworkPath.shared.allowsEarlyPrecache else { return }
                 await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers,
-                                                megabytes: early ? StreamPrecache.megabytes(seconds: 5, bytesPerSecond: bytesPerSecond)
-                                                                 : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond),
+                                                megabytes: early ? StreamPrecache.megabytes(seconds: 5, bytesPerSecond: bytesPerSecond,
+                                                                                            capMegabytes: precacheCapMegabytes)
+                                                                 : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond,
+                                                                                            capMegabytes: precacheCapMegabytes),
                                                 progressOwner: progressOwner)
                 if early {
                     Diagnostics.shared.record(.info, "catalog", "next episode first seconds precached flag=\(next.flag)")

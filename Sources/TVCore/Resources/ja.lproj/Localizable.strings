@@ -1849,6 +1849,7 @@
 "Cyan" = "シアン";
 "Green" = "緑";
 "Pink" = "ピンク";
+"Dark Gray" = "ダークグレー";
 "None" = "なし";
 "Drop Shadow" = "ドロップシャドウ";
 "Outline" = "縁取り";
@@ -5063,7 +5064,6 @@
 "All Copies" = "すべてのバージョン";
 "Best Copy Only" = "最高画質のみ";
 "The badges show when the style in Video Tag Style is Badges." = "「ビデオタグのスタイル」のスタイルが「バッジ」のときに表示されます。";
-"Live Sources" = "ライブソース";
 "That source didn't load. The list is unchanged." = "このソースを読み込めませんでした。リストは変わっていません。";
 "Live Rooms" = "ライブルーム";
 "Cloud Files Is Locked" = "クラウドファイルはロックされています";
@@ -5226,3 +5226,14 @@
 "You Got %lld Points" = "%lld ポイント獲得済み";
 "Someone opened the link to your Year in Review." = "年間まとめのリンクが開かれました。";
 "+%lld points" = "+%lld ポイント";
+"Recent Channels" = "最近のチャンネル";
+"Edit Search Words…" = "検索ワードを編集…";
+"Edit Search Words" = "検索ワードを編集";
+"Read-Aloud Voices" = "読み上げの音声";
+"The natural voices that read novels aloud, and the sound they made. They need to be downloaded again after removal." = "小説を読み上げる自然な音声と、作成済みの読み上げ音声です。削除後は再ダウンロードが必要です。";
+"Delete Downloaded Voices" = "ダウンロードした音声を削除";
+"Delete Downloaded Voices?" = "ダウンロードした音声を削除しますか？";
+"Reading in one of them stops. You can download them again at any time." = "これらの音声での読み上げは停止します。いつでも再ダウンロードできます。";
+"Precache Limit" = "プリキャッシュ上限";
+"No Limit" = "制限なし";
+"%lld MB" = "%lld MB";
