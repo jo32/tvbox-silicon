@@ -75,11 +75,22 @@ public struct DolbyVisionSource: Equatable, Sendable {
     /// "FEL" or "MEL" for profile 7; nil for other profiles, or when the RPU couldn't be read.
     public var layer: String?
     public var isFEL: Bool { layer == "FEL" }
+    /// Whether the container says so; false when only the picture's own metadata does.
+    public var isDeclared: Bool
 
     /// `enhancement` as `TVMStream.doviEnhancement` has it: 2 full, 1 minimal, 0 unknown.
-    public init(profile: Int, enhancement: Int) {
+    public init(profile: Int, enhancement: Int, isDeclared: Bool = true) {
         self.profile = profile
+        self.isDeclared = isDeclared
         layer = profile == 7 ? [1: "MEL", 2: "FEL"][enhancement] : nil
+    }
+
+    /// Whether `engine` shows this picture in its colours. Profile 5 has Dolby's own colour coding and no HDR10 picture
+    /// beneath: mpv's output here shows it green and purple, and so does AetherEngine when the container doesn't declare
+    /// it, which it looks for only in files it opens by address (#10113). AVPlayer shows it, through the repackager.
+    public func showsColors(in engine: PlayerEngine) -> Bool {
+        guard profile == 5 else { return true }
+        return engine == .aether ? isDeclared : engine != .mpv
     }
 
     /// The profile a Dolby Vision configuration box (`dvcC`, `dvvC`, `dvwC`) declares: its third byte's top seven bits.

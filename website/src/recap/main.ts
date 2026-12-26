@@ -421,7 +421,9 @@ async function start() {
       const gone = index === parts.length - 1 ? 0 : smooth(1 - edge, 1, t);
       foot.style.opacity = String(index === parts.length - 1 && part.name !== "books" ? smooth(0.9, 1, t) : 0);
       const fade = (index === 0 ? 0.16 + 0.84 * smooth(0.25, 1, titleOut) : smooth(0, edge, t)) * (1 - gone);
-      if (app) app.postMessage({ draw: JSON.stringify({ part: part.name, t, clock, x: pointer.sx, y: pointer.sy, held: pointer.held, fade, at: (part.name === "ring" ? ring : rows[part.name])?.at ?? 0, open: books?.opened ?? -1, head: hall ? [hall.turn.sx, hall.turn.sy] : [0, 0] } satisfies Shot), rise: Math.min(0, surface.getBoundingClientRect().top) });
+      // How far the pinned scene has left with the film, by the film itself: right after a scroll, as in every sideways
+      // drag, the scene can still say it is where it was, and the app's picture jumped up for a frame.
+      if (app) app.postMessage({ draw: JSON.stringify({ part: part.name, t, clock, x: pointer.sx, y: pointer.sy, held: pointer.held, fade, at: (part.name === "ring" ? ring : rows[part.name])?.at ?? 0, open: books?.opened ?? -1, head: hall ? [hall.turn.sx, hall.turn.sy] : [0, 0] } satisfies Shot), rise: Math.min(0, stage.getBoundingClientRect().bottom - surface.offsetHeight) });
       else canvas.style.opacity = fade.toFixed(3);
       write(words, part.name);
       heading.textContent = part.heading;

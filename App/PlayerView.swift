@@ -2,6 +2,7 @@ import SwiftUI
 import AVKit
 import VideoToolbox
 import CoreImage
+import ImageIO
 import QuartzCore
 #if os(iOS)
 import Photos
@@ -4856,10 +4857,12 @@ struct PlaybackBadgeRow: View {
         .task(id: missing) { await retry() }
     }
 
-    /// Drops these pictures from memory, so the next row that draws them asks for them again (Refresh Badge Pack, #6386).
+    /// Drops these pictures from memory and from the saved copies, so the next row that draws them asks for them
+    /// again (Refresh Badge Pack, #6386).
     static func forget(_ pictures: [URL]) {
         for url in pictures {
             BadgePicture.cache.removeObject(forKey: url as NSURL)
+            BadgePictures.forget(url)
             TMDBArtwork.forget(url)
         }
     }
@@ -4870,7 +4873,7 @@ struct PlaybackBadgeRow: View {
             try? await Task.sleep(for: .seconds(30))
             for url in missing {
                 guard !Task.isCancelled else { return }
-                if await TMDBArtwork.load(url, maxPixels: 384) != nil { arrived(url) }
+                if await BadgePicture.load(url) != nil { arrived(url) }
             }
         }
     }
@@ -4921,6 +4924,27 @@ struct PlaybackBadgeRow: View {
             let image: CGImage, top: CGFloat, bottom: CGFloat
             init(_ image: CGImage, top: CGFloat, bottom: CGFloat) { self.image = image; self.top = top; self.bottom = bottom }
         }
+        /// The picture at `url`, from its saved copy when there is one (`BadgePictures`, #10032), decoded at the
+        /// row's size. A saved copy that doesn't decode is dropped, so the retry fetches it again instead of
+        /// serving the same broken bytes for good.
+        static func load(_ url: URL) async -> CGImage? {
+            guard let data = await BadgePictures.data(for: url) else { return nil }
+            let picture = await Task.detached(priority: .utility) { decode(data) }.value
+            guard let picture else {
+                BadgePictures.forget(url)
+                return nil
+            }
+            return picture
+        }
+
+        private nonisolated static func decode(_ data: Data) -> CGImage? {
+            guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 384, kCGImageSourceShouldCacheImmediately: true,
+            ] as CFDictionary)
+        }
+
         /// Trimmed pictures by address, so a row reappearing draws them on its first frame.
         static let cache: NSCache<NSURL, Trimmed> = {
             let cache = NSCache<NSURL, Trimmed>()
@@ -4950,7 +4974,7 @@ struct PlaybackBadgeRow: View {
                     try await Task.sleep(for: .seconds(2))
                     onMissing()
                 }
-                let picture = await Task { await TMDBArtwork.load(url, maxPixels: 384) }.value
+                let picture = await Task { await Self.load(url) }.value
                 late.cancel()
                 guard let picture else { return onMissing() }
                 // Tips reach no further than the tile's padding.

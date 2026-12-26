@@ -330,7 +330,7 @@ struct TitleNotesView: View {
         .navigationTitle(L10n.text("Notes on Yingxia"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         #endif
     }
 }

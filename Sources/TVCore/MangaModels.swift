@@ -79,6 +79,12 @@ public struct MangaDetails: Sendable {
     public var chapterDates: [String: Date] = [:]
     /// Every chapter in reading order.
     public var chapters: [MangaChapter] { groups.flatMap(\.chapters) }
+    /// Where each group ends in `chapters`: groups are often the same comic told twice (chapters and volumes, two
+    /// translations), so what is left to read is counted in one of them.
+    public var groupEnds: [Int] {
+        var end = 0
+        return groups.map { end += $0.chapters.count; return end }
+    }
     /// A one-shot comic: Venera reads it with `loadEp(id, null)`.
     public var isSingle: Bool { chapters.isEmpty }
 

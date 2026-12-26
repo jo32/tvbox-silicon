@@ -190,7 +190,8 @@ public enum Remux {
     /// doesn't serve it. Read it before `handOff`, which forgets the file.
     public static func dolbyVisionSource(_ url: URL) -> DolbyVisionSource? {
         guard let track = session(url)?.plan.tracks.first, track.kind == .video, track.stream.dolbyVisionProfile > 0 else { return nil }
-        return DolbyVisionSource(profile: track.stream.dolbyVisionProfile, enhancement: track.stream.doviEnhancement)
+        return DolbyVisionSource(profile: track.stream.dolbyVisionProfile, enhancement: track.stream.doviEnhancement,
+                                 isDeclared: !track.stream.doviUndeclared)
     }
 
     /// Whether the file behind `url` has a TrueHD Atmos or DTS:X track (`ObjectAudio`). Read before `handOff`, as above.
