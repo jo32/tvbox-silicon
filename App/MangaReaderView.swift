@@ -378,16 +378,29 @@ import TVCore
         return decoded.last { $0.key == key }
     }
 
-    /// The page being read and the `count` after it, nearest first, each as the parts it shows as: for AI Coloring.
-    func piecesAhead(_ count: Int) -> [(url: String, part: MangaPiece.Part, page: Int)] {
-        let pages = currentPages, split = mode.singlePage && pagedSplit
-        guard pages.indices.contains(position.page) else { return [] }
-        return (position.page...min(pages.count - 1, position.page + count)).flatMap { page -> [(url: String, part: MangaPiece.Part, page: Int)] in
+    /// How many pages `page` is from the one being read, through the chapters a scrolled reader has one after another.
+    func pagesAway(chapter: Int, page: Int) -> Int? {
+        if chapter == position.chapter { return page - position.page }
+        guard !mode.singlePage, loaded.contains(where: { $0.index == chapter }) else { return nil }
+        if chapter == position.chapter + 1 { return currentPages.count - position.page + page }
+        return chapter == position.chapter - 1 ? page - pages(chapter).count - position.page : nil
+    }
+
+    /// The pages so many away from the one being read, in that order, each as the parts it shows as: for AI Coloring.
+    func pieces(_ away: [Int]) -> [(url: String, part: MangaPiece.Part, chapter: Int, page: Int, away: Int)] {
+        let split = mode.singlePage && pagedSplit, count = currentPages.count
+        return away.flatMap { away -> [(url: String, part: MangaPiece.Part, chapter: Int, page: Int, away: Int)] in
+            var chapter = position.chapter, page = position.page + away
+            if !mode.singlePage, count > 0 {
+                if page >= count { page -= count; chapter += 1 } else if page < 0 { chapter -= 1; page += pages(chapter).count }
+            }
+            let pages = pages(chapter)
+            guard pages.indices.contains(page) else { return [] }
             let url = pages[page]
             // Halves or whole isn't known until its shape is.
             if split, shapes[url] == nil { return [] }
-            guard split, MangaSpreads.isSpread(aspect: shapes[url].map(Double.init)) else { return [(url, .whole, page)] }
-            return (mode == .rightToLeft ? [MangaPiece.Part.right, .left] : [.left, .right]).map { (url, $0, page) }
+            guard split, MangaSpreads.isSpread(aspect: shapes[url].map(Double.init)) else { return [(url, .whole, chapter, page, away)] }
+            return (mode == .rightToLeft ? [MangaPiece.Part.right, .left] : [.left, .right]).map { (url, $0, chapter, page, away) }
         }
     }
 
@@ -693,13 +706,16 @@ struct MangaReaderView: View {
         .environment(\.mangaChromeShown, chrome)
     }
 
-    @ViewBuilder private var pages: some View {
-        switch model.mode {
-        case .vertical: MangaVerticalReader(model: model)
-        case .horizontal: MangaHorizontalReader(model: model)
-        case .leftToRight, .rightToLeft: MangaPagedReader(model: model)
-        case .panels: MangaPanelReader(model: model)
+    private var pages: some View {
+        Group {
+            switch model.mode {
+            case .vertical: MangaVerticalReader(model: model)
+            case .horizontal: MangaHorizontalReader(model: model)
+            case .leftToRight, .rightToLeft: MangaPagedReader(model: model)
+            case .panels: MangaPanelReader(model: model)
+            }
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.coloring.viewport = $0 }
     }
 
     /// What the music's strip takes above the bottom bar: the notes over the bar stand above it.
