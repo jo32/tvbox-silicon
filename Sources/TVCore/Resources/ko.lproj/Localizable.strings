@@ -5267,6 +5267,12 @@
 "This page couldn't be colored on this device." = "이 기기에서 이 페이지를 채색하지 못했습니다.";
 "Picture Models" = "이미지 모델";
 "The models behind Anime4K, Waifu2x and AI Coloring. They download again when used." = "Anime4K, Waifu2x, AI 채색에 쓰이는 모델입니다. 사용할 때 다시 다운로드합니다.";
+"Featured Books" = "추천 도서";
+"Search Bookshelf" = "책장 검색";
+"Select Books" = "도서 선택";
+"Imported Books" = "가져온 도서";
+"Books you add stand on this shelf." = "추가한 책이 이 책장에 꽂힙니다.";
+"No books in “%@”." = "“%@”에 책이 없습니다.";
 
 "Data Saver" = "데이터 절약";
 "On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality." = "셀룰러 등 비용이 드는 네트워크에서는 아트워크를 더 작은 크기로 불러옵니다. Wi-Fi에서는 전체 품질을 유지합니다.";
