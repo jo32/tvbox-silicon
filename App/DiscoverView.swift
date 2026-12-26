@@ -1638,10 +1638,10 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
         var moving = false
         /// The page that move is heading for: where a released swipe will come to rest, or the dot's page.
         var heading: Int?
-        /// Where the swipe began, and whether it pulled on past the last page: then, once the pages are back in place,
-        /// the first one follows as if its dot was tapped (`HeroLoop`).
+        /// Where the swipe began, and whether it pulled on past the last page or the first: then, once the pages are
+        /// back in place, the other end follows as if its dot was tapped (`HeroLoop`).
         private var dragStart: CGFloat = 0
-        private var goesRound = false
+        private var wrap: HeroLoop.Wrap?
         init(_ parent: DiscoverNativeHeroPager) { self.parent = parent }
         var selectedIndex: Int { parent.selection.flatMap { key in parent.items.firstIndex { $0.key == key } } ?? 0 }
         func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { parent.items.count }
@@ -1662,14 +1662,14 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
             return cell
         }
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-            moving = true; heading = nil; goesRound = false; dragStart = scrollView.contentOffset.x
+            moving = true; heading = nil; wrap = nil; dragStart = scrollView.contentOffset.x
             parent.dragging(true)
         }
         func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
             guard scrollView.bounds.width > 0 else { return }
             heading = Int((targetContentOffset.pointee.x / scrollView.bounds.width).rounded())
-            goesRound = HeroLoop.goesRound(from: Double(dragStart), released: Double(scrollView.contentOffset.x),
-                                           end: Double(scrollView.contentSize.width - scrollView.bounds.width))
+            wrap = HeroLoop.wrap(from: Double(dragStart), released: Double(scrollView.contentOffset.x),
+                                 end: Double(scrollView.contentSize.width - scrollView.bounds.width))
         }
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             guard scrollView.bounds.width > 0 else { return }
@@ -1685,9 +1685,10 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
             parent.selection = parent.items[index].key
             parent.dragging(false)
             if needsReload, let view = scrollView as? UICollectionView { needsReload = false; view.reloadData() }
-            if goesRound {
-                goesRound = false
-                withAnimation(.easeInOut(duration: 0.35)) { parent.selection = parent.items[0].key }
+            if let wrap {
+                self.wrap = nil
+                let key = wrap == .first ? parent.items[0].key : parent.items[parent.items.count - 1].key
+                withAnimation(.easeInOut(duration: 0.35)) { parent.selection = key }
             }
         }
         /// Ends a move the pager can no longer end by itself. When the pager leaves the window partway through a swipe
@@ -1698,7 +1699,7 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
             guard view.bounds.width > 0, !parent.items.isEmpty, !view.isTracking else { return }
             let page = view.contentOffset.x / view.bounds.width
             guard moving || view.isDecelerating || abs(page - page.rounded()) > 0.001 else { return }
-            goesRound = false
+            wrap = nil
             let index = min(max(heading ?? Int(page.rounded()), 0), parent.items.count - 1)
             let x = CGFloat(index) * view.bounds.width
             // Setting the offset without animation also stops a deceleration that is still running.
