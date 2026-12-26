@@ -223,7 +223,8 @@ private struct MangaHistoryPage: View {
             }
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                 ForEach(store.history) { progress in
-                    MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress), remainingChapters: progress.remainingChapters)
+                    MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress), remainingChapters: progress.remainingChapters,
+                                   progress: MangaProgressText.fraction(progress))
                         .contextMenu { MangaShelfMenu(entry: .init(comic: progress.comic, progress: progress)) }
                 }
             }
@@ -1430,6 +1431,21 @@ enum MangaProgressText {
             if count > 0 { counts[comic.identity] = count }
         }
         return counts
+    }
+    /// How far through a comic reading has got: whole chapters done plus the share of the current
+    /// one, so the cover's bar moves within a chapter too. Nil before any progress is kept.
+    static func fraction(_ progress: MangaLibrary.Progress) -> Double? {
+        guard progress.chapterCount > 0 else { return nil }
+        let inChapter = progress.pageCount > 0 ? Double(progress.page) / Double(progress.pageCount) : 0
+        return min(max((Double(progress.chapterIndex) + inChapter) / Double(progress.chapterCount), 0), 1)
+    }
+    @MainActor static func fraction(_ comic: MangaComic) -> Double? {
+        MangaStore.shared.progress(comic).flatMap(fraction)
+    }
+    /// The same by comic identity, for a shelf row.
+    @MainActor static func fractions() -> [String: Double] {
+        Dictionary(MangaStore.shared.history.compactMap { progress in fraction(progress).map { (progress.id, $0) } },
+                   uniquingKeysWith: { first, _ in first })
     }
     /// Chapters left by comic identity, for the covers' other badge (#10023).
     @MainActor static func remainingCounts() -> [String: Int] {

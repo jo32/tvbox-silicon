@@ -608,6 +608,10 @@ struct MangaCard: View {
     /// Chapters left after the one being read (#10023), badged on the opposite corner from `newChapters`,
     /// so a cover can say both. Zero where no progress is known.
     var remainingChapters = 0
+    /// How far through the comic reading has got, 0...1, drawn as a bar along the cover's foot
+    /// (KiokuYomi keeps progress on the library entry itself): a shelf of covers then says at a
+    /// glance which are nearly done. Nil where no progress is known.
+    var progress: Double? = nil
     /// A cover met while browsing says it is in the library already.
     var marksSaved = false
     var body: some View {
@@ -620,6 +624,7 @@ struct MangaCard: View {
                 .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
                 .coverOverlay(alignment: .topTrailing) { trailingBadge }
                 .coverOverlay(alignment: .topLeading) { if newChapters > 0 { MangaRibbon() } }
+                .coverOverlay(alignment: .bottom) { progressBar }
             TVCoverCaption(title: comic.title, detail: detail)
         }
         .accessibilityElement(children: .combine)
@@ -634,6 +639,7 @@ struct MangaCard: View {
                 .overlay(alignment: .topLeading) { if newChapters > 0 { MangaRibbon() } }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(alignment: .topTrailing) { trailingBadge }
+                .overlay(alignment: .bottom) { progressBar }
                 .zoomCover(cornerRadius: 10)
             VStack(alignment: .leading, spacing: 2) {
                 Text(comic.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
@@ -661,6 +667,19 @@ extension MangaCard {
         }
     }
 
+    @ViewBuilder private var progressBar: some View {
+        if let progress, progress > 0 {
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(.black.opacity(0.45))
+                    Rectangle().fill(.white).frame(width: proxy.size.width * min(max(progress, 0), 1))
+                }
+            }
+            .frame(height: 4)
+            .accessibilityHidden(true)
+        }
+    }
+
     /// Chapters left when that is known, else that the comic is saved.
     @ViewBuilder private var trailingBadge: some View {
         if remainingChapters > 0 { remainingBadge } else if marksSaved, MangaStore.shared.isFavorite(comic) { MangaSavedMark() }
@@ -674,12 +693,13 @@ struct MangaComicLink: View {
     var showsSource = false
     var newChapters = 0
     var remainingChapters = 0
+    var progress: Double? = nil
     /// Off among the favorites themselves.
     var marksSaved = true
     var body: some View {
         RouteLink { MangaDetailView(comic: comic) } label: {
             MangaCard(comic: comic, caption: caption, showsSource: showsSource, newChapters: newChapters,
-                      remainingChapters: remainingChapters, marksSaved: marksSaved)
+                      remainingChapters: remainingChapters, progress: progress, marksSaved: marksSaved)
         }
             .cardButton()
     }
@@ -728,6 +748,8 @@ struct MangaShelfRow<Content: View>: View {
     var newChapters: [String: Int] = [:]
     /// Chapters left by comic identity, badged as well (#10023).
     var remainingChapters: [String: Int] = [:]
+    /// Reading progress by comic identity, drawn along the covers' feet.
+    var progresses: [String: Double] = [:]
     var route: Route? = nil
     let link: (MangaComic) -> Content
     @Environment(\.openRoute) private var openRoute
@@ -775,17 +797,20 @@ struct MangaShelfRow<Content: View>: View {
 /// Shelves that only open comics keep the default link; others can add their own content (a removal menu, say).
 extension MangaShelfRow where Content == MangaComicLink {
     init(title: String, comics: [MangaComic], captions: [String: String] = [:], showsSource: Bool = false,
-         newChapters: [String: Int] = [:], remainingChapters: [String: Int] = [:], route: Route? = nil) {
+         newChapters: [String: Int] = [:], remainingChapters: [String: Int] = [:], progresses: [String: Double] = [:],
+         route: Route? = nil) {
         self.title = title
         self.comics = comics
         self.captions = captions
         self.showsSource = showsSource
         self.newChapters = newChapters
         self.remainingChapters = remainingChapters
+        self.progresses = progresses
         self.route = route
         self.link = { comic in MangaComicLink(comic: comic, caption: captions[comic.identity], showsSource: showsSource,
                                                newChapters: newChapters[comic.identity] ?? 0,
-                                               remainingChapters: remainingChapters[comic.identity] ?? 0) }
+                                               remainingChapters: remainingChapters[comic.identity] ?? 0,
+                                               progress: progresses[comic.identity]) }
     }
 }
 
