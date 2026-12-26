@@ -3006,6 +3006,8 @@ private extension FormSettingsView {
                 keywords: ["truehd", "atmos", "dts:x", "dtsx", "spatial audio", "passthrough", "全景声", "空间音频", "源码", "直通", "音效"])
         }
         if UIDevice.current.userInterfaceIdiom == .phone {
+            add(.playbackRow("fullScreenFollowsPicture"), title: L10n.text("Turn Again When the Picture Changes"), section: secPlayback,
+                keywords: ["rotate", "orientation", "advertisement", "portrait", "landscape", "全屏", "方向", "广告", "竖屏", "横屏", "旋转"])
             add(.playbackRow("fullScreenOrientation"), title: L10n.text("Full Screen Orientation"), section: secPlayback,
                 keywords: ["full screen", "orientation", "portrait", "landscape", "rotate", "vertical", "全屏", "方向", "竖屏", "横屏", "旋转"])
             add(.playbackRow("downloadsPortrait"), title: L10n.text("Portrait Playback for Offline Downloads"), section: secPlayback,
@@ -3471,6 +3473,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlaybackEndReturn.key) private var returnsToPageAtEnd = PlaybackEndReturn.standard
     @StoredSetting(DownloadPortraitPlayback.key) private var portraitOfflinePlayback = false
     @StoredSetting(FullScreenOrientation.key) private var fullScreenOrientation = FullScreenOrientation.standard.rawValue
+    @StoredSetting(FullScreenOrientation.followsPictureKey) private var followsPicture = false
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     /// The profile's switch for intros and outros, kept with its times rather than in the app's own defaults.
     @State private var skipsIntros = false
@@ -3528,7 +3531,7 @@ struct PlaybackSettingsView: View {
             if UIDevice.current.userInterfaceIdiom == .phone {
                 // Which way Full Screen turns (#6813), beside the downloads' own switch, which still opens every
                 // download upright whatever is chosen here.
-                SettingsGroup(footer: FullScreenOrientation.note + " " + L10n.text("With Portrait Playback for Offline Downloads on, downloaded videos always open upright.")) {
+                SettingsGroup(footer: FullScreenOrientation.note + " " + L10n.text("With Turn Again When the Picture Changes on, Automatic also turns when a wide advertisement gives way to a tall video, or the other way round.") + " " + L10n.text("With Portrait Playback for Offline Downloads on, downloaded videos always open upright.")) {
                     Picker(selection: Binding(get: { FullScreenOrientation(rawValue: fullScreenOrientation) ?? .standard },
                                               set: { fullScreenOrientation = $0.rawValue })) {
                         ForEach(FullScreenOrientation.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -3537,6 +3540,14 @@ struct PlaybackSettingsView: View {
                     }
                     .accessibilityIdentifier("settings.fullScreenOrientation")
                     .settingsAnchor(.playbackRow("fullScreenOrientation"))
+                    // An advertisement and the video after it can stand differently (#4308).
+                    Toggle(isOn: $followsPicture) {
+                        FormLabel(symbol: "arrow.triangle.2.circlepath", tint: .orange, title: L10n.text("Turn Again When the Picture Changes"))
+                    }
+                    .settingsSwitch()
+                    .disabled(fullScreenOrientation != FullScreenOrientation.automatic.rawValue)
+                    .accessibilityIdentifier("settings.fullScreenFollowsPicture")
+                    .settingsAnchor(.playbackRow("fullScreenFollowsPicture"))
                     Toggle(isOn: $portraitOfflinePlayback) {
                         FormLabel(symbol: "rectangle.portrait", tint: .purple,
                                   title: L10n.text("Portrait Playback for Offline Downloads"))

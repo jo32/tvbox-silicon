@@ -111,3 +111,17 @@ struct OrientationPolicyTests {
         #expect(policy.allowed == .allButUpsideDown)
     }
 }
+
+@Test func fullScreenTurnsOnlyWhenThePictureChangesShape() {
+    let wide = CGSize(width: 1920, height: 1080), tall = CGSize(width: 1080, height: 1920), square = CGSize(width: 720, height: 720)
+    // A wide advertisement, then a tall episode, and back.
+    #expect(FullScreenOrientation.automatic.turn(from: wide, to: tall) == false)
+    #expect(FullScreenOrientation.automatic.turn(from: tall, to: wide) == true)
+    // Another quality of the same shape, a square picture and a size not known yet turn nothing.
+    #expect(FullScreenOrientation.automatic.turn(from: wide, to: CGSize(width: 1280, height: 720)) == nil)
+    #expect(FullScreenOrientation.automatic.turn(from: wide, to: square) == nil)
+    #expect(FullScreenOrientation.automatic.turn(from: .zero, to: tall) == nil)
+    // Landscape and Portrait turn every video one way.
+    #expect(FullScreenOrientation.landscape.turn(from: wide, to: tall) == nil)
+    #expect(FullScreenOrientation.portrait.turn(from: tall, to: wide) == nil)
+}
