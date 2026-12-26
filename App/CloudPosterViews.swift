@@ -13,6 +13,8 @@ struct CloudPosterLink<Folder: View>: View {
     /// Plays a video that found no title; nil opens its page all the same.
     var play: (() -> Void)? = nil
     var localFolderID: String? = nil
+    /// Goes up when the viewer matched this card by hand (Match This Title…), so it looks again.
+    var matches = 0
     @ViewBuilder let folder: () -> Folder
     @Environment(Store.self) private var store
     @State private var localFrame: (LocalVideoThumbnails.Request, CGImage)?
@@ -48,7 +50,7 @@ struct CloudPosterLink<Folder: View>: View {
         .cardButton()
         .accessibilityIdentifier("files.poster." + file.name)
         // Only cards on screen ask; one scrolled away before its turn gives the turn up.
-        .task(id: file.id) { await lookUp() }
+        .task(id: LookUp(file: file.id, matches: matches)) { await lookUp() }
         .task(id: request) {
             localFrame = nil
             guard let request, let frame = await LocalVideoThumbnails.shared.image(for: request),
@@ -57,26 +59,36 @@ struct CloudPosterLink<Folder: View>: View {
         }
     }
 
+    private struct LookUp: Hashable { let file: String; let matches: Int }
+
     private var remarks: String {
         if !file.isFolder, file.size > 0 { return ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file) }
         return (work?.year ?? name.year).map(String.init) ?? ""
     }
 
+    /// One write, once everything was asked: a lookup the card has since replaced (another file, a match made by hand)
+    /// was cancelled, and leaves the poster alone.
     private func lookUp() async {
-        let name = name
         guard name.isTitle else { return }
-        // What the title's page found, or the viewer chose there, comes first: a wrong poster is fixed on that page.
-        let key = TMDBMatchStore.key(source: client.site.key, video: CloudFilesSource.titleVideo(file).id)
-        if let choice = await TMDBMatchStore.shared.choice(for: key), choice == TMDBMatchStore.Choice.none { return }
-        if let details = await TMDBMatchStore.shared.kept(for: key)?.details {
-            work = CloudPosters.Work(mediaType: details.mediaType, id: details.id, name: details.name, year: details.year, poster: details.poster)
-            return
-        }
-        if case .some(let kept) = await CloudPosters.shared.kept(name) { work = kept; return }
-        // An Emby or Jellyfin server's items come with their own artwork.
-        guard file.artwork == nil else { return }
-        let found = await CloudPosters.shared.work(for: name)
+        let found = await foundWork()
         if !Task.isCancelled { work = found }
+    }
+
+    private func foundWork() async -> CloudPosters.Work? {
+        let name = name
+        // What the viewer chose, here or on the title's page, comes first, then what that page found.
+        let key = CloudPosterMatch.key(file, client: client)
+        let kept = await TMDBMatchStore.shared.kept(for: key)?.details
+        if let choice = await TMDBMatchStore.shared.choice(for: key) {
+            guard case .work(let type, let id, let season) = choice else { return nil }
+            if let kept, kept.mediaType == type, kept.id == id { return CloudPosters.Work(kept) }
+            return await CloudPosters.shared.work(chosen: type, id: id, season: season)
+        }
+        if let kept { return CloudPosters.Work(kept) }
+        if case .some(let kept) = await CloudPosters.shared.kept(name) { return kept }
+        // An Emby or Jellyfin server's items come with their own artwork.
+        guard file.artwork == nil else { return nil }
+        return await CloudPosters.shared.work(for: name)
     }
 
     /// The name looked up: a season folder's or an episode file's is the title of the folder holding it.
@@ -101,6 +113,63 @@ struct CloudPosterLink<Folder: View>: View {
         return [name.title, name.season.map { L10n.text("Season %@", String($0)) }].compactMap { $0 }.joined(separator: " · ")
     }
 }
+
+/// A drive's folder or video to match by hand (#6232): a folder nothing was found for opens as a folder, so it never
+/// reached the title page, where a match is corrected.
+struct CloudPosterMatch: Identifiable {
+    let file: CloudFile
+    /// The key the title's page and its card keep the choice by.
+    let key: String
+    let title: String
+    let season: Int?
+    var id: String { key }
+
+    static func key(_ file: CloudFile, client: CatalogClient) -> String {
+        TMDBMatchStore.key(source: client.site.key, video: CloudFilesSource.titleVideo(file).id)
+    }
+
+    /// Nil for what isn't a title of its own: a folder that sorts others (电影), a season's folder, an episode's file, or
+    /// what comes with its server's artwork.
+    @MainActor init?(_ file: CloudFile, client: CatalogClient) {
+        let name = MediaName(file.name, isFile: !file.isFolder)
+        guard TMDBLookup.applies(to: client.site), file.artwork == nil, name.isTitle, !name.isSeasonOnly,
+              file.isFolder || name.episode == nil else { return nil }
+        self.file = file
+        key = Self.key(file, client: client)
+        title = name.title
+        season = name.season
+    }
+}
+
+#if !os(tvOS)
+/// The title page's picker, for a card: ready once it knows what was chosen before.
+struct CloudPosterMatchSheet: View {
+    let match: CloudPosterMatch
+    let didChoose: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var lookup = TMDBLookup()
+    @State private var prepared = false
+
+    var body: some View {
+        if prepared {
+            TMDBPicker(lookup: lookup, title: match.title, didChoose: didChoose)
+        } else {
+            NavigationStack {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } } }
+            }
+            #if os(macOS)
+            .frame(minWidth: 420, minHeight: 520)
+            #endif
+            .task {
+                lookup.namedSeason = match.season
+                _ = await lookup.prepare(key: match.key)
+                if !Task.isCancelled { prepared = true }
+            }
+        }
+    }
+}
+#endif
 
 /// Which Cloud Files folders show their contents as posters: the viewer's choice for each, and for a folder never chosen,
 /// the one it was opened from.

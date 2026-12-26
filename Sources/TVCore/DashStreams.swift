@@ -13,6 +13,9 @@ import VideoToolbox
 /// `dash` is `{"video": [Representation], "audio": [Representation], "duration": seconds}`, each
 /// representation `{id, label, codecs, width, height, bandwidth, frameRate, range, urls, initialization,
 /// indexRange}` (byte ranges as "start-end"; `range` "PQ" for HDR10).
+///
+/// Dolby pictures and sound come beside them, as `dolbyVision` and `dolbyAudio` (#4011): a version that can't describe
+/// them to AVPlayer reads `video` and `audio` alone. A sound's `channels` is HLS's ("6", "16/JOC" for Atmos).
 public enum DashStreams {
     public static let scheme = "tvbox-dash"
 
@@ -45,27 +48,35 @@ public enum DashStreams {
 
     /// The master playlist address for a play result's `dash`, or nil when it has no usable video.
     /// `danmaku` is the result's comment feed, which the files keep for downloads.
-    static func stream(_ dash: [String: JSONValue], headers: [String: String], danmaku: String?, session: URLSession = .shared) async throws -> URL? {
-        let videos = choose((dash["video"]?.array ?? []).compactMap { $0.object.flatMap(Representation.init) })
+    static func stream(_ dash: [String: JSONValue], headers: [String: String], danmaku: String?, session: URLSession = .shared,
+                       showsDolbyVision: Bool = Self.showsDolbyVision) async throws -> URL? {
+        func representations(_ key: String) -> [Representation] { (dash[key]?.array ?? []).compactMap { $0.object.flatMap(Representation.init) } }
+        let dolby = representations("dolbyVision").map { item in var item = item; item.isDolbyVision = true; return item }
+        // A Dolby Vision picture only where the screen shows it: elsewhere the best of the others plays, as before.
+        let videos = choose((representations("video") + dolby).filter { showsDolbyVision || !$0.isDolbyVision })
         guard !videos.isEmpty else { return nil }
         // Best first. Only the best is indexed with the videos; the rest are fallbacks (below), so
         // a healthy stream costs no extra requests.
-        let audios = (dash["audio"]?.array ?? []).compactMap { $0.object.flatMap(Representation.init) }
+        let audios = representations("dolbyAudio") + representations("audio")
             .enumerated().sorted { ($0.element.bandwidth, -$0.offset) > ($1.element.bandwidth, -$1.offset) }.map(\.element)
         let audio = audios.first
 
         // Each index is a small range request; a quality whose files are unreachable is left out.
         let indexed = await withTaskGroup(of: (Int, SegmentIndex?).self) { group in
             for (position, item) in (videos + [audio].compactMap { $0 }).enumerated() {
-                // A picture the result doesn't name a range for is read from its file (#7092).
-                let readsTransfer = position < videos.count && item.range == "SDR"
+                // A picture the result doesn't name a range for is read from its file (#7092), and a Dolby Vision one always.
+                let readsTransfer = position < videos.count && (item.range == "SDR" || item.isDolbyVision)
                 group.addTask { (position, try? await index(item, headers: headers, session: session, readsTransfer: readsTransfer)) }
             }
             var found: [Int: SegmentIndex] = [:]
             for await (position, index) in group { found[position] = index }
             return found
         }
-        let video = videos.indices.compactMap { position in indexed[position].map { (videos[position], $0) } }
+        let video = videos.indices.compactMap { position in indexed[position].map { (videos[position], $0) } }.filter { item, index in
+            guard item.isDolbyVision, index.dolbyVision == nil else { return true }
+            Diagnostics.shared.record(.warning, "dash", "no Dolby Vision configuration in the file quality=\(item.quality) codec=\(item.codecs)")
+            return false
+        }
         guard !video.isEmpty else { throw TVError.unsupported(L10n.text("The video servers could not be reached. Try again later.")) }
         var sound = audio.flatMap { audio in indexed[videos.count].map { (audio, $0) } }
         // The best audio's index failing used to leave the whole stream silent, however many lower
@@ -87,7 +98,7 @@ public enum DashStreams {
         var master = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-INDEPENDENT-SEGMENTS"]
         if let sound {
             files["audio.m3u8"] = media(sound.1)
-            master.append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"\(address("audio.m3u8"))\"")
+            master.append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Audio\",DEFAULT=YES,AUTOSELECT=YES,\(sound.0.channels.map { "CHANNELS=\"\($0)\"," } ?? "")URI=\"\(address("audio.m3u8"))\"")
         }
         // Each quality also gets a master of its own, which the player switches to when it is chosen.
         let header = master
@@ -99,13 +110,16 @@ public enum DashStreams {
             // An HDR10 (PQ) picture declared SDR is refused outright: AVPlayer fails with -12927 before it plays
             // (#7092; HDR-only episodes whose result or manifest names no range). HLG declared SDR plays, and
             // stays SDR: an HLG label is what some devices refuse (the remuxers' `masterWithoutHLG`).
-            let range = item.range == "SDR" && index.transfer == 16 ? "PQ" : item.range
+            let vision = item.isDolbyVision ? index.dolbyVision : nil
+            let range = vision?.range ?? (item.range == "SDR" && index.transfer == 16 ? "PQ" : item.range)
             if range != item.range { Diagnostics.shared.record(.info, "dash", "range PQ from the file quality=\(item.quality) codec=\(item.codecs)") }
             let rates = [index.bitRates, sound?.1.bitRates].compactMap { $0 }
             var attributes = ["BANDWIDTH=\(rates.reduce(0) { $0 + $1.peak })", "AVERAGE-BANDWIDTH=\(rates.reduce(0) { $0 + $1.average })",
-                              "CODECS=\"\([item.codecs, sound?.0.codecs].compactMap { $0 }.joined(separator: ","))\"",
+                              "CODECS=\"\([vision?.codecs ?? item.codecs, sound?.0.codecs].compactMap { $0 }.joined(separator: ","))\"",
                               "RESOLUTION=\(item.width)x\(item.height)", "VIDEO-RANGE=\(range)"]
-            if let rate = item.frameRate { attributes.append(String(format: "FRAME-RATE=%.3f", rate)) }
+            if let supplemental = vision?.supplemental { attributes.append("SUPPLEMENTAL-CODECS=\"\(supplemental)\"") }
+            // AVPlayer drops an HDR quality without a FRAME-RATE (-12642), and with it the only one there is: 30 stands in.
+            if let rate = item.frameRate ?? (range == "SDR" ? nil : 30) { attributes.append(String(format: "FRAME-RATE=%.3f", rate)) }
             if sound != nil { attributes.append("AUDIO=\"audio\"") }
             streamInfo[item.quality] = attributes.joined(separator: ",")
             let variant = ["#EXT-X-STREAM-INF:" + attributes.joined(separator: ","), address(name)]
@@ -141,7 +155,7 @@ public enum DashStreams {
         let av1 = VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)
         func rank(_ item: Representation) -> Int? {
             let codec = item.codecs.lowercased()
-            if codec.hasPrefix("hvc1") || codec.hasPrefix("hev1") { return hevc ? 0 : nil }
+            if ["hvc1", "hev1", "dvh1", "dvhe"].contains(where: codec.hasPrefix) { return hevc ? 0 : nil }
             if codec.hasPrefix("avc1") || codec.hasPrefix("avc3") { return item.range == "PQ" ? nil : 1 }
             if codec.hasPrefix("av01") { return av1 ? 2 : nil }
             return nil
@@ -150,6 +164,15 @@ public enum DashStreams {
         return Dictionary(grouping: usable, by: \.quality).values
             .compactMap { $0.min { rank($0)! < rank($1)! } }
             .sorted { ($0.quality, $0.bandwidth) > ($1.quality, $1.bandwidth) }
+    }
+
+    /// Whether this screen shows Dolby Vision: the TV's own on Apple TV. The Mac only says HDR, and tone maps the rest.
+    public static var showsDolbyVision: Bool {
+        #if os(macOS)
+        AVPlayer.eligibleForHDRPlayback
+        #else
+        AVPlayer.availableHDRModes.contains(.dolbyVision)
+        #endif
     }
 
     static func media(_ index: SegmentIndex) -> String {
@@ -189,6 +212,7 @@ public enum DashStreams {
                     let head: Data?
                     if joined { head = data.prefix(item.initialization.count) } else { head = try? await read(item.initialization, from: url) }
                     index.transfer = head.flatMap { transfer(initialization: Data($0)) }
+                    if item.isDolbyVision { index.dolbyVision = head.flatMap { DashDolbyVision(initialization: Data($0)) } }
                 }
                 return index
             } catch { failure = error }
@@ -319,6 +343,10 @@ struct Representation: Sendable {
     let urls: [URL]
     let initialization: ClosedRange<Int>
     let index: ClosedRange<Int>
+    /// A sound's HLS CHANNELS: "6", or "16/JOC" for Dolby Atmos. Nil when the result doesn't say.
+    let channels: String?
+    /// A Dolby Vision picture, described by its file's own configuration (`DashDolbyVision`).
+    var isDolbyVision: Bool
 
     init?(_ json: [String: JSONValue]) {
         func range(_ text: String?) -> ClosedRange<Int>? {
@@ -338,12 +366,34 @@ struct Representation: Sendable {
         let given = json["label"]?.string ?? ""
         label = given.isEmpty ? StreamQuality.label(quality, height: height) : given
         let videoRange = (json["range"]?.string ?? "SDR").uppercased()
+        channels = json["channels"]?.string.flatMap { $0.wholeMatch(of: /\d+(\/JOC)?/) == nil ? nil : $0 }
+        isDolbyVision = ["dvh1", "dvhe"].contains(where: codecs.lowercased().hasPrefix)
         self.range = ["PQ", "HLG"].contains(videoRange) ? videoRange : "SDR"
         if let rate = json["frameRate"]?.double { frameRate = rate > 0 ? rate : nil } else {
             let rate = json["frameRate"]?.string ?? ""
             let fraction = rate.split(separator: "/").compactMap { Double($0) }
             frameRate = fraction.count == 2 && fraction[1] > 0 ? fraction[0] / fraction[1] : Double(rate).flatMap { $0 > 0 ? $0 : nil }
         }
+    }
+}
+
+/// How a master playlist describes a Dolby Vision picture, from the configuration (`dvcC`, `dvvC`) in its file's
+/// initialization section. Bilibili's are profile 5 (`dvh1`, Dolby Vision alone) and profile 8 (`hvc1`, an HDR10, SDR
+/// or HLG picture that Dolby Vision is added to, which HLS names in SUPPLEMENTAL-CODECS).
+struct DashDolbyVision: Sendable, Equatable {
+    let codecs: String
+    let supplemental: String?
+    let range: String
+
+    init?(initialization data: Data) {
+        guard let record = RemuxPlan.box("dvcC", in: data) ?? RemuxPlan.box("dvvC", in: data), let vision = RemuxPlan.doviCodec(record) else { return nil }
+        if vision.codec.hasPrefix("dvh1.05.") {
+            codecs = vision.codec; supplemental = nil; range = "PQ"
+            return
+        }
+        guard vision.codec.hasPrefix("dvh1.08."), let base = [1: ("db1p", "PQ"), 2: ("db2g", "SDR"), 4: ("db4h", "HLG")][vision.compatibility],
+              let hevc = RemuxPlan.box("hvcC", in: data).flatMap({ RemuxPlan.hevcCodec($0) }) else { return nil }
+        codecs = hevc; supplemental = "\(vision.codec)/\(base.0)"; range = base.1
     }
 }
 
@@ -356,6 +406,8 @@ struct SegmentIndex: Sendable {
     let url: URL
     /// The transfer characteristics the file's initialization section names (`DashStreams.transfer`), when read.
     var transfer: Int?
+    /// What its Dolby Vision configuration says, for a Dolby Vision picture.
+    var dolbyVision: DashDolbyVision?
 
     /// `data` is the box itself, read from byte `start` of the file.
     init(sidx data: Data, at start: Int, initialization: ClosedRange<Int>, url: URL) throws {

@@ -67,7 +67,11 @@ struct HomeView: View {
     /// The sections the profile has switched on (#3904 follow-up: each profile's own, like the order).
     private var shownSections: Set<HomeSection> {
         let layout = store.watchNowLayout
-        return Set(HomeSection.allCases.filter { layout.shows($0.rawValue) })
+        // The comics and novels rows go with their own sections, which are away while nothing is subscribed there.
+        let away = Set(store.hiddenSections)
+        return Set(HomeSection.allCases.filter {
+            layout.shows($0.rawValue) && !($0 == .mangaFavorites && away.contains(.manga)) && !($0 == .novelFavorites && away.contains(.novels))
+        })
     }
     private var noAddedRows: Bool {
         guard let config = store.subscription else { return true }
@@ -77,6 +81,8 @@ struct HomeView: View {
     private var showsPinnedSources: Bool { store.watchNowLayout.shows(HomeSection.pinnedSources.rawValue) }
     private var showsRecommendations: Bool { store.watchNowLayout.shows(HomeSection.recommendations.rawValue) }
     private var showsFavorites: Bool { store.watchNowLayout.shows(HomeSection.favorites.rawValue) }
+    private var showsMangaFavorites: Bool { shownSections.contains(.mangaFavorites) }
+    private var showsNovelFavorites: Bool { shownSections.contains(.novelFavorites) }
     private var showsLiveTV: Bool { store.watchNowLayout.shows(HomeSection.liveTV.rawValue) }
 
     private var classic: some View {
@@ -152,6 +158,8 @@ struct HomeView: View {
             || (showsPinnedSources && !store.pinnedSources.isEmpty)
             || showsRecommendations
             || (showsFavorites && !store.homeFavorites.isEmpty)
+            || (showsMangaFavorites && !MangaStore.shared.favorites.isEmpty)
+            || (showsNovelFavorites && !NovelLibrary.shown(NovelStore.shared.shelf).isEmpty)
             || (showsLiveTV && !store.liveSources.isEmpty)
     }
 
@@ -170,7 +178,8 @@ struct HomeView: View {
                     case .custom(let site, let custom): WatchNowCustomRow(site: site, custom: custom, config: config, classic: true)
                     }
                 }
-                if !(showsContinueWatching || showsPinnedSources || showsRecommendations || showsFavorites || showsLiveTV),
+                if !(showsContinueWatching || showsPinnedSources || showsRecommendations || showsFavorites
+                     || showsMangaFavorites || showsNovelFavorites || showsLiveTV),
                    noAddedRows { allHidden }
                 WatchNowEditButton()
             } else {
@@ -190,6 +199,10 @@ struct HomeView: View {
         case .recommendations: RecommendationsView(config: config)
         case .favorites:
             if !store.homeFavorites.isEmpty { favorites }
+        case .mangaFavorites:
+            if !MangaStore.shared.favorites.isEmpty { mangaFavorites }
+        case .novelFavorites:
+            if !NovelLibrary.shown(NovelStore.shared.shelf).isEmpty { novelFavorites }
         case .liveTV:
             if !store.liveSources.isEmpty { playlists(config).id("live") }
         }
@@ -222,6 +235,12 @@ struct HomeView: View {
             }
             if showsFavorites, !store.homeFavorites.isEmpty {
                 loadingSection(HomeSection.favorites.title, action: { openSection(.favorites) }) { cardRow }
+            }
+            if showsMangaFavorites, !MangaStore.shared.favorites.isEmpty {
+                loadingSection(HomeSection.mangaFavorites.title, action: { openSection(.manga) }) { cardRow }
+            }
+            if showsNovelFavorites, !NovelLibrary.shown(NovelStore.shared.shelf).isEmpty {
+                loadingSection(HomeSection.novelFavorites.title, action: { openSection(.novels) }) { cardRow }
             }
             if showsLiveTV, !store.liveSources.isEmpty {
                 loadingSection(HomeSection.liveTV.title, action: { openSection(.live) }) { ChannelSkeletonGrid(count: 3) }
@@ -404,6 +423,36 @@ struct HomeView: View {
                 }.padding(.vertical, 6)
             }
         }
+    }
+
+    private var mangaFavorites: some View {
+        let items = MangaStore.shared.favorites
+        return VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            SectionHeader(title: HomeSection.mangaFavorites.title) { openSection(.manga) }
+            ChipRow {
+                HStack(spacing: Layout.cardSpacing) {
+                    ForEach(Array(items.prefix(12))) { favorite in
+                        MangaComicLink(comic: favorite.comic).frame(width: Layout.cardMin)
+                    }
+                }.padding(.vertical, 6)
+            }
+        }
+        .accessibilityIdentifier("home.mangaFavorites")
+    }
+
+    private var novelFavorites: some View {
+        let items = NovelLibrary.shown(NovelStore.shared.shelf)
+        return VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            SectionHeader(title: HomeSection.novelFavorites.title) { openSection(.novels) }
+            ChipRow {
+                HStack(spacing: Layout.cardSpacing) {
+                    ForEach(Array(items.prefix(12))) { entry in
+                        NovelBookLink(book: entry.book).frame(width: Layout.cardMin)
+                    }
+                }.padding(.vertical, 6)
+            }
+        }
+        .accessibilityIdentifier("home.novelFavorites")
     }
 
     private func playlists(_ config: Subscription) -> some View {
@@ -703,10 +752,11 @@ private enum PosterSurface {
     static let raised = Color(light: Color(red: 0.83, green: 0.86, blue: 0.91), dark: Color(red: 0.11, green: 0.15, blue: 0.25))
 }
 
-/// A section of Watch Now that Settings can hide. Each one shows until it is switched off, in each profile on its own
+/// A section of Watch Now that Settings can hide. Each one shows until it is switched off, except the comics and novels
+/// rows, which are off until switched on (`WatchNowLayout.offAtFirst`), in each profile on its own
 /// (`WatchNowLayout.shows`).
 enum HomeSection: String, CaseIterable, Identifiable {
-    case upNext, continueWatching, pinnedSources, recommendations, favorites, liveTV
+    case upNext, continueWatching, pinnedSources, recommendations, favorites, mangaFavorites, novelFavorites, liveTV
     var id: String { rawValue }
     /// The sections Watch Now has.
     static var available: [HomeSection] { allCases }
@@ -719,6 +769,8 @@ enum HomeSection: String, CaseIterable, Identifiable {
         case .pinnedSources: L10n.text("Pinned Sources")
         case .recommendations: L10n.text("Recommendations")
         case .favorites: L10n.text("Favorites")
+        case .mangaFavorites: L10n.text("Favorite Comics")
+        case .novelFavorites: L10n.text("Favorite Novels")
         case .liveTV: L10n.text("Live TV")
         }
     }
@@ -729,6 +781,8 @@ enum HomeSection: String, CaseIterable, Identifiable {
         case .pinnedSources: "pin.fill"
         case .recommendations: "sparkles"
         case .favorites: AppSection.favorites.icon
+        case .mangaFavorites: AppSection.manga.icon
+        case .novelFavorites: AppSection.novels.icon
         case .liveTV: AppSection.live.icon
         }
     }
@@ -739,6 +793,8 @@ enum HomeSection: String, CaseIterable, Identifiable {
         case .pinnedSources: .purple
         case .recommendations: .orange
         case .favorites: Brand.rose
+        case .mangaFavorites: .teal
+        case .novelFavorites: .indigo
         case .liveTV: .red
         }
     }
