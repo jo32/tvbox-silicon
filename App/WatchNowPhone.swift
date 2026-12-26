@@ -46,6 +46,33 @@ struct WatchNowPhonePage: View {
                             WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: words, leads: leads, usesPosterTint: usesPosterTint)
                         }
                         LazyVStack(alignment: .leading, spacing: 30) {
+                            // The song left paused when the mini player was closed (#8488): a small strip
+                            // here, so it can be found and resumed without hunting through Music.
+                            if store.music.track == nil, let point = store.music.library.resumePoint,
+                               let track = point.queue.current {
+                                HStack(spacing: 12) {
+                                    MusicArtwork(url: track.artwork, size: 44)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(L10n.text("Continue Playing")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
+                                        Text(track.displayTitle).font(.headline).lineLimit(1)
+                                        Text(track.displayArtistLine).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer(minLength: 8)
+                                    Button { store.music.resume() } label: {
+                                        Image(systemName: "play.fill").font(.title3)
+                                            .frame(width: 44, height: 44).glassSurface(.regular, in: Circle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(L10n.text("Continue Playing"))
+                                    .accessibilityIdentifier("home.continuePlaying.play")
+                                }
+                                .padding(12)
+                                .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .padding(.horizontal, DiscoverLayout.gutter)
+                                .contentShape(Rectangle())
+                                .onTapGesture { store.section = .music }
+                                .accessibilityIdentifier("home.continuePlaying")
+                            }
                             // A holiday's greeting and picks lead the rows while it lasts.
                             FestivalShelf()
                             rows { id in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
