@@ -364,7 +364,7 @@ struct BangumiAccountView: View {
                     HStack(spacing: 12) {
                         SecureField(L10n.text("Access Token"), text: $token).autocorrectionDisabled().onSubmit(signIn).accessibilityIdentifier("bangumi.token")
                         Button(action: signIn) {
-                            Text(L10n.text("Sign In")).opacity(working ? 0 : 1).overlay { if working { ProgressView().controlSize(.small) } }
+                            Text(L10n.text("Sign In")).opacity(working ? 0 : 1).overlay { if working { ProgressView().appControlSize(.small) } }
                         }
                         .settingsButton(prominent: true)
                         .disabled(working || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -446,7 +446,7 @@ struct BangumiAccountView: View {
                 .disabled(working)
                 .accessibilityIdentifier("bangumi.token")
             Group {
-                if working { ProgressView().controlSize(.small).frame(width: 38) }
+                if working { ProgressView().appControlSize(.small).frame(width: 38) }
                 else if token.isEmpty {
                     Button(action: paste) {
                         Text(L10n.text("Paste")).font(.subheadline.weight(.semibold)).padding(.horizontal, 15).frame(height: 38)
