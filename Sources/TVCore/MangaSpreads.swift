@@ -33,6 +33,16 @@ public enum MangaAutoAdvance {
     }
 }
 
+/// Finding a chapter in the reader's chapter list by its title: a long comic's list is a thousand rows of
+/// scrolling without it. An empty query matches everything; otherwise the title must contain the query the way
+/// the system's own search fields judge it (case and accents aside).
+public enum MangaChapterSearch {
+    public static func matches(title: String, query: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return query.isEmpty || title.localizedStandardContains(query)
+    }
+}
+
 /// New chapters of the comics the viewer follows (#1105): the chapter count the source shows now, against the count the
 /// viewer last saw, on the comic's page or while reading. Both are kept by comic.
 public struct MangaUpdates: Codable, Equatable, Sendable {

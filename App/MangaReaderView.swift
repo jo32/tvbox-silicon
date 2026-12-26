@@ -2128,11 +2128,17 @@ private struct MangaChapterPicker: View {
     let model: MangaReaderModel
     let pick: (Int) -> Void
     @State private var store = MangaStore.shared
+    @State private var query = ""
     @Environment(\.dismiss) private var dismiss
+    /// The chapters the search leaves, each with its place in the comic: picking one still opens that chapter,
+    /// and the read marks and menus still judge it by its real index.
+    private var shown: [(offset: Int, element: MangaChapter)] {
+        Array(model.chapters.enumerated()).filter { MangaChapterSearch.matches(title: $0.element.title, query: query) }
+    }
     var body: some View {
         NavigationStack {
             ScrollViewReader { reader in
-                List(Array(model.chapters.enumerated()), id: \.offset) { index, chapter in
+                List(shown, id: \.offset) { index, chapter in
                     let read = store.isChapterRead(chapter, of: model.comic)
                     Button { pick(index) } label: {
                         HStack {
@@ -2147,8 +2153,12 @@ private struct MangaChapterPicker: View {
                     .contextMenu { menu(chapter, at: index, read: read) }
                     .id(index)
                 }
+                .overlay {
+                    if shown.isEmpty { ContentUnavailableView.search(text: query) }
+                }
                 .onAppear { reader.scrollTo(model.position.chapter, anchor: .center) }
             }
+            .searchable(text: $query, prompt: L10n.text("Search Chapters"))
             .navigationTitle(L10n.text("Chapters"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
