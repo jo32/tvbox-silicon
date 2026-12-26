@@ -222,15 +222,39 @@ private struct MangaHistoryPage: View {
                 EmptyResults(symbol: "clock", title: L10n.text("No Comics"), message: L10n.text("Comics you read show here.")).padding(.top, 60)
             }
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(store.history) { progress in
-                    MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress), remainingChapters: progress.remainingChapters)
-                        .contextMenu { MangaShelfMenu(entry: .init(comic: progress.comic, progress: progress)) }
+                // Headings only where the history spans them: a short one stays the flat grid
+                // it has always been, a long one says what was read today and what is older.
+                let groups = MangaLibrary.grouped(store.history)
+                if groups.count > 1 {
+                    ForEach(groups, id: \.group) { entry in
+                        Section {
+                            ForEach(entry.items) { progress in
+                                MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress), remainingChapters: progress.remainingChapters)
+                                    .contextMenu { MangaShelfMenu(entry: .init(comic: progress.comic, progress: progress)) }
+                            }
+                        } header: {
+                            SectionHeader(title: historyGroupTitle(entry.group))
+                        }
+                    }
+                } else {
+                    ForEach(store.history) { progress in
+                        MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress), remainingChapters: progress.remainingChapters)
+                            .contextMenu { MangaShelfMenu(entry: .init(comic: progress.comic, progress: progress)) }
+                    }
                 }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
         .background { Backdrop() }
+    }
+    private func historyGroupTitle(_ group: MangaLibrary.HistoryGroup) -> String {
+        switch group {
+        case .today: L10n.text("Today")
+        case .yesterday: L10n.text("Yesterday")
+        case .thisWeek: L10n.text("This Week")
+        case .earlier: L10n.text("Earlier")
+        }
     }
 }
 

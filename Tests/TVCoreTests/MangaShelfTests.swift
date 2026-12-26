@@ -404,6 +404,31 @@ func comicShelfSaveCost() throws {
             == ["Bleach", "Naruto", "Akira"])
 }
 
+/// Continue Reading's headings: today, yesterday, the rest of this week, and earlier, each
+/// keeping the history's order and empty groups left out.
+@Test func mangaHistoryGroupsByWhenLastRead() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    calendar.firstWeekday = 2
+    func day(_ day: Int, _ hour: Int = 12) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))!
+    }
+    func progress(_ title: String, _ updated: Date) -> MangaLibrary.Progress {
+        MangaLibrary.Progress(comic: MangaComic(id: title, sourceKey: "s", title: title), chapterID: "c1",
+                              chapterTitle: "Chapter 1", chapterIndex: 0, chapterCount: 10, page: 0, pageCount: 20,
+                              updated: updated)
+    }
+    // Saturday 26 December 2026; the week began Monday the 21st.
+    let history = [progress("Today A", day(26, 9)), progress("Today B", day(26, 1)),
+                   progress("Yesterday", day(25)), progress("This Week", day(22)),
+                   progress("Earlier", day(20))]
+    let groups = MangaLibrary.grouped(history, now: day(26, 15), calendar: calendar)
+    #expect(groups.map(\.group) == [.today, .yesterday, .thisWeek, .earlier])
+    #expect(groups[0].items.map(\.comic.title) == ["Today A", "Today B"])
+    #expect(MangaLibrary.grouped([history[0]], now: day(26, 15), calendar: calendar).map(\.group) == [.today])
+    #expect(MangaLibrary.grouped([], now: day(26, 15), calendar: calendar).isEmpty)
+}
+
 /// The cover's chapters-left badge (#10023) counts the chapters after the one being read, and shows
 /// nothing for the last chapter or a list whose groups aren't known. Another group's chapters don't count.
 @Test func mangaProgressCountsChaptersLeftAfterTheOneBeingRead() throws {

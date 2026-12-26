@@ -79,6 +79,31 @@ public enum MangaLibrary {
         }
     }
 
+    /// When a comic in Continue Reading was last read, for the page's headings: a long history was
+    /// one unbroken wall of covers, with no sense of what was read today and what months ago.
+    public enum HistoryGroup: CaseIterable, Sendable {
+        case today, yesterday, thisWeek, earlier
+    }
+    /// The history under its headings, newest group first, each keeping the order passed in (the
+    /// history's own, most recently read first) and empty groups left out. Yesterday keeps its own
+    /// heading even where it fell in last week; This Week is the rest of the current week.
+    public static func grouped(_ history: [Progress], now: Date = Date(),
+                               calendar: Calendar = .current) -> [(group: HistoryGroup, items: [Progress])] {
+        let today = calendar.startOfDay(for: now)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        let week = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? today
+        return HistoryGroup.allCases.compactMap { group in
+            let items = history.filter { Self.group(of: $0.updated, today: today, yesterday: yesterday, week: week) == group }
+            return items.isEmpty ? nil : (group, items)
+        }
+    }
+    private static func group(of date: Date, today: Date, yesterday: Date, week: Date) -> HistoryGroup {
+        if date >= today { .today }
+        else if date >= yesterday { .yesterday }
+        else if date >= week { .thisWeek }
+        else { .earlier }
+    }
+
     /// One chapter of a comic kept to come back to (#3721).
     public struct Bookmark: Codable, Hashable, Sendable, Identifiable {
         public var comic: MangaComic
