@@ -20,6 +20,7 @@ import TVCore
 
     let comic: MangaComic
     let chapters: [MangaChapter]
+    let groupEnds: [Int]
     private(set) var loaded: [Chapter] = []
     var position: Position
     /// Where to scroll or page to; the views clear it once there.
@@ -74,6 +75,7 @@ import TVCore
     init(_ reading: MangaReading) {
         comic = reading.comic
         chapters = reading.chapters
+        groupEnds = reading.groupEnds
         position = Position(chapter: reading.chapter, page: reading.page, part: reading.part.flatMap { MangaPiece.Part(rawValue: $0) } ?? .whole)
         mode = MangaStore.shared.mode(for: reading.comic)
         translation.reader = self
@@ -306,7 +308,8 @@ import TVCore
         MangaStore.shared.record(MangaLibrary.Progress(comic: comic, chapterID: chapters.indices.contains(position.chapter) ? chapters[position.chapter].id : nil,
                                                        chapterTitle: title(position.chapter), chapterIndex: position.chapter,
                                                        chapterCount: chapters.count, page: position.page, pageCount: currentPages.count,
-                                                       part: position.part == .whole ? nil : position.part.rawValue))
+                                                       part: position.part == .whole ? nil : position.part.rawValue,
+                                                       chaptersLeft: MangaLibrary.Progress.chaptersLeft(after: position.chapter, groupEnds: groupEnds)))
     }
 
     /// The chapter is finished: the reader reached its end, in the vertical reader's end break or past the paged
@@ -2149,7 +2152,7 @@ private struct MangaChapterPicker: View {
         }
         if index > 0 {
             Button(L10n.text("Mark as Read Up to Here"), menuIcon: "text.badge.checkmark") {
-                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: model.chapters, chapters: model.chapters, of: model.comic) }
+                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: model.chapters, chapters: model.chapters, groupEnds: model.groupEnds, of: model.comic) }
             }
         }
         let bookmarked = store.isBookmarked(chapter.id, of: model.comic)

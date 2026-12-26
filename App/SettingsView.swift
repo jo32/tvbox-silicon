@@ -2987,7 +2987,7 @@ private extension FormSettingsView {
         #endif
         add(.ratingSources, title: L10n.text("Rating Sources"), section: secGeneral,
             keywords: ["rating", "ratings", "score", "scores", "douban", "imdb", "tmdb", "trakt", "metacritic", "letterboxd",
-                       "评分", "评分来源", "豆瓣", "評分", "評価", "평점"])
+                       "评分", "评分来源", "豆瓣", "評分", "評価", "평점", "background", "capsule", "背景", "胶囊"])
 
         #if os(iOS)
         add(.playback, title: L10n.text("Playback"), section: secPlayback,
@@ -4252,20 +4252,6 @@ struct SectionVisibilitySettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.sections." + section.rawValue)
                 }
-                // Podcasts and Audiobooks have pages in More but no section (#9218), so they were
-                // missing here and could not be hidden at all (#10079, #10033).
-                Toggle(isOn: Binding(get: { !store.hiddenListeningPages.contains(.podcasts) },
-                                     set: { on in if on { store.hiddenListeningPages.remove(.podcasts) } else { store.hiddenListeningPages.insert(.podcasts) } })) {
-                    FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Podcasts"))
-                }
-                .settingsSwitch()
-                .accessibilityIdentifier("settings.sections.podcasts")
-                Toggle(isOn: Binding(get: { !store.hiddenListeningPages.contains(.audiobooks) },
-                                     set: { on in if on { store.hiddenListeningPages.remove(.audiobooks) } else { store.hiddenListeningPages.insert(.audiobooks) } })) {
-                    FormLabel(symbol: "headphones", tint: .purple, title: L10n.text("Audiobooks"))
-                }
-                .settingsSwitch()
-                .accessibilityIdentifier("settings.sections.audiobooks")
                 // The website's tabs on now: hiding one is remembered for that tab, not for the next one.
                 ForEach(Array(zip(AppSection.activities, Festivals.shared.activities)), id: \.1.id) { section, activity in
                     Toggle(isOn: Binding(get: { Festivals.shared.isShown(activity) }, set: { Festivals.shared.show(activity, $0) })) {
@@ -4438,6 +4424,7 @@ struct AddSubscriptionSheet: View {
 /// from. Every site the app knows is on until the viewer turns it off, so a new one arrives on.
 struct RatingSitesView: View {
     @State private var hidden = RatingSites.hidden()
+    @StoredSetting(RatingBackground.key) private var ratingBackground = true
     var body: some View {
         SettingsPage(title: L10n.text("Rating Sources"), symbol: "star.circle.fill") {
             SettingsGroup(footer: L10n.text("Scores from the sites left on, in this order. Turning one off leaves the others as they are.")) {
@@ -4452,6 +4439,13 @@ struct RatingSitesView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.ratingSite.\(kind.rawValue)")
                 }
+            }
+            SettingsGroup(footer: L10n.text("The dark capsule behind scores on a picture. Off, the scores sit on the picture itself.")) {
+                Toggle(isOn: $ratingBackground) {
+                    FormLabel(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Background"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.ratingBackground")
             }
         }
     }

@@ -416,6 +416,16 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
         hidden.append(.rss)
+        return Self.withListeningPages(hidden, audiobooks: hasAudiobooks)
+    }
+    /// Whether the Audiobooks page has anything to show: an audiobook on the bookshelf (#8044).
+    var hasAudiobooks: Bool { NovelStore.shared.shelf.contains(where: \.book.isAudio) }
+    /// The listening pages go with the section they belong to: Podcasts with Music, Audiobooks with Novels, and
+    /// Audiobooks stays out too while there are none.
+    private nonisolated static func withListeningPages(_ hidden: [AppSection], audiobooks: Bool = true) -> [AppSection] {
+        var hidden = hidden
+        if hidden.contains(.music), !hidden.contains(.podcasts) { hidden.append(.podcasts) }
+        if !audiobooks || hidden.contains(.novels), !hidden.contains(.audiobooks) { hidden.append(.audiobooks) }
         return hidden
     }
     /// Whether Novels is kept out of the tab bar and More. A subscription that only offers book source
@@ -429,7 +439,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// off in Settings › Appearance & Tab Bar › Hide or Show Sections on iOS (#8740). The tab order keeps them,
     /// so one switched back on returns to the place it had.
     var hiddenSections: [AppSection] {
-        automaticHiddenSections + userHiddenSections.filter { !automaticHiddenSections.contains($0) }
+        let automatic = automaticHiddenSections
+        return Self.withListeningPages(automatic + userHiddenSections.filter { !automatic.contains($0) })
     }
     /// Where the viewer's own section switches are kept: comma-separated `AppSection` raw values, per device as the
     /// phone's tab order is — a Mac or Apple TV layout is unlike the phone's, and Apple TV has its own in Settings ›
@@ -444,12 +455,6 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             let sections = userHiddenSections.subtracting([.settings, .festival])
             UserDefaults.standard.set(sections.map(\.rawValue).sorted().joined(separator: ","), forKey: Self.userHiddenSectionsKey)
         }
-    }
-    /// Podcasts and Audiobooks switched off in Hide or Show Sections (#10079, #10033): pages More
-    /// lists beside the sections, with no section of their own to switch. Per device, as above.
-    var hiddenListeningPages: Set<ListeningPage> = ListeningPage.hidden(
-        from: UserDefaults.standard.string(forKey: ListeningPage.hiddenKey) ?? "") {
-        didSet { UserDefaults.standard.set(ListeningPage.stored(hiddenListeningPages), forKey: ListeningPage.hiddenKey) }
     }
     /// The open profile's defaults: the main defaults for the main profile.
     private var defaults: UserDefaults

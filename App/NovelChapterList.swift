@@ -418,7 +418,12 @@ struct NovelChapterList: View {
             let saved = await NovelBooks.shared.savedIndexes(book, chapters: chapters)
             let indexes = Array(chapters.indices.filter { $0 >= start && !chapters[$0].isVolume && !saved.contains($0) }.prefix(50))
             if !indexes.isEmpty {
-                await download(indexes) { done, total in downloadProgress = (done, total) }
+                await NovelStore.shared.trackDownload(name: book.name) { report in
+                    await download(indexes) { done, total in
+                        downloadProgress = (done, total)
+                        report(done, total)
+                    }
+                }
             }
             savedCount = await NovelBooks.shared.savedCount(book, chapters: chapters)
             downloading = false
@@ -1105,8 +1110,11 @@ struct NovelDownloadSheet: View {
         downloadProgress = (0, indexes.count)
         let book = model.book, chapters = model.displayChapters
         Task { @MainActor in
-            _ = await NovelBooks.shared.downloadChapters(book, chapters: chapters, indexes) { done, total in
-                downloadProgress = (done, total)
+            await NovelStore.shared.trackDownload(name: book.name) { report in
+                _ = await NovelBooks.shared.downloadChapters(book, chapters: chapters, indexes) { done, total in
+                    downloadProgress = (done, total)
+                    report(done, total)
+                }
             }
             let saved = await savedChapters()
             offline = saved

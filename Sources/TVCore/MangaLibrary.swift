@@ -27,11 +27,22 @@ public enum MangaLibrary {
         /// Which half of a split spread was showing ("left"/"right"); nil for a whole page, and for
         /// progress saved before halves were kept.
         public var part: String?
+        /// Chapters after the one being read, in its own group (`MangaDetails.groupEnds`). Nil where the groups weren't
+        /// known, and for progress saved before it was kept: `chapterCount` counts every group.
+        public var chaptersLeft: Int?
         public var updated: Date
         public var id: String { comic.identity }
-        public init(comic: MangaComic, chapterID: String?, chapterTitle: String, chapterIndex: Int, chapterCount: Int, page: Int, pageCount: Int, part: String? = nil, updated: Date = Date()) {
+        /// For the cover's corner badge (#10023): the chapter in hand isn't counted, and an unknown or finished list
+        /// leaves none.
+        public var remainingChapters: Int { max(0, chaptersLeft ?? 0) }
+        /// The chapters after `index` in its group; nil when `groupEnds` doesn't reach it.
+        public static func chaptersLeft(after index: Int, groupEnds: [Int]) -> Int? {
+            guard index >= 0, let end = groupEnds.first(where: { $0 > index }) else { return nil }
+            return end - index - 1
+        }
+        public init(comic: MangaComic, chapterID: String?, chapterTitle: String, chapterIndex: Int, chapterCount: Int, page: Int, pageCount: Int, part: String? = nil, chaptersLeft: Int? = nil, updated: Date = Date()) {
             self.comic = comic; self.chapterID = chapterID; self.chapterTitle = chapterTitle; self.chapterIndex = chapterIndex
-            self.chapterCount = chapterCount; self.page = page; self.pageCount = pageCount; self.part = part; self.updated = updated
+            self.chapterCount = chapterCount; self.page = page; self.pageCount = pageCount; self.part = part; self.chaptersLeft = chaptersLeft; self.updated = updated
         }
     }
 
@@ -43,15 +54,28 @@ public enum MangaLibrary {
     }
 
     /// How Favorites are ordered (#4720), as the novel bookshelf sorts: updates first (the order
-    /// the page has always shown, passed in), by title, or by when each was added.
+    /// the page has always shown, passed in), by title, by when each was added, or by when each
+    /// was last read (#6857, as the bookshelf's Recently Read).
     public enum FavoriteSort: String, CaseIterable, Sendable {
-        case updates, title, added
+        case updates, title, added, recentlyRead
     }
-    public static func sorted(_ favorites: [Favorite], by sort: FavoriteSort) -> [Favorite] {
+    /// `lastRead`: when each comic was last read, by identity (`Progress.updated`); a favorite
+    /// never read, or fallen out of the history, sorts after the read ones, newest added first.
+    public static func sorted(_ favorites: [Favorite], by sort: FavoriteSort,
+                              lastRead: [String: Date] = [:]) -> [Favorite] {
         switch sort {
         case .updates: favorites
         case .title: favorites.sorted { $0.comic.title.localizedStandardCompare($1.comic.title) == .orderedAscending }
         case .added: favorites.sorted { $0.added > $1.added }
+        case .recentlyRead:
+            favorites.sorted {
+                switch (lastRead[$0.id], lastRead[$1.id]) {
+                case let (a?, b?): a != b ? a > b : $0.added > $1.added
+                case (_?, nil): true
+                case (nil, _?): false
+                case (nil, nil): $0.added > $1.added
+                }
+            }
         }
     }
 

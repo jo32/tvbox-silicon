@@ -402,17 +402,58 @@ import TVCore
         var done = 0, total = 0
         /// Set when it is over and chapters are missing; the card says so for a moment.
         var failed = 0
+        /// The book, for the system's continued-processing progress while the app is off screen.
+        var name = ""
         var text: String { total == 0 ? L10n.text("Downloading…") : L10n.text("Downloading… %@ of %@", "\(done)", "\(total)") }
+        var fraction: Double { total > 0 ? min(1, Double(done) / Double(total)) : 0 }
     }
     private(set) var caching: [String: Caching] = [:]
     @ObservationIgnored private var cachingTasks: [String: (run: UUID, task: Task<Void, Never>)] = [:]
+    /// Chapter downloads started from the reader (the download sheet, the contents' next fifty), kept here
+    /// for the same reason: leaving the reader neither loses them nor starts them twice, and the app
+    /// leaving the screen keeps them going with the whole-book caches.
+    private(set) var looseDownloads: [UUID: Caching] = [:]
+    @ObservationIgnored private var looseTasks: [UUID: Task<Void, Never>] = [:]
+
+    /// Every novel download under way, whole-book and reader-started, for the downloads lifecycle:
+    /// a stable id and its progress, so the system progress can follow it off screen. One that is over and only says
+    /// what is missing is no longer work.
+    var cachingWork: [(id: String, work: Caching)] {
+        var work: [(id: String, work: Caching)] = []
+        for (id, entry) in caching where entry.failed == 0 { work.append((id: "n" + id, work: entry)) }
+        for (id, entry) in looseDownloads { work.append((id: "l" + id.uuidString, work: entry)) }
+        return work
+    }
+
+    /// Runs a reader-started chapter download under the store's keeping: `work` reports settled/total
+    /// through the closure it is handed, as it already reports to its own view.
+    func trackDownload(name: String, _ work: @escaping @MainActor (@escaping @MainActor @Sendable (Int, Int) -> Void) async -> Void) async {
+        let id = UUID()
+        looseDownloads[id] = Caching(name: name)
+        #if !os(macOS)
+        DownloadsLifecycle.started()
+        #endif
+        let task = Task { @MainActor in
+            await work { [weak self] done, total in
+                self?.looseDownloads[id]?.done = done
+                self?.looseDownloads[id]?.total = total
+            }
+        }
+        looseTasks[id] = task
+        await task.value
+        looseTasks[id] = nil
+        looseDownloads[id] = nil
+    }
 
     /// Caches every chapter not already on disk, without opening the reader first. The freshest table of contents it
     /// can get is the one cached from, so chapters added since come too; offline, the saved contents are used.
     func cacheWholeBook(_ entry: NovelLibrary.ShelfBook) {
         let id = entry.id, book = entry.book, run = UUID()
         cancelCaching(entry)
-        caching[id] = Caching()
+        caching[id] = Caching(name: entry.book.name)
+        #if !os(macOS)
+        DownloadsLifecycle.started()
+        #endif
         let task = Task {
             var chapters = (try? await NovelBooks.shared.chapters(book, refresh: true)) ?? []
             if chapters.isEmpty { chapters = (try? await NovelBooks.shared.chapters(book)) ?? [] }
@@ -420,7 +461,8 @@ import TVCore
             syncChapters(chapters, for: book)
             let result = await NovelBooks.shared.downloadChapters(book, chapters: chapters, Array(chapters.indices)) { [weak self] done, total in
                 guard let self, self.cachingTasks[id]?.run == run else { return }
-                self.caching[id] = Caching(done: done, total: total)
+                self.caching[id]?.done = done
+                self.caching[id]?.total = total
             }
             guard cachingTasks[id]?.run == run else { return }
             let missing = result.stopped ? (caching[id]?.total ?? 0) - result.saved : result.failed
@@ -439,6 +481,15 @@ import TVCore
     func cancelCaching(_ entry: NovelLibrary.ShelfBook) {
         cachingTasks.removeValue(forKey: entry.id)?.task.cancel()
         caching[entry.id] = nil
+    }
+
+    /// The person stopped the system's continued-processing progress: stop every novel download with
+    /// the video, music and comic ones, so coming back to the app does not start them again.
+    func cancelAllCaching() {
+        for entry in cachingTasks.values { entry.task.cancel() }
+        cachingTasks = [:]
+        caching = [:]
+        for task in looseTasks.values { task.cancel() }
     }
 
     // MARK: Shelf
@@ -611,6 +662,13 @@ import TVCore
     func removeBookmark(_ id: NovelBookmark.ID, from book: NovelBook) {
         guard let index = shelfIndex(book) else { return }
         shelf[index].bookmarks.removeAll { $0.id == id }
+        saveShelf()
+    }
+    /// The reader's own words on a bookmark (#7935); an empty note clears it.
+    func setBookmarkNote(_ note: String, on id: NovelBookmark.ID, in book: NovelBook) {
+        guard let index = shelfIndex(book), let mark = shelf[index].bookmarks.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        shelf[index].bookmarks[mark].note = trimmed.isEmpty ? nil : trimmed
         saveShelf()
     }
 

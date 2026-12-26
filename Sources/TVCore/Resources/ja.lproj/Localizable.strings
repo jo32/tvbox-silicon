@@ -1515,6 +1515,9 @@
 "Popularity ↓" = "人気の高い順";
 "Popularity ↑" = "人気の低い順";
 "Rating Sources" = "評価ソース";
+"Rating Background" = "評価の背景";
+"The dark capsule behind scores on a picture. Off, the scores sit on the picture itself." = "写真の上の評価の後ろにある暗いカプセル。オフにすると評価が写真の上に直接表示されます。";
+
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "残したサイトの評価だけをこの順に表示します。1つを切ってもほかは変わりません。";
 "Rating ↓" = "評価の高い順";
 "Rating ↑" = "評価の低い順";

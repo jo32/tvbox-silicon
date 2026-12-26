@@ -10,6 +10,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case home = "Watch Now", discover = "Discover", live = "Live TV", music = "Music", manga = "Manga", novels = "Novels", rss = "RSS", search = "Global Search", sites = "Sources", files = "Cloud Files", favorites = "Favorites", history = "Playback History", downloads = "Downloads", settings = "Settings", more = "More"
     /// Messages from the website (App/Announcements.swift); only the phone lists it, in More.
     case messages = "Messages"
+    /// The listening pages More used to list after the sections (#9218): sections, so Edit Tab Bar orders them (#10091,
+    /// #10033). Only the phone lists them; elsewhere they are in Music's library.
+    case podcasts = "Podcasts", audiobooks = "Audiobooks"
     /// Apple TV's sidebar item for the song playing, first while one is loaded; it opens the player.
     case nowPlaying = "Now Playing"
     /// Incognito mode (#3021): listed with the sections, as the owner asked, but a switch rather than a page. Choosing
@@ -39,6 +42,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .search: "magnifyingglass"
         case .live: "dot.radiowaves.left.and.right"
         case .music: "music.note"
+        case .podcasts: "dot.radiowaves.left.and.right"
+        case .audiobooks: "headphones"
         case .manga: "book.fill"
         case .novels: "text.book.closed.fill"
         case .rss: "dot.radiowaves.up.forward"
@@ -825,6 +830,8 @@ struct SectionPage: View {
         case .search: GlobalSearchView()
         case .live: LiveView()
         case .music: MusicView()
+        case .podcasts: PodcastsView()
+        case .audiobooks: NovelShelfView(onlyAudio: true)
         case .manga: MangaView()
         case .novels: NovelView()
         case .rss: FeedView()
@@ -1292,7 +1299,7 @@ extension AppSection {
         case .history: "history"
         case .settings: "sliders"
         case .incognito: "eye-off"
-        case .messages, .more, .nowPlaying, .festival, .activity1, .activity2, .activity3: nil
+        case .messages, .podcasts, .audiobooks, .more, .nowPlaying, .festival, .activity1, .activity2, .activity3: nil
         }
     }
 }
