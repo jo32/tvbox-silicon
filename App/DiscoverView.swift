@@ -1046,7 +1046,7 @@ struct DiscoverView: View {
             sectionHeading(L10n.text("Browse by Genre"))
             #if os(tvOS)
             DiscoverTVRow {
-                ForEach(tvGenres) { genre in
+                ForEach(genres) { genre in
                     RouteLink { DiscoverBrowseView(title: genre.title, filter: genre.filter) } label: {
                         DiscoverTVGenreCard(title: genre.title, posters: genre.posters)
                     }.panelCardButton(cornerRadius: 20).accessibilityIdentifier("discover.genre.\(genre.id)")
@@ -1056,19 +1056,20 @@ struct DiscoverView: View {
             DiscoverRail {
                 // Lazy, as the other rails: an eager stack laid out every card of the row each time it scrolled in.
                 LazyHStack(spacing: 13) {
-                    ForEach([TMDBCatalog.Feed.family, .animation, .kids], id: \.self) { feed in
-                        RouteLink { DiscoverBrowseView(title: feed.title, filter: .genre(feed == .family ? 10751 : feed == .kids ? 10762 : 16, type: feed == .family ? .movie : .tv)) } label: {
+                    // The same genres the TV row shows (#8447): the phone row stopped at three.
+                    ForEach(genres) { genre in
+                        RouteLink { DiscoverBrowseView(title: genre.title, filter: genre.filter) } label: {
                             HStack(spacing: 15) {
                                 ZStack {
-                                    ForEach(Array(model.items(feed).prefix(3).enumerated()).reversed(), id: \.element.key) { index, item in
-                                        PosterImage(url: item.poster).frame(width: 49, height: 73).clipShape(RoundedRectangle(cornerRadius: 6))
+                                    ForEach(Array(genre.posters.prefix(3).enumerated()).reversed(), id: \.offset) { index, url in
+                                        PosterImage(url: url).frame(width: 49, height: 73).clipShape(RoundedRectangle(cornerRadius: 6))
                                             .rotationEffect(.degrees(Double(index) * 5)).offset(x: CGFloat(index) * 9)
                                     }
                                 }.frame(width: 72, height: 80)
-                                Text(feed.title).font(.system(size: 19, weight: .semibold))
+                                Text(genre.title).font(.system(size: 19, weight: .semibold)).lineLimit(2)
                             }
                             .frame(width: 197, height: 92).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 22))
-                        }.tmdbCardButton()
+                        }.tmdbCardButton().accessibilityIdentifier("discover.genre.\(genre.id)")
                     }
                 }.padding(.horizontal, DiscoverLayout.gutter)
             }
@@ -1076,9 +1077,8 @@ struct DiscoverView: View {
         }
     }
 
-    #if os(tvOS)
     /// Family, animation and kids from their own feeds, then the common genres with covers from every loaded row.
-    private var tvGenres: [DiscoverTVGenre] {
+    private var genres: [DiscoverTVGenre] {
         let feeds: [(TMDBCatalog.Feed, Int, TMDBMatch.MediaType)] = [(.family, 10751, .movie), (.animation, 16, .tv), (.kids, 10762, .tv)]
         var genres = feeds.map { feed, id, type in DiscoverTVGenre(id: id, title: feed.title, filter: .genre(id, type: type), posters: model.items(feed).compactMap(\.poster)) }
         let loaded = model.pages.values.flatMap(\.items)
@@ -1090,7 +1090,6 @@ struct DiscoverView: View {
         }
         return genres
     }
-    #endif
 
     private func rankings(width: CGFloat) -> some View {
         #if os(tvOS)
