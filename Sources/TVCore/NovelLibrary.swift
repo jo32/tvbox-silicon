@@ -913,11 +913,34 @@ public actor NovelBooks {
     }
 
     /// Chapters fetched at once by downloads, however many run: a site is asked no harder for two books than for one.
-    static let downloadLanes = 4
+    /// Eight, not four: a chapter is mostly its site answering, and the pooled runtimes (the search lanes, up to
+    /// thirty) were never the limit, so four left a whole book crawling at a quarter of the pool. Sources that
+    /// ask for a pace keep it below, whatever this says.
+    static let downloadLanes = 8
+    /// Chapters in flight for a source that sets its own pace: the pace spaces their starts, these overlap.
+    static let pacedDownloadLanes = 4
     /// Chapters in a row that fail before a download gives up on its source.
     static let downloadFailures = 5
     private var freeLanes = NovelBooks.downloadLanes
     private var laneWaiters: [CheckedContinuation<Void, Never>] = []
+    /// When the next chapter of a paced source may start, by source: the pace is between starts, so chapters
+    /// overlap while their starts keep the interval the source asked for.
+    private var pacedStarts: [String: ContinuousClock.Instant] = [:]
+
+    /// A paced chapter's start: now, or when the previous chapter's interval runs out.
+    static func paceStart(after previous: ContinuousClock.Instant?, now: ContinuousClock.Instant) -> ContinuousClock.Instant {
+        guard let previous, previous > now else { return now }
+        return previous
+    }
+
+    /// Books this chapter's start and says how long to wait for it. Booking is one actor step, so chapters
+    /// asking together take successive slots instead of all waking at once.
+    private func paceWait(sourceKey: String, interval: Duration) -> Duration {
+        let now = ContinuousClock.now
+        let start = Self.paceStart(after: pacedStarts[sourceKey], now: now)
+        pacedStarts[sourceKey] = start + interval
+        return now.duration(to: start)
+    }
 
     private func takeLane() async {
         if freeLanes > 0 { freeLanes -= 1; return }
@@ -937,7 +960,9 @@ public actor NovelBooks {
     /// Saves the chapters in `indexes` (skipping the already-on-disk ones) so the book reads with no network (#1816).
     /// A quiet read, like `prefetch`: a chapter that fails does not stop the rest, a run of them does.
     /// Chapters are fetched `downloadLanes` at a time through the pooled runtimes; a source that sets its own pace
-    /// (`concurrentRate`) one at a time at that pace. A source that signs in may keep the session in its reading
+    /// (`concurrentRate`) has its chapter starts spaced by that pace and overlaps up to `pacedDownloadLanes`
+    /// chapters, where sleeping the pace out after each chapter made the period the fetch plus the pace and a
+    /// whole book took that much longer than the source ever asked. A source that signs in may keep the session in its reading
     /// runtime only: a chapter the pool can't get is asked there, and once that helps the rest go there too.
     /// `progress` is told how many of the chapters it set out to fetch are settled (saved or failed) and how many
     /// there are. Cancelling the caller's task stops it after the chapters under way.
@@ -948,11 +973,16 @@ public actor NovelBooks {
         let wanted = indexes.filter { chapters.indices.contains($0) && !chapters[$0].isVolume && !hasContent(book, chapters[$0]) && seen.insert($0).inserted }
         let source = try? await Self.source(book.sourceKey)
         let pace = source?.requestInterval, signsIn = source?.signsIn == true
-        return await Self.download(wanted, lanes: pace == nil ? Self.downloadLanes : 1, progress: progress) { index, reading in
+        return await Self.download(wanted, lanes: pace == nil ? Self.downloadLanes : Self.pacedDownloadLanes, progress: progress) { index, reading in
+            // The pace is waited out before taking a lane, so a chapter holding its slot does not hold
+            // one of the shared lanes away from other books while it waits.
+            if let pace {
+                let wait = await self.paceWait(sourceKey: book.sourceKey, interval: pace)
+                if wait > .zero { try? await Task.sleep(for: wait) }
+            }
             await self.takeLane()
             let step = await self.downloadChapter(book, chapters: chapters, index: index, reading: reading, signsIn: signsIn)
             await self.leaveLane()
-            if let pace, step != .cancelled { try? await Task.sleep(for: pace) }
             return step
         }
     }

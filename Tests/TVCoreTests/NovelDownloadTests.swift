@@ -59,3 +59,12 @@ private actor Calls {
     #expect(pace("2/5000") == .milliseconds(2500))
     #expect(pace(1500) == .milliseconds(1500))
 }
+
+@Test func novelDownloadPaceSpacesStarts() {
+    let now = ContinuousClock.now
+    #expect(NovelBooks.paceStart(after: nil, now: now) == now)
+    #expect(NovelBooks.paceStart(after: now - .seconds(5), now: now) == now)
+    #expect(NovelBooks.paceStart(after: now + .seconds(5), now: now) == now + .seconds(5))
+    #expect(NovelBooks.downloadLanes == 8)
+    #expect(NovelBooks.pacedDownloadLanes == 4)
+}
