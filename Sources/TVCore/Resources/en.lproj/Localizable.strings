@@ -3572,6 +3572,9 @@
 "1 Chapter" = "1 Chapter";
 "%lld Chapters" = "%lld Chapters";
 "Cached Chapters" = "Cached Chapters";
+"Remove Read Chapters" = "Remove Read Chapters";
+"Remove %lld Read Chapters?" = "Remove %lld Read Chapters?";
+"Frees %@. Unread and unfinished chapters are kept." = "Frees %@. Unread and unfinished chapters are kept.";
 "%lld selected" = "%lld selected";
 "Cached Comics" = "Cached Comics";
 "No Cached Comics" = "No Cached Comics";
@@ -5063,7 +5066,6 @@
 "All Copies" = "All Copies";
 "Best Copy Only" = "Best Copy Only";
 "The badges show when the style in Video Tag Style is Badges." = "The badges show when the style in Video Tag Style is Badges.";
-"Live Sources" = "Live Sources";
 "That source didn't load. The list is unchanged." = "That source didn't load. The list is unchanged.";
 "Live Rooms" = "Live Rooms";
 "Cloud Files Is Locked" = "Cloud Files Is Locked";
@@ -5226,3 +5228,11 @@
 "You Got %lld Points" = "You Got %lld Points";
 "Someone opened the link to your Year in Review." = "Someone opened the link to your Year in Review.";
 "+%lld points" = "+%lld points";
+"Recent Channels" = "Recent Channels";
+"Edit Search Words…" = "Edit Search Words…";
+"Edit Search Words" = "Edit Search Words";
+"Read-Aloud Voices" = "Read-Aloud Voices";
+"The natural voices that read novels aloud, and the sound they made. They need to be downloaded again after removal." = "The natural voices that read novels aloud, and the sound they made. They need to be downloaded again after removal.";
+"Delete Downloaded Voices" = "Delete Downloaded Voices";
+"Delete Downloaded Voices?" = "Delete Downloaded Voices?";
+"Reading in one of them stops. You can download them again at any time." = "Reading in one of them stops. You can download them again at any time.";

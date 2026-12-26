@@ -202,14 +202,18 @@ struct ComicDownloadsView: View {
     /// Inside the Downloads page, which has its own title.
     var embedded = false
     @State private var confirmsDeleteAll = false
+    @State private var confirmsRemoveRead = false
     private var library: ComicDownloadLibrary { .shared }
+    /// Cached chapters already finished: what Remove Read Chapters would take, and the room it frees.
+    private var readCached: [ComicDownload] { ComicDownload.readAndCached(in: library.items, read: MangaStore.shared.readChapters) }
 
     static var title: String { L10n.text("Cached Comics") }
 
     var body: some View {
         let page = ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                ComicDownloadsHeader(embedded: embedded, deleteAll: { confirmsDeleteAll = true }).padding(.bottom, 14)
+                ComicDownloadsHeader(embedded: embedded, readCached: readCached, deleteAll: { confirmsDeleteAll = true },
+                                     removeRead: { confirmsRemoveRead = true }).padding(.bottom, 14)
                 if library.items.isEmpty {
                     EmptyResults(symbol: "books.vertical", title: L10n.text("No Cached Comics"),
                                  message: L10n.text("Cache chapters from a comic's page to read them without a connection."))
@@ -224,6 +228,11 @@ struct ComicDownloadsView: View {
         .confirmationDialog(L10n.text("Delete all cached comics?"), isPresented: $confirmsDeleteAll, titleVisibility: .visible) {
             Button(L10n.text("Delete Cached Items"), role: .destructive) { library.removeAll() }
         }
+        .confirmationDialog(L10n.text("Remove %lld Read Chapters?", readCached.count), isPresented: $confirmsRemoveRead, titleVisibility: .visible) {
+            Button(L10n.text("Remove Read Chapters"), role: .destructive) { library.remove(readCached.map(\.id)) }
+        } message: {
+            Text(L10n.text("Frees %@. Unread and unfinished chapters are kept.", DownloadFormat.size(readCached.reduce(0) { $0 + $1.size })))
+        }
         if embedded {
             page
         } else {
@@ -237,7 +246,9 @@ struct ComicDownloadsView: View {
 
 private struct ComicDownloadsHeader: View {
     let embedded: Bool
+    let readCached: [ComicDownload]
     let deleteAll: () -> Void
+    let removeRead: () -> Void
     var body: some View {
         let library = ComicDownloadLibrary.shared
         let chapters = library.completed.count
@@ -255,6 +266,15 @@ private struct ComicDownloadsHeader: View {
                         .buttonStyle(.bordered).buttonBorderShape(.capsule).appControlSize(.small)
                         .accessibilityIdentifier("comics.cache.deleteAll")
                 }
+            }
+            if !readCached.isEmpty {
+                Button(action: removeRead) {
+                    Label(L10n.text("Remove Read Chapters") + " · " + DownloadFormat.size(readCached.reduce(0) { $0 + $1.size }),
+                          systemImage: "checkmark.circle")
+                }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.bordered).buttonBorderShape(.capsule).appControlSize(.small)
+                .accessibilityIdentifier("comics.cache.removeRead")
             }
         }
     }
