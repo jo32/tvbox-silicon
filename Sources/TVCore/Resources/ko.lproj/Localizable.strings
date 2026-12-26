@@ -3573,6 +3573,10 @@
 "1 Chapter" = "1개 챕터";
 "%lld Chapters" = "%lld개 챕터";
 "Cached Chapters" = "캐시된 챕터";
+"Reading Statistics" = "읽기 통계";
+"Comics Read" = "읽은 만화";
+"Chapters Read" = "읽은 챕터";
+"Read in the Last 7 Days" = "최근 7일간 읽음";
 "%lld selected" = "%lld개 선택됨";
 "Cached Comics" = "캐시된 만화";
 "No Cached Comics" = "캐시된 만화 없음";

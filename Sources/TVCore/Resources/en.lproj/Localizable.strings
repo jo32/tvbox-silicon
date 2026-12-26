@@ -3573,6 +3573,10 @@
 "1 Chapter" = "1 Chapter";
 "%lld Chapters" = "%lld Chapters";
 "Cached Chapters" = "Cached Chapters";
+"Reading Statistics" = "Reading Statistics";
+"Comics Read" = "Comics Read";
+"Chapters Read" = "Chapters Read";
+"Read in the Last 7 Days" = "Read in the Last 7 Days";
 "%lld selected" = "%lld selected";
 "Cached Comics" = "Cached Comics";
 "No Cached Comics" = "No Cached Comics";

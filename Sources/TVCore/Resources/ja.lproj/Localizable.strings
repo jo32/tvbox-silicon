@@ -3573,6 +3573,10 @@
 "1 Chapter" = "1 話";
 "%lld Chapters" = "%lld 話";
 "Cached Chapters" = "キャッシュ済みの話";
+"Reading Statistics" = "読書統計";
+"Comics Read" = "読んだ漫画";
+"Chapters Read" = "読んだ章";
+"Read in the Last 7 Days" = "直近7日間に読んだ";
 "%lld selected" = "%lld 件を選択";
 "Cached Comics" = "キャッシュ済みマンガ";
 "No Cached Comics" = "キャッシュ済みのマンガはありません";

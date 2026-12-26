@@ -3573,6 +3573,10 @@
 "1 Chapter" = "1 章";
 "%lld Chapters" = "%lld 章";
 "Cached Chapters" = "已缓存章节";
+"Reading Statistics" = "阅读统计";
+"Comics Read" = "已读漫画";
+"Chapters Read" = "已读章节";
+"Read in the Last 7 Days" = "近 7 天读过";
 "%lld selected" = "已选择 %lld 项";
 "Cached Comics" = "已缓存漫画";
 "No Cached Comics" = "没有已缓存的漫画";

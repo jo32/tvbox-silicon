@@ -3573,6 +3573,10 @@
 "1 Chapter" = "1 章";
 "%lld Chapters" = "%lld 章";
 "Cached Chapters" = "已快取章節";
+"Reading Statistics" = "閱讀統計";
+"Comics Read" = "已讀漫畫";
+"Chapters Read" = "已讀章節";
+"Read in the Last 7 Days" = "近 7 天讀過";
 "%lld selected" = "已選擇 %lld 項";
 "Cached Comics" = "已快取漫畫";
 "No Cached Comics" = "沒有已快取的漫畫";

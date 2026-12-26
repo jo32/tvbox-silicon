@@ -138,6 +138,30 @@ public enum MangaLibrary {
         }
     }
 
+    /// The Manga page's reading totals, counted from the shelf the viewer already has: no new
+    /// tracking is kept for them, so a comic that left the history stops counting, and the
+    /// last-seven-days figure is comics read in that window, not reading time.
+    public struct ReadingStats: Equatable, Sendable {
+        public var comics: Int
+        public var chaptersRead: Int
+        public var comicsReadInLastSevenDays: Int
+        public var favorites: Int
+        public var bookmarks: Int
+    }
+
+    public static func readingStats(history: [Progress], favorites: [Favorite], bookmarks: [Bookmark],
+                                    read: ReadChapters, now: Date = Date(), calendar: Calendar = .current) -> ReadingStats {
+        // One entry per comic, its latest: a duplicated history row counts once, at its newest date.
+        var latest: [String: Date] = [:]
+        for progress in history { latest[progress.id] = max(latest[progress.id] ?? .distantPast, progress.updated) }
+        let weekStart = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) ?? now
+        return ReadingStats(comics: latest.count,
+                            chaptersRead: read.read.values.reduce(0) { $0 + $1.filter { !$0.isEmpty }.count },
+                            comicsReadInLastSevenDays: latest.values.filter { $0 >= weekStart }.count,
+                            favorites: Set(favorites.map(\.id)).count,
+                            bookmarks: Set(bookmarks.map(\.id)).count)
+    }
+
     public static func load<T: Decodable>(_ name: String, as type: T.Type) -> T? {
         try? JSONDecoder().decode(type, from: Data(contentsOf: root.appendingPathComponent(name)))
     }
