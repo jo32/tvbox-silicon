@@ -634,16 +634,16 @@ struct SourcesLibraryView: View {
     /// How many subscriptions the shelf shows before See All: the most recently used.
     private static let shelfCount = 8
 
-    /// Leaves out the subscriptions whose sources are all hidden (#8963); when that is every one, they all stay.
+    /// Leaves out the subscriptions switched off and those whose sources are all hidden (#8963, #10087):
+    /// hiding a subscription, or turning it off, must not leave its card on the Recent shelf. When that is
+    /// every one, the shelf shows no cards; See All still lists them all for managing.
     private func unhidden(_ subscriptions: [SubscriptionEntry], groups: [SourceGroup]) -> [SubscriptionEntry] {
         let hidden = store.sourceGroups(includeHidden: true).first { $0.kind == .hidden }?.sites ?? []
-        guard !hidden.isEmpty else { return subscriptions }
-        let origins = Set(hidden.compactMap { $0.provenance?.origin })
-        let shown = subscriptions.filter { entry in
-            guard entry.enabled, let copy = store.documents[entry.address], origins.contains(copy.origin) else { return true }
-            return groups.contains { $0.sites.contains { $0.provenance?.origin == copy.origin } }
-        }
-        return shown.isEmpty ? subscriptions : shown
+        return SubscriptionSourceVisibility.recentShelf(
+            subscriptions,
+            origin: { store.documents[$0.address]?.origin },
+            hiddenOrigins: Set(hidden.compactMap { $0.provenance?.origin }),
+            visibleOrigins: Set(groups.flatMap { $0.sites }.compactMap { $0.provenance?.origin }))
     }
 
     /// The subscriptions on the shelf: the most recently used first, then the ones never used in their own order.
@@ -675,12 +675,14 @@ struct SourcesLibraryView: View {
             }
         } else {
             let groups = store.sourceGroups(includeHidden: false)
+            let shelf = shelfSubscriptions(unhidden(subscriptions, groups: groups))
             let size = OverviewMetrics.cover(roomy: overviewRoomy)
             VStack(alignment: .leading, spacing: 12) {
                 shelfHeader(off: off, seeAll: L10n.text("See All (%lld)", subscriptions.count))
+                if !shelf.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: OverviewMetrics.shelfSpacing) {
-                        ForEach(shelfSubscriptions(unhidden(subscriptions, groups: groups)), id: \.address) { entry in
+                        ForEach(shelf, id: \.address) { entry in
                             shelfCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
                         }
                     }
@@ -691,6 +693,7 @@ struct SourcesLibraryView: View {
                 .scrollClipDisabled()
                 .frame(height: size.height + 12)
                 .padding(.vertical, -6)
+                }
             }
         }
     }
