@@ -56,7 +56,7 @@ struct AudienceProfileView: View {
         .navigationTitle(profile.map { Audience.Person(name: $0.name, avatar: nil).shownName } ?? person.shownName)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         .refreshable { await load() }
         #elseif os(tvOS)
         // The member card at the top carries the name. The TV's large title stayed put while the page scrolled, over
@@ -442,7 +442,7 @@ struct AudienceHistoryView: View {
         .navigationTitle(name)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         #endif
     }
 
@@ -655,7 +655,7 @@ struct AudienceRecommendationsView: View {
         .navigationTitle(L10n.text("Recommends"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         #endif
     }
 
