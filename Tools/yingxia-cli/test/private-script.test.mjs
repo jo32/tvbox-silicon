@@ -77,3 +77,16 @@ test('yingxia encrypt refuses a source that is not UTF-8 instead of sealing it c
     assert.match(failed.stderr, /not UTF-8/);
     assert.equal(fs.existsSync(path.join(folder, 'gbk.yxpy')), false, 'nothing is sealed');
 });
+
+test('lint, run and check name a private script instead of passing or dying on it', t => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-private-'));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(folder, 'demo.yxjs'), seal('export default { home() { return {}; } };\n', { language: 'js', keyId: 'dev' }));
+    fs.writeFileSync(path.join(folder, 'tvbox.json'), JSON.stringify({ sites: [{ key: 'demo', name: 'Demo', type: 3, api: './demo.yxjs' }] }));
+    for (const args of [['lint', 'tvbox.json'], ['lint', 'demo.yxjs'], ['run', 'tvbox.json', 'demo', 'home'], ['run', 'demo.yxjs', 'home'], ['check', 'tvbox.json'], ['check', 'demo.yxjs']]) {
+        const done = spawnSync(process.execPath, [cli, ...args], { cwd: folder, encoding: 'utf8' });
+        assert.notEqual(done.status, 0, args.join(' '));
+        assert.match(done.stdout + done.stderr, /private script: only the Yingxia app can open it/, args.join(' '));
+        assert.doesNotMatch(done.stdout + done.stderr, /no problems|SyntaxError/, args.join(' '));
+    }
+});

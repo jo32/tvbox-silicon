@@ -370,6 +370,7 @@
 "Quark" = "Quark";
 "Try Anyway" = "それでも試す";
 "Dismiss" = "閉じる";
+"Dismiss This Time" = "今回は閉じる";
 "Signed In" = "サインイン済み";
 "Not Signed In" = "未サインイン";
 "Sign In" = "サインイン";
@@ -1321,6 +1322,7 @@
 "Released" = "公開";
 "Country or Region" = "国または地域";
 "Information" = "情報";
+"Hide Grouped Subscriptions" = "グループ化したサブスクリプションを隠す";
 "Details from TMDB" = "詳細は TMDB から";
 "Not This Title?" = "この作品ではない？";
 "This product uses the TMDB API but is not endorsed or certified by TMDB." = "本製品は TMDB API を使用していますが、TMDB による承認や認定を受けたものではありません。";
@@ -1513,6 +1515,9 @@
 "Popularity ↓" = "人気の高い順";
 "Popularity ↑" = "人気の低い順";
 "Rating Sources" = "評価ソース";
+"Rating Background" = "評価の背景";
+"The dark capsule behind scores on a picture. Off, the scores sit on the picture itself." = "写真の上の評価の後ろにある暗いカプセル。オフにすると評価が写真の上に直接表示されます。";
+
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "残したサイトの評価だけをこの順に表示します。1つを切ってもほかは変わりません。";
 "Rating ↓" = "評価の高い順";
 "Rating ↑" = "評価の低い順";
@@ -4461,6 +4466,8 @@
 "Transcoded copy, not the original" = "クラウド変換コピー（元のファイルではありません）";
 "Transcoded copy · original refused (%@)" = "クラウド変換コピー · 元のファイルは拒否（%@）";
 "Transcoded copy · original refused" = "クラウド変換コピー · 元のファイルは拒否";
+"%@ sends the original too slowly to play, so its transcoded copy plays instead." = "%@ から届く元のファイルが遅すぎて再生できないため、クラウドで変換したコピーを再生しています。";
+"Transcoded copy · original too slow" = "クラウド変換コピー · 元のファイルは低速";
 "Original Quality (Quark TV Sign-In)" = "オリジナル画質（Quark TV でサインイン）";
 "Original Quality (UC TV Sign-In)" = "オリジナル画質（UC TV でサインイン）";
 "Yingxia signs in as the drive's TV app, which plays original files for free accounts too." = "映匣はドライブの TV アプリとしてサインインします。無料アカウントでもオリジナルのファイルを再生できます。";

@@ -370,6 +370,7 @@
 "Quark" = "夸克";
 "Try Anyway" = "仍然尝试";
 "Dismiss" = "关闭";
+"Dismiss This Time" = "本次忽略";
 "Signed In" = "已登录";
 "Not Signed In" = "未登录";
 "Sign In" = "登录";
@@ -1324,6 +1325,7 @@
 "Released" = "上映";
 "Country or Region" = "国家或地区";
 "Information" = "信息";
+"Hide Grouped Subscriptions" = "隐藏已分组的订阅";
 "Details from TMDB" = "详情来自 TMDB";
 "Not This Title?" = "不是这部？";
 "This product uses the TMDB API but is not endorsed or certified by TMDB." = "本产品使用 TMDB API，但未获 TMDB 认可或认证。";
@@ -1516,6 +1518,9 @@
 "Popularity ↓" = "热度从高到低";
 "Popularity ↑" = "热度从低到高";
 "Rating Sources" = "评分来源";
+"Rating Background" = "评分背景";
+"The dark capsule behind scores on a picture. Off, the scores sit on the picture itself." = "图片上评分后面的深色胶囊框。关闭后，评分直接显示在图片上。";
+
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "只显示保留站点的评分，按此顺序排。关掉一个，其余的照旧。";
 "Rating ↓" = "评分从高到低";
 "Rating ↑" = "评分从低到高";
@@ -4467,6 +4472,8 @@
 "Transcoded copy, not the original" = "云端转码版本，不是原画";
 "Transcoded copy · original refused (%@)" = "云端转码版本 · 原画被拒绝（%@）";
 "Transcoded copy · original refused" = "云端转码版本 · 原画被拒绝";
+"%@ sends the original too slowly to play, so its transcoded copy plays instead." = "%@传输原画的速度太慢，无法流畅播放，已改为播放云端转码版本。";
+"Transcoded copy · original too slow" = "云端转码版本 · 原画速度太慢";
 "Original Quality (Quark TV Sign-In)" = "原画播放（夸克 TV 登录）";
 "Original Quality (UC TV Sign-In)" = "原画播放（UC TV 登录）";
 "Yingxia signs in as the drive's TV app, which plays original files for free accounts too." = "映匣会以网盘 TV 版的身份登录，免费账号也能播放原画文件。";

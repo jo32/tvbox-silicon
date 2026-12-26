@@ -39,6 +39,19 @@ private func song(_ platform: MusicPlatform, _ id: String, _ title: String, _ ar
     #expect(found.first?.platform == .netease && found.first?.duration == 269)
 }
 
+@Test func lyricsSearchOrdersEqualMatchesByLengthCloseness() async {
+    // #10054: entries that match the title and artist equally read in length order, nearest the song first,
+    // not in the catalog's own order, where their lengths looked shuffled.
+    let playing = song(.qq, "0", "晴天", "周杰伦", 269)
+    let qq = FakeLyricsCatalog(platform: .qq, results: [
+        song(.qq, "far", "晴天", "周杰伦", 274),
+        song(.qq, "near", "晴天", "周杰伦", 270),
+        song(.qq, "mid", "晴天", "周杰伦", 265),
+    ])
+    let found = await MusicLyricsSearch(catalogs: [qq]).candidates("晴天 周杰伦", near: playing)
+    #expect(found.map(\.id) == ["qq:near", "qq:mid", "qq:far"])
+}
+
 @Test func lyricsSearchKeepsCatalogsTakingTurnsWithoutASong() {
     let a = [MusicLyricsCandidate(platform: .qq, songID: "1", title: "A", artists: []),
              MusicLyricsCandidate(platform: .qq, songID: "2", title: "B", artists: [])]

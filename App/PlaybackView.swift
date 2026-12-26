@@ -840,6 +840,8 @@ import CoreAudio
     private var refusalRenewedAt: ContinuousClock.Instant?
     /// How long a drive file has waited with no bytes coming (`reopenIfSilent`, #2109).
     @ObservationIgnored private var silentStall = SilentStall()
+    /// How long the player has waited for a drive's original lately (`playCopyIfSlow`, #10035).
+    @ObservationIgnored private var slowOriginal = SlowOriginal()
     /// How long the player has waited at one position while the video kept coming in (`leaveIfStuck`, #4716).
     @ObservationIgnored private var stuckPlayback = StuckPlayback()
     /// Remembers whether playback was already paused when a reconnect started, so it stays paused (#1641).
@@ -3991,6 +3993,8 @@ import CoreAudio
             if (400..<600).contains(error.errorStatusCode) { next.httpStatus = error.errorStatusCode }
             next.failure = error.errorComment ?? "\(error.errorDomain) \(error.errorStatusCode)"
         }
+        playCopyIfSlow(channel, waiting: item.status == .unknown || item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+                           && player.reasonForWaitingToPlay != .waitingForCoordinatedPlayback, generation: activeGeneration)
         if reopenIfSilent(item, received: next.received, channel: channel, url: url, generation: activeGeneration) { return false }
         if leaveIfStuck(item, received: next.received, required: next.required, channel: channel) { return false }
         if !showsPicture || next.received == 0 { next.loaded = startEarlyIfKeepingUp(item, streamed: cloud != nil && liveTransfer == nil) }
@@ -5805,6 +5809,7 @@ extension PlaybackSession {
                 }
                 if tick % 4 == 0 {
                     self.sampleEngineTransfer(mpv, history: &history)
+                    self.playCopyIfSlow(channel, waiting: !mpv.paused && (!mpv.started || mpv.buffering), generation: active)
                     self.position = mpv.position; self.duration = mpv.duration
                     // The engine reports zero until its first clock sample, even when resuming mid-episode.
                     if mpv.started, !mpv.buffering, mpv.position > 0 {
@@ -5934,9 +5939,19 @@ extension PlaybackSession {
         // Switching while paused stays paused: the reopened item (either engine) must not start
         // playing by itself. The AVPlayer paths consume this where they would play; mpv's start does.
         recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
-        let resume = currentSeconds
+        Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(currentSeconds.isFinite ? Int(currentSeconds) : -1)s")
+        reopenInPlace(channel) { [weak self] in
+            // AVPlayer opened it again after all: `prepare` found nothing mpv or AetherEngine reads (a DASH stream,
+            // an address that sends no playlist and no MP4).
+            guard let self, self.mpv == nil, self.item != nil, PlayerEngine.effective.readsDirectly(failed: []) else { return }
+            self.noticeEngineKept(engine)
+        }
+    }
+
+    /// Opens the episode playing again where it is, prepared afresh, in whichever engine takes it.
+    private func reopenInPlace(_ channel: Channel, opened: @escaping @MainActor () -> Void = {}) {
+        let resume = pendingResume ?? currentSeconds
         let active = generation
-        Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(resume.isFinite ? Int(resume) : -1)s")
         stopMPV()
         failedEngines = []
         detachItem()
@@ -5956,9 +5971,23 @@ extension PlaybackSession {
             self.adoptHLSAdapter(prepared, channel: channel, generation: active)
             self.configure(channel, url: prepared.url, generation: active)
             self.automatic = prepared.url
-            // AVPlayer opened it again after all: `prepare` found nothing mpv or AetherEngine reads (a DASH stream,
-            // an address that sends no playlist and no MP4).
-            if self.mpv == nil, self.item != nil, PlayerEngine.effective.readsDirectly(failed: []) { self.noticeEngineKept(engine) }
+            opened()
+        }
+    }
+
+    /// A drive's original the player keeps waiting for because the drive slowed the account down (`SlowOriginal`,
+    /// #10035): the drive's own smaller copy plays from the same place, with a line saying so (`noticeDriveCopy`).
+    fileprivate func playCopyIfSlow(_ channel: Channel, waiting: Bool, generation active: UUID) {
+        guard !isLive, !savedDownload, CloudFiles.mayPlayCopy(channel.url), driveCopy == nil,
+              slowOriginal.update(waiting: waiting, file: channel.url, now: ProcessInfo.processInfo.systemUptime) else { return }
+        let speed = transfer.bytesPerSecond ?? 0, length = duration
+        Task { [weak self] in
+            let plays = await CloudFiles.playsCopy(channel.url, speed: speed, duration: length)
+            guard let self, self.generation == active, self.playing?.url == channel.url, self.error == nil else { return }
+            Diagnostics.shared.record(.warning, "player", "original too slow speed=\(Int(speed)) at=\(self.currentSeconds.isFinite ? Int(self.currentSeconds) : -1)s copy=\(plays)")
+            guard plays else { return }
+            self.recoveryPause.noteReconnect(currentlyPaused: self.paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
+            self.reopenInPlace(channel)
         }
     }
 
