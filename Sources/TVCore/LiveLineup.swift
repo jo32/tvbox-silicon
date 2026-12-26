@@ -54,3 +54,57 @@ public struct LastLiveChannel: Codable, Equatable, Sendable {
             ?? channels.first { $0.name == channel.name }
     }
 }
+
+/// The live channels watched lately, newest first: a row on the Live page and a list in the player, so a channel is one
+/// tap away without choosing its playlist first (#10028, #9753). Each keeps the playlist it came from (`source`, empty for
+/// a live room or a channel of the favorites), as `LastLiveChannel` does.
+public enum RecentLiveChannels {
+    /// With the open profile's other viewing (`Profiles.currentDefaults`).
+    public static let key = "live.recentChannels"
+    public static let limit = 20
+    /// How long a channel plays before it counts: passing over channels on the way to one doesn't fill the list.
+    public static let settles = 8.0
+
+    public static func load(from defaults: UserDefaults) -> [LastLiveChannel] {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([LastLiveChannel].self, from: $0) } ?? []
+    }
+    public static func save(_ list: [LastLiveChannel], to defaults: UserDefaults) {
+        if list.isEmpty { defaults.removeObject(forKey: key) } else if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: key) }
+    }
+
+    /// The list with `new` first. A playlist that renews its addresses gives a channel another one each time: the same name
+    /// in the same group of the same playlist is the same channel. One picked again from the favorites or from this list
+    /// keeps the playlist it was first found in.
+    public static func adding(_ new: LastLiveChannel, to list: [LastLiveChannel]) -> [LastLiveChannel] {
+        let known = list.first { same($0, new) }
+        let entry = new.source.isEmpty && known != nil ? LastLiveChannel(source: known!.source, channel: new.channel) : new
+        return Array(([entry] + list.filter { !same($0, new) }).prefix(limit))
+    }
+
+    private static func same(_ a: LastLiveChannel, _ b: LastLiveChannel) -> Bool {
+        a.channel.id == b.channel.id
+            || !a.source.isEmpty && a.source == b.source && a.channel.name == b.channel.name && a.channel.group == b.channel.group
+    }
+}
+
+/// A slide sideways across a live channel's picture, which has nothing to seek (#9916, #9266): left goes to the next
+/// channel and right to the one before, as pages turn.
+public enum LiveChannelSwipe {
+    /// How far a slow slide goes before letting go changes the channel.
+    public static func reach(width: Double) -> Double { min(max(56, width * 0.16), 110) }
+
+    /// Whether letting go now goes to the channel before (true) or the next one (false); nil when the slide is too short, or
+    /// on its way back.
+    public static func goesBack(moved x: Double, velocity: Double, width: Double) -> Bool? {
+        guard x.isFinite, velocity.isFinite, width > 0, x != 0 else { return nil }
+        let onward = x < 0 ? -velocity : velocity
+        guard onward > -200, abs(x) >= reach(width: width) || (abs(x) >= 24 && onward >= 600) else { return nil }
+        return x > 0
+    }
+
+    /// How far the channel's card has come in from the edge, 0 to 1: it is in place as the slide is long enough.
+    public static func travel(moved x: Double, width: Double) -> Double {
+        guard x.isFinite, width > 0 else { return 0 }
+        return min(1, abs(x) / reach(width: width))
+    }
+}

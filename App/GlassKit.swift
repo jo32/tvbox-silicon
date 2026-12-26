@@ -1137,7 +1137,7 @@ struct StatusNotice: View {
 }
 
 #if !os(tvOS)
-private struct FilterChipStyle: ButtonStyle {
+struct FilterChipStyle: ButtonStyle {
     let selected: Bool
     /// Its row draws the selection's glass (`ChipHighlight`).
     var highlighted = false

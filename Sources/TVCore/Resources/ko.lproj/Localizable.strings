@@ -5063,7 +5063,6 @@
 "All Copies" = "모든 버전";
 "Best Copy Only" = "최고 화질만";
 "The badges show when the style in Video Tag Style is Badges." = "‘동영상 태그 스타일’의 스타일이 ‘배지’일 때 표시됩니다.";
-"Live Sources" = "라이브 소스";
 "That source didn't load. The list is unchanged." = "이 소스를 불러오지 못했습니다. 목록은 그대로입니다.";
 "Live Rooms" = "라이브 방";
 "Cloud Files Is Locked" = "클라우드 파일이 잠겨 있습니다";
@@ -5226,3 +5225,11 @@
 "You Got %lld Points" = "%lld포인트를 받았습니다";
 "Someone opened the link to your Year in Review." = "누군가 올해 돌아보기 링크를 열었습니다.";
 "+%lld points" = "+%lld포인트";
+"Recent Channels" = "최근 채널";
+"Edit Search Words…" = "검색어 편집…";
+"Edit Search Words" = "검색어 편집";
+"Read-Aloud Voices" = "읽어주기 음성";
+"The natural voices that read novels aloud, and the sound they made. They need to be downloaded again after removal." = "소설을 읽어주는 자연스러운 음성과 만들어진 오디오입니다. 삭제하면 다시 다운로드해야 합니다.";
+"Delete Downloaded Voices" = "다운로드한 음성 삭제";
+"Delete Downloaded Voices?" = "다운로드한 음성을 삭제할까요?";
+"Reading in one of them stops. You can download them again at any time." = "이 음성으로 읽는 중이면 중지됩니다. 언제든지 다시 다운로드할 수 있습니다.";

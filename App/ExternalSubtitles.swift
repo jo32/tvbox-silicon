@@ -143,7 +143,7 @@ import UniformTypeIdentifiers
         }
         headers = channel.headers
         scope = channel.historyContext?.id ?? channel.skipScope
-        episode = channel.historyContext?.episodeID
+        episode = SubtitleFileChoiceStore.episode(id: channel.historyContext?.episodeID, name: channel.historyContext?.episodeName)
         source = channel.historyContext?.trackChoiceSource
         preferredLanguage = SubtitleChoice.language(for: scope, source: source)?.language
         timing = SubtitleTimingStore.load(scope: scope)

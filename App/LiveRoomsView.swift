@@ -150,7 +150,8 @@ struct LivePlatformView: View {
                     guard store.importOrigin == origin else { return }
                     let current = platformFavorites
                     guard let saved = current.first(where: { $0.id == tapped.id }) else { return }
-                    store.watch(saved, in: LiveLineup(title: L10n.text("Favorites"), channels: current))
+                    // With the favorites of every platform to switch through, not only this one's (#10109).
+                    store.watchFavorite(saved)
                 }
             }
         }.tvFocusSection()
@@ -558,8 +559,9 @@ struct LiveSearchResults: View {
 
     /// Plays a channel found here with the rest of its playlist to switch through in the player (#1172).
     private func watch(_ channel: Channel) {
-        let lists = playlistSources.map { (title: $0.name, channels: playlists[$0.id] ?? []) }
-        if let lineup = LiveLineup.first(holding: channel, in: lists) { store.watch(channel, in: lineup) } else { store.playing = channel }
+        // The playlist it is in goes with it, for Play Last Channel and the recent channels.
+        guard let source = playlistSources.first(where: { playlists[$0.id]?.contains { $0.id == channel.id } == true }) else { store.playing = channel; return }
+        store.watch(channel, in: LiveLineup(title: source.name, channels: playlists[source.id] ?? []), source: source)
     }
 
     private func section(_ platform: LivePlatform) -> some View {
