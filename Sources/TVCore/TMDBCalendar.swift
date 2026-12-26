@@ -70,6 +70,10 @@ public enum TMDBCalendar {
             if let tmdb { return "tmdb:\(tmdb.type.rawValue):\(tmdb.id)" }
             return "\(title)|\(airsAt ?? "")"
         }
+        /// Where it airs, as the source names it: the network, or the first site that streams it (#5840).
+        public var platform: String? {
+            [network, links.first?.name].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+        }
         public var bangumiPage: URL? { bangumi.flatMap { URL(string: "https://bgm.tv/subject/\($0)") } }
     }
 
@@ -80,6 +84,17 @@ public enum TMDBCalendar {
         public let weekday: Int
         public let items: [Item]
         public var id: String { date }
+
+        /// The day's platforms, those with the most titles first and then by name (#5840).
+        public var platforms: [String] {
+            Dictionary(grouping: items.compactMap(\.platform), by: \.self)
+                .sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }.map(\.key)
+        }
+        /// The day's titles on one platform; all of them for nil, or for a platform this day doesn't have.
+        public func items(on platform: String?) -> [Item] {
+            guard let platform, items.contains(where: { $0.platform == platform }) else { return items }
+            return items.filter { $0.platform == platform }
+        }
     }
 
     public struct Credit: Codable, Hashable, Sendable {

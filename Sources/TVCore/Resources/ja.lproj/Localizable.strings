@@ -5209,3 +5209,4 @@
 "Up %lld%%" = "上へ %lld%%";
 "Down %lld%%" = "下へ %lld%%";
 "Video Tags on Bottom Left" = "ビデオタグを左下に";
+"Platform" = "配信元";
