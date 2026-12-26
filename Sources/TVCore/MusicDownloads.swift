@@ -63,6 +63,10 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     @ObservationIgnored private let collectionRows = DownloadIndex.List<MusicDownloadedCollection>("collections", id: \.id)
     /// Called each time a download starts running. The iOS app uses it to keep downloads going in the background.
     @ObservationIgnored public var onStart: (@MainActor () -> Void)?
+    /// Posted by `remove(_:)` with the removed song IDs under `removedIDsKey`, after their files are gone (#9913):
+    /// a song playing from its saved file would otherwise play on from the deleted file.
+    public static let removedNotification = Notification.Name("MusicDownloadLibrary.removed")
+    public static let removedIDsKey = "ids"
     /// Finds a song's channel; nil asks as playing would (`resolve`). Tests set it.
     @ObservationIgnored var resolver: ((MusicTrack) async throws -> Channel)?
     /// The channels the listener picked by hand while playing, by song ID: a download asks that one first. Asking anew,
@@ -163,6 +167,7 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
             return entry.trackIDs.isEmpty ? nil : entry
         }
         save(); saveCollections(); schedule()
+        NotificationCenter.default.post(name: Self.removedNotification, object: self, userInfo: [Self.removedIDsKey: ids])
     }
 
     /// Removes an album or playlist with its songs, except those another saved one also keeps.
