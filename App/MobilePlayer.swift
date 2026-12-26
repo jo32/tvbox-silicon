@@ -204,6 +204,7 @@ struct MobilePlayerView: View {
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     /// Or going to the next or the previous episode, where there is one (`PictureSlide`).
     @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
+    @StoredSetting(EpisodePanelPlace.belowKey) private var episodesBelow = false
     /// An episode slide is under way, and what it says so far.
     @State private var slidingEpisodes = false
     @State private var episodeSlide: EpisodeSlide?
@@ -536,7 +537,7 @@ struct MobilePlayerView: View {
             }
             // The episodes beside the picture too (#9165, #5531): their page-sized sheet covered it whole in
             // landscape, so choosing an episode meant losing sight of the one playing.
-            if showsEpisodes && !panelInSheet {
+            if showsEpisodes && !episodesInSheet {
                 PlayerPanelBackdrop(close: closeEpisodes).transition(.opacity).zIndex(1)
                 PlayerPanelDock(close: closeEpisodes) { PlayerEpisodesSheet(channel: channel, undock: closeEpisodes) }
                     .transition(.move(edge: .trailing)).zIndex(1)
@@ -676,7 +677,7 @@ struct MobilePlayerView: View {
                                        canSeek: seekable, canBoost: boosts && !holding, item: clock.item.map(ObjectIdentifier.init),
                                        action: keyboardAction))
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
-        .playerEpisodesSheet(isPresented: Binding(get: { showsEpisodes && panelInSheet }, set: { if !$0 { showsEpisodes = false } }), channel: channel)
+        .playerEpisodesSheet(isPresented: Binding(get: { showsEpisodes && episodesInSheet }, set: { if !$0 { showsEpisodes = false } }), channel: channel)
         .playerSourcesSheet(isPresented: $showsSources, channel: channel)
         .playerChannelsSheet(isPresented: Binding(get: { showsChannels && panelInSheet }, set: { if !$0 { showsChannels = false } }), channel: channel, session: session)
         .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
@@ -2067,7 +2068,9 @@ struct MobilePlayerView: View {
     /// watch page's player, which are too narrow for the picture and the panel side by side.
     private var panelInSheet: Bool { inline || upright }
     /// The panel, the channel list or the episodes docked and open: the controls hide behind it and take no taps.
-    private var panelDocked: Bool { (showsPanel || showsChannels || showsEpisodes) && !panelInSheet }
+    private var panelDocked: Bool { (showsPanel || showsChannels) && !panelInSheet || showsEpisodes && !episodesInSheet }
+    /// Episodes from below instead of the side dock, where the viewer chose that (#9430).
+    private var episodesInSheet: Bool { panelInSheet || episodesBelow }
 
     private func closeChannels() { withAnimation(.snappy(duration: 0.3)) { showsChannels = false } }
 
