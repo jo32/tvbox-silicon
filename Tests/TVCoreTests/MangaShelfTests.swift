@@ -360,3 +360,41 @@ func comicShelfSaveCost() throws {
     #expect(a.identity == b.identity)
     #expect(Set([a, b, a].map(\.listID)).count == 2)
 }
+
+/// Searching Favorites, Continue Reading and Bookmarks (#4720) keeps a comic when every word typed
+/// is in its title, subtitle or a tag, whatever the case or width; an empty search keeps all.
+@Test func mangaComicSearchMatchesTitleSubtitleAndTags() {
+    let comic = MangaComic(id: "1", sourceKey: "s", title: "One Piece", subtitle: "Eiichiro Oda", tags: ["Shonen", "Pirates"])
+    #expect(comic.matches(""))
+    #expect(comic.matches("one"))
+    #expect(comic.matches("PIECE oda"))
+    #expect(comic.matches("shonen"))
+    #expect(!comic.matches("one naruto"))
+    #expect(!comic.matches("bleach"))
+}
+
+/// Favorites sort (#4720): updates keeps the order passed in, title and recently-added reorder.
+@Test func mangaFavoritesSortByTitleAndAdded() {
+    func favorite(_ title: String, daysAgo: Double) -> MangaLibrary.Favorite {
+        MangaLibrary.Favorite(comic: MangaComic(id: title, sourceKey: "s", title: title),
+                              added: Date(timeIntervalSinceNow: -daysAgo * 86_400))
+    }
+    let favorites = [favorite("Bleach", daysAgo: 1), favorite("Akira", daysAgo: 9), favorite("Naruto", daysAgo: 5)]
+    #expect(MangaLibrary.sorted(favorites, by: .updates).map(\.comic.title) == ["Bleach", "Akira", "Naruto"])
+    #expect(MangaLibrary.sorted(favorites, by: .title).map(\.comic.title) == ["Akira", "Bleach", "Naruto"])
+    #expect(MangaLibrary.sorted(favorites, by: .added).map(\.comic.title) == ["Bleach", "Naruto", "Akira"])
+}
+
+/// The cover's chapters-left badge (#10023) counts the chapters after the one being read, and shows
+/// nothing for the last chapter or a list whose length isn't known.
+@Test func mangaProgressCountsChaptersLeftAfterTheOneBeingRead() {
+    func progress(index: Int, count: Int) -> MangaLibrary.Progress {
+        MangaLibrary.Progress(comic: MangaComic(id: "1", sourceKey: "s", title: "One Piece"), chapterID: "c\(index)",
+                              chapterTitle: "Chapter \(index + 1)", chapterIndex: index, chapterCount: count, page: 0, pageCount: 20)
+    }
+    #expect(progress(index: 99, count: 200).remainingChapters == 100)
+    #expect(progress(index: 199, count: 200).remainingChapters == 0)
+    #expect(progress(index: 200, count: 200).remainingChapters == 0)
+    #expect(progress(index: 0, count: 0).remainingChapters == 0)
+    #expect(progress(index: -1, count: 200).remainingChapters == 0)
+}

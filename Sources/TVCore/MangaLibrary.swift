@@ -29,6 +29,12 @@ public enum MangaLibrary {
         public var part: String?
         public var updated: Date
         public var id: String { comic.identity }
+        /// Chapters after the one being read, for the cover's corner badge (#10023): the chapter in hand
+        /// isn't counted, and an unknown or finished list leaves none.
+        public var remainingChapters: Int {
+            guard chapterCount > 0, chapterIndex >= 0 else { return 0 }
+            return max(0, chapterCount - chapterIndex - 1)
+        }
         public init(comic: MangaComic, chapterID: String?, chapterTitle: String, chapterIndex: Int, chapterCount: Int, page: Int, pageCount: Int, part: String? = nil, updated: Date = Date()) {
             self.comic = comic; self.chapterID = chapterID; self.chapterTitle = chapterTitle; self.chapterIndex = chapterIndex
             self.chapterCount = chapterCount; self.page = page; self.pageCount = pageCount; self.part = part; self.updated = updated
@@ -40,6 +46,19 @@ public enum MangaLibrary {
         public var added: Date
         public var id: String { comic.identity }
         public init(comic: MangaComic, added: Date = Date()) { self.comic = comic; self.added = added }
+    }
+
+    /// How Favorites are ordered (#4720), as the novel bookshelf sorts: updates first (the order
+    /// the page has always shown, passed in), by title, or by when each was added.
+    public enum FavoriteSort: String, CaseIterable, Sendable {
+        case updates, title, added
+    }
+    public static func sorted(_ favorites: [Favorite], by sort: FavoriteSort) -> [Favorite] {
+        switch sort {
+        case .updates: favorites
+        case .title: favorites.sorted { $0.comic.title.localizedStandardCompare($1.comic.title) == .orderedAscending }
+        case .added: favorites.sorted { $0.added > $1.added }
+        }
     }
 
     /// One chapter of a comic kept to come back to (#3721).
