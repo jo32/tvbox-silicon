@@ -1431,6 +1431,12 @@ struct MusicSheet<Content: View>: View {
     let symbol: String
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
+    #if os(macOS)
+    /// The appearance of the sheet's own window, which follows the system.
+    private static var windowScheme: ColorScheme {
+        NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
+    }
+    #endif
 
     var body: some View {
         #if os(macOS)
@@ -1448,6 +1454,11 @@ struct MusicSheet<Content: View>: View {
             content
         }
         .frame(minWidth: 480, minHeight: 420)
+        // Now Playing is always dark with white ink, and a sheet presented from it inherits both; the
+        // sheet's window follows the system instead, so in light appearance the labels came out white
+        // on white (#8407). Read the window's appearance back in.
+        // `AppColorScheme`, as `.primary` alone is the inherited white again.
+        .modifier(AppColorScheme(scheme: Self.windowScheme))
         #else
         NavigationStack {
             content

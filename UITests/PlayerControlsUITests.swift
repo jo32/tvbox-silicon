@@ -204,6 +204,22 @@ final class PlayerControlsUITests: XCTestCase {
         wait("its buttons still work") { play.label == "Play" }
     }
 
+    /// AetherEngine forgot the speed it was given before its load: every next episode played at 1× under a menu that said
+    /// 2× (#10147). The speed set in Settings starts the same way.
+    @MainActor func testAetherEngineKeepsTheSpeed() {
+        let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
+        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1",
+                          "-qaEngine", "aether", "-player.playbackSpeed", "2"], playing: false)
+        XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
+        if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        wait("plays", 30) { self.position(app) > 2 }
+        let start = Date(), from = position(app)
+        Thread.sleep(forTimeInterval: 10)
+        let pace = (position(app) - from) / Date().timeIntervalSince(start)
+        XCTAssertGreaterThan(pace, 1.6, "plays at \(pace)x")
+    }
+
     /// Video Info opened from the video's tags keeps these controls (#9636): before iOS 26 the previous ones took their
     /// place, which have no `player.next`, and the title's logo and the tags loaded again.
     @MainActor func testVideoInfoKeepsTheControls() {
