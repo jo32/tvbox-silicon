@@ -4937,7 +4937,7 @@ struct PlaybackBadgeRow: View {
             return picture
         }
 
-        private static func decode(_ data: Data) -> CGImage? {
+        private nonisolated static func decode(_ data: Data) -> CGImage? {
             guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
             return CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
