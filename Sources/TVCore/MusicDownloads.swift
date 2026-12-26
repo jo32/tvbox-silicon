@@ -65,6 +65,9 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     @ObservationIgnored public var onStart: (@MainActor () -> Void)?
     /// Finds a song's channel; nil asks as playing would (`resolve`). Tests set it.
     @ObservationIgnored var resolver: ((MusicTrack) async throws -> Channel)?
+    /// The channels the listener picked by hand while playing, by song ID: a download asks that one first. Asking anew,
+    /// it saved the channel just turned away from, a version without the singer for one (#9948).
+    @ObservationIgnored private(set) var picked: [String: MusicCandidate] = [:]
     /// How many times each song waited for the channels' request budgets (`budgetWait`).
     @ObservationIgnored private var budgetWaits: [String: Int] = [:]
     /// No song starts before this: the channels' request budgets are spent (`hold`).
@@ -131,6 +134,9 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         }
         save(); schedule()
     }
+
+    /// The listener switched `track` to `candidate`, and it plays.
+    public func remember(_ candidate: MusicCandidate, for track: MusicTrack) { picked[track.id] = candidate }
 
     /// Puts a failed download back in the queue.
     public func retry(_ id: String) {
@@ -381,6 +387,9 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         do {
             if let own = try await MusicOwnPlayback.selection(for: track, download: true) {
                 selection = own
+            } else if let choice = picked[id],
+                      let chosen = try? await resolver.refresh(choice, track: track, preference: preferences.downloadPreference, cache: MusicStreamCache()) {
+                selection = chosen
             } else {
                 // Downloads follow their own quality setting when set (#8155), else the default.
                 selection = try await resolver.select(track, preference: preferences.downloadPreference)
