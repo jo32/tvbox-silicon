@@ -102,7 +102,7 @@ struct MusicHomeExtraShelves: View {
                     MusicHomeSourceBar(source: source, model: model, switches: false).padding(.top, 4).padding(.bottom, 14)
                     Group {
                         if !model.sections.isEmpty {
-                            MusicBrowseShelves(sections: model.sections)
+                            MusicBrowseShelves(sections: model.sections, hides: true)
                         } else if model.loading || !model.loaded {
                             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
                         } else if model.incomplete {
@@ -411,6 +411,7 @@ extension MusicHomeSection {
 struct MusicHomeLayoutEditor: View {
     @StoredSetting(MusicHomeSection.orderKey) private var order = ""
     @StoredSetting(MusicHomeSection.hiddenKey) private var hidden = ""
+    @StoredSetting(MusicBrowse.hiddenShelvesKey) private var hiddenShelves = ""
 
     var body: some View {
         let sections = MusicHomeSection.ordered(order), ids = sections.map(\.rawValue)
@@ -434,9 +435,25 @@ struct MusicHomeLayoutEditor: View {
             } footer: {
                 Text(L10n.text("Drag a shelf to move it."))
             }
+            // Shelves hidden from their heading's menu (#6866), each with its way back.
+            let shelves = MusicBrowse.hiddenShelves(hiddenShelves)
+            if !shelves.isEmpty {
+                Section(L10n.text("Hidden")) {
+                    ForEach(shelves) { shelf in
+                        HStack {
+                            Text(shelf.title).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Button(L10n.text("Show")) {
+                                withAnimation(ContinuousMotion.rows) { hiddenShelves = MusicBrowse.showingShelf(shelf.id, in: hiddenShelves) }
+                            }
+                            .accessibilityIdentifier("music.layout.show." + shelf.id)
+                        }
+                    }
+                }
+            }
             Section {
-                Button(L10n.text("Restore Defaults")) { order = ""; hidden = "" }
-                    .disabled(order.isEmpty && hidden.isEmpty)
+                Button(L10n.text("Restore Defaults")) { order = ""; hidden = ""; hiddenShelves = "" }
+                    .disabled(order.isEmpty && hidden.isEmpty && hiddenShelves.isEmpty)
                     .accessibilityIdentifier("music.layout.reset")
             }
         }

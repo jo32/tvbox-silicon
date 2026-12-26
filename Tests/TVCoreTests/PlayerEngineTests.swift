@@ -79,6 +79,15 @@ struct PlayerEngineTests {
         #expect(!objects("truehd", -99) && !objects("dts", 60) && !objects("eac3", 30))
     }
 
+    /// Dolby Vision 5 has no picture mpv can show in its colours, nor AetherEngine when the container leaves it out
+    /// (#10113): green and purple. Those stay with AVPlayer.
+    @Test func dolbyVision5StaysWithAnEngineThatShowsItsColors() {
+        let declared = DolbyVisionSource(profile: 5, enhancement: 0), bare = DolbyVisionSource(profile: 5, enhancement: 0, isDeclared: false)
+        #expect([PlayerEngine.avPlayer, .mpv, .aether].map(declared.showsColors) == [true, false, true])
+        #expect([PlayerEngine.avPlayer, .mpv, .aether].map(bare.showsColors) == [true, false, false])
+        #expect(DolbyVisionSource(profile: 8, enhancement: 0, isDeclared: false).showsColors(in: .mpv))
+    }
+
     /// Dolby Vision 7 with a full enhancement layer plays in AetherEngine (both layers composed) when the engine is
     /// Automatic and Full Dolby Vision (FEL) is on (by default); a minimal layer, other profiles, a chosen engine, the
     /// switch off, or an AetherEngine that can't run or has failed keep the usual choice.

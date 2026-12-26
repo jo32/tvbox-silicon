@@ -196,17 +196,18 @@ struct PlayOnButton: View {
                     }
                 }
             }
-            // TVs and boxes that take DLNA casts (#749).
-            if !cast.devices.isEmpty {
-                Section(L10n.text("TVs (DLNA)")) {
-                    ForEach(cast.devices) { device in
-                        Button { send(to: device) } label: { Label(device.name, menuIcon: "tv") }
-                    }
-                    Button { cast.refresh(force: true) } label: {
-                        Label(cast.searching ? L10n.text("Searching for TVs…") : L10n.text("Search for TVs Again"), menuIcon: "arrow.clockwise")
-                    }
-                    .disabled(cast.searching)
+            // TVs and boxes that take DLNA casts (#749). The section stays when the first search found none —
+            // a TV that was off, or slower than the search — so searching again is still offered instead of
+            // the menu holding AirPlay alone, with no way back for ten minutes (#10082).
+            Section(L10n.text("TVs (DLNA)")) {
+                ForEach(cast.devices) { device in
+                    Button { send(to: device) } label: { Label(device.name, menuIcon: "tv") }
                 }
+                Button { cast.refresh(force: true) } label: {
+                    Label(cast.searching ? L10n.text("Searching for TVs…") : L10n.text("Search for TVs Again"), menuIcon: "arrow.clockwise")
+                }
+                .disabled(cast.searching)
+                .accessibilityIdentifier("player.playOn.searchTVs")
             }
             #if os(iOS)
             Section {
