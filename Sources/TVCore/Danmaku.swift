@@ -443,6 +443,66 @@ public enum DanmakuDensity: Int, CaseIterable, Sendable {
     }
 }
 
+/// One-tap danmaku looks (#10105): the settings page had every choice on its own, so getting from a quiet
+/// picture to a full one meant changing area, density, opacity and comment types one by one. A preset only
+/// writes those same stored choices together; changing any of them afterwards is Custom again, and blocked
+/// words and the service are never part of it.
+public enum DanmakuPreset: String, CaseIterable, Sendable {
+    case minimal, standard, full
+
+    public struct Values: Equatable, Sendable {
+        public var area: DanmakuArea
+        public var fontSize: Double
+        public var opacity: Double
+        public var speed: Double
+        public var scrolling: Bool
+        public var top: Bool
+        public var bottom: Bool
+        public var colors: Bool
+        public var spacing: Double
+        public var density: DanmakuDensity
+
+        public init(area: DanmakuArea, fontSize: Double, opacity: Double, speed: Double, scrolling: Bool,
+                    top: Bool, bottom: Bool, colors: Bool, spacing: Double, density: DanmakuDensity) {
+            self.area = area; self.fontSize = fontSize; self.opacity = opacity; self.speed = speed
+            self.scrolling = scrolling; self.top = top; self.bottom = bottom; self.colors = colors
+            self.spacing = spacing; self.density = density
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .minimal: L10n.text("Minimal")
+        case .standard: L10n.text("Standard")
+        case .full: L10n.text("Full")
+        }
+    }
+
+    public var values: Values {
+        switch self {
+        case .minimal:
+            Values(area: .quarter, fontSize: 18, opacity: 0.65, speed: DanmakuStyle.standardSpeed,
+                   scrolling: true, top: false, bottom: false, colors: false, spacing: 1.7, density: .fewest)
+        case .standard:
+            Values(area: DanmakuArea.standard, fontSize: DanmakuStyle.standardFontSize,
+                   opacity: DanmakuStyle.standardOpacity, speed: DanmakuStyle.standardSpeed,
+                   scrolling: true, top: true, bottom: true, colors: true,
+                   spacing: DanmakuStyle.standardSpacing, density: .standard)
+        case .full:
+            Values(area: .full, fontSize: 24, opacity: 1, speed: 1.25,
+                   scrolling: true, top: true, bottom: true, colors: true, spacing: 1.15, density: .standard)
+        }
+    }
+
+    /// The preset these choices are exactly, or nil for a mix of the viewer's own (Custom).
+    public static func matching(_ values: Values) -> DanmakuPreset? {
+        allCases.first { $0.values == values }
+    }
+
+    /// The choice after this one, for a row that steps through them with each press.
+    public var next: DanmakuPreset { Self.allCases[((Self.allCases.firstIndex(of: self) ?? 0) + 1) % Self.allCases.count] }
+}
+
 /// Which comments are drawn besides the kinds `DanmakuStyle` turns off (弹幕屏蔽): by colour and by blocked words.
 /// Like the style, it applies to every track; each choice is stored under its own key.
 public struct DanmakuFilter: Hashable, Sendable {

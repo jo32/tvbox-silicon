@@ -1849,6 +1849,7 @@
 "Cyan" = "青色";
 "Green" = "綠色";
 "Pink" = "粉紅色";
+"Dark Gray" = "深灰色";
 "None" = "無";
 "Drop Shadow" = "投影";
 "Outline" = "描邊";
@@ -5061,7 +5062,6 @@
 "All Copies" = "所有版本";
 "Best Copy Only" = "僅最佳版本";
 "The badges show when the style in Video Tag Style is Badges." = "「影片標籤樣式」中的樣式設為「徽章」時才會顯示這些徽章。";
-"Live Sources" = "直播源";
 "That source didn't load. The list is unchanged." = "該直播源載入失敗，列表未改變。";
 "Live Rooms" = "直播間";
 "Cloud Files Is Locked" = "網盤檔案已鎖定";
@@ -5224,3 +5224,14 @@
 "You Got %lld Points" = "已獲得 %lld 積分";
 "Someone opened the link to your Year in Review." = "有人開啟了你的年度回顧連結。";
 "+%lld points" = "+%lld 積分";
+"Recent Channels" = "最近頻道";
+"Edit Search Words…" = "修改搜尋詞…";
+"Edit Search Words" = "修改搜尋詞";
+"Read-Aloud Voices" = "朗讀語音";
+"The natural voices that read novels aloud, and the sound they made. They need to be downloaded again after removal." = "朗讀小說的自然語音，以及已產生的朗讀音訊。刪除後需要重新下載。";
+"Delete Downloaded Voices" = "刪除已下載的語音";
+"Delete Downloaded Voices?" = "刪除已下載的語音？";
+"Reading in one of them stops. You can download them again at any time." = "正在使用這些語音的朗讀會停止。之後可以隨時重新下載。";
+"Minimal" = "簡潔";
+"Full" = "滿屏";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "預設會同時設定區域、字號、不透明度、速度、行距、密度和彈幕類型。改動其中任何一項後即為自訂。";
