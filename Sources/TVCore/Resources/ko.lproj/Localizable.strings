@@ -5209,3 +5209,5 @@
 "Up %lld%%" = "위 %lld%%";
 "Down %lld%%" = "아래 %lld%%";
 "Video Tags on Bottom Left" = "비디오 태그 왼쪽 아래";
+"Channel Names Only" = "채널 이름만 표시";
+"With Channel Names Only on, the player's channel list leaves out the program on now under each channel." = "‘채널 이름만 표시’를 켜면 플레이어의 채널 목록에 각 채널의 현재 프로그램이 표시되지 않습니다.";
