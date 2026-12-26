@@ -5265,3 +5265,9 @@
 "This page couldn't be colored on this device." = "本機無法為這一頁上色。";
 "Picture Models" = "圖片模型";
 "The models behind Anime4K, Waifu2x and AI Coloring. They download again when used." = "Anime4K、Waifu2x 和 AI 上色使用的模型。再次使用時會重新下載。";
+"Featured Books" = "精選圖書";
+"Search Bookshelf" = "搜尋書架";
+"Select Books" = "選擇圖書";
+"Imported Books" = "匯入的圖書";
+"Books you add stand on this shelf." = "加入的圖書會放在這個書架上。";
+"No books in “%@”." = "「%@」裡沒有圖書。";
