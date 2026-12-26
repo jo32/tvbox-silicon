@@ -8,6 +8,7 @@ import UIKit
 // on Apple TV) turns the book under it to show its cover while its neighbours lean aside; choosing it takes it off the shelf.
 
 enum MangaSpineLayout {
+    static let space = "mangaShelf"
     #if os(tvOS)
     static let height: CGFloat = 320, width: ClosedRange<CGFloat> = 46...66, gap: CGFloat = 2, above: CGFloat = 44
     #elseif os(macOS)
@@ -16,7 +17,7 @@ enum MangaSpineLayout {
     static let height: CGFloat = 196, width: ClosedRange<CGFloat> = 28...39, gap: CGFloat = 1, above: CGFloat = 24
     #endif
     /// Longer comics are thicker books; every book has a height of its own.
-    static func size(_ entry: MangaBookshelf.Entry) -> CGSize {
+    static func size(_ entry: ShelfVolume) -> CGSize {
         let own = MangaBookshelf.build(entry.id, salt: 1), chapters = Double(entry.count?.total ?? 0)
         let thick = min(1, own * 0.6 + min(1, chapters / 250) * 0.6)
         return CGSize(width: (width.lowerBound + (width.upperBound - width.lowerBound) * thick).rounded(),
@@ -44,17 +45,19 @@ enum MangaSpineLayout {
 }
 
 /// One shelf of spines.
-struct MangaSpineRow: View {
-    let entries: [MangaBookshelf.Entry]
+struct MangaSpineRow<Link: View, Items: View>: View {
+    let entries: [ShelfVolume]
     let hand: MangaSpineHand
     /// The book flying off the shelf leaves its place empty.
     let taken: String?
     /// A book chosen, with where its cover is, in the shelf page's space.
-    let choose: (MangaBookshelf.Entry, CGRect) -> Void
+    let choose: (ShelfVolume, CGRect) -> Void
+    /// What opens a book where a spine takes the press itself (Apple TV), and a book's long-press menu.
+    @ViewBuilder let link: (ShelfVolume, AnyView) -> Link
+    @ViewBuilder let menu: (ShelfVolume) -> Items
     /// Where this shelf is on the page; read only when a book is chosen, so scrolling redraws nothing.
     @State private var place = Place()
     private final class Place { var frame = CGRect.zero }
-    static let space = "mangaShelf"
     #if os(tvOS)
     @FocusState private var focused: String?
     #endif
@@ -92,7 +95,7 @@ struct MangaSpineRow: View {
                 }
             }
             #endif
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { place.frame = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(MangaSpineLayout.space)) } action: { place.frame = $0 }
             #if os(tvOS)
             .onChange(of: focused) { _, id in hand.pull(id) }
             #endif
@@ -101,17 +104,17 @@ struct MangaSpineRow: View {
         .frame(height: MangaSpineLayout.height)
     }
 
-    @ViewBuilder private func book(_ entry: MangaBookshelf.Entry, slot: Slot) -> some View {
+    @ViewBuilder private func book(_ entry: ShelfVolume, slot: Slot) -> some View {
         let face = MangaSpineBook(entry: entry, own: MangaSpineLayout.size(entry), out: slot.out, squeeze: slot.squeeze)
         #if os(tvOS)
-        RouteLink { MangaDetailView(comic: entry.comic) } label: { face }
+        link(entry, AnyView(face))
             .buttonStyle(MangaSpineButtonStyle())
             .focused($focused, equals: entry.id)
-            .contextMenu { MangaShelfMenu(entry: entry) }
+            .contextMenu { menu(entry) }
         #elseif os(macOS)
         Button { if let index = entries.firstIndex(of: entry) { pick(index) } } label: { face }
             .buttonStyle(.plain)
-            .contextMenu { MangaShelfMenu(entry: entry) }
+            .contextMenu { menu(entry) }
         #else
         face.accessibilityAddTraits(.isButton)
             .accessibilityAction { if let index = entries.firstIndex(of: entry) { pick(index) } }
@@ -137,7 +140,7 @@ struct MangaSpineRow: View {
     }
 
     /// The books from the shelf's leading end; with one turned out, those on each side lean into what room is left.
-    static func slots(_ entries: [MangaBookshelf.Entry], out: String?, room: CGFloat) -> [Slot] {
+    static func slots(_ entries: [ShelfVolume], out: String?, room: CGFloat) -> [Slot] {
         let gap = MangaSpineLayout.gap
         var x: CGFloat = 0
         var slots = entries.map { entry -> Slot in
@@ -166,7 +169,7 @@ struct MangaSpineRow: View {
     }
 
     /// The book under `x` as the shelf stands now.
-    static func index(at x: CGFloat, _ entries: [MangaBookshelf.Entry], _ out: String?, _ room: CGFloat) -> Int? {
+    static func index(at x: CGFloat, _ entries: [ShelfVolume], _ out: String?, _ room: CGFloat) -> Int? {
         let slots = slots(entries, out: out, room: room)
         // The turned book gives way at once past where its spine stood, else its wide cover would hide its neighbours
         // from the finger.
@@ -178,14 +181,14 @@ struct MangaSpineRow: View {
 
 /// A book by its spine, turning to its cover when `out`.
 private struct MangaSpineBook: View {
-    let entry: MangaBookshelf.Entry
+    let entry: ShelfVolume
     let own: CGSize
     let out: Bool
     let squeeze: CGFloat
     @State private var tint: MangaTint?
 
     var body: some View {
-        let tint = tint ?? MangaTints.kept(entry.comic) ?? MangaTints.cloth(entry.id)
+        let tint = tint ?? MangaTints.kept(entry.cover) ?? MangaTints.cloth(entry.id)
         ZStack(alignment: .bottomLeading) {
             MangaSpineFace(entry: entry, tint: tint.spine, size: own)
                 .overlay(Color.black.opacity(out ? 0.45 : (1 - squeeze) * 0.35))
@@ -199,12 +202,12 @@ private struct MangaSpineBook: View {
             }
         }
         .contentShape(Rectangle())
-        .task(id: entry.comic.cover) {
-            guard let found = await MangaTints.tint(entry.comic), !Task.isCancelled, found != self.tint else { return }
+        .task(id: entry.cover) {
+            guard let found = await MangaTints.tint(entry.cover), !Task.isCancelled, found != self.tint else { return }
             withAnimation(.easeInOut(duration: 0.3)) { self.tint = found }
         }
         .accessibilityElement()
-        .accessibilityLabel(entry.comic.title)
+        .accessibilityLabel(entry.title)
         .accessibilityValue([entry.count.map { L10n.text("%lld of %lld chapters", $0.read, $0.total) }, entry.newChapters > 0 ? L10n.text("%d new", entry.newChapters) : nil]
             .compactMap { $0 }.joined(separator: ", "))
     }
@@ -212,7 +215,7 @@ private struct MangaSpineBook: View {
     /// Built only while the book is out: a wall of books would otherwise hold a wall of covers.
     @ViewBuilder private var cover: some View {
         if out {
-            Color.clear.overlay { MangaCover(source: entry.comic.sourceKey, url: entry.comic.cover) }
+            Color.clear.overlay { ShelfCover(cover: entry.cover) }
                 .overlay(alignment: .topLeading) { if entry.newChapters > 0 { MangaRibbon() } }
                 .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
                 .shadow(color: .black.opacity(0.5), radius: 10, x: 3, y: 4)
@@ -222,7 +225,7 @@ private struct MangaSpineBook: View {
 }
 
 private struct MangaSpineFace: View {
-    let entry: MangaBookshelf.Entry
+    let entry: ShelfVolume
     let tint: MangaTint
     let size: CGSize
     var body: some View {
@@ -237,7 +240,7 @@ private struct MangaSpineFace: View {
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .bottom) {
             Color.clear.frame(width: thumb, height: thumb * 1.3)
-                .overlay { MangaCover(source: entry.comic.sourceKey, url: entry.comic.cover) }
+                .overlay { ShelfCover(cover: entry.cover, small: true) }
                 .clipShape(RoundedRectangle(cornerRadius: 1.5))
                 .padding(.bottom, 6)
         }
@@ -259,7 +262,7 @@ private struct MangaSpineFace: View {
     }
 
     @ViewBuilder private func title(ink: Color, letter: CGFloat, room: CGFloat) -> some View {
-        let name = ContentText.display(entry.comic.title)
+        let name = ContentText.display(entry.title)
         if let upright = MangaBookshelf.upright(name, limit: max(1, Int(room / (letter * 1.2)))) {
             Text(upright).font(.system(size: letter, weight: .semibold)).foregroundStyle(ink)
                 .multilineTextAlignment(.center).lineSpacing(0).fixedSize()
