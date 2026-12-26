@@ -3704,35 +3704,56 @@ private struct BookmarkNoteEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(bookmark.chapterTitle).font(.headline).lineLimit(1)
-                if !bookmark.excerpt.isEmpty {
-                    Text(bookmark.excerpt).font(.callout).opacity(0.7).lineLimit(3)
-                }
-                TextEditor(text: $text)
-                    .frame(minHeight: 140)
-                    .scrollContentBackground(.hidden)
-                    .padding(8)
-                    .background(colors.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .accessibilityIdentifier("novel.reader.bookmark.note")
+        #if os(macOS)
+        // A plain fixed-size sheet, as the contents it opens from (`NovelReaderContents`).
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(L10n.text("Note")).font(.headline)
                 Spacer(minLength: 0)
+                Button(L10n.text("Cancel")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(L10n.text("Save")) { save(text); dismiss() }
+                    .keyboardShortcut("s")
             }
-            .padding(16)
-            .foregroundStyle(colors.text)
-            .background(colors.background.ignoresSafeArea())
-            .navigationTitle(L10n.text("Note"))
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.text("Save")) { save(text); dismiss() }
+            .padding(.horizontal, 16).padding(.top, 16)
+            editor
+        }
+        .foregroundStyle(colors.text)
+        .frame(width: 440, height: 340)
+        .background(colors.background)
+        #else
+        NavigationStack {
+            editor
+                .foregroundStyle(colors.text)
+                .background(colors.background.ignoresSafeArea())
+                .navigationTitle(L10n.text("Note"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L10n.text("Save")) { save(text); dismiss() }
+                    }
                 }
-            }
         }
         .presentationDetents([.medium, .large])
+        #endif
+    }
+
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(bookmark.chapterTitle).font(.headline).lineLimit(1)
+            if !bookmark.excerpt.isEmpty {
+                Text(bookmark.excerpt).font(.callout).opacity(0.7).lineLimit(3)
+            }
+            TextEditor(text: $text)
+                .frame(minHeight: 140)
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .background(colors.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityIdentifier("novel.reader.bookmark.note")
+            Spacer(minLength: 0)
+        }
+        .padding(16)
     }
 }
 #endif
