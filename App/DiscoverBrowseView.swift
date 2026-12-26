@@ -113,7 +113,7 @@ struct DiscoverBrowseView: View {
         // The page paints itself dark whatever the system setting: the bar takes the dark scheme's ink in both modes,
         // and keeps its background, so the results don't run under the clock once scrolled (as DiscoverListView,
         // #3972).
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         #endif
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

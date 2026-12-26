@@ -13,6 +13,9 @@ public enum EpisodeTitleStyle: String, CaseIterable, Sendable {
     case summary
     /// The source's file name first, TMDB's title under it.
     case fileName
+    /// Short-drama mode: small episode-number chips instead of picture tiles, however many episodes there are.
+    /// A long short drama (94 episodes) as picture tiles means scrolling for ages to reach a later episode.
+    case compact
 
     /// No dots: a dotted `@AppStorage` key doesn't redraw on iOS 17.
     public static let key = "episodesTitleStyle"
@@ -26,8 +29,14 @@ public enum EpisodeTitleStyle: String, CaseIterable, Sendable {
         raw.flatMap { EpisodeTitleStyle(rawValue: $0.trimmingCharacters(in: .whitespaces)) } ?? .summary
     }
 
-    /// The other style: the episode list's button flips between the two.
-    public var toggled: EpisodeTitleStyle { self == .summary ? .fileName : .summary }
+    /// The next style: the episode list's button cycles summary → fileName → compact → summary.
+    public var toggled: EpisodeTitleStyle {
+        switch self {
+        case .summary: .fileName
+        case .fileName: .compact
+        case .compact: .summary
+        }
+    }
 
     /// The two lines of a tile or card.
     public struct Lines: Equatable, Sendable {
@@ -55,7 +64,7 @@ public enum EpisodeTitleStyle: String, CaseIterable, Sendable {
     public static func lines(tmdbTitle: String?, label: String, source: String?, style: EpisodeTitleStyle) -> Lines {
         let title = tmdbTitle.flatMap { $0.isEmpty ? nil : $0 }
         switch style {
-        case .summary:
+        case .summary, .compact:
             return Lines(primary: title ?? label, secondary: title == nil ? nil : label)
         case .fileName:
             let file = fileName(source) ?? label

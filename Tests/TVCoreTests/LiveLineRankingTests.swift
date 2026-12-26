@@ -143,3 +143,9 @@ private func rankingLine(_ name: String, _ address: String) -> Channel {
     #expect(LiveLineLabel.text(index: 1, quality: "4K", playlist: "My TV", url: url, milliseconds: 90).hasSuffix("4K · My TV · 90 ms"))
     #expect(!LiveLineLabel.text(index: 1, quality: "4K", url: url, milliseconds: nil).contains("cdn"))
 }
+
+@Test func liveLineRankingRemapsPositionsWhenResorted() {
+    // The line playing (position 0, playlist line 2) and a tried one stay the same lines after re-sorting.
+    #expect(LiveLineRanking.remapped([0, 2], from: [2, 0, 1], to: [1, 2, 0]) == [1, 0])
+    #expect(LiveLineRanking.remapped([3], from: [2, 0, 1], to: [1, 2, 0]).isEmpty)
+}

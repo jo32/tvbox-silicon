@@ -455,6 +455,9 @@ extension LivePlugins {
         guard next != local else { return }
         let kept = Dictionary(next.map { ($0.pluginId, $0) }, uniquingKeysWith: { first, _ in first })
         let stale = local.filter { old in kept[old.pluginId].map { $0.sha256 != old.sha256 || $0.version != old.version } ?? true }.map(\.pluginId)
+        // The live cards follow this order, so a sync that keeps changing it moves them about (#9626).
+        let reordered = next.map(\.pluginId) != local.map(\.pluginId)
+        Diagnostics.shared.record(.info, "plugins", "synced plugins=\(next.count) was=\(local.count) reordered=\(reordered) stale=\(stale.count)")
         update { $0.installed = next }
         for id in stale { try? FileManager.default.removeItem(at: directory(id)) }
         if !stale.isEmpty { Task { for id in stale { await LivePluginRuntime.shared.unload(id) } } }

@@ -2050,7 +2050,9 @@ extension View {
 
 /// Downloads keep going after the app leaves the screen. On iOS 26 and later a continued-processing task keeps
 /// them running until the queue is empty (see `ContinuedDownloads`). Otherwise, or when the system ends that task,
-/// they get the usual short grace period, then stop and resume when the app returns.
+/// they get the usual short grace period, then stop and resume when the app returns. Novel chapter caching
+/// counts as work here too: it used to be the one download the app leaving the screen simply froze, however
+/// long the whole book still had to go.
 @MainActor enum DownloadsLifecycle {
     #if !os(macOS)
     private static var task: UIBackgroundTaskIdentifier = .invalid
@@ -2082,6 +2084,7 @@ extension View {
         #if os(iOS)
         if ComicDownloadLibrary.shared.items.contains(where: \.isActive) { return true }
         #endif
+        if !NovelStore.shared.cachingWork.isEmpty { return true }
         return false
     }
     private static func suspend() {
@@ -2090,6 +2093,8 @@ extension View {
         #if os(iOS)
         ComicDownloadLibrary.shared.suspend()
         #endif
+        // Novel caching has nothing to suspend: its tasks freeze with the app and carry on when it
+        // returns, and the chapters already fetched are on disk either way.
     }
     private static func end() {
         guard task != .invalid else { return }
@@ -2097,7 +2102,7 @@ extension View {
         task = .invalid
     }
     /// A download started or the app came back: ask for a continued-processing task while the app is open.
-    private static func started() {
+    static func started() {
         #if os(iOS)
         if #available(iOS 26.0, *) { ContinuedDownloads.begin() }
         #endif
@@ -2122,6 +2127,7 @@ extension View {
             #if os(iOS)
             ComicDownloadLibrary.shared.pauseAll()
             #endif
+            NovelStore.shared.cancelAllCaching()
         }
         guard state != .active else { return }
         if expired, state == .background { suspend() }
@@ -2133,8 +2139,9 @@ extension View {
 #if os(iOS)
 /// iOS 26 lets an app keep work a person started running in the background, as a continued-processing task whose
 /// progress the system shows on the Lock Screen and in the Dynamic Island. The task can only be asked for while the
-/// app is open, so it starts with the first download and follows every download (videos and songs) until the queue
-/// is empty. When the system ends it early, the downloads stop as before and carry on when the app comes back.
+/// app is open, so it starts with the first download and follows every download (videos, songs, comics and
+/// novel chapters) until the queue is empty. When the system ends it early, the downloads stop as before and
+/// carry on when the app comes back.
 @available(iOS 26.0, *)
 @MainActor enum ContinuedDownloads {
     private static var task: BGContinuedProcessingTask?
@@ -2192,6 +2199,7 @@ extension View {
         for item in DownloadLibrary.shared.items where item.status == .queued || item.isActive { fractions["v" + item.id] = item.fraction }
         for item in MusicDownloadLibrary.shared.items where item.status == .queued || item.isActive { fractions["m" + item.id] = item.fraction }
         for item in ComicDownloadLibrary.shared.items where item.status == .queued || item.isActive { fractions["c" + item.id] = item.fraction }
+        for entry in NovelStore.shared.cachingWork { fractions[entry.id] = entry.work.fraction }
         guard !fractions.isEmpty else {
             task.progress.completedUnitCount = task.progress.totalUnitCount
             finish(success: true)
@@ -2230,8 +2238,11 @@ extension View {
         }
         if let song = songs.first(where: \.isActive) ?? songs.first(where: { $0.status == .queued }) { return song.track.title }
         let comics = ComicDownloadLibrary.shared
-        guard let chapter = comics.items.first(where: \.isActive) ?? comics.items.first(where: { $0.status == .queued }) else { return nil }
-        return [comics.comic(id: chapter.comic)?.comic.title, chapter.chapter.isEmpty ? nil : chapter.title].compactMap { $0 }.joined(separator: " · ")
+        if let chapter = comics.items.first(where: \.isActive) ?? comics.items.first(where: { $0.status == .queued }) {
+            return [comics.comic(id: chapter.comic)?.comic.title, chapter.chapter.isEmpty ? nil : chapter.title].compactMap { $0 }.joined(separator: " · ")
+        }
+        if let novel = NovelStore.shared.cachingWork.first, !novel.work.name.isEmpty { return novel.work.name }
+        return nil
     }
 }
 #endif

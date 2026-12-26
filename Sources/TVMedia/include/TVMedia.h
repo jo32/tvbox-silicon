@@ -50,6 +50,8 @@ typedef struct {
     int interlaced;
     /// Dolby Vision profile and level from the stream's configuration record, -1 when it has none.
     int doviProfile, doviLevel, doviCompatibility;
+    /// The container declares no Dolby Vision: the profile was read from the picture itself.
+    int doviUndeclared;
     /// Dolby Vision 7's enhancement layer, as its first RPU says: 2 full (FEL), 1 minimal (MEL), 0 unknown or none.
     int doviEnhancement;
     /// Dolby Vision 7 whose enhancement layer is a stream of its own (a UHD Blu-ray's PID 0x1015, a second track): this
