@@ -33,6 +33,17 @@ public enum MangaAutoAdvance {
     }
 }
 
+/// Automatic reading mode: a chapter whose first page is far taller than wide is a webtoon strip and reads
+/// vertically; an ordinary page (or a spread) turns one screen at a time. No shape, no decision: the reader
+/// keeps the mode it already had rather than guessing from a page it could not measure.
+public enum MangaAutoLayout: Equatable, Sendable {
+    case vertical, paged
+    public static func decide(aspect: Double?) -> MangaAutoLayout? {
+        guard let aspect, aspect > 0 else { return nil }
+        return aspect < 0.5 ? .vertical : .paged
+    }
+}
+
 /// New chapters of the comics the viewer follows (#1105): the chapter count the source shows now, against the count the
 /// viewer last saw, on the comic's page or while reading. Both are kept by comic.
 public struct MangaUpdates: Codable, Equatable, Sendable {

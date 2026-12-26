@@ -20,6 +20,7 @@ import TVCore
 
     let comic: MangaComic
     let chapters: [MangaChapter]
+    let groupEnds: [Int]
     private(set) var loaded: [Chapter] = []
     var position: Position
     /// Where to scroll or page to; the views clear it once there.
@@ -40,7 +41,12 @@ import TVCore
     private var generation = 0
     /// The chapter and page the last failed `open` was for, which Try Again opens.
     private var failedOpen: (chapter: Int, page: Int)?
-    var mode: MangaReaderMode { didSet { MangaStore.shared.setMode(mode, for: comic) } }
+    var mode: MangaReaderMode {
+        didSet { if !applyingAutomaticMode { MangaStore.shared.setMode(mode, for: comic) } }
+    }
+    /// Automatic mode is deciding: its choice is not a hand-picked mode, so it is not remembered for the comic
+    /// (remembering it would make every later chapter keep the first chapter's shape, and block re-deciding).
+    private var applyingAutomaticMode = false
     var autoAdvance = false
     /// Translating the page on screen, on request (`MangaPageTranslation`).
     let translation = MangaPageTranslation()
@@ -74,6 +80,7 @@ import TVCore
     init(_ reading: MangaReading) {
         comic = reading.comic
         chapters = reading.chapters
+        groupEnds = reading.groupEnds
         position = Position(chapter: reading.chapter, page: reading.page, part: reading.part.flatMap { MangaPiece.Part(rawValue: $0) } ?? .whole)
         mode = MangaStore.shared.mode(for: reading.comic)
         translation.reader = self
@@ -99,6 +106,8 @@ import TVCore
         do {
             let pages = try await fetch(chapter)
             guard mine == generation else { return }
+            await applyAutomaticMode(pages: pages, chapter: chapter)
+            guard mine == generation else { return }
             loaded = [Chapter(index: chapter, pages: pages)]
             let start = page < 0 ? max(0, pages.count + page) : min(page, max(0, pages.count - 1))
             position = Position(chapter: chapter, page: start)
@@ -113,6 +122,23 @@ import TVCore
             failure = error.mangaMessage
             failedOpen = (chapter, page)
         }
+    }
+
+    /// Automatic reading mode, for a comic with no hand-picked mode: the chapter's first page decides between
+    /// the vertical strip and paged turning. The page is fetched the way prefetching fetches it, so it is in
+    /// hand when the reader shows it; a page that will not load or measure leaves the mode as it was.
+    private func applyAutomaticMode(pages: [String], chapter: Int) async {
+        let store = MangaStore.shared
+        guard store.automaticReadingMode, !store.hasMode(for: comic), let first = pages.first else { return }
+        // A first page already shown this session is already measured; only a new chapter's is fetched to measure.
+        let aspect: Double?
+        if let known = shapes[first] { aspect = Double(known) }
+        else if let data = try? await pageData(first, chapter: chapter) { aspect = MangaPageRender.aspect(data) }
+        else { aspect = nil }
+        guard let layout = MangaAutoLayout.decide(aspect: aspect) else { return }
+        applyingAutomaticMode = true
+        mode = layout == .vertical ? .vertical : store.automaticPagedMode
+        applyingAutomaticMode = false
     }
 
     /// Opens again the chapter that failed to open.
@@ -306,7 +332,8 @@ import TVCore
         MangaStore.shared.record(MangaLibrary.Progress(comic: comic, chapterID: chapters.indices.contains(position.chapter) ? chapters[position.chapter].id : nil,
                                                        chapterTitle: title(position.chapter), chapterIndex: position.chapter,
                                                        chapterCount: chapters.count, page: position.page, pageCount: currentPages.count,
-                                                       part: position.part == .whole ? nil : position.part.rawValue))
+                                                       part: position.part == .whole ? nil : position.part.rawValue,
+                                                       chaptersLeft: MangaLibrary.Progress.chaptersLeft(after: position.chapter, groupEnds: groupEnds)))
     }
 
     /// The chapter is finished: the reader reached its end, in the vertical reader's end break or past the paged
@@ -505,6 +532,8 @@ struct MangaReaderView: View {
     @Environment(\.dismiss) private var dismiss
     #if os(macOS)
     @Environment(Store.self) private var store
+    #elseif os(iOS)
+    @Environment(Store.self) private var musicStore: Store?
     #endif
     private let start: MangaReading
 
@@ -555,9 +584,10 @@ struct MangaReaderView: View {
             #if !os(tvOS)
             // Upscale Pages' model: its download, a failure with Try Again, and a moment's word once it's here.
             MangaUpscaleModelBanner()
-                .padding(.bottom, chrome ? 112 : 24)
+                .padding(.bottom, chrome ? 112 + musicRoom : 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .animation(.smooth(duration: 0.2), value: chrome)
+                .animation(ContinuousMotion.settle, value: musicRoom)
             #endif
             if let status = model.translation.status {
                 MangaTranslationStatusView(status: status, engine: model.translation.engineName)
@@ -565,7 +595,8 @@ struct MangaReaderView: View {
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .glassSurface(MangaReaderChrome.glass, in: Capsule())
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, chrome ? 76 : 28)
+                    .padding(.bottom, chrome ? 76 + musicRoom : 28)
+                    .animation(ContinuousMotion.settle, value: musicRoom)
                     .allowsHitTesting(false)
             }
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
@@ -623,6 +654,15 @@ struct MangaReaderView: View {
         case .horizontal: MangaHorizontalReader(model: model)
         case .leftToRight, .rightToLeft: MangaPagedReader(model: model)
         }
+    }
+
+    /// What the music's strip takes above the bottom bar: the notes over the bar stand above it.
+    private var musicRoom: CGFloat {
+        #if os(iOS)
+        ReaderMusicStrip.shows(musicStore) ? ReaderMusicStrip.height : 0
+        #else
+        0
+        #endif
     }
 
     private func close() {
@@ -1751,6 +1791,10 @@ private struct MangaReaderChrome: View {
         VStack(spacing: 0) {
             top
             Spacer(minLength: 0)
+            #if os(iOS)
+            // The music playing (#3465).
+            ReaderMusicStrip(glass: MangaReaderChrome.glass)
+            #endif
             bottom
         }
         .opacity(visible ? 1 : 0)
@@ -1818,6 +1862,14 @@ private struct MangaReaderChrome: View {
                 }
                 #endif
                 Section {
+                    Toggle(L10n.text("Automatic Reading Mode"), menuIcon: "wand.and.stars",
+                           isOn: Binding(get: { store.automaticReadingMode }, set: { on in
+                               store.automaticReadingMode = on
+                               // Turning it on decides for the chapter on screen too, at the page being read.
+                               if on, !store.hasMode(for: model.comic) {
+                                   Task { await model.open(model.position.chapter, page: model.position.page) }
+                               }
+                           }))
                     Toggle(L10n.text(model.mode.paged ? "Auto Turn Pages" : "Auto Scroll"),
                            menuIcon: model.autoAdvance ? "pause.fill" : "play.fill",
                            isOn: Binding(get: { model.autoAdvance }, set: { model.autoAdvance = $0 }))
@@ -2149,7 +2201,7 @@ private struct MangaChapterPicker: View {
         }
         if index > 0 {
             Button(L10n.text("Mark as Read Up to Here"), menuIcon: "text.badge.checkmark") {
-                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: model.chapters, chapters: model.chapters, of: model.comic) }
+                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: model.chapters, chapters: model.chapters, groupEnds: model.groupEnds, of: model.comic) }
             }
         }
         let bookmarked = store.isBookmarked(chapter.id, of: model.comic)

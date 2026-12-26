@@ -370,6 +370,7 @@
 "Quark" = "夸克";
 "Try Anyway" = "仍然嘗試";
 "Dismiss" = "關閉";
+"Dismiss This Time" = "本次忽略";
 "Signed In" = "已登入";
 "Not Signed In" = "未登入";
 "Sign In" = "登入";
@@ -866,6 +867,7 @@
 "Bit Depth" = "位元深度";
 "Bitrate" = "位元率";
 "Duration" = "長度";
+"Time Left" = "剩餘時間";
 "Completeness" = "完整性";
 "Complete" = "完整版";
 "Preview" = "試聽片段";
@@ -1258,6 +1260,7 @@
 "Back to Normal Speed" = "恢復正常速度";
 "%lld s" = "%lld 秒";
 "Brightness" = "亮度";
+"Automatic Reading Mode" = "自動閱讀模式";
 "Slide for Brightness and Volume" = "滑動調整亮度和音量";
 "Tab Bar Labels" = "標籤列文字";
 "Launch Page" = "啟動頁面";
@@ -1321,6 +1324,8 @@
 "Released" = "上映";
 "Country or Region" = "國家或地區";
 "Information" = "資訊";
+"Hide Grouped Subscriptions" = "隱藏已分組的訂閱";
+"Details" = "詳情";
 "Details from TMDB" = "詳情來自 TMDB";
 "Not This Title?" = "不是這部？";
 "This product uses the TMDB API but is not endorsed or certified by TMDB." = "本產品使用 TMDB API，但未獲 TMDB 認可或認證。";
@@ -1513,6 +1518,9 @@
 "Popularity ↓" = "熱度由高到低";
 "Popularity ↑" = "熱度由低到高";
 "Rating Sources" = "評分來源";
+"Rating Background" = "評分背景";
+"The dark capsule behind scores on a picture. Off, the scores sit on the picture itself." = "圖片上評分後面的深色膠囊框。關閉後，評分直接顯示在圖片上。";
+
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "只顯示保留站點的評分，依此順序排。關掉一個，其餘的照舊。";
 "Rating ↓" = "評分由高到低";
 "Rating ↑" = "評分由低到高";
@@ -4467,6 +4475,8 @@
 "Transcoded copy, not the original" = "雲端轉碼版本，不是原畫";
 "Transcoded copy · original refused (%@)" = "雲端轉碼版本 · 原畫被拒絕（%@）";
 "Transcoded copy · original refused" = "雲端轉碼版本 · 原畫被拒絕";
+"%@ sends the original too slowly to play, so its transcoded copy plays instead." = "%@傳輸原畫的速度太慢，無法流暢播放，已改為播放雲端轉碼版本。";
+"Transcoded copy · original too slow" = "雲端轉碼版本 · 原畫速度太慢";
 "Original Quality (Quark TV Sign-In)" = "原畫播放（夸克 TV 登入）";
 "Original Quality (UC TV Sign-In)" = "原畫播放（UC TV 登入）";
 "Yingxia signs in as the drive's TV app, which plays original files for free accounts too." = "映匣會以網盤 TV 版的身分登入，免費帳號也能播放原畫檔案。";
@@ -4572,7 +4582,7 @@
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "開啟「跨播放列表合併頻道」後，頻道會帶上你其他播放列表裡同名頻道的線路，一條線路播不了時自動換下一條。";
 "Check Lines" = "檢測線路";
 "Sort Lines by Response Time" = "按回應速度排列線路";
-"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "開啟「按回應速度排列線路」後，頻道的線路從快到慢排列，依據是最近五分鐘內「檢測線路」或「回應時間」測到的結果。";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens." = "開啟「按回應速度排列線路」後，頻道的線路從快到慢排列。最近五分鐘內未測過的線路會在開啟頻道時測量。";
 "Show Hidden Lines" = "顯示已隱藏的線路";
 "Checking lines…" = "正在檢測線路…";
 "All %lld lines answered." = "%lld 條線路都有回應。";
@@ -5028,6 +5038,7 @@
 "How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "緩慢橫向滑動畫面整個寬度所對應的時間。快速滑動仍會移動更遠。";
 "Compact Corner Readout" = "角落資訊合併一行";
 "File Names" = "檔名";
+"Compact Episodes" = "短劇模式";
 
 "Sources on Top" = "來源在頂部";
 "Sources on the Left" = "來源在左側";
@@ -5207,3 +5218,10 @@
 "Up %lld%%" = "上移 %lld%%";
 "Down %lld%%" = "下移 %lld%%";
 "Video Tags on Bottom Left" = "影片標籤在左下角";
+"Year in Review Shared" = "分享年度回顧";
+"+%lld a year, when someone opens your link" = "每年 +%lld，有人開啟你的連結即可";
+"The first time someone opens the link to your Year in Review. Once for each year." = "有人第一次開啟你的年度回顧連結時獲得。每個年度只計一次。";
+"Share It, Get %lld Points" = "分享得 %lld 積分";
+"You Got %lld Points" = "已獲得 %lld 積分";
+"Someone opened the link to your Year in Review." = "有人開啟了你的年度回顧連結。";
+"+%lld points" = "+%lld 積分";

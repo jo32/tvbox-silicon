@@ -370,6 +370,7 @@
 "Quark" = "Quark";
 "Try Anyway" = "それでも試す";
 "Dismiss" = "閉じる";
+"Dismiss This Time" = "今回は閉じる";
 "Signed In" = "サインイン済み";
 "Not Signed In" = "未サインイン";
 "Sign In" = "サインイン";
@@ -866,6 +867,7 @@
 "Bit Depth" = "ビット深度";
 "Bitrate" = "ビットレート";
 "Duration" = "長さ";
+"Time Left" = "残り時間";
 "Completeness" = "収録状態";
 "Complete" = "フルバージョン";
 "Preview" = "試聴版";
@@ -1258,6 +1260,7 @@
 "Back to Normal Speed" = "通常の速度に戻す";
 "%lld s" = "%lld 秒";
 "Brightness" = "明るさ";
+"Automatic Reading Mode" = "自動読書モード";
 "Slide for Brightness and Volume" = "スライドで明るさと音量を調整";
 "Tab Bar Labels" = "タブバーのラベル";
 "Launch Page" = "起動ページ";
@@ -1321,6 +1324,8 @@
 "Released" = "公開";
 "Country or Region" = "国または地域";
 "Information" = "情報";
+"Hide Grouped Subscriptions" = "グループ化したサブスクリプションを隠す";
+"Details" = "詳細";
 "Details from TMDB" = "詳細は TMDB から";
 "Not This Title?" = "この作品ではない？";
 "This product uses the TMDB API but is not endorsed or certified by TMDB." = "本製品は TMDB API を使用していますが、TMDB による承認や認定を受けたものではありません。";
@@ -1513,6 +1518,9 @@
 "Popularity ↓" = "人気の高い順";
 "Popularity ↑" = "人気の低い順";
 "Rating Sources" = "評価ソース";
+"Rating Background" = "評価の背景";
+"The dark capsule behind scores on a picture. Off, the scores sit on the picture itself." = "写真の上の評価の後ろにある暗いカプセル。オフにすると評価が写真の上に直接表示されます。";
+
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "残したサイトの評価だけをこの順に表示します。1つを切ってもほかは変わりません。";
 "Rating ↓" = "評価の高い順";
 "Rating ↑" = "評価の低い順";
@@ -4461,6 +4469,8 @@
 "Transcoded copy, not the original" = "クラウド変換コピー（元のファイルではありません）";
 "Transcoded copy · original refused (%@)" = "クラウド変換コピー · 元のファイルは拒否（%@）";
 "Transcoded copy · original refused" = "クラウド変換コピー · 元のファイルは拒否";
+"%@ sends the original too slowly to play, so its transcoded copy plays instead." = "%@ から届く元のファイルが遅すぎて再生できないため、クラウドで変換したコピーを再生しています。";
+"Transcoded copy · original too slow" = "クラウド変換コピー · 元のファイルは低速";
 "Original Quality (Quark TV Sign-In)" = "オリジナル画質（Quark TV でサインイン）";
 "Original Quality (UC TV Sign-In)" = "オリジナル画質（UC TV でサインイン）";
 "Yingxia signs in as the drive's TV app, which plays original files for free accounts too." = "映匣はドライブの TV アプリとしてサインインします。無料アカウントでもオリジナルのファイルを再生できます。";
@@ -4566,7 +4576,7 @@
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "「プレイリストをまたいでチャンネルを統合」をオンにすると、ほかのプレイリストにある同じ名前のチャンネルの回線も使われ、再生できない回線は自動で次に切り替わります。";
 "Check Lines" = "回線をチェック";
 "Sort Lines by Response Time" = "回線を応答時間順に並べる";
-"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "「回線を応答時間順に並べる」をオンにすると、直近5分間に「回線をチェック」または「応答時間」で測った結果をもとに、チャンネルの回線が速い順に並びます。";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens." = "「回線を応答時間順に並べる」をオンにすると、チャンネルの回線が速い順に並びます。直近5分間に測られていない回線は、チャンネルを開いたときに測られます。";
 "Show Hidden Lines" = "非表示の回線を表示";
 "Checking lines…" = "回線をチェック中…";
 "All %lld lines answered." = "%lld 本の回線すべてが応答しました。";
@@ -5030,6 +5040,7 @@
 "How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "動画の画面幅をゆっくり横にスワイプしたときに移動する時間。速くスワイプするとさらに移動します。";
 "Compact Corner Readout" = "隅の表示を1行にまとめる";
 "File Names" = "ファイル名";
+"Compact Episodes" = "コンパクト表示";
 
 "Sources on Top" = "ソースを上部に表示";
 "Sources on the Left" = "ソースを左側に表示";
@@ -5209,3 +5220,10 @@
 "Up %lld%%" = "上へ %lld%%";
 "Down %lld%%" = "下へ %lld%%";
 "Video Tags on Bottom Left" = "ビデオタグを左下に";
+"Year in Review Shared" = "年間まとめの共有";
+"+%lld a year, when someone opens your link" = "年に +%lld、リンクが開かれたとき";
+"The first time someone opens the link to your Year in Review. Once for each year." = "年間まとめのリンクが初めて開かれたときにもらえます。各年につき1回です。";
+"Share It, Get %lld Points" = "共有して %lld ポイント";
+"You Got %lld Points" = "%lld ポイント獲得済み";
+"Someone opened the link to your Year in Review." = "年間まとめのリンクが開かれました。";
+"+%lld points" = "+%lld ポイント";
