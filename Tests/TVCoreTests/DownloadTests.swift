@@ -34,6 +34,25 @@ import Testing
     #expect(local.playlist.hasSuffix("parts/00002.ts\n#EXT-X-ENDLIST\n"))
 }
 
+@Test func downloadsLeaveOutTheAdsStreamingSkips() throws {
+    // #2320: Skip Ad Segments worked while streaming only, so a downloaded episode kept its ads.
+    let base = URL(string: "https://film.example/v/index.m3u8")!
+    func film(_ range: Range<Int>) -> String { range.map { "#EXTINF:10,\nseg\($0).ts\n" }.joined() }
+    func playlist(key: String = "") -> String {
+        "#EXTM3U\n#EXT-X-TARGETDURATION:10\n" + key + film(0..<20) + "#EXT-X-DISCONTINUITY\n#EXTINF:8,\nhttps://ads.example/a/1.ts\n#EXTINF:8,\nhttps://ads.example/a/2.ts\n"
+            + "#EXT-X-DISCONTINUITY\n" + film(20..<40) + "#EXT-X-ENDLIST\n"
+    }
+    let cleaned = try #require(HLS.withoutAds(playlist(), base: base))
+    let local = try HLS.localize(cleaned.text, base: base)
+    #expect(local.parts.count == 40 && local.parts.allSatisfy { $0.url.host() == "film.example" })
+    #expect(try HLS.localize(playlist(), base: base).parts.count == 42)
+    // With an IV of its own the film decrypts wherever its segments are; without one they stay where they were.
+    #expect(HLS.withoutAds(playlist(key: "#EXT-X-KEY:METHOD=AES-128,URI=\"k.key\",IV=0x01\n"), base: base) != nil)
+    #expect(HLS.withoutAds(playlist(key: "#EXT-X-KEY:METHOD=AES-128,URI=\"k.key\"\n"), base: base) == nil)
+    // Nothing recognized: nothing changes.
+    #expect(HLS.withoutAds("#EXTM3U\n" + film(0..<40) + "#EXT-X-ENDLIST\n", base: base) == nil)
+}
+
 @Test func liveAndProtectedPlaylistsAreRefused() {
     let base = URL(string: "https://example.com/live.m3u8")!
     #expect(throws: TransferError.live) { try HLS.localize("#EXTM3U\n#EXTINF:6,\na.ts\n", base: base) }
@@ -586,4 +605,33 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     for _ in 0..<200 where left() > 0 { try await Task.sleep(for: .milliseconds(25)) }
     #expect(left() == 0)
     #expect(files.fileExists(atPath: root.appending(path: "e2/0.ts").path))
+}
+
+/// #6438: a new download takes the quality playback would pick; one that has begun keeps its own, whatever is picked since.
+@MainActor @Test func downloadsFollowThePickedQualityAndKeepIt() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let suite = "downloadQuality." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let site = Site(key: "s", name: "S", type: 3, api: "csp_Test", raw: [:])
+    let items = [DownloadItem.Kind?.none, .file].enumerated().map { index, kind in
+        let episode = Episode(id: "\(index)", name: "\(index)", address: "https://example.com/\(index).mp4", flag: "line")
+        return DownloadItem(id: "q\(index)", title: "Show", episode: episode.name, poster: nil, posterHeaders: [:],
+                            source: DownloadSource(site: site, videoID: "v", episode: episode), created: Date(), status: .paused, kind: kind)
+    }
+    try JSONEncoder().encode(items).write(to: root.appending(path: "downloads.json"))
+    let library = DownloadLibrary(root: root, defaults: defaults)
+    let plan = PlaybackPlan(choices: [PlaybackChoice(id: 0, name: "4K", address: "a"), PlaybackChoice(id: 1, name: "1080P", address: "b")],
+                            headers: [:], group: "", requiresWebDetection: false)
+    RememberedQuality.remember("1080P", for: "s", defaults: defaults)
+    #expect(library.quality(for: items[0], in: plan)?.name == "1080P")
+    RememberedQuality.remember("4K", for: "s", defaults: defaults)
+    #expect(library.quality(for: items[0], in: plan)?.name == "1080P")
+    // Begun before the choice was kept: the source's first, as it was then.
+    RememberedQuality.remember("1080P", for: "s", defaults: defaults)
+    #expect(library.quality(for: items[1], in: plan)?.name == "4K")
+    // Kept across launches.
+    #expect(DownloadLibrary(root: root, defaults: defaults).items.first { $0.id == "q0" }?.choice == "1080P")
 }

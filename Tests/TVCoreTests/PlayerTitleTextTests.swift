@@ -31,3 +31,15 @@ private func title(_ video: String, _ episode: String, label: String? = nil, epi
     #expect(title("Show", "").whole == "Show")
     #expect(title("The Garden", "The River", named: ["line"]) == PlayerTitleText(name: "The River"))
 }
+
+/// A film's one file named after the film (#9524): the name once, wherever its size stands.
+@Test func playerTitleLeavesOutAFileNamedAfterItsVideo() {
+    #expect(title("以他人之名", "以他人之名.mp4 [16.39GB]") == PlayerTitleText(name: "以他人之名"))
+    #expect(title("以他人之名", "[16.39GB] 以他人之名.mkv") == PlayerTitleText(name: "以他人之名"))
+    #expect(title("Movie", "movie.MP4") == PlayerTitleText(name: "Movie"))
+    // Anything more the file's name says stays, and so does an episode's number.
+    #expect(title("以他人之名", "以他人之名.导演剪辑版.mp4 [16.39GB]").detail == "以他人之名.导演剪辑版.mp4 [16.39GB]")
+    #expect(title("Show", "Show.S01E02.mp4 [1.2GB]").detail == "第2集")
+    // A tag that isn't a size is part of the name.
+    #expect(title("Movie", "Movie.mp4 [CC]").detail == "Movie.mp4 [CC]")
+}
