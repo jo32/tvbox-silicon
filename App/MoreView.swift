@@ -790,7 +790,9 @@ private struct TabBarEditor: View {
                     .disabled(tabs == standard)
             }
         }
-        .sheet(isPresented: $showsIcons) { TabIconsSheet(sections: tabs.bar + tabs.more) }
+        // More itself too (#9955): its tab draws the picked symbol as any other tab does. The iPad sidebar
+        // has no More tab, so there the list is the sections alone.
+        .sheet(isPresented: $showsIcons) { TabIconsSheet(sections: tabs.bar + tabs.more + (sidebar ? [] : [.more])) }
         .sheet(isPresented: $showsLongPress) { TabLongPressSheet(sections: tabs.bar + tabs.more) }
     }
 
