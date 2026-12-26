@@ -79,6 +79,20 @@ public enum MangaLibrary {
         }
     }
 
+    /// Whether a chapter title is one the chapter search keeps: every word typed is in the title,
+    /// ignoring case and accents, as searching the shelf matches (#4720). A bare number is a
+    /// chapter number, so "120" keeps Chapter 120 and not 1200 or 1120: on a thousand-chapter run
+    /// the search is how the viewer jumps to one chapter instead of scrolling to it.
+    public static func chapterTitle(_ title: String, matches query: String) -> Bool {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        return words.allSatisfy { word in
+            if word.allSatisfy(\.isNumber) {
+                return title.split(whereSeparator: { !$0.isNumber }).contains { Int($0) == Int(word) }
+            }
+            return title.range(of: String(word), options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
+    }
+
     /// One chapter of a comic kept to come back to (#3721).
     public struct Bookmark: Codable, Hashable, Sendable, Identifiable {
         public var comic: MangaComic

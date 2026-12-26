@@ -404,6 +404,19 @@ func comicShelfSaveCost() throws {
             == ["Bleach", "Naruto", "Akira"])
 }
 
+/// The chapter search: words match inside the title ignoring case, and a bare number is the
+/// chapter number itself, not a digit run inside a longer one.
+@Test func mangaChapterSearchMatchesTitlesAndNumbers() {
+    #expect(MangaLibrary.chapterTitle("Chapter 120: The Fall", matches: "fall"))
+    #expect(MangaLibrary.chapterTitle("Chapter 120: The Fall", matches: "120 fall"))
+    #expect(MangaLibrary.chapterTitle("第120话", matches: "120"))
+    #expect(MangaLibrary.chapterTitle("Chapter 0120", matches: "120"))
+    #expect(!MangaLibrary.chapterTitle("Chapter 1200", matches: "120"))
+    #expect(!MangaLibrary.chapterTitle("Chapter 1120", matches: "120"))
+    #expect(!MangaLibrary.chapterTitle("Chapter 120: The Fall", matches: "rise"))
+    #expect(MangaLibrary.chapterTitle("Chapter 120", matches: ""))
+}
+
 /// The cover's chapters-left badge (#10023) counts the chapters after the one being read, and shows
 /// nothing for the last chapter or a list whose groups aren't known. Another group's chapters don't count.
 @Test func mangaProgressCountsChaptersLeftAfterTheOneBeingRead() throws {
