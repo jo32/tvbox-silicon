@@ -4453,9 +4453,21 @@ extension PlaybackSession {
             }
             prepared.url = address
         }
-        // A cloud-drive file streams straight from its CDN: the plugin's proxy only reveals the
-        // address. Otherwise every range AVPlayer opens costs the plugin a set of threads.
-        if let media = await EmbeddedJarHost.shared.directMedia(address) {
+        // A source that wraps its CDN link in its own Go proxy says it is read on several connections (`thread`), and
+        // through one the drive sent 0.1 MB/s (#10081). That link streams like any other drive file; every other link
+        // keeps `Remux.httpSource`'s one connection.
+        if let thread = await EmbeddedJarHost.shared.revealedDirect(address) {
+            try Task.checkCancellation()
+            let revealed = address
+            if let direct = await EmbeddedJarHost.probeDirect(revealed, headers: channel.headers) {
+                try Task.checkCancellation()
+                address = CloudStreams.register(direct, parallel: thread < CloudStreams.usualConnections ? thread : nil, renewal: renewal(for: channel, length: direct.length, name: direct.name)) {
+                    await EmbeddedJarHost.probeDirect(revealed, headers: channel.headers)
+                }
+                prepared.url = address
+                Diagnostics.shared.record(.info, "player", "cloud revealed direct host=\(direct.url.host() ?? "-") length=\(direct.length) thread=\(thread)")
+            }
+        } else if let media = await EmbeddedJarHost.shared.directMedia(address) {
             try Task.checkCancellation()
             let proxied = address
             address = CloudStreams.register(media, renewal: renewal(for: channel, length: media.length, name: media.name)) {
