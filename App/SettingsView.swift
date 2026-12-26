@@ -4252,14 +4252,8 @@ struct SectionVisibilitySettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.sections." + section.rawValue)
                 }
-                // Podcasts and Audiobooks have pages in More but no section (#9218), so they were
-                // missing here and could not be hidden at all (#10079, #10033).
-                Toggle(isOn: Binding(get: { !store.hiddenListeningPages.contains(.podcasts) },
-                                     set: { on in if on { store.hiddenListeningPages.remove(.podcasts) } else { store.hiddenListeningPages.insert(.podcasts) } })) {
-                    FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Podcasts"))
-                }
-                .settingsSwitch()
-                .accessibilityIdentifier("settings.sections.podcasts")
+                // Audiobooks has a page in More but no section (#9218), so it was missing here and could not be
+                // hidden at all (#10079, #10033). Podcasts is a section of its own (#10091), listed above.
                 Toggle(isOn: Binding(get: { !store.hiddenListeningPages.contains(.audiobooks) },
                                      set: { on in if on { store.hiddenListeningPages.remove(.audiobooks) } else { store.hiddenListeningPages.insert(.audiobooks) } })) {
                     FormLabel(symbol: "headphones", tint: .purple, title: L10n.text("Audiobooks"))
@@ -5900,7 +5894,7 @@ struct LaunchPageSettingsView: View {
 /// Sections the app hides by itself (Manga with no comic sources, say) stay hidden whatever is set here.
 struct TVSidebarLayout: Equatable {
     static let storageKey = "tvSidebarSections"
-    static let standard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
+    static let standard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings, .podcasts]
     var order: [AppSection]
     var hidden: Set<AppSection>
 
