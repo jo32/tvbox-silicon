@@ -7,7 +7,9 @@ extension MangaSourceCheck {
         if running { return L10n.text("Checking %lld of %lld", done, total) }
         guard finishedAt != nil else { return L10n.text("Find sources that stopped working") }
         let failing = failing(in: sources).count
-        return failing == 0 ? L10n.text("All responding") : L10n.text("%lld not responding", failing)
+        if failing > 0 { return L10n.text("%lld not responding", failing) }
+        let unchecked = unchecked(in: sources).count
+        return unchecked == 0 ? L10n.text("All responding") : L10n.text("%lld not checked", unchecked)
     }
 }
 
@@ -47,6 +49,9 @@ struct MangaSourceCheckView: View {
             }
             if !failing.isEmpty {
                 SettingsGroup(title: L10n.text("Not Responding")) {
+                    TVSettingsAction(title: L10n.text("Check These Again")) { check.recheckFailing(in: store.sources) }
+                        .disabled(check.running)
+                        .accessibilityIdentifier("mangaSourceCheck.recheckFailing")
                     TVSettingsAction(title: L10n.text("Hide These (%lld)", shown(failing).count)) { confirm(failing) }
                         .disabled(check.running || shown(failing).isEmpty)
                     TVSettingsColumns {
@@ -79,6 +84,9 @@ struct MangaSourceCheckView: View {
             } footer: { Text(Self.note) }
             if !failing.isEmpty {
                 Section {
+                    SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Check These Again")) { check.recheckFailing(in: store.sources) }
+                        .disabled(check.running)
+                        .accessibilityIdentifier("mangaSourceCheck.recheckFailing")
                     SettingsActionRow(symbol: "eye.slash", tint: .gray, title: L10n.text("Hide These (%lld)", shown(failing).count)) { confirm(failing) }
                         .disabled(check.running || shown(failing).isEmpty)
                         .accessibilityIdentifier("mangaSourceCheck.hideFailing")
@@ -148,7 +156,10 @@ struct MangaSourceCheckView: View {
         return L10n.text("Last checked %@", date.formatted(date: .abbreviated, time: .shortened))
     }
     private func counts(_ failing: Int) -> String {
-        L10n.text("%lld responding", check.working(in: store.sources)) + " · " + L10n.text("%lld not responding", failing)
+        var text = L10n.text("%lld responding", check.working(in: store.sources)) + " · " + L10n.text("%lld not responding", failing)
+        let unchecked = check.unchecked(in: store.sources).count
+        if unchecked > 0 { text += " · " + L10n.text("%lld not checked", unchecked) }
+        return text
     }
     private var runTitle: String { L10n.text(check.running ? "Stop" : check.finishedAt == nil ? "Check Now" : "Check Again") }
     private func toggle() { if check.running { check.stop() } else { check.start(store.sources) } }
