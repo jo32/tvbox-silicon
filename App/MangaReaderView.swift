@@ -20,6 +20,7 @@ import TVCore
 
     let comic: MangaComic
     let chapters: [MangaChapter]
+    let groupEnds: [Int]
     private(set) var loaded: [Chapter] = []
     var position: Position
     /// Where to scroll or page to; the views clear it once there.
@@ -74,6 +75,7 @@ import TVCore
     init(_ reading: MangaReading) {
         comic = reading.comic
         chapters = reading.chapters
+        groupEnds = reading.groupEnds
         position = Position(chapter: reading.chapter, page: reading.page, part: reading.part.flatMap { MangaPiece.Part(rawValue: $0) } ?? .whole)
         mode = MangaStore.shared.mode(for: reading.comic)
         translation.reader = self
@@ -229,7 +231,7 @@ import TVCore
         }
         // The paged reader's pages around it are decoded too, so turning to them shows them at once (#1280), both halves of a
         // spread it splits.
-        let width = mode.paged ? pagedWidth : 0, split = mode.paged && pagedSplit, trim = MangaStore.shared.trimsMargins
+        let width = mode.paged ? pagedWidth : 0, split = mode.paged && pagedSplit, trim = MangaStore.shared.trimsMargins(for: comic)
         let tag = MangaPageUpscaling.cacheTag
         var next: [String: Task<Void, Never>] = [:]
         // Done marks only matter for tasks still in the table, rerun marks only for this page.
@@ -306,7 +308,8 @@ import TVCore
         MangaStore.shared.record(MangaLibrary.Progress(comic: comic, chapterID: chapters.indices.contains(position.chapter) ? chapters[position.chapter].id : nil,
                                                        chapterTitle: title(position.chapter), chapterIndex: position.chapter,
                                                        chapterCount: chapters.count, page: position.page, pageCount: currentPages.count,
-                                                       part: position.part == .whole ? nil : position.part.rawValue))
+                                                       part: position.part == .whole ? nil : position.part.rawValue,
+                                                       chaptersLeft: MangaLibrary.Progress.chaptersLeft(after: position.chapter, groupEnds: groupEnds)))
     }
 
     /// The chapter is finished: the reader reached its end, in the vertical reader's end break or past the paged
@@ -341,7 +344,7 @@ import TVCore
     /// place so pages on screen go first. Nil when it can't be fetched.
     func translationPieces(_ spot: MangaTranslationPlan.Spot) async -> [(part: MangaPiece.Part, image: CGImage)]? {
         guard let url = translationURL(spot), let data = try? await pageData(url, chapter: spot.chapter) else { return nil }
-        let trim = MangaStore.shared.trimsMargins, key = renderKey(url)
+        let trim = MangaStore.shared.trimsMargins(for: comic), key = renderKey(url)
         let split = mode.paged && pagedSplit && MangaSpreads.isSpread(aspect: MangaPageRender.aspect(data))
         var pieces: [(part: MangaPiece.Part, image: CGImage)] = []
         for part in split ? [MangaPiece.Part.left, .right] : [.whole] {
@@ -381,7 +384,7 @@ import TVCore
                 let fields = entry.key.split(separator: "|", maxSplits: 4)
                 guard entry.chapter == position.chapter, fields.count == 5,
                       String(fields[0]) == "\(Int(mode.paged ? pagedWidth : 0))",
-                      String(fields[2]) == "\(MangaStore.shared.trimsMargins)",
+                      String(fields[2]) == "\(MangaStore.shared.trimsMargins(for: comic))",
                       String(fields[3]) == MangaPageUpscaling.cacheTag,
                       !(mode.paged && pagedSplit && String(fields[1]) == MangaPiece.Part.whole.rawValue
                         && MangaSpreads.isSpread(aspect: shapes[String(fields[4])].map(Double.init)))
@@ -505,6 +508,8 @@ struct MangaReaderView: View {
     @Environment(\.dismiss) private var dismiss
     #if os(macOS)
     @Environment(Store.self) private var store
+    #elseif os(iOS)
+    @Environment(Store.self) private var musicStore: Store?
     #endif
     private let start: MangaReading
 
@@ -555,9 +560,10 @@ struct MangaReaderView: View {
             #if !os(tvOS)
             // Upscale Pages' model: its download, a failure with Try Again, and a moment's word once it's here.
             MangaUpscaleModelBanner()
-                .padding(.bottom, chrome ? 112 : 24)
+                .padding(.bottom, chrome ? 112 + musicRoom : 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .animation(.smooth(duration: 0.2), value: chrome)
+                .animation(ContinuousMotion.settle, value: musicRoom)
             #endif
             if let status = model.translation.status {
                 MangaTranslationStatusView(status: status, engine: model.translation.engineName)
@@ -565,7 +571,8 @@ struct MangaReaderView: View {
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .glassSurface(MangaReaderChrome.glass, in: Capsule())
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, chrome ? 76 : 28)
+                    .padding(.bottom, chrome ? 76 + musicRoom : 28)
+                    .animation(ContinuousMotion.settle, value: musicRoom)
                     .allowsHitTesting(false)
             }
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
@@ -625,6 +632,15 @@ struct MangaReaderView: View {
         }
     }
 
+    /// What the music's strip takes above the bottom bar: the notes over the bar stand above it.
+    private var musicRoom: CGFloat {
+        #if os(iOS)
+        ReaderMusicStrip.shows(musicStore) ? ReaderMusicStrip.height : 0
+        #else
+        0
+        #endif
+    }
+
     private func close() {
         model.save(force: true)
         dismiss()
@@ -665,9 +681,9 @@ struct MangaPageImage: View {
         self.model = model; self.chapter = chapter; self.index = index; self.url = url; self.pixelWidth = pixelWidth
         self.part = part; self.fitsScreen = fitsScreen; self.alignment = alignment
         // A page decoded ahead shows at once: a new page used to flash its placeholder first (#1280).
-        _image = State(initialValue: fitsScreen ? model.decodedPage(url, width: pixelWidth, part: part, trim: MangaStore.shared.trimsMargins)?.image : nil)
+        _image = State(initialValue: fitsScreen ? model.decodedPage(url, width: pixelWidth, part: part, trim: MangaStore.shared.trimsMargins(for: model.comic))?.image : nil)
     }
-    private var trim: Bool { MangaStore.shared.trimsMargins }
+    private var trim: Bool { MangaStore.shared.trimsMargins(for: model.comic) }
     /// The placeholder's shape: the page's as last shown, or half of it for half a spread.
     private var placeholderAspect: CGFloat {
         part == .whole ? model.aspects[url] ?? 0.7 : model.shapes[url].map { $0 / 2 } ?? 0.7
@@ -1195,7 +1211,7 @@ struct MangaPagedReader: View {
     private var count: Int { model.currentPages.count }
     private var end: MangaPiece { MangaPiece(count) }
     private var splits: Bool { MangaStore.shared.splitsSpreads }
-    private var coverAlone: Bool { MangaStore.shared.coverAlone }
+    private var coverAlone: Bool { MangaStore.shared.coverAlone(for: model.comic) }
 
     /// What shows at a time, in reading order: facing pages in a landscape view, else each page alone, a spread as its
     /// two halves when splitting.
@@ -1751,6 +1767,10 @@ private struct MangaReaderChrome: View {
         VStack(spacing: 0) {
             top
             Spacer(minLength: 0)
+            #if os(iOS)
+            // The music playing (#3465).
+            ReaderMusicStrip(glass: MangaReaderChrome.glass)
+            #endif
             bottom
         }
         .opacity(visible ? 1 : 0)
@@ -2009,12 +2029,14 @@ private struct MangaPageOptions: View {
         // Facing pages in a landscape view (#3844), and whether the first page stands alone so the printed spreads pair.
         Toggle(L10n.text("Two Pages in Landscape"), menuIcon: "book.pages", isOn: $store.pagesSideBySide)
             .disabled(!model.mode.paged)
-        Toggle(L10n.text("First Page Alone"), menuIcon: "rectangle.portrait", isOn: $store.coverAlone)
+        Toggle(L10n.text("First Page Alone"), menuIcon: "rectangle.portrait", isOn: Binding(
+            get: { store.coverAlone(for: model.comic) },
+            set: { store.setCoverAlone($0, for: model.comic) }))
             .disabled(!model.mode.paged || !store.pagesSideBySide)
-        Toggle(L10n.text("Trim Margins"), menuIcon: "crop", isOn: Binding(get: { store.trimsMargins }, set: { trim in
+        Toggle(L10n.text("Trim Margins"), menuIcon: "crop", isOn: Binding(get: { store.trimsMargins(for: model.comic) }, set: { trim in
             // Trimmed pages are shorter in the vertical column: stay on the same page.
             let position = model.position
-            store.trimsMargins = trim
+            store.setTrimsMargins(trim, for: model.comic)
             if !model.mode.paged { model.target = position }
         }))
         #if !os(tvOS)
@@ -2149,7 +2171,7 @@ private struct MangaChapterPicker: View {
         }
         if index > 0 {
             Button(L10n.text("Mark as Read Up to Here"), menuIcon: "text.badge.checkmark") {
-                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: model.chapters, chapters: model.chapters, of: model.comic) }
+                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: model.chapters, chapters: model.chapters, groupEnds: model.groupEnds, of: model.comic) }
             }
         }
         let bookmarked = store.isBookmarked(chapter.id, of: model.comic)
