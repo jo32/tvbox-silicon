@@ -5977,7 +5977,7 @@ struct VideoDetailView: View {
                 VStack(spacing: 0) {
                     Color.clear.frame(height: playerHeight)
                     // Boxed: the details' deep type, copied by each of the page's modifiers below, made this getter 140 KB.
-                    ScrollView { AnyView(watchDetails.padding(.horizontal, 16).padding(.top, WatchDetailsFade.height).padding(.bottom, 24)) }
+                    ScrollView { AnyView(watchDetails.padding(.horizontal, 16).padding(.top, WatchDetailsFade.height).padding(.bottom, WatchPage.detailsFootPadding)) }
                         .scrollIndicators(.never)
                         #if DEBUG
                         .modifier(QAScrollToFoot())
@@ -5992,12 +5992,15 @@ struct VideoDetailView: View {
         // The status bar's strip above the player is the player's black.
         .background(alignment: .top) { Color.black.frame(height: playerHeight).ignoresSafeArea(edges: .top) }
         .background { if fullScreen { Color.black.ignoresSafeArea() } }
+        // The tab bar is hidden on this page, but iOS 18 can keep its strip in the safe area and then drop it,
+        // so the details' foot jumped by a bar's height (#10120). The page fills the screen's bottom instead.
+        .ignoresSafeArea(edges: fullScreen ? [] : .bottom)
         // The clock and battery stay above the player, light on its black as iOS picks in either appearance (#514);
         // in Full Screen the player shows them with its controls (#901).
         .toolbar(.hidden, for: .navigationBar)
         .background { EdgeSwipeBack(enabled: !fullScreen, pictureHeight: playerHeight, goBack: { dismiss() }) }
         .toolbar(.hidden, for: .tabBar)
-        .background { HoldTabBarHidden() }
+        .background { HoldTabBarHidden(givesStripToPage: true) }
         .onAppear {
             store.watchPageScopes.formUnion(watchScopes)
             PlayerOrientation.holdPortrait(true)
@@ -7310,6 +7313,17 @@ enum WatchPage {
     /// stays as the Mac app's.
     @MainActor static var playsOnPad: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && !ProcessInfo.processInfo.isiOSAppOnMac
+    }
+
+    /// The watch page draws through the bottom safe area (#10120), so the details keep the home indicator's room.
+    @MainActor static var detailsFootPadding: CGFloat {
+        WatchPageFoot.scrollPadding(homeIndicator: homeIndicatorInset)
+    }
+
+    @MainActor private static var homeIndicatorInset: CGFloat {
+        let windows = UIApplication.shared.appWindowScene?.windows ?? []
+        let window = windows.first(where: \.isKeyWindow) ?? windows.first
+        return window?.safeAreaInsets.bottom ?? 0
     }
 }
 
