@@ -445,7 +445,7 @@ private let history: [AgentMessage] = [
     }
 
     @Test func providerPresets() throws {
-        #expect(APIKeyProvider.allCases.count == 8)
+        #expect(APIKeyProvider.allCases.count == 9)
         #expect(APIKeyProvider.openAI.connection == .openAI)
         #expect(APIKeyProvider.custom.connection == nil)
         let expected: [APIKeyProvider: (String, APIKeyConnection.Wire)] = [
@@ -455,6 +455,7 @@ private let history: [AgentMessage] = [
             .qwen: ("https://dashscope.aliyuncs.com/compatible-mode/v1", .chatCompletions),
             .glm: ("https://open.bigmodel.cn/api/paas/v4", .chatCompletions),
             .openRouter: ("https://openrouter.ai/api/v1", .chatCompletions),
+            .martLLM: ("https://api.martllm.com/v1", .chatCompletions),
         ]
         for (provider, endpoint) in expected {
             let connection = try #require(provider.connection, "\(provider) has no preset")
@@ -504,6 +505,12 @@ private extension Array {
     let qwen = AgentConnection.apiKey(try #require(APIKeyProvider.qwen.connection))
     #expect(qwen.automaticModel(from: listed) == "qwen-plus")
     #expect(qwen.automaticModel(from: Array(listed.prefix(2))) == "MiniMax/MiniMax-M4")
+    // MartLLM's list mixes chat with image and video entries; Automatic takes its chat preference (#10172).
+    let mart = AgentConnection.apiKey(try #require(APIKeyProvider.martLLM.connection))
+    let mixed = [AgentModelInfo(id: "some/image-model", name: "Image"), AgentModelInfo(id: "openai/gpt-oss-20b", name: "GPT OSS"),
+                 AgentModelInfo(id: "google/gemini-3.7-flash", name: "Gemini Flash")]
+    #expect(mart.automaticModel(from: mixed) == "google/gemini-3.7-flash")
+    #expect(mart.automaticModel(from: Array(mixed.prefix(2))) == "openai/gpt-oss-20b")
     let custom = AgentConnection.apiKey(APIKeyConnection(baseURL: URL(string: "https://llm.example/v1")!, wire: .chatCompletions))
     #expect(custom.automaticModel(from: listed) == "MiniMax/MiniMax-M4")
     #expect(AgentConnection.apiKey(.openAI).automaticModel(from: []) == nil)

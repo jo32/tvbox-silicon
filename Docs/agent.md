@@ -19,7 +19,7 @@ sources, read and edit the viewer's own Python/JavaScript source scripts, and so
 
 On/off; connection: **Sign in with ChatGPT** (iPhone, iPad and Mac; hidden when `assistant.chatGPTSignIn` is off, see Eligibility) or
 **API key**: a provider preset fills in the server and wire format (OpenAI, DeepSeek, Claude, Kimi, Qwen, GLM,
-OpenRouter) or `custom` keeps a hand-edited endpoint; any OpenAI-compatible server works with Responses or Chat
+OpenRouter, MartLLM) or `custom` keeps a hand-edited endpoint; any OpenAI-compatible server works with Responses or Chat
 Completions; model (picked from `GET /models`); "Ask before changes" (on by default; destructive tools always ask);
 clear conversation;
 a privacy note: what is sent (your messages, and what tools read: titles, settings, script text you ask about), what

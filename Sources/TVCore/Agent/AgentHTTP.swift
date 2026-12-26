@@ -180,14 +180,23 @@ enum AgentHTTP {
                 return AgentModelInfo(id: slug, name: entry["display_name"]?.string ?? slug)
             }
         }
-        // Models that can't chat, by the names OpenAI and the usual compatible servers give them.
+        // Models that can't chat, by the names OpenAI and the usual compatible servers give them. A server that
+        // says what each entry is (`type`, as MartLLM does, #10172) is believed instead: only its chat entries stay.
         let other = ["embed", "tts", "whisper", "dall-e", "davinci", "babbage", "moderation", "image", "audio", "realtime", "transcribe", "search-api", "sora", "rerank"]
-        let ids = entries.compactMap { $0["id"]?.string }.filter { id in !other.contains { id.lowercased().contains($0) } }
+        let chat = entries.filter { entry in
+            if let type = entry["type"]?.string { return type.lowercased() == "chat" }
+            return true
+        }
+        let ids = chat.compactMap { $0["id"]?.string }.filter { id in !other.contains { id.lowercased().contains($0) } }
         var seen = Set<String>()
         let unique = ids.filter { seen.insert($0).inserted }
         let ranked = unique.filter { $0.hasPrefix("gpt-") }.sorted { $0.localizedStandardCompare($1) == .orderedDescending }
             + unique.filter { !$0.hasPrefix("gpt-") }
-        return ranked.map { AgentModelInfo(id: $0, name: $0) }
+        let names = Dictionary(chat.compactMap { entry -> (String, String)? in
+            guard let id = entry["id"]?.string, let name = entry["display_name"]?.string ?? entry["name"]?.string, !name.isEmpty else { return nil }
+            return (id, name)
+        }, uniquingKeysWith: { first, _ in first })
+        return ranked.map { AgentModelInfo(id: $0, name: names[$0] ?? $0) }
     }
 
     /// `stream` with its failures passed through `transform`.
