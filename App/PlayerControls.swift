@@ -38,6 +38,9 @@ struct PlayerControlsState: Equatable {
     var paused = false
     /// Nil without skip buttons.
     var skipStep: Double?
+    /// A live channel with others to switch to: Previous and Next Channel stand beside Play, where a video's skip buttons
+    /// are (#9916, #9266). While a channel loads too, so one that doesn't start is passed over.
+    var channelSteps = false
     var showsTags = false
     var bottom = Bottom.none
     var seek = SeekBarView.State()
@@ -64,7 +67,7 @@ struct PlayerControlsState: Equatable {
 }
 
 @MainActor struct PlayerControlsActions {
-    var close = {}, keep = {}, settings = {}, favorite = {}, pip = {}, playPause = {}, next = {}, episodes = {}, channels = {}
+    var close = {}, keep = {}, settings = {}, favorite = {}, pip = {}, playPause = {}, previous = {}, next = {}, episodes = {}, channels = {}
     var guide = {}, backToLive = {}, danmaku = {}, danmakuPanel = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}, unmute = {}
     var source = {}, skipSettings = {}, audio = {}
     var pickAspect: (PictureAspect) -> Void = { _ in }
@@ -592,8 +595,8 @@ final class PlayerControlsController: UIViewController {
 
     private func wireMiddle() {
         on(play) { $0.playPause() }
-        on(backward) { [weak self] in $0.skip(-(self?.state.skipStep ?? 0)) }
-        on(forward) { [weak self] in $0.skip(self?.state.skipStep ?? 0) }
+        on(backward) { [weak self] in if self?.state.channelSteps == true { $0.previous() } else { $0.skip(-(self?.state.skipStep ?? 0)) } }
+        on(forward) { [weak self] in if self?.state.channelSteps == true { $0.next() } else { $0.skip(self?.state.skipStep ?? 0) } }
     }
 
     /// Built as it opens, so it says what is true then.
@@ -685,9 +688,16 @@ final class PlayerControlsController: UIViewController {
         play.set(symbol: s.paused ? "play.fill" : "pause.fill", replacing: true)
         play.accessibilityLabel = L10n.text(s.paused ? "Play" : "Pause")
         play.isHidden = !s.transport
-        backward.isHidden = !s.transport || s.skipStep == nil
+        backward.isHidden = !s.channelSteps && (!s.transport || s.skipStep == nil)
         forward.isHidden = backward.isHidden
-        if let step = s.skipStep {
+        backward.accessibilityIdentifier = s.channelSteps ? "player.previousChannel" : nil
+        forward.accessibilityIdentifier = s.channelSteps ? "player.nextChannel" : nil
+        if s.channelSteps {
+            backward.set(symbol: "backward.end.fill")
+            forward.set(symbol: "forward.end.fill")
+            backward.accessibilityLabel = L10n.text("Previous Channel")
+            forward.accessibilityLabel = L10n.text("Next Channel")
+        } else if let step = s.skipStep {
             backward.set(symbol: SkipInterval.symbol(forward: false, seconds: step))
             forward.set(symbol: SkipInterval.symbol(forward: true, seconds: step))
             backward.accessibilityLabel = L10n.text("Back %@ seconds", String(Int(step)))
@@ -821,7 +831,8 @@ final class PlayerControlsController: UIViewController {
         layoutTop(area)
         layoutBottom(area)
         // The middle.
-        let gap: CGFloat = 20
+        // Wider while a channel loads, for the dots and the speed in Play's place.
+        let gap: CGFloat = s.channelSteps ? (s.transport ? 28 : 60) : 20
         put(play, play.size, x: view.bounds.midX - play.size.width / 2, middle: view.bounds.midY)
         put(backward, backward.size, x: play.center.x - play.size.width / 2 - gap - backward.size.width, middle: view.bounds.midY)
         put(forward, forward.size, x: play.center.x + play.size.width / 2 + gap, middle: view.bounds.midY)
