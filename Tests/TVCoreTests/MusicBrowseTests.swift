@@ -161,8 +161,15 @@ private final class FakeBrowse: MusicBrowseSource, @unchecked Sendable {
     let shelf = { (id: String) in MusicBrowseSection(id: id, title: id, collections: []) }
     let sections = [shelf(MusicBrowse.charts), shelf(MusicBrowse.playlists), shelf("spider:demo")]
     #expect(MusicBrowse.shown(sections, hidden: "").map(\.id) == sections.map(\.id))
-    let saved = MusicBrowse.hidingShelf(MusicBrowse.charts, in: "")
+    let saved = MusicBrowse.hidingShelf(sections[0], in: "")
     #expect(MusicBrowse.shown(sections, hidden: saved).map(\.id) == [MusicBrowse.playlists, "spider:demo"])
-    #expect(MusicBrowse.hidingShelf(MusicBrowse.charts, in: saved) == saved)
-    #expect(MusicBrowse.shown(sections, hidden: "").count == 3)
+    #expect(MusicBrowse.hidingShelf(sections[0], in: saved) == saved)
+    // A source's own category ID can hold a comma, and one shelf comes back without the others.
+    let odd = MusicBrowseSection(id: "spider:demo:a,b", title: "A, B", collections: [])
+    let both = MusicBrowse.hidingShelf(odd, in: saved)
+    #expect(MusicBrowse.hiddenShelves(both) == [.init(id: MusicBrowse.charts, title: MusicBrowse.charts), .init(id: odd.id, title: "A, B")])
+    #expect(MusicBrowse.shown(sections + [odd], hidden: both).map(\.id) == [MusicBrowse.playlists, "spider:demo"])
+    #expect(MusicBrowse.showingShelf(odd.id, in: both) == saved)
+    #expect(MusicBrowse.showingShelf(MusicBrowse.charts, in: saved) == "")
+    #expect(MusicBrowse.hiddenShelves("not JSON").isEmpty)
 }

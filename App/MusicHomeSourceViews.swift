@@ -102,7 +102,7 @@ struct MusicHomeExtraShelves: View {
                     MusicHomeSourceBar(source: source, model: model, switches: false).padding(.top, 4).padding(.bottom, 14)
                     Group {
                         if !model.sections.isEmpty {
-                            MusicBrowseShelves(sections: model.sections)
+                            MusicBrowseShelves(sections: model.sections, hides: true)
                         } else if model.loading || !model.loaded {
                             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
                         } else if model.incomplete {
@@ -434,6 +434,22 @@ struct MusicHomeLayoutEditor: View {
                 .onMove { save(RowOrder.move(ids, fromOffsets: $0, toOffset: $1)) }
             } footer: {
                 Text(L10n.text("Drag a shelf to move it."))
+            }
+            // Shelves hidden from their heading's menu (#6866), each with its way back.
+            let shelves = MusicBrowse.hiddenShelves(hiddenShelves)
+            if !shelves.isEmpty {
+                Section(L10n.text("Hidden")) {
+                    ForEach(shelves) { shelf in
+                        HStack {
+                            Text(shelf.title).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Button(L10n.text("Show")) {
+                                withAnimation(ContinuousMotion.rows) { hiddenShelves = MusicBrowse.showingShelf(shelf.id, in: hiddenShelves) }
+                            }
+                            .accessibilityIdentifier("music.layout.show." + shelf.id)
+                        }
+                    }
+                }
             }
             Section {
                 Button(L10n.text("Restore Defaults")) { order = ""; hidden = ""; hiddenShelves = "" }

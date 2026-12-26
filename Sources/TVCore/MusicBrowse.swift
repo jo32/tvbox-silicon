@@ -41,19 +41,34 @@ public enum MusicBrowse {
         }
     }
 
-    /// Shelves the listener hid from the Music page (#6866): with music sources multiplying, a chart shelf
-    /// they never open can be put away from its heading's menu, and Edit Layout's Restore Defaults brings
-    /// every shelf back. Kept by shelf ID, so a source's own shelves hide by theirs.
-    public static let hiddenShelvesKey = "music.home.hiddenShelves"
-    public static func hiddenShelves(_ saved: String) -> Set<String> {
-        Set(saved.split(separator: ",").map(String.init).filter { !$0.isEmpty })
+    /// A shelf the listener hid from the Music page (#6866): with music sources multiplying, a shelf they never open can
+    /// be put away from its heading's menu. Its title is kept to name it in Edit Layout, which brings it back.
+    public struct HiddenShelf: Codable, Hashable, Identifiable, Sendable {
+        public var id: String
+        public var title: String
+        public init(id: String, title: String) { self.id = id; self.title = title }
     }
-    public static func hidingShelf(_ id: String, in saved: String) -> String {
-        (hiddenShelves(saved).union([id])).sorted().joined(separator: ",")
+    /// JSON, as a source's own category IDs are part of its shelves' and can hold any character.
+    public static let hiddenShelvesKey = "music.home.hiddenShelves"
+    public static func hiddenShelves(_ saved: String) -> [HiddenShelf] {
+        saved.isEmpty ? [] : (try? JSONDecoder().decode([HiddenShelf].self, from: Data(saved.utf8))) ?? []
+    }
+    public static func hidingShelf(_ section: MusicBrowseSection, in saved: String) -> String {
+        let hidden = hiddenShelves(saved)
+        return hidden.contains { $0.id == section.id } ? saved : stored(hidden + [HiddenShelf(id: section.id, title: section.title)])
+    }
+    public static func showingShelf(_ id: String, in saved: String) -> String {
+        stored(hiddenShelves(saved).filter { $0.id != id })
     }
     public static func shown(_ sections: [MusicBrowseSection], hidden saved: String) -> [MusicBrowseSection] {
-        let hidden = hiddenShelves(saved)
+        let hidden = Set(hiddenShelves(saved).map(\.id))
         return hidden.isEmpty ? sections : sections.filter { !hidden.contains($0.id) }
+    }
+    private static func stored(_ hidden: [HiddenShelf]) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard !hidden.isEmpty, let data = try? encoder.encode(hidden) else { return "" }
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// One row per shelf ID, in the order the sources first list them. A shelf several sources share

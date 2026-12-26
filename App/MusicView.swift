@@ -646,7 +646,11 @@ private struct MusicHome: View {
             .padding(.top, 4).padding(.bottom, 14)
             #endif
         if !browse.sections.isEmpty {
+            #if os(tvOS)
             MusicBrowseShelves(sections: browse.sections).padding(.bottom, 28)
+            #else
+            MusicBrowseShelves(sections: browse.sections, hides: true).padding(.bottom, 28)
+            #endif
         } else if browse.loading {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
         }
