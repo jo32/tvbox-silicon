@@ -148,7 +148,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             } else {
                 lineFallback.reset()
             }
-            if let playing { rememberLiveChannel(playing); countRecentLive(playing) }
+            if let playing { rememberLiveChannel(playing); countRecentLive(playing); loadRoomsAhead(of: playing) }
         }
     }
     /// Set while a listening source's episode goes to the video player on purpose.
@@ -241,8 +241,25 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// Plays a favorite live channel with the other favorite channels to switch through, wherever it was picked: the
     /// Live page, Watch Now or the Favorites page (#1172).
-    func watchFavorite(_ channel: Channel) {
+    /// `rooms`: the platform's rooms it was picked among, which the channel list keeps a tap away.
+    func watchFavorite(_ channel: Channel, among rooms: LiveLineup? = nil) {
+        if let rooms { liveBase = LiveBase(lineup: rooms, guide: nil, source: nil) }
         watch(channel, on: .favorites)
+    }
+    /// The list with its platform's next page of rooms, where it is playing too (#10093); nil when there are no more.
+    @discardableResult func loadMoreRooms(in lineup: LiveLineup) async -> LiveLineup? {
+        guard let pager = lineup.more else { return nil }
+        let fresh = await pager.next(after: lineup.channels)
+        guard !fresh.isEmpty else { return nil }
+        let longer = lineup.adding(fresh)
+        if let base = liveBase, base.lineup.more === pager { liveBase = LiveBase(lineup: longer, guide: base.guide, source: base.source) }
+        if liveShelf == nil, liveLineup?.more === pager { liveLineup = longer }
+        return longer
+    }
+    /// Next Channel goes on to the next page rather than back to the first room.
+    private func loadRoomsAhead(of channel: Channel) {
+        guard liveShelf == nil, let lineup = liveLineup, lineup.more != nil, let at = lineup.position(of: channel), at >= lineup.channels.count - 3 else { return }
+        Task { await loadMoreRooms(in: lineup) }
     }
     /// The guide of the list the channel was picked from.
     func guide(for channel: Channel) -> LiveGuide? {

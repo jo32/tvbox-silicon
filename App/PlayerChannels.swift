@@ -148,11 +148,11 @@ struct PlayerChannelsSheet: View {
     private var content: some View {
         let playing = playing
         // The favorites as they are now: one may have been added or taken off while this one plays.
-        let channels = browsed?.channels ?? (store.liveShelf == .favorites ? store.channels(on: .favorites) : store.openLineup(for: playing)?.channels) ?? []
-        var seen = Set<String>()
+        let lineup = browsed ?? store.openLineup(for: playing)
+        let channels = browsed?.channels ?? (store.liveShelf == .favorites ? store.channels(on: .favorites) : lineup?.channels) ?? []
         // The favorites and the recent channels are one short list, whatever each platform calls its groups.
         let whole = browsed == nil ? store.liveShelf != nil : browsedShelf != nil
-        let groups = whole ? [] : channels.map(\.group).filter { seen.insert($0).inserted }
+        let groups = whole ? [] : lineup?.groups ?? []
         let shown = group.flatMap { groups.contains($0) ? $0 : nil } ?? (groups.contains(playing.group) ? playing.group : groups.first ?? "")
         let shelves = shelves, lists = lists, shownList = shownList
         let items = groups.count > 1 ? channels.filter { $0.group == shown } : channels
@@ -213,7 +213,7 @@ struct PlayerChannelsSheet: View {
                 if groups.count > 1 { groupColumn(groups, shown: shown) }
                 ScrollView {
                     LazyVStack(spacing: 4) {
-                        ForEach(items) { item in row(item, current: item.id == playing.id).id(item.id) }
+                        ForEach(items) { item in row(item, current: item.id == playing.id).id(item.id).onAppear { if !whole, item.id == items.last?.id { loadMore(lineup) } } }
                     }
                     .scrollTargetLayout()
                     .padding(.leading, groups.count > 1 ? 8 : 16).padding(.trailing, undock == nil ? 16 : 10)
@@ -320,7 +320,7 @@ struct PlayerChannelsSheet: View {
             guard !Task.isCancelled else { return }
             loadingSource = nil
             guard let playlist, !playlist.channels.isEmpty else { browseFailed = true; return }
-            show(LiveLineup(title: source.name, channels: playlist.channels), source: source,
+            show(LiveLineup(title: source.name, channels: playlist.channels, isRooms: source.isBuiltIn, more: LiveCatalog.pager(source)), source: source,
                  guide: LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: store))
         }
     }
@@ -353,6 +353,15 @@ struct PlayerChannelsSheet: View {
         withAnimation(ContinuousMotion.settle) {
             browsed = lineup; browsedSource = source; browsedGuide = guide; browsedShelf = shelf
             group = nil
+        }
+    }
+
+    /// The platform's next page of rooms, as its page loads them on reaching the last one.
+    private func loadMore(_ lineup: LiveLineup?) {
+        guard let lineup, lineup.more != nil else { return }
+        Task {
+            guard let longer = await store.loadMoreRooms(in: lineup), browsed?.more === longer.more else { return }
+            browsed = longer
         }
     }
 

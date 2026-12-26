@@ -146,7 +146,7 @@ struct LivePlatformView: View {
         let origin = store.importOrigin
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
             ForEach(channels) { channel in
-                ChannelCard(channel: channel) { tapped in
+                ChannelCard(channel: channel, showsStatus: true) { tapped in
                     guard store.importOrigin == origin else { return }
                     let current = platformFavorites
                     guard let saved = current.first(where: { $0.id == tapped.id }) else { return }
@@ -210,7 +210,7 @@ struct LivePlatformView: View {
         if let feed, let area, LiveCatalog.isHome(area), feed.sections.count > 1 || !feed.banners.isEmpty {
             LiveHomeFeedView(feed: feed, areas: areas) { select($0) }
         } else {
-            LiveRoomGrid(rooms: rooms) { room in if room.id == rooms.last?.id { more() } }
+            LiveRoomGrid(rooms: rooms, pager: pager) { room in if room.id == rooms.last?.id { more() } }
         }
         if loader != nil && rooms.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60) }
         if loader == nil && error == nil && page > 0 && rooms.isEmpty {
@@ -290,6 +290,12 @@ struct LivePlatformView: View {
 
     private func defaultArea(in group: LiveAreaGroup) -> LiveArea? {
         group.areas.first { ["全部", "all", "全部直播"].contains($0.name.lowercased()) } ?? group.areas.first
+    }
+
+    /// The rooms after those on the page, for the player's channel list.
+    private func pager() -> LiveRoomPager? {
+        guard !exhausted, page > 0, let area, !LiveCatalog.isHome(area) else { return nil }
+        return LiveRoomPager(after: page) { [platform] in try await LiveCatalog.rooms(platform, area: area, page: $0).map(\.channel) }
     }
 
     /// The next page of the selected area.
@@ -469,6 +475,7 @@ struct MenuDismissGuard {
 
 struct LiveRoomGrid: View {
     let rooms: [LiveRoom]
+    var pager: () -> LiveRoomPager? = { nil }
     var appeared: (LiveRoom) -> Void = { _ in }
     /// Shared across the grid: a menu opened on one card must swallow the tap aimed at another (#7324).
     @State private var menuGuard = MenuDismissGuard()
@@ -478,7 +485,7 @@ struct LiveRoomGrid: View {
         let unique = rooms.filter { seen.insert($0.id).inserted }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.tileMin), spacing: Layout.cardSpacing)], spacing: Layout.gridRowSpacing) {
             ForEach(unique) { room in
-                LiveRoomCard(room: room, rooms: unique, menuGuard: $menuGuard).onAppear { appeared(room) }
+                LiveRoomCard(room: room, rooms: unique, pager: pager, menuGuard: $menuGuard).onAppear { appeared(room) }
             }
         }
     }
@@ -594,6 +601,7 @@ struct LiveRoomCard: View {
     /// The rooms around this one, which travel with it into the player (#9135): its channel list and Previous/Next
     /// Channel switch rooms without leaving, as a playlist's channels do.
     var rooms: [LiveRoom] = []
+    var pager: () -> LiveRoomPager? = { nil }
     /// Set by the grid so a tap that only leaves the favorite menu doesn't open this room (#7324).
     @Binding var menuGuard: MenuDismissGuard
 
@@ -607,10 +615,11 @@ struct LiveRoomCard: View {
             // A favorite streamer switches among the favorites (#9135, #4995): in landscape the
             // channel list is then the favorites, ready to hop between them. Any other room
             // switches among the rooms it was picked from.
+            let lineup = rooms.count > 1 ? LiveLineup(title: L10n.text("Live Rooms"), channels: rooms.map(\.channel), isRooms: true, more: pager()) : nil
             if store.favorites.liveChannels.contains(where: { $0.id == room.channel.id }) {
-                store.watchFavorite(room.channel)
-            } else if rooms.count > 1 {
-                store.watch(room.channel, in: LiveLineup(title: L10n.text("Live Rooms"), channels: rooms.map(\.channel)))
+                store.watchFavorite(room.channel, among: lineup)
+            } else if let lineup {
+                store.watch(room.channel, in: lineup)
             } else {
                 store.playing = room.channel
             }
