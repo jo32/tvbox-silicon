@@ -369,9 +369,11 @@ public struct NovelBookmark: Codable, Hashable, Sendable, Identifiable {
     public var position: Double
     public var excerpt: String
     public var created: Date
-    public init(id: UUID = UUID(), chapterIndex: Int, chapterTitle: String, position: Double, excerpt: String, created: Date = Date()) {
+    /// What the reader wrote about the place (#7935). Optional, so shelves saved before it load as they are.
+    public var note: String?
+    public init(id: UUID = UUID(), chapterIndex: Int, chapterTitle: String, position: Double, excerpt: String, created: Date = Date(), note: String? = nil) {
         self.id = id; self.chapterIndex = chapterIndex; self.chapterTitle = chapterTitle
-        self.position = min(1, max(0, position)); self.excerpt = excerpt; self.created = created
+        self.position = min(1, max(0, position)); self.excerpt = excerpt; self.created = created; self.note = note
     }
 }
 
