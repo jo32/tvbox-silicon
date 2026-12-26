@@ -5028,6 +5028,7 @@
 "How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "緩慢橫向滑動畫面整個寬度所對應的時間。快速滑動仍會移動更遠。";
 "Compact Corner Readout" = "角落資訊合併一行";
 "File Names" = "檔名";
+"Compact Episodes" = "短劇模式";
 
 "Sources on Top" = "來源在頂部";
 "Sources on the Left" = "來源在左側";
