@@ -613,6 +613,13 @@ import TVCore
         shelf[index].bookmarks.removeAll { $0.id == id }
         saveShelf()
     }
+    /// The reader's own words on a bookmark (#7935); an empty note clears it.
+    func setBookmarkNote(_ note: String, on id: NovelBookmark.ID, in book: NovelBook) {
+        guard let index = shelfIndex(book), let mark = shelf[index].bookmarks.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        shelf[index].bookmarks[mark].note = trimmed.isEmpty ? nil : trimmed
+        saveShelf()
+    }
 
     private func saveShelf(deferDiskWrite: Bool = false) {
         writeShelf(deferred: deferDiskWrite)

@@ -223,3 +223,15 @@ private func toc(_ titles: [String], volumes: Set<Int> = []) -> [NovelChapter] {
     #expect(short.matchedBookmarks(in: toc(["Start"])).last == missing)
     #expect(merged.matchedBookmarks(in: toc(["Preface", "Start", "End"])).first?.chapterIndex == 1)
 }
+
+/// A note on a bookmark (#7935) is kept, and a bookmark saved before notes still loads without one.
+@Test func novelBookmarkNoteIsKeptAndOldBookmarksLoad() throws {
+    let marked = NovelBookmark(chapterIndex: 3, chapterTitle: "c", position: 0.5, excerpt: "three", note: "伏笔")
+    let saved = try JSONDecoder().decode(NovelBookmark.self, from: JSONEncoder().encode(marked))
+    #expect(saved == marked && saved.note == "伏笔")
+
+    var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(marked)) as? [String: Any])
+    object["note"] = nil
+    let old = try JSONDecoder().decode(NovelBookmark.self, from: JSONSerialization.data(withJSONObject: object))
+    #expect(old.note == nil && old.excerpt == "three")
+}
