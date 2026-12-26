@@ -89,6 +89,48 @@ private final class FakeBrowse: MusicBrowseSource, @unchecked Sendable {
     #expect(qq.calls == 2 && netease.calls == 3)
 }
 
+@MainActor @Test func aHomesShelvesShowAtOnceAfterARestart() async throws {
+    // #2121: they were kept for the session only, so every launch waited for them again.
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let cache = AnswerCache(media: MediaCache(root: root))
+    let start = Date()
+    let first = FakeBrowse(.qq)
+    await MusicBrowseModel(sources: [first], keptAs: "home", cache: cache).load(now: start)
+    for _ in 0..<200 where cache.kept([MusicBrowseSection].self, for: "home") == nil { try await Task.sleep(for: .milliseconds(10)) }
+    // The next launch, within hours: shown as they were, and nothing is asked.
+    let second = FakeBrowse(.qq)
+    let model = MusicBrowseModel(sources: [second], keptAs: "home", cache: cache)
+    await model.load(now: start.addingTimeInterval(60))
+    #expect(second.calls == 0 && model.loaded && model.sections.first?.collections.map(\.id) == ["qq:playlist:1"])
+    // A day later the source is down: the kept shelves stay.
+    let down = FakeBrowse(.qq, fails: true)
+    let offline = MusicBrowseModel(sources: [down], keptAs: "home", cache: cache)
+    await offline.load(now: start.addingTimeInterval(86_400))
+    #expect(down.calls == 1 && offline.sections.first?.collections.count == 1)
+    // Its sources changed after they were kept: asked again however fresh. A change from before counts for nothing.
+    let changed = FakeBrowse(.qq)
+    let again = MusicBrowseModel(sources: [changed], keptAs: "home", changedAt: start.addingTimeInterval(30), cache: cache)
+    await again.load(now: start.addingTimeInterval(60))
+    #expect(changed.calls == 1 && again.sections.count == 1)
+    for _ in 0..<200 where cache.kept([MusicBrowseSection].self, for: "home")?.fetched ?? start < start.addingTimeInterval(59) {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    let settled = FakeBrowse(.qq)
+    await MusicBrowseModel(sources: [settled], keptAs: "home", changedAt: start.addingTimeInterval(30), cache: cache).load(now: start.addingTimeInterval(90))
+    #expect(settled.calls == 0)
+}
+
+@MainActor @Test func aSourceChangeIsRememberedAcrossARestart() throws {
+    let suite = "MusicHomes-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(MusicHomes(defaults: defaults).changedAt(.ext) == nil)
+    MusicHomes(defaults: defaults).sourcesChanged(.ext)
+    let next = MusicHomes(defaults: defaults)
+    #expect(next.changedAt(.ext).map { abs($0.timeIntervalSinceNow) < 60 } == true && next.changedAt(.spider) == nil)
+}
+
 // A music source providing MVs: the `getMusicVideo` answer in `getSongInfo`'s shape, and a
 // `getMusicVideos` shelf list. `null` and `{}` are a source saying it has no MV for the song.
 @Test func extensionMusicVideoAnswersParse() throws {
@@ -106,4 +148,14 @@ private final class FakeBrowse: MusicBrowseSource, @unchecked Sendable {
     #expect(listings.count == 1 && listings[0].title == "下一站天后" && listings[0].artist == "Twins")
     let reference = MusicExtensionReference.decode(listings[0].id)
     #expect(reference?.extensionID == "ext-1" && reference?.ext == #"{"mvid":34755366}"#)
+}
+
+@Test func hiddenMusicShelvesStayHiddenUntilRestored() {
+    let shelf = { (id: String) in MusicBrowseSection(id: id, title: id, collections: []) }
+    let sections = [shelf(MusicBrowse.charts), shelf(MusicBrowse.playlists), shelf("spider:demo")]
+    #expect(MusicBrowse.shown(sections, hidden: "").map(\.id) == sections.map(\.id))
+    let saved = MusicBrowse.hidingShelf(MusicBrowse.charts, in: "")
+    #expect(MusicBrowse.shown(sections, hidden: saved).map(\.id) == [MusicBrowse.playlists, "spider:demo"])
+    #expect(MusicBrowse.hidingShelf(MusicBrowse.charts, in: saved) == saved)
+    #expect(MusicBrowse.shown(sections, hidden: "").count == 3)
 }

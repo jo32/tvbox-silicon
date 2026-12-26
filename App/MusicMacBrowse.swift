@@ -148,15 +148,17 @@ struct MusicCollectionTile: View {
 /// opens all of it as a grid. The shelves come from `MusicBrowseModel`, whatever catalog filled them.
 struct MusicBrowseShelves: View {
     let sections: [MusicBrowseSection]
+    @StoredSetting(MusicBrowse.hiddenShelvesKey) private var hiddenShelves = ""
     #if !os(tvOS)
     @State private var shuffled: [String: [MusicCollection]] = [:]
     #endif
+    private var shown: [MusicBrowseSection] { MusicBrowse.shown(sections, hidden: hiddenShelves) }
 
     var body: some View {
         #if os(tvOS)
         // Watch Now's rails: a heading, covers that lift, and See All waiting left of the first cover.
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(sections) { section in
+            ForEach(shown) { section in
                 let all = Route { AnyView(MusicCollectionsPage(title: section.title, collections: section.collections)) }
                 WatchNowTVRail(title: section.title, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.width, route: all),
                                gutter: MusicBrowseMetrics.inset) {
@@ -167,10 +169,16 @@ struct MusicBrowseShelves: View {
         .padding(.horizontal, -MusicBrowseMetrics.inset)
         #else
         VStack(alignment: .leading, spacing: MusicBrowseMetrics.sectionSpacing) {
-            ForEach(sections) { section in
+            ForEach(shown) { section in
                 let items = shuffled[section.id] ?? section.collections
                 VStack(alignment: .leading, spacing: MusicBrowseMetrics.headerSpacing) {
                     MusicSectionLink(title: section.title) { MusicCollectionsPage(title: section.title, collections: items) }
+                        .contextMenu {
+                            Button { withAnimation(.smooth) { hiddenShelves = MusicBrowse.hidingShelf(section.id, in: hiddenShelves) } } label: {
+                                Label(L10n.text("Hide"), menuIcon: "eye.slash")
+                            }
+                            .accessibilityIdentifier("music.shelf.hide")
+                        }
                         // Before the chevron, which stays in line with the other shelves' chevrons.
                         .overlay(alignment: .trailing) {
                             if section.id == MusicBrowse.playlists && items.count > 1 { shuffleButton(section.id, items) }
