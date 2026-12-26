@@ -137,7 +137,7 @@ struct BackupSettingsView: View {
         "player.engine", "player.newControls", "player.videoFill", "player.pictureAspect", "player.pictureInPicture", "player.hideFastLines",
         "player.button.airPlay", "player.loadingPattern", "player.loadingReveal", "player.loadingTuning",
         "player.showsTimeAndBattery", "player.mac.showsTimeAndBattery", "player.timeAndBatteryAlways", "player.timeAndBatteryTransparent",
-        "player.timeAndBatteryTopLeft", "player.cornerCompact", "player.batteryPercentage", "player.showsNetworkType",
+        "player.timeAndBatteryTopLeft", "player.timeOnTheHour", "player.cornerCompact", "player.batteryPercentage", "player.showsNetworkType",
         "player.networkSpeedAlways", "player.tagsAlways", "player.tags.hidden",
     ]
 

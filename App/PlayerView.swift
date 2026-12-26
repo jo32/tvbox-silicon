@@ -3391,6 +3391,9 @@ private struct DesktopPlaybackView: View {
     /// The time and battery in full screen, where the menu bar with its own is hidden (#3327).
     @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    /// A full hour has just begun, with Show on the Hour on (#7925).
+    @State private var onTheHour = false
+    private var cornerStatus: Bool { alwaysShowsStatus || onTheHour }
     @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
     @State private var fullScreen = false
     /// Save Frame in the options (#1342).
@@ -3494,7 +3497,7 @@ private struct DesktopPlaybackView: View {
                 // With Always Show on, the time and battery stay in the corner while the controls are hidden; while they
                 // show, the top row has them (#3327, #3061).
                 Group {
-                    if fullScreen && showsStatus && alwaysShowsStatus && !showsChrome && !pip.active && playingOn == nil {
+                    if fullScreen && showsStatus && cornerStatus && !showsChrome && !pip.active && playingOn == nil {
                         PlayerStatusCorner()
                             .padding(.top, 14).padding(statusOnTopLeft ? .leading : .trailing, 16)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: statusOnTopLeft ? .topLeading : .topTrailing)
@@ -3531,7 +3534,7 @@ private struct DesktopPlaybackView: View {
                                               controls: showsChrome) && session.error == nil && playingOn == nil {
                     PlaybackSpeedReadout(session: session)
                         .padding(.trailing, 16)
-                        .padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !statusOnTopLeft && !pip.active) ? 60 : 16)
+                        .padding(.top, showsChrome || (fullScreen && showsStatus && cornerStatus && !statusOnTopLeft && !pip.active) ? 60 : 16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .animation(.easeOut(duration: 0.2), value: showsChrome)
                 }
@@ -3576,6 +3579,7 @@ private struct DesktopPlaybackView: View {
             controls
                 .opacity(showsChrome ? 1 : 0)
                 .allowsHitTesting(showsChrome)
+                .hourlyClock($onTheHour)
         }
         .preferredColorScheme(.dark)
         .ignoresSafeArea()
@@ -4040,6 +4044,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @StoredSetting(HourlyClock.key) private var showsOnTheHour = false
     @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
 
     /// The bindings and settings reach the menu by themselves; only these decide what it is built from.
@@ -4099,7 +4104,8 @@ private struct DesktopOptionsMenu: View, Equatable {
             Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage)
             Toggle(L10n.text("Show Network Type"), isOn: $showsNetworkType)
             Toggle(L10n.text("Always Show"), isOn: $alwaysShowsStatus)
-            if alwaysShowsStatus {
+            if !alwaysShowsStatus { Toggle(L10n.text("Show on the Hour"), isOn: $showsOnTheHour) }
+            if alwaysShowsStatus || showsOnTheHour {
                 Toggle(L10n.text("Show on Top Left"), isOn: $statusOnTopLeft)
             }
         }
