@@ -3521,7 +3521,7 @@ enum IconStyle: String, CaseIterable, Identifiable {
         "file-plus": "doc.badge.plus", "file-search": "doc.text.magnifyingglass", "file-text": "doc.text.fill", "film": "film",
         "filter": "line.3.horizontal.decrease.circle", "folder": "folder.fill", "gauge": "speedometer", "gift": "gift.fill",
         "globe": "globe", "grid": "square.grid.2x2.fill", "hand": "hand.raised.fill", "hard-drive": "externaldrive.fill",
-        "hash": "number", "heart": "heart.fill", "history": "clock.arrow.circlepath", "home": "house.fill", "image": "photo.fill",
+        "hash": "number", "headphones": "headphones", "heart": "heart.fill", "history": "clock.arrow.circlepath", "home": "house.fill", "image": "photo.fill",
         "inbox": "tray.fill", "info": "info.circle.fill", "italic": "italic", "key": "key.fill", "key-round": "key.fill",
         "languages": "character.bubble", "layers": "square.3.layers.3d", "library": "books.vertical.fill", "lightbulb": "lightbulb.fill",
         "link": "link", "list": "list.bullet", "lock": "lock.fill", "lock-open": "lock.open.fill",

@@ -10,9 +10,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case home = "Watch Now", discover = "Discover", live = "Live TV", music = "Music", manga = "Manga", novels = "Novels", rss = "RSS", search = "Global Search", sites = "Sources", files = "Cloud Files", favorites = "Favorites", history = "Playback History", downloads = "Downloads", settings = "Settings", more = "More"
     /// Messages from the website (App/Announcements.swift); only the phone lists it, in More.
     case messages = "Messages"
-    /// Podcasts had a page at the bottom of More but no section of its own (#9218); making it a section puts it in
-    /// Edit Tab Bar like every other page (#10091). Visible on its own, even while Music is hidden.
-    case podcasts = "Podcasts"
+    /// The listening pages More used to list after the sections (#9218): sections, so Edit Tab Bar orders them (#10091,
+    /// #10033). Only the phone lists them; elsewhere they are in Music's library.
+    case podcasts = "Podcasts", audiobooks = "Audiobooks"
     /// Apple TV's sidebar item for the song playing, first while one is loaded; it opens the player.
     case nowPlaying = "Now Playing"
     /// Incognito mode (#3021): listed with the sections, as the owner asked, but a switch rather than a page. Choosing
@@ -27,7 +27,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     var id: String { rawValue }
     /// Pages the app can open on: places one browses from, not Search, Settings or a folded tab (#1673). Holidays
     /// is there too (#9639): chosen, it opens only while a holiday's page is in the tabs (`Store.openingSection`).
-    static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .podcasts, .manga, .novels, .sites, .files, .favorites, .downloads, .festival]
+    static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .sites, .files, .favorites, .downloads, .festival]
     /// The raw values are also saved settings and QA arguments, so the offline cache keeps its old one.
     var title: String {
         if let activity { return activity.title.text() }
@@ -43,6 +43,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .live: "dot.radiowaves.left.and.right"
         case .music: "music.note"
         case .podcasts: "dot.radiowaves.left.and.right"
+        case .audiobooks: "headphones"
         case .manga: "book.fill"
         case .novels: "text.book.closed.fill"
         case .rss: "dot.radiowaves.up.forward"
@@ -188,7 +189,7 @@ struct RootView: View {
         // In the order set in Settings › Sidebar, without the sections switched off there (#5975).
         let sections = Festivals.shared.placing(store.sidebarLayout.shown(hiding: store.hiddenSections))
         #else
-        let sections = Festivals.shared.placing([AppSection.home, .discover, .live, .music, .podcasts, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
+        let sections = Festivals.shared.placing([AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
             .filter { !store.hiddenSections.contains($0) })
         #endif
         #if os(tvOS)
@@ -830,6 +831,7 @@ struct SectionPage: View {
         case .live: LiveView()
         case .music: MusicView()
         case .podcasts: PodcastsView()
+        case .audiobooks: NovelShelfView(onlyAudio: true)
         case .manga: MangaView()
         case .novels: NovelView()
         case .rss: FeedView()
@@ -1297,7 +1299,7 @@ extension AppSection {
         case .history: "history"
         case .settings: "sliders"
         case .incognito: "eye-off"
-        case .messages, .podcasts, .more, .nowPlaying, .festival, .activity1, .activity2, .activity3: nil
+        case .messages, .podcasts, .audiobooks, .more, .nowPlaying, .festival, .activity1, .activity2, .activity3: nil
         }
     }
 }

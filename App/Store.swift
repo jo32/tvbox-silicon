@@ -416,6 +416,16 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
         hidden.append(.rss)
+        return Self.withListeningPages(hidden, audiobooks: hasAudiobooks)
+    }
+    /// Whether the Audiobooks page has anything to show: an audiobook on the bookshelf (#8044).
+    var hasAudiobooks: Bool { NovelStore.shared.shelf.contains(where: \.book.isAudio) }
+    /// The listening pages go with the section they belong to: Podcasts with Music, Audiobooks with Novels, and
+    /// Audiobooks stays out too while there are none.
+    private nonisolated static func withListeningPages(_ hidden: [AppSection], audiobooks: Bool = true) -> [AppSection] {
+        var hidden = hidden
+        if hidden.contains(.music), !hidden.contains(.podcasts) { hidden.append(.podcasts) }
+        if !audiobooks || hidden.contains(.novels), !hidden.contains(.audiobooks) { hidden.append(.audiobooks) }
         return hidden
     }
     /// Whether Novels is kept out of the tab bar and More. A subscription that only offers book source
@@ -429,7 +439,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// off in Settings › Appearance & Tab Bar › Hide or Show Sections on iOS (#8740). The tab order keeps them,
     /// so one switched back on returns to the place it had.
     var hiddenSections: [AppSection] {
-        automaticHiddenSections + userHiddenSections.filter { !automaticHiddenSections.contains($0) }
+        let automatic = automaticHiddenSections
+        return Self.withListeningPages(automatic + userHiddenSections.filter { !automatic.contains($0) })
     }
     /// Where the viewer's own section switches are kept: comma-separated `AppSection` raw values, per device as the
     /// phone's tab order is — a Mac or Apple TV layout is unlike the phone's, and Apple TV has its own in Settings ›
@@ -438,26 +449,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Sections the viewer switched off (#8740). Settings can't be one: without it the page itself is unreachable. Nor can
     /// Holidays, whose switch sets Holiday Page (`Festivals.placement`).
     /// The key is written only on iOS, where the switches are; everywhere else the set stays empty.
-    var userHiddenSections: Set<AppSection> = {
-        var hidden = Set((UserDefaults.standard.string(forKey: Store.userHiddenSectionsKey) ?? "")
-            .split(separator: ",").compactMap { AppSection(rawValue: String($0)) })
-        // The Podcasts switch lived in `ListeningPage` before Podcasts became a section (#10079, #10091).
-        if ListeningPage.hidden(from: UserDefaults.standard.string(forKey: ListeningPage.hiddenKey) ?? "").contains(.podcasts) {
-            hidden.insert(.podcasts)
-        }
-        return hidden.subtracting([.settings, .festival])
-    }() {
+    var userHiddenSections: Set<AppSection> = Set((UserDefaults.standard.string(forKey: Store.userHiddenSectionsKey) ?? "")
+        .split(separator: ",").compactMap { AppSection(rawValue: String($0)) }).subtracting([.settings, .festival]) {
         didSet {
             let sections = userHiddenSections.subtracting([.settings, .festival])
             UserDefaults.standard.set(sections.map(\.rawValue).sorted().joined(separator: ","), forKey: Self.userHiddenSectionsKey)
         }
-    }
-    /// Audiobooks switched off in Hide or Show Sections (#10079, #10033): a page More lists beside the sections,
-    /// with no section of its own to switch. Per device, as above. Podcasts' old value was migrated into
-    /// `userHiddenSections` when Podcasts became a section (#10091).
-    var hiddenListeningPages: Set<ListeningPage> = ListeningPage.hidden(
-        from: UserDefaults.standard.string(forKey: ListeningPage.hiddenKey) ?? "").subtracting([.podcasts]) {
-        didSet { UserDefaults.standard.set(ListeningPage.stored(hiddenListeningPages), forKey: ListeningPage.hiddenKey) }
     }
     /// The open profile's defaults: the main defaults for the main profile.
     private var defaults: UserDefaults

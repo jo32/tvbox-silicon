@@ -164,9 +164,9 @@ private func strings(in text: Substring, pattern: String = #""([^"]+)""#) -> [St
 
 @Test func everySectionNameCanTakeAnIcon() throws {
     let rootView = try source("App/RootView.swift")
-    let cases = rootView[try #require(rootView.range(of: "enum AppSection")).lowerBound...].prefix(1_600)
+    let cases = rootView[try #require(rootView.range(of: "enum AppSection")).lowerBound...].prefix(2_000)
     let names = strings(in: cases, pattern: #"= "([^"]+)""#)
-    #expect(names.contains("Watch Now") && names.contains("Playback History") && names.count >= 18)
+    #expect(names.contains("Watch Now") && names.contains("Playback History") && names.contains("Audiobooks") && names.count >= 20)
     for name in names { #expect(TabIconChoices.isSectionName(name), "\(name) can't take an icon") }
 }
 
