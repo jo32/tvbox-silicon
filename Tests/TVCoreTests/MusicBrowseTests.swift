@@ -149,3 +149,27 @@ private final class FakeBrowse: MusicBrowseSource, @unchecked Sendable {
     let reference = MusicExtensionReference.decode(listings[0].id)
     #expect(reference?.extensionID == "ext-1" && reference?.ext == #"{"mvid":34755366}"#)
 }
+
+@Test func browseShelfRepeatingAnEarlierOneIsDropped() {
+    let recommended = [MusicBrowseSection(id: "playlists", title: "Recommended", collections: [list(.qq, "1"), list(.qq, "2")]),
+                       MusicBrowseSection(id: "spider:charts", title: "Charts", collections: [list(.qq, "2"), list(.qq, "1")]),
+                       MusicBrowseSection(id: "albums", title: "Albums", collections: [list(.qq, "2"), list(.qq, "a")])]
+    #expect(MusicBrowse.merge([recommended]).map(\.id) == ["playlists", "albums"])
+}
+
+@Test func hiddenMusicShelvesStayHiddenUntilRestored() {
+    let shelf = { (id: String) in MusicBrowseSection(id: id, title: id, collections: []) }
+    let sections = [shelf(MusicBrowse.charts), shelf(MusicBrowse.playlists), shelf("spider:demo")]
+    #expect(MusicBrowse.shown(sections, hidden: "").map(\.id) == sections.map(\.id))
+    let saved = MusicBrowse.hidingShelf(sections[0], in: "")
+    #expect(MusicBrowse.shown(sections, hidden: saved).map(\.id) == [MusicBrowse.playlists, "spider:demo"])
+    #expect(MusicBrowse.hidingShelf(sections[0], in: saved) == saved)
+    // A source's own category ID can hold a comma, and one shelf comes back without the others.
+    let odd = MusicBrowseSection(id: "spider:demo:a,b", title: "A, B", collections: [])
+    let both = MusicBrowse.hidingShelf(odd, in: saved)
+    #expect(MusicBrowse.hiddenShelves(both) == [.init(id: MusicBrowse.charts, title: MusicBrowse.charts), .init(id: odd.id, title: "A, B")])
+    #expect(MusicBrowse.shown(sections + [odd], hidden: both).map(\.id) == [MusicBrowse.playlists, "spider:demo"])
+    #expect(MusicBrowse.showingShelf(odd.id, in: both) == saved)
+    #expect(MusicBrowse.showingShelf(MusicBrowse.charts, in: saved) == "")
+    #expect(MusicBrowse.hiddenShelves("not JSON").isEmpty)
+}

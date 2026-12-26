@@ -371,6 +371,7 @@
 "Quark" = "Quark";
 "Try Anyway" = "그래도 시도";
 "Dismiss" = "닫기";
+"Dismiss This Time" = "이번에는 닫기";
 "Signed In" = "로그인됨";
 "Not Signed In" = "로그인하지 않음";
 "Sign In" = "로그인";
@@ -867,6 +868,7 @@
 "Bit Depth" = "비트 깊이";
 "Bitrate" = "비트레이트";
 "Duration" = "재생 시간";
+"Time Left" = "남은 시간";
 "Completeness" = "전체 곡 여부";
 "Complete" = "전체 곡";
 "Preview" = "미리듣기";
@@ -1321,6 +1323,8 @@
 "Released" = "개봉";
 "Country or Region" = "국가 또는 지역";
 "Information" = "정보";
+"Hide Grouped Subscriptions" = "그룹화된 구독 숨기기";
+"Details" = "세부 정보";
 "Details from TMDB" = "TMDB 제공 정보";
 "Not This Title?" = "이 작품이 아닌가요?";
 "This product uses the TMDB API but is not endorsed or certified by TMDB." = "이 제품은 TMDB API를 사용하지만 TMDB의 보증이나 인증을 받지 않았습니다.";
@@ -1513,6 +1517,9 @@
 "Popularity ↓" = "인기 ↓";
 "Popularity ↑" = "인기 ↑";
 "Rating Sources" = "평점 소스";
+"Rating Background" = "평점 배경";
+"The dark capsule behind scores on a picture. Off, the scores sit on the picture itself." = "사진 위 평점 뒤의 어두운 캡슐입니다. 끄면 평점이 사진 위에 바로 표시됩니다.";
+
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "켜 둔 사이트의 점수만 이 순서로 표시됩니다. 하나를 꺼도 나머지는 그대로입니다.";
 "Rating ↓" = "평점 ↓";
 "Rating ↑" = "평점 ↑";
@@ -4461,6 +4468,8 @@
 "Transcoded copy, not the original" = "클라우드 변환본(원본 아님)";
 "Transcoded copy · original refused (%@)" = "클라우드 변환본 · 원본 거부됨(%@)";
 "Transcoded copy · original refused" = "클라우드 변환본 · 원본 거부됨";
+"%@ sends the original too slowly to play, so its transcoded copy plays instead." = "%@에서 원본을 너무 느리게 보내 재생할 수 없어 클라우드 변환본을 재생합니다.";
+"Transcoded copy · original too slow" = "클라우드 변환본 · 원본이 너무 느림";
 "Original Quality (Quark TV Sign-In)" = "원본 화질(Quark TV 로그인)";
 "Original Quality (UC TV Sign-In)" = "원본 화질(UC TV 로그인)";
 "Yingxia signs in as the drive's TV app, which plays original files for free accounts too." = "Yingxia가 드라이브의 TV 앱으로 로그인합니다. 무료 계정도 원본 파일을 재생할 수 있습니다.";
@@ -4566,7 +4575,7 @@
 "With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails." = "‘재생목록 간 채널 합치기’를 켜면 다른 재생목록에 있는 같은 이름 채널의 라인도 함께 쓰고, 한 라인이 안 되면 다음 라인으로 넘어갑니다.";
 "Check Lines" = "라인 확인";
 "Sort Lines by Response Time" = "응답 시간순으로 라인 정렬";
-"With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes." = "‘응답 시간순으로 라인 정렬’을 켜면 최근 5분 동안 ‘라인 확인’이나 ‘응답 시간’으로 측정한 결과에 따라 채널의 라인이 빠른 순서로 나열됩니다.";
+"With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens." = "‘응답 시간순으로 라인 정렬’을 켜면 채널의 라인이 빠른 순서로 나열됩니다. 최근 5분 동안 측정되지 않은 라인은 채널을 열 때 측정됩니다.";
 "Show Hidden Lines" = "숨긴 라인 보기";
 "Checking lines…" = "라인 확인 중…";
 "All %lld lines answered." = "라인 %lld개가 모두 응답했습니다.";
@@ -5030,6 +5039,7 @@
 "How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "동영상 화면의 너비만큼 천천히 가로로 밀었을 때 이동하는 시간입니다. 빠르게 밀면 더 멀리 이동합니다.";
 "Compact Corner Readout" = "모서리 표시를 한 줄로";
 "File Names" = "파일 이름";
+"Compact Episodes" = "작게 보기";
 
 "Sources on Top" = "소스를 상단에 표시";
 "Sources on the Left" = "소스를 왼쪽에 표시";

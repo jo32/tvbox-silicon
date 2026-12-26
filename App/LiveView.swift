@@ -227,7 +227,10 @@ struct LiveSourceGrid: View {
     }
 
     private func playlistSection(_ title: String, _ playlists: [LiveSource]) -> some View {
-        let folded = collapsed.contains(title)
+        // Folding is the Live tab's, where the heading that unfolds it shows. Watch Now lists the playlists
+        // untitled (`titled: false`): honouring the fold there hid every imported playlist with no way to
+        // bring it back from that page, leaving only the built-in platforms (#4341).
+        let folded = titled && collapsed.contains(title)
         return VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             if titled {
                 Button {
@@ -1398,12 +1401,14 @@ struct FavoritesView: View {
     /// The comic favorites (#9080), as their own page's grid draws them: new chapters first and
     /// badged, removal on a long press.
     private func mangaSection(_ favorites: [MangaLibrary.Favorite]) -> some View {
-        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+        let remaining = MangaProgressText.remainingCounts()
+        return VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             SectionHeader(title: L10n.text("Manga"))
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                 ForEach(favorites) { favorite in
                     MangaComicLink(comic: favorite.comic, caption: MangaProgressText.updates([favorite.comic])[favorite.id],
-                                   showsSource: true, newChapters: mangaStore.newChapters(favorite.comic))
+                                   showsSource: true, newChapters: mangaStore.newChapters(favorite.comic),
+                                   remainingChapters: remaining[favorite.id] ?? 0)
                         .contextMenu {
                             Button(L10n.text("Remove from Favorites"), systemImage: "heart.slash", role: .destructive) {
                                 withAnimation(ContinuousMotion.rows) { mangaStore.toggleFavorite(favorite.comic) }

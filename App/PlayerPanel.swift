@@ -1,6 +1,31 @@
 import SwiftUI
 import TVCore
 
+/// Where a docked panel's strips of chips are on screen: a swipe back along one scrolls it, and must not put the panel
+/// away with it (`PlayerPanelDocking`).
+@MainActor final class PlayerPanelStrips {
+    var frames: [UUID: CGRect] = [:]
+}
+
+extension EnvironmentValues {
+    /// Nil outside a docked panel.
+    @Entry var playerPanelStrips: PlayerPanelStrips? = nil
+}
+
+/// On a strip that scrolls sideways (`SourceStrip`): tells the docked panel it is in, if any, where it is.
+struct PlayerPanelStripPlace: ViewModifier {
+    @Environment(\.playerPanelStrips) private var strips
+    @State private var id = UUID()
+    func body(content: Content) -> some View {
+        if let strips {
+            content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { strips.frames[id] = $0 }
+                .onDisappear { strips.frames[id] = nil }
+        } else {
+            content
+        }
+    }
+}
+
 #if os(iOS)
 
 /// A page of the player panel (`PlayerPanel`): what one of its root rows or tiles opens. One level under the root, never
@@ -649,9 +674,11 @@ struct PlayerPanelDock<Panel: View>: View {
 private struct PlayerPanelDocking: ViewModifier {
     let close: () -> Void
     @State private var drag: CGFloat = 0
+    @State private var strips = PlayerPanelStrips()
 
     func body(content: Content) -> some View {
         content
+            .environment(\.playerPanelStrips, strips)
             .containerRelativeFrame(.horizontal) { width, _ in min(380, width * 0.45) }
             .frame(maxHeight: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -661,9 +688,10 @@ private struct PlayerPanelDocking: ViewModifier {
             // Clear of the screen's top and bottom edges in landscape, where the safe area has no inset at the top.
             .padding(.vertical, 12).padding(.trailing, 10)
             .offset(x: drag)
-            .simultaneousGesture(DragGesture(minimumDistance: 20)
+            .simultaneousGesture(DragGesture(minimumDistance: 20, coordinateSpace: .global)
                 .onChanged { value in
-                    guard value.translation.width > 0, value.translation.width > abs(value.translation.height) else { return }
+                    guard value.translation.width > 0, value.translation.width > abs(value.translation.height),
+                          !strips.frames.values.contains(where: { $0.contains(value.startLocation) }) else { return }
                     drag = value.translation.width
                 }
                 .onEnded { value in

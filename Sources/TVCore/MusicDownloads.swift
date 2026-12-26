@@ -63,6 +63,11 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     @ObservationIgnored private let collectionRows = DownloadIndex.List<MusicDownloadedCollection>("collections", id: \.id)
     /// Called each time a download starts running. The iOS app uses it to keep downloads going in the background.
     @ObservationIgnored public var onStart: (@MainActor () -> Void)?
+    /// Posted by `remove(_:)` with the removed song IDs under `removedIDsKey`, after their files are gone (#9913):
+    /// a song playing from its saved file would otherwise play on from the deleted file. Not for a duplicate, whose song
+    /// is still saved, nor for files that went away by themselves.
+    public nonisolated static let removedNotification = Notification.Name("MusicDownloadLibrary.removed")
+    public nonisolated static let removedIDsKey = "ids"
     /// Finds a song's channel; nil asks as playing would (`resolve`). Tests set it.
     @ObservationIgnored var resolver: ((MusicTrack) async throws -> Channel)?
     /// The channels the listener picked by hand while playing, by song ID: a download asks that one first. Asking anew,
@@ -147,6 +152,11 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
 
     /// Stops and deletes songs, saved or not, with covers no other saved song shows.
     public func remove(_ ids: [String]) {
+        delete(ids)
+        NotificationCenter.default.post(name: Self.removedNotification, object: self, userInfo: [Self.removedIDsKey: ids])
+    }
+
+    private func delete(_ ids: [String]) {
         let covers = Set(items.filter { ids.contains($0.id) }.compactMap(\.track.artwork))
         for id in ids {
             stop(id)
@@ -177,7 +187,7 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     /// free space. They play from the network again and can be downloaded again.
     public func forgetMissing() {
         let missing = items.filter { $0.status == .completed && !hasMedia($0) }.map(\.id)
-        if !missing.isEmpty { remove(missing) }
+        if !missing.isEmpty { delete(missing) }
     }
 
     /// Completed cached songs that duplicate another completed copy (same normalized title, artists, and version
@@ -235,7 +245,7 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
             }
             return entry
         }
-        remove(pairs.map(\.remove))
+        delete(pairs.map(\.remove))
         return pairs.count
     }
 
