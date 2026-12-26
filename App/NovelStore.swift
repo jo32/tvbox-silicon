@@ -416,9 +416,13 @@ import TVCore
     @ObservationIgnored private var looseTasks: [UUID: Task<Void, Never>] = [:]
 
     /// Every novel download under way, whole-book and reader-started, for the downloads lifecycle:
-    /// a stable id and its progress, so the system progress can follow it off screen.
+    /// a stable id and its progress, so the system progress can follow it off screen. One that is over and only says
+    /// what is missing is no longer work.
     var cachingWork: [(id: String, work: Caching)] {
-        caching.map { ("n" + $0.key, $0.value) } + looseDownloads.map { ("l" + $0.key.uuidString, $0.value) }
+        var work: [(id: String, work: Caching)] = []
+        for (id, entry) in caching where entry.failed == 0 { work.append((id: "n" + id, work: entry)) }
+        for (id, entry) in looseDownloads { work.append((id: "l" + id.uuidString, work: entry)) }
+        return work
     }
 
     /// Runs a reader-started chapter download under the store's keeping: `work` reports settled/total

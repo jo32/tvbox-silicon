@@ -40,6 +40,14 @@ public struct NovelSource: Codable, Hashable, Sendable, Identifiable {
         return .milliseconds(Int(min(milliseconds, 60_000)))
     }
 
+    /// How many requests may be under way at once at that pace: "2/5000" allows two, a plain "1000" one after another.
+    var requestOverlap: Int {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+              let rate = Self.string(object["concurrentRate"]) else { return 1 }
+        let parts = rate.split(separator: "/").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        return parts.count == 2 ? Int(min(Double(NovelBooks.downloadLanes), max(1, parts[0]))) : 1
+    }
+
     public init?(object: [String: Any]) {
         guard let key = Self.string(object["bookSourceUrl"])?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty,
               JSONSerialization.isValidJSONObject(object),

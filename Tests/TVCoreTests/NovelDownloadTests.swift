@@ -65,6 +65,16 @@ private actor Calls {
     #expect(NovelBooks.paceStart(after: nil, now: now) == now)
     #expect(NovelBooks.paceStart(after: now - .seconds(5), now: now) == now)
     #expect(NovelBooks.paceStart(after: now + .seconds(5), now: now) == now + .seconds(5))
-    #expect(NovelBooks.downloadLanes == 8)
-    #expect(NovelBooks.pacedDownloadLanes == 4)
+    // The chapters under way failing together, as when the app stops off screen, don't end the book.
+    #expect(NovelBooks.downloadLanes < NovelBooks.downloadFailures)
+}
+
+@Test func novelSourceOverlap() {
+    func overlap(_ rate: Any?) -> Int? {
+        var object: [String: Any] = ["bookSourceUrl": "https://example.com", "bookSourceName": "x"]
+        object["concurrentRate"] = rate
+        return NovelSource(object: object)?.requestOverlap
+    }
+    #expect(overlap(nil) == 1 && overlap("1000") == 1 && overlap(1500) == 1)
+    #expect(overlap("2/5000") == 2 && overlap("50/1000") == NovelBooks.downloadLanes && overlap("0/1000") == 1)
 }
