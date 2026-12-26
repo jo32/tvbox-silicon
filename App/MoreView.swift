@@ -3,7 +3,7 @@ import SwiftUI
 import TVCore
 import UIKit
 
-/// The phone's tab bar: up to four sections in the user's order, then More with the rest.
+/// The phone's tab bar: up to six sections in the user's order, then More with the rest.
 /// Stored as "bar|more", each half a comma-separated list of `AppSection` raw values.
 struct PhoneTabs: Equatable {
     static let storageKey = "phoneTabOrder"
@@ -14,7 +14,7 @@ struct PhoneTabs: Equatable {
     /// iPad (iOS 18+): whether the viewer last left the adaptable tab view as the top bar rather than the sidebar, so the
     /// next launch opens the same way (#4117). Recorded by RootView whenever the app leaves the foreground.
     static let ipadTopBarKey = "ipadStartsInTopBar"
-    static let barSlots = 4
+    static let barSlots = 6
     /// iPhone Duo's inner display (regular both ways): its side tab bar has room for seven before More.
     static let wideBarSlots = 7
     /// Whether this screen uses the phone's tab bar (and so More and the tab bar editor). Every iPhone screen
@@ -88,13 +88,13 @@ struct PhoneTabs: Equatable {
     }
 
     /// For a bar with `slots` places and without the sections `hidden`: the sections keep their order, the bar
-    /// takes the first and More the rest. A bar the viewer trimmed below four in the editor keeps that many
+    /// takes the first and More the rest. A bar the viewer trimmed below six in the editor keeps that many
     /// places (#449; a hidden one is still refilled from More), and so does one trimmed on a wider bar (#3488).
-    /// A full bar fills every place: opening iPhone Duo moves the top of More into its wider side bar, and closing
-    /// it moves them back.
+    /// An untrimmed bar fills every place: opening iPhone Duo moves the top of More into its wider side bar, and
+    /// closing it moves them back.
     func arranged(slots: Int, hiding hidden: [AppSection] = []) -> PhoneTabs {
         let all = (bar + more).filter { !hidden.contains($0) }
-        let places = bar.count < Self.barSlots || trimmed ? min(bar.count, slots) : slots
+        let places = trimmed ? min(bar.count, slots) : slots
         return PhoneTabs(bar: Array(all.prefix(places)), more: Array(all.dropFirst(places)))
     }
 }
@@ -719,8 +719,8 @@ private struct TabBarEditor: View {
     private var footerText: String {
         L10n.text(sidebar ? "Drag to reorder. The sidebar lists every section in this order, and the top bar the first ones that fit."
                   : slots > PhoneTabs.barSlots
-                  ? "Drag to reorder. Up to seven sections fit in the tab bar here, and four when the phone is closed; the rest stay in More."
-                  : "Drag to reorder. Up to four sections fit in the tab bar; the rest stay in More.")
+                  ? "Drag to reorder. Up to seven sections fit in the tab bar here, and six when the phone is closed; the rest stay in More."
+                  : "Drag to reorder. Up to six sections fit in the tab bar; the rest stay in More.")
     }
 
     var body: some View {
