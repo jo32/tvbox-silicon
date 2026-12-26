@@ -479,7 +479,8 @@ final class MPVPlayback {
         }
         applyAetherGravity()
         // Dolby Vision 7 FEL: both layers composed where the device keeps up (Settings › Full Dolby Vision).
-        var options: [String: Any] = ["dolbyVisionFEL": DolbyVisionFEL.composes()]
+        // TrueHD Atmos and DTS:X with their heights (Settings › Lossless Atmos & DTS:X).
+        var options: [String: Any] = ["dolbyVisionFEL": DolbyVisionFEL.composes(), "objectAudio": ObjectAudio.isOn()]
         #if os(tvOS)
         // The TV follows the video's frame rate and range only where the viewer turned on Match Content.
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)

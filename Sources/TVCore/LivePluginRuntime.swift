@@ -319,9 +319,15 @@ final class LoadedLivePlugin: @unchecked Sendable {
             pending.values.forEach { $0.resume(throwing: CancellationError()) }
             sockets.values.forEach { $0.cancel(with: .goingAway, reason: nil) }
             sockets = [:]
+            // Not invalidated here: a request the script asked for just before may still be on its way to the session,
+            // and a task made in an invalidated one raises an exception that ends the app.
+            network.getAllTasks { $0.forEach { $0.cancel() } }
         }
-        network.invalidateAndCancel()
     }
+
+    deinit { network.invalidateAndCancel() }
+
+    private var isClosed: Bool { queue.sync { closed } }
 
     func has(_ method: String) -> Bool {
         queue.sync { context.evaluateScript("typeof LiveParsePlugin[\(Self.literal(method))] === 'function'")?.toBool() ?? false }
@@ -449,7 +455,7 @@ final class LoadedLivePlugin: @unchecked Sendable {
         }
     }
 
-    private func asyncCall(_ name: String, _ args: [JSONValue]) async throws -> String {
+    func asyncCall(_ name: String, _ args: [JSONValue]) async throws -> String {
         switch name {
         case "http":
             guard let options = args.first?.object else { throw LivePluginError(code: "INVALID_ARGS", message: "request options") }
@@ -482,6 +488,7 @@ final class LoadedLivePlugin: @unchecked Sendable {
         guard let url = options["url"]?.string.flatMap(URL.init(string:)), url.scheme?.lowercased() == "wss" else {
             throw LivePluginError(code: "INVALID_ARGS", message: "socket url")
         }
+        guard !isClosed else { throw CancellationError() }
         guard queue.sync(execute: { sockets.count }) < 4 else { throw LivePluginError(code: "UNSUPPORTED", message: "too many sockets") }
         var request = URLRequest(url: url)
         for (key, value) in options["headers"]?.object ?? [:] where key.lowercased() != "cookie" {
@@ -598,6 +605,7 @@ final class LoadedLivePlugin: @unchecked Sendable {
         var data = Data(), response = URLResponse()
         var hops = 0
         while true {
+            guard !isClosed else { throw CancellationError() }
             if let transaction {
                 // The plugin's own Cookie header, with the jar's cookies over it.
                 let key = request.allHTTPHeaderFields?.keys.first { $0.lowercased() == "cookie" }
