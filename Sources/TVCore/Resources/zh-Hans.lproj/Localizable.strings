@@ -867,6 +867,7 @@
 "Bit Depth" = "位深";
 "Bitrate" = "比特率";
 "Duration" = "时长";
+"Time Left" = "剩余时间";
 "Completeness" = "完整度";
 "Complete" = "完整版";
 "Preview" = "试听片段";

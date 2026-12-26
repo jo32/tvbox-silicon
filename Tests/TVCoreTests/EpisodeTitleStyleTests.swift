@@ -62,17 +62,3 @@ private let file = "[5.4GB] 某剧.S01E01.2160p.WEB-DL.DV.HDR.60fps.H265.DDP5.1.
     // No dots, so `@AppStorage` redraws on iOS 17.
     #expect(!EpisodeTitleStyle.key.contains("."))
 }
-
-@Test func episodeCompactModeOpensLongListsAsChipsUntilTheViewerChooses() {
-    // A 94-episode short drama opens compact before the viewer ever picks a style.
-    #expect(EpisodeTitleStyle.showsCompact(style: .summary, chosen: false, count: 94))
-    #expect(EpisodeTitleStyle.showsCompact(style: .summary, chosen: false, count: 61))
-    #expect(!EpisodeTitleStyle.showsCompact(style: .summary, chosen: false, count: 60))
-    #expect(!EpisodeTitleStyle.showsCompact(style: .summary, chosen: false, count: 37))
-    // Once the viewer picks, their choice stands at any length.
-    #expect(!EpisodeTitleStyle.showsCompact(style: .summary, chosen: true, count: 94))
-    #expect(!EpisodeTitleStyle.showsCompact(style: .fileName, chosen: true, count: 94))
-    // Compact itself is compact however short the list.
-    #expect(EpisodeTitleStyle.showsCompact(style: .compact, chosen: true, count: 12))
-    #expect(EpisodeTitleStyle.showsCompact(style: .compact, chosen: false, count: 12))
-}

@@ -868,6 +868,7 @@
 "Bit Depth" = "비트 깊이";
 "Bitrate" = "비트레이트";
 "Duration" = "재생 시간";
+"Time Left" = "남은 시간";
 "Completeness" = "전체 곡 여부";
 "Complete" = "전체 곡";
 "Preview" = "미리듣기";

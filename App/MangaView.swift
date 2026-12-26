@@ -1420,6 +1420,7 @@ private struct MangaSourceSwitch: View {
         }
         .menuStyle(.button).buttonStyle(.plain).tint(.primary)
         .layoutPriority(1)
+        .accessibilityValue(name)
         #if os(macOS)
         .help(L10n.text("Switch Source"))
         #endif

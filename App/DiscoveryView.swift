@@ -2146,6 +2146,7 @@ struct RecommendationsView: View {
             .layoutPriority(1)
             .contextMenu { sourceActions(site) }
             .accessibilityLabel(L10n.text("Recommendation Source"))
+            .accessibilityValue(site.name)
             .accessibilityIdentifier("recommendations.switch")
             #if os(macOS)
             .help(L10n.text("Recommendation Source"))
@@ -2161,6 +2162,7 @@ struct RecommendationsView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .fixedSize()
             .accessibilityIdentifier("recommendations.open")
         }
     }

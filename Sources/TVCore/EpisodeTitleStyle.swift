@@ -17,16 +17,6 @@ public enum EpisodeTitleStyle: String, CaseIterable, Sendable {
     /// A long short drama (94 episodes) as picture tiles means scrolling for ages to reach a later episode.
     case compact
 
-    /// Lists longer than this open in compact chips until the viewer picks a style themselves: a short drama's
-    /// hundred episodes as picture tiles bury the later ones. The same bound the pending-TMDB tiles already use.
-    public static let compactAbove = 60
-
-    /// Whether the episode lists show small chips for `count` episodes. Compact always does; a style the viewer
-    /// picked themselves (`chosen`) is theirs at any length; before they ever pick, a long list opens compact.
-    public static func showsCompact(style: EpisodeTitleStyle, chosen: Bool, count: Int) -> Bool {
-        style == .compact || (!chosen && count > compactAbove)
-    }
-
     /// No dots: a dotted `@AppStorage` key doesn't redraw on iOS 17.
     public static let key = "episodesTitleStyle"
     /// The longest file name a tile is given. The lines cut it again to their width; this only keeps a name that is

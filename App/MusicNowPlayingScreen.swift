@@ -172,7 +172,10 @@ struct MusicNowPlayingScreen: View {
                 }
             }
         }
+        // Over a whole iPad the scrubber, the buttons and the lines would run from edge to edge: they keep a column.
+        .frame(maxWidth: sideways ? nil : Self.column)
         .overlay { artwork(music).opacity(lyricsAlone ? 0 : 1) }
+        .frame(maxWidth: .infinity)
         // Any touch on the page wakes the faded controls, the buttons under it still taking theirs.
         // The whole page is the tap area, blank ground included, not only the lines and buttons.
         .contentShape(.rect)
@@ -221,6 +224,8 @@ struct MusicNowPlayingScreen: View {
     /// An iPhone turned sideways: in its few hundred points of height the portrait stack's controls alone left the
     /// square cover a dot (#4228).
     private var sideways: Bool { verticalSizeClass == .compact }
+    /// The widest the standard layout grows on an iPad, about the page-sized sheet it came in before.
+    private static let column: CGFloat = 720
 
     /// Upright lyrics whose controls hide by themselves take the whole height; with the controls always up, the lines
     /// stay between the title and them.
@@ -315,6 +320,8 @@ struct MusicNowPlayingScreen: View {
 
     @ViewBuilder private func audioFormat(_ format: String, music: MusicPlaybackSession) -> some View {
         let caption = Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+            // Beside the heart and the menu a long format shrinks a little before it is cut.
+            .minimumScaleFactor(0.75).truncationMode(.middle)
         let capsule = caption
         .padding(.horizontal, 7).padding(.vertical, 2)
         .background(.white.opacity(0.14), in: Capsule())
@@ -983,11 +990,11 @@ extension View {
             }
             .environment(\.nowPlayingZoom, zoom)
         } else {
-            sheet(isPresented: isPresented) { MusicNowPlayingStack().nowPlayingSheetSize() }
+            sheet(isPresented: isPresented) { MusicNowPlayingStack() }
         }
     }
 
-    /// On iPad too the player grows out of the music bar, whichever of its two presentations it comes in.
+    /// On iPad too the player grows out of the music bar, from iOS 26; before it the cover slides up.
     @ViewBuilder fileprivate func growsFromMusicBar(in zoom: Namespace.ID) -> some View {
         if #available(iOS 26, *) { navigationTransition(.zoom(sourceID: MusicNowPlayingScreen.zoomSource, in: zoom)) } else { self }
     }
@@ -999,11 +1006,6 @@ extension View {
     /// their own grounds on the same sheet, and the loop was the sheet's, not the standard layout's.
     @ViewBuilder func nowPlayingSheetGround<Ground: View>(@ViewBuilder _ ground: () -> Ground) -> some View {
         if #available(iOS 18, *) { presentationBackground(content: ground) } else { self }
-    }
-
-    /// On iPad the sheet is page-sized from iOS 18, so the cover is large as in Music, not a small form (#3664).
-    @ViewBuilder fileprivate func nowPlayingSheetSize() -> some View {
-        if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad { presentationSizing(.page) } else { self }
     }
 }
 
