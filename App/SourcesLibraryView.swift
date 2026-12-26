@@ -80,6 +80,29 @@ enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
     }
 }
 
+/// Which subscriptions the Subscriptions section shows (#6467), beside its display sort: all, the ones on,
+/// the ones off, or only the ones with a refresh error. Display only, like the sort.
+enum SubscriptionStatusFilter: String, CaseIterable, Identifiable {
+    case all, on, off, problems
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: L10n.text("All")
+        case .on: L10n.text("On")
+        case .off: L10n.text("Off")
+        case .problems: L10n.text("Problems")
+        }
+    }
+    func keeps(_ entry: SubscriptionEntry, hasError: Bool) -> Bool {
+        switch self {
+        case .all: true
+        case .on: entry.enabled
+        case .off: !entry.enabled
+        case .problems: hasError
+        }
+    }
+}
+
 #if !os(tvOS)
 /// A subscription card dragged onto another takes its place in the list.
 private struct SubscriptionReordering: ViewModifier {
@@ -169,9 +192,15 @@ struct SourcesLibraryView: View {
     /// How the Subscriptions section orders its cards (#7955); a display choice, never the merge order in the store.
     @StoredSetting(Self.subscriptionSortKey) private var subscriptionSort = SubscriptionDisplaySort.custom.rawValue
     static let subscriptionSortKey = "sources.subscriptionSort"
+    /// A subscription whose every source was filed into the viewer's own groups stands its card down
+    /// (#9935, #8368). Off unless turned on: grouped sources keep their subscription's card for management.
+    @StoredSetting(Self.hideGroupedKey) private var hidesGrouped = false
+    static let hideGroupedKey = "sources.hideGroupedSubscriptions"
     private var subscriptionOrder: SubscriptionDisplaySort {
         SubscriptionDisplaySort(rawValue: subscriptionSort) ?? .custom
     }
+    /// Not saved: a filter forgotten from last time would look like lost subscriptions.
+    @State private var subscriptionStatus = SubscriptionStatusFilter.all
     /// Signed-out drives take room on the page without ever holding anything (#4010).
     @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
     static let hideSignedOutKey = "cloud.hideSignedOut"
@@ -588,10 +617,10 @@ struct SourcesLibraryView: View {
 
     /// The pages the overview has a row for, in its order; a part with nothing in it has none, as it had no section.
     private var shownPages: [SourcesPage] {
-        var pages: [SourcesPage] = [.subscriptions]
-        // The subscriptions the viewer switched off, gathered to turn back on (#6443).
+        var pages: [SourcesPage] = [.subscriptions, .drives, .local]
+        // The subscriptions the viewer switched off, gathered to turn back on (#6443), after the drives rather
+        // than beside Subscriptions as if it were a kind of its own (#6871), as the filter chips already order it.
         if store.subscriptions.contains(where: { !$0.enabled }) { pages.append(.off) }
-        pages += [.drives, .local]
         if !platformAccounts.isEmpty { pages.append(.accounts) }
         if hasLive { pages.append(.live) }
         if showsMusic { pages.append(.music) }
@@ -757,6 +786,15 @@ struct SourcesLibraryView: View {
                 .accessibilityIdentifier("sources.row.manage")
                 .padding(.top, 4)
             }
+            // Where source trouble is diagnosed, beside the sources themselves (#7572), not only in
+            // Settings › Advanced.
+            RouteLink { DiagnosticsView() } label: {
+                OverviewRow(symbol: "k-sliders-indigo", title: L10n.text("Diagnostic Logs"))
+                    .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+            }
+            .buttonStyle(OverviewPressStyle())
+            .accessibilityIdentifier("sources.row.diagnostics")
+            .padding(.top, 4)
         }
         .sheet(isPresented: $editingTiles) { LibraryTilesEditor(there: kinds.map(\.id)) }
     }
@@ -838,12 +876,18 @@ struct SourcesLibraryView: View {
     private func subscriptionSection(groups: [SourceGroup], collections: [SourceGroup]) -> some View {
         // The switched-off view gathers the subscriptions the viewer turned off, regardless of their own groups (#6443).
         let off = filter == .off || page == .off
-        let subscriptions = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
+        let all = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
+        // The status filter (#6467) narrows what shows; selecting then acts on the shown subscriptions.
+        let subscriptions = off ? all : all.filter { subscriptionStatus.keeps($0, hasError: store.subscriptionErrors[$0.address] != nil) }
         // Only the display order changes (#7955): `store.subscriptions` itself stays in its merge order.
-        let shown = subscriptionOrder.sorted(subscriptions) { store.subscriptionErrors[$0.address] != nil }
+        // Hiding grouped subscriptions (#9935) is display only too, and never while selecting or in the
+        // turned-off view, where every card is the way back to managing that subscription.
+        let away = hidesGrouped && !off && !selecting ? store.filedAway(subscriptions, groups: groups) : []
+        let visible = away.isEmpty ? subscriptions : subscriptions.filter { !away.contains($0.address) }
+        let shown = subscriptionOrder.sorted(visible) { store.subscriptionErrors[$0.address] != nil }
         // Selecting, the header has Select All and Done in place of Refresh All and Add.
         LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
-                       count: subscriptions.count, refresh: refreshAllAction, refreshDisabled: store.importing, action: addAction,
+                       count: visible.count, refresh: refreshAllAction, refreshDisabled: store.importing, action: addAction,
                        headerButtons: selectButtons(subscriptions), headerMenu: selecting ? nil : AnyView(subscriptionSortControl)) {
             subscriptionContent(off: off, subscriptions: shown, groups: groups, collections: collections)
         }
@@ -858,8 +902,9 @@ struct SourcesLibraryView: View {
                              action: L10n.text("Add a Source"), perform: openAdd)
         } else {
             // Selecting lists subscriptions alone: the cards the app makes itself aren't ones to turn off or remove.
-            // Every subscription keeps its card: a source in one of the viewer's groups stays in its subscription too.
-            let items = (!off && !selecting ? collections.map(SubscriptionsItem.collection) : [])
+            // Every subscription keeps its card unless hiding grouped ones is on (#9935): a source in one of
+            // the viewer's groups otherwise stays in its subscription too.
+            let items = (!off && !selecting && subscriptionStatus == .all ? collections.map(SubscriptionsItem.collection) : [])
                 + subscriptions.map(SubscriptionsItem.subscription)
             LibraryLazyGrid(items: items, minimum: LibraryMetrics.cardMin, kind: subscriptionsKind) { item in
                 switch item {
@@ -938,13 +983,17 @@ struct SourcesLibraryView: View {
     }
 
     /// The Subscriptions section's display sort (#7955): a menu of Custom Order, Name and Status, changing only what the list
-    /// shows. Apple TV steps through the choices with a press, as its other choice rows do.
+    /// shows, with hiding grouped subscriptions (#9935) under it on every platform.
     @ViewBuilder private var subscriptionSortControl: some View {
         #if os(tvOS)
-        Button {
-            let all = SubscriptionDisplaySort.allCases
-            let index = all.firstIndex(of: subscriptionOrder) ?? 0
-            subscriptionSort = all[(index + 1) % all.count].rawValue
+        Menu {
+            Picker(L10n.text("Sort By"), selection: $subscriptionSort) {
+                ForEach(SubscriptionDisplaySort.allCases) { order in
+                    Text(order.title).tag(order.rawValue)
+                }
+            }
+            .pickerStyle(.inline)
+            Toggle(L10n.text("Hide Grouped Subscriptions"), isOn: $hidesGrouped)
         } label: {
             Label(subscriptionOrder.title, systemImage: "arrow.up.arrow.down")
                 .font(LibraryFont.subheadline.weight(.semibold))
@@ -961,8 +1010,15 @@ struct SourcesLibraryView: View {
                 }
             }
             .pickerStyle(.inline)
+            Picker(L10n.text("Show"), selection: $subscriptionStatus.animation(ContinuousMotion.rows)) {
+                ForEach(SubscriptionStatusFilter.allCases) { status in
+                    Text(status.title).tag(status)
+                }
+            }
+            .pickerStyle(.inline)
+            Toggle(L10n.text("Hide Grouped Subscriptions"), isOn: $hidesGrouped.animation(ContinuousMotion.rows))
         } label: {
-            Label(L10n.text("Sort By"), systemImage: "arrow.up.arrow.down")
+            Label(L10n.text("Sort By"), systemImage: subscriptionStatus == .all ? "arrow.up.arrow.down" : "line.3.horizontal.decrease")
                 .labelStyle(.iconOnly)
                 .font(LibraryFont.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
