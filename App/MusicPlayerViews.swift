@@ -59,6 +59,23 @@ private struct MusicPlayerInset: ViewModifier {
     }
 }
 
+/// The mini player inside a full-screen reader, where the tab bar and its accessory are covered:
+/// music kept playing while reading, but pausing or skipping meant leaving the book (#3465).
+/// Shown only while the reader's own chrome is down, so it never sits over its controls.
+struct ReaderMusicStrip: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        #if os(iOS)
+        if store.music.showsStrip(videoPlaying: store.playing != nil) {
+            MusicMiniPlayer(opensPlayer: false).frame(height: 56)
+                .glassSurface(.regular.interactive(), in: Capsule())
+                .padding(.horizontal, Layout.gutter).padding(.bottom, 8)
+                .transition(ContinuousMotion.barTransition)
+        }
+        #endif
+    }
+}
+
 /// A spinner while a channel is found, bars while sound plays.
 /// In a fixed square: the symbols differ in width, and a row would shift as they change.
 struct MusicActivityMark: View {

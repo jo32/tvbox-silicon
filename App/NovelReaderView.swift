@@ -941,6 +941,13 @@ struct NovelReaderView: View {
             #else
             if chrome { controls.foregroundStyle(controlColors.text).transition(.opacity) }
             #endif
+            #if os(iOS)
+            if !chrome {
+                ReaderMusicStrip()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .animation(.smooth(duration: 0.2), value: chrome)
+            }
+            #endif
         }
         .foregroundStyle(colors.text)
         #if os(iOS)
