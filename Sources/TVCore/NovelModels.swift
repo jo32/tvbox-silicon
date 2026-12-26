@@ -62,6 +62,14 @@ public struct NovelSource: Codable, Hashable, Sendable, Identifiable {
         revision = PluginChecksum.sha256(data)
     }
 
+    /// The audiobook sources among `sources` that can be browsed (#10045): the Audiobooks page
+    /// lists these beside the shelf, so a 听书 source is reachable from the listening page itself
+    /// and not only through Novels' explore picker. A searchable-only audio source stays out:
+    /// it has no explore lists to open, and search already asks it.
+    public static func audioExplorable(_ sources: [NovelSource]) -> [NovelSource] {
+        sources.filter { $0.isAudio && $0.explorable }
+    }
+
     /// The sources a Legado book source file holds: a JSON array of sources, or one source object.
     /// Nil when the data isn't one.
     public static func list(from data: Data) -> [NovelSource]? {

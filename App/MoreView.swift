@@ -448,8 +448,12 @@ struct MoreView: View {
 
     /// Podcasts are part of Music, and stay out while it does.
     private var showsPodcasts: Bool { !store.hiddenSections.contains(.music) }
-    /// As in Music's library, once the bookshelf holds one (#8044).
-    private var showsAudiobooks: Bool { !store.hiddenSections.contains(.novels) && audiobookCount > 0 }
+    /// As in Music's library, once the bookshelf holds one (#8044) — or an audiobook source is
+    /// switched on to browse from the page (#10045), or there is no way into it at all.
+    private var showsAudiobooks: Bool {
+        !store.hiddenSections.contains(.novels)
+            && (audiobookCount > 0 || !NovelSource.audioExplorable(NovelStore.shared.explorable).isEmpty)
+    }
     /// The audiobooks on the bookshelf, as Music's Audiobooks tile counts them (#8044).
     private var audiobookCount: Int {
         NovelLibrary.shown(NovelStore.shared.shelf).filter(\.book.isAudio).count
