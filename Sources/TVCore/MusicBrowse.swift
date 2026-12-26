@@ -3,7 +3,7 @@ import Observation
 
 /// One shelf on the Music page with nothing searched, as Discover has for video: charts, playlists or
 /// albums. Shelves with the same `id` from different catalogs show as one row, their items taking turns.
-public struct MusicBrowseSection: Identifiable, Hashable, Sendable {
+public struct MusicBrowseSection: Identifiable, Hashable, Codable, Sendable {
     public var id: String
     public var title: String
     public var collections: [MusicCollection]
@@ -52,7 +52,7 @@ public enum MusicBrowse {
                 parts[section.id, default: []].append(section)
             }
         }
-        return order.compactMap { id in
+        let merged: [MusicBrowseSection] = order.compactMap { id in
             guard let shelves = parts[id], let first = shelves.first else { return nil }
             var seen = Set<String>(), items: [MusicCollection] = []
             for index in 0..<(shelves.map(\.collections.count).max() ?? 0) {
@@ -63,12 +63,22 @@ public enum MusicBrowse {
             }
             return MusicBrowseSection(id: id, title: first.title, collections: items)
         }
+        // A source's recommended shelf and its first chart shelf can hold the very same lists under different
+        // shelf IDs, so the Music page showed the row twice (#8361, #6099). A later shelf whose lists all
+        // already show on an earlier one adds nothing and is dropped; one with anything of its own stays.
+        var shown: [Set<String>] = []
+        return merged.filter { section in
+            let ids = Set(section.collections.map(\.id))
+            defer { shown.append(ids) }
+            return !shown.contains { ids.isSubset(of: $0) }
+        }
     }
 }
 
 /// The shelves, fetched when the Music page first shows with nothing searched and kept for the session.
 /// A catalog that failed is asked again the next time the page shows; all of them after a few hours,
-/// since charts change daily. Each catalog's shelves show as soon as it answers.
+/// since charts change daily. Each catalog's shelves show as soon as it answers. A home's shelves are also kept on the
+/// device (`keptAs`), so the page has them at once after a restart (#2121).
 @MainActor @Observable public final class MusicBrowseModel {
     public private(set) var sections: [MusicBrowseSection] = []
     public private(set) var loading = false
@@ -81,9 +91,33 @@ public enum MusicBrowse {
     private var answers: [Int: [MusicBrowseSection]] = [:]
     private var loadedAt: Date?
     static let lifetime: TimeInterval = 6 * 60 * 60
+    private let keptAs: String?
+    private let cache: AnswerCache
+    private let changedAt: Date?
+    /// The kept shelves have been looked for.
+    private var restored = false
 
-    public init(sources: [any MusicBrowseSource]? = nil) {
+    /// `keptAs`: the key one source's shelves are kept under; nil keeps them for the session only. `changedAt`: when
+    /// what the source lists last changed; shelves kept from before that show only until new ones arrive.
+    public init(sources: [any MusicBrowseSource]? = nil, keptAs: String? = nil, changedAt: Date? = nil, cache: AnswerCache = .shared) {
         self.sources = sources ?? Self.defaultSources()
+        self.keptAs = self.sources.count == 1 ? keptAs : nil
+        self.changedAt = changedAt
+        self.cache = cache
+    }
+
+    /// Shows the shelves kept from an earlier run. Their age counts as if they had been fetched in this one: past
+    /// `lifetime` they show while new ones are asked for.
+    private func restore() async {
+        guard !restored, let keptAs else { return }
+        restored = true
+        let cache = cache
+        guard let kept = await Task.detached(priority: .userInitiated, operation: { cache.kept([MusicBrowseSection].self, for: keptAs) }).value,
+              !kept.value.isEmpty, answers[0] == nil else { return }
+        answers[0] = kept.value
+        sections = MusicBrowse.merge([kept.value])
+        loadedAt = changedAt.map { $0 >= kept.fetched } == true ? .distantPast : kept.fetched
+        loaded = true
     }
 
     public nonisolated static func defaultSources(transport: MusicTransport = URLSessionMusicTransport()) -> [any MusicBrowseSource] {
@@ -94,6 +128,9 @@ public enum MusicBrowse {
     /// until their catalog answers anew.
     public func load(refresh: Bool = false, now: Date = Date()) async {
         guard !loading else { return }
+        loading = true
+        await restore()
+        loading = false
         let stale = refresh || loadedAt.map { now.timeIntervalSince($0) > Self.lifetime } == true
         let wanted = sources.indices.filter { stale || answers[$0] == nil }
         guard !wanted.isEmpty else { loaded = true; return }
@@ -108,6 +145,10 @@ public enum MusicBrowse {
             for await (index, answer) in group {
                 guard let answer, !answer.isEmpty || sources[index].mayBeEmpty else { failed = true; continue }
                 answers[index] = answer
+                if let keptAs, !answer.isEmpty {
+                    let cache = cache
+                    Task.detached(priority: .utility) { cache.store(answer, for: keptAs, fetched: now) }
+                }
                 sections = MusicBrowse.merge(sources.indices.compactMap { answers[$0] })
             }
         }
