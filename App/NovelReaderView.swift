@@ -10,6 +10,34 @@ import UIKit
 import AppKit
 #endif
 
+#if os(iOS)
+/// One short, light tap when a bottom-edge swipe-up actually closes the book. UIKit itself is a
+/// no-op on devices without a Taptic Engine, when System Haptics are off, or while the app is in
+/// the background; the gate additionally swallows duplicate gesture callbacks and rapid
+/// consecutive gestures so reading stays smooth.
+private final class NovelSwipeUpBackHaptic {
+    private let generator = UIImpactFeedbackGenerator(style: .light)
+    private var gate = NovelBackHaptic()
+    private var prepared = false
+
+    /// Warms up the Taptic Engine once a drag already qualifies as a swipe-up back, without
+    /// playing anything. A drag released short of the back threshold leaves no feedback.
+    func prepare() {
+        guard !prepared else { return }
+        prepared = true
+        generator.prepare()
+    }
+
+    /// Fires on the caller's (main) thread alongside `dismiss()`, so the tap and the back
+    /// transition start together.
+    func fire() {
+        prepared = false
+        guard gate.shouldFire(at: ProcessInfo.processInfo.systemUptime) else { return }
+        generator.impactOccurred(intensity: 0.6)
+    }
+}
+#endif
+
 /// One illustration in the scroll reader. The chapter's pictures are decoded off the main thread before
 /// it shows (`NovelIllustrations.prepare`); one let go since is decoded again off the main thread. A missing or
 /// broken picture leaves a small caption instead of failing the chapter.
@@ -838,6 +866,8 @@ struct NovelReaderView: View {
     /// The word a press asked to look up (#7562), in its sheet.
     #if os(iOS)
     @State private var lookUpTerm: NovelLookUpTerm?
+    /// Haptic for a confirmed bottom-edge swipe-up back, held for the life of the reader.
+    @State private var swipeUpBackHaptic = NovelSwipeUpBackHaptic()
     #endif
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
@@ -1446,6 +1476,14 @@ struct NovelReaderView: View {
     #if !os(tvOS)
     private func backGesture(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: NovelBackGesture.recognitionDistance)
+            #if os(iOS)
+            .onChanged { value in
+                guard store.swipeUpBack, panel == nil, !showContents, !showsSources, !showDownload,
+                      NovelBackGesture.inBottomEdge(value.startLocation, in: size),
+                      NovelBackGesture.isSwipeUpBack(value.translation) else { return }
+                swipeUpBackHaptic.prepare()
+            }
+            #endif
             .onEnded { value in
                 guard store.swipeBack || store.swipeUpBack,
                       panel == nil, !showContents, !showsSources, !showDownload else { return }
@@ -1457,6 +1495,11 @@ struct NovelReaderView: View {
                     close()
                 } else if store.swipeUpBack, NovelBackGesture.inBottomEdge(start, in: size),
                           NovelBackGesture.isSwipeUpBack(travel) {
+                    // Only a committed swipe-up back gets the light tap; side backs, the close button,
+                    // scrolling, page turns and chapter switches never reach here.
+                    #if os(iOS)
+                    swipeUpBackHaptic.fire()
+                    #endif
                     close()
                 }
             }
