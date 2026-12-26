@@ -941,13 +941,6 @@ struct NovelReaderView: View {
             #else
             if chrome { controls.foregroundStyle(controlColors.text).transition(.opacity) }
             #endif
-            #if os(iOS)
-            if !chrome {
-                ReaderMusicStrip()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .animation(.smooth(duration: 0.2), value: chrome)
-            }
-            #endif
         }
         .foregroundStyle(colors.text)
         #if os(iOS)
@@ -1918,6 +1911,10 @@ struct NovelReaderView: View {
                 Text(failure).font(.footnote).padding(.horizontal, 16).padding(.vertical, 10)
                     .glassSurface(.regular, in: Capsule()).padding(.bottom, 10)
             }
+            #if os(iOS)
+            // The music playing (#3465), while no panel is open; above the bar's shade, which reaches up behind it.
+            if panel == nil { ReaderMusicStrip().zIndex(1).transition(.opacity) }
+            #endif
             bottomPanel
                 #if os(tvOS)
                 .focusSection()

@@ -505,6 +505,8 @@ struct MangaReaderView: View {
     @Environment(\.dismiss) private var dismiss
     #if os(macOS)
     @Environment(Store.self) private var store
+    #elseif os(iOS)
+    @Environment(Store.self) private var musicStore: Store?
     #endif
     private let start: MangaReading
 
@@ -555,9 +557,10 @@ struct MangaReaderView: View {
             #if !os(tvOS)
             // Upscale Pages' model: its download, a failure with Try Again, and a moment's word once it's here.
             MangaUpscaleModelBanner()
-                .padding(.bottom, chrome ? 112 : 24)
+                .padding(.bottom, chrome ? 112 + musicRoom : 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .animation(.smooth(duration: 0.2), value: chrome)
+                .animation(ContinuousMotion.settle, value: musicRoom)
             #endif
             if let status = model.translation.status {
                 MangaTranslationStatusView(status: status, engine: model.translation.engineName)
@@ -565,16 +568,10 @@ struct MangaReaderView: View {
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .glassSurface(MangaReaderChrome.glass, in: Capsule())
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, chrome ? 76 : 28)
+                    .padding(.bottom, chrome ? 76 + musicRoom : 28)
+                    .animation(ContinuousMotion.settle, value: musicRoom)
                     .allowsHitTesting(false)
             }
-            #if os(iOS)
-            if !chrome {
-                ReaderMusicStrip()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .animation(.smooth(duration: 0.2), value: chrome)
-            }
-            #endif
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
         }
         .subtitleTranslation(active: model.translation.needsSession)
@@ -630,6 +627,15 @@ struct MangaReaderView: View {
         case .horizontal: MangaHorizontalReader(model: model)
         case .leftToRight, .rightToLeft: MangaPagedReader(model: model)
         }
+    }
+
+    /// What the music's strip takes above the bottom bar: the notes over the bar stand above it.
+    private var musicRoom: CGFloat {
+        #if os(iOS)
+        ReaderMusicStrip.shows(musicStore) ? ReaderMusicStrip.height : 0
+        #else
+        0
+        #endif
     }
 
     private func close() {
@@ -1758,6 +1764,10 @@ private struct MangaReaderChrome: View {
         VStack(spacing: 0) {
             top
             Spacer(minLength: 0)
+            #if os(iOS)
+            // The music playing (#3465).
+            ReaderMusicStrip(glass: MangaReaderChrome.glass)
+            #endif
             bottom
         }
         .opacity(visible ? 1 : 0)
