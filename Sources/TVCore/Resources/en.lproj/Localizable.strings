@@ -5273,3 +5273,7 @@
 "Imported Books" = "Imported Books";
 "Books you add stand on this shelf." = "Books you add stand on this shelf.";
 "No books in “%@”." = "No books in “%@”.";
+
+"Precache Limit" = "Precache Limit";
+"No Limit" = "No Limit";
+"%lld MB" = "%lld MB";

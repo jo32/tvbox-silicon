@@ -5271,3 +5271,7 @@
 "Imported Books" = "匯入的圖書";
 "Books you add stand on this shelf." = "加入的圖書會放在這個書架上。";
 "No books in “%@”." = "「%@」裡沒有圖書。";
+
+"Precache Limit" = "預取上限";
+"No Limit" = "無上限";
+"%lld MB" = "%lld MB";

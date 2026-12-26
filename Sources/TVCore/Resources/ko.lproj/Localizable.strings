@@ -5273,3 +5273,7 @@
 "Imported Books" = "가져온 도서";
 "Books you add stand on this shelf." = "추가한 책이 이 책장에 꽂힙니다.";
 "No books in “%@”." = "“%@”에 책이 없습니다.";
+
+"Precache Limit" = "미리 캐시 한도";
+"No Limit" = "제한 없음";
+"%lld MB" = "%lld MB";
