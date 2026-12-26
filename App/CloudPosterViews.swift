@@ -141,8 +141,8 @@ struct CloudPosterMatch: Identifiable {
     }
 }
 
-#if !os(tvOS)
-/// The title page's picker, for a card: ready once it knows what was chosen before.
+/// The title page's picker, for a card: ready once it knows what was chosen before. On Apple TV it is
+/// the poster page the title page uses there (#6232).
 struct CloudPosterMatchSheet: View {
     let match: CloudPosterMatch
     let didChoose: () -> Void
@@ -152,11 +152,21 @@ struct CloudPosterMatchSheet: View {
 
     var body: some View {
         if prepared {
+            #if os(tvOS)
+            TMDBTVPicker(lookup: lookup, title: match.title, didChoose: didChoose)
+            #else
             TMDBPicker(lookup: lookup, title: match.title, didChoose: didChoose)
+            #endif
         } else {
             NavigationStack {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } } }
+                VStack(spacing: 20) {
+                    ProgressView()
+                    #if os(tvOS)
+                    Button(L10n.text("Cancel")) { dismiss() }.controlButton()
+                    #endif
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } } }
             }
             #if os(macOS)
             .frame(minWidth: 420, minHeight: 520)
@@ -169,7 +179,6 @@ struct CloudPosterMatchSheet: View {
         }
     }
 }
-#endif
 
 /// Which Cloud Files folders show their contents as posters: the viewer's choice for each, and for a folder never chosen,
 /// the one it was opened from.
