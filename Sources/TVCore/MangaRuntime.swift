@@ -292,6 +292,16 @@ public actor MangaRuntime {
         return try ComicPythonHost.result(envelope)
     }
 
+    /// Forgets only a source's kept explore answers, for a pull to refresh on the Manga page:
+    /// the shelves and first grid are asked again, while its session, sign-in, chapter lists and
+    /// details stay as they were. A Python spider's kept home is its explore page, so it goes
+    /// too; the grid cache is invalidated with it, which is what makes the page reload.
+    public func forgetExplore(_ key: String) async {
+        exploreKept = exploreKept.filter { !$0.key.hasPrefix(key + "|") }
+        pythonHomes[key] = nil
+        if self === Self.shared { await MangaGridKept.shared.invalidate(key) }
+    }
+
     /// Drops a running source, e.g. after it was updated or removed.
     public func reset(_ key: String) async {
         tachiyomiInfos.removeValue(forKey: key)
