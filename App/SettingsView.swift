@@ -1380,6 +1380,7 @@ struct FormSettingsView: View {
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
+    @StoredSetting(DataSaver.key) private var dataSaver = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -1957,6 +1958,14 @@ struct FormSettingsView: View {
                     .settingsSwitch()
                     .settingsAnchor(.playbackRow("networkSpeedAlways"))
                 }
+                // Smaller artwork on cellular data (#5855); Wi-Fi keeps the full size.
+                Toggle(isOn: $dataSaver) {
+                    FormLabel(symbol: "antenna.radiowaves.left.and.right", tint: .green, title: L10n.text("Data Saver"),
+                              subtitle: L10n.text("On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.dataSaver")
+                .settingsAnchor(.playbackRow("dataSaver"))
                 // How the tags over the seek bar look, and which show (#3935); the player's menu turns them off.
                 FormLink(symbol: "tag.fill", tint: .blue, title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
                 .settingsAnchor(.playbackRow("tagStyle"))
@@ -3458,6 +3467,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
+    @StoredSetting(DataSaver.key) private var dataSaver = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
@@ -3983,6 +3993,14 @@ struct PlaybackSettingsView: View {
                     .accessibilityIdentifier("settings.networkSpeedAlways")
                     .settingsAnchor(.playbackRow("networkSpeedAlways"))
                 }
+                // Smaller artwork on cellular data (#5855); Wi-Fi keeps the full size.
+                Toggle(isOn: $dataSaver) {
+                    FormLabel(symbol: "antenna.radiowaves.left.and.right", tint: .green, title: L10n.text("Data Saver"),
+                              subtitle: L10n.text("On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.dataSaver")
+                .settingsAnchor(.playbackRow("dataSaver"))
                 // On unless turned off (#1534): the tags were always there, and some find them clutter.
                 Toggle(isOn: $showsTags) {
                     FormLabel(symbol: "tag.fill", tint: .blue, title: L10n.text("Show Video Tags"))

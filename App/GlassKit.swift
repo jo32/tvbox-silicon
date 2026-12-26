@@ -376,10 +376,10 @@ extension View {
 
     #if !os(macOS)
     /// Light or dark ink for the bars over a page that paints itself: the navigation bar, and the floating tab bar, whose
-    /// glass turns with it. The glass of iOS 26 sees for itself what lies under it.
+    /// glass turns with it. The glass of iOS 26 sees for itself what lies under it; the mini player in it is told.
     @ViewBuilder func barsColorScheme(_ scheme: ColorScheme?) -> some View {
         #if os(iOS)
-        if FloatingTabBar.inUse { toolbarColorScheme(scheme, for: .navigationBar).background { FloatingBarInk(scheme: scheme) } } else { toolbarColorScheme(scheme, for: .navigationBar) }
+        toolbarColorScheme(scheme, for: .navigationBar).background { FloatingBarInk(scheme: scheme) }
         #else
         toolbarColorScheme(scheme, for: .navigationBar)
         #endif
@@ -479,6 +479,7 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
             let controller = ToolbarAppearanceController.forWindow(window)
             controller.update(token: ObjectIdentifier(self), anchor: self, scheme: newScheme)
             if changed || newScheme != nil { controller.scheduleSync() }
+            if changed { controller.settle() }
         }
 
         func detach() {
@@ -502,6 +503,7 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
             let controller = ToolbarAppearanceController.forWindow(window)
             controller.update(token: ObjectIdentifier(self), anchor: self, scheme: scheme)
             controller.scheduleSync()
+            controller.settle()
         }
 
         override func layout() {
@@ -535,8 +537,23 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
     private var entries: [Entry] = []
     private var styled: [WeakView] = []
     private var pendingSync = false
+    private var settling: Task<Void, Never>?
 
     private init(window: NSWindow) { self.window = window }
+
+    /// Before macOS 26 SwiftUI can put the pushed page's Back button in the toolbar after the page itself has appeared,
+    /// and it stayed black over dark art (#10094): the toolbar is gone over again as the push settles.
+    func settle() {
+        guard #unavailable(macOS 26) else { return }
+        settling?.cancel()
+        settling = Task { [weak self] in
+            for wait in [0.15, 0.35, 0.7] {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                self?.sync()
+            }
+        }
+    }
 
     static func forWindow(_ window: NSWindow) -> ToolbarAppearanceController {
         if let existing = table.object(forKey: window) { return existing }
@@ -1137,7 +1154,7 @@ struct StatusNotice: View {
 }
 
 #if !os(tvOS)
-private struct FilterChipStyle: ButtonStyle {
+struct FilterChipStyle: ButtonStyle {
     let selected: Bool
     /// Its row draws the selection's glass (`ChipHighlight`).
     var highlighted = false
@@ -1863,10 +1880,20 @@ struct PosterImage: View {
     /// stayed a placeholder until the page was left and opened again (#9904).
     @State private var failed = false
     @State private var retries = 0
+    /// Data Saver (#5855): smaller TMDB artwork while the network is expensive. The round redraws covers
+    /// when the network changes kind, so a move from Wi-Fi to cellular takes effect without reopening a page.
+    @StoredSetting(DataSaver.key) private var dataSaver = false
+    @State private var networkRound = 0
     #if os(macOS)
     @Environment(\.displayScale) private var displayScale
     #endif
-    private var resource: PosterResource? { url.map { PosterResource(url: $0, headers: headers) } }
+    private var resource: PosterResource? {
+        _ = networkRound
+        return url.map {
+            PosterResource(url: DataSaver.artwork($0, enabled: dataSaver, expensive: MusicNetworkPath.shared.expensive),
+                           headers: headers)
+        }
+    }
     /// The cover the loader held when the task ran, kept here without drawing the view again. The loader's memory
     /// cache lets covers go (96 at most, and all of them when memory runs low or the app leaves the screen); a card
     /// that only read its cover there showed the placeholder from its next redraw on, since its task doesn't run
@@ -1924,6 +1951,9 @@ struct PosterImage: View {
         return artwork(drawn)
         .contentShape(.rect)
         .onAppear { if failed { retries += 1 } }
+        .onReceive(NotificationCenter.default.publisher(for: MusicNetworkPath.changed)) { _ in
+            if dataSaver { networkRound += 1 }
+        }
         .onChange(of: failed ? PosterRetry.shared.round : 0) { before, _ in
             // From 0 it only just failed.
             if failed, before > 0 { retries += 1 }

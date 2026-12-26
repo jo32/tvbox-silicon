@@ -47,6 +47,26 @@ public enum ConnectionKind: String, CaseIterable, Sendable {
     }
 }
 
+/// Data Saver (#5855): high-resolution artwork only on Wi-Fi. With the switch on and the network expensive
+/// (cellular, or a hotspot the system marks expensive), TMDB artwork is asked for a size down, so rails and
+/// grids pull a fraction of the bytes; on Wi-Fi, and for every other host, addresses are untouched. Off
+/// unless chosen, so nobody's covers change until they ask.
+public enum DataSaver {
+    public static let key = "dataSaverArtwork"
+
+    /// The address to load: a smaller TMDB rendition while saving, else the address as it came.
+    public static func artwork(_ url: URL, enabled: Bool, expensive: Bool) -> URL {
+        guard enabled, expensive, ["images.tmdb.org", "image.tmdb.org"].contains(url.host ?? "") else { return url }
+        let smaller = ["original": "w780", "w1280": "w500", "w780": "w342", "w500": "w342", "w342": "w185"]
+        var parts = url.pathComponents
+        guard let index = parts.firstIndex(where: { smaller[$0] != nil }) else { return url }
+        parts[index] = smaller[parts[index]]!
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        components?.path = NSString.path(withComponents: parts)
+        return components?.url ?? url
+    }
+}
+
 /// The switch beside Battery Percentage (#6793). Off unless chosen, as the status's other extras are; while it is off
 /// no network is watched. A display choice of this device, kept with the time and battery's own switches.
 public enum ConnectionStatus {
