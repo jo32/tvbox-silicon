@@ -48,6 +48,9 @@ struct MusicArtwork: View {
 struct MusicMiniPlayer: View {
     @Environment(Store.self) private var store
     var inline = false
+    /// In a reader the strip stays a strip: Now Playing is presented from the root, under the
+    /// reader's own cover, so a tap there must not ask for it (#3465).
+    var opensPlayer = true
     /// How far the cover and title follow a sideways swipe, which changes the song.
     @State private var swipe: CGFloat = 0
     @State private var contentWidth: CGFloat = 0
@@ -120,8 +123,8 @@ struct MusicMiniPlayer: View {
         .padding(.leading, 14).padding(.trailing, inline ? 4 : 8)
         .frame(maxHeight: .infinity)
         .contentShape(.rect)
-        .modifier(NowPlayingZoomSource())
-        .onTapGesture { music.presentsPlayer = true }
+        .modifier(NowPlayingZoomSource(active: opensPlayer))
+        .onTapGesture { if opensPlayer { music.presentsPlayer = true } }
         // A swipe across the strip changes the song, as in Music (#1569): left for the next, right for the one before.
         // The × and the menu close it.
         .simultaneousGesture(DragGesture(minimumDistance: 16)
@@ -188,7 +191,9 @@ struct MusicMiniPlayer: View {
             .padding(12)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: L10n.text("Now Playing")) { music.presentsPlayer = true }
+        .accessibilityActions {
+            if opensPlayer { Button(L10n.text("Now Playing")) { music.presentsPlayer = true } }
+        }
         .accessibilityAction(named: L10n.text("Stop")) { music.stop() }
         .accessibilityAction(named: L10n.text("Next")) { music.next() }
         .accessibilityAction(named: L10n.text("Previous")) { music.previous() }
@@ -200,7 +205,9 @@ struct MusicMiniPlayer: View {
 
     private func songLabel(track: MusicTrack?, failure: String?) -> some View {
         HStack(spacing: inline ? 10 : 12) {
-            MusicArtwork(url: track?.artwork, size: inline ? 28 : 34, fades: true).musicCoverPlace(.bar)
+            let cover = MusicArtwork(url: track?.artwork, size: inline ? 28 : 34, fades: true)
+            // The cover that flies to and from Continue Playing is the page's own strip's, not a reader's.
+            if opensPlayer { cover.musicCoverPlace(.bar) } else { cover }
             VStack(alignment: .leading, spacing: 1) {
                 Text(track?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
                 if let failure {
