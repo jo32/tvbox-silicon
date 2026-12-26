@@ -285,7 +285,7 @@ private extension View {
 /// One thing Storage Cleanup can free. Every case owns its own measure and its own clear action, so running a
 /// clean never has to touch a category the viewer left unchecked.
 private enum StorageCleanupItem: String, CaseIterable, Identifiable, Sendable {
-    case artwork, danmaku, catalogs, lookups, songs, comicPages, urlCache, plugins, bufferAhead, rescueCopies, comics, books
+    case artwork, danmaku, catalogs, lookups, songs, comicPages, urlCache, plugins, bufferAhead, rescueCopies, comics, books, voices
 
     var id: String { rawValue }
 
@@ -293,9 +293,9 @@ private enum StorageCleanupItem: String, CaseIterable, Identifiable, Sendable {
     /// Apple TV, as the Local Cache page's own comic and book sections are.
     static var available: [StorageCleanupItem] {
         #if os(tvOS)
-        allCases.filter { $0 != .comics && $0 != .books }
+        allCases.filter { $0 != .comics && $0 != .books && $0 != .voices }
         #else
-        allCases
+        allCases.filter { $0 != .voices || Kokoro.isAvailable }
         #endif
     }
 
@@ -303,7 +303,7 @@ private enum StorageCleanupItem: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .artwork, .danmaku, .catalogs, .lookups, .songs, .comicPages, .urlCache, .plugins: .cache
         case .bufferAhead, .rescueCopies: .temporary
-        case .comics, .books: .offline
+        case .comics, .books, .voices: .offline
         }
     }
 
@@ -321,6 +321,7 @@ private enum StorageCleanupItem: String, CaseIterable, Identifiable, Sendable {
         case .rescueCopies: L10n.text("Playback Rescue Copies")
         case .comics: L10n.text("Cached Comics")
         case .books: L10n.text("Cached Books")
+        case .voices: L10n.text("Read-Aloud Voices")
         }
     }
 
@@ -339,6 +340,7 @@ private enum StorageCleanupItem: String, CaseIterable, Identifiable, Sendable {
         case .rescueCopies: L10n.text("Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept.")
         case .comics: L10n.text("Chapters saved to read offline. They need to be cached again after removal.")
         case .books: L10n.text("Chapter text saved as you read. It is fetched again when the chapter is opened.")
+        case .voices: L10n.text("The natural voices that read novels aloud, and the sound they made. They need to be downloaded again after removal.")
         }
     }
 
@@ -526,6 +528,7 @@ struct StorageCleanupView: View {
         #if !os(tvOS)
         result[.comics, default: 0] += ComicDownloadLibrary.shared.size
         result[.books, default: 0] += NovelBooks.savedText().bytes
+        result[.voices, default: 0] += await Task.detached(priority: .utility) { KokoroModel.size() + NovelSpeechCache.size() }.value
         #endif
         return result
     }
@@ -584,6 +587,10 @@ struct StorageCleanupView: View {
         case .books:
             #if !os(tvOS)
             await Task.detached { NovelBooks.clearSavedText() }.value
+            #endif
+        case .voices:
+            #if !os(tvOS)
+            NovelReadAloud.shared.deleteVoices()
             #endif
         }
     }
