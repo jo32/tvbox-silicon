@@ -54,11 +54,17 @@ public struct MangaUpdates: Codable, Equatable, Sendable {
     }
 
     /// A check found `count` chapters. The first count of a comic is what the viewer has seen: following a comic doesn't
-    /// make all its chapters new.
-    public mutating func found(_ count: Int, for comic: String) {
-        guard count > 0 else { return }
+    /// make all its chapters new. Returns how many chapters are news to announce (#8139): those beyond both what
+    /// the last check found and what the viewer has seen, or nil when there is nothing new to say.
+    @discardableResult
+    public mutating func found(_ count: Int, for comic: String) -> Int? {
+        guard count > 0 else { return nil }
+        let known = max(latest[comic] ?? 0, seen[comic] ?? 0)
+        let seenCount = seen[comic]
         latest[comic] = count
         if seen[comic] == nil { seen[comic] = count }
+        guard let seenCount, count > known else { return nil }
+        return count - seenCount
     }
 
     /// The viewer saw the comic's `count` chapters.

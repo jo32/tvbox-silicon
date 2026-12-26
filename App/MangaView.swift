@@ -47,6 +47,9 @@ struct MangaView: View {
     @StoredSetting(MangaFeaturedStyle.key) private var featured = MangaFeaturedStyle.hero
     @State private var tint = MangaFeaturedTint()
     @State private var confirmsClear = false
+    /// New Chapter Alerts (#8139), the same switch as Settings › Watch Now: where new chapters are
+    /// badged is where a reader looks for the reminder, as the Following Calendar's menu has its switch.
+    @AppStorage(ShelfNotifications.alertsEnabledKey) private var chapterAlerts = false
     #if os(iOS)
     @State private var roomy = false
     #endif
@@ -171,6 +174,9 @@ struct MangaView: View {
             // Ask every favorite's source now, past the six-hour wait.
             Button(L10n.text("Check for Updates…"), menuIcon: "arrow.clockwise") { store.checkUpdates(force: true) }
                 .disabled(store.checkingUpdates || store.favorites.isEmpty)
+            Toggle(L10n.text("New Chapter Alerts"), isOn: $chapterAlerts)
+                .onChange(of: chapterAlerts) { _, on in ShelfNotifications.changed(on) }
+                .accessibilityIdentifier("manga.favorites.chapterAlerts")
             Button(L10n.text("Cached Comics"), menuIcon: "arrow.down.circle") { openRoute?(Route { AnyView(ComicDownloadsView()) }) }
             sourcesButton
         }

@@ -47,6 +47,21 @@ struct MangaSpreadsTests {
         #expect(updates.latest["a"] == nil && updates.seen["a"] == nil && updates.latest["b"] == 5)
     }
 
+    @Test func onlyChaptersBeyondTheLastCheckAndTheViewerAreNews() {
+        var updates = MangaUpdates()
+        // A first count, an unchanged count and a shrinking list announce nothing.
+        #expect(updates.found(20, for: "a") == nil)
+        #expect(updates.found(20, for: "a") == nil)
+        // Growth past what the viewer saw is announced once, in full.
+        #expect(updates.found(23, for: "a") == 3)
+        #expect(updates.found(23, for: "a") == nil)
+        #expect(updates.found(22, for: "a") == nil)
+        // The viewer saw 23 on the comic's page; the next growth counts from there.
+        updates.saw(23, of: "a")
+        #expect(updates.found(25, for: "a") == 2)
+        #expect(updates.found(0, for: "a") == nil)
+    }
+
     @Test func checksAtMostEverySixHours() {
         var updates = MangaUpdates()
         let now = Date(timeIntervalSince1970: 1_000_000)

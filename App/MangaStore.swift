@@ -447,12 +447,7 @@ import TVCore
                 asked += 1
                 return try await MangaRuntime.shared.onlineDetails(comic.sourceKey, id: comic.id, fresh: true).chapters.count
             } found: { comic, count in
-                // Chapters beyond both what the last check found and what the viewer has seen
-                // are new since then (#8139); a first count is not news (`MangaUpdates.found`).
-                let known = max(updates.latest[comic.identity] ?? 0, updates.seen[comic.identity] ?? 0)
-                let seen = updates.seen[comic.identity]
-                updates.found(count, for: comic.identity)
-                if let seen, count > known { grew(comic, count - seen, count) }
+                if let news = updates.found(count, for: comic.identity) { grew(comic, news, count) }
             }
             guard generation == started else { return }
             if Task.isCancelled {
