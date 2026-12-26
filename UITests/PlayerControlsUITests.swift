@@ -139,7 +139,8 @@ final class PlayerControlsUITests: XCTestCase {
     /// Holding a tab with a page picked under Long Press Actions offers that page (#9361, #9998).
     @MainActor func testHoldingATabOffersItsPickedPage() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
-        let app = launch(["-tabLongPressActions", #"{"Discover":"Settings"}"#], playing: false)
+        // Quoted once more: an argument that starts with a brace is read as a property list, and dropped.
+        let app = launch(["-tabLongPressActions", #""{\"Discover\":\"Settings\"}""#], playing: false)
         let tab = app.tabBars.buttons["Discover"].firstMatch
         XCTAssertTrue(tab.waitForExistence(timeout: 30))
         if app.alerts.firstMatch.waitForExistence(timeout: 3) { app.alerts.firstMatch.buttons["OK"].tap() }
