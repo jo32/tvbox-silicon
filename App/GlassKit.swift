@@ -376,10 +376,10 @@ extension View {
 
     #if !os(macOS)
     /// Light or dark ink for the bars over a page that paints itself: the navigation bar, and the floating tab bar, whose
-    /// glass turns with it. The glass of iOS 26 sees for itself what lies under it.
+    /// glass turns with it. The glass of iOS 26 sees for itself what lies under it; the mini player in it is told.
     @ViewBuilder func barsColorScheme(_ scheme: ColorScheme?) -> some View {
         #if os(iOS)
-        if FloatingTabBar.inUse { toolbarColorScheme(scheme, for: .navigationBar).background { FloatingBarInk(scheme: scheme) } } else { toolbarColorScheme(scheme, for: .navigationBar) }
+        toolbarColorScheme(scheme, for: .navigationBar).background { FloatingBarInk(scheme: scheme) }
         #else
         toolbarColorScheme(scheme, for: .navigationBar)
         #endif
@@ -479,6 +479,7 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
             let controller = ToolbarAppearanceController.forWindow(window)
             controller.update(token: ObjectIdentifier(self), anchor: self, scheme: newScheme)
             if changed || newScheme != nil { controller.scheduleSync() }
+            if changed { controller.settle() }
         }
 
         func detach() {
@@ -502,6 +503,7 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
             let controller = ToolbarAppearanceController.forWindow(window)
             controller.update(token: ObjectIdentifier(self), anchor: self, scheme: scheme)
             controller.scheduleSync()
+            controller.settle()
         }
 
         override func layout() {
@@ -535,8 +537,23 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
     private var entries: [Entry] = []
     private var styled: [WeakView] = []
     private var pendingSync = false
+    private var settling: Task<Void, Never>?
 
     private init(window: NSWindow) { self.window = window }
+
+    /// Before macOS 26 SwiftUI can put the pushed page's Back button in the toolbar after the page itself has appeared,
+    /// and it stayed black over dark art (#10094): the toolbar is gone over again as the push settles.
+    func settle() {
+        guard #unavailable(macOS 26) else { return }
+        settling?.cancel()
+        settling = Task { [weak self] in
+            for wait in [0.15, 0.35, 0.7] {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                self?.sync()
+            }
+        }
+    }
 
     static func forWindow(_ window: NSWindow) -> ToolbarAppearanceController {
         if let existing = table.object(forKey: window) { return existing }
@@ -1137,7 +1154,7 @@ struct StatusNotice: View {
 }
 
 #if !os(tvOS)
-private struct FilterChipStyle: ButtonStyle {
+struct FilterChipStyle: ButtonStyle {
     let selected: Bool
     /// Its row draws the selection's glass (`ChipHighlight`).
     var highlighted = false

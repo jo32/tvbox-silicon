@@ -284,8 +284,11 @@ private struct MusicAccessoryModifier: ViewModifier {
         if #available(iOS 26.1, *) {
             content.tabViewBottomAccessory(isEnabled: enabled) {
                 MusicAccessoryContent()
-                    .environment(\.colorScheme, colorScheme)
-                    .foregroundStyle(.primary)
+                    // `Color.primary` takes the scheme; `.primary` is a level of the style the system hands the accessory.
+                    .foregroundStyle(Color.primary)
+                    // A page that paints itself dark in light mode: the tab bar's glass turned white there, and the song
+                    // stayed black (#10121).
+                    .environment(\.colorScheme, FloatingBarLook.shared.page ?? colorScheme)
             }
         } else {
             content
