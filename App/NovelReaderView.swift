@@ -941,6 +941,13 @@ struct NovelReaderView: View {
             #else
             if chrome { controls.foregroundStyle(controlColors.text).transition(.opacity) }
             #endif
+            #if os(iOS)
+            if !chrome {
+                ReaderMusicStrip()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .animation(.smooth(duration: 0.2), value: chrome)
+            }
+            #endif
         }
         .foregroundStyle(colors.text)
         #if os(iOS)
@@ -1445,7 +1452,7 @@ struct NovelReaderView: View {
     /// and travels far enough along that edge's axis, so no two gestures claim the same drag.
     #if !os(tvOS)
     private func backGesture(in size: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: NovelBackGesture.edgeWidth)
+        DragGesture(minimumDistance: NovelBackGesture.recognitionDistance)
             .onEnded { value in
                 guard store.swipeBack || store.swipeUpBack,
                       panel == nil, !showContents, !showsSources, !showDownload else { return }

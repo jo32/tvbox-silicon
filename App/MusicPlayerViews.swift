@@ -59,6 +59,23 @@ private struct MusicPlayerInset: ViewModifier {
     }
 }
 
+/// The mini player inside a full-screen reader, where the tab bar and its accessory are covered:
+/// music kept playing while reading, but pausing or skipping meant leaving the book (#3465).
+/// Shown only while the reader's own chrome is down, so it never sits over its controls.
+struct ReaderMusicStrip: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        #if os(iOS)
+        if store.music.showsStrip(videoPlaying: store.playing != nil) {
+            MusicMiniPlayer(opensPlayer: false).frame(height: 56)
+                .glassSurface(.regular.interactive(), in: Capsule())
+                .padding(.horizontal, Layout.gutter).padding(.bottom, 8)
+                .transition(ContinuousMotion.barTransition)
+        }
+        #endif
+    }
+}
+
 /// A spinner while a channel is found, bars while sound plays.
 /// In a fixed square: the symbols differ in width, and a row would shift as they change.
 struct MusicActivityMark: View {
@@ -1074,6 +1091,9 @@ struct MusicSettingsView: View {
     // Present from the page root: Form sections are flattened into multiple rows.
     @State private var editingLyricsMirror = false
     @State private var editingLyricsLook = false
+    #if os(macOS)
+    @State private var editsLayout = false
+    #endif
     @State private var editingLyricsServer = false
     @State private var showsSound = false
     @State private var showsOrder = false
@@ -1226,6 +1246,24 @@ struct MusicSettingsView: View {
                     Button { showsOrder = true } label: { MusicSearchOrderLabel() }.buttonStyle(.plain)
                     #endif
                 }
+                // The Music page's sections, in the viewer's own order (#9128).
+                Section {
+                    #if os(iOS)
+                    NavigationLink(L10n.text("Edit Layout")) { MusicHomeLayoutEditor() }
+                        .accessibilityIdentifier("music.settings.layout")
+                    #else
+                    Button { editsLayout = true } label: {
+                        HStack {
+                            Text(L10n.text("Edit Layout"))
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("music.settings.layout")
+                    #endif
+                }
                 // The lyrics' face, size, colours, next line and floating lyrics (#4604, #4848, #5169), with a preview.
                 Section {
                     Button { editingLyricsLook = true } label: {
@@ -1311,6 +1349,9 @@ struct MusicSettingsView: View {
         #if os(macOS)
         .sheet(isPresented: $showsSound) { MusicSoundView() }
         .sheet(isPresented: $showsOrder) { MusicSearchOrderPage() }
+        .sheet(isPresented: $editsLayout) {
+            MusicSheet(title: L10n.text("Edit Layout"), symbol: "rectangle.grid.1x2") { MusicHomeLayoutEditor() }
+        }
         #endif
         #if DEBUG
         // `-qaLyricsLook 1` opens Lyrics Appearance, `-qaLyricsServer 1` My Lyrics Server, for screenshots.

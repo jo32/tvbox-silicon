@@ -568,6 +568,13 @@ struct MangaReaderView: View {
                     .padding(.bottom, chrome ? 76 : 28)
                     .allowsHitTesting(false)
             }
+            #if os(iOS)
+            if !chrome {
+                ReaderMusicStrip()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .animation(.smooth(duration: 0.2), value: chrome)
+            }
+            #endif
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
         }
         .subtitleTranslation(active: model.translation.needsSession)
