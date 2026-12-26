@@ -4467,6 +4467,8 @@
 "Transcoded copy, not the original" = "云端转码版本，不是原画";
 "Transcoded copy · original refused (%@)" = "云端转码版本 · 原画被拒绝（%@）";
 "Transcoded copy · original refused" = "云端转码版本 · 原画被拒绝";
+"%@ sends the original too slowly to play, so its transcoded copy plays instead." = "%@传输原画的速度太慢，无法流畅播放，已改为播放云端转码版本。";
+"Transcoded copy · original too slow" = "云端转码版本 · 原画速度太慢";
 "Original Quality (Quark TV Sign-In)" = "原画播放（夸克 TV 登录）";
 "Original Quality (UC TV Sign-In)" = "原画播放（UC TV 登录）";
 "Yingxia signs in as the drive's TV app, which plays original files for free accounts too." = "映匣会以网盘 TV 版的身份登录，免费账号也能播放原画文件。";

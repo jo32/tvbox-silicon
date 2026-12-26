@@ -33,6 +33,11 @@ actor AliyunFiles {
     private var drives: [Drive]?
     /// Where page 2 and later of a search start, by query, drive and page; dropped whole when it grows.
     private var searchMarkers: [String: String] = [:]
+    /// Originals that came in too slowly to play, and since when: their transcoded copy plays for `slowFor` seconds.
+    private var slow: [String: Date] = [:]
+    static let slowFor: TimeInterval = 3600
+    /// The sizes of the originals handed to the player.
+    private var sizes: [String: Int] = [:]
 
     struct Device {
         let user: String
@@ -141,9 +146,16 @@ actor AliyunFiles {
     /// transcoded HLS copy of a video.
     func stream(_ id: String, name: String) async throws -> URL {
         let video = CloudFile.kind(of: name) == .video
+        if let since = slow[id] {
+            if Date().timeIntervalSince(since) < Self.slowFor, let url = try? await copy(id, refused: false, tooSlow: true) { return url }
+            try Task.checkCancellation()
+            slow[id] = nil
+        }
         if CloudFile.playsOriginal(name) {
             do {
                 let source = try await link(id, name: name)
+                if sizes.count > 64 { sizes = [:] }
+                sizes[id] = source.length
                 return CloudStreams.register(source) { [self] in try? await link(id, name: name) }
             } catch let error as CloudFilesError {
                 throw error
@@ -157,9 +169,21 @@ actor AliyunFiles {
         return try await copy(id, refused: false)
     }
 
+    /// Whether the original is too slow to play, coming in at `speed` bytes a second for a video of `duration` seconds,
+    /// and the drive has a transcoded copy: `stream` then gives that copy. The account is what the drive slows down
+    /// (#10035), so a new link to the original helps nobody.
+    func playsCopy(_ id: String, name: String, speed: Double, duration: Double) async -> Bool {
+        guard CloudFile.kind(of: name) == .video, let size = sizes[id] else { return false }
+        if duration > 0, speed >= Double(size) / duration { return false }
+        guard (try? await transcoded(id)) != nil else { return false }
+        slow = slow.filter { Date().timeIntervalSince($0.value) < Self.slowFor }
+        slow[id] = Date()
+        return true
+    }
+
     /// The transcoded copy, ready to play. Its link can be refused like the original's (#9555): said here, with the
     /// server's reason, as the player only had the system's "no permission" to show.
-    private func copy(_ id: String, refused: Bool) async throws -> URL {
+    private func copy(_ id: String, refused: Bool, tooSlow: Bool = false) async throws -> URL {
         let url = try await transcoded(id)
         var headers = Self.mediaHeaders
         do { headers = try await reach(url).headers }
@@ -168,7 +192,7 @@ actor AliyunFiles {
             throw TVError.unsupported(L10n.text("%@ says: %@", self.name, reason))
         } catch is CancellationError { throw CancellationError() }
         catch { /* Not an answer from the server: the player tries the link itself. */ }
-        return CloudStreams.markCopy(CloudStreams.registerPlaylist(url, headers: headers), CloudStreams.DriveCopy(drive: self.name, refused: refused))
+        return CloudStreams.markCopy(CloudStreams.registerPlaylist(url, headers: headers), CloudStreams.DriveCopy(drive: self.name, refused: refused, tooSlow: tooSlow))
     }
 
     static let mediaHeaders = ["Referer": referer]

@@ -4461,6 +4461,8 @@
 "Transcoded copy, not the original" = "클라우드 변환본(원본 아님)";
 "Transcoded copy · original refused (%@)" = "클라우드 변환본 · 원본 거부됨(%@)";
 "Transcoded copy · original refused" = "클라우드 변환본 · 원본 거부됨";
+"%@ sends the original too slowly to play, so its transcoded copy plays instead." = "%@에서 원본을 너무 느리게 보내 재생할 수 없어 클라우드 변환본을 재생합니다.";
+"Transcoded copy · original too slow" = "클라우드 변환본 · 원본이 너무 느림";
 "Original Quality (Quark TV Sign-In)" = "원본 화질(Quark TV 로그인)";
 "Original Quality (UC TV Sign-In)" = "원본 화질(UC TV 로그인)";
 "Yingxia signs in as the drive's TV app, which plays original files for free accounts too." = "Yingxia가 드라이브의 TV 앱으로 로그인합니다. 무료 계정도 원본 파일을 재생할 수 있습니다.";

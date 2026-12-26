@@ -70,9 +70,11 @@ public enum CloudStreams {
         public var refused: Bool
         /// Why, in the viewer's words ("download size limit"), when the drive's answer says so.
         public var reason: String?
+        /// The drive sent the original too slowly to play (`SlowOriginal`).
+        public var tooSlow: Bool
 
-        public init(drive: String, refused: Bool, reason: String? = nil) {
-            self.drive = drive; self.refused = refused; self.reason = reason
+        public init(drive: String, refused: Bool, reason: String? = nil, tooSlow: Bool = false) {
+            self.drive = drive; self.refused = refused; self.reason = reason; self.tooSlow = tooSlow
         }
 
         /// The drive's refusal (`TVError.unsupported`'s text, e.g. "Quark: download file size limit[<file>]") as a copy.
@@ -89,6 +91,7 @@ public enum CloudStreams {
 
         /// Said once as the copy starts: "Quark only gave its transcoded copy: it refused the original (download size limit)."
         public var notice: String {
+            if tooSlow { return L10n.text("%@ sends the original too slowly to play, so its transcoded copy plays instead.", drive) }
             guard refused else { return L10n.text("%@ plays its transcoded copy, not the original file.", drive) }
             if let reason { return L10n.text("%@ only gave its transcoded copy: it refused the original (%@).", drive, reason) }
             return L10n.text("%@ only gave its transcoded copy: it refused the original.", drive)
@@ -96,6 +99,7 @@ public enum CloudStreams {
 
         /// The line in the info panel: "Transcoded copy · original refused (download size limit)".
         public var summary: String {
+            if tooSlow { return L10n.text("Transcoded copy · original too slow") }
             guard refused else { return L10n.text("Transcoded copy, not the original") }
             if let reason { return L10n.text("Transcoded copy · original refused (%@)", reason) }
             return L10n.text("Transcoded copy · original refused")
