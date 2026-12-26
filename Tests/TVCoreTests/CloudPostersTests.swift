@@ -67,6 +67,28 @@ import Testing
         #expect(await calls.value == 2)
     }
 
+    /// A work the viewer chose by hand (#6232) is asked for once, by its id; a failure keeps nothing.
+    @Test func aChosenWorkIsAskedForOnceAndAFailureIsNotKept() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let calls = Counter()
+        let posters = CloudPosters(database: LookupDatabase.open(url: folder.appending(path: "lookups.sqlite")), spacing: .milliseconds(1)) { _ in
+            Issue.record("a chosen work is never searched for"); return []
+        }
+        struct Offline: Error {}
+        #expect(await posters.work(chosen: .tv, id: 7, season: 1) { _, _, _ in throw Offline() } == nil)
+        let details: @Sendable (TMDBMatch.MediaType, Int, Int?) async throws -> CloudPosters.Work = { type, id, _ in
+            await calls.add()
+            return CloudPosters.Work(mediaType: type, id: id, name: "倩女幽魂", year: 2003, poster: nil)
+        }
+        #expect(await posters.work(chosen: .tv, id: 7, season: 1, details: details)?.year == 2003)
+        #expect(await posters.work(chosen: .tv, id: 7, season: 1, details: details)?.name == "倩女幽魂")
+        #expect(await calls.value == 1)
+        // A film and a series can share a number.
+        #expect(await posters.work(chosen: .movie, id: 7, season: nil, details: details)?.mediaType == .movie)
+        #expect(await calls.value == 2)
+    }
+
     @Test func aCardThatLeavesGivesUpItsTurnAndFailuresAreNotKept() async {
         let calls = Counter()
         let posters = CloudPosters(database: LookupDatabase.open(url: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".sqlite")),
