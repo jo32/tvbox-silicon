@@ -318,6 +318,13 @@ extension View {
         }
     }
 
+    /// A page painted dark whatever the window's appearance, with its title in the toolbar: on macOS 26 the title stands
+    /// straight on the page, and in Light Mode it was black on black (#9904). The toolbar and its scroll edge stay as they
+    /// are; macOS 15 draws its band behind the title.
+    @ViewBuilder func darkToolbarTitle() -> some View {
+        if #available(macOS 26, *) { background { DetailToolbarAppearance(scheme: .dark) } } else { self }
+    }
+
     /// A page with no toolbar band, as Discover: the toolbar's buttons float over the page, which fades under them.
     func bandlessToolbar() -> some View { heroUnderToolbar(false) }
 
@@ -1457,8 +1464,16 @@ struct PosterTitleRows: PreferenceKey {
 private struct PosterTitleRowsEnvironmentKey: EnvironmentKey {
     static let defaultValue: [Int: CGFloat]? = nil
 }
+private struct FullPosterTitlesKey: EnvironmentKey {
+    static let defaultValue = false
+}
 
 extension EnvironmentValues {
+    /// Only a scrollable grid opts into the full-title layout; fixed-height shelves and Apple TV stay compact.
+    var fullPosterTitles: Bool {
+        get { self[FullPosterTitlesKey.self] }
+        set { self[FullPosterTitlesKey.self] = newValue }
+    }
     /// Nil outside a grid that levels its poster titles.
     var posterTitleRows: [Int: CGFloat]? {
         get { self[PosterTitleRowsEnvironmentKey.self] }
@@ -1467,12 +1482,26 @@ extension EnvironmentValues {
 }
 
 private struct LevelsPosterTitles: ViewModifier {
+    let allowsFullTitles: Bool
     @State private var rows: [Int: CGFloat] = [:]
+    #if !os(tvOS)
+    @StoredSetting(PosterTitlePreference.key) private var showsFullTitles = PosterTitlePreference.standard
+    #endif
+    private var fullTitles: Bool {
+        #if os(tvOS)
+        false
+        #else
+        allowsFullTitles && showsFullTitles
+        #endif
+    }
     func body(content: Content) -> some View {
         content
             .coordinateSpace(name: PosterTitleRows.space)
             .onPreferenceChange(PosterTitleRows.self) { new in if new != rows { rows = new } }
-            .environment(\.posterTitleRows, rows)
+            // In the full-title layout, let the row's tallest card set its height naturally. Feeding measurements
+            // of potentially very tall titles back into the row's position can otherwise move all the later rows.
+            .environment(\.posterTitleRows, fullTitles ? nil : rows)
+            .environment(\.fullPosterTitles, fullTitles)
     }
 }
 
@@ -1480,7 +1509,9 @@ extension View {
     /// On a grid of `PosterCard`s: the cards of one row give their titles the same height, the tallest title's, so a
     /// title that wraps to two lines doesn't leave its neighbours' captions a line higher. A row whose titles all fit
     /// one line stays one line tall.
-    func levelsPosterTitles() -> some View { modifier(LevelsPosterTitles()) }
+    func levelsPosterTitles(allowsFullTitles: Bool = false) -> some View {
+        modifier(LevelsPosterTitles(allowsFullTitles: allowsFullTitles))
+    }
 }
 
 /// Two-line card title that always takes two lines of height (so cards in a grid row match)
@@ -1659,7 +1690,7 @@ struct PosterFile {
             if routed != resource.url {
                 data = try await MetadataProxy.first(relay: { try await HTTPClient().get(routed, headers: sent).0 },
                                                      host: { try await HTTPClient().get(resource.url, headers: sent).0 })
-            } else { data = try await HTTPClient().get(resource.url, headers: sent).0 }
+            } else { data = try await HTTPClient().get(MediaServerArtwork.live(resource.url), headers: sent).0 }
         }
         return PosterFile(data: data) {
             guard cached == nil, !inline else { return }
@@ -1775,6 +1806,24 @@ private actor PosterLoader {
     }
 }
 
+/// Asks the covers that gave up to load again (#9904): on a refresh, and when Load Pictures and Info Through Yingxia is
+/// switched, which changes where they are fetched from.
+@MainActor @Observable final class PosterRetry {
+    static let shared = PosterRetry()
+    /// Only covers that failed read it, so a change evaluates none of the others.
+    private(set) var round = 1
+    @ObservationIgnored private var setting: NSKeyValueObservation?
+    private init() {
+        setting = UserDefaults.standard.observe(\.metadataProxy) { _, _ in Task { @MainActor in PosterRetry.shared.ask() } }
+    }
+    func ask() { round += 1 }
+}
+
+private extension UserDefaults {
+    /// `MetadataProxy.key`, for key-value observing.
+    @objc dynamic var metadataProxy: Bool { MetadataProxy.enabled }
+}
+
 struct PosterImage: View {
     let url: URL?
     var headers: [String: String] = [:]
@@ -1797,6 +1846,10 @@ struct PosterImage: View {
     /// (#5042: the History card falls back to the library's cover for the title).
     var onFailure: (@MainActor () -> Void)? = nil
     @State private var bitmap: PosterBitmap?
+    /// Both tries failed. The cover is asked for again when its card comes back on screen, and with `PosterRetry`: it
+    /// stayed a placeholder until the page was left and opened again (#9904).
+    @State private var failed = false
+    @State private var retries = 0
     #if os(macOS)
     @Environment(\.displayScale) private var displayScale
     #endif
@@ -1818,6 +1871,8 @@ struct PosterImage: View {
         let width: Int, height: Int
         var size: CGSize { CGSize(width: width, height: height) }
     }
+    /// The loading task's identity: the request, and how often it was asked for again after failing.
+    private struct Attempt: Hashable { let request: Request, retries: Int }
     private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat?, fill: Fill?, trim: Bool }
     /// A reference the view holds on to; writing it redraws nothing.
     private final class Kept {
@@ -1855,9 +1910,15 @@ struct PosterImage: View {
         let blank = drawn == nil
         return artwork(drawn)
         .contentShape(.rect)
-        .task(id: request) {
+        .onAppear { if failed { retries += 1 } }
+        .onChange(of: failed ? PosterRetry.shared.round : 0) { before, _ in
+            // From 0 it only just failed.
+            if failed, before > 0 { retries += 1 }
+        }
+        .task(id: Attempt(request: request, retries: retries)) {
             // Only real changes: each write here evaluates the cover again, and a rail's cards all appear at once.
             if bitmap != nil { bitmap = nil }
+            if failed { failed = false }
             guard let resource else { return }
             // The loader already holds it, and `shown` usually drew it in the first frame: nothing to load or to set,
             // only a reference to keep, as the loader may let it go.
@@ -1893,8 +1954,10 @@ struct PosterImage: View {
                 aspect?.wrappedValue = image.aspect
                 return
             }
+            if Task.isCancelled { return }
+            failed = true
             // Both tries failed: let a card with a fallback picture show it (#5042).
-            if !Task.isCancelled, let onFailure { await onFailure() }
+            onFailure?()
         }
     }
 
@@ -2054,6 +2117,7 @@ struct PosterCard: View {
     }
     /// The title heights of the grid's rows, when the grid levels them (`levelsPosterTitles`), and this card's row.
     @Environment(\.posterTitleRows) private var titleRows
+    @Environment(\.fullPosterTitles) private var fullTitles
     @State private var titleRow: Int?
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -2096,7 +2160,9 @@ struct PosterCard: View {
             // title too long for two lines is still cut in the middle, not at the tail: the season number usually sits
             // at the end of the title (#3244). Leading, because a button centres its label's wrapped lines.
             Text(name).font(Self.titleFont).foregroundStyle(.primary)
-                .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
+                .lineLimit(PosterTitlePreference.lineLimit(fullTitles: fullTitles))
+                .fixedSize(horizontal: false, vertical: fullTitles)
+                .truncationMode(.middle).multilineTextAlignment(.leading)
                 #if os(tvOS)
                 .modifier(FocusedTitleScroll(name: name, font: Self.titleFont, enabled: scrollsLongTitle))
                 #endif

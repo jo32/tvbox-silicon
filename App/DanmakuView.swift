@@ -1095,6 +1095,7 @@ extension View {
             .presentationBackground(.ultraThinMaterial)
             .presentationCornerRadius(28)
             .preferredColorScheme(.dark)
+            .playerSheetStatusBar()
         #else
         self.frame(width: 520, height: 640)
             .background(Color(white: 0.09))

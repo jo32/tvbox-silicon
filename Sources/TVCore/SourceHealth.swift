@@ -82,6 +82,22 @@ import Observation
         return record.lastSuccess == nil ? .unknown : .healthy
     }
 
+    /// Seconds the source has taken to answer lately; nil when it hasn't been asked in a week or is failing now (#6368).
+    public func responseSeconds(_ site: Site, origin: URL, now: Date = Date()) -> Double? {
+        switch status(site, origin: origin, now: now) {
+        case .healthy, .unstable: records[Self.key(site, origin: origin)]?.latency
+        case .unknown, .failing: nil
+        }
+    }
+
+    /// `items` with the quickest first, and the ones without a time after them; equals keep the order they were in (#6368).
+    public nonisolated static func quickestFirst<Item>(_ items: [Item], seconds: [Double?]) -> [Item] {
+        zip(items, seconds).enumerated().sorted { a, b in
+            let x = a.element.1 ?? .infinity, y = b.element.1 ?? .infinity
+            return x != y ? x < y : a.offset < b.offset
+        }.map { $0.element.0 }
+    }
+
     /// Whether the source is failing (`status` is `.failing`). A view reading it is drawn again only when
     /// `coolingChanges` moves, not at every answer.
     public func failing(_ site: Site, origin: URL, now: Date = Date()) -> Bool {

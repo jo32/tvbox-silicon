@@ -68,6 +68,16 @@ public struct FeedArticle: Hashable, Sendable, Identifiable {
     }
 }
 
+/// Which of a list's articles the RSS page shows (#6881): all of them, or only the unread ones, as
+/// NetNewsWire's Unread feed does. Read state is asked per article, because the page's own changes
+/// since the list was read count too.
+public enum FeedArticleFilter {
+    public static func shown(_ articles: [FeedArticle], unreadOnly: Bool,
+                             isRead: (FeedArticle) -> Bool) -> [FeedArticle] {
+        unreadOnly ? articles.filter { !isRead($0) } : articles
+    }
+}
+
 /// One feed an OPML list names: the outline's name for it, the address to fetch (`xmlUrl`), and
 /// the folder outlines it sits under, as a path ("News / Tech"), when it sits under any.
 public struct FeedOutline: Hashable, Sendable {
@@ -211,6 +221,18 @@ public final class FeedLibrary: @unchecked Sendable {
     private var visited: [String: FeedDocument.Item] = [:]
     private var visitedOrder: [String] = []
     private static let maxVisited = 400
+    /// The starred articles (#6881) as lists show them, starred last first. Each is kept in full in `Starred/` too: its
+    /// feed drops it in time, and a star is there to find the article again. Guarded by `lock`.
+    private var starred: [Starred] = []
+    private struct Starred: Codable {
+        var feed: URL
+        var item: FeedDocument.Item
+        var id: String { FeedArticle.id(item.id, in: feed) }
+    }
+    private var starredFile: URL { root.appendingPathComponent("starred.json") }
+    private func starredFile(_ id: String) -> URL {
+        root.appendingPathComponent("Starred", isDirectory: true).appendingPathComponent(PluginChecksum.sha256(Data(id.utf8)) + ".json")
+    }
     private let root: URL
     private var feedsFile: URL { root.appendingPathComponent("feeds.json") }
     private func file(_ address: URL, in folder: String) -> URL {
@@ -223,6 +245,7 @@ public final class FeedLibrary: @unchecked Sendable {
         self.root = root
         listed = (try? JSONDecoder().decode([FeedSubscription].self,
                                              from: Data(contentsOf: root.appendingPathComponent("feeds.json")))) ?? []
+        starred = (try? JSONDecoder().decode([Starred].self, from: Data(contentsOf: root.appendingPathComponent("starred.json")))) ?? []
         // A list saved before it kept unread counts: count them once, off the main thread, a feed at a time.
         let uncounted = listed.filter { $0.unread == nil }.map(\.address)
         if !uncounted.isEmpty {
@@ -259,10 +282,12 @@ public final class FeedLibrary: @unchecked Sendable {
     /// The newest `limit` articles across every feed (or only the feeds in `among`), for lists. The feeds are
     /// read one at a time and only the newest `limit` are kept between them, so a large directory of feeds
     /// never sits in memory together.
-    public func newestArticles(limit: Int, among: Set<URL>? = nil) -> [FeedArticle] {
+    /// `unreadOnly`: only the unread ones (#6881), so older unread articles are found past a run of read ones.
+    public func newestArticles(limit: Int, among: Set<URL>? = nil, unreadOnly: Bool = false) -> [FeedArticle] {
         var kept: [FeedArticle] = []
         for feed in subscriptions where feed.updated != nil && (among?.contains(feed.address) ?? true) {
-            kept = Array(Self.newestFirst(kept + articles(in: feed.address)).prefix(limit))
+            let articles = FeedArticleFilter.shown(articles(in: feed.address), unreadOnly: unreadOnly, isRead: \.read)
+            kept = Array(Self.newestFirst(kept + articles).prefix(limit))
         }
         return kept
     }
@@ -276,6 +301,56 @@ public final class FeedLibrary: @unchecked Sendable {
         (try? Data(contentsOf: file(feed, in: "Articles")))
             .flatMap { try? JSONDecoder().decode(Cache.self, from: $0) }?
             .items.first { $0.id == id } ?? lock.withLock { visited[FeedArticle.id(id, in: feed)] }
+            ?? (try? Data(contentsOf: starredFile(FeedArticle.id(id, in: feed)))).flatMap { try? JSONDecoder().decode(Starred.self, from: $0).item }
+    }
+
+    // MARK: Starred articles
+
+    public var starredIDs: Set<String> { lock.withLock { Set(starred.map(\.id)) } }
+
+    /// The starred articles, starred last first, whether or not their feeds still have them. Reads files: call it off
+    /// the main thread.
+    public func starredArticles() -> [FeedArticle] {
+        let kept = lock.withLock { starred }
+        let read = Dictionary(uniqueKeysWithValues: Set(kept.map(\.feed)).map { ($0, Set(listCache($0).read)) })
+        return kept.map { FeedArticle(feed: $0.feed, item: $0.item, read: read[$0.feed]?.contains($0.item.id) == true) }
+    }
+
+    /// Stars an article, keeping a copy of it, or takes the star and the copy away. Works on files: call it off the main thread.
+    public func setStarred(_ on: Bool, _ article: FeedArticle) {
+        let file = starredFile(article.id)
+        fileLock.withLock {
+            if on {
+                let full = Starred(feed: article.feed, item: item(article.item.id, in: article.feed) ?? article.item)
+                try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if let data = try? JSONEncoder().encode(full) { try? data.write(to: file, options: .atomic) }
+            } else {
+                try? FileManager.default.removeItem(at: file)
+            }
+            lock.withLock {
+                starred.removeAll { $0.id == article.id }
+                if on { starred.insert(Starred(feed: article.feed, item: article.item.listing), at: 0) }
+                saveStarredLocked()
+            }
+        }
+    }
+
+    /// Callers hold `lock`.
+    private func saveStarredLocked() {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(starred) { try? data.write(to: starredFile, options: .atomic) }
+    }
+
+    /// A removed feed's starred articles go with its others. Callers hold `fileLock`.
+    private func removeStarred(of feeds: Set<URL>) {
+        let gone: [String] = lock.withLock {
+            let gone = starred.filter { feeds.contains($0.feed) }.map(\.id)
+            guard !gone.isEmpty else { return [] }
+            starred.removeAll { feeds.contains($0.feed) }
+            saveStarredLocked()
+            return gone
+        }
+        for id in gone { try? FileManager.default.removeItem(at: starredFile(id)) }
     }
 
     /// Keeps articles a script just listed at hand for the reader, and returns them as lists show them. Reads a file:
@@ -332,6 +407,11 @@ public final class FeedLibrary: @unchecked Sendable {
     func keep(_ content: String, of id: String, in feed: URL) {
         lock.withLock { visited[FeedArticle.id(id, in: feed)]?.content = content }
         fileLock.withLock {
+            let copy = starredFile(FeedArticle.id(id, in: feed))
+            if var kept = (try? Data(contentsOf: copy)).flatMap({ try? JSONDecoder().decode(Starred.self, from: $0) }) {
+                kept.item.content = content
+                if let data = try? JSONEncoder().encode(kept) { try? data.write(to: copy, options: .atomic) }
+            }
             var cache = fullCache(feed)
             guard let index = cache.items.firstIndex(where: { $0.id == id }) else { return }
             cache.items[index].content = content
@@ -428,6 +508,7 @@ public final class FeedLibrary: @unchecked Sendable {
         fileLock.withLock {
             try? FileManager.default.removeItem(at: file(address, in: "Articles"))
             try? FileManager.default.removeItem(at: file(address, in: "Lists"))
+            removeStarred(of: [address])
         }
         changed(articles: true)
     }
@@ -451,6 +532,7 @@ public final class FeedLibrary: @unchecked Sendable {
                 try? FileManager.default.removeItem(at: file(address, in: "Articles"))
                 try? FileManager.default.removeItem(at: file(address, in: "Lists"))
             }
+            removeStarred(of: Set(removed))
         }
         changed(articles: true)
         return removed.count
