@@ -38,8 +38,8 @@ private struct MusicPlayerInset: ViewModifier {
                     // one (it is drawn there, not here), otherwise floating just above the bar.
                     if !MusicAccessory.used(compact: true) {
                         MusicMiniPlayer().frame(height: 56)
-                            .glassSurface(.regular.interactive(), in: Capsule())
-                            .padding(.horizontal, Layout.gutter).padding(.bottom, 8)
+                            .floatingBarGlass()
+                            .padding(.horizontal, FloatingTabBar.inUse ? FloatingTabBar.margin : Layout.gutter).padding(.bottom, 8)
                     }
                 } else if !(MusicAccessory.used(compact: true) && PhoneTabs.inUse(horizontal: sizeClass)) {
                     // Not on iPhone Duo's inner display: wide as an iPad, but with the phone's tab bar, whose strip is there
