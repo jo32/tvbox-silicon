@@ -4813,6 +4813,8 @@
 "Add as Comic Library" = "設為漫畫庫";
 "Remove Comic Library" = "移除漫畫庫";
 "Show on Source Home" = "設為點播源首頁目錄";
+"Search Only Source Home Folders" = "只搜尋點播源首頁的資料夾";
+"Search the Whole Drive" = "搜尋整個網盤";
 "Remove from Source Home" = "移出點播源首頁目錄";
 "The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again." = "為點播源首頁選定的目錄「%@」打不開了，可能已被移動或刪除。在網盤檔案中長按一個資料夾可改選其他目錄，或在那裡移出它以恢復瀏覽整個網盤。";
 "No Comics in This Folder" = "此資料夾沒有漫畫";

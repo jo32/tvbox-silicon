@@ -4815,6 +4815,8 @@
 "Add as Comic Library" = "Add as Comic Library";
 "Remove Comic Library" = "Remove Comic Library";
 "Show on Source Home" = "Show on Source Home";
+"Search Only Source Home Folders" = "Search Only Source Home Folders";
+"Search the Whole Drive" = "Search the Whole Drive";
 "Remove from Source Home" = "Remove from Source Home";
 "The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again." = "The folder chosen for this source's home page, %@, could not be opened. It may have been moved or deleted; long-press a folder in Cloud Files to choose another, or remove it there to browse the whole drive again.";
 "No Comics in This Folder" = "No Comics in This Folder";
