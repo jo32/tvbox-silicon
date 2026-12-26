@@ -396,11 +396,9 @@ struct CloudFolderView: View {
                                     comicLibraryButton(file)
                                     homeFolderButton(file)
                                 }
-                                #if !os(tvOS)
                                 if let match = CloudPosterMatch(file, client: client) {
                                     Button { matching = match } label: { Label(L10n.text("Match This Title…"), menuIcon: "magnifyingglass") }
                                 }
-                                #endif
                             }
                         }
                     }
@@ -410,7 +408,12 @@ struct CloudFolderView: View {
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
             .padding(.horizontal, Layout.gutter).padding(.vertical, 16)
         }
-        #if !os(tvOS)
+        #if os(tvOS)
+        // A page of posters, as the title page's picker is on Apple TV (#6232).
+        .fullScreenCover(item: $matching) { match in
+            CloudPosterMatchSheet(match: match) { matches[match.file.id, default: 0] += 1 }
+        }
+        #else
         .sheet(item: $matching) { match in
             CloudPosterMatchSheet(match: match) { matches[match.file.id, default: 0] += 1 }
         }

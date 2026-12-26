@@ -2624,7 +2624,7 @@ struct SourceStrip: View {
                 }
             }
         } else {
-            horizontalStrip
+            horizontalStrip.modifier(PlayerPanelStripPlace())
         }
     }
 

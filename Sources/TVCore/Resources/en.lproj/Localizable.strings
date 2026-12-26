@@ -371,6 +371,7 @@
 "Quark" = "Quark";
 "Try Anyway" = "Try Anyway";
 "Dismiss" = "Dismiss";
+"Dismiss This Time" = "Dismiss This Time";
 "Signed In" = "Signed In";
 "Not Signed In" = "Not Signed In";
 "Sign In" = "Sign In";
@@ -1324,6 +1325,7 @@
 "Released" = "Released";
 "Country or Region" = "Country or Region";
 "Information" = "Information";
+"Hide Grouped Subscriptions" = "Hide Grouped Subscriptions";
 "Details from TMDB" = "Details from TMDB";
 "Not This Title?" = "Not This Title?";
 "This product uses the TMDB API but is not endorsed or certified by TMDB." = "This product uses the TMDB API but is not endorsed or certified by TMDB.";
