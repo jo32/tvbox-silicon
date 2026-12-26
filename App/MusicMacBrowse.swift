@@ -143,6 +143,28 @@ struct MusicCollectionTile: View {
     #endif
 }
 
+/// The list presentation uses the same destination and like menu as each cover tile.
+struct MusicCollectionListRow: View {
+    let collection: MusicCollection
+
+    var body: some View {
+        RouteLink { MusicCollectionView(collection: collection) } label: {
+            HStack(spacing: 12) {
+                MusicArtwork(url: collection.artwork, size: 52, symbol: collection.kind == .album ? "square.stack" : "music.note.list")
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ContentText.display(collection.title)).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                    Text(collection.subtitle ?? collection.platform.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .contextMenu { MusicCollectionLikeButton(collection: collection) }
+    }
+}
+
 /// The Music page with nothing searched, laid out as Discover is for video: a row of covers for each
 /// shelf (charts, playlists, new albums), scrolling sideways. On the Mac and iPhone a shelf's title
 /// opens all of it as a grid. The shelves come from `MusicBrowseModel`, whatever catalog filled them.
@@ -153,8 +175,13 @@ struct MusicBrowseShelves: View {
     /// Apple TV, which has no Edit Layout to bring one back.
     var hides = false
     @StoredSetting(MusicBrowse.hiddenShelvesKey) private var hiddenShelves = ""
+    @StoredSetting(MusicBrowse.shelfOrderKey) private var shelfOrder = ""
+    @StoredSetting(MusicBrowse.shelfStyleKey) private var shelfStyle = MusicBrowse.ShelfStyle.standard
     @State private var shuffled: [String: [MusicCollection]] = [:]
-    private var shown: [MusicBrowseSection] { hides ? MusicBrowse.shown(sections, hidden: hiddenShelves) : sections }
+    private var shown: [MusicBrowseSection] {
+        let visible = hides ? MusicBrowse.shown(sections, hidden: hiddenShelves) : sections
+        return hides ? MusicBrowse.ordered(visible, saved: shelfOrder) : visible
+    }
     #endif
 
     var body: some View {
@@ -188,7 +215,13 @@ struct MusicBrowseShelves: View {
                         .overlay(alignment: .trailing) {
                             if section.id == MusicBrowse.playlists && items.count > 1 { shuffleButton(section.id, items) }
                         }
-                    ScrollStrip(overlayArrows: true, arrowCenter: MusicBrowseMetrics.cover / 2) { tiles(items) }
+                    if shelfStyle == .list {
+                        LazyVStack(alignment: .leading, spacing: 8) {
+                            ForEach(items) { MusicCollectionListRow(collection: $0) }
+                        }
+                    } else {
+                        ScrollStrip(overlayArrows: true, arrowCenter: MusicBrowseMetrics.cover / 2) { tiles(items) }
+                    }
                 }
             }
         }
