@@ -5416,6 +5416,7 @@ struct TVSettingsView: View {
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
+    @StoredSetting(PlayerHourlyClock.key) private var hourlyShowsClock = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveChannelZap.selectKey) private var selectOpensChannels = true
@@ -5633,6 +5634,8 @@ struct TVSettingsView: View {
                 }
                 TVSettingsToggle(title: L10n.text("Always Show Clock"), isOn: $alwaysShowsClock)
                     .accessibilityIdentifier("settings.tvClockAlways")
+                TVSettingsToggle(title: L10n.text("Show Time on the Hour"), isOn: $hourlyShowsClock)
+                    .accessibilityIdentifier("settings.timeOnHour")
                 TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
                     .accessibilityIdentifier("settings.videoTags")
                 if showsTags {

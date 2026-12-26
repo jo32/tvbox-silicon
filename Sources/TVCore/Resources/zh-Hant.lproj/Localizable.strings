@@ -5271,3 +5271,5 @@
 "Imported Books" = "匯入的圖書";
 "Books you add stand on this shelf." = "加入的圖書會放在這個書架上。";
 "No books in “%@”." = "「%@」裡沒有圖書。";
+
+"Show Time on the Hour" = "整點顯示時間";

@@ -5271,3 +5271,5 @@
 "Imported Books" = "导入的图书";
 "Books you add stand on this shelf." = "加入的图书会放在这个书架上。";
 "No books in “%@”." = "“%@”里没有图书。";
+
+"Show Time on the Hour" = "整点显示时间";

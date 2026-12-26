@@ -84,6 +84,8 @@ struct MobilePlayerView: View {
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     /// The time and battery kept on the picture while the controls are hidden (#3061, #2089).
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    /// The corner readout by itself on the hour (#7925), without Always Show.
+    @StoredSetting(PlayerStatusBadge.hourlyKey) private var hourlyShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
     @StoredSetting(PlayerStatusBadge.compactKey) private var compactStatus = false
     @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
@@ -1521,15 +1523,23 @@ struct MobilePlayerView: View {
         compactStatus && showsStatus && alwaysShowsStatus && showsNetworkSpeed && alwaysShowsNetworkSpeed && !inline && session.error == nil
     }
 
-    /// With Always Show on, the time and battery stay in the top corner while the controls are hidden (#3061, #2089).
+    /// With Always Show on, the time and battery stay in the top corner while the controls are hidden (#3061, #2089);
+    /// with Show Time on the Hour they come up by themselves for the first seconds of each hour (#7925).
     /// While the controls show, their own readout has it, so there are never two.
     @ViewBuilder private var statusCorner: some View {
-        if showsStatus && alwaysShowsStatus && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
-            PlayerStatusCorner(speed: compactCorner ? session : nil)
-                .padding(.horizontal, 16).padding(.top, 10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: statusOnTopLeft ? .topLeading : .topTrailing)
-                .allowsHitTesting(false)
-                .transition(.opacity)
+        if showsStatus && (alwaysShowsStatus || hourlyShowsStatus) && !inline && !pip.active && playingOn == nil
+            && (!chromeVisible || locked) {
+            // A second at a time only while the hourly choice is on: the readout itself ticks by the minute.
+            TimelineView(.periodic(from: .now, by: hourlyShowsStatus && !alwaysShowsStatus ? 1 : 60)) { context in
+                if alwaysShowsStatus || PlayerHourlyClock.shows(enabled: hourlyShowsStatus, at: context.date) {
+                    PlayerStatusCorner(speed: compactCorner ? session : nil)
+                        .padding(.horizontal, 16).padding(.top, 10)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity,
+                               alignment: statusOnTopLeft ? .topLeading : .topTrailing)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
         }
     }
 
@@ -3432,6 +3442,8 @@ struct PlayerStatusBadge: View {
     static let key = "player.showsTimeAndBattery"
     /// Kept on the picture while the controls are hidden (`PlayerStatusCorner`, #3061, #2089); off unless chosen.
     static let alwaysKey = "player.timeAndBatteryAlways"
+    /// The corner readout on the hour alone (#7925); the key lives with the rule in TVCore.
+    static let hourlyKey = PlayerHourlyClock.key
     /// The corner readout without its tinted capsule (#5401); off unless chosen.
     static let transparentKey = "player.timeAndBatteryTransparent"
     /// The corner readout on one dimmed line with the network speed (#7551); off unless chosen.
