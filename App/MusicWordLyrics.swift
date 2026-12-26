@@ -42,7 +42,14 @@ enum MusicLyricAlignment: Hashable {
     /// `musicAlignsDuetLyrics` default is set: there is no switch for it yet, and until that look is chosen every
     /// line stays on the side it was.
     static func shown(for line: MusicLyricLine, primaryAgent: String?) -> MusicLyricAlignment {
-        UserDefaults.standard.bool(forKey: "musicAlignsDuetLyrics") ? MusicLyricAlignment(line: line, primaryAgent: primaryAgent) : .leading
+        // The listener's own alignment (#10038) wins over the style's side and the duet sides.
+        switch MusicLyricsLook.shared.appearance.alignment {
+        case "center": return .center
+        case "trailing": return .trailing
+        case "leading": return .leading
+        default: break
+        }
+        return UserDefaults.standard.bool(forKey: "musicAlignsDuetLyrics") ? MusicLyricAlignment(line: line, primaryAgent: primaryAgent) : .leading
     }
 
     var horizontal: HorizontalAlignment { switch self { case .leading: .leading; case .trailing: .trailing; case .center: .center } }
@@ -225,7 +232,7 @@ struct MusicLyricText: View {
             .task(id: LayoutKey(line: line, size: fontSize, width: width, alignment: alignment, face: look.faceKey)) {
                 guard width > 0 else { return }
                 drawing = MusicLyricDrawing(line: line, fontSize: fontSize, width: width, alignment: alignment,
-                                            font: look.face == .standard ? nil : look.face.boldFont(size: fontSize))
+                                            font: look.lineFont(size: fontSize))
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(line.text)

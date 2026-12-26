@@ -24,6 +24,12 @@ struct MusicLyricsSettingsView: View {
                 TVSettingsAction(title: L10n.text("Line Spacing"), value: MusicLyricsStyle.title(look.appearance.lineSpacing)) {
                     look.appearance.lineSpacing = Self.cycle(MusicLyricsAppearance.spacings, after: look.appearance.lineSpacing)
                 }
+                TVSettingsAction(title: L10n.text("Font Weight"), value: Self.weightTitle(look.appearance.weight)) {
+                    look.appearance.weight = Self.cycle([""] + MusicLyricsAppearance.weights, after: look.appearance.weight)
+                }
+                TVSettingsAction(title: L10n.text("Text Alignment"), value: Self.alignmentTitle(look.appearance.alignment)) {
+                    look.appearance.alignment = Self.cycle([""] + MusicLyricsAppearance.alignments, after: look.appearance.alignment)
+                }
                 colorAction(L10n.text("Sung Line Color"), \.sungColor)
                 colorAction(L10n.text("Other Lines Color"), \.upcomingColor)
                 colorAction(L10n.text("Word Highlight Color"), \.highlightColor)
@@ -81,6 +87,14 @@ struct MusicLyricsSettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("music.lyricsLook.spacing")
+                    Picker(L10n.text("Font Weight"), selection: $look.appearance.weight) {
+                        ForEach([""] + MusicLyricsAppearance.weights, id: \.self) { Text(Self.weightTitle($0)).tag($0) }
+                    }
+                    .accessibilityIdentifier("music.lyricsLook.weight")
+                    Picker(L10n.text("Text Alignment"), selection: $look.appearance.alignment) {
+                        ForEach([""] + MusicLyricsAppearance.alignments, id: \.self) { Text(Self.alignmentTitle($0)).tag($0) }
+                    }
+                    .accessibilityIdentifier("music.lyricsLook.alignment")
                     colorRow(L10n.text("Sung Line Color"), \.sungColor, style: .white, id: "sung")
                     colorRow(L10n.text("Other Lines Color"), \.upcomingColor, style: .white.opacity(0.32), id: "upcoming")
                     colorRow(L10n.text("Word Highlight Color"), \.highlightColor, style: Color(look.appearance.sungColor ?? MusicLyricsColor(red: 1, green: 1, blue: 1)), id: "highlight")
@@ -131,6 +145,26 @@ struct MusicLyricsSettingsView: View {
     private var fontValue: String {
         let look = MusicLyricsLook.shared
         return look.face.title + (look.face.isDownloading ? " …" : "")
+    }
+
+    static func weightTitle(_ weight: String) -> String {
+        switch weight {
+        case "light": L10n.text("Light")
+        case "regular": L10n.text("Regular")
+        case "medium": L10n.text("Medium")
+        case "semibold": L10n.text("Semibold")
+        case "bold": L10n.text("Bold")
+        default: L10n.text("Default")
+        }
+    }
+
+    static func alignmentTitle(_ alignment: String) -> String {
+        switch alignment {
+        case "leading": L10n.text("Left")
+        case "center": L10n.text("Center")
+        case "trailing": L10n.text("Right")
+        default: L10n.text("Default")
+        }
     }
 
     static var colorNote: String {
@@ -302,7 +336,7 @@ struct MusicLyricsPreview: View {
                 Text(lyrics.lines[0].text).font(look.font(size: size, weight: .bold)).foregroundStyle(rest).blur(radius: soft)
                 MusicLyricsPreviewLine(line: lyrics.lines[1], size: size, width: width, lit: lit,
                                        highlight: look.highlight, reduceMotion: reduceMotion, faceKey: look.faceKey,
-                                       font: look.face == .standard ? nil : look.face.boldFont(size: size))
+                                       font: look.lineFont(size: size))
                 Text(lyrics.lines[2].text).font(look.font(size: size, weight: .bold)).foregroundStyle(rest).blur(radius: soft)
             }
             .animation(.smooth(duration: 0.25), value: soft)

@@ -30,3 +30,13 @@
 "Play Podcast" = "팟캐스트 재생";
 "Carries on with the podcast you were listening to, or plays the newest unplayed episode." = "듣던 팟캐스트를 이어서 재생합니다. 없으면 재생하지 않은 최신 에피소드를 재생합니다.";
 "No unplayed podcast episodes. Subscribe to a show in Music, Podcasts first." = "재생하지 않은 팟캐스트 에피소드가 없습니다. 먼저 음악의 팟캐스트에서 방송을 구독하세요.";
+"Font Weight" = "글꼴 굵기";
+"Light" = "얇게";
+"Regular" = "보통";
+"Medium" = "중간";
+"Semibold" = "세미볼드";
+"Bold" = "굵게";
+"Text Alignment" = "텍스트 정렬";
+"Left" = "왼쪽";
+"Center" = "가운데";
+"Right" = "오른쪽";
