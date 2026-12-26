@@ -5038,6 +5038,7 @@
 "How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "동영상 화면의 너비만큼 천천히 가로로 밀었을 때 이동하는 시간입니다. 빠르게 밀면 더 멀리 이동합니다.";
 "Compact Corner Readout" = "모서리 표시를 한 줄로";
 "File Names" = "파일 이름";
+"Compact Episodes" = "작게 보기";
 
 "Sources on Top" = "소스를 상단에 표시";
 "Sources on the Left" = "소스를 왼쪽에 표시";
