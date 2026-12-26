@@ -59,8 +59,11 @@ extension View {
 /// Half the screen on a phone, so the picture stays in view; the episode playing is marked and scrolled to.
 struct PlayerEpisodesSheet: View {
     let channel: Channel
+    /// At the side of the picture (`PlayerPanelDock`): what closes it. Nil in a sheet.
+    var undock: (() -> Void)? = nil
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    private func close() { if let undock { undock() } else { dismiss() } }
     @State private var tmdb = TMDBLookup()
     @State private var selectedFlag: String?
     /// The page of a long series shown (#1464); nil for the one with the episode playing.
@@ -71,6 +74,7 @@ struct PlayerEpisodesSheet: View {
     @AppStorage("episodesShowCovers") private var showsEpisodeCovers = false
     /// Settings › Playback: leave the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     /// This sheet and the watch page's All sheet share a compact, image-free layout choice (#2071).
     @StoredSetting(EpisodeSheetLayoutButton.key, store: Profiles.shared.currentDefaults) private var listOnly = false
     /// The viewer chose an episode here: the sheet closes once it plays.
@@ -118,7 +122,7 @@ struct PlayerEpisodesSheet: View {
                     if cachedEpisodes.count > 1 {
                         cachedContent(cachedEpisodes)
                     } else {
-                        Color.clear.onAppear { dismiss() }
+                        Color.clear.onAppear { close() }
                     }
                 } else if let folder = store.folder(for: playing), folder.files.count > 1 {
                     folderContent(folder)
@@ -126,7 +130,7 @@ struct PlayerEpisodesSheet: View {
                     content(catalog)
                 } else {
                     // The video stopped playing behind the sheet.
-                    Color.clear.onAppear { dismiss() }
+                    Color.clear.onAppear { close() }
                 }
             }
             .navigationTitle(L10n.text("Episodes"))
@@ -139,7 +143,7 @@ struct PlayerEpisodesSheet: View {
                 #else
                 ToolbarItem(placement: .automatic) { EpisodeSheetLayoutButton(listOnly: $listOnly) }
                 #endif
-                ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { close() } }
             }
         }
         .environment(\.glassControls, true)
@@ -150,7 +154,7 @@ struct PlayerEpisodesSheet: View {
         .frame(minWidth: 620, idealWidth: 720, minHeight: 460, idealHeight: 560)
         #endif
         // The chosen episode is playing: the sheet has done its job.
-        .onChange(of: store.playing) { _, _ in if picked { dismiss() } }
+        .onChange(of: store.playing) { _, _ in if picked { close() } }
         .task(id: store.catalog(for: playing)?.video.id) {
             guard playing.url.scheme != DownloadLibrary.scheme else { return }
             await lookUp()
@@ -173,7 +177,8 @@ struct PlayerEpisodesSheet: View {
         var seen = Set<String>()
         let allFlags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
         let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
-        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.source.flag, hideFast: hideFastLines) ?? ""
+        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.source.flag, hideFast: hideFastLines,
+                                                    cloud: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard) ?? ""
         let items = allItems.filter { $0.source.flag == flag }
         let pages = EpisodePages.pages(count: items.count)
         let index = current.flatMap { current in items.firstIndex { $0.id == current.id } }
@@ -231,7 +236,7 @@ struct PlayerEpisodesSheet: View {
                 let title = titles[item.id] ?? item.episode
                 let isCurrent = item.id == current
                 Button {
-                    guard !isCurrent else { dismiss(); return }
+                    guard !isCurrent else { close(); return }
                     picked = true
                     store.playing = store.savedChannel(item)
                 } label: {
@@ -306,7 +311,7 @@ struct PlayerEpisodesSheet: View {
                 let title = titles[file.id] ?? file.name
                 let isCurrent = file.id == current
                 Button {
-                    guard !isCurrent else { dismiss(); return }
+                    guard !isCurrent else { close(); return }
                     picked = true
                     store.playFile(file, in: folder)
                 } label: {
@@ -332,7 +337,8 @@ struct PlayerEpisodesSheet: View {
         let allFlags = episodes.map(\.flag).filter { seen.insert($0).inserted }
         let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
         let current = playing.historyContext?.episode(in: episodes)
-        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines) ?? ""
+        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines,
+                                                    cloud: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard) ?? ""
         let items = episodes.filter { $0.flag == flag }
         let marks = watchMarks(items)
         // A long series in pages of 50 or 100, opening at the one with the episode playing (#1464).
@@ -459,7 +465,7 @@ struct PlayerEpisodesSheet: View {
                 let loading = store.resolvingEpisode?.id == episode.id
                 Button {
                     // The episode playing keeps playing.
-                    guard !isCurrent else { dismiss(); return }
+                    guard !isCurrent else { close(); return }
                     picked = true
                     store.selectEpisode(episode, from: playing)
                 } label: {
@@ -468,7 +474,7 @@ struct PlayerEpisodesSheet: View {
                                         backdrops: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
                                             ? [poster].compactMap { $0 } : tmdb.episodeBackdrops,
                                         backdropHeaders: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers ? posterHeaders : [:],
-                                        watch: marks.state(episode.id))
+                                        watch: marks.state(episode.id), source: episode.name)
                     } else {
                         if listOnly {
                             FullEpisodeListLabel(name: episode.name, detail: details[episode.id], current: isCurrent, loading: loading,
