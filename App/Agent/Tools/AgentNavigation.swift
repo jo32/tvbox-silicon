@@ -37,7 +37,7 @@ private struct AgentPageFollower: ViewModifier {
         (.home, "watch_now"), (.discover, "discover"), (.live, "live_tv"), (.music, "music"), (.manga, "manga"),
         (.novels, "novels"), (.search, "global_search"), (.sites, "sources"), (.files, "cloud_files"),
         (.history, "history"), (.favorites, "favorites"), (.downloads, "downloads"), (.settings, "settings"), (.rss, "rss"),
-        (.festival, "holidays"),
+        (.festival, "holidays"), (.podcasts, "podcasts"), (.audiobooks, "audiobooks"),
     ]
 
     static func name(_ section: AppSection) -> String {

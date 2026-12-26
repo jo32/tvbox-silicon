@@ -18,7 +18,7 @@ export async function loadSubscription(input) {
         // the app imports directly) is not a subscription document: wrap it the way a
         // local spider file is wrapped, instead of failing with a JSON parse error.
         const file = origin.pathname.toLowerCase();
-        if (!/\.(m?js|py)$/.test(file)) throw error;
+        if (!/\.(m?js|py|yxjs|yxpy)$/.test(file)) throw error;
         // A name like `a%ZZ.js` survives `new URL` but makes decodeURIComponent throw. That would
         // replace the useful "not a subscription" error with a bare "URI malformed"; keep the raw
         // segment as the id instead (the app uses it as a source key, where a literal '%' is fine).
@@ -122,6 +122,16 @@ export function kindOf(site) {
     return runtime;
 }
 
+// A Yingxia private script (.yxjs/.yxpy, or a YXS1 head sniffing found under another name): sealed to a key
+// only Yingxia builds hold, so the CLI can neither read nor run it. Commands say so instead of linting the
+// sealed text as clean, or handing it to a host that dies on it with a bare SyntaxError.
+export function isPrivateScript(site) {
+    if (site?.privateScript) return true;
+    const api = String(site?.api ?? '').toLowerCase();
+    return api.endsWith('.yxjs') || api.includes('.yxjs?') || api.endsWith('.yxpy') || api.includes('.yxpy?');
+}
+export const PRIVATE_SCRIPT_MESSAGE = 'a Yingxia private script: only the Yingxia app can open it, so the CLI cannot lint, run or check it; check the plain source before sealing it';
+
 export function spiderURL(config, origin) {
     const spider = String(config.spider ?? '').split(';md5;')[0].trim();
     return spider ? toURL(spider, origin) : null;
@@ -194,7 +204,9 @@ export async function sniffSites(sites, origin, { concurrency = 16 } = {}) {
             let url; try { url = toURL(scriptURL(site, origin), origin); } catch { continue; }
             if (!/^(https?|file):$/.test(url.protocol) || !/^(https?:|\.|\/)/.test(String(site.api).trim())) continue;
             try {
-                const found = sniffRuntime((await fetchBytes(url, { timeout: 20000, limit: SNIFF_BYTES })).data);
+                const data = (await fetchBytes(url, { timeout: 20000, limit: SNIFF_BYTES })).data;
+                if (privateHeader(data.subarray(0, 256).toString('utf8'))) site.privateScript = true;
+                const found = sniffRuntime(data);
                 if (found) site.detectedRuntime = found;
             } catch { }
         }

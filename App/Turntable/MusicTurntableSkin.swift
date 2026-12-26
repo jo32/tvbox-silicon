@@ -250,6 +250,14 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
     @AppStorage("musicShowsTranslation") private var showsTranslation = true
     @StoredSetting(TurntableDeck.key) private var deck = TurntableDeck.standard
     @StoredSetting(TurntableRotation.key) private var rotation = TurntableRotation.standard
+    #if os(iOS)
+    /// Music Settings › Auto-Hide Controls in Lyrics (#8165, #10019): off unless switched on.
+    @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
+    /// With the lyrics open and the song playing, the title, controls and deck fade after a few seconds untouched,
+    /// leaving the lines alone; a tap anywhere brings them back.
+    @State private var lyricsAlone = false
+    @State private var lyricsIdle: Task<Void, Never>?
+    #endif
 
     /// The scene and its clocks run only while this skin is the one showing. Switching skins cross-fades the old
     /// one out with the player still presented, so `presentsPlayer` alone left the turntable's SceneKit stage and
@@ -270,9 +278,17 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             let insets = EdgeInsets()
             #endif
             let screen = CGSize(width: size.width + insets.leading + insets.trailing, height: size.height + insets.top + insets.bottom)
+            // Upright lyrics with Auto-Hide on take the whole height, as Standard Now Playing does (#8165, #10019).
+            #if os(iOS)
+            let fullLyrics = lyricsAutoHide && !wide && director.lyrics
+            let lyricsHidden = lyricsAlone
+            #else
+            let fullLyrics = false
+            let lyricsHidden = false
+            #endif
             ZStack {
                 if let stage = director.stage {
-                    TurntableScene(director: director, stage: stage, active: live, browsing: director.browsing,
+                    TurntableScene(director: director, stage: stage, active: live && !lyricsHidden, browsing: director.browsing,
                                        recordsPerPoint: 1 / max(40, size.height * (wide ? 0.11 : 0.08)),
                                        scroll: { director.scroll(by: $0) },
                                        endScroll: { director.endScroll(velocity: $0) },
@@ -280,15 +296,25 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
                         #if os(iOS)
                         .ignoresSafeArea()
                         #endif
+                        .opacity(lyricsHidden ? 0 : 1)
+                        .allowsHitTesting(!lyricsHidden)
                         .accessibilityHidden(true)
                 } else if director.failed {
                     Text(L10n.text("The turntable couldn't be loaded.")).foregroundStyle(.secondary)
                 }
                 caption(screen: screen, insets: insets, wide: wide)
-                if director.lyrics { lyricsPanel(size: size, wide: wide) }
+                if director.lyrics { lyricsPanel(size: size, wide: wide, fullLyrics: fullLyrics, tapSeeks: !lyricsHidden) }
                 controls(music, wide: wide)
+                    #if os(iOS)
+                    .modifier(TurntableChromeFade(hidden: lyricsAlone))
+                    #endif
             }
             .background { TurntableStageSync(director: director, size: screen, top: topInset, bottom: bottomInset) }
+            #if os(iOS)
+            // Any touch wakes the faded controls; the buttons under it still take theirs.
+            .contentShape(.rect)
+            .simultaneousGesture(TapGesture().onEnded { wakeLyrics() })
+            #endif
         }
         .foregroundStyle(.white)
         .tint(.white)
@@ -311,6 +337,13 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
         #endif
         #if DEBUG
         .task { await qaScript(music) }
+        #endif
+        #if os(iOS)
+        .onChange(of: director.lyrics) { _, _ in wakeLyrics() }
+        .onChange(of: music.isPlaying) { _, _ in wakeLyrics() }
+        .onChange(of: music.lyrics?.lines.count) { _, _ in wakeLyrics() }
+        .onChange(of: lyricsAutoHide) { _, _ in wakeLyrics() }
+        .onDisappear { lyricsIdle?.cancel() }
         #endif
     }
 
@@ -432,9 +465,11 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
     /// The lyrics where the shelf stands: a column on the left of a wide view, beside the deck; over the whole of a tall one.
     /// The wide column stands on a dimmed ground of its own, as the tall one does: the deck behind it no longer
     /// runs through the lines (#5167).
-    @ViewBuilder private func lyricsPanel(size: CGSize, wide: Bool) -> some View {
+    /// Upright, with Auto-Hide Controls in Lyrics on, the lines run the whole height and the title and controls float
+    /// over them, then fade, as Standard Now Playing already does (#8165, #10019).
+    @ViewBuilder private func lyricsPanel(size: CGSize, wide: Bool, fullLyrics: Bool, tapSeeks: Bool) -> some View {
         if wide {
-            MusicNowPlayingLyrics(showsTranslation: showsTranslation)
+            MusicNowPlayingLyrics(showsTranslation: showsTranslation, tapSeeks: tapSeeks)
                 .frame(width: min(560, size.width * 0.4))
                 .padding(.leading, max(28, size.width * 0.05))
                 .padding(.top, topInset)
@@ -450,8 +485,15 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
                         .allowsHitTesting(false)
                 }
                 .transition(.move(edge: .leading).combined(with: .opacity))
+        } else if fullLyrics {
+            MusicNowPlayingLyrics(showsTranslation: showsTranslation, topRoom: topInset, tapSeeks: tapSeeks)
+                .padding(.horizontal, 24)
+                .mask { lyricsMask }
+                .ignoresSafeArea(.container, edges: .vertical)
+                .background { Color.black.opacity(0.62).ignoresSafeArea() }
+                .transition(.opacity)
         } else {
-            MusicNowPlayingLyrics(showsTranslation: showsTranslation)
+            MusicNowPlayingLyrics(showsTranslation: showsTranslation, tapSeeks: tapSeeks)
                 .padding(.horizontal, 24)
                 .padding(.top, topInset)
                 .padding(.bottom, bottomInset)
@@ -459,6 +501,41 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
                 .transition(.opacity)
         }
     }
+
+    /// Full-height lyrics fade out behind the title and controls while those show.
+    private var lyricsMask: some View {
+        ZStack {
+            VStack(spacing: 0) {
+                LinearGradient(stops: [.init(color: .clear, location: 0.8), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: topInset)
+                Color.black
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .clear, location: 0.12)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: bottomInset)
+            }
+            #if os(iOS)
+            Color.black.opacity(lyricsAlone ? 1 : 0)
+            #endif
+        }
+    }
+
+    #if os(iOS)
+    /// Shows the controls again and, with the lyrics open and the song playing, fades them after three seconds
+    /// untouched (#8165, #10019). Only with lines to read; never with VoiceOver, which reads the controls.
+    private func wakeLyrics() {
+        lyricsIdle?.cancel()
+        if lyricsAlone { withAnimation(.smooth(duration: 0.3)) { lyricsAlone = false } }
+        guard MusicLyricsAutoHide.canHide(enabled: lyricsAutoHide, lyricsOpen: director.lyrics, playing: store.music.isPlaying,
+                                          hasLines: store.music.lyrics?.lines.isEmpty == false,
+                                          voiceOver: UIAccessibility.isVoiceOverRunning) else { return }
+        lyricsIdle = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, MusicLyricsAutoHide.canHide(enabled: lyricsAutoHide, lyricsOpen: director.lyrics,
+                                                                playing: store.music.isPlaying,
+                                                                hasLines: store.music.lyrics?.lines.isEmpty == false) else { return }
+            withAnimation(.smooth(duration: 0.6)) { lyricsAlone = true }
+        }
+    }
+    #endif
 
     private func lyricsButton(size: CGFloat) -> some View {
         Button { withAnimation(.smooth) { director.lyrics.toggle() } } label: {
@@ -801,6 +878,17 @@ private struct TurntableDots: View {
         .accessibilityHidden(true)
     }
 }
+
+#if os(iOS)
+/// The title, scrubber and buttons over the lyrics, faded while the lines are left alone (#8165, #10019): they keep
+/// their places, so the lines don't jump, and take no touches while hidden.
+private struct TurntableChromeFade: ViewModifier {
+    let hidden: Bool
+    func body(content: Content) -> some View {
+        content.opacity(hidden ? 0 : 1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
+    }
+}
+#endif
 
 private extension View {
     /// Keeps a view's height (plus a margin) in a binding, for the stage to keep the deck clear of it.

@@ -3,7 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '../args.mjs';
 import { openSubscription } from '../local.mjs';
-import { runtimeOf, kindOf, scriptURL, sniffSites } from '../subscription.mjs';
+import { runtimeOf, kindOf, scriptURL, sniffSites, isPrivateScript, PRIVATE_SCRIPT_MESSAGE } from '../subscription.mjs';
+import { header as privateHeader } from '../private-script.mjs';
 import { download } from '../download.mjs';
 import { bold, dim, green, red, yellow, out } from '../log.mjs';
 
@@ -91,8 +92,10 @@ export default async function lint(argv) {
         const kind = kindOf(site);
         if (kind !== 'javascript' && kind !== 'python' && kind !== 'comic') continue;
         let text;
+        if (isPrivateScript(site)) { add('error', site.key, PRIVATE_SCRIPT_MESSAGE); continue; }
         try { text = (await download(scriptURL(site, sub.origin))).toString('utf8'); }
         catch (error) { add('error', site.key, `cannot download the spider: ${error.message}`); continue; }
+        if (privateHeader(text)) { add('error', site.key, PRIVATE_SCRIPT_MESSAGE); continue; }
         if (kind === 'python' && /^\s*<(!doctype|html)/i.test(text)) { add('error', site.key, 'the Python api serves a web page; the app refuses it'); continue; }
         for (const finding of lintScript(kind, text)) add('iphone', site.key, finding.message, { line: finding.line, code: finding.code });
     }
