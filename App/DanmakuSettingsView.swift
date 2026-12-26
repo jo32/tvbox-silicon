@@ -26,6 +26,7 @@ struct DanmakuSettings: DynamicProperty {
     @AppStorage(DanmakuStyle.topKey) var top = true
     @AppStorage(DanmakuStyle.bottomKey) var bottom = true
     @AppStorage(DanmakuFilter.colorsKey) var colors = true
+    @AppStorage(DanmakuGradient.key) var gradient = false
     @AppStorage(DanmakuFilter.wordsKey) var storedWords = ""
     @AppStorage(DanmakuStyle.spacingKey) var spacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) var density = DanmakuDensity.standard
@@ -47,17 +48,18 @@ struct DanmakuSettings: DynamicProperty {
     /// The look and the kinds shown are as they come; blocked words and the service are not part of it.
     var isStandard: Bool {
         area == .standard && fontSize == DanmakuStyle.standardFontSize && opacity == DanmakuStyle.standardOpacity
-            && speed == DanmakuStyle.standardSpeed && scrolling && top && bottom && colors
+            && speed == DanmakuStyle.standardSpeed && scrolling && top && bottom && colors && !gradient
             && DanmakuStyle.lineSpacing(spacing) == DanmakuStyle.standardSpacing && density == .standard
     }
 
     func reset() {
         area = .standard; fontSize = DanmakuStyle.standardFontSize; opacity = DanmakuStyle.standardOpacity
-        speed = DanmakuStyle.standardSpeed; scrolling = true; top = true; bottom = true; colors = true
+        speed = DanmakuStyle.standardSpeed; scrolling = true; top = true; bottom = true; colors = true; gradient = false
         spacing = DanmakuStyle.standardSpacing; density = .standard
     }
 
     static var colorsNote: String { L10n.text("Turn off Colored Comments to draw every comment in white, which stays readable over bright pictures.") }
+    static var gradientNote: String { L10n.text("With Gradient Comments on, the colors flow along each comment's text.") }
     static var wordsNote: String {
         L10n.text("Comments containing any of these words are hidden in every video. Put a pattern between slashes, like /^哈+$/, to match it as a regular expression.")
     }
@@ -219,10 +221,14 @@ private struct FormDanmakuSettingsPage: View {
                         FormLabel(symbol: "paintpalette.fill", tint: .purple, title: L10n.text("Colored Comments"))
                     }
                     .settingsSwitch()
+                    Toggle(isOn: settings.$gradient) {
+                        FormLabel(symbol: "paintbrush.fill", tint: .pink, title: L10n.text("Gradient Comments"))
+                    }
+                    .settingsSwitch().disabled(!settings.colors)
                 } header: {
                     Text(L10n.text("Comment Types"))
                 } footer: {
-                    Text(DanmakuSettings.colorsNote)
+                    Text(DanmakuSettings.colorsNote + " " + DanmakuSettings.gradientNote)
                 }
                 SettingsCardSection {
                     HStack {
@@ -351,11 +357,12 @@ private struct TVDanmakuSettingsPage: View {
                         }
                         TVSettingsAction(title: L10n.text("Density"), value: settings.density.title) { settings.density = settings.density.next }
                     }
-                    TVSettingsSection(title: L10n.text("Comment Types"), footer: DanmakuSettings.colorsNote) {
+                    TVSettingsSection(title: L10n.text("Comment Types"), footer: DanmakuSettings.colorsNote + " " + DanmakuSettings.gradientNote) {
                         TVSettingsToggle(title: L10n.text("Scrolling Comments"), isOn: settings.$scrolling)
                         TVSettingsToggle(title: L10n.text("Top Comments"), isOn: settings.$top)
                         TVSettingsToggle(title: L10n.text("Bottom Comments"), isOn: settings.$bottom)
                         TVSettingsToggle(title: L10n.text("Colored Comments"), isOn: settings.$colors)
+                        TVSettingsToggle(title: L10n.text("Gradient Comments"), isOn: settings.$gradient)
                     }
                     TVSettingsSection {
                         TVSettingsLink(title: L10n.text("Blocked Words"), value: settings.words.count.formatted()) { TVDanmakuWordsPage() }
