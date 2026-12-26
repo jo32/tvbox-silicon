@@ -549,7 +549,7 @@ async function yearPage(request: Request, id: string, lang: Lang, version: strin
   const { body, ...head } = await recapPage(recap, lang, {
     esc, fill, picture, https, isCJK, local: localPicture,
     art: (kind, i) => (https(kind === "s" ? recap.songs?.[i]?.artwork : recap.books?.[i]?.cover) ? `/y/${id}/art/${kind}${i}${recap.updated ? `?v=${recap.updated}` : ""}` : ""), details: (work) => details(work, lang, origin), avatar: (person, size) => avatarHTML(person, size, lang),
-    tier: tierHTML, name: (name) => shownName(name, lang), cta: () => cta(lang),
+    tier: tierHTML, name: (name) => shownName(name, lang), cta: () => cta(lang), opened: `${ACCOUNTS}/v1/recaps/${id}/opened`,
   });
   return page({ ...head, image: head.image || `${origin}/og/${OG_IMAGE[lang]}.jpg`, url: `${origin}/y/${id}`, lang }, body);
 }

@@ -5219,3 +5219,10 @@
 "Up %lld%%" = "위 %lld%%";
 "Down %lld%%" = "아래 %lld%%";
 "Video Tags on Bottom Left" = "비디오 태그 왼쪽 아래";
+"Year in Review Shared" = "올해 돌아보기 공유";
+"+%lld a year, when someone opens your link" = "매년 +%lld, 누군가 링크를 열면";
+"The first time someone opens the link to your Year in Review. Once for each year." = "누군가 올해 돌아보기 링크를 처음 열면 받습니다. 연도마다 한 번입니다.";
+"Share It, Get %lld Points" = "공유하고 %lld포인트 받기";
+"You Got %lld Points" = "%lld포인트를 받았습니다";
+"Someone opened the link to your Year in Review." = "누군가 올해 돌아보기 링크를 열었습니다.";
+"+%lld points" = "+%lld포인트";

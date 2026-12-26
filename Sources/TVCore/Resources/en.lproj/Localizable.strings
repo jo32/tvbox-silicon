@@ -5219,3 +5219,10 @@
 "Up %lld%%" = "Up %lld%%";
 "Down %lld%%" = "Down %lld%%";
 "Video Tags on Bottom Left" = "Video Tags on Bottom Left";
+"Year in Review Shared" = "Year in Review Shared";
+"+%lld a year, when someone opens your link" = "+%lld a year, when someone opens your link";
+"The first time someone opens the link to your Year in Review. Once for each year." = "The first time someone opens the link to your Year in Review. Once for each year.";
+"Share It, Get %lld Points" = "Share It, Get %lld Points";
+"You Got %lld Points" = "You Got %lld Points";
+"Someone opened the link to your Year in Review." = "Someone opened the link to your Year in Review.";
+"+%lld points" = "+%lld points";
