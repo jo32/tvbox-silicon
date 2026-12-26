@@ -70,18 +70,20 @@ public struct MusicLyricsSearch: Sendable {
         return try? await MusicHTTP.withTimeout(timeout) { try await catalog.lyrics(songID: candidate.songID) }
     }
 
-    /// Each catalog's list in its own order, merged: closest to `track` first, then by place in its list, the
-    /// catalogs taking turns. Repeats go.
+    /// Each catalog's list in its own order, merged: closest to `track` first — title and artist, then how near
+    /// its length is to the song's (#10054), then by place in its list, the catalogs taking turns. Repeats go.
     static func ranked(_ lists: [[MusicLyricsCandidate]], near track: MusicTrack?) -> [MusicLyricsCandidate] {
-        var entries: [(candidate: MusicLyricsCandidate, score: Int, place: Int, catalog: Int)] = []
+        var entries: [(candidate: MusicLyricsCandidate, score: Int, gap: Double, place: Int, catalog: Int)] = []
         var seen = Set<String>()
         for (catalog, list) in lists.enumerated() {
             for (place, candidate) in list.enumerated() where seen.insert(candidate.id).inserted {
-                entries.append((candidate, track.map { closeness(candidate, to: $0) } ?? 0, place, catalog))
+                let gap = candidate.duration.flatMap { length in track?.duration.map { abs(length - $0) } } ?? .infinity
+                entries.append((candidate, track.map { closeness(candidate, to: $0) } ?? 0, gap, place, catalog))
             }
         }
         return entries.sorted {
             if $0.score != $1.score { return $0.score > $1.score }
+            if $0.gap != $1.gap { return $0.gap < $1.gap }
             if $0.place != $1.place { return $0.place < $1.place }
             return $0.catalog < $1.catalog
         }.map(\.candidate)
