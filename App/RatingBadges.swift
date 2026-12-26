@@ -72,6 +72,12 @@ enum RatingSites {
     }
 }
 
+/// The dark capsule behind scores on a picture (#9959): on until the viewer turns it off in Settings ›
+/// Appearance › Rating Sources, where the scores then sit on the picture itself.
+enum RatingBackground {
+    static let key = "ratings.background"
+}
+
 /// One site's score as every rating in the app shows it: the site's logo, then the score. The logos are the sites' own
 /// marks as vector art in Assets.xcassets/Ratings (sources in Docs/THIRD_PARTY_NOTICES.md); nothing is fetched.
 struct RatingValue: Hashable, Identifiable {
@@ -275,6 +281,7 @@ struct RatingBadgeRow: View {
     var limit = Int.max
     /// On a picture (the hero, a banner): white scores in one dark capsule, so they read on any backdrop.
     var onPicture = false
+    @AppStorage(RatingBackground.key) private var background = true
     var body: some View {
         let shown = Array(values.prefix(limit))
         if !shown.isEmpty {
@@ -286,11 +293,15 @@ struct RatingBadgeRow: View {
                 }
             }
             .accessibilityElement(children: .combine)
-            if onPicture {
+            if onPicture, background {
                 row.environment(\.colorScheme, .dark).foregroundStyle(.white)
                     .padding(.horizontal, size * 0.6).padding(.vertical, size * 0.32)
                     .background(.black.opacity(0.42), in: Capsule())
                     .overlay { Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
+            } else if onPicture {
+                // No capsule (#9959): white scores on the picture, shadowed so they still read on a bright one.
+                row.environment(\.colorScheme, .dark).foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.55), radius: size * 0.18, y: size * 0.06)
             } else {
                 row
             }
