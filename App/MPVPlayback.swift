@@ -556,6 +556,9 @@ final class MPVPlayback {
             buffering = false
             guard !started else { return }
             started = true
+            // A new engine forgets the speed it was given before its load: the next episode played at 1× under a menu
+            // that said 2× (#10147).
+            if speed != 1 { bridge.setRate(speed) }
             readMedia(bridge)
             Diagnostics.shared.record(.info, "aether", "first frame ms=\(Self.ms(since: opened)) codec=\(media.videoCodec ?? "-") size=\(media.width)x\(media.height) \(summary)")
             onFirstFrame?()

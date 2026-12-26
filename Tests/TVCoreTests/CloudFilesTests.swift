@@ -577,6 +577,31 @@ import Testing
         #expect(channel.historyContext?.episodeFlag == "alist." + server.id)
     }
 
+    /// A drive opened as a source (Watch Now) names only its page's folder: the subtitles beside the file, and in its
+    /// Subs folder, were never looked for (#10164).
+    @Test func aDriveSourceFindsTheSubtitlesBesideItsFile() async throws {
+        let tree: [String: [CloudFile]] = [
+            "show": [CloudFile(id: "s1", name: "Season #1", isFolder: true), CloudFile(id: "zm", name: "字幕", isFolder: true), CloudFile(id: "e0", name: "E00.mkv", isFolder: false)],
+            "zm": [CloudFile(id: "a", name: "E00.srt", isFolder: false)],
+            "s1": [CloudFile(id: "e1", name: "E01.mkv", isFolder: false), CloudFile(id: "b", name: "E01.ass", isFolder: false), CloudFile(id: "subs", name: "Subs", isFolder: true)],
+            "subs": [CloudFile(id: "c", name: "E01.en.srt", isFolder: false)],
+            "/films": [CloudFile(id: "/films/A.srt", name: "A.srt", isFolder: false)],
+        ]
+        func names(_ video: CloudFile, line: String, in drive: CloudFilesDrive) async -> [String] {
+            let context = PlaybackHistoryContext(origin: URL(string: "https://a.example")!, sourceKey: CloudFilesSource.site(drive).key, sourceName: "",
+                                                 videoID: CloudFilesSource.Entry(video).token, videoName: "", poster: nil, episodeID: "0-0", episodeName: "", episodeFlag: line)
+            return await CloudFiles.subtitles(besideSource: context, in: drive) { folder in try #require(tree[folder]) }.map(\.name)
+        }
+        let show = CloudFile(id: "show", name: "Show", isFolder: true)
+        #expect(await names(show, line: "Show", in: .pan115) == ["E00.srt"])
+        #expect(await names(show, line: CloudFilesSource.lineName("Season #1"), in: .pan115) == ["E01.ass", "E01.en.srt"])
+        // A file by itself: a server's path says where it is, a drive's id doesn't.
+        let film = CloudFile(id: "/films/A.mkv", name: "A.mkv", isFolder: false)
+        #expect(await names(film, line: "NAS", in: .alist(AListServer(name: "NAS", address: "http://dav.test", kind: .webdav))) == ["A.srt"])
+        #expect(await names(film, line: "115", in: .pan115).isEmpty)
+        #expect(await names(show, line: "Show", in: .alist(AListServer(name: "Emby", address: "http://emby.test", kind: .emby))).isEmpty)
+    }
+
     @Test func serversSavedBeforeWebDAVAreAList() throws {
         let saved = Data(#"[{"id":"a","name":"NAS","address":"http://nas:5244","root":"/","username":"","password":"","folderPassword":""}]"#.utf8)
         #expect(try JSONDecoder().decode([AListServer].self, from: saved).first?.isWebDAV == false)
