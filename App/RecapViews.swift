@@ -469,7 +469,12 @@ struct RecapEditor: View {
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
         .frame(maxWidth: 560).frame(maxWidth: .infinity)
+        #if os(macOS)
+        // Not on under the sidebar, whose glass showed it as a block of another colour.
+        .background(.bar, ignoresSafeAreaEdges: .bottom)
+        #else
         .background(.bar)
+        #endif
     }
 
     private func make(_ material: Recap.Material) {
