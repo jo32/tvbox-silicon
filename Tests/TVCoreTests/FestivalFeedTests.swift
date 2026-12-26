@@ -231,6 +231,19 @@ private func feed(_ json: String) throws -> FestivalFeed {
     #expect(try JSONDecoder().decode(FestivalFeed.self, from: JSONEncoder().encode(decoded)) == decoded)
 }
 
+/// The viewer's year is the app's own page: it needs no address. A page this build doesn't know falls back to one.
+@Test func yearInReviewTab() throws {
+    let decoded = try feed(#"""
+    {"festivals":[],"tabs":[{"id":"year","title":"Year","page":"yearInReview","start":"2026-12-26","end":"2027-01-15"},
+                            {"id":"later","title":"Later","page":"somethingNew"},
+                            {"id":"both","title":"Both","page":"somethingNew","url":"https://yingxia.getmegaportal.com/x"}]}
+    """#)
+    let on = decoded.tabs(for: build, at: MessageFeed.Message.date("2026-12-30")!)
+    #expect(on.map(\.id) == ["year", "both"])
+    #expect(on.map(\.isYearInReview) == [true, false])
+    #expect(decoded.tabs(for: build, at: MessageFeed.Message.date("2027-02-01")!).map(\.id) == ["both"])
+}
+
 @Test func atMostThreeWebTabs() throws {
     let tabs = (1...5).map { #"{"id":"\#($0)","title":"T","url":"https://yingxia.getmegaportal.com/\#($0)"}"# }.joined(separator: ",")
     #expect(try feed(#"{"festivals":[],"tabs":[\#(tabs)]}"#).tabs(for: build).map(\.id) == ["1", "2", "3"])
