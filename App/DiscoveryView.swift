@@ -2127,39 +2127,42 @@ struct RecommendationsView: View {
     }
 
     #if !os(tvOS)
-    /// The chosen source as a capsule that opens it, and a switch beside it that opens the Sources page to choose another.
+    /// The chosen source as a capsule that switches to another, and Details beside it opening the source's
+    /// own page: the name used to open the page and switching sat beside it as a bare icon, so the first
+    /// button did not do what its name promised (#9918, as the comics page's in #9914).
     private func sourcePickerButton(_ site: Site) -> some View {
         HStack(spacing: 8) {
-            sourceNameButton(site)
             Button { pickSource(site) } label: {
-                Image(systemName: "arrow.left.arrow.right").font(.subheadline.weight(.semibold))
-                    .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
-                    .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Circle())
-                    .contentShape(Circle())
+                HStack(spacing: 6) {
+                    Text(site.name).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
+                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .layoutPriority(1)
+            .contextMenu { sourceActions(site) }
             .accessibilityLabel(L10n.text("Recommendation Source"))
             .accessibilityIdentifier("recommendations.switch")
             #if os(macOS)
             .help(L10n.text("Recommendation Source"))
             #endif
-        }
-    }
-
-    private func sourceNameButton(_ site: Site) -> some View {
-        Button { openSite(site) } label: {
-            HStack(spacing: 6) {
-                Text(site.name).lineLimit(1)
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Button { openSite(site) } label: {
+                HStack(spacing: 6) {
+                    Text(L10n.text("Details")).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
+                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+                .contentShape(Capsule())
             }
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
-            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
-            .contentShape(Capsule())
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("recommendations.open")
         }
-        .buttonStyle(.plain)
-        .contextMenu { sourceActions(site) }
-        .accessibilityIdentifier("recommendations.open")
     }
     #endif
 

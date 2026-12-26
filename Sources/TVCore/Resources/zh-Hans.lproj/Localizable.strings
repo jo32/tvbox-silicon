@@ -1326,6 +1326,7 @@
 "Country or Region" = "国家或地区";
 "Information" = "信息";
 "Hide Grouped Subscriptions" = "隐藏已分组的订阅";
+"Details" = "详情";
 "Details from TMDB" = "详情来自 TMDB";
 "Not This Title?" = "不是这部？";
 "This product uses the TMDB API but is not endorsed or certified by TMDB." = "本产品使用 TMDB API，但未获 TMDB 认可或认证。";
