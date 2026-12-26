@@ -5646,6 +5646,8 @@ extension PlaybackSession {
             objects = ObjectAudio.playsInAether(Remux.hasLosslessObjects(url), engine: PlayerEngine.effective, isOn: ObjectAudio.isOn(),
                                                 aetherRuns: AetherEngineLoader.isAvailable, convertsPicture: converts, failed: failedEngines)
             guard let chosen = fel || av1 || objects ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
+            // Dolby Vision 5 in an engine that would show it green and purple stays with AVPlayer, whatever is picked.
+            if !refusedFile, vision?.showsColors(in: chosen) == false { return false }
             guard MPVPlayback.forced || converts || fel || av1 || objects || refusedFile, let source = Remux.handOff(url) else { return false }
             if refusedFile {
                 retrying(via: "container-mpv")
@@ -5975,8 +5977,8 @@ extension PlaybackSession {
         }
         switch engine {
         case .avPlayer: return false
-        case .mpv: return true
-        case .aether: return AetherEngineLoader.isAvailable
+        case .mpv: return Remux.dolbyVisionSource(url)?.showsColors(in: .mpv) != false
+        case .aether: return AetherEngineLoader.isAvailable && Remux.dolbyVisionSource(url)?.showsColors(in: .aether) != false
         case .automatic:
             return !failedEngines.contains(.mpv) && Remux.convertsHDRPicture(url)
                 || DolbyVisionFEL.playsInAether(Remux.dolbyVisionSource(url), engine: .automatic, isOn: DolbyVisionFEL.composes(),

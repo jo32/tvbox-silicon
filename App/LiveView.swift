@@ -227,7 +227,10 @@ struct LiveSourceGrid: View {
     }
 
     private func playlistSection(_ title: String, _ playlists: [LiveSource]) -> some View {
-        let folded = collapsed.contains(title)
+        // Folding is the Live tab's, where the heading that unfolds it shows. Watch Now lists the playlists
+        // untitled (`titled: false`): honouring the fold there hid every imported playlist with no way to
+        // bring it back from that page, leaving only the built-in platforms (#4341).
+        let folded = titled && collapsed.contains(title)
         return VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             if titled {
                 Button {

@@ -92,3 +92,41 @@ private func schedule(_ id: Int, season: Int, dates: [String?]) -> AirSchedule {
     let empty = try #require(UserDefaults(suiteName: "follow-updates-" + UUID().uuidString))
     #expect(FollowUpdates.loadBaseline(from: empty) == [:])
 }
+
+/// #9801, #10111: the coming episodes' alerts are planned ahead, a day already counted isn't, and one that came isn't
+/// announced again by the next check.
+@Test func followAlertsArePlannedAheadAndNotRepeated() throws {
+    let zone = try #require(TimeZone(identifier: "Asia/Shanghai"))
+    func at(_ day: String, _ hour: Int) -> Date { AirSchedule.date(day, timeZone: zone)!.addingTimeInterval(TimeInterval(hour - 12) * 3600) }
+    let shows = [FollowedShow(id: 1, name: "A"), FollowedShow(id: 2, name: "B")]
+    let schedules = [
+        1: schedule(1, season: 1, dates: ["2026-12-19", "2026-12-26", "2026-12-27", "2026-12-27", "2027-02-01"]),
+        2: schedule(2, season: 3, dates: ["2026-12-28", nil]),
+    ]
+    let baseline = [1: FollowUpdateEntry(season: 1, airedCount: 1, checkedDay: "2026-12-25"),
+                    2: FollowUpdateEntry(season: 2, airedCount: 8, checkedDay: "2026-12-25")]
+    let plan = FollowUpdates.plan(shows: shows, schedules: schedules, baseline: baseline, now: at("2026-12-26", 8), timeZone: zone)
+    #expect(plan.map(\.day) == ["2026-12-26", "2026-12-27", "2026-12-28"])
+    #expect(plan.map(\.episodes) == [[2], [3, 4], [1]] && plan.map(\.airedCount) == [2, 4, 1])
+    #expect(plan.map(\.isNewSeason) == [false, false, true])
+    #expect(plan[0].date(timeZone: zone) == at("2026-12-26", 10))
+    // Past its hour, or counted by a check that morning: not planned.
+    #expect(FollowUpdates.plan(shows: shows, schedules: schedules, baseline: baseline, now: at("2026-12-26", 11), timeZone: zone).count == 2)
+    var checked = baseline
+    checked[1]?.airedCount = 2
+    #expect(FollowUpdates.plan(shows: shows, schedules: schedules, baseline: checked, now: at("2026-12-26", 8), timeZone: zone).count == 2)
+    #expect(FollowUpdates.plan(shows: shows, schedules: schedules, baseline: baseline, now: at("2026-12-26", 8), timeZone: zone, limit: 1).count == 1)
+
+    // Before its hour nothing came; after it, the check has nothing to say, and says what came later.
+    #expect(FollowUpdates.counting(plan, into: baseline, now: at("2026-12-26", 9), timeZone: zone) == baseline)
+    let came = FollowUpdates.counting(plan, into: baseline, now: at("2026-12-26", 12), timeZone: zone)
+    #expect(FollowUpdates.evaluate(shows: shows, schedules: schedules, baseline: came, today: "2026-12-26").updates.isEmpty)
+    #expect(FollowUpdates.evaluate(shows: shows, schedules: schedules, baseline: came, today: "2026-12-27").updates.map(\.episodes) == [[3, 4]])
+    // A baseline further along stays.
+    #expect(FollowUpdates.counting(plan, into: [1: FollowUpdateEntry(season: 2, airedCount: 1, checkedDay: "2026-12-26")],
+                                   now: at("2026-12-26", 12), timeZone: zone)[1]?.season == 2)
+
+    let defaults = try #require(UserDefaults(suiteName: "follow-plan-" + UUID().uuidString))
+    FollowUpdates.savePlan(plan, to: defaults)
+    #expect(FollowUpdates.loadPlan(from: defaults) == plan)
+}

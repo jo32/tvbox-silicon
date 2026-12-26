@@ -566,6 +566,7 @@ import VideoToolbox
             let dovi = try #require(RemuxPlan.box("dvcC", in: initialization), "\(name)")
             #expect(RemuxPlan.doviCodec(dovi)?.codec == "dvh1.05.01" && Remux.isDolbyVision(url), "\(name)")
             #expect(Remux.hdrPicture(url)?.dolbyVision == true, "\(name)")
+            #expect(Remux.dolbyVisionSource(url)?.isDeclared == false, "\(name)")
         }
     }
 
@@ -1567,7 +1568,7 @@ import VideoToolbox
     @Test func handOffKeepsTheSourceOpenAndLeavesDolbyVision5() async throws {
         let url = try await Remux.open(try Remux.fileSource(fixture("remux-dv5-reshape.mkv")), subtitles: [], headers: [:],
                                        session: RangeServer.session, translator: nil, device: .init(hdr: false))
-        #expect(!Remux.convertsHDRPicture(url))
+        #expect(!Remux.convertsHDRPicture(url) && Remux.dolbyVisionSource(url)?.isDeclared == true)
         let source = try #require(Remux.handOff(url))
         #expect(!Remux.isRemuxed(url) && Remux.handOff(url) == nil)
         // The repackager's thread winds down without closing the file.
