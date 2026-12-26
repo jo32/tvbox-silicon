@@ -452,6 +452,12 @@ struct MusicNowPlayingScreen: View {
                     audioFormat(format, music: music, belowScrubber: false)
                         .padding(.top, 2)
                 }
+                // Its row is kept while the channel is still being looked for, so the title and the cover don't move up
+                // once the sound starts (#9896).
+                if panel != .lyrics, music.track != nil, MusicSkinParts.format(music) == nil {
+                    Text(" ").font(.caption2.weight(.semibold)).lineLimit(1).padding(.vertical, 2).padding(.top, 2)
+                        .accessibilityHidden(true)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let track = music.track {
@@ -968,9 +974,9 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// An iPhone on iOS 18 and later zooms out of the mini player. On iPad Turntable opens full screen (#5167),
-    /// while other styles keep their page-sized sheet. The two iPad presentations are attached throughout:
-    /// changing style inside one doesn't dismiss it or present the other until the next opening.
+    /// An iPhone on iOS 18 and later zooms out of the mini player. On iPad every style opens full screen, as
+    /// Turntable already did (#5167): the page-sized sheet left the player short of the screen in the other
+    /// styles, which iPad listeners kept reporting (#5341, #1439, #5998).
     @ViewBuilder func musicNowPlaying(isPresented: Binding<Bool>, zoom: Namespace.ID, store: Store) -> some View {
         if #available(iOS 18, *), MusicNowPlayingScreen.phoneCoversScreen {
             fullScreenCover(isPresented: isPresented) {
@@ -980,21 +986,11 @@ extension View {
             }
             .environment(\.nowPlayingZoom, zoom)
         } else if UIDevice.current.userInterfaceIdiom == .pad {
-            let turntable = MusicSkinAccess.shared.openingSkin == .turntable
-            fullScreenCover(isPresented: Binding(
-                get: { isPresented.wrappedValue && turntable },
-                set: { if turntable && MusicSkinAccess.shared.openingSkin == .turntable { isPresented.wrappedValue = $0 } }
-            )) {
+            fullScreenCover(isPresented: isPresented) {
                 MusicNowPlayingStack()
                     .environment(\.nowPlayingCoversScreen, true)
                     .environment(store)
                     .growsFromMusicBar(in: zoom)
-            }
-            .sheet(isPresented: Binding(
-                get: { isPresented.wrappedValue && !turntable },
-                set: { if !turntable && MusicSkinAccess.shared.openingSkin != .turntable { isPresented.wrappedValue = $0 } }
-            )) {
-                MusicNowPlayingStack().nowPlayingSheetSize().growsFromMusicBar(in: zoom)
             }
             .environment(\.nowPlayingZoom, zoom)
         } else {
