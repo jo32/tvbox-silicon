@@ -138,3 +138,34 @@ private let pack = """
     let svgOnly = #"{"filters": [{"id": "r4", "pattern": "4K", "imageURL": "https://example.com/4K.SVG"}]}"#
     #expect(try BadgePack(data: Data(svgOnly.utf8)).count == 0)
 }
+
+/// Badge pictures are saved by address and read back, so a later launch doesn't download them again (#10032,
+/// #8079); Refresh Badge Pack forgets them, oversized pictures aren't saved, and pruning keeps the newest.
+@Test func badgePicturesAreSavedReadBackAndForgotten() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("badge-pictures-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let one = URL(string: "https://example.com/4k.png")!
+    let two = URL(string: "https://example.com/dv.png")!
+    let three = URL(string: "https://example.com/atmos.png")!
+    #expect(BadgePictures.saved(for: one, in: directory) == nil)
+    #expect(BadgePictures.save(Data([1, 2, 3]), for: one, in: directory))
+    #expect(BadgePictures.saved(for: one, in: directory) == Data([1, 2, 3]))
+    #expect(BadgePictures.file(for: one, in: directory) != BadgePictures.file(for: two, in: directory))
+    BadgePictures.forget(one, in: directory)
+    #expect(BadgePictures.saved(for: one, in: directory) == nil)
+    // A picture over the bound is shown by the caller but never saved.
+    #expect(!BadgePictures.save(Data(count: BadgePictures.largest + 1), for: one, in: directory))
+    #expect(BadgePictures.saved(for: one, in: directory) == nil)
+    // Pruning keeps the most recently used.
+    for (url, byte) in [(one, UInt8(1)), (two, UInt8(2)), (three, UInt8(3))] {
+        #expect(BadgePictures.save(Data([byte]), for: url, in: directory))
+    }
+    let old = Date(timeIntervalSince1970: 1_700_000_000)
+    try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: BadgePictures.file(for: one, in: directory).path)
+    try FileManager.default.setAttributes([.modificationDate: old.addingTimeInterval(60)], ofItemAtPath: BadgePictures.file(for: two, in: directory).path)
+    try FileManager.default.setAttributes([.modificationDate: old.addingTimeInterval(120)], ofItemAtPath: BadgePictures.file(for: three, in: directory).path)
+    BadgePictures.prune(directory, keeping: 2)
+    #expect(BadgePictures.saved(for: one, in: directory) == nil)
+    #expect(BadgePictures.saved(for: two, in: directory) == Data([2]))
+    #expect(BadgePictures.saved(for: three, in: directory) == Data([3]))
+}

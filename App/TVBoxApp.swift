@@ -29,6 +29,7 @@ import TVCore
     @State private var pluginSourceLink: LivePluginSourceLink?
     /// A link to a subtitle source, a danmaku server or a badge pack, waiting for the viewer to agree (#7416).
     @State private var settingImport: SettingImportLink?
+    @AppStorage(FollowNotifications.alertsEnabledKey) private var followAlerts = true
     #endif
     init() {
         // First: an Apple TV whose preferences a live plugin's channel list made too big stopped at every launch, at the
@@ -245,14 +246,23 @@ import TVCore
                     if phase == .active {
                         Task {
                             await FollowNotifications.checkNow(store: store)
+                            #if os(iOS) || os(macOS)
+                            await FollowNotifications.planAhead(store: store)
+                            #endif
                             await PodcastNotifications.checkNow(store: store)
                             await ShelfNotifications.checkNow()
                         }
                     }
                 }
+                #if os(iOS) || os(macOS)
+                .onChange(of: store.followedShows.shows.map(\.id)) { _, _ in Task { await FollowNotifications.planAhead(store: store) } }
+                .onChange(of: followAlerts) { _, _ in Task { await FollowNotifications.planAhead(store: store) } }
+                #endif
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         #if os(iOS) || os(macOS)
+                        // The permission asked for on following a series may have been answered since.
+                        Task { await FollowNotifications.planAhead(store: store) }
                         WidgetPublisher.shared.flush()
                         #endif
                         #if os(iOS) || os(tvOS)

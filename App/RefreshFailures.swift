@@ -28,6 +28,10 @@ import TVCore
         all.removeAll { $0.kind == failure.kind && $0.item == failure.item }
     }
 
+    /// "Dismiss This Time" on the list page (#9036): clear the banner and the list in one go instead of
+    /// swiping each failure away. The next update reports whatever still fails afresh, as dismissing one does.
+    func dismissAll() { all = [] }
+
     /// Another profile has its own sources.
     func reset() { all = [] }
 }
@@ -46,6 +50,7 @@ struct RefreshFailuresNotice: View {
 /// Everything the last update left on its last copy, by kind, each with why, and one action to try them again.
 struct RefreshFailuresPage: View {
     @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
     private let failures = RefreshFailures.shared
     @State private var retrying = false
 
@@ -54,6 +59,13 @@ struct RefreshFailuresPage: View {
             SettingsGroup(footer: failures.all.isEmpty ? L10n.text("Up to Date") : L10n.text("They keep their last copies until an update works.")) {
                 SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Try Again"), busy: retrying) { retry() }
                     .disabled(retrying)
+                if !failures.all.isEmpty {
+                    SettingsActionRow(symbol: "stop.circle", title: L10n.text("Dismiss This Time"), destructive: true) {
+                        failures.dismissAll()
+                        dismiss()
+                    }
+                    .disabled(retrying)
+                }
             }
             ForEach(sections, id: \.title) { section in
                 SettingsGroup(title: section.title) {

@@ -369,9 +369,11 @@ public struct NovelBookmark: Codable, Hashable, Sendable, Identifiable {
     public var position: Double
     public var excerpt: String
     public var created: Date
-    public init(id: UUID = UUID(), chapterIndex: Int, chapterTitle: String, position: Double, excerpt: String, created: Date = Date()) {
+    /// What the reader wrote about the place (#7935). Optional, so shelves saved before it load as they are.
+    public var note: String?
+    public init(id: UUID = UUID(), chapterIndex: Int, chapterTitle: String, position: Double, excerpt: String, created: Date = Date(), note: String? = nil) {
         self.id = id; self.chapterIndex = chapterIndex; self.chapterTitle = chapterTitle
-        self.position = min(1, max(0, position)); self.excerpt = excerpt; self.created = created
+        self.position = min(1, max(0, position)); self.excerpt = excerpt; self.created = created; self.note = note
     }
 }
 
@@ -914,10 +916,33 @@ public actor NovelBooks {
 
     /// Chapters fetched at once by downloads, however many run: a site is asked no harder for two books than for one.
     static let downloadLanes = 4
-    /// Chapters in a row that fail before a download gives up on its source.
+    /// Chapters in a row that fail before a download gives up on its source. More than the lanes: the app stopping off
+    /// screen fails every chapter under way at once, and that alone must not end the book.
     static let downloadFailures = 5
     private var freeLanes = NovelBooks.downloadLanes
     private var laneWaiters: [CheckedContinuation<Void, Never>] = []
+    /// When the next chapter of a paced source may start, by source: the pace is between starts, so the
+    /// time a chapter takes counts towards it.
+    private var pacedStarts: [String: ContinuousClock.Instant] = [:]
+
+    /// A paced chapter's start: now, or when the previous chapter's interval runs out.
+    static func paceStart(after previous: ContinuousClock.Instant?, now: ContinuousClock.Instant) -> ContinuousClock.Instant {
+        guard let previous, previous > now else { return now }
+        return previous
+    }
+
+    /// Books this chapter's start and says how long to wait for it. Booking is one actor step, so chapters
+    /// asking together take successive slots instead of all waking at once.
+    private func paceWait(sourceKey: String, interval: Duration) -> Duration {
+        let now = ContinuousClock.now
+        let start = Self.paceStart(after: pacedStarts[sourceKey], now: now)
+        pacedStarts[sourceKey] = start + interval
+        return now.duration(to: start)
+    }
+    /// A chapter that waited for a lane after its pace starts later than booked, so the next one is put off with it.
+    private func paceStarted(sourceKey: String, interval: Duration) {
+        pacedStarts[sourceKey] = max(pacedStarts[sourceKey] ?? .now, .now + interval)
+    }
 
     private func takeLane() async {
         if freeLanes > 0 { freeLanes -= 1; return }
@@ -937,8 +962,9 @@ public actor NovelBooks {
     /// Saves the chapters in `indexes` (skipping the already-on-disk ones) so the book reads with no network (#1816).
     /// A quiet read, like `prefetch`: a chapter that fails does not stop the rest, a run of them does.
     /// Chapters are fetched `downloadLanes` at a time through the pooled runtimes; a source that sets its own pace
-    /// (`concurrentRate`) one at a time at that pace. A source that signs in may keep the session in its reading
-    /// runtime only: a chapter the pool can't get is asked there, and once that helps the rest go there too.
+    /// (`concurrentRate`) has its chapters start at that pace, as many at once as it allows (`requestOverlap`).
+    /// A source that signs in may keep the session in its reading runtime only: a chapter the pool can't get is asked
+    /// there, and once that helps the rest go there too.
     /// `progress` is told how many of the chapters it set out to fetch are settled (saved or failed) and how many
     /// there are. Cancelling the caller's task stops it after the chapters under way.
     @discardableResult
@@ -948,11 +974,17 @@ public actor NovelBooks {
         let wanted = indexes.filter { chapters.indices.contains($0) && !chapters[$0].isVolume && !hasContent(book, chapters[$0]) && seen.insert($0).inserted }
         let source = try? await Self.source(book.sourceKey)
         let pace = source?.requestInterval, signsIn = source?.signsIn == true
-        return await Self.download(wanted, lanes: pace == nil ? Self.downloadLanes : 1, progress: progress) { index, reading in
+        return await Self.download(wanted, lanes: pace == nil ? Self.downloadLanes : source?.requestOverlap ?? 1, progress: progress) { index, reading in
+            // The pace is waited out before taking a lane, so a chapter holding its slot does not hold
+            // one of the shared lanes away from other books while it waits.
+            if let pace {
+                let wait = await self.paceWait(sourceKey: book.sourceKey, interval: pace)
+                if wait > .zero { try? await Task.sleep(for: wait) }
+            }
             await self.takeLane()
+            if let pace { await self.paceStarted(sourceKey: book.sourceKey, interval: pace) }
             let step = await self.downloadChapter(book, chapters: chapters, index: index, reading: reading, signsIn: signsIn)
             await self.leaveLane()
-            if let pace, step != .cancelled { try? await Task.sleep(for: pace) }
             return step
         }
     }

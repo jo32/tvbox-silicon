@@ -538,6 +538,16 @@ import Testing
         }
     }
 
+    /// #10083: a share adopted from another device by iCloud sync has its user name but no password, and was told the
+    /// password was wrong. It asks to sign in; a password that is wrong still says so.
+    @Test func aShareWithoutItsPasswordAsksToSignIn() async throws {
+        let client = WebDAV(session: WebDAVStub.session)
+        var server = AListServer(name: "NAS", address: "http://dav.test", root: "/NAS", username: "me", kind: .webdav)
+        await #expect(throws: CloudFilesError.signInRequired("NAS")) { try await client.list(server, path: "/NAS") }
+        server.password = "wrong"
+        await #expect(throws: TVError.self) { try await client.list(server, path: "/NAS") }
+    }
+
     /// #3505: a share whose http:// address redirects to https:// (as some hosted ones do) turned the right account
     /// away, because URLSession drops `Authorization` on a redirect. It keeps it within the host now, and the share is
     /// saved at the address it moved to.
