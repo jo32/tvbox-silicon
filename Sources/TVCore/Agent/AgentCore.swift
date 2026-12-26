@@ -229,7 +229,7 @@ public struct APIKeyConnection: Codable, Equatable, Sendable {
 /// Ready-made API key connections. Every preset speaks a wire format the app already implements, so it needs no
 /// per-provider client: the preset fills in the server and API, and the viewer only supplies the key.
 public enum APIKeyProvider: String, Codable, CaseIterable, Sendable, Identifiable {
-    case openAI, deepSeek, claude, kimi, qwen, glm, openRouter, custom
+    case openAI, deepSeek, claude, kimi, qwen, glm, openRouter, martLLM, custom
 
     public var id: String { rawValue }
 
@@ -243,6 +243,7 @@ public enum APIKeyProvider: String, Codable, CaseIterable, Sendable, Identifiabl
         case .qwen: return APIKeyConnection(baseURL: URL(string: "https://dashscope.aliyuncs.com/compatible-mode/v1")!, wire: .chatCompletions)
         case .glm: return APIKeyConnection(baseURL: URL(string: "https://open.bigmodel.cn/api/paas/v4")!, wire: .chatCompletions)
         case .openRouter: return APIKeyConnection(baseURL: URL(string: "https://openrouter.ai/api/v1")!, wire: .chatCompletions)
+        case .martLLM: return APIKeyConnection(baseURL: URL(string: "https://api.martllm.com/v1")!, wire: .chatCompletions)
         case .custom: return nil
         }
     }
@@ -265,6 +266,8 @@ public extension APIKeyProvider {
     var automaticModels: [String] {
         switch self {
         case .qwen: return ["qwen-plus", "qwen-max", "qwen-turbo"]
+        // MartLLM lists every kind of model on one key; Automatic takes a chat model it is known to serve (#10172).
+        case .martLLM: return ["google/gemini-3.7-flash", "openai/gpt-oss-20b"]
         default: return []
         }
     }
