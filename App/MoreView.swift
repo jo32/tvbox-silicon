@@ -168,7 +168,9 @@ extension AppSection {
         switch icons.glyph(for: rawValue) {
         case .system(let name)?: TabIconPalette.hasSymbol(name) ? name : icon
         case .kubai(let name)?: IconStyle.symbol(for: name).flatMap { TabIconPalette.hasSymbol($0) ? $0 : nil } ?? icon
-        case nil: icon
+        // Incognito's own symbol says whether it is on (#10112): a crossed-out eye while it is off read as
+        // already on. A picked icon stays the viewer's pick, on or off.
+        case nil: self == .incognito && !Incognito.shared.isOn ? "eye.fill" : icon
         }
     }
 

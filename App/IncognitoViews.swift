@@ -112,7 +112,7 @@ struct IncognitoTVRow: View {
         let on = Incognito.shared.isOn
         Button { Incognito.shared.toggle() } label: {
             HStack {
-                Label(AppSection.incognito.title, systemImage: AppSection.incognito.icon)
+                Label(AppSection.incognito.title, systemImage: on ? AppSection.incognito.icon : "eye.fill")
                 Spacer(minLength: 20)
                 Text(L10n.text(on ? "On" : "Off")).foregroundStyle(.secondary)
             }
