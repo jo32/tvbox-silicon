@@ -156,3 +156,13 @@ private final class FakeBrowse: MusicBrowseSource, @unchecked Sendable {
                        MusicBrowseSection(id: "albums", title: "Albums", collections: [list(.qq, "2"), list(.qq, "a")])]
     #expect(MusicBrowse.merge([recommended]).map(\.id) == ["playlists", "albums"])
 }
+
+@Test func hiddenMusicShelvesStayHiddenUntilRestored() {
+    let shelf = { (id: String) in MusicBrowseSection(id: id, title: id, collections: []) }
+    let sections = [shelf(MusicBrowse.charts), shelf(MusicBrowse.playlists), shelf("spider:demo")]
+    #expect(MusicBrowse.shown(sections, hidden: "").map(\.id) == sections.map(\.id))
+    let saved = MusicBrowse.hidingShelf(MusicBrowse.charts, in: "")
+    #expect(MusicBrowse.shown(sections, hidden: saved).map(\.id) == [MusicBrowse.playlists, "spider:demo"])
+    #expect(MusicBrowse.hidingShelf(MusicBrowse.charts, in: saved) == saved)
+    #expect(MusicBrowse.shown(sections, hidden: "").count == 3)
+}

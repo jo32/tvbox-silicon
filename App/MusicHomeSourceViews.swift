@@ -411,6 +411,7 @@ extension MusicHomeSection {
 struct MusicHomeLayoutEditor: View {
     @StoredSetting(MusicHomeSection.orderKey) private var order = ""
     @StoredSetting(MusicHomeSection.hiddenKey) private var hidden = ""
+    @StoredSetting(MusicBrowse.hiddenShelvesKey) private var hiddenShelves = ""
 
     var body: some View {
         let sections = MusicHomeSection.ordered(order), ids = sections.map(\.rawValue)
@@ -435,8 +436,8 @@ struct MusicHomeLayoutEditor: View {
                 Text(L10n.text("Drag a shelf to move it."))
             }
             Section {
-                Button(L10n.text("Restore Defaults")) { order = ""; hidden = "" }
-                    .disabled(order.isEmpty && hidden.isEmpty)
+                Button(L10n.text("Restore Defaults")) { order = ""; hidden = ""; hiddenShelves = "" }
+                    .disabled(order.isEmpty && hidden.isEmpty && hiddenShelves.isEmpty)
                     .accessibilityIdentifier("music.layout.reset")
             }
         }

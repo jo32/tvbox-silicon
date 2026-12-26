@@ -41,6 +41,21 @@ public enum MusicBrowse {
         }
     }
 
+    /// Shelves the listener hid from the Music page (#6866): with music sources multiplying, a chart shelf
+    /// they never open can be put away from its heading's menu, and Edit Layout's Restore Defaults brings
+    /// every shelf back. Kept by shelf ID, so a source's own shelves hide by theirs.
+    public static let hiddenShelvesKey = "music.home.hiddenShelves"
+    public static func hiddenShelves(_ saved: String) -> Set<String> {
+        Set(saved.split(separator: ",").map(String.init).filter { !$0.isEmpty })
+    }
+    public static func hidingShelf(_ id: String, in saved: String) -> String {
+        (hiddenShelves(saved).union([id])).sorted().joined(separator: ",")
+    }
+    public static func shown(_ sections: [MusicBrowseSection], hidden saved: String) -> [MusicBrowseSection] {
+        let hidden = hiddenShelves(saved)
+        return hidden.isEmpty ? sections : sections.filter { !hidden.contains($0.id) }
+    }
+
     /// One row per shelf ID, in the order the sources first list them. A shelf several sources share
     /// takes one item from each in turn, so no catalog fills the start of the row; repeats are dropped.
     public static func merge(_ answers: [[MusicBrowseSection]]) -> [MusicBrowseSection] {
