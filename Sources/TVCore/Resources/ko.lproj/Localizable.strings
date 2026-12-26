@@ -1513,6 +1513,9 @@
 "Popularity ↓" = "인기 ↓";
 "Popularity ↑" = "인기 ↑";
 "Rating Sources" = "평점 소스";
+"Rating Background" = "평점 배경";
+"The dark capsule behind scores on a picture. Off, the scores sit on the picture itself." = "사진 위 평점 뒤의 어두운 캡슐입니다. 끄면 평점이 사진 위에 바로 표시됩니다.";
+
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "켜 둔 사이트의 점수만 이 순서로 표시됩니다. 하나를 꺼도 나머지는 그대로입니다.";
 "Rating ↓" = "평점 ↓";
 "Rating ↑" = "평점 ↑";

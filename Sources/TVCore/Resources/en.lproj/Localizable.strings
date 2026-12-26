@@ -1516,6 +1516,9 @@
 "Popularity ↓" = "Popularity ↓";
 "Popularity ↑" = "Popularity ↑";
 "Rating Sources" = "Rating Sources";
+"Rating Background" = "Rating Background";
+"The dark capsule behind scores on a picture. Off, the scores sit on the picture itself." = "The dark capsule behind scores on a picture. Off, the scores sit on the picture itself.";
+
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "Scores from the sites left on, in this order. Turning one off leaves the others as they are.";
 "Rating ↓" = "Rating ↓";
 "Rating ↑" = "Rating ↑";

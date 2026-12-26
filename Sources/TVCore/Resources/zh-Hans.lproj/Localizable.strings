@@ -1516,6 +1516,9 @@
 "Popularity ↓" = "热度从高到低";
 "Popularity ↑" = "热度从低到高";
 "Rating Sources" = "评分来源";
+"Rating Background" = "评分背景";
+"The dark capsule behind scores on a picture. Off, the scores sit on the picture itself." = "图片上评分后面的深色胶囊框。关闭后，评分直接显示在图片上。";
+
 "Scores from the sites left on, in this order. Turning one off leaves the others as they are." = "只显示保留站点的评分，按此顺序排。关掉一个，其余的照旧。";
 "Rating ↓" = "评分从高到低";
 "Rating ↑" = "评分从低到高";
