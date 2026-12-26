@@ -240,6 +240,14 @@ struct GlobalSearchView: View {
     /// (`VideoQualityHint.tier`), read from what the results already say — no site is asked anything more. Off, the
     /// page keeps the order the sources answered in.
     @AppStorage("searchSortsByQuality") private var sortsByQuality = false
+    /// Sort By › Newest (#2565): by the year a copy gives, latest first; the ones that give none go last. It stands before
+    /// Quality when both are on, and choosing one in the menu turns the other off.
+    @AppStorage("searchSortsByNewest") private var sortsByNewest = false
+    private enum SortOrder: Hashable { case standard, quality, newest }
+    private var sortOrder: Binding<SortOrder> {
+        Binding(get: { sortsByNewest ? .newest : sortsByQuality ? .quality : .standard },
+                set: { sortsByNewest = $0 == .newest; sortsByQuality = $0 == .quality })
+    }
     /// Only the sharpest copy of each work (#9273): the merged card keeps its best copy alone, so
     /// tapping it opens that copy instead of the list of sources.
     @AppStorage("searchBestCopyOnly") private var bestCopyOnly = false
@@ -328,11 +336,12 @@ struct GlobalSearchView: View {
     /// titles that are new since the last one (#3993).
     private var displayed: (cards: [SearchCard], others: Int) {
         let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
-                   "\(showsOthers)", "\(sortsByQuality)", "\(bestCopyOnly)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
+                   "\(showsOthers)", "\(sortsByQuality)", "\(sortsByNewest)", "\(bestCopyOnly)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
         let listing = listing
         var cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
-        if sortsByQuality { cards = Self.byQuality(cards, tier: cardCache.tier) }
+        if sortsByNewest { cards = Self.byYear(cards) }
+        else if sortsByQuality { cards = Self.byQuality(cards, tier: cardCache.tier) }
         if bestCopyOnly, merged { cards = cards.map { SearchCard(id: $0.id, posters: [$0.best], showsYear: $0.showsYear) } }
         let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
         cardCache.key = key; cardCache.value = value
@@ -344,6 +353,13 @@ struct GlobalSearchView: View {
     static func byQuality(_ cards: [SearchCard], tier: (String) -> Int = VideoQualityHint.tier) -> [SearchCard] {
         VideoQualityHint.sorted(cards, titles: { $0.posters.map { $0.video.name + " " + $0.video.remarks } },
                                 sources: { $0.posters.map(\.site.name) }, tier: tier)
+    }
+
+    /// The cards latest first, for Sort By › Newest, by the year `SearchCard` shows. Within a year, and among the ones
+    /// that name none, they keep the order they came in.
+    static func byYear(_ cards: [SearchCard]) -> [SearchCard] {
+        cards.enumerated().map { (offset: $0.offset, year: $0.element.year.flatMap(Int.init) ?? 0, card: $0.element) }
+            .sorted { ($1.year, $0.offset) < ($0.year, $1.offset) }.map(\.card)
     }
 
     /// The rank each answering source's copies sort by within a card (2 failing, 1 unstable, 0 the rest), read once
@@ -1184,7 +1200,10 @@ struct GlobalSearchView: View {
         Button { exactTitles.toggle() } label: { searchActionLabel(L10n.text("Exact Titles"), symbol: "text.magnifyingglass") }
             .searchAction(selected: exactTitles)
             .accessibilityAddTraits(exactTitles ? .isSelected : [])
-        Button { sortsByQuality.toggle() } label: { searchActionLabel(L10n.text("Sort by Quality"), symbol: "arrow.up.arrow.down") }
+        Button { sortOrder.wrappedValue = sortsByNewest ? .standard : .newest } label: { searchActionLabel(L10n.text("Newest First"), symbol: "calendar") }
+            .searchAction(selected: sortsByNewest)
+            .accessibilityAddTraits(sortsByNewest ? .isSelected : [])
+        Button { sortOrder.wrappedValue = sortsByQuality ? .standard : .quality } label: { searchActionLabel(L10n.text("Sort by Quality"), symbol: "arrow.up.arrow.down") }
             .searchAction(selected: sortsByQuality)
             .accessibilityAddTraits(sortsByQuality ? .isSelected : [])
         if merged {
@@ -1267,9 +1286,10 @@ struct GlobalSearchView: View {
             } label: { EmptyView() }
             .pickerStyle(.inline)
             // A submenu that shows the order in use, as Sort By does in Files.
-            Picker(selection: $sortsByQuality) {
-                Label(L10n.text("Default"), menuIcon: "list.number").tag(false)
-                Label(L10n.text("Quality"), menuIcon: "tv").tag(true)
+            Picker(selection: sortOrder) {
+                Label(L10n.text("Default"), menuIcon: "list.number").tag(SortOrder.standard)
+                Label(L10n.text("Quality"), menuIcon: "tv").tag(SortOrder.quality)
+                Label(L10n.text("Newest"), menuIcon: "calendar").tag(SortOrder.newest)
             } label: {
                 Label(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down")
             }
