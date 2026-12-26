@@ -1526,7 +1526,7 @@ struct MusicGlassTV: View {
             HStack {
                 Text(MusicTime.text(elapsed))
                 Spacer()
-                Text("-" + MusicTime.text(max(0, total - elapsed)))
+                Text(total > 0 ? MusicTime.text(total) : "--:--")
             }
             .font(.system(size: 22, weight: .medium)).monospacedDigit().foregroundStyle(.white.opacity(0.6))
             .padding(.top, 10)

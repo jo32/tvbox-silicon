@@ -1456,7 +1456,7 @@ struct MusicLyricsTiming: View {
 }
 
 #if !os(tvOS)
-/// A thin bar that thickens while dragged, with elapsed and remaining time under it, as in Music.
+/// A thin bar that thickens while dragged, with elapsed and the song's whole length under it (#10047).
 /// The position follows the finger and holds at the target until the seek lands.
 struct MusicScrubber: View {
     @Environment(Store.self) private var store
@@ -1507,7 +1507,7 @@ struct MusicScrubber: View {
             HStack {
                 Text(MusicTime.text(position))
                 Spacer()
-                Text(total > 0 ? "-" + MusicTime.text(total - position) : "--:--")
+                Text(total > 0 ? MusicTime.text(total) : "--:--")
             }
             .font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
         }
