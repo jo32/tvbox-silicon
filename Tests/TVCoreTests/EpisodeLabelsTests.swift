@@ -217,3 +217,11 @@ private func labels(_ names: [String], language: String = "zh-Hans") -> [String]
     #expect(labels(["Show.H.265.01.mkv", "Show.H.265.02.mkv"]) == ["第1集", "第2集"])
     #expect(EpisodeLabels.historyLabel("Show.265.mkv", language: "zh-Hans") == "第265集")
 }
+
+/// The codec written with a hyphen, too (#9968).
+@Test func aHyphenatedCodecIsNoEpisode() {
+    #expect(EpisodeLabels.historyLabel("Movie.2025.1080p.H-265.mkv", language: "zh-Hans") == "Movie.2025.1080p.H-265.mkv")
+    #expect(EpisodeLabels.labels(names: ["Movie.2025.1080p.H-264.mkv", "Movie.2025.1080p.H-265.mkv"], language: "zh-Hans") == nil)
+    #expect(TMDBMatch.episodeNumber("Movie.2025.1080p.WEB-DL.H-265.mkv") == nil)
+    #expect(EpisodeLabels.historyLabel("Some.Show.S01E05.2160p.H-265.mkv", language: "zh-Hans") == "第5集")
+}

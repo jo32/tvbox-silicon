@@ -25,6 +25,14 @@ private func eventually(_ predicate: () -> Bool) async throws {
     }
 }
 
+/// A command that only asks what a plugin left behind must not start the runtime (#10081).
+@Test func aWorkerKnowsWhetherAnythingRan() async throws {
+    let worker = SerializedPluginWorker { _, json in .success(json) }
+    #expect(!worker.hasRun)
+    _ = try await worker.request(resources: "app", json: "a")
+    #expect(worker.hasRun)
+}
+
 @Test func duplicatePluginRequestsShareNativeCallAndCancelIndependently() async throws {
     let gate = NativeCallGate(); defer { gate.release() }
     let worker = SerializedPluginWorker { _, json in gate.execute(json) }

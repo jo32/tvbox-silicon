@@ -2035,7 +2035,7 @@ struct FormSettingsView: View {
                 .settingsAnchor(.playbackRow("liveOnAirBadges"))
                 // A channel's lines quickest first, in the player's list (#5516).
                 Toggle(isOn: $sortsLines) {
-                    FormLabel(symbol: "speedometer", tint: .blue, title: L10n.text("Sort Lines by Response Time"), subtitle: L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes."))
+                    FormLabel(symbol: "speedometer", tint: .blue, title: L10n.text("Sort Lines by Response Time"), subtitle: L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens."))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.liveSortLines")
@@ -2987,7 +2987,7 @@ private extension FormSettingsView {
         #endif
         add(.ratingSources, title: L10n.text("Rating Sources"), section: secGeneral,
             keywords: ["rating", "ratings", "score", "scores", "douban", "imdb", "tmdb", "trakt", "metacritic", "letterboxd",
-                       "评分", "评分来源", "豆瓣", "評分", "評価", "평점"])
+                       "评分", "评分来源", "豆瓣", "評分", "評価", "평점", "background", "capsule", "背景", "胶囊"])
 
         #if os(iOS)
         add(.playback, title: L10n.text("Playback"), section: secPlayback,
@@ -3687,7 +3687,7 @@ struct PlaybackSettingsView: View {
             }
             // Live TV opens on the channel watched last, skipping the playlist and the channel list (#3985).
             SettingsGroup(title: L10n.text("Live TV"), footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
-                          + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes.")
+                          + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens.")
                           + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 Toggle(isOn: $playsLastChannel) {
                     FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"))
@@ -4424,6 +4424,7 @@ struct AddSubscriptionSheet: View {
 /// from. Every site the app knows is on until the viewer turns it off, so a new one arrives on.
 struct RatingSitesView: View {
     @State private var hidden = RatingSites.hidden()
+    @StoredSetting(RatingBackground.key) private var ratingBackground = true
     var body: some View {
         SettingsPage(title: L10n.text("Rating Sources"), symbol: "star.circle.fill") {
             SettingsGroup(footer: L10n.text("Scores from the sites left on, in this order. Turning one off leaves the others as they are.")) {
@@ -4438,6 +4439,13 @@ struct RatingSitesView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.ratingSite.\(kind.rawValue)")
                 }
+            }
+            SettingsGroup(footer: L10n.text("The dark capsule behind scores on a picture. Off, the scores sit on the picture itself.")) {
+                Toggle(isOn: $ratingBackground) {
+                    FormLabel(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Background"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.ratingBackground")
             }
         }
     }
@@ -5563,7 +5571,7 @@ struct TVSettingsView: View {
             // Live TV opens on the channel watched last (#3985).
             TVSettingsSection(footer: L10n.text("With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls.")
                               + " " + L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
-                              + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes.")
+                              + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens.")
                               + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 TVSettingsToggle(title: L10n.text("Select Opens the Channel List"), isOn: $selectOpensChannels)
                     .accessibilityIdentifier("settings.live.selectOpensChannels")

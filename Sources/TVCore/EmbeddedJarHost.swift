@@ -119,6 +119,34 @@ public actor EmbeddedJarHost {
         return CloudStreams.Source(url: direct, headers: headers, length: Int(length), name: url.lastPathComponent)
     }
 
+    /// The connections a source declared (`thread`) when it wrapped this link in its own Go proxy (#10081), or nil for
+    /// every other link. Asked only once a plugin ran: any command starts the runtime, about 50 MB, and every video
+    /// that opens comes through here.
+    public func revealedDirect(_ url: URL) async -> Int? {
+        guard worker.hasRun, ["http", "https"].contains(url.scheme), !Self.isPluginProxy(url),
+              Self.available, let resources = Bundle.main.resourcePath,
+              let input = try? JSONEncoder().encode(["command": "revealedDirect", "url": url.absoluteString]),
+              let response = try? await worker.immediate(resources: resources, json: String(decoding: input, as: UTF8.self)),
+              let envelope = try? JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8)),
+              case .number(let thread)? = envelope["result"], thread > 1 else { return nil }
+        return Int(min(thread, 64))
+    }
+
+    /// The file behind a revealed CDN link, with its length, asked with the channel's headers. Nil for a link that
+    /// answers no byte ranges and for a playlist: both open the way they always did.
+    public static func probeDirect(_ url: URL, headers: [String: String]) async -> CloudStreams.Source? {
+        await probeDirect(url, headers: headers, configuration: RangeConnection.configuration)
+    }
+
+    static func probeDirect(_ url: URL, headers: [String: String], configuration: URLSessionConfiguration) async -> CloudStreams.Source? {
+        guard let connection = try? await RangeConnection.open(url, headers: headers, from: 0, through: 15,
+                                                               configuration: configuration, counter: CloudCounter()) else { return nil }
+        defer { connection.close() }
+        guard connection.length > 0, let head = try? await connection.read(at: 0, count: 16, readThrough: 0),
+              !String(decoding: head, as: UTF8.self).contains("#EXT") else { return nil }
+        return CloudStreams.Source(url: url, headers: headers, length: Int(connection.length), name: url.lastPathComponent)
+    }
+
     /// One call with a caller-built input, for a plugin kind that is not a TVBox site (a
     /// Tachiyomi extension source, `TachiyomiHost`): the same worker lanes and envelope as a
     /// site request, answering the envelope's result string. The caller names its session,

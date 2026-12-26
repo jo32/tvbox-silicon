@@ -70,18 +70,22 @@ public struct MusicLyricsSearch: Sendable {
         return try? await MusicHTTP.withTimeout(timeout) { try await catalog.lyrics(songID: candidate.songID) }
     }
 
-    /// Each catalog's list in its own order, merged: closest to `track` first, then by place in its list, the
-    /// catalogs taking turns. Repeats go.
+    /// Each catalog's list in its own order, merged: closest to `track` first; among equals its own artist's before
+    /// another's, then the nearest in length (#10054), then by place in its list, the catalogs taking turns. Repeats go.
     static func ranked(_ lists: [[MusicLyricsCandidate]], near track: MusicTrack?) -> [MusicLyricsCandidate] {
-        var entries: [(candidate: MusicLyricsCandidate, score: Int, place: Int, catalog: Int)] = []
+        var entries: [(candidate: MusicLyricsCandidate, score: Int, sung: Bool, gap: Double, place: Int, catalog: Int)] = []
         var seen = Set<String>()
         for (catalog, list) in lists.enumerated() {
             for (place, candidate) in list.enumerated() where seen.insert(candidate.id).inserted {
-                entries.append((candidate, track.map { closeness(candidate, to: $0) } ?? 0, place, catalog))
+                let gap = candidate.duration.flatMap { length in track?.duration.map { abs(length - $0) } } ?? .infinity
+                entries.append((candidate, track.map { closeness(candidate, to: $0) } ?? 0, track.map { sharesArtist(candidate, with: $0) } ?? false, gap, place, catalog))
             }
         }
         return entries.sorted {
             if $0.score != $1.score { return $0.score > $1.score }
+            // A live cut by the artist and the same title by someone else score alike.
+            if $0.sung != $1.sung { return $0.sung }
+            if $0.gap != $1.gap { return $0.gap < $1.gap }
             if $0.place != $1.place { return $0.place < $1.place }
             return $0.catalog < $1.catalog
         }.map(\.candidate)
@@ -98,10 +102,14 @@ public struct MusicLyricsSearch: Sendable {
             if title == wanted { score += MusicMatching.tags(in: candidate.title) == MusicMatching.tags(in: track.title) ? 4 : 2 }
             else if title.contains(wanted) || wanted.contains(title) { score += 1 }
         }
-        let artists = Set(candidate.artists.map(MusicMatching.normalize).filter { !$0.isEmpty })
-        if track.artists.contains(where: { artists.contains(MusicMatching.normalize($0)) }) { score += 2 }
+        if sharesArtist(candidate, with: track) { score += 2 }
         if let a = candidate.duration, let b = track.duration, abs(a - b) <= MusicMatching.durationTolerance(b) { score += 1 }
         return score
+    }
+
+    private static func sharesArtist(_ candidate: MusicLyricsCandidate, with track: MusicTrack) -> Bool {
+        let artists = Set(candidate.artists.map(MusicMatching.normalize).filter { !$0.isEmpty })
+        return track.artists.contains { artists.contains(MusicMatching.normalize($0)) }
     }
 }
 

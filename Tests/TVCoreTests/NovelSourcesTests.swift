@@ -217,3 +217,16 @@ import Testing
     let saved = try JSONDecoder().decode(NovelLibrary.ShelfBook.self, from: JSONSerialization.data(withJSONObject: object))
     #expect(saved.newChapters == 1 && names([local, saved]) == ["local", "old"])
 }
+
+/// The Audiobooks page's sources (#10045): browsable audio sources only — a text source and a
+/// searchable-only audio source stay out.
+@Test func audioExplorableKeepsBrowsableAudioSources() {
+    func source(_ key: String, type: Int, explore: Bool) -> NovelSource {
+        NovelSource(object: ["bookSourceUrl": key, "bookSourceName": key, "bookSourceType": type,
+                             "searchUrl": "https://example.com/search",
+                             "exploreUrl": explore ? "https://example.com/explore" : ""])!
+    }
+    let sources = [source("audio", type: 1, explore: true), source("book", type: 0, explore: true),
+                   source("audio-search-only", type: 1, explore: false)]
+    #expect(NovelSource.audioExplorable(sources).map(\.key) == ["audio"])
+}

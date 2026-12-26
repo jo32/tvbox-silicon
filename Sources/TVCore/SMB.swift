@@ -137,9 +137,7 @@ public actor SMB {
         let status = NTStatus(code)
         Diagnostics.shared.record(.warning, "files", "smb status=\(String(code, radix: 16))")
         switch status {
-        case .logonFailure where !server.username.isEmpty:
-            return TVError.unsupported(L10n.text("%@ didn't accept the user name and password.", server.name))
-        case .logonFailure: return CloudFilesError.signInRequired(server.name)
+        case .logonFailure: return server.signInRefused
         case .accessDenied where server.username.isEmpty: return CloudFilesError.signInRequired(server.name)
         case .accessDenied:
             return TVError.unsupported(L10n.text("This account can't open this folder on %@.", server.name))

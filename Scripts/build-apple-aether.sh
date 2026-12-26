@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the AetherEngine player engine (Docs/aether-engine.md, issue #6588): Packages/AetherBridge as the dynamic
-# framework YXAether (AetherEngine 7.83.1 compiled in, App/AetherBridging.swift its only door), for iOS, the iOS
+# framework YXAether (AetherEngine 7.83.1 with Vendor/Aether/Patches compiled in, App/AetherBridging.swift its only door), for iOS, the iOS
 # Simulator, tvOS, the tvOS Simulator and the Mac (arm64 + x86_64). Next to it go the FFmpeg frameworks AetherEngine
 # calls (its own LGPL FFmpeg build, FFmpegBuild, as published: dynamic, Aether-prefixed, so they never meet the app's
 # static FFmpeg). The app embeds all of them and links none (App/AetherEngineLoader.swift loads YXAether at run time).
@@ -9,7 +9,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 CACHE="${TVBOX_AETHER_CACHE:-$HOME/Library/Caches/tvbox-aether}"
 PACKAGE="$PWD/Packages/AetherBridge"
-SIGNATURE="$({ sed -n '/^# RECIPE$/,/^# END$/p' "$0"; cat "$PACKAGE/Package.swift" "$PACKAGE/Package.resolved" "$PACKAGE"/Sources/YXAether/*.swift; } | shasum -a 256 | cut -c1-16)"
+PATCHES="$PWD/Vendor/Aether/Patches"
+SIGNATURE="$({ sed -n '/^# RECIPE$/,/^# END$/p' "$0"; cat "$PACKAGE/Package.swift" "$PACKAGE/Package.resolved" "$PACKAGE"/Sources/YXAether/*.swift "$PATCHES"/*.patch; } | shasum -a 256 | cut -c1-16)"
 OUTPUT="$CACHE/$SIGNATURE"
 LINK="$PWD/build/Aether"
 link() {
@@ -66,8 +67,15 @@ trap 'rmdir "$CACHE/lock"' EXIT
 WORK="$CACHE/work"
 # Xcode doesn't rebuild a package dependency when only the traits enabled on it change (Package.swift's
 # `traits:`), so a DerivedData built without them would be reused as it is: each Package.swift gets its own.
-DERIVED="$WORK/DerivedData-$(shasum -a 256 "$PACKAGE/Package.swift" | cut -c1-8)"
+# So do our patches, which change the checkout inside it.
+DERIVED="$WORK/DerivedData-$(cat "$PACKAGE/Package.swift" "$PATCHES"/*.patch | shasum -a 256 | cut -c1-8)"
 rm -rf "$OUTPUT.partial"; mkdir -p "$OUTPUT.partial" "$WORK"
+(cd "$PACKAGE" && xcodebuild -resolvePackageDependencies -scheme AetherBridge -derivedDataPath "$DERIVED" \
+  -onlyUsePackageVersionsFromResolvedFile > "$WORK/resolve.log" 2>&1) || { tail -40 "$WORK/resolve.log"; exit 1; }
+ENGINE="$DERIVED/SourcePackages/checkouts/AetherEngine"
+patched() { for patch in "$PATCHES"/*.patch; do git -C "$ENGINE" apply --reverse --check "$patch" 2>/dev/null || return 1; done; }
+# Package checkouts are read-only. A checkout an interrupted build patched already is left alone.
+patched || { chmod -R u+w "$ENGINE/Sources"; for patch in "$PATCHES"/*.patch; do git -C "$ENGINE" apply "$patch"; done; }
 frameworks=()
 # LibDovi has no x86_64 tvOS Simulator slice, so that one is arm64 only (Apple silicon Macs).
 for entry in 'iOS|iphoneos|' 'iOS Simulator|iphonesimulator|' 'tvOS|appletvos|' 'tvOS Simulator|appletvsimulator|ARCHS=arm64' 'macOS|macosx|'; do
@@ -78,6 +86,7 @@ for entry in 'iOS|iphoneos|' 'iOS Simulator|iphonesimulator|' 'tvOS|appletvos|' 
   (cd "$PACKAGE" && xcodebuild -scheme AetherBridge -destination "generic/platform=$platform" -configuration Release \
     -derivedDataPath "$DERIVED" -onlyUsePackageVersionsFromResolvedFile ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
     ${archs:+"$archs"} build > "$WORK/build-$sdk.log" 2>&1) || { tail -40 "$WORK/build-$sdk.log"; exit 1; }
+  patched || { echo "Xcode put AetherEngine's sources back without our patches" >&2; exit 1; }
   products="$DERIVED/Build/Products/Release-$sdk"
   [ "$sdk" = macosx ] && products="$DERIVED/Build/Products/Release"
   framework="$products/PackageFrameworks/YXAether.framework"
