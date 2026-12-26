@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from '../args.mjs';
 import { openSubscription } from '../local.mjs';
-import { selectSites, spiderURL, sniffSites, kindOf, possibleKinds } from '../subscription.mjs';
+import { selectSites, spiderURL, sniffSites, kindOf, possibleKinds, isPrivateScript, PRIVATE_SCRIPT_MESSAGE } from '../subscription.mjs';
 import { checkSite } from '../pipeline.mjs';
 import { checkComicSource } from '../comic.mjs';
 import { supportOn } from '../device/support.mjs';
@@ -78,7 +78,8 @@ export default async function check(argv) {
             const index = next++, site = chosen[index];
             const support = supportOn(site, dev);
             let record;
-            if (support !== true) record = { key: site.key, name: site.name, type: site.type, ok: false, failed: 'support', error: support, stages: {}, calls: [], seconds: 0 };
+            if (isPrivateScript(site)) record = { key: site.key, name: site.name, type: site.type, ok: false, failed: 'support', error: PRIVATE_SCRIPT_MESSAGE, stages: {}, calls: [], seconds: 0 };
+            else if (support !== true) record = { key: site.key, name: site.name, type: site.type, ok: false, failed: 'support', error: support, stages: {}, calls: [], seconds: 0 };
             else if (kindOf(site) === 'comic') record = await checkComicSource(site, context, { onStage: options.verbose && !options.json ? (stage, text) => err(dim(`  ${site.key}: ${stage}: ${text}`)) : undefined });
             else record = await checkSite(site, context, { onStage: options.verbose && !options.json ? (stage, text) => err(dim(`  ${site.key}: ${stage}: ${text}`)) : undefined });
             results[index] = record;

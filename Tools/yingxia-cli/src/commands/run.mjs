@@ -1,6 +1,6 @@
 import { parse } from '../args.mjs';
 import { openSubscription } from '../local.mjs';
-import { findSite, spiderURL, runtimeOf, kindOf, sniffSites } from '../subscription.mjs';
+import { findSite, spiderURL, runtimeOf, kindOf, sniffSites, isPrivateScript, PRIVATE_SCRIPT_MESSAGE } from '../subscription.mjs';
 import { createCaller } from '../callers.mjs';
 import { callTimeout, device, sandboxMode, printFailure } from './common.mjs';
 import { bold, dim, green, cyan, out, err } from '../log.mjs';
@@ -49,6 +49,7 @@ export default async function run(argv) {
         return 2;
     }
     await sniffSites([site], sub.origin);
+    if (isPrivateScript(site)) throw new Error(`${site.name ?? site.key} is ${PRIVATE_SCRIPT_MESSAGE}`);
     const comic = kindOf(site) === 'comic';
     if (!comic && ['init', 'explore', 'info', 'ep', 'settings', 'call'].includes(method)) throw new Error(`${method} is a Venera comic method; this source is a TVBox spider`);
     const params = comic ? comicParams(method, args) : paramsFor(method, args, options);
