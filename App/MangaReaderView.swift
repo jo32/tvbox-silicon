@@ -20,6 +20,7 @@ import TVCore
 
     let comic: MangaComic
     let chapters: [MangaChapter]
+    let groupEnds: [Int]
     private(set) var loaded: [Chapter] = []
     var position: Position
     /// Where to scroll or page to; the views clear it once there.
@@ -74,6 +75,7 @@ import TVCore
     init(_ reading: MangaReading) {
         comic = reading.comic
         chapters = reading.chapters
+        groupEnds = reading.groupEnds
         position = Position(chapter: reading.chapter, page: reading.page, part: reading.part.flatMap { MangaPiece.Part(rawValue: $0) } ?? .whole)
         mode = MangaStore.shared.mode(for: reading.comic)
         translation.reader = self
@@ -306,7 +308,8 @@ import TVCore
         MangaStore.shared.record(MangaLibrary.Progress(comic: comic, chapterID: chapters.indices.contains(position.chapter) ? chapters[position.chapter].id : nil,
                                                        chapterTitle: title(position.chapter), chapterIndex: position.chapter,
                                                        chapterCount: chapters.count, page: position.page, pageCount: currentPages.count,
-                                                       part: position.part == .whole ? nil : position.part.rawValue))
+                                                       part: position.part == .whole ? nil : position.part.rawValue,
+                                                       chaptersLeft: MangaLibrary.Progress.chaptersLeft(after: position.chapter, groupEnds: groupEnds)))
     }
 
     /// The chapter is finished: the reader reached its end, in the vertical reader's end break or past the paged
@@ -478,19 +481,21 @@ actor MangaDecodeGate {
     }
 }
 
-/// Brightness and warmth of the page pictures (Page Adjustments): a colour multiply to dim and warm or cool, a lift to
-/// brighten. Only the picture is tinted, never the reader's controls, and nothing is added at the defaults.
+/// Brightness, warmth and contrast of the page pictures (Page Adjustments): a colour multiply to dim and warm or
+/// cool, a lift to brighten. Only the picture is tinted, never the reader's controls, and nothing is added at the
+/// defaults.
 struct MangaPageTint: ViewModifier {
     @State private var store = MangaStore.shared
     func body(content: Content) -> some View {
         let brightness = store.pageBrightness, warmth = min(1, max(-1, store.pageWarmth))
-        if abs(brightness - 1) < 0.001, abs(warmth) < 0.001 {
+        let contrast = MangaPageContrast.clamped(store.pageContrast)
+        if abs(brightness - 1) < 0.001, abs(warmth) < 0.001, abs(contrast - 1) < 0.001 {
             content
         } else {
             // Warm takes blue down, cool takes red down; a multiply can only darken, so brighter is a lift.
             let dim = min(1, brightness), lift = max(0, brightness - 1) * 0.3
             let red = dim * (1 - 0.18 * max(0, -warmth)), green = dim * (1 - 0.05 * abs(warmth)), blue = dim * (1 - 0.25 * max(0, warmth))
-            content.colorMultiply(Color(red: red, green: green, blue: blue)).brightness(lift)
+            content.colorMultiply(Color(red: red, green: green, blue: blue)).brightness(lift).contrast(contrast)
         }
     }
 }
@@ -505,6 +510,8 @@ struct MangaReaderView: View {
     @Environment(\.dismiss) private var dismiss
     #if os(macOS)
     @Environment(Store.self) private var store
+    #elseif os(iOS)
+    @Environment(Store.self) private var musicStore: Store?
     #endif
     private let start: MangaReading
 
@@ -555,9 +562,10 @@ struct MangaReaderView: View {
             #if !os(tvOS)
             // Upscale Pages' model: its download, a failure with Try Again, and a moment's word once it's here.
             MangaUpscaleModelBanner()
-                .padding(.bottom, chrome ? 112 : 24)
+                .padding(.bottom, chrome ? 112 + musicRoom : 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .animation(.smooth(duration: 0.2), value: chrome)
+                .animation(ContinuousMotion.settle, value: musicRoom)
             #endif
             if let status = model.translation.status {
                 MangaTranslationStatusView(status: status, engine: model.translation.engineName)
@@ -565,7 +573,8 @@ struct MangaReaderView: View {
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .glassSurface(MangaReaderChrome.glass, in: Capsule())
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, chrome ? 76 : 28)
+                    .padding(.bottom, chrome ? 76 + musicRoom : 28)
+                    .animation(ContinuousMotion.settle, value: musicRoom)
                     .allowsHitTesting(false)
             }
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
@@ -623,6 +632,15 @@ struct MangaReaderView: View {
         case .horizontal: MangaHorizontalReader(model: model)
         case .leftToRight, .rightToLeft: MangaPagedReader(model: model)
         }
+    }
+
+    /// What the music's strip takes above the bottom bar: the notes over the bar stand above it.
+    private var musicRoom: CGFloat {
+        #if os(iOS)
+        ReaderMusicStrip.shows(musicStore) ? ReaderMusicStrip.height : 0
+        #else
+        0
+        #endif
     }
 
     private func close() {
@@ -1751,6 +1769,10 @@ private struct MangaReaderChrome: View {
         VStack(spacing: 0) {
             top
             Spacer(minLength: 0)
+            #if os(iOS)
+            // The music playing (#3465).
+            ReaderMusicStrip(glass: MangaReaderChrome.glass)
+            #endif
             bottom
         }
         .opacity(visible ? 1 : 0)
@@ -2049,6 +2071,13 @@ private struct MangaPageAdjustments: View {
                             Image(systemName: "sun.max").foregroundStyle(.secondary)
                         }
                     }
+                    LabeledContent(L10n.text("Page Contrast")) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "circle.lefthalf.filled").foregroundStyle(.secondary)
+                            Slider(value: $store.pageContrast, in: MangaPageContrast.range, step: 0.05)
+                            Image(systemName: "circle.righthalf.filled").foregroundStyle(.secondary)
+                        }
+                    }
                     LabeledContent(L10n.text("Warmth")) {
                         HStack(spacing: 8) {
                             Image(systemName: "snowflake").foregroundStyle(.secondary)
@@ -2149,7 +2178,7 @@ private struct MangaChapterPicker: View {
         }
         if index > 0 {
             Button(L10n.text("Mark as Read Up to Here"), menuIcon: "text.badge.checkmark") {
-                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: model.chapters, chapters: model.chapters, of: model.comic) }
+                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: model.chapters, chapters: model.chapters, groupEnds: model.groupEnds, of: model.comic) }
             }
         }
         let bookmarked = store.isBookmarked(chapter.id, of: model.comic)
