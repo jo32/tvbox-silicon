@@ -23,9 +23,14 @@ enum MangaFeaturedStyle: String, CaseIterable, Identifiable {
 }
 
 struct MangaFeaturedPicker: View {
-    @StoredSetting(MangaFeaturedStyle.key) private var style = MangaFeaturedStyle.hero
+    @StoredSetting private var style: MangaFeaturedStyle
+    private let title: String
+    init(key: String = MangaFeaturedStyle.key, standard: MangaFeaturedStyle = .hero, title: String = L10n.text("Featured Comics")) {
+        _style = StoredSetting(wrappedValue: standard, key)
+        self.title = title
+    }
     var body: some View {
-        Picker(L10n.text("Featured Comics"), selection: $style) {
+        Picker(title, selection: $style) {
             ForEach(MangaFeaturedStyle.allCases) { Label($0.title, menuIcon: $0.symbol).tag($0) }
         }
         .pickerStyle(.inline)
@@ -55,23 +60,26 @@ struct MangaTintedBackdrop: View {
 }
 
 struct MangaFeatured: View {
-    let comics: [MangaComic]
+    let comics: [ShelfVolume]
     let style: MangaFeaturedStyle
     /// The page's width, and how far its bars reach over its top: the hero runs up under them.
     let width: CGFloat
     let above: CGFloat
     let page: MangaFeaturedTint
+    /// A book's page, and what it says about itself: asked of its source only when the list told nothing.
+    let destination: (ShelfVolume) -> AnyView
+    let tell: (ShelfVolume) async -> Told?
     @State private var current: String?
     /// What a comic's own page says about it, asked for only once its cover has been on show for a moment.
     @State private var told: [String: Told] = [:]
-    private struct Told { var status: String?; var blurb: String }
+    struct Told { var status: String?; var blurb: String }
     #if os(tvOS)
     @FocusState private var focused: String?
     #endif
     @Environment(\.colorScheme) private var scheme
 
-    private var index: Int { comics.firstIndex { $0.identity == current } ?? 0 }
-    private var shown: MangaComic? { comics.indices.contains(index) ? comics[index] : nil }
+    private var index: Int { comics.firstIndex { $0.id == current } ?? 0 }
+    private var shown: ShelfVolume? { comics.indices.contains(index) ? comics[index] : nil }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -82,18 +90,18 @@ struct MangaFeatured: View {
             #endif
             dots
         }
-        .onAppear { if current == nil { current = comics.first?.identity } }
-        .onChange(of: comics.map(\.identity)) { old, ids in
+        .onAppear { if current == nil { current = comics.first?.id } }
+        .onChange(of: comics.map(\.id)) { old, ids in
             // A fresh answer in another order: still on the first cover, it stays the first.
             if current == old.first { current = ids.first } else if current.map({ !ids.contains($0) }) ?? true { current = ids.first }
         }
-        .task(id: shown?.identity) { await settle() }
+        .task(id: shown?.id) { await settle() }
         #if DEBUG
         // `-qaMangaFeature <n>`: goes to the nth featured comic.
         .task {
             guard let at = UserDefaults.standard.string(forKey: "qaMangaFeature").flatMap({ Int($0) }) else { return }
             try? await Task.sleep(for: .seconds(4))
-            if comics.indices.contains(at) { withAnimation(ContinuousMotion.settle) { current = comics[at].identity } }
+            if comics.indices.contains(at) { withAnimation(ContinuousMotion.settle) { current = comics[at].id } }
         }
         #endif
     }
@@ -102,24 +110,21 @@ struct MangaFeatured: View {
     /// asks a source for nothing.
     private func settle() async {
         guard let comic = shown else { return }
-        if let tint = await MangaTints.tint(comic), !Task.isCancelled { page.tint = tint }
-        guard told[comic.identity] == nil else { return }
+        if let tint = await MangaTints.tint(comic.cover), !Task.isCancelled { page.tint = tint }
+        guard told[comic.id] == nil else { return }
         try? await Task.sleep(for: .seconds(1.2))
-        guard !Task.isCancelled, !(MangaStore.shared.throttledUntil.map { $0 > Date() } ?? false),
-              let details = try? await MangaRuntime.shared.details(comic.sourceKey, id: comic.id), !Task.isCancelled else { return }
-        let blurb = details.comic.description.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        withAnimation(.easeOut(duration: 0.3)) {
-            told[comic.identity] = Told(status: details.facts.status.map { MangaStatus.text($0.value) }, blurb: ContentText.display(blurb))
-        }
+        guard !Task.isCancelled, let answer = await tell(comic), !Task.isCancelled else { return }
+        let blurb = answer.blurb.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+        withAnimation(.easeOut(duration: 0.3)) { told[comic.id] = Told(status: answer.status, blurb: ContentText.display(blurb)) }
     }
 
     /// This source tells nothing about its comics.
     private var blurbless: Bool { !told.isEmpty && told.values.allSatisfy(\.blurb.isEmpty) }
 
     /// Title, "status · author", and two lines of what it is about. As tall with or without them.
-    private func words(_ comic: MangaComic, leading: Bool = false, low: Bool = false) -> some View {
-        let told = told[comic.identity]
-        let facts = [told?.status, comic.subtitle.isEmpty ? nil : comic.subtitle].compactMap { $0 }.joined(separator: " · ")
+    private func words(_ comic: ShelfVolume, leading: Bool = false, low: Bool = false) -> some View {
+        let told = told[comic.id]
+        let facts = [told?.status, comic.detail.isEmpty ? nil : comic.detail].compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: leading ? .leading : .center, spacing: Self.wordGap) {
             Text(ContentText.display(comic.title)).font(leading ? .largeTitle.weight(.bold) : Self.titleFont).lineLimit(2).minimumScaleFactor(0.8)
             Text(facts.isEmpty ? " " : facts).font(Self.factFont).foregroundStyle(.secondary).lineLimit(1)
@@ -154,11 +159,11 @@ struct MangaFeatured: View {
     private var hero: some View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
-                ForEach(Array(comics.enumerated()), id: \.element.identity) { at, comic in
-                    RouteLink { MangaDetailView(comic: comic) } label: { slide(comic, near: abs(at - index) <= 1) }
+                ForEach(Array(comics.enumerated()), id: \.element.id) { at, comic in
+                    RouteLink { destination(comic) } label: { slide(comic, near: abs(at - index) <= 1) }
                         .buttonStyle(.plain)
                         .frame(width: width)
-                        .id(comic.identity)
+                        .id(comic.id)
                         .accessibilityIdentifier("manga.featured")
                 }
             }
@@ -180,9 +185,9 @@ struct MangaFeatured: View {
     private var coming: some View {
         let next = Array(comics.dropFirst(index + 1).prefix(3))
         return HStack(spacing: 14) {
-            ForEach(next, id: \.identity) { comic in
-                Button { withAnimation(ContinuousMotion.settle) { current = comic.identity } } label: {
-                    MangaCover(source: comic.sourceKey, url: comic.cover)
+            ForEach(next, id: \.id) { comic in
+                Button { withAnimation(ContinuousMotion.settle) { current = comic.id } } label: {
+                    ShelfCover(cover: comic.cover)
                         .frame(width: Self.comingWidth, height: Self.comingWidth * 1.5)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
@@ -197,7 +202,7 @@ struct MangaFeatured: View {
         .padding(.trailing, DiscoverLayout.gutter + 28).padding(.bottom, 32)
     }
 
-    @ViewBuilder private func slide(_ comic: MangaComic, near: Bool) -> some View {
+    @ViewBuilder private func slide(_ comic: ShelfVolume, near: Bool) -> some View {
         if wide {
             // Too wide to fill with a portrait cover: its colours across the top, the cover itself beside its words.
             ZStack(alignment: .bottomLeading) {
@@ -241,7 +246,7 @@ struct MangaFeatured: View {
         .padding(.horizontal, 10)
     }
     private func arrow(_ symbol: String, _ name: String, to at: Int) -> some View {
-        Button { withAnimation(ContinuousMotion.settle) { current = comics[at].identity } } label: {
+        Button { withAnimation(ContinuousMotion.settle) { current = comics[at].id } } label: {
             Image(systemName: symbol).font(.headline).frame(width: 34, height: 34).glassSurface(.regular.interactive(), in: Circle()).contentShape(Circle())
         }
         .buttonStyle(.plain).accessibilityLabel(name)
@@ -262,11 +267,11 @@ struct MangaFeatured: View {
         VStack(spacing: 16) {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
-                    ForEach(Array(comics.enumerated()), id: \.element.identity) { at, comic in
+                    ForEach(Array(comics.enumerated()), id: \.element.id) { at, comic in
                         card(comic, at: at)
                             .frame(width: cardWidth, height: cardWidth * 1.5)
                             .zIndex(-Double(abs(at - index)))
-                            .id(comic.identity)
+                            .id(comic.id)
                     }
                 }
                 .scrollTargetLayout()
@@ -282,7 +287,7 @@ struct MangaFeatured: View {
             #endif
             if let shown {
                 words(shown).padding(.horizontal, 28).frame(maxWidth: 640)
-                    .id(shown.identity).transition(.opacity)
+                    .id(shown.id).transition(.opacity)
             }
         }
         #if os(tvOS)
@@ -290,20 +295,20 @@ struct MangaFeatured: View {
         #else
         .padding(.top, 10)
         #endif
-        .animation(.easeInOut(duration: 0.25), value: shown?.identity)
+        .animation(.easeInOut(duration: 0.25), value: shown?.id)
         #if os(tvOS)
         .onChange(of: focused) { _, id in if let id { withAnimation(ContinuousMotion.settle) { current = id } } }
         .focusSection()
         #endif
     }
 
-    @ViewBuilder private func card(_ comic: MangaComic, at: Int) -> some View {
+    @ViewBuilder private func card(_ comic: ShelfVolume, at: Int) -> some View {
         #if os(tvOS)
-        RouteLink { MangaDetailView(comic: comic) } label: {
-            Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit).overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
+        RouteLink { destination(comic) } label: {
+            Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit).overlay { ShelfCover(cover: comic.cover) }
         }
         .cardButton()
-        .focused($focused, equals: comic.identity)
+        .focused($focused, equals: comic.id)
         .scaleEffect(at == index ? 1 : 0.84)
         .animation(ContinuousMotion.settle, value: index)
         #else
@@ -316,9 +321,9 @@ struct MangaFeatured: View {
         let own = cardWidth, flat = ContinuousMotion.reduced
         Group {
             if at == index {
-                RouteLink { MangaDetailView(comic: comic) } label: { face }
+                RouteLink { destination(comic) } label: { face }
             } else {
-                Button { withAnimation(ContinuousMotion.settle) { current = comic.identity } } label: { face }
+                Button { withAnimation(ContinuousMotion.settle) { current = comic.id } } label: { face }
             }
         }
         .buttonStyle(.plain)
@@ -340,7 +345,7 @@ struct MangaFeatured: View {
 #if !os(tvOS)
 /// A featured cover: the list's thumbnail at once, then the picture as sharp as it is large while it is on show or next to it.
 private struct MangaFeatureCover: View {
-    let comic: MangaComic
+    let comic: ShelfVolume
     let near: Bool
     /// Only its colours, stretched.
     var soft = false
@@ -352,7 +357,7 @@ private struct MangaFeatureCover: View {
                 if let glow { Image(decorative: glow, scale: 1).resizable().interpolation(.high).scaledToFill() }
             } else {
                 ZStack {
-                    MangaCover(source: comic.sourceKey, url: comic.cover)
+                    ShelfCover(cover: comic.cover)
                     if let sharp { Image(decorative: sharp, scale: 1).resizable().scaledToFill().transition(.opacity) }
                 }
             }
@@ -360,11 +365,11 @@ private struct MangaFeatureCover: View {
         .clipped()
         .task(id: near) {
             if soft {
-                if glow == nil, let image = await MangaCover.image(source: comic.sourceKey, url: comic.cover) { glow = MangaDetailBackdrop.glow(image) }
+                if glow == nil, let image = await comic.cover.image() { glow = MangaDetailBackdrop.glow(image) }
                 return
             }
             guard near else { sharp = nil; return }
-            guard sharp == nil, let image = await MangaCover.sharp(source: comic.sourceKey, url: comic.cover, width: 1200), !Task.isCancelled else { return }
+            guard sharp == nil, let image = await comic.cover.sharp(width: 1200), !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) { sharp = image }
         }
     }
