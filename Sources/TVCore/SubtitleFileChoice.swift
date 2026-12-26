@@ -10,6 +10,20 @@ public enum SubtitleFileChoiceStore {
     public static let limit = 40
     static let key = "subtitleFileChoices.v1"
 
+    /// What tells a title's files apart, given the playing one's id and name. A source that lists one film's qualities as
+    /// its episodes ("720P", "1080P 超清专线") plays the same film in each, so they share the title's pick (#8217).
+    public static func episode(id: String?, name: String?) -> String? {
+        guard let name, namesOnlyQuality(name) else { return id }
+        return nil
+    }
+
+    static func namesOnlyQuality(_ name: String) -> Bool {
+        let quality = "(?:(?:2160|1440|1080|720|540|480|360|240)[pi]?|[248]k|fhd|uhd|hd|sd|hdr|bd|超清|高清|标清|標清|全高清|蓝光|藍光|原画|原畫|流畅|流暢|极速|極速)"
+        let rest = name.lowercased().replacingOccurrences(of: quality, with: "#", options: .regularExpression)
+        guard rest.contains("#") else { return false }
+        return rest.replacingOccurrences(of: "(?:专线|專線|线路|線路|画质|畫質|版|[#\\s·._()（）\\[\\]|/+-])", with: "", options: .regularExpression).isEmpty
+    }
+
     private struct Entry: Codable {
         var candidate: SubtitleCandidate
         /// When it was picked, so the oldest go first.

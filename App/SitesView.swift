@@ -6080,6 +6080,8 @@ struct VideoDetailView: View {
                         .frame(height: Self.height)
                     Rectangle().fill(Color.black)
                 }
+                // Down to the screen's edge: a mask ends at the safe area, which cut the page off above the home bar (#10120).
+                .ignoresSafeArea(edges: .bottom)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
