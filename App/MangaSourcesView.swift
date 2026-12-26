@@ -42,6 +42,8 @@ struct MangaSourcesView: View {
     @State private var komgaAccount = ""
     @State private var komgaSecret = ""
     @State private var repository = ""
+    /// What adding a source list by its address came to, under Install From.
+    @State private var repositoryMessage: String?
     @State private var working = false
     @State private var importingFile = false
     @State private var message: String?
@@ -252,7 +254,7 @@ struct MangaSourcesView: View {
 
             if filter.isEmpty { MangaPageRowsGroup() }
 
-            if !shownRepositories.isEmpty {
+            if filter.isEmpty || !shownRepositories.isEmpty {
                 Section {
                     ForEach(shownRepositories, id: \.self) { url in
                         RouteLink { MangaRepositoryView(url: url) } label: {
@@ -273,6 +275,20 @@ struct MangaSourcesView: View {
                         for url in urls { store.removeRepository(url) }
                     }
                     #endif
+                    // A source list's address, pasted where its sources are installed from: until
+                    // now a list could only arrive through Subscriptions, so a viewer holding a
+                    // repository link had to know to leave this page to add it.
+                    TextField(L10n.text("Add Source List"), text: $repository)
+                        .textContentType(.URL)
+                        #if os(iOS)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        #endif
+                        .onSubmit(addRepository)
+                        .accessibilityIdentifier("manga.repository.addField")
+                    SettingsActionRow(symbol: "plus.circle", title: L10n.text("Add"), action: addRepository)
+                        .disabled(repository.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier("manga.repository.add")
+                    if let repositoryMessage { Text(repositoryMessage).font(.footnote).foregroundStyle(.secondary) }
                 } header: { Text(L10n.text("Install From")) } footer: {
                     Text(L10n.text("Comic sources are Venera scripts (.js), TVBox Python spiders (.py), Tachiyomi/Mihon extensions (.jar) or one comic file (.zip, .cbz, .rar, .cbr, .7z, .cb7, .epub). A script reads a website; the website's content is its own."))
                 }
@@ -364,11 +380,14 @@ struct MangaSourcesView: View {
     #endif
 
     private func addRepository() {
-        guard let url = URL(string: repository.trimmingCharacters(in: .whitespaces)), url.scheme?.hasPrefix("http") == true else {
-            message = L10n.text("Enter a web address that starts with http:// or https://."); return
+        // A copied link can arrive wrapped across lines; the address itself holds no spaces.
+        let address = repository.filter { !$0.isWhitespace }
+        guard let url = URL(string: address), url.scheme?.hasPrefix("http") == true else {
+            repositoryMessage = L10n.text("Enter a web address that starts with http:// or https://."); return
         }
         store.addRepository(url)
         repository = ""
+        repositoryMessage = L10n.text("Added.")
     }
 
     /// Fetches an installed source again from its origin. A failed fetch leaves the installed
