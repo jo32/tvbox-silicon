@@ -344,6 +344,8 @@ struct DiscoverView: View {
     @FocusState private var tvFocus: DiscoverTVFocus?
     #endif
     @StoredSetting("discover.hiddenSections") private var hiddenSections = ""
+    /// The studios and platforms left off their shelves (#7630).
+    @StoredSetting(TMDBCatalog.Brand.hiddenKey) private var hiddenBrands = ""
     /// The shelves in the viewer's order (#3663), Featured Titles always first.
     @StoredSetting("discover.sectionOrder") private var sectionOrder = ""
     /// Douban's lists are in Chinese: shown by default only when the app is.
@@ -634,7 +636,7 @@ struct DiscoverView: View {
         #endif
         .sheet(isPresented: $editing) {
             NavigationStack {
-                DiscoverLayoutEditor(order: $sectionOrder, shown: shown, doubanFeedShown: doubanFeedShown)
+                DiscoverLayoutEditor(order: $sectionOrder, shown: shown, doubanFeedShown: doubanFeedShown, collections: model.collections)
                     .navigationTitle(L10n.text("Edit Layout"))
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { editing = false } } }
             }.preferredColorScheme(.dark).discoverSheetSize(width: 420, height: 620)
@@ -729,10 +731,10 @@ struct DiscoverView: View {
         case .collections: collections(width: width)
         case .animation: shelf(.animation)
         case .people: people
-        case .networks: brands(model.collections?.networks ?? [], title: section.title, width: 302)
+        case .networks: brands(TMDBCatalog.Brand.shown(model.collections?.networks ?? [], hiding: hiddenBrands), title: section.title, width: 302)
         case .genres: genreCards
         case .rankings: rankings(width: width)
-        case .companies: brands(model.collections?.companies ?? [], title: section.title, width: 197, studio: true)
+        case .companies: brands(TMDBCatalog.Brand.shown(model.collections?.companies ?? [], hiding: hiddenBrands), title: section.title, width: 197, studio: true)
         }
     }
 
@@ -2994,6 +2996,10 @@ private struct DiscoverLayoutEditor: View {
     @Binding var order: String
     let shown: (DiscoverSection) -> Binding<Bool>
     let doubanFeedShown: (DoubanCatalog.Feed) -> Binding<Bool>
+    /// The studios and platforms Discover has now; their rows are left out until it loads.
+    let collections: TMDBCatalog.Collections?
+    /// The ones left off their shelves (#7630).
+    @StoredSetting(TMDBCatalog.Brand.hiddenKey) private var hiddenBrands = ""
     /// Whether the hero and a title's page play their trailer by themselves (#6905).
     @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
     /// Whether a title's page searches the viewer's sources by itself when it opens (#6742).
@@ -3067,11 +3073,32 @@ private struct DiscoverLayoutEditor: View {
             } header: {
                 Text(DiscoverSection.douban.title)
             }
+            brandRows(.networks, collections?.networks ?? [])
+            brandRows(.companies, collections?.companies ?? [])
         }
         #if os(iOS)
         // The drag handles from the start: this page is only for arranging.
         .environment(\.editMode, .constant(.active))
         #endif
+    }
+
+    /// A switch for each studio or platform on the shelf (#7630).
+    @ViewBuilder private func brandRows(_ section: DiscoverSection, _ brands: [TMDBCatalog.Brand]) -> some View {
+        if !brands.isEmpty {
+            Section {
+                ForEach(brands) { brand in
+                    Toggle(brand.name, isOn: Binding(get: { !TMDBCatalog.Brand.hidden(hiddenBrands).contains(brand.feed.rawValue) },
+                                                     set: { hiddenBrands = TMDBCatalog.Brand.stored(hiddenBrands, brand.feed, shown: $0) }))
+                        #if !os(tvOS)
+                        .settingsSwitch()
+                        #endif
+                        .accessibilityIdentifier("discover.layout.brand." + brand.feed.rawValue)
+                }
+                .disabled(!shown(section).wrappedValue)
+            } header: {
+                Text(section.title)
+            }
+        }
     }
 
     private func toggle(_ section: DiscoverSection) -> some View {

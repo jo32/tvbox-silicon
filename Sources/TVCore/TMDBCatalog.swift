@@ -59,6 +59,20 @@ public enum TMDBCatalog {
         public let name: String
         public let logo: URL?
         public var id: Feed { feed }
+
+        /// The studios and platforms left off Discover (#7630), as feed names joined by commas; none unless chosen.
+        public static let hiddenKey = "discover.hiddenBrands"
+        public static func hidden(_ stored: String) -> Set<String> { Set(stored.split(separator: ",").map(String.init)) }
+        /// `stored` with one brand shown or left off.
+        public static func stored(_ stored: String, _ feed: Feed, shown: Bool) -> String {
+            var hidden = Self.hidden(stored)
+            if shown { hidden.remove(feed.rawValue) } else { hidden.insert(feed.rawValue) }
+            return hidden.sorted().joined(separator: ",")
+        }
+        public static func shown(_ brands: [Brand], hiding stored: String) -> [Brand] {
+            let hidden = Self.hidden(stored)
+            return hidden.isEmpty ? brands : brands.filter { !hidden.contains($0.feed.rawValue) }
+        }
     }
 
     public struct Collections: Codable, Sendable {
