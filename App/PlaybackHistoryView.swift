@@ -393,6 +393,13 @@ enum HistoryFormat {
         entry.isWatched ? L10n.text("Watched")
             : entry.completed ? L10n.text("Finished · Watch again") : L10n.text("Continue from %@", EpisodeSkipSettings.formatTime(entry.position))
     }
+
+    /// The History page's line: how much of the episode was watched and how long it is, "16:18 / 46:00" (#4391); the
+    /// status when it is finished or its length isn't known.
+    static func watched(_ entry: PlaybackHistoryEntry) -> String {
+        guard !entry.isWatched, !entry.completed, entry.duration > 0 else { return status(entry) }
+        return EpisodeSkipSettings.formatTime(entry.position) + " / " + EpisodeSkipSettings.formatTime(entry.duration)
+    }
 }
 
 /// A watched title as a poster card, with progress along the poster's foot. Continue Watching shows
@@ -650,8 +657,9 @@ struct HistoryCard: View {
             if details {
                 Text("\(episodeLabel) · \(SourceLabel(entry.context.sourceName).text)")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
-                Text(HistoryFormat.status(entry)).font(.caption).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1)
+                Text(HistoryFormat.watched(entry)).font(.caption).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1)
                     .cardCaption()
+                    .accessibilityLabel(HistoryFormat.status(entry))
             } else {
                 // The poster already says how far; the line names the episode.
                 Text(episodeLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()

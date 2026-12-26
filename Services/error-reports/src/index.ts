@@ -423,7 +423,7 @@ async function feedbackReplies(request: Request, env: Env): Promise<Response> {
   return Response.json({ issues: found.filter(Boolean) });
 }
 
-// Add Details: the sender of an issue adds text and pictures to it later (#7234, #6980), as a comment. Only the app that
+// Add Details: the sender of an issue adds text, pictures and videos to it later (#7234, #6980, #8800), as a comment. Only the app that
 // sent the issue can: it was given the issue's key then (`feedback`), and the comment is taken only with that key. The
 // comment is cleaned as an issue is (@names stay text) and marked, so Your Feedback tells it from the developer's replies.
 const DETAILS_MARK = "<!-- yingxia:details -->";
@@ -439,8 +439,8 @@ export function detailsComment(body: any, attached: Attached[] = []) {
   const message = text(body?.message, FEEDBACK_MAX).replace(/\r\n?/g, "\n").trim().replace(/@(?=[A-Za-z0-9_-])/g, "@​")
     // An HTML comment would hide the rest of the comment, or pass for the mark.
     .replace(/<!--/g, "&lt;!--");
-  let pictures = 0;
-  const media = attached.flatMap((file) => (file.kind === "image" ? [`![Picture ${++pictures}](${file.url})`] : []));
+  let pictures = 0, videos = 0;
+  const media = attached.map((file) => file.kind === "image" ? `![Picture ${++pictures}](${file.url})` : `🎬 [Video ${++videos}](${file.url}) (${megabytes(file.size)})`);
   const shown = media.length ? `\n\n${media.join("\n\n")}` : "";
   return message ? `${DETAILS_MARK}\n${message}${shown}\n\n<sub>Added by the sender from Send Feedback → Your Feedback in the app.</sub>` : "";
 }
@@ -473,12 +473,12 @@ async function details(request: Request, env: Env): Promise<Response> {
     return tooMany(limit as any, limit === "install" ? perInstall : limit === "issue" ? DETAILS_PER_ISSUE : DETAILS_PER_DAY, 3600);
   }
 
-  // This install's pictures that nothing has taken yet, in the app's order.
+  // This install's pictures and videos that nothing has taken yet, in the app's order.
   let attached: (Attached & { id: string })[] = [];
   if (ids.length) {
     if (!env.FILES) return new Response(null, { status: 503 });
     const found = await env.DB.prepare(
-      `SELECT id, kind, size, key FROM uploads WHERE install = ? AND issue IS NULL AND kind = 'image' AND id IN (${ids.map(() => "?").join(", ")})`,
+      `SELECT id, kind, size, key FROM uploads WHERE install = ? AND issue IS NULL AND kind IN ('image', 'video') AND id IN (${ids.map(() => "?").join(", ")})`,
     ).bind(install, ...ids).all<{ id: string; kind: string; size: number; key: string }>();
     if (found.results.length !== ids.length) return new Response(null, { status: 400 });
     attached = ids.map((id) => found.results.find((row) => row.id === id)!)
