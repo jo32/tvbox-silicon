@@ -399,13 +399,32 @@ struct AIModelStatus: View {
 /// download only left pages as they were, and nothing said so.
 struct MangaUpscaleModelBanner: View {
     @StoredSetting(MangaPageUpscaling.key) private var stored = MangaPageUpscaling.off.rawValue
+    /// AI Coloring's model is spoken for here too, once the viewer switched it on.
+    var colors = false
+    @State private var wantsColors = false
+    var body: some View {
+        VStack(spacing: 8) {
+            if let upscaler = (MangaPageUpscaling(rawValue: stored) ?? .off).upscaler {
+                MangaModelBanner(ids: upscaler.chosenModels(for: .pages), name: upscaler.title, ready: L10n.text("Upscaling pages with %@", upscaler.title))
+            }
+            // Stays after a failure switched coloring off: that is when it is needed.
+            if wantsColors {
+                MangaModelBanner(ids: [MangaColorModel.modelID], name: L10n.text("AI Coloring"), ready: L10n.text("Coloring pages on this device"))
+            }
+        }
+        .onChange(of: colors, initial: true) { _, on in if on, MangaColoringEngine.current == .device { wantsColors = true } }
+    }
+}
+
+private struct MangaModelBanner: View {
+    let ids: [String]
+    let name: String
+    let ready: String
     @State private var arrived = false
     /// The failure closed with its X: hidden until the state changes (Try Again from Settings, or another failure).
     @State private var dismissed = false
 
     var body: some View {
-        if let upscaler = (MangaPageUpscaling(rawValue: stored) ?? .off).upscaler {
-            let ids = upscaler.chosenModels(for: .pages)
             let state = AIUpscaleModels.shared.state(of: ids)
             Group {
                 switch state {
@@ -418,13 +437,13 @@ struct MangaUpscaleModelBanner: View {
                         }
                         .frame(width: 16, height: 16)
                         .animation(.linear(duration: 0.2), value: done)
-                        Text(L10n.text("Downloading the %@ model… %@", upscaler.title, done.formatted(.percent.precision(.fractionLength(0)))))
+                        Text(L10n.text("Downloading the %@ model… %@", name, done.formatted(.percent.precision(.fractionLength(0)))))
                             .monospacedDigit()
                     }
                 case .failed(let message) where !dismissed:
                     banner {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(L10n.text("Couldn't download the %@ model", upscaler.title))
+                            Text(L10n.text("Couldn't download the %@ model", name))
                             Text(message).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
                         }
                         Button { retry(ids) } label: {
@@ -444,7 +463,7 @@ struct MangaUpscaleModelBanner: View {
                     if arrived {
                         banner {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                            Text(L10n.text("Upscaling pages with %@", upscaler.title))
+                            Text(ready)
                         }
                     }
                 }
@@ -469,7 +488,6 @@ struct MangaUpscaleModelBanner: View {
                 arrived = true
                 Task { try? await Task.sleep(for: .seconds(3)); arrived = false }
             }
-        }
     }
 
     private func retry(_ ids: [String]) {
