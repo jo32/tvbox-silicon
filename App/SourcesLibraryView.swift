@@ -4230,6 +4230,10 @@ struct AddSourceSheet: View {
     /// the sheet closes.
     private func add() {
         guard canAdd else { return }
+        // Adding is done typing (#10043): the keyboard goes away with the tap, instead of staying over
+        // the progress and, when a link fails, over the reason and the Add button.
+        focused = false
+        naming = false
         let pending = links
         adding = true; failure = nil
         // The profile open at the tap (#3216): every link of the batch is imported for it, or not at all.
