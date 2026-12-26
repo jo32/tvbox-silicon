@@ -27,6 +27,15 @@ struct MangaSpreadsTests {
         #expect(!MangaSpreads.fitsTwo(width: 100, height: 0))
     }
 
+    @Test func chapterSearchMatchesTitlesTheWaySearchFieldsDo() {
+        #expect(MangaChapterSearch.matches(title: "Chapter 120", query: ""))
+        #expect(MangaChapterSearch.matches(title: "Chapter 120", query: "  "))
+        #expect(MangaChapterSearch.matches(title: "Chapter 120", query: "120"))
+        #expect(MangaChapterSearch.matches(title: "Chapter 120", query: "chapter"))
+        #expect(!MangaChapterSearch.matches(title: "Chapter 120", query: "121"))
+        #expect(MangaChapterSearch.matches(title: "第120话", query: "120"))
+    }
+
     @Test func newChaptersCountFromWhatTheViewerSaw() {
         var updates = MangaUpdates()
         // Following a comic doesn't make its chapters new.
