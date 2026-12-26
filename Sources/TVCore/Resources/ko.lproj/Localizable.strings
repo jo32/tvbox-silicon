@@ -5273,3 +5273,7 @@
 "Imported Books" = "가져온 도서";
 "Books you add stand on this shelf." = "추가한 책이 이 책장에 꽂힙니다.";
 "No books in “%@”." = "“%@”에 책이 없습니다.";
+
+"Minimal" = "최소";
+"Full" = "전체";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "프리셋은 영역, 크기, 불투명도, 속도, 간격, 밀도, 댓글 종류를 한 번에 설정합니다. 하나라도 바꾸면 사용자 지정이 됩니다.";

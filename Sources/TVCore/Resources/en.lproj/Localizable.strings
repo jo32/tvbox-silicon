@@ -5273,3 +5273,7 @@
 "Imported Books" = "Imported Books";
 "Books you add stand on this shelf." = "Books you add stand on this shelf.";
 "No books in “%@”." = "No books in “%@”.";
+
+"Minimal" = "Minimal";
+"Full" = "Full";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom.";

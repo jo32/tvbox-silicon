@@ -5273,3 +5273,7 @@
 "Imported Books" = "読み込んだ本";
 "Books you add stand on this shelf." = "追加した本がこの本棚に並びます。";
 "No books in “%@”." = "「%@」に本はありません。";
+
+"Minimal" = "最小限";
+"Full" = "フル";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "プリセットで範囲、サイズ、不透明度、速度、行間、密度、コメントの種類をまとめて設定します。どれかを変更するとカスタムになります。";

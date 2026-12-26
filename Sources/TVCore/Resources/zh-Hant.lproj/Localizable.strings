@@ -5271,3 +5271,7 @@
 "Imported Books" = "匯入的圖書";
 "Books you add stand on this shelf." = "加入的圖書會放在這個書架上。";
 "No books in “%@”." = "「%@」裡沒有圖書。";
+
+"Minimal" = "簡潔";
+"Full" = "滿屏";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "預設會同時設定區域、字號、不透明度、速度、行距、密度和彈幕類型。改動其中任何一項後即為自訂。";
