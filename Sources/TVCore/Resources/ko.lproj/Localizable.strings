@@ -5209,3 +5209,5 @@
 "Up %lld%%" = "위 %lld%%";
 "Down %lld%%" = "아래 %lld%%";
 "Video Tags on Bottom Left" = "비디오 태그 왼쪽 아래";
+"Show Search First" = "검색 먼저 표시";
+"Puts Find Danmaku at the top of this page and the danmaku service's settings below it." = "탄막 찾기를 이 페이지 맨 위에, 탄막 서비스 설정을 그 아래에 둡니다.";
