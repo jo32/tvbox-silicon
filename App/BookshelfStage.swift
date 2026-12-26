@@ -6,6 +6,9 @@ import TVCore
 struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     let volumes: [ShelfVolume]
     let style: MangaShelfStyle
+    /// How tightly the covers pack, where the shelf offers it (the comic bookshelf); the novel
+    /// shelf and Apple TV keep the standard room.
+    var density: MangaGridDensity = .standard
     /// What the shelf is narrowed to, when it doesn't show everything, and the way back.
     let filter: String?
     let clear: () -> Void
@@ -124,14 +127,57 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     @Environment(\.colorScheme) private var system
     private func scheme(_ style: MangaShelfStyle) -> ColorScheme { style.wood?.scheme ?? system }
 
+    /// The narrowest a cover stands at the chosen density, and the room between covers: the
+    /// library grid's stops (`MangaLayout.columns`), the standard one this shelf's own.
+    private var least: CGFloat {
+        #if os(tvOS)
+        Room.least
+        #elseif os(macOS)
+        switch density {
+        case .compact: 112
+        case .standard: Room.least
+        case .large: 180
+        }
+        #else
+        switch density {
+        case .compact: 84
+        case .standard: Room.least
+        case .large: 140
+        }
+        #endif
+    }
+    private var spacing: CGFloat {
+        #if os(tvOS)
+        Room.spacing
+        #elseif os(macOS)
+        switch density {
+        case .compact: 12
+        case .standard: Room.spacing
+        case .large: 24
+        }
+        #else
+        switch density {
+        case .compact: 8
+        case .standard: Room.spacing
+        case .large: 16
+        }
+        #endif
+    }
+
     private func covers(_ entries: [ShelfVolume], _ style: MangaShelfStyle, room: CGFloat) -> some View {
-        let count = max(room < 300 ? 2 : 3, Int((room + Room.spacing) / (Room.least + Room.spacing)))
-        let width = max(1, (room - Room.spacing * CGFloat(count - 1)) / CGFloat(count))
+        #if os(tvOS)
+        let fewest = room < 300 ? 2 : 3
+        #else
+        // Large covers stand two across a phone, as the library grid's large stop does.
+        let fewest = density == .large || room < 300 ? 2 : 3
+        #endif
+        let count = max(fewest, Int((room + spacing) / (least + spacing)))
+        let width = max(1, (room - spacing * CGFloat(count - 1)) / CGFloat(count))
         let rows = stride(from: 0, to: entries.count, by: count).map { Array(entries[$0..<min($0 + count, entries.count)]) }
         let wood = style.wood, under = wood == nil ? 8 : MangaPlank.height + 8
         return LazyVStack(spacing: wood == nil ? 18 : 24) {
             ForEach(rows, id: \.first?.id) { row in
-                HStack(alignment: .top, spacing: Room.spacing) {
+                HStack(alignment: .top, spacing: spacing) {
                     ForEach(row) { entry in
                         link(entry, AnyView(MangaShelfBook(entry: entry, ink: wood?.ink ?? .primary, under: under, standing: wood != nil)))
                         .cardButton()

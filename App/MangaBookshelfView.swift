@@ -5,6 +5,7 @@ import TVCore
 struct MangaBookshelfView: View {
     @State private var store = MangaStore.shared
     @StoredSetting(MangaShelfStyle.key) private var style = MangaShelfStyle.covers
+    @StoredSetting(MangaGridDensity.key) private var density = MangaGridDensity.standard
     @StoredSetting(MangaBookshelf.Category.key) private var category = MangaBookshelf.Category.all
     @StoredSetting(MangaLibrary.FavoriteSort.shelfKey) private var sort = MangaLibrary.FavoriteSort.recentlyRead
     @StoredSetting(MangaPageRows.historyKey) private var showsHistory = true
@@ -26,7 +27,7 @@ struct MangaBookshelfView: View {
 
     var body: some View {
         let entries = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }), shelf = self.entries.map(\.volume)
-        BookshelfStage(volumes: shelf, style: style, filter: category == .all ? nil : category.title, clear: { category = .all },
+        BookshelfStage(volumes: shelf, style: style, density: density, filter: category == .all ? nil : category.title, clear: { category = .all },
                        read: { open($0, entries, reads: true) }, details: { open($0, entries, reads: false) }) { volume, label in
             if let entry = entries[volume.id] { RouteLink { MangaDetailView(comic: entry.comic) } label: { label } }
         } menu: { volume in
@@ -92,6 +93,16 @@ struct MangaShelfSortPicker: View {
     var body: some View {
         Picker(L10n.text("Sort By"), selection: $sort) {
             ForEach(MangaLibrary.FavoriteSort.shelfOrder, id: \.self) { Label($0.shelfTitle, menuIcon: $0.shelfSymbol).tag($0) }
+        }
+        .pickerStyle(.inline)
+    }
+}
+
+struct MangaShelfDensityPicker: View {
+    @StoredSetting(MangaGridDensity.key) private var density = MangaGridDensity.standard
+    var body: some View {
+        Picker(L10n.text("Density"), selection: $density) {
+            ForEach(MangaGridDensity.allCases, id: \.self) { Text($0.title).tag($0) }
         }
         .pickerStyle(.inline)
     }

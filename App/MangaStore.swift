@@ -704,6 +704,20 @@ struct TVCoverCaption: View {
 }
 #endif
 
+/// How tightly the library grid packs its covers (KiokuYomi lets the grid's margins and spacing be
+/// adjusted): three stops rather than sliders, remembered across launches.
+enum MangaGridDensity: String, CaseIterable {
+    case compact, standard, large
+    static let key = "manga.gridDensity"
+    var title: String {
+        switch self {
+        case .compact: L10n.text("Compact")
+        case .standard: L10n.text("Standard")
+        case .large: L10n.text("Large")
+        }
+    }
+}
+
 enum MangaLayout {
     #if os(tvOS)
     static let cardWidth: CGFloat = 220
@@ -715,6 +729,26 @@ enum MangaLayout {
     static let cardWidth: CGFloat = 112
     static let columns = [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: 12, alignment: .top)]
     #endif
+
+    /// The library grid's columns at a density: compact fits another cover across a phone,
+    /// large gives each cover room. Apple TV keeps its focus-sized covers at every stop.
+    static func columns(_ density: MangaGridDensity) -> [GridItem] {
+        #if os(tvOS)
+        columns
+        #elseif os(macOS)
+        switch density {
+        case .compact: [GridItem(.adaptive(minimum: 112, maximum: 140), spacing: 12, alignment: .top)]
+        case .standard: columns
+        case .large: [GridItem(.adaptive(minimum: 180, maximum: 230), spacing: 24, alignment: .top)]
+        }
+        #else
+        switch density {
+        case .compact: [GridItem(.adaptive(minimum: 84, maximum: 110), spacing: 8, alignment: .top)]
+        case .standard: columns
+        case .large: [GridItem(.adaptive(minimum: 140, maximum: 190), spacing: 16, alignment: .top)]
+        }
+        #endif
+    }
 }
 
 /// A titled row of covers that scrolls sideways. On iPhone and the Mac its heading is Watch Now's: the whole line opens
@@ -795,6 +829,7 @@ struct MangaShelfPage: View {
     let comics: [MangaComic]
     /// Saved comics pile up: a search finds one by its title or author, as typed or by pinyin (#7271).
     @State private var query = ""
+    @StoredSetting(MangaGridDensity.key) private var density = MangaGridDensity.standard
     private var shown: [MangaComic] {
         let typed = SourceNameMatch.Query(query)
         guard !typed.isEmpty else { return comics }
@@ -805,7 +840,7 @@ struct MangaShelfPage: View {
         let shown = shown
         ScrollView {
             if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
-            LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
+            LazyVGrid(columns: MangaLayout.columns(density), alignment: .leading, spacing: Layout.gridRowSpacing) {
                 ForEach(shown, id: \.listID) { MangaComicLink(comic: $0) }
             }
             .padding(Layout.gutter)

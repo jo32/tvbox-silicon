@@ -153,6 +153,8 @@ struct MangaView: View {
                 case .library: libraryItems
                 case .browse: browseItems
                 case .history:
+                    Menu(L10n.text("Density"), menuIcon: "square.grid.2x2") { MangaShelfDensityPicker() }
+                        .accessibilityIdentifier("manga.library.density")
                     Button(L10n.text("Search History"), menuIcon: "magnifyingglass") { openLibrarySearch(.reading) }
                     Button(L10n.text("Clear Reading History"), menuIcon: "trash", role: .destructive) { confirmsClear = true }.disabled(store.history.isEmpty)
                 }
@@ -166,6 +168,8 @@ struct MangaView: View {
         Menu(L10n.text("Category"), menuIcon: "tag") { MangaShelfCategoryPicker() }
         Menu(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down") { MangaShelfSortPicker() }
         Menu(L10n.text("Bookshelf Style"), menuIcon: "books.vertical") { MangaShelfStylePicker() }
+        Menu(L10n.text("Density"), menuIcon: "square.grid.2x2") { MangaShelfDensityPicker() }
+            .accessibilityIdentifier("manga.library.density")
         Section {
             Button(L10n.text("Search Library"), menuIcon: "magnifyingglass") { openLibrarySearch(.all) }
             // Ask every favorite's source now, past the six-hour wait.
@@ -216,12 +220,13 @@ struct MangaBarScheme: ViewModifier {
 /// What was read, the latest first, each where it was left.
 private struct MangaHistoryPage: View {
     @State private var store = MangaStore.shared
+    @StoredSetting(MangaGridDensity.key) private var density = MangaGridDensity.standard
     var body: some View {
         ScrollView {
             if store.history.isEmpty {
                 EmptyResults(symbol: "clock", title: L10n.text("No Comics"), message: L10n.text("Comics you read show here.")).padding(.top, 60)
             }
-            LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
+            LazyVGrid(columns: MangaLayout.columns(density), alignment: .leading, spacing: Layout.gridRowSpacing) {
                 ForEach(store.history) { progress in
                     MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress), remainingChapters: progress.remainingChapters)
                         .contextMenu { MangaShelfMenu(entry: .init(comic: progress.comic, progress: progress)) }
