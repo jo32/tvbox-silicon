@@ -30,6 +30,9 @@ public extension PlaybackHistoryContext {
         guard !video.isEmpty else { return PlayerTitleText(name: shown.text) }
         // The two are the same and would read twice (#2363).
         guard ![episode, shown.text].contains(where: { $0.lowercased() == video.lowercased() }) else { return PlayerTitleText(name: video) }
+        // Nor does the video's own file say more than its name: "X · X.mp4 [16.39GB]" (#9524). The size and the picture's
+        // quality are in the video tags and Video Info.
+        if shown.text == episode, EpisodeLabels.fileTitle(episode).lowercased() == video.lowercased() { return PlayerTitleText(name: video) }
         var detail = shown.text
         if shown.told, let title = episodeTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty,
            detail.range(of: title, options: .caseInsensitive) == nil { detail += " · " + title }
