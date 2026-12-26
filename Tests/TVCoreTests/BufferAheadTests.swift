@@ -121,6 +121,13 @@ struct BufferAheadTests {
         #expect(StreamPrecache.megabytes(minutes: 1, bytesPerSecond: 1_000) == 20)
         let defaults = try #require(UserDefaults(suiteName: "precache-\(UUID().uuidString)"))
         #expect(StreamPrecache.minutes(defaults) == StreamPrecache.defaultMinutes)
+        // The viewer's own ceiling, the old one until chosen; one not offered counts as none.
+        #expect(StreamPrecache.limit(defaults) == StreamPrecache.largestMegabytes)
+        defaults.set(200, forKey: StreamPrecache.limitKey)
+        #expect(StreamPrecache.limit(defaults) == 200)
+        #expect(StreamPrecache.megabytes(minutes: 5, bytesPerSecond: 5_000_000, limit: StreamPrecache.limit(defaults)) == 200)
+        defaults.set(7, forKey: StreamPrecache.limitKey)
+        #expect(StreamPrecache.limit(defaults) == StreamPrecache.largestMegabytes)
         defaults.set(5, forKey: StreamPrecache.minutesKey)
         #expect(StreamPrecache.minutes(defaults) == 5)
     }

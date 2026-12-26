@@ -5209,3 +5209,4 @@
 "Up %lld%%" = "위 %lld%%";
 "Down %lld%%" = "아래 %lld%%";
 "Video Tags on Bottom Left" = "비디오 태그 왼쪽 아래";
+"Precache at Most" = "미리 받기 최대 크기";
