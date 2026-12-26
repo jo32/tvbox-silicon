@@ -178,7 +178,12 @@ struct MangaDetailView: View {
 
     /// Read from the start, or Continue where the viewer stopped.
     private func readOn() {
-        if let progress = store.progress(comic), let index = chapters.firstIndex(where: { $0.id == progress.chapterID }) ?? (chapters.isEmpty ? 0 : nil) {
+        // Progress is recorded under the merged comic the reader opened, so look there first; and when a
+        // source hands back new chapter ids, fall back to the saved chapter index instead of starting over.
+        let progress = store.progress(named) ?? store.progress(comic)
+        if let progress, let index = chapters.firstIndex(where: { $0.id == progress.chapterID })
+            ?? (chapters.indices.contains(progress.chapterIndex) ? progress.chapterIndex : nil)
+            ?? (chapters.isEmpty ? 0 : nil) {
             read(at: index, page: progress.page, part: progress.part)
         } else {
             read(at: 0, page: 0)
