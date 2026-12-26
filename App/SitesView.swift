@@ -7604,6 +7604,21 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
     }
 }
 
+/// Whether the tab bar should come back after a page that hid it leaves (#10187).
+/// iOS 26's `setTabBarHidden` takes the bar away from SwiftUI: a hide that lands after the pop, or a zoom
+/// transition SwiftUI never finishes, left Watch Now without its dock until the app was restarted.
+enum TabBarRestore {
+    /// Show the bar when it is still hidden and the page now on top does not hide it.
+    static func shouldShow(barHidden: Bool, topHoldsBar: Bool) -> Bool {
+        barHidden && !topHoldsBar
+    }
+
+    /// A cancelled pop hides the bar again only while a page that hides it is still on top.
+    static func shouldHideAfterCancel(topHoldsBar: Bool) -> Bool {
+        topHoldsBar
+    }
+}
+
 /// Holds down the tab bar a page has hidden, at the bar's own controller. The watch page hides the bar with a
 /// toolbar modifier, but iOS 17 and 18 let a pushed page's hide go when the scene turns: turning the phone
 /// sideways for Full Screen (the page's own `PlayerOrientation` request) brought the main tab bar back over the
@@ -7636,6 +7651,8 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         /// The bar this page hid itself, weak: the page comes and goes, the tab controller stays. A bar SwiftUI hid
         /// is never handed back from here, so the next page's own hide stands.
         private weak var bar: UITabBar?
+        /// The tab controller, kept for the restore after this page has left the stack and can no longer find it.
+        private weak var heldTabs: UITabBarController?
 
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
@@ -7646,13 +7663,16 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             hold()
-            if #available(iOS 26, *) { hideBarShownEarly() }
+            if #available(iOS 26, *) {
+                _ = tabController()
+                hideBarShownEarly()
+            }
         }
 
         /// `showBarAsPageShrinks` shows the bar before SwiftUI does. When another page opens before SwiftUI has caught up,
         /// its hide goes from hidden to hidden for SwiftUI, which does nothing, and the bar stayed over the player (#9970).
         @available(iOS 26, *) private func hideBarShownEarly() {
-            guard let tabs = tabBarController, !tabs.isTabBarHidden, let stack = navigationController, let page = stack.viewControllers.last,
+            guard let tabs = tabController(), !tabs.isTabBarHidden, let stack = navigationController, let page = stack.viewControllers.last,
                   Self.holdsBar(page) else { return }
             tabs.setTabBarHidden(true, animated: true)
         }
@@ -7669,11 +7689,18 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
             if #available(iOS 26, *) { showBarAsPageShrinks() }
         }
 
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            // The zoom workaround above can miss, and a cancelled-looking completion can hide the bar again.
+            // Once this page is gone, Watch Now must have its dock back (#10187).
+            if #available(iOS 26, *) { scheduleRestore() }
+        }
+
         /// A page that grew out of its cover (CoverZoom.swift) shrinks back into it, and SwiftUI shows the tab bar again only
         /// once that animation has come to rest: the page behind stood without its bar for two or three seconds (#9655).
         /// The bar comes in as the page starts to shrink, or as the finger lets it go; a page that stays hides it again.
         @available(iOS 26, *) private func showBarAsPageShrinks() {
-            guard let tabs = tabBarController, tabs.isTabBarHidden, let stack = navigationController, let coordinator = transitionCoordinator,
+            guard let tabs = tabController(), tabs.isTabBarHidden, let stack = navigationController, let coordinator = transitionCoordinator,
                   let from = coordinator.viewController(forKey: .from), from.preferredTransition != nil, !stack.viewControllers.contains(from),
                   let to = coordinator.viewController(forKey: .to), stack.viewControllers.last === to, !Self.holdsBar(to) else { return }
             if coordinator.isInteractive {
@@ -7683,9 +7710,42 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
             } else {
                 tabs.setTabBarHidden(false, animated: true)
             }
-            coordinator.animate(alongsideTransition: nil) { [weak tabs] context in
-                if context.isCancelled { tabs?.setTabBarHidden(true, animated: false) }
+            coordinator.animate(alongsideTransition: nil) { [weak self, weak tabs] context in
+                guard context.isCancelled, let tabs else { return }
+                // Hide again only while a page that hid the bar is still on top. A finished pop reported as
+                // cancelled would otherwise leave Watch Now without its dock until the app was restarted (#10187).
+                let top = self?.navigationController?.viewControllers.last
+                    ?? Self.topPage(of: tabs)
+                guard let top, TabBarRestore.shouldHideAfterCancel(topHoldsBar: Self.holdsBar(top)) else { return }
+                tabs.setTabBarHidden(true, animated: false)
             }
+        }
+
+        /// After this page has left, show the bar if the page now on top does not hide it (#10187).
+        @available(iOS 26, *) private func scheduleRestore() {
+            let tabs = tabController()
+            DispatchQueue.main.async {
+                Self.restoreBarIfTopPageShowsIt(tabs)
+            }
+        }
+
+        @available(iOS 26, *)
+        private static func restoreBarIfTopPageShowsIt(_ tabs: UITabBarController?) {
+            guard let tabs, let top = topPage(of: tabs),
+                  TabBarRestore.shouldShow(barHidden: tabs.isTabBarHidden, topHoldsBar: holdsBar(top)) else { return }
+            tabs.setTabBarHidden(false, animated: true)
+        }
+
+        private static func topPage(of tabs: UITabBarController) -> UIViewController? {
+            if let stack = tabs.selectedViewController as? UINavigationController { return stack.viewControllers.last }
+            if let stack = tabs.selectedViewController?.navigationController { return stack.viewControllers.last }
+            return tabs.selectedViewController
+        }
+
+        private func tabController() -> UITabBarController? {
+            let found = tabBarController ?? presentingTabBarController ?? heldTabs
+            if let found { heldTabs = found }
+            return found
         }
 
         /// Whether a page hides the bar too: another watch page, gone back to from one opened on it.
@@ -7731,6 +7791,7 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         func handBack() {
             if let bar, bar.isHidden { bar.isHidden = false }
             bar = nil
+            if #available(iOS 26, *) { scheduleRestore() }
         }
     }
 }
