@@ -92,6 +92,11 @@ struct StoreView: View {
     @AppStorage("storeWishes") private var wishes = ""
     @AppStorage("storeWishesSent") private var wishesSent = ""
     @Environment(\.accessibilityReduceMotion) private var still
+    #if os(macOS)
+    /// How far this page sits under the window toolbar, and past the content layout at the foot (#10255).
+    @State private var chromeTop: CGFloat = 0
+    @State private var chromeBottom: CGFloat = 0
+    #endif
 
     private var in3D: Bool {
         #if os(iOS)
@@ -105,7 +110,7 @@ struct StoreView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [item.wall, item.floor], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            LinearGradient(colors: [item.wall, item.floor], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: Self.canvasBleeds)
             #if !os(tvOS)
             if in3D {
                 StoreStage(item: $item, turned: $turned, closer: $closer, still: still, ready: { ready = true }, failed: { broken = true }, touched: { held = $0; if $0 { hintSeen = true } })
@@ -162,6 +167,16 @@ struct StoreView: View {
         .onKeyPress(.leftArrow) { go(-1); return .handled }
         .onKeyPress(.rightArrow) { go(1); return .handled }
         #endif
+        #if os(macOS)
+        .background {
+            StoreMacChromeReader { top, bottom in
+                if chromeTop != top { chromeTop = top }
+                if chromeBottom != bottom { chromeBottom = bottom }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        #endif
     }
 
     private var waits: Bool { turnsItself && turnable && item != .pro && !held && !closer && !still && shows }
@@ -188,9 +203,15 @@ struct StoreView: View {
     }
 
     #if os(macOS)
-    private static let bleeds = Edge.Set.bottom
+    /// Under the toolbar, not under the sidebar: ignoring the leading edge stretched the page under
+    /// the category list, which then could not scroll (#10255).
+    private static let bleeds: Edge.Set = [.top, .bottom]
+    private static let canvasBleeds: Edge.Set = [.top, .bottom]
     #elseif os(iOS)
     private static let bleeds = Edge.Set.all
+    private static let canvasBleeds = Edge.Set.all
+    #else
+    private static let canvasBleeds = Edge.Set.all
     #endif
 
     // MARK: Wishes
@@ -253,6 +274,11 @@ struct StoreView: View {
         }
         .foregroundStyle(item.ink)
         .padding(.horizontal, Self.edge).padding(.top, 12).padding(.bottom, 16)
+        #if os(macOS)
+        // The windowed toolbar's back button sits on the title and price; Buy and the switch
+        // controls sit below the window until the words clear that chrome (#10255).
+        .padding(.top, chromeTop).padding(.bottom, chromeBottom)
+        #endif
         .animation(.easeOut(duration: 0.25), value: closer)
         .animation(.easeOut(duration: 0.4), value: hintSeen)
     }
@@ -364,7 +390,7 @@ private struct StorePictures: View {
                 }
             }
         }
-        .ignoresSafeArea()
+        .ignoresSafeArea(edges: Self.pictureBleeds)
         .accessibilityHidden(true)
         .onAppear(perform: swing)
         .onChange(of: item) { swing() }
@@ -373,6 +399,11 @@ private struct StorePictures: View {
         guard !still else { return }
         withAnimation(.linear(duration: 0.01)) { sway = 7 } completion: { withAnimation(.interpolatingSpring(stiffness: 38, damping: 2.6)) { sway = 0 } }
     }
+    #if os(macOS)
+    private static let pictureBleeds: Edge.Set = [.top, .bottom]
+    #else
+    private static let pictureBleeds = Edge.Set.all
+    #endif
 }
 
 // MARK: The 3D stage
@@ -485,7 +516,7 @@ private struct StoreStage: NSViewRepresentable {
     let touched: (Bool) -> Void
 
     func makeCoordinator() -> Stage { Stage() }
-    func makeNSView(context: Context) -> WKWebView {
+    func makeNSView(context: Context) -> StoreStageHost {
         let set = WKWebViewConfiguration()
         set.websiteDataStore = .nonPersistent()
         Self.runsAtFullRate(set.preferences)
@@ -496,7 +527,7 @@ private struct StoreStage: NSViewRepresentable {
         view.navigationDelegate = context.coordinator
         context.coordinator.view = view
         if let page = Self.page { view.loadFileURL(page, allowingReadAccessTo: page) }
-        return view
+        return StoreStageHost(web: view)
     }
     /// WebKit draws at about 60 frames a second unless told otherwise, half of what a ProMotion or gaming display shows. Its
     /// switch has no public name; where it is gone, 60 it is.
@@ -508,7 +539,7 @@ private struct StoreStage: NSViewRepresentable {
         typealias Set = @convention(c) (NSObject, Selector, Bool, NSObject) -> Void
         unsafeBitCast(preferences.method(for: set), to: Set.self)(preferences, set, false, limit)
     }
-    func updateNSView(_ view: WKWebView, context: Context) {
+    func updateNSView(_ host: StoreStageHost, context: Context) {
         let stage = context.coordinator
         stage.ready = ready; stage.failed = failed; stage.touched = touched
         stage.heard = { index, back, close in
@@ -518,9 +549,9 @@ private struct StoreStage: NSViewRepresentable {
         }
         stage.show(item.rawValue, turned: turned, closer: closer, still: still)
     }
-    static func dismantleNSView(_ view: WKWebView, coordinator: Stage) {
-        view.configuration.userContentController.removeScriptMessageHandler(forName: "store")
-        view.stopLoading()
+    static func dismantleNSView(_ host: StoreStageHost, coordinator: Stage) {
+        host.web.configuration.userContentController.removeScriptMessageHandler(forName: "store")
+        host.web.stopLoading()
     }
 
     @MainActor final class Stage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
@@ -561,6 +592,68 @@ private struct StoreStage: NSViewRepresentable {
                 heard?(index, turned, close)
             default: break
             }
+        }
+    }
+}
+
+/// Holds the store web view to the page's bounds, so it cannot draw or take clicks over the sidebar (#10255).
+/// `MacSwipeBack` also leaves sideways swipes to this host, so the store can change items.
+final class StoreStageHost: NSView {
+    let web: WKWebView
+    init(web: WKWebView) {
+        self.web = web
+        super.init(frame: .zero)
+        clipsToBounds = true
+        web.autoresizingMask = [.width, .height]
+        addSubview(web)
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric) }
+    override func layout() {
+        super.layout()
+        web.frame = bounds
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        // `point` is in the superview's coordinates.
+        let local = superview.map { convert(point, from: $0) } ?? point
+        return bounds.contains(local) ? super.hitTest(point) : nil
+    }
+}
+
+/// Reads how far the store page sits under the window toolbar (#10255).
+private struct StoreMacChromeReader: NSViewRepresentable {
+    var changed: (CGFloat, CGFloat) -> Void
+    func makeNSView(context: Context) -> Reader {
+        let view = Reader()
+        view.changed = changed
+        return view
+    }
+    func updateNSView(_ view: Reader, context: Context) {
+        view.changed = changed
+        view.report()
+    }
+
+    final class Reader: NSView {
+        var changed: ((CGFloat, CGFloat) -> Void)?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            report()
+        }
+        override func layout() {
+            super.layout()
+            report()
+        }
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            report()
+        }
+        func report() {
+            guard let window else { return }
+            let view = convert(bounds, to: nil)
+            let layout = window.contentLayoutRect
+            let overlap = StoreMacChrome.overlap(viewMinY: view.minY, viewMaxY: view.maxY, layoutMinY: layout.minY, layoutMaxY: layout.maxY)
+            changed?(overlap.top, overlap.bottom)
         }
     }
 }

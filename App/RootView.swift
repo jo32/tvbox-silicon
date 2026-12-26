@@ -1786,6 +1786,8 @@ private struct MacSwipeBack: NSViewRepresentable {
         var view = window.contentView?.hitTest(event.locationInWindow)
         while let current = view {
             if current is NSTextField || current is NSTextView { return true }
+            // The store changes items with a sideways swipe; Back stays on the toolbar button (#10255).
+            if current is StoreStageHost { return true }
             if let scroll = current as? NSScrollView, let document = scroll.documentView,
                document.frame.width > scroll.contentView.bounds.width + 1 { return true }
             view = current.superview
