@@ -9,6 +9,8 @@ struct MangaReading: Identifiable {
     var page: Int
     /// Which half of a split spread to open on, when continuing.
     var part: String? = nil
+    /// `MangaDetails.groupEnds`; empty where only the chapters are known.
+    var groupEnds: [Int] = []
     var id: String { comic.identity }
 }
 
@@ -27,6 +29,10 @@ struct MangaDetailView: View {
     @AppStorage("mangaChaptersReversed") private var newestFirst = false
     /// Which chapters the list shows: "all", "unread", "cached" (not on Apple TV) or "bookmarked".
     @State private var chapterFilter = "all"
+    /// The chapter search, on a long run: a title word, or a bare chapter number to jump to.
+    @State private var chapterQuery = ""
+    @State private var searchingChapters = false
+    @FocusState private var chapterSearchFocused: Bool
     @State private var group = 0
     @State private var expanded = false
     /// The hero's title in full: a long one stops at three lines until tapped.
@@ -147,7 +153,7 @@ struct MangaDetailView: View {
             #if DEBUG
             // `-qaMangaReadUpTo <n>` and `-qaMangaBookmarks <n,n>`: what the chapters' long-press menu does, for screenshots.
             if let upTo = UserDefaults.standard.object(forKey: "qaMangaReadUpTo") as? String, let at = Int(upTo), loaded.chapters.indices.contains(at) {
-                store.markChaptersRead(upTo: loaded.chapters[at], in: loaded.chapters, chapters: loaded.chapters, of: named)
+                store.markChaptersRead(upTo: loaded.chapters[at], in: loaded.chapters, chapters: loaded.chapters, groupEnds: loaded.groupEnds, of: named)
             }
             for at in (UserDefaults.standard.string(forKey: "qaMangaBookmarks") ?? "").split(separator: ",").compactMap({ Int($0) })
             where loaded.chapters.indices.contains(at) && !store.isBookmarked(loaded.chapters[at].id, of: comic) {
@@ -185,7 +191,7 @@ struct MangaDetailView: View {
 
     private func read(at index: Int, page: Int, part: String? = nil) {
         guard let details else { return }
-        reading = MangaReading(comic: details.comic.merged(comic), chapters: details.chapters, chapter: index, page: page, part: part)
+        reading = MangaReading(comic: details.comic.merged(comic), chapters: details.chapters, chapter: index, page: page, part: part, groupEnds: details.groupEnds)
     }
 
     /// Switches to this comic on another installed source (#2489): searches the other source by title and opens the
@@ -487,6 +493,26 @@ struct MangaDetailView: View {
         let progress = store.progress(comic)
         VStack(alignment: .leading, spacing: 14) {
             chapterHeader(details)
+            if searchingChapters {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField(L10n.text("Search Chapters"), text: $chapterQuery)
+                        .textFieldStyle(.plain)
+                        .focused($chapterSearchFocused)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("manga.chapters.searchField")
+                    if !chapterQuery.isEmpty {
+                        Button { chapterQuery = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("Clear Search"))
+                    }
+                }
+                .padding(.horizontal, 14).frame(height: 40)
+                .background(Capsule().fill(Color.white.opacity(0.08)))
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
             if details.groups.count > 1 { groupStrip(details, gutter: gutter) }
             if details.isSingle {
                 Button { read(at: 0, page: progress?.page ?? 0) } label: {
@@ -561,6 +587,29 @@ struct MangaDetailView: View {
                 .accessibilityIdentifier("manga.chapters.reverse")
             }
             if !details.isSingle, chapters.count > 1 { chapterFilterMenu }
+            if !details.isSingle, chapters.count > 20 {
+                // A long run is a scroll to find one chapter in: search its titles, or type its
+                // number to jump straight to it. Short runs keep the header they have.
+                Button {
+                    withAnimation(.smooth(duration: 0.3)) {
+                        searchingChapters.toggle()
+                        if !searchingChapters { chapterQuery = "" }
+                    }
+                    if searchingChapters { chapterSearchFocused = true }
+                } label: {
+                    Image(systemName: searchingChapters ? "magnifyingglass.circle.fill" : "magnifyingglass")
+                        .font(.subheadline.weight(.bold))
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: 34, height: 34)
+                        .glassOrFill(.regular.interactive(), Color.primary.opacity(0.07), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(L10n.text("Search Chapters"))
+                .accessibilityLabel(L10n.text("Search Chapters"))
+                .accessibilityAddTraits(searchingChapters ? [.isSelected] : [])
+                .accessibilityIdentifier("manga.chapters.search")
+            }
             MangaChapterCacheButton(comic: named, chapters: chapters, selection: $selection)
         }
     }
@@ -697,20 +746,22 @@ struct MangaDetailView: View {
     /// The chapters the filter keeps: every chapter, or only the unread, cached or bookmarked ones, as Mihon and
     /// Aidoku filter a chapter list. Cached is the download library's completed state, the badge's own test.
     private func filtered(_ shown: [MangaChapter]) -> [MangaChapter] {
-        switch chapterFilter {
+        let kept: [MangaChapter] = switch chapterFilter {
         case "unread":
-            return shown.filter { !store.isChapterRead($0, of: comic) }
+            shown.filter { !store.isChapterRead($0, of: comic) }
         case "cached":
             #if os(tvOS)
-            return shown
+            shown
             #else
-            return shown.filter { ComicDownloadLibrary.shared.item(comic, chapter: $0.id)?.status == .completed }
+            shown.filter { ComicDownloadLibrary.shared.item(comic, chapter: $0.id)?.status == .completed }
             #endif
         case "bookmarked":
-            return shown.filter { store.isBookmarked($0.id, of: comic) }
+            shown.filter { store.isBookmarked($0.id, of: comic) }
         default:
-            return shown
+            shown
         }
+        guard searchingChapters, !chapterQuery.trimmingCharacters(in: .whitespaces).isEmpty else { return kept }
+        return kept.filter { MangaLibrary.chapterTitle($0.title, matches: chapterQuery) }
     }
 
     /// The chapter list's filter, beside the reverse-order button: All, Unread, Cached and Bookmarks, one at a
@@ -755,7 +806,7 @@ struct MangaDetailView: View {
         EmptyResults(symbol: "line.3.horizontal.decrease", title: L10n.text("No Results"),
                      message: L10n.text("Try another title or change your filters."),
                      action: L10n.text("Reset Filters"), actionSymbol: "line.3.horizontal.decrease") {
-            withAnimation(.smooth) { chapterFilter = "all" }
+            withAnimation(.smooth) { chapterFilter = "all"; chapterQuery = ""; searchingChapters = false }
         }
     }
 
@@ -782,7 +833,7 @@ struct MangaDetailView: View {
         // The first chapter has nothing before it: Mark as Read says it all.
         if list.first != chapter {
             Button(L10n.text("Mark as Read Up to Here"), menuIcon: "text.badge.checkmark") {
-                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: list, chapters: chapters, of: named) }
+                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: list, chapters: chapters, groupEnds: details?.groupEnds ?? [], of: named) }
             }
         }
         let bookmarked = store.isBookmarked(chapter.id, of: comic)
@@ -891,7 +942,7 @@ struct MangaDetailView: View {
         .environment(\.colorScheme, .dark)
         .navigationTitle("")
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         .animation(.smooth(duration: 0.3), value: details != nil)
         .task(id: coverURL) { await loadHeroCover() }
     }
