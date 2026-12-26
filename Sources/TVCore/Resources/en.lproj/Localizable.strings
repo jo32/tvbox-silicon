@@ -5273,3 +5273,6 @@
 "Imported Books" = "Imported Books";
 "Books you add stand on this shelf." = "Books you add stand on this shelf.";
 "No books in “%@”." = "No books in “%@”.";
+
+"Data Saver" = "Data Saver";
+"On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality." = "On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality.";

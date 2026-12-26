@@ -57,3 +57,25 @@ import Testing
     for kind in ConnectionKind.allCases { #expect(ConnectionKind(rawValue: kind.rawValue) == kind) }
     #expect(ConnectionKind(rawValue: "ssid") == nil)
 }
+
+@Test func dataSaverAsksTMDBForASmallerSizeOnlyWhileSaving() {
+    let poster = URL(string: "https://image.tmdb.org/t/p/w500/abc.jpg")!
+    // Off, or on Wi-Fi: the address as it came, so nobody's covers change until they ask.
+    #expect(DataSaver.artwork(poster, enabled: false, expensive: true) == poster)
+    #expect(DataSaver.artwork(poster, enabled: true, expensive: false) == poster)
+    // Saving on an expensive network: one size down, whatever size was asked for.
+    #expect(DataSaver.artwork(poster, enabled: true, expensive: true).absoluteString
+            == "https://image.tmdb.org/t/p/w342/abc.jpg")
+    #expect(DataSaver.artwork(URL(string: "https://images.tmdb.org/t/p/original/abc.jpg")!,
+                              enabled: true, expensive: true).absoluteString
+            == "https://images.tmdb.org/t/p/w780/abc.jpg")
+    #expect(DataSaver.artwork(URL(string: "https://image.tmdb.org/t/p/w1280/abc.jpg")!,
+                              enabled: true, expensive: true).absoluteString
+            == "https://image.tmdb.org/t/p/w500/abc.jpg")
+    // Another host's artwork has no sizes to step down: untouched, query and all.
+    let other = URL(string: "https://cdn.example.com/w500/abc.jpg?x=1")!
+    #expect(DataSaver.artwork(other, enabled: true, expensive: true) == other)
+    // Already the smallest the saver asks for: left alone rather than guessed smaller.
+    let small = URL(string: "https://image.tmdb.org/t/p/w185/abc.jpg")!
+    #expect(DataSaver.artwork(small, enabled: true, expensive: true) == small)
+}

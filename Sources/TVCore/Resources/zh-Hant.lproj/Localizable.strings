@@ -5271,3 +5271,6 @@
 "Imported Books" = "匯入的圖書";
 "Books you add stand on this shelf." = "加入的圖書會放在這個書架上。";
 "No books in “%@”." = "「%@」裡沒有圖書。";
+
+"Data Saver" = "省流模式";
+"On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality." = "在行動數據等計費網路下，海報以較小尺寸載入；Wi-Fi 下保持高清。";

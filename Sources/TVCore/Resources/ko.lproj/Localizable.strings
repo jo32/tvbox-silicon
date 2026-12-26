@@ -5273,3 +5273,6 @@
 "Imported Books" = "가져온 도서";
 "Books you add stand on this shelf." = "추가한 책이 이 책장에 꽂힙니다.";
 "No books in “%@”." = "“%@”에 책이 없습니다.";
+
+"Data Saver" = "데이터 절약";
+"On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality." = "셀룰러 등 비용이 드는 네트워크에서는 아트워크를 더 작은 크기로 불러옵니다. Wi-Fi에서는 전체 품질을 유지합니다.";

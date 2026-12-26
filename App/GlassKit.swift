@@ -1880,10 +1880,20 @@ struct PosterImage: View {
     /// stayed a placeholder until the page was left and opened again (#9904).
     @State private var failed = false
     @State private var retries = 0
+    /// Data Saver (#5855): smaller TMDB artwork while the network is expensive. The round redraws covers
+    /// when the network changes kind, so a move from Wi-Fi to cellular takes effect without reopening a page.
+    @StoredSetting(DataSaver.key) private var dataSaver = false
+    @State private var networkRound = 0
     #if os(macOS)
     @Environment(\.displayScale) private var displayScale
     #endif
-    private var resource: PosterResource? { url.map { PosterResource(url: $0, headers: headers) } }
+    private var resource: PosterResource? {
+        _ = networkRound
+        return url.map {
+            PosterResource(url: DataSaver.artwork($0, enabled: dataSaver, expensive: MusicNetworkPath.shared.expensive),
+                           headers: headers)
+        }
+    }
     /// The cover the loader held when the task ran, kept here without drawing the view again. The loader's memory
     /// cache lets covers go (96 at most, and all of them when memory runs low or the app leaves the screen); a card
     /// that only read its cover there showed the placeholder from its next redraw on, since its task doesn't run
@@ -1941,6 +1951,9 @@ struct PosterImage: View {
         return artwork(drawn)
         .contentShape(.rect)
         .onAppear { if failed { retries += 1 } }
+        .onReceive(NotificationCenter.default.publisher(for: MusicNetworkPath.changed)) { _ in
+            if dataSaver { networkRound += 1 }
+        }
         .onChange(of: failed ? PosterRetry.shared.round : 0) { before, _ in
             // From 0 it only just failed.
             if failed, before > 0 { retries += 1 }
