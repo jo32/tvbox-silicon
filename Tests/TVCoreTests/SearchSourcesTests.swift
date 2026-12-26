@@ -106,16 +106,17 @@ private func source(_ key: String) -> Site {
     #expect(SearchSources.byResultCount(["a", "b", "c"]) { _ in nil } == ["a", "b", "c"])
 }
 
-/// A chip chosen in an earlier search comes back only where the page shows chips (by source) or the choice is the whole
-/// search; by title has no chips, and a kept choice hid every other source's results there (#5065, #5075, #5107).
-@Test @MainActor func aChosenSourceCarriesOverOnlyWhereThePageShowsIt() throws {
+/// A chip chosen in an earlier search comes back only where the choice is the whole search: picked to look at one
+/// source's results, it narrowed the next search to that source whatever the scope said (#6874), and by title,
+/// which has no chips, a kept choice hid every other source's results there (#5065, #5075, #5107).
+@Test @MainActor func aChosenSourceCarriesOverOnlyAsTheWholeSearch() throws {
     let suite = "searchChoice." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     defaults.set("site-a", forKey: "searchSource")
     #expect(SearchModel.carriedChoice(defaults) == nil)
     defaults.set(true, forKey: SearchModel.bySourceKey)
-    #expect(SearchModel.carriedChoice(defaults) == "site-a")
+    #expect(SearchModel.carriedChoice(defaults) == nil)
     defaults.set(false, forKey: SearchModel.bySourceKey)
     defaults.set(true, forKey: SearchModel.restrictsKey)
     #expect(SearchModel.carriedChoice(defaults) == "site-a")
@@ -149,4 +150,21 @@ private func source(_ key: String) -> Site {
     #expect(again.isCurrent(again.groups[0]))
     again.deleteGroup(again.groups[0].id)
     #expect(SearchSources(defaults: defaults).groups.isEmpty)
+}
+
+/// #6859: searching just the viewer's own drives is one change, not unticking every other source.
+@Test @MainActor func onlyMyDrivesSearchesJustThoseSources() throws {
+    let (scope, defaults, suite) = try fresh()
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let drive = source("drive"), other = source("other"), later = source("later")
+    scope.set([other], origin: origin, included: false)
+    scope.only([drive, drive], origin: origin)
+    #expect(scope.mode == .only)
+    #expect(scope.includes(drive, origin: origin))
+    #expect(!scope.includes(other, origin: origin))
+    #expect(!scope.includes(later, origin: origin))
+    #expect(scope.savedKeys.count == 1)
+    #expect(SearchSources(defaults: defaults).includes(drive, origin: origin))
+    scope.reset()
+    #expect(scope.includes(other, origin: origin) && scope.includes(later, origin: origin))
 }

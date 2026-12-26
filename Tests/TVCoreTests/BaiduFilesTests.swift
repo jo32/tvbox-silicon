@@ -278,3 +278,11 @@ final class BaiduRedirectStub: URLProtocol, @unchecked Sendable {
     }
     override func stopLoading() {}
 }
+
+/// The viewer's quality cap (#1527): the copy asked for starts at the cap and falls back below it.
+@Test func baiduQualityCap() {
+    #expect(BaiduFiles.qualities(cap: nil) == BaiduFiles.qualities)
+    #expect(BaiduFiles.qualities(cap: "720") == ["M3U8_AUTO_720", "M3U8_AUTO_480"])
+    #expect(BaiduFiles.qualities(cap: "480") == ["M3U8_AUTO_480"])
+    #expect(BaiduFiles.qualities(cap: "4k") == BaiduFiles.qualities)
+}
