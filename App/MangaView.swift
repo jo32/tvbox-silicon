@@ -194,7 +194,7 @@ struct MangaView: View {
     private func openLibrarySearch(_ category: MangaBookshelf.Category) {
         let comics = MangaBookshelf.entries(category: category, favorites: store.favorites, history: store.history, bookmarks: store.bookmarks, cached: [],
                                             updates: store.updates, sort: .recentlyRead, showsHistory: showsHistory).map(\.comic)
-        openRoute?(Route { AnyView(MangaShelfPage(title: category == .all ? L10n.text("Bookshelf") : L10n.text("History"), comics: comics)) })
+        openRoute?(Route { AnyView(MangaShelfPage(title: category == .all ? L10n.text("Bookshelf") : L10n.text("History"), comics: comics, searchesAll: true)) })
     }
     #endif
 }

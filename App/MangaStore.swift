@@ -793,6 +793,9 @@ extension MangaShelfRow where Content == MangaComicLink {
 struct MangaShelfPage: View {
     let title: String
     let comics: [MangaComic]
+    /// The library's own search (the bookshelf or the history): a word none of them match can be
+    /// handed to every source instead of retyped on the search page.
+    var searchesAll = false
     /// Saved comics pile up: a search finds one by its title or author, as typed or by pinyin (#7271).
     @State private var query = ""
     private var shown: [MangaComic] {
@@ -804,7 +807,18 @@ struct MangaShelfPage: View {
     var body: some View {
         let shown = shown
         ScrollView {
-            if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
+            if shown.isEmpty && !query.isEmpty {
+                let asked = query.trimmingCharacters(in: .whitespaces)
+                if searchesAll, !asked.isEmpty {
+                    VStack(spacing: 16) {
+                        EmptyResults.search(query)
+                        RouteLink { MangaSearchView(asked: asked) } label: {
+                            Label(L10n.text("Search Comics"), systemImage: "text.magnifyingglass")
+                        }
+                        .accessibilityIdentifier("manga.library.globalSearch")
+                    }
+                } else { EmptyResults.search(query) }
+            }
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                 ForEach(shown, id: \.listID) { MangaComicLink(comic: $0) }
             }
