@@ -54,7 +54,7 @@ import TVCore
         // Revoking Sign in with Apple in the system's Settings while the app is around (#10080).
         NotificationCenter.default.addObserver(forName: ASAuthorizationAppleIDProvider.credentialRevokedNotification,
                                                object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.appleRevoked() }
+            Task { @MainActor in await self?.checkAppleCredential(told: true) }
         }
     }
 
@@ -66,14 +66,18 @@ import TVCore
     }
 
     /// Asks Apple whether the credential this device signed in with still stands, as Apple asks apps to on
-    /// launch: revoked, gone or transferred away signs an Apple-only account out (#10080). No answer (offline,
-    /// no ID kept from before this check existed) changes nothing.
-    private func checkAppleCredential() async {
-        guard AppleSignInSupport.native, account?.has("apple") == true,
-              let userID = UserDefaults.standard.string(forKey: Self.appleUserKey), !userID.isEmpty,
-              let state = try? await ASAuthorizationAppleIDProvider().credentialState(forUserID: userID)
-        else { return }
-        if state != .authorized { appleRevoked() }
+    /// launch: revoked signs an Apple-only account out (#10080). Only revoked: "not found" is also the answer while the
+    /// device is signed out of iCloud, and "transferred" when the app changes teams. No answer changes nothing.
+    /// `told`: Apple said a credential was revoked, which is all there is to go by for a sign-in from before its ID
+    /// was kept.
+    private func checkAppleCredential(told: Bool = false) async {
+        guard AppleSignInSupport.native, account?.has("apple") == true else { return }
+        guard let userID = UserDefaults.standard.string(forKey: Self.appleUserKey), !userID.isEmpty else {
+            if told { appleRevoked() }
+            return
+        }
+        guard let state = try? await ASAuthorizationAppleIDProvider().credentialState(forUserID: userID) else { return }
+        if state == .revoked { appleRevoked() }
     }
 
     /// What Python and JavaScript sources may read of the account once the viewer allows their subscription
