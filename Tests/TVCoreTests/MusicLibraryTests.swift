@@ -350,6 +350,28 @@ private struct PagedSongs: MusicCatalogSource {
     func search(_ query: String, page: Int) async throws -> [MusicTrack] { page <= pages.count ? pages[page - 1] : [] }
 }
 
+@MainActor @Test func searchFilterNarrowsByPlatform() async throws {
+    var both = song("晴天", "1"); both.ids = [.qq: "1", .kuwo: "k1"]
+    var only = song("浮夸", "2"); only.ids = [.qq: "2"]
+    let model = MusicSearchModel(catalogs: [PagedSongs(platform: .qq, pages: [[both, only]])], health: MusicHealth(file: nil))
+    model.search("歌", kind: .songs, immediately: true)
+    try await settle(model)
+    #expect(model.results.count == 2 && model.platforms == [.qq, .kuwo])
+    // A song several platforms list stays for each of them; the choices stay while one is on.
+    model.setFilter(MusicSearchFilter(platform: .kuwo))
+    try await settle(model)
+    #expect(model.results.map(\.title) == ["晴天"] && model.platforms == [.qq, .kuwo])
+    model.setFilter(MusicSearchFilter(platform: .netease))
+    #expect(model.results.isEmpty && model.filteredOut)
+    model.setFilter(MusicSearchFilter())
+    #expect(model.results.count == 2)
+
+    let list = MusicCollection(kind: .playlist, platform: .netease, collectionID: "3", title: "歌单")
+    #expect(MusicSearchFilter(platform: .netease).admits(list) && !MusicSearchFilter(platform: .qq).admits(list))
+    // A filter saved before the platform was kept still reads.
+    #expect(try JSONDecoder().decode(MusicSearchFilter.self, from: Data(#"{"decade":2000}"#.utf8)) == MusicSearchFilter(decade: .d2000))
+}
+
 @MainActor @Test func searchFiltersNarrowByYearGenreAndLanguage() async throws {
     func track(_ id: String, _ title: String, _ year: Int?, _ genre: MusicGenre?, _ language: MusicLanguage?) -> MusicTrack {
         var track = song(title, id); track.year = year; track.genre = genre; track.language = language; return track
@@ -386,8 +408,8 @@ private struct PagedSongs: MusicCatalogSource {
     let noughties = MusicSearchFilter(decade: .d2000, genre: .rock)
     #expect(noughties.admits(album) && !noughties.admits(undated) && noughties.admits(list))
     #expect(!MusicSearchFilter(decade: .d2010).admits(album))
-    #expect(MusicSearchFilter.facets(for: .albums) == [.decade] && MusicSearchFilter.facets(for: .playlists).isEmpty)
-    #expect(MusicSearchFilter.facets(for: .artists) == [.decade, .genre, .language])
+    #expect(MusicSearchFilter.facets(for: .albums) == [.decade, .platform] && MusicSearchFilter.facets(for: .playlists) == [.platform])
+    #expect(MusicSearchFilter.facets(for: .artists) == [.decade, .genre, .language, .platform])
     #expect(MusicDecade.earlier.contains(1974) && MusicDecade.d1980.contains(1989) && !MusicDecade.d1980.contains(1990))
 
     // Another catalog's copy of a song takes QQ's labels when the two merge.
