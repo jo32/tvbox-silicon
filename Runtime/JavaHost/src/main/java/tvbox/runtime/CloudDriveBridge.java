@@ -39,6 +39,32 @@ public final class CloudDriveBridge implements AutoCloseable {
     private final Path activity;
     private volatile Proxy proxy;
     private final java.util.concurrent.atomic.AtomicInteger configurationReads = new java.util.concurrent.atomic.AtomicInteger();
+    /**
+     * The `thread` a source declared when unwrapping its own Go multi-thread proxy (#10081). Keyed by the
+     * revealed CDN link, so the app can read that file with the same number of connections the source asked for
+     * without changing how any other link is read. Bounded and expiring; never carries credentials.
+     */
+    private static final Map<String, Revealed> revealed = new ConcurrentHashMap<>();
+    private record Revealed(int thread, long expiresAt) {}
+    private static final long REVEALED_TTL = 30 * 60_000L;
+    private static final int REVEALED_LIMIT = 256;
+
+    private static void rememberRevealed(String address, int thread) {
+        if (thread <= 1) return;
+        long now = System.currentTimeMillis();
+        revealed.entrySet().removeIf(entry -> entry.getValue().expiresAt() < now);
+        if (revealed.size() >= REVEALED_LIMIT) revealed.entrySet().removeIf(entry -> entry.getValue().expiresAt() < now + REVEALED_TTL / 2);
+        revealed.put(address, new Revealed(Math.min(thread, 32), now + REVEALED_TTL));
+    }
+
+    /** The declared `thread` for a link this bridge unwrapped, or 0 when the link was not unwrapped. */
+    public static int revealedThread(String address) {
+        if (address == null) return 0;
+        Revealed found = revealed.get(address);
+        if (found == null) return 0;
+        if (found.expiresAt() < System.currentTimeMillis()) { revealed.remove(address, found); return 0; }
+        return found.thread();
+    }
 
     public CloudDriveBridge(Path cache) throws IOException {
         activity = cache.resolve("proxy-active");
@@ -880,8 +906,13 @@ public final class CloudDriveBridge implements AutoCloseable {
             Map<String,String> parameters = queryParameters(query);
             if (!parameters.containsKey("do") && parameters.containsKey("url")) {
                 String inner = parameters.get("url").trim();
-                if ((inner.startsWith("http://") || inner.startsWith("https://")) && !inner.equals(address))
+                if ((inner.startsWith("http://") || inner.startsWith("https://")) && !inner.equals(address)) {
+                    // Keep the source's own concurrency hint for this exact CDN link. A `thread` of 1 or less
+                    // already means the bare link, so nothing is registered and playback stays untouched.
+                    try { rememberRevealed(inner, Integer.parseInt(parameters.getOrDefault("thread", "1").trim())); }
+                    catch (NumberFormatException ignored) { }
                     return rewriteAddress(inner, depth + 1);
+                }
             }
             return base() + "media?" + query;
         }

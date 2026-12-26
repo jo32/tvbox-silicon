@@ -119,6 +119,27 @@ public actor EmbeddedJarHost {
         return CloudStreams.Source(url: direct, headers: headers, length: Int(length), name: url.lastPathComponent)
     }
 
+    /// The `thread` a source declared when it unwrapped its own Go proxy wrapper (#10081), or nil for
+    /// every other link. Only links that went through the bridge's unwrapping branch can answer.
+    public func revealedDirect(_ url: URL) async -> Int? {
+        guard Self.available, let resources = Bundle.main.resourcePath,
+              let input = try? JSONEncoder().encode(["command": "revealedDirect", "url": url.absoluteString]),
+              let response = try? await worker.immediate(resources: resources, json: String(decoding: input, as: UTF8.self)),
+              let envelope = try? JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8)),
+              case .number(let thread)? = envelope["result"], thread > 1 else { return nil }
+        return Int(thread)
+    }
+
+    /// A revealed CDN link's length, from a two-byte range asked with the channel's headers. A link that
+    /// does not answer with a length stays on the existing path instead of being guessed at.
+    public static func probeDirect(_ url: URL, headers: [String: String]) async -> CloudStreams.Source? {
+        guard let connection = try? await RangeConnection.open(url, headers: headers, from: 0, through: 1,
+                                                               configuration: RangeConnection.configuration, counter: CloudCounter()) else { return nil }
+        connection.close()
+        guard connection.length > 0 else { return nil }
+        return CloudStreams.Source(url: url, headers: headers, length: Int(connection.length), name: url.lastPathComponent)
+    }
+
     /// One call with a caller-built input, for a plugin kind that is not a TVBox site (a
     /// Tachiyomi extension source, `TachiyomiHost`): the same worker lanes and envelope as a
     /// site request, answering the envelope's result string. The caller names its session,
