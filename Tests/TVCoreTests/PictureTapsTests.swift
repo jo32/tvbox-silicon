@@ -243,6 +243,9 @@ import Testing
 
 @Test func theSlideSettingKeepsWhatWasChosenBefore() {
     #expect(PictureSlide(levels: true, episodes: false) == .levels)
+    #expect(PictureSlide(levels: true, episodes: false, rightEpisodes: true) == .rightEpisodes)
+    #expect(PictureSlide.rightEpisodes.setsLevels && PictureSlide.rightEpisodes.switchesRightEpisodes)
+    #expect(!PictureSlide.rightEpisodes.switchesEpisodes)
     #expect(PictureSlide(levels: false, episodes: false) == .off)
     for slide in PictureSlide.allCases { #expect(PictureSlide(levels: slide.setsLevels, episodes: slide.switchesEpisodes) == slide) }
 }
