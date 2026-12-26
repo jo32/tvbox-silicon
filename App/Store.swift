@@ -246,6 +246,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var precacheMinutes: Int {
         didSet { if persistsChanges { defaults.set(precacheMinutes, forKey: StreamPrecache.minutesKey) } }
     }
+    /// The most one of those takes, in MB, whatever the bitrate (#4166).
+    var precacheLimit: Int {
+        didSet { if persistsChanges { defaults.set(precacheLimit, forKey: StreamPrecache.limitKey) } }
+    }
     /// Playback reaches this percentage before the next episode's beginning is fetched, as Senplayer's
     /// precache does: fast-forwards and abandoned episodes pull nothing.
     var precacheProgress: Int {
@@ -688,6 +692,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
+        precacheLimit = StreamPrecache.limit(library.defaults)
         precacheProgress = library.defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, library.defaults.integer(forKey: "precacheNextProgress")))
         guideAddresses = library.defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
         subscriptionAddress = ""
@@ -860,6 +865,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
+        precacheLimit = StreamPrecache.limit(library.defaults)
         precacheProgress = library.defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, library.defaults.integer(forKey: "precacheNextProgress")))
         guideAddresses = library.defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
         subscriptionAddress = ""; subscriptionName = ""; error = nil; notice = nil; importError = nil
@@ -2408,6 +2414,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 autoPlayNext = defaults.object(forKey: "autoPlayNextEpisode") == nil || defaults.bool(forKey: "autoPlayNextEpisode")
                 precacheNext = defaults.object(forKey: "precacheNextEpisode") == nil || defaults.bool(forKey: "precacheNextEpisode")
                 precacheMinutes = StreamPrecache.minutes(defaults)
+                precacheLimit = StreamPrecache.limit(defaults)
                 precacheProgress = defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, defaults.integer(forKey: "precacheNextProgress")))
                 guideAddresses = defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
                 launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
@@ -2921,7 +2928,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 guard precacheNext, !early || MusicNetworkPath.shared.allowsEarlyPrecache else { return }
                 await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers,
                                                 megabytes: early ? StreamPrecache.megabytes(seconds: 5, bytesPerSecond: bytesPerSecond)
-                                                                 : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond),
+                                                                 : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond, limit: precacheLimit),
                                                 progressOwner: progressOwner)
                 if early {
                     Diagnostics.shared.record(.info, "catalog", "next episode first seconds precached flag=\(next.flag)")

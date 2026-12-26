@@ -105,6 +105,10 @@ struct CatalogPlaybackItems<Middle: View>: View {
                             ForEach(StreamPrecache.minuteChoices, id: \.self) { minutes in Text(L10n.text("%lld min", minutes)).tag(minutes) }
                         } label: { Label(L10n.text("Precache Size"), menuIcon: "internaldrive") }
                         .pickerStyle(.menu)
+                        Picker(selection: Binding(get: { store.precacheLimit }, set: { store.precacheLimit = $0 })) {
+                            ForEach(StreamPrecache.limitChoices, id: \.self) { size in Text(verbatim: "\(size) MB").tag(size) }
+                        } label: { Label(L10n.text("Precache at Most"), menuIcon: "internaldrive") }
+                        .pickerStyle(.menu)
                         Picker(selection: Binding(get: { store.precacheProgress }, set: { store.precacheProgress = $0 })) {
                             ForEach(Store.precacheProgressOptions, id: \.self) { percent in
                                 Text(L10n.text("When %@ has played", "\(percent)%")).tag(percent)
@@ -129,6 +133,15 @@ struct CatalogPlaybackItems<Middle: View>: View {
                             .pickerStyle(.inline)
                         } label: {
                             Label { Text(L10n.text("Precache Size")); Text(L10n.text("%lld min", store.precacheMinutes)) } icon: { MenuIcon.image("internaldrive") }
+                        }
+                        Menu {
+                            // However many minutes are asked for, one episode takes no more than this (#4166).
+                            Picker(L10n.text("Precache at Most"), selection: Binding(get: { store.precacheLimit }, set: { store.precacheLimit = $0 })) {
+                                ForEach(StreamPrecache.limitChoices, id: \.self) { size in Text(verbatim: "\(size) MB").tag(size) }
+                            }
+                            .pickerStyle(.inline)
+                        } label: {
+                            Label { Text(L10n.text("Precache at Most")); Text(verbatim: "\(store.precacheLimit) MB") } icon: { MenuIcon.image("internaldrive") }
                         }
                         Menu {
                             Picker(L10n.text("Start Precaching"), selection: Binding(get: { store.precacheProgress }, set: { store.precacheProgress = $0 })) {

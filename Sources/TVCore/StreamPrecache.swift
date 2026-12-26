@@ -29,6 +29,15 @@ public actor StreamPrecache {
     static let largestMegabytes = 600
     #endif
 
+    /// The most one prefix takes as the player's menu sets it, in MB (#4166), for a device short of room. The largest is
+    /// what it always was.
+    public static let limitKey = "precacheNextLimitMB"
+    public static let limitChoices = [100, 200, 300, 600].filter { $0 <= largestMegabytes }
+    public static func limit(_ defaults: UserDefaults) -> Int {
+        let saved = defaults.integer(forKey: limitKey)
+        return limitChoices.contains(saved) ? saved : largestMegabytes
+    }
+
     public static func minutes(_ defaults: UserDefaults) -> Int {
         let saved = defaults.integer(forKey: minutesKey)
         return minuteChoices.contains(saved) ? saved : defaultMinutes
@@ -36,10 +45,10 @@ public actor StreamPrecache {
 
     /// The megabytes `minutes` of video take at `bytesPerSecond`; without a rate, 50 MB a minute (about 6.7 Mb/s, the
     /// old 100 MB default for the default two minutes). Never under 20 MB, which probing a file needs, nor over
-    /// `largestMegabytes`.
-    public static func megabytes(minutes: Int, bytesPerSecond: Double?) -> Int {
+    /// `limit`.
+    public static func megabytes(minutes: Int, bytesPerSecond: Double?, limit: Int? = nil) -> Int {
         let perMinute = bytesPerSecond.flatMap { $0.isFinite && $0 > 0 ? $0 * 60 / Double(1 << 20) : nil } ?? 50
-        return min(largestMegabytes, max(20, Int((perMinute * Double(max(1, minutes))).rounded(.up))))
+        return min(limit ?? largestMegabytes, max(20, Int((perMinute * Double(max(1, minutes))).rounded(.up))))
     }
 
     /// The megabytes `seconds` of video take at `bytesPerSecond`, for a short episode's next one fetched
