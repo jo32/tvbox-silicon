@@ -122,7 +122,7 @@ import Observation
         return await isConnected() ? outcome : .skipped
     }
 
-    private nonisolated static func isConnected() async -> Bool {
+    nonisolated static func isConnected() async -> Bool {
         for await path in NWPathMonitor() { return path.status == .satisfied }
         return true
     }

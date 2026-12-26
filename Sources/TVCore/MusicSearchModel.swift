@@ -13,8 +13,10 @@ import Observation
     public private(set) var results: [MusicTrack] = []
     public private(set) var collections: [MusicCollection] = []
     /// Everything the catalogs answered, before the filter.
-    @ObservationIgnored private var allResults: [MusicTrack] = [] { didSet { results = allResults.filter(filter.admits) } }
-    @ObservationIgnored private var allCollections: [MusicCollection] = [] { didSet { collections = allCollections.filter(filter.admits) } }
+    @ObservationIgnored private var allResults: [MusicTrack] = [] { didSet { results = allResults.filter(filter.admits); notePlatforms() } }
+    @ObservationIgnored private var allCollections: [MusicCollection] = [] { didSet { collections = allCollections.filter(filter.admits); notePlatforms() } }
+    /// The platforms the answers come from, before the filter: what the platform filter offers (#4067).
+    public private(set) var platforms: [MusicPlatform] = []
     public private(set) var busy = false
     /// Why a catalog failed this time, by catalog. One failing catalog is not a failed search.
     public private(set) var failures: [MusicPlatform: MusicProviderError] = [:]
@@ -129,6 +131,13 @@ import Observation
     }
 
     public func clear() { search("") }
+
+    private func notePlatforms() {
+        var found = Set(allCollections.map(\.platform))
+        for track in allResults { found.formUnion(track.ids.keys) }
+        let listed = MusicPlatform.allCases.filter(found.contains)
+        if listed != platforms { platforms = listed }
+    }
 
     /// Shows the answers that pass `newFilter` at once. The first filter on songs also searches again for a
     /// second page from each catalog, since a filter keeps only part of one.

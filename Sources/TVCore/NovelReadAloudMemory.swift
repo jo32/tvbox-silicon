@@ -39,3 +39,15 @@ public struct NovelReadAloudMemory: @unchecked Sendable {
         return (try? JSONDecoder().decode([String: Settings].self, from: data)) ?? [:]
     }
 }
+
+/// The speeds reading aloud can go at, between the panel's own ones (#9864): 0.75× too slow and 1× too fast leaves 0.85×.
+public enum NovelReadAloudSpeed {
+    public static let range = 0.5...2.5
+    public static let step = 0.05
+
+    /// `rate` moved by `steps`, on the next twentieth and inside `range`.
+    public static func stepped(_ rate: Double, by steps: Int) -> Double {
+        guard rate.isFinite, rate > 0 else { return 1 }
+        return min(range.upperBound, max(range.lowerBound, ((rate * 20).rounded() + Double(steps)) / 20))
+    }
+}
