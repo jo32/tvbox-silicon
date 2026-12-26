@@ -1457,8 +1457,8 @@ struct MusicSheet<Content: View>: View {
         // Now Playing is always dark with white ink, and a sheet presented from it inherits both; the
         // sheet's window follows the system instead, so in light appearance the labels came out white
         // on white (#8407). Read the window's appearance back in.
-        .environment(\.colorScheme, Self.windowScheme)
-        .foregroundStyle(.primary)
+        // `AppColorScheme`, as `.primary` alone is the inherited white again.
+        .modifier(AppColorScheme(scheme: Self.windowScheme))
         #else
         NavigationStack {
             content
