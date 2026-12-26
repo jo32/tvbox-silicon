@@ -40,6 +40,12 @@ public struct ComicDownload: Codable, Identifiable, Hashable, Sendable {
         return min(1, Double(saved) / Double(pages.count))
     }
     public var isActive: Bool { status == .downloading || status == .finishing }
+    /// The cached chapters already finished, for Remove Read Chapters: completed and marked read.
+    /// Unread, unfinished and one-shot chapters (no chapter ID to mark) are never in it, so the
+    /// chapter in hand and everything still to read stay cached.
+    public static func readAndCached(in items: [ComicDownload], read: MangaLibrary.ReadChapters) -> [ComicDownload] {
+        items.filter { $0.status == .completed && !$0.chapter.isEmpty && read.isRead($0.chapter, of: $0.comic) }
+    }
     /// Not finished: running, waiting, paused or failed.
     public var isPending: Bool { status != .completed }
 }

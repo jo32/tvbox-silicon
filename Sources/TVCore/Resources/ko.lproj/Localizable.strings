@@ -3572,6 +3572,9 @@
 "1 Chapter" = "1개 챕터";
 "%lld Chapters" = "%lld개 챕터";
 "Cached Chapters" = "캐시된 챕터";
+"Remove Read Chapters" = "읽은 챕터 제거";
+"Remove %lld Read Chapters?" = "읽은 챕터 %lld개를 제거할까요?";
+"Frees %@. Unread and unfinished chapters are kept." = "%@를 확보합니다. 읽지 않은 챕터와 완료되지 않은 챕터는 유지됩니다.";
 "%lld selected" = "%lld개 선택됨";
 "Cached Comics" = "캐시된 만화";
 "No Cached Comics" = "캐시된 만화 없음";

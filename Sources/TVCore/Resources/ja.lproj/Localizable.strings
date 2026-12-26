@@ -3572,6 +3572,9 @@
 "1 Chapter" = "1 話";
 "%lld Chapters" = "%lld 話";
 "Cached Chapters" = "キャッシュ済みの話";
+"Remove Read Chapters" = "読んだ章を削除";
+"Remove %lld Read Chapters?" = "読んだ章%lld件を削除しますか？";
+"Frees %@. Unread and unfinished chapters are kept." = "%@空きます。未読と未完了の章は残ります。";
 "%lld selected" = "%lld 件を選択";
 "Cached Comics" = "キャッシュ済みマンガ";
 "No Cached Comics" = "キャッシュ済みのマンガはありません";

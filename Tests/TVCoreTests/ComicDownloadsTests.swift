@@ -387,3 +387,22 @@ private final class PageGate: @unchecked Sendable {
         #expect(!ComicDownloadRetry.stopsChapter(TVError.http(404)))
     }
 }
+
+/// Remove Read Chapters takes only completed chapters marked read: unread, unfinished and
+/// one-shot chapters stay, and another comic's marks don't count.
+@Test func comicReadAndCachedTakesOnlyFinishedReadChapters() {
+    func item(comic: String, chapter: String, status: DownloadItem.Status) -> ComicDownload {
+        var item = ComicDownload(comic: comic, chapter: chapter, title: chapter, index: 0)
+        item.status = status
+        return item
+    }
+    var read = MangaLibrary.ReadChapters()
+    read.mark("ch1", of: "s@a"); read.mark("ch2", of: "s@a"); read.mark("", of: "s@a")
+    let items = [item(comic: "s@a", chapter: "ch1", status: .completed),
+                 item(comic: "s@a", chapter: "ch3", status: .completed),
+                 item(comic: "s@a", chapter: "ch2", status: .downloading),
+                 item(comic: "s@a", chapter: "", status: .completed),
+                 item(comic: "s@b", chapter: "ch1", status: .completed)]
+    #expect(ComicDownload.readAndCached(in: items, read: read).map(\.chapter) == ["ch1"])
+    #expect(ComicDownload.readAndCached(in: items, read: MangaLibrary.ReadChapters()).isEmpty)
+}

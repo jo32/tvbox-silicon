@@ -3572,6 +3572,9 @@
 "1 Chapter" = "1 章";
 "%lld Chapters" = "%lld 章";
 "Cached Chapters" = "已快取章節";
+"Remove Read Chapters" = "移除已讀章節";
+"Remove %lld Read Chapters?" = "移除 %lld 個已讀章節？";
+"Frees %@. Unread and unfinished chapters are kept." = "可釋放 %@。未讀與未快取完的章節會保留。";
 "%lld selected" = "已選擇 %lld 項";
 "Cached Comics" = "已快取漫畫";
 "No Cached Comics" = "沒有已快取的漫畫";

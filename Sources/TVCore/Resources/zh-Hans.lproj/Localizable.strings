@@ -3572,6 +3572,9 @@
 "1 Chapter" = "1 章";
 "%lld Chapters" = "%lld 章";
 "Cached Chapters" = "已缓存章节";
+"Remove Read Chapters" = "移除已读章节";
+"Remove %lld Read Chapters?" = "移除 %lld 个已读章节？";
+"Frees %@. Unread and unfinished chapters are kept." = "可释放 %@。未读与未缓存完的章节会保留。";
 "%lld selected" = "已选择 %lld 项";
 "Cached Comics" = "已缓存漫画";
 "No Cached Comics" = "没有已缓存的漫画";
