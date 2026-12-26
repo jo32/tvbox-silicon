@@ -2987,7 +2987,7 @@ private extension FormSettingsView {
         #endif
         add(.ratingSources, title: L10n.text("Rating Sources"), section: secGeneral,
             keywords: ["rating", "ratings", "score", "scores", "douban", "imdb", "tmdb", "trakt", "metacritic", "letterboxd",
-                       "评分", "评分来源", "豆瓣", "評分", "評価", "평점"])
+                       "评分", "评分来源", "豆瓣", "評分", "評価", "평점", "background", "capsule", "背景", "胶囊"])
 
         #if os(iOS)
         add(.playback, title: L10n.text("Playback"), section: secPlayback,
@@ -4424,7 +4424,7 @@ struct AddSubscriptionSheet: View {
 /// from. Every site the app knows is on until the viewer turns it off, so a new one arrives on.
 struct RatingSitesView: View {
     @State private var hidden = RatingSites.hidden()
-    @AppStorage(RatingBackground.key) private var ratingBackground = true
+    @StoredSetting(RatingBackground.key) private var ratingBackground = true
     var body: some View {
         SettingsPage(title: L10n.text("Rating Sources"), symbol: "star.circle.fill") {
             SettingsGroup(footer: L10n.text("Scores from the sites left on, in this order. Turning one off leaves the others as they are.")) {
@@ -4442,7 +4442,7 @@ struct RatingSitesView: View {
             }
             SettingsGroup(footer: L10n.text("The dark capsule behind scores on a picture. Off, the scores sit on the picture itself.")) {
                 Toggle(isOn: $ratingBackground) {
-                    FormLabel(symbol: "capsule.fill", tint: .gray, title: L10n.text("Rating Background"))
+                    FormLabel(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Background"))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.ratingBackground")

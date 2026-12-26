@@ -281,7 +281,7 @@ struct RatingBadgeRow: View {
     var limit = Int.max
     /// On a picture (the hero, a banner): white scores in one dark capsule, so they read on any backdrop.
     var onPicture = false
-    @AppStorage(RatingBackground.key) private var background = true
+    @StoredSetting(RatingBackground.key) private var background = true
     var body: some View {
         let shown = Array(values.prefix(limit))
         if !shown.isEmpty {
