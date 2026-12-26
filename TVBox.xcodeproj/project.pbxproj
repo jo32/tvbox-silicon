@@ -188,6 +188,7 @@
 		2B424C131A96501F07A6B8C8 /* AssistantDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A376551EBD61EA05236FA12 /* AssistantDictation.swift */; };
 		2B6724563AE33600CA5A6BE6 /* AIUpscaling.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4485F92C6B41867CE0DE257 /* AIUpscaling.swift */; };
 		2C6D239842DA86D6B4908569 /* MangaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FF91FA9A33437C335253F10 /* MangaView.swift */; };
+		2CC96B796EBFFEBA51A30DC1 /* RecapTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 053308F241F2E1DC69F88C46 /* RecapTV.swift */; };
 		2CFA4096E64049637BA12414 /* AssistantExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D860F129A2DF3A6107D2C3CD /* AssistantExportView.swift */; };
 		2D5B8A96BCE9BA50EC670157 /* GatherMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90F5A2CC425C9574421FAE57 /* GatherMark.swift */; };
 		2D5C517BA45AA3ACE1C53D73 /* DiscoverArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E644254088B8C9E61B8363D /* DiscoverArtwork.swift */; };
@@ -338,6 +339,7 @@
 		4FF55220DBC7080B2E95C5A8 /* BilibiliCastController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7B1CEF969E4F3D3301A8D61 /* BilibiliCastController.swift */; };
 		5013FAADCDA5BCA5A223D776 /* turntable-walnut.glb in Resources */ = {isa = PBXBuildFile; fileRef = 7729755AD38DD49AD151E07E /* turntable-walnut.glb */; };
 		501867C63AC93AC4D6FAB0FD /* PlaybackHistoryLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24E23B60A4EBB4CD636CDF1F /* PlaybackHistoryLifecycle.swift */; };
+		50847890106D96507544BBBF /* RecapTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 053308F241F2E1DC69F88C46 /* RecapTV.swift */; };
 		515742AFC2C7655B651B744A /* TMDBViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F714C204B589F33E2806EDF8 /* TMDBViews.swift */; };
 		5180CF14DEC00EA95F9D45E2 /* SourceAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 575633259B74E3A953F65F95 /* SourceAccountView.swift */; };
 		518429EF6EBBDD7C257C8BC9 /* FestivalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12B8D62F260DCB137F4101A1 /* FestivalViews.swift */; };
@@ -825,6 +827,7 @@
 		C26BEC41A54BDE0ECCA1FB06 /* YingxiaWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 618E0CD63EB6D40C633B3BEB /* YingxiaWidgets.swift */; };
 		C28CF8061781F4DBCDDBEF0C /* PodcastViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51C4AF51E61C9F235513994F /* PodcastViews.swift */; };
 		C346F634AB0A855E298A759D /* MangaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C05256E7BDC34745BDE22193 /* MangaStore.swift */; };
+		C3A91430B4822A90E7181C8B /* RecapTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 053308F241F2E1DC69F88C46 /* RecapTV.swift */; };
 		C4230931999A94E1CD38F103 /* MusicSoundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DB59D963ECABD8537B7F95D /* MusicSoundView.swift */; };
 		C4A3779AB55BFE31030743DF /* XunleiSignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00C471D2D671003876D2A4F9 /* XunleiSignInView.swift */; };
 		C505C16C48F9D001FF7BF6AE /* MusicDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F678BCB59DDEA3AD1329B11 /* MusicDownloadsView.swift */; };
@@ -1187,6 +1190,7 @@
 		0485D196E648CF2910297AB1 /* TabBarScrollUp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBarScrollUp.swift; sourceTree = "<group>"; };
 		04E8471F5AF8D64B17693833 /* TVBox-tvOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "TVBox-tvOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		05175603723415426F66E595 /* TurntableStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurntableStage.swift; sourceTree = "<group>"; };
+		053308F241F2E1DC69F88C46 /* RecapTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapTV.swift; sourceTree = "<group>"; };
 		0558AED26E6028C2881DD044 /* PythonHost */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PythonHost; path = build/PythonHost; sourceTree = SOURCE_ROOT; };
 		05C2D01E8E74277AFB47F802 /* SourceFolderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceFolderViews.swift; sourceTree = "<group>"; };
 		065240AFF8C67E1C752C2490 /* MusicVideoViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicVideoViews.swift; sourceTree = "<group>"; };
@@ -1874,6 +1878,7 @@
 				C191889B97250E7A589D1218 /* RatingLinks.swift */,
 				416AE3A63C04AAAD4066BED5 /* ReadingReporter.swift */,
 				2073F5783A726670B1F3294C /* RecapFilm.swift */,
+				053308F241F2E1DC69F88C46 /* RecapTV.swift */,
 				BF28F33E033D02974D7C7B3B /* RecapViews.swift */,
 				605A885510FC5E9236E01C13 /* RecapWebView.swift */,
 				3C899A511017C2ADF63B0A3E /* RecommendationShare.swift */,
@@ -2985,6 +2990,7 @@
 				DB22F241B321BA6D3740F93C /* RatingLinks.swift in Sources */,
 				532A99C34D62CC2239A53AD3 /* ReadingReporter.swift in Sources */,
 				20EFAF0F2BEB69E44940C352 /* RecapFilm.swift in Sources */,
+				2CC96B796EBFFEBA51A30DC1 /* RecapTV.swift in Sources */,
 				87418C8DB43178788691D803 /* RecapViews.swift in Sources */,
 				2A26B356580BBA13E1E06F0D /* RecapWebView.swift in Sources */,
 				E53FB492B56A64BB34B1F593 /* RecommendationShare.swift in Sources */,
@@ -3327,6 +3333,7 @@
 				9BEA364408029726313B4EA1 /* RatingLinks.swift in Sources */,
 				D3625956E01F26837A84B8F4 /* ReadingReporter.swift in Sources */,
 				FCCE875865A00A10E96EC657 /* RecapFilm.swift in Sources */,
+				50847890106D96507544BBBF /* RecapTV.swift in Sources */,
 				4297F82AB05D16574B91AE23 /* RecapViews.swift in Sources */,
 				7A21BF34BBFBEEB673192935 /* RecapWebView.swift in Sources */,
 				729293606194F8648B0363AA /* RecommendationShare.swift in Sources */,
@@ -3632,6 +3639,7 @@
 				1D69D6265C48D4ADE1C9C247 /* RatingLinks.swift in Sources */,
 				C7C6643BBE2E7B1B594B2F8D /* ReadingReporter.swift in Sources */,
 				07CF8872BFE186C0D6596FB5 /* RecapFilm.swift in Sources */,
+				C3A91430B4822A90E7181C8B /* RecapTV.swift in Sources */,
 				DA4142D8B88CD5933DCE3BDE /* RecapViews.swift in Sources */,
 				B705510597466D4C9AFBD7D5 /* RecapWebView.swift in Sources */,
 				AEDD40357D55EFB5985C65C0 /* RecommendationShare.swift in Sources */,

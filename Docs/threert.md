@@ -1,6 +1,6 @@
 # ThreeRT: the yearly recap's 3D scenes, drawn by the app
 
-A Pro recap (`/y/<id>`) is a film: 3D scenes in three.js, played by scrolling. The website draws it with WebGL. The iPhone and iPad app draws the same scenes itself with [ThreeRT](https://github.com/meshy-dev/ThreeRT) (MIT), which runs three.js on Metal without a browser. There is no switch. Where the app can't draw them, the page draws them itself, as in a browser. The Mac opens a recap in the browser.
+A Pro recap (`/y/<id>`) is a film: 3D scenes in three.js, played by scrolling. The website draws it with WebGL. The iPhone and iPad app draws the same scenes itself with [ThreeRT](https://github.com/meshy-dev/ThreeRT) (MIT), which runs three.js on Metal without a browser. There is no switch. Where the app can't draw them, the page draws them itself, as in a browser. The Mac shows the page in its window, which draws the film itself. Apple TV has no web view: it draws the year in SwiftUI (`App/RecapTV.swift`), without this.
 
 ## How it works
 

@@ -280,13 +280,16 @@ import TVCore
     }
 
     private func refresh() {
-        #if !os(tvOS)
+        #if os(tvOS)
+        // Apple TV can't show a web page: only the tab the app draws itself.
+        let tabs = Array(feed.tabs(for: build, limit: .max, local: testsLocally).filter(\.isYearInReview).prefix(1))
+        #else
         let tabs = feed.tabs(for: build, limit: AppSection.activities.count, local: testsLocally)
+        #endif
         if tabs != activities {
             AppSection.shownActivities.withLock { $0 = tabs }
             activities = tabs
         }
-        #endif
         let next = enabled ? feed.current(for: build) : nil
         if next != current {
             current = next
