@@ -1,0 +1,69 @@
+AetherEngine 04355a40 (AE#1376), Vincent Herbst, 25 Dec 2026: not in a release yet (after 7.86.0), fitted to 7.83.1.
+A fragment's first frame keeps its presentation time (#10092). LGPL-3.0, as AetherEngine itself.
+Drop this file once the pinned version has the commit.
+
+diff --git a/Sources/AetherEngine/Video/MP4SegmentMuxer.swift b/Sources/AetherEngine/Video/MP4SegmentMuxer.swift
+index 2fa71422..e0b60e0b 100644
+--- a/Sources/AetherEngine/Video/MP4SegmentMuxer.swift
++++ b/Sources/AetherEngine/Video/MP4SegmentMuxer.swift
+@@ -306,6 +306,9 @@ final class MP4SegmentMuxer {
+     private var maxBufferedFragmentTicks: Int64 = 0
+     /// Output-TB DTS of the first video packet since the last flush; Int64.min = no window open yet.
+     private var fragmentWindowFirstVideoDts: Int64 = Int64.min
++    /// Where the last written video sample ends in decode time, and whether a fragment was closed behind it.
++    private var lastVideoSampleEndDts: Int64 = Int64.min
++    private var fragmentClosedSinceVideo = false
+ 
+     /// AE#684: the sound handed to the segment being cut, first and last packet, in
+     /// `muxerAudioTimeBase`. A segment opens on a video keyframe and carries whatever audio the
+@@ -870,7 +873,7 @@ final class MP4SegmentMuxer {
+             if packet.pointee.dts != Int64.min { packet.pointee.dts &+= audioDelayTicks }
+         }
+ 
+-        guard let clean = timestampSanitizer.sanitize(
++        guard var clean = timestampSanitizer.sanitize(
+             streamIndex: packet.pointee.stream_index,
+             pts: packet.pointee.pts,
+             dts: packet.pointee.dts
+@@ -918,6 +921,16 @@ final class MP4SegmentMuxer {
+                 flushPendingFragment()
+                 fragmentWindowFirstVideoDts = dts
+             }
++            // movenc refuses a fragment's first sample that decodes before the previous one ended: it drops the
++            // presentation time and shows the frame at its decode time, on top of a neighbour. A decode time
++            // that took its grid slot next to one that did not is enough, by a fraction of a millisecond (AE#1376).
++            if fragmentClosedSinceVideo, lastVideoSampleEndDts != Int64.min,
++               dts < lastVideoSampleEndDts, lastVideoSampleEndDts <= packet.pointee.pts,
++               let moved = timestampSanitizer.sanitize(
++                   streamIndex: streamIndex, pts: packet.pointee.pts, dts: lastVideoSampleEndDts) {
++                clean = moved
++                packet.pointee.dts = moved.dts
++            }
+         }
+ 
+         // AE#561: a damaged source can carry a video sample whose NAL chain declares a unit that
+@@ -1019,6 +1032,8 @@ final class MP4SegmentMuxer {
+         // must keep the exact stock code path, no extra early fragment flush, so nothing perturbs its audio.
+         if rc >= 0, clean.pts != Int64.min {
+             if streamIndex == videoOutputStreamIndex {
++                fragmentClosedSinceVideo = false
++                lastVideoSampleEndDts = clean.dts == Int64.min ? Int64.min : clean.dts &+ writtenDuration
+                 noteVideoGap(pts: clean.pts, dts: clean.dts, declared: declaresHold)
+                 writtenVideoLatestStartPts = max(writtenVideoLatestStartPts, clean.pts)
+                 writtenVideoEndPts = max(writtenVideoEndPts, clean.pts &+ writtenDuration)
+@@ -1059,6 +1074,7 @@ final class MP4SegmentMuxer {
+         // little longer); the first audio packet primes moov here or at the first cut (which already holds
+         // the audio in the interleaver).
+         if audioNeedsParsedPacketForMoov, !audioPacketWritten, !moovFlushed { return }
++        fragmentClosedSinceVideo = true
+         _ = av_interleaved_write_frame(ctx, nil)
+         _ = av_write_frame(ctx, nil)
+         if !moovFlushed {
+@@ -1191,6 +1207,7 @@ final class MP4SegmentMuxer {
+             _ = av_write_frame(ctx, nil)
+         }
+         byteCounter.notifyBytesWrittenIfNeeded()
++        fragmentClosedSinceVideo = true
+         // New segment starts a fresh buffered-fragment window (#64).
+         fragmentWindowFirstVideoDts = Int64.min
+         noteSegmentAudioLeadInAndReset()

@@ -445,6 +445,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             UserDefaults.standard.set(sections.map(\.rawValue).sorted().joined(separator: ","), forKey: Self.userHiddenSectionsKey)
         }
     }
+    /// Podcasts and Audiobooks switched off in Hide or Show Sections (#10079, #10033): pages More
+    /// lists beside the sections, with no section of their own to switch. Per device, as above.
+    var hiddenListeningPages: Set<ListeningPage> = ListeningPage.hidden(
+        from: UserDefaults.standard.string(forKey: ListeningPage.hiddenKey) ?? "") {
+        didSet { UserDefaults.standard.set(ListeningPage.stored(hiddenListeningPages), forKey: ListeningPage.hiddenKey) }
+    }
     /// The open profile's defaults: the main defaults for the main profile.
     private var defaults: UserDefaults
     /// The main defaults, which QA's switches are read from.

@@ -1437,7 +1437,9 @@ struct SidebarStatus: View {
                 .foregroundStyle(regions.map { AnyShapeStyle($0.onStatus) } ?? AnyShapeStyle(.tertiary))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20).frame(height: 40)
-                .background { regions?.status }
+                // Rows scrolling past in a short window don't show through the version (#10022); a mixed theme keeps
+                // its status colour.
+                .background { if let regions { regions.status } else { Rectangle().fill(.regularMaterial) } }
                 .overlay(alignment: .top) { if regions == nil { Divider().padding(.horizontal, 12) } }
                 .selectable()
         }
@@ -1932,6 +1934,42 @@ private struct TabBadgeSymbol: UIViewRepresentable {
     private final class Symbol: UIImageView {}
 }
 
+/// The tab-bar long-press menu is attached to the whole `UITabBar` (#6509, #9361). UIKit's default context-menu
+/// preview lifts that view, which blanks the bar's icons while the menu is up and leaves the bar empty until the
+/// dismiss animation finishes (#10029). A preview of a separate clear view keeps the live bar in place.
+enum TabBarMenuPreview {
+    private final class Platter: UIView {}
+
+    @MainActor static func targetedPreview(for bar: UIView) -> UITargetedPreview? {
+        guard let window = bar.window, !bar.bounds.isEmpty else { return nil }
+        let platter = platter(for: bar, in: window)
+        let parameters = UIPreviewParameters()
+        parameters.backgroundColor = .clear
+        parameters.shadowPath = UIBezierPath()
+        let center = bar.convert(CGPoint(x: bar.bounds.midX, y: bar.bounds.midY), to: window)
+        return UITargetedPreview(view: platter, parameters: parameters,
+                                 target: UIPreviewTarget(container: window, center: center))
+    }
+
+    @MainActor static func removePlatter(from window: UIWindow?) {
+        window?.subviews.filter { $0 is Platter }.forEach { $0.removeFromSuperview() }
+    }
+
+    @MainActor private static func platter(for bar: UIView, in window: UIWindow) -> UIView {
+        let platter = window.subviews.first { $0 is Platter } ?? {
+            let view = Platter(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+            view.isAccessibilityElement = false
+            view.isUserInteractionEnabled = false
+            view.backgroundColor = .clear
+            window.addSubview(view)
+            return view
+        }()
+        platter.bounds = CGRect(x: 0, y: 0, width: 1, height: 1)
+        platter.center = bar.convert(CGPoint(x: bar.bounds.midX, y: bar.bounds.midY), to: window)
+        return platter
+    }
+}
+
 /// Native context menus on the phone's tab bar (#6509, #9361). UIKit owns the long press and normal tab selection.
 /// More keeps its menu of sections kept in More; any other tab with a configured `TabLongPressActions` destination
 /// offers that one action. If the system does not expose a tab as an accessibility target, leave the bar alone: guessing
@@ -1998,6 +2036,7 @@ private struct TabShortcuts: UIViewRepresentable {
         }
 
         func detach() {
+            TabBarMenuPreview.removePlatter(from: bar?.window)
             if let interaction { bar?.removeInteraction(interaction) }
             interaction = nil
             bar = nil
@@ -2052,10 +2091,11 @@ private struct TabShortcuts: UIViewRepresentable {
                                                           identifierOnly: true) {
                 return section
             }
-            // Fall back to an exact title for More on systems that don't expose the item's identifier (#6509).
-            if isHit(.more, at: location, in: bar, items: items, pointInScreen: pointInScreen,
-                     barFrame: barFrame, identifierOnly: false) { return .more }
-            return nil
+            // Fall back to an exact title, carried by one item only, on systems that don't expose the items' identifiers
+            // (#6509). Only More had this, so on those a page picked for any other tab was never offered (#9998).
+            return AppSection.allCases.first {
+                isHit($0, at: location, in: bar, items: items, pointInScreen: pointInScreen, barFrame: barFrame, identifierOnly: false)
+            }
         }
 
         func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
@@ -2084,6 +2124,31 @@ private struct TabShortcuts: UIViewRepresentable {
                     self.choose?(target)
                 }
                 return UIMenu(children: [action])
+            }
+        }
+
+        func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                    configuration: UIContextMenuConfiguration,
+                                    highlightPreviewForItemWithIdentifier identifier: any NSCopying) -> UITargetedPreview? {
+            guard interaction === self.interaction, let bar else { return nil }
+            return TabBarMenuPreview.targetedPreview(for: bar)
+        }
+
+        func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                    configuration: UIContextMenuConfiguration,
+                                    dismissalPreviewForItemWithIdentifier identifier: any NSCopying) -> UITargetedPreview? {
+            guard interaction === self.interaction, let bar else { return nil }
+            return TabBarMenuPreview.targetedPreview(for: bar)
+        }
+
+        func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                    willEndFor configuration: UIContextMenuConfiguration,
+                                    animator: (any UIContextMenuInteractionAnimating)?) {
+            let window = bar?.window
+            if let animator {
+                animator.addCompletion { TabBarMenuPreview.removePlatter(from: window) }
+            } else {
+                TabBarMenuPreview.removePlatter(from: window)
             }
         }
     }

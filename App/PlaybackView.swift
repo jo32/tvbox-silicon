@@ -2582,6 +2582,29 @@ import CoreAudio
         line = start; triedLines = [start]; slowLines = []
         // The remembered line, else the channel itself, unless Check Lines hid its first line.
         open(lines.indices.contains(start) ? lines[start] : all.first ?? channel)
+        if sorts { measureUnmeasuredLines() }
+    }
+
+    /// Sorting by response time (#9991) only had what Check Lines or Response Times measured in the last five
+    /// minutes: with nothing measured, every line tied and the list kept the playlists' order, so the switch
+    /// looked as if it did nothing. Measure the lines with no answer left as the channel opens (the probe closes
+    /// on the response head, three at a time), then list them quickest first around the line playing.
+    private func measureUnmeasuredLines() {
+        let unmeasured = playlistLines.filter { ChannelProbe.shared.cachedResult($0.url) == nil }
+        guard !unmeasured.isEmpty else { return }
+        let opened = playlistLines.map(\.url)
+        Task { @MainActor [weak self] in
+            _ = await ChannelLineCheck.check(unmeasured)
+            guard let self, playlistLines.map(\.url) == opened,
+                  UserDefaults.standard.bool(forKey: LiveLineRanking.sortsKey) else { return }
+            let order = LiveLineRanking.sortedIndices(playlistLines) { ChannelProbe.shared.cachedResult($0) }
+            guard order != lineOrder else { return }
+            line = LiveLineRanking.remapped([line], from: lineOrder, to: order).first ?? line
+            triedLines = Set(LiveLineRanking.remapped(Array(triedLines), from: lineOrder, to: order))
+            slowLines = Set(LiveLineRanking.remapped(Array(slowLines), from: lineOrder, to: order))
+            lineOrder = order
+            lines = order.map { playlistLines[$0] }
+        }
     }
 
     /// Plays line `index` of the live channel, as the viewer chose: the others are there to fall back on again.

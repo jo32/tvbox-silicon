@@ -446,10 +446,17 @@ struct MoreView: View {
         @AppStorage(TabIconChoices.key) private var storedIcons = ""
     }
 
-    /// Podcasts are part of Music, and stay out while it does.
-    private var showsPodcasts: Bool { !store.hiddenSections.contains(.music) }
-    /// As in Music's library, once the bookshelf holds one (#8044).
-    private var showsAudiobooks: Bool { !store.hiddenSections.contains(.novels) && audiobookCount > 0 }
+    /// Podcasts are part of Music, and stay out while it does; their own switch in Hide or Show
+    /// Sections keeps them out of More without hiding Music (#10079, #10033).
+    private var showsPodcasts: Bool {
+        ListeningPage.shows(.podcasts, hidden: store.hiddenListeningPages,
+                            parentHidden: store.hiddenSections.contains(.music))
+    }
+    /// As in Music's library, once the bookshelf holds one (#8044), and likewise switchable (#10033).
+    private var showsAudiobooks: Bool {
+        ListeningPage.shows(.audiobooks, hidden: store.hiddenListeningPages,
+                            parentHidden: store.hiddenSections.contains(.novels), hasContent: audiobookCount > 0)
+    }
     /// The audiobooks on the bookshelf, as Music's Audiobooks tile counts them (#8044).
     private var audiobookCount: Int {
         NovelLibrary.shown(NovelStore.shared.shelf).filter(\.book.isAudio).count

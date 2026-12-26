@@ -2035,7 +2035,7 @@ struct FormSettingsView: View {
                 .settingsAnchor(.playbackRow("liveOnAirBadges"))
                 // A channel's lines quickest first, in the player's list (#5516).
                 Toggle(isOn: $sortsLines) {
-                    FormLabel(symbol: "speedometer", tint: .blue, title: L10n.text("Sort Lines by Response Time"), subtitle: L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes."))
+                    FormLabel(symbol: "speedometer", tint: .blue, title: L10n.text("Sort Lines by Response Time"), subtitle: L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens."))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.liveSortLines")
@@ -3687,7 +3687,7 @@ struct PlaybackSettingsView: View {
             }
             // Live TV opens on the channel watched last, skipping the playlist and the channel list (#3985).
             SettingsGroup(title: L10n.text("Live TV"), footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
-                          + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes.")
+                          + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens.")
                           + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 Toggle(isOn: $playsLastChannel) {
                     FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"))
@@ -4252,6 +4252,20 @@ struct SectionVisibilitySettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.sections." + section.rawValue)
                 }
+                // Podcasts and Audiobooks have pages in More but no section (#9218), so they were
+                // missing here and could not be hidden at all (#10079, #10033).
+                Toggle(isOn: Binding(get: { !store.hiddenListeningPages.contains(.podcasts) },
+                                     set: { on in if on { store.hiddenListeningPages.remove(.podcasts) } else { store.hiddenListeningPages.insert(.podcasts) } })) {
+                    FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Podcasts"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.sections.podcasts")
+                Toggle(isOn: Binding(get: { !store.hiddenListeningPages.contains(.audiobooks) },
+                                     set: { on in if on { store.hiddenListeningPages.remove(.audiobooks) } else { store.hiddenListeningPages.insert(.audiobooks) } })) {
+                    FormLabel(symbol: "headphones", tint: .purple, title: L10n.text("Audiobooks"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.sections.audiobooks")
                 // The website's tabs on now: hiding one is remembered for that tab, not for the next one.
                 ForEach(Array(zip(AppSection.activities, Festivals.shared.activities)), id: \.1.id) { section, activity in
                     Toggle(isOn: Binding(get: { Festivals.shared.isShown(activity) }, set: { Festivals.shared.show(activity, $0) })) {
@@ -5563,7 +5577,7 @@ struct TVSettingsView: View {
             // Live TV opens on the channel watched last (#3985).
             TVSettingsSection(footer: L10n.text("With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls.")
                               + " " + L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
-                              + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first, by what Check Lines or Response Times measured in the last five minutes.")
+                              + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens.")
                               + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 TVSettingsToggle(title: L10n.text("Select Opens the Channel List"), isOn: $selectOpensChannels)
                     .accessibilityIdentifier("settings.live.selectOpensChannels")
