@@ -126,6 +126,10 @@ import TVCore
     }
     /// Comics whose reading direction differs from the default, by comic: the profile's, since it names what it reads.
     private var modes: [String: String] = UserDefaults.standard.dictionary(forKey: "manga.readerModes") as? [String: String] ?? [:]
+    /// Page layout choices that differ by comic (a chapter with no cover page pairs differently, a
+    /// full-bleed comic loses art to margin trimming): the profile's, like each comic's direction.
+    private var coverAloneByComic: [String: Bool] = UserDefaults.standard.dictionary(forKey: "manga.coverAloneByComic") as? [String: Bool] ?? [:]
+    private var trimByComic: [String: Bool] = UserDefaults.standard.dictionary(forKey: "manga.trimByComic") as? [String: Bool] ?? [:]
 
     private static var initialAutoAdvancePagesPerMinute: Double {
         if let stored = UserDefaults.standard.object(forKey: "manga.autoAdvancePagesPerMinute") as? Double {
@@ -188,6 +192,8 @@ import TVCore
         let shelf = shelfStore.load()
         favorites = shelf.favorites; history = shelf.history; bookmarks = shelf.bookmarks; readChapters = shelf.read; updates = shelf.updates
         modes = defaults.dictionary(forKey: "manga.readerModes") as? [String: String] ?? [:]
+        coverAloneByComic = defaults.dictionary(forKey: "manga.coverAloneByComic") as? [String: Bool] ?? [:]
+        trimByComic = defaults.dictionary(forKey: "manga.trimByComic") as? [String: Bool] ?? [:]
         MangaSources.shared.open(root: next.root)
         hiddenSourceKeys = Set(defaults.stringArray(forKey: "manga.hiddenSources") ?? [])
         selectedSource = defaults.string(forKey: "manga.source")
@@ -387,6 +393,16 @@ import TVCore
     }
 
     func mode(for comic: MangaComic) -> MangaReaderMode { modes[comic.identity].flatMap(MangaReaderMode.init(rawValue:)) ?? readerMode }
+    func coverAlone(for comic: MangaComic) -> Bool { coverAloneByComic[comic.identity] ?? coverAlone }
+    func setCoverAlone(_ alone: Bool, for comic: MangaComic) {
+        coverAloneByComic[comic.identity] = alone
+        profileDefaults.set(coverAloneByComic, forKey: "manga.coverAloneByComic")
+    }
+    func trimsMargins(for comic: MangaComic) -> Bool { trimByComic[comic.identity] ?? trimsMargins }
+    func setTrimsMargins(_ trim: Bool, for comic: MangaComic) {
+        trimByComic[comic.identity] = trim
+        profileDefaults.set(trimByComic, forKey: "manga.trimByComic")
+    }
     func setMode(_ mode: MangaReaderMode, for comic: MangaComic) {
         // The last mode chosen is the default a new comic opens in (#4565), not only this comic's.
         readerMode = mode
