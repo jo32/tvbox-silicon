@@ -5269,3 +5269,9 @@
 "This page couldn't be colored on this device." = "このデバイスではこのページをカラー化できませんでした。";
 "Picture Models" = "画像モデル";
 "The models behind Anime4K, Waifu2x and AI Coloring. They download again when used." = "Anime4K、Waifu2x、AI カラー化が使うモデルです。使うときに再度ダウンロードします。";
+"Featured Books" = "注目の本";
+"Search Bookshelf" = "本棚を検索";
+"Select Books" = "本を選択";
+"Imported Books" = "読み込んだ本";
+"Books you add stand on this shelf." = "追加した本がこの本棚に並びます。";
+"No books in “%@”." = "「%@」に本はありません。";

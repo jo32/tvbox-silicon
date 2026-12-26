@@ -228,7 +228,7 @@ struct MangaSavedMark: View {
 
 /// How far a comic is read: a thin bar, and the chapter reached of how many. Empty, but as tall, without a count.
 struct MangaShelfProgress: View {
-    let entry: MangaBookshelf.Entry
+    let entry: ShelfVolume
     var ink: Color = .primary
     #if os(tvOS)
     private let bar: CGFloat = 6, size: CGFloat = 20
@@ -258,21 +258,18 @@ struct MangaShelfProgress: View {
 /// A book on the shelf: its cover (standing on a plank on the wooden shelves), then title, author and progress. `under`
 /// is the room between the cover and its words, where the plank runs.
 struct MangaShelfBook: View {
-    let entry: MangaBookshelf.Entry
+    let entry: ShelfVolume
     var ink: Color = .primary
     var under: CGFloat = 8
     var standing = false
-    private var detail: String {
-        entry.comic.subtitle.isEmpty ? MangaStore.shared.name(of: entry.comic.sourceKey) : entry.comic.subtitle
-    }
     var body: some View {
         #if os(tvOS)
         VStack(spacing: 0) {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
-                .overlay { MangaCover(source: entry.comic.sourceKey, url: entry.comic.cover) }
+                .overlay { ShelfCover(cover: entry.cover) }
                 .coverOverlay(alignment: .topLeading) { if entry.newChapters > 0 { MangaRibbon() } }
             VStack(spacing: 6) {
-                TVCoverCaption(title: entry.comic.title, detail: detail, quiet: ink.opacity(0.65))
+                TVCoverCaption(title: ContentText.display(entry.title), detail: ContentText.display(entry.detail), quiet: ink.opacity(0.65))
                 MangaShelfProgress(entry: entry, ink: ink).padding(.horizontal, 10)
             }
             .padding(.top, under)
@@ -282,7 +279,7 @@ struct MangaShelfBook: View {
         let shape = RoundedRectangle(cornerRadius: standing ? 3 : 10, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)
-                .overlay { MangaCover(source: entry.comic.sourceKey, url: entry.comic.cover) }
+                .overlay { ShelfCover(cover: entry.cover) }
                 .overlay(alignment: .topLeading) { if entry.newChapters > 0 { MangaRibbon() } }
                 .overlay {
                     // The crease where a standing book's cover folds.
@@ -296,9 +293,9 @@ struct MangaShelfBook: View {
                 .shadow(color: .black.opacity(standing ? 0.4 : 0), radius: standing ? 5 : 0, x: 2, y: 1)
                 .zoomCover(cornerRadius: standing ? 3 : 10)
             VStack(alignment: .leading, spacing: 2) {
-                Text(ContentText.display(entry.comic.title)).font(.footnote.weight(.semibold)).foregroundStyle(ink)
+                Text(ContentText.display(entry.title)).font(.footnote.weight(.semibold)).foregroundStyle(ink)
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
-                Text(detail).font(.caption2).foregroundStyle(ink.opacity(0.65)).lineLimit(1)
+                Text(ContentText.display(entry.detail)).font(.caption2).foregroundStyle(ink.opacity(0.65)).lineLimit(1)
                 MangaShelfProgress(entry: entry, ink: ink).padding(.top, 2)
             }
             .padding(.top, under)
@@ -323,6 +320,12 @@ struct MangaShelfMenu: View {
         Button(saved ? L10n.text("Remove from Favorites") : L10n.text("Add to Favorites"), menuIcon: "heart", role: saved ? .destructive : nil) {
             withAnimation(ContinuousMotion.rows) { store.toggleFavorite(comic) }
         }
+        if saved, let favorite = store.favorites.first(where: { $0.id == comic.identity }),
+           store.visibleSources.contains(where: { $0.key != comic.sourceKey }) {
+            Button(L10n.text("Move to Another Source"), menuIcon: "arrow.left.arrow.right") {
+                openRoute?(Route { AnyView(MangaMoveFavoriteView(favorite: favorite)) })
+            }
+        }
         if let progress = entry.progress {
             Button(L10n.text("Remove from History"), menuIcon: "trash", role: .destructive) {
                 withAnimation(ContinuousMotion.rows) { store.forget(progress) }
@@ -335,15 +338,14 @@ struct MangaShelfMenu: View {
 @MainActor enum MangaTints {
     private static let cache: NSCache<NSString, Box> = { let cache = NSCache<NSString, Box>(); cache.countLimit = 1000; return cache }()
     private final class Box { let tint: MangaTint; init(_ tint: MangaTint) { self.tint = tint } }
-    static func kept(_ comic: MangaComic) -> MangaTint? {
-        let key = comic.sourceKey + "\n" + comic.cover
-        if let box = cache.object(forKey: key as NSString) { return box.tint }
-        return MangaCoverCache.shared.image(key).map { keep($0, key) }
+    static func kept(_ cover: ShelfVolume.Cover) -> MangaTint? {
+        if let box = cache.object(forKey: cover.key as NSString) { return box.tint }
+        return cover.kept.map { keep($0, cover.key) }
     }
-    static func tint(_ comic: MangaComic) async -> MangaTint? {
-        if let kept = kept(comic) { return kept }
-        guard let image = await MangaCover.image(source: comic.sourceKey, url: comic.cover) else { return nil }
-        return keep(image, comic.sourceKey + "\n" + comic.cover)
+    static func tint(_ cover: ShelfVolume.Cover) async -> MangaTint? {
+        if let kept = kept(cover) { return kept }
+        guard let image = await cover.image() else { return nil }
+        return keep(image, cover.key)
     }
     private static func keep(_ image: CGImage, _ key: String) -> MangaTint {
         let tint = MangaTint(image)
