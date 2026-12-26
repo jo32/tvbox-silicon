@@ -418,8 +418,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         hidden.append(.rss)
         return Self.withListeningPages(hidden, audiobooks: hasAudiobooks)
     }
-    /// Whether the Audiobooks page has anything to show: an audiobook on the bookshelf (#8044).
-    var hasAudiobooks: Bool { NovelStore.shared.shelf.contains(where: \.book.isAudio) }
+    /// Whether the Audiobooks page has anything to show: an audiobook on the bookshelf (#8044), or an audiobook source
+    /// to browse from it (#10045). `hiddenSections` asks this, so it can't ask back whether Novels is hidden.
+    var hasAudiobooks: Bool {
+        NovelLibrary.shown(NovelStore.shared.shelf).contains(where: \.book.isAudio) || !NovelStore.shared.audioExplorable.isEmpty
+    }
     /// The listening pages go with the section they belong to: Podcasts with Music, Audiobooks with Novels, and
     /// Audiobooks stays out too while there are none.
     private nonisolated static func withListeningPages(_ hidden: [AppSection], audiobooks: Bool = true) -> [AppSection] {
@@ -455,6 +458,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             let sections = userHiddenSections.subtracting([.settings, .festival])
             UserDefaults.standard.set(sections.map(\.rawValue).sorted().joined(separator: ","), forKey: Self.userHiddenSectionsKey)
         }
+    }
+    /// Whether Music's library lists Audiobooks: as the section, but for one on the shelf also while Novels is hidden.
+    var hasAudiobooksPage: Bool {
+        NovelLibrary.shown(NovelStore.shared.shelf).contains(where: \.book.isAudio)
+            || !hiddenSections.contains(.novels) && !NovelStore.shared.audioExplorable.isEmpty
     }
     /// The open profile's defaults: the main defaults for the main profile.
     private var defaults: UserDefaults
@@ -2199,7 +2207,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
         WatchNowHeroTitle.key: .string, BaiduQuality.key: .string,
         // The Music page's Edit Layout (#9128)
-        MusicHomeSection.orderKey: .string, MusicHomeSection.hiddenKey: .string,
+        MusicHomeSection.orderKey: .string, MusicHomeSection.hiddenKey: .string, MusicBrowse.hiddenShelvesKey: .string,
         // Discover's Edit Layout (#6890)
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
         "discover.doubanMoviesShown": .bool, "discover.doubanSeriesShown": .bool, "discover.doubanVarietyShown": .bool,
@@ -2264,7 +2272,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 continue
             }
             // The Music page's Edit Layout (#9128), outside the catalog too. Names it doesn't know are left out as it is read.
-            if key == MusicHomeSection.orderKey || key == MusicHomeSection.hiddenKey {
+            if key == MusicHomeSection.orderKey || key == MusicHomeSection.hiddenKey || key == MusicBrowse.hiddenShelvesKey {
                 if case .string = value { accepted[key] = value } else { refused.insert(key) }
                 continue
             }

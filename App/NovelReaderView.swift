@@ -1911,6 +1911,10 @@ struct NovelReaderView: View {
                 Text(failure).font(.footnote).padding(.horizontal, 16).padding(.vertical, 10)
                     .glassSurface(.regular, in: Capsule()).padding(.bottom, 10)
             }
+            #if os(iOS)
+            // The music playing (#3465), while no panel is open; above the bar's shade, which reaches up behind it.
+            if panel == nil { ReaderMusicStrip().zIndex(1).transition(.opacity) }
+            #endif
             bottomPanel
                 #if os(tvOS)
                 .focusSection()

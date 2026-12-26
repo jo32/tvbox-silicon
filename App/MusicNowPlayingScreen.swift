@@ -1250,9 +1250,11 @@ private struct PresentationLanded: UIViewControllerRepresentable {
 
 /// Marks the mini player as the place Now Playing zooms from, where it is shown full screen.
 struct NowPlayingZoomSource: ViewModifier {
+    /// Off for a reader's strip, which opens nothing: two sources of one ID would leave the zoom to either.
+    var active = true
     @Environment(\.nowPlayingZoom) private var zoom
     func body(content: Content) -> some View {
-        if #available(iOS 18, *), let zoom {
+        if #available(iOS 18, *), active, let zoom {
             content.matchedTransitionSource(id: MusicNowPlayingScreen.zoomSource, in: zoom)
         } else {
             content
