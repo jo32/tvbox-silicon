@@ -106,4 +106,58 @@ struct RecapWebView: UIViewRepresentable {
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { endFilm(); webView.reload() }
     }
 }
+#elseif os(macOS)
+import SwiftUI
+import WebKit
+
+/// A recap's page in the Mac's window. The page draws its own film, as in Safari.
+struct RecapWebView: NSViewRepresentable {
+    let address: URL
+    var film = false
+    @Binding var loading: Bool
+    @Binding var failure: String?
+    let open: (URL) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeNSView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        // The page leaves out its own bar and its invitation to get the app where it finds this.
+        configuration.userContentController.addUserScript(WKUserScript(source: "window.yingxia = Object.freeze({});", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.navigationDelegate = context.coordinator
+        view.underPageBackgroundColor = .black
+        #if DEBUG
+        view.isInspectable = true
+        #endif
+        view.load(URLRequest(url: address))
+        return view
+    }
+    func updateNSView(_ view: WKWebView, context: Context) { context.coordinator.parent = self }
+    static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) { view.stopLoading() }
+
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
+        var parent: RecapWebView
+        init(_ parent: RecapWebView) { self.parent = parent }
+
+        /// Titles on the page link to TMDB; those open in the browser, and the recap stays.
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+            guard action.targetFrame?.isMainFrame != false, let url = action.request.url, action.targetFrame == nil || url.host() != parent.address.host() else { return decisionHandler(.allow) }
+            if url.scheme == "https", action.navigationType == .linkActivated { parent.open(url) }
+            decisionHandler(.cancel)
+        }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            parent.loading = false
+            // The arrow keys move through the film without a click on it first.
+            webView.window?.makeFirstResponder(webView)
+        }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+        private func failed(_ error: Error) {
+            guard (error as NSError).code != NSURLErrorCancelled else { return }
+            parent.loading = false
+            parent.failure = error.localizedDescription
+        }
+    }
+}
 #endif

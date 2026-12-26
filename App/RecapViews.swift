@@ -1,15 +1,13 @@
-#if !os(tvOS)
 import SwiftUI
 import TVCore
-import WebKit
 
 // MARK: Recaps
 // A web page of what the viewer watched, played and read (Recap.swift): their year, in December and January, and a
 // personal recap at any time. Both start on their own profile, and the year in a tab too while festivals.json has one.
 // The year's page is made and shown the first time they open it, and they choose what it shows after that; a personal
 // recap leaves the device only once they make its page. Every year plays as a film; a
-// personal recap does for Pro members, and is a set of printed sheets for everyone else. Not on Apple TV, which can
-// neither open nor share a web page.
+// personal recap does for Pro members, and is a set of printed sheets for everyone else. Apple TV, which can neither open
+// nor share a web page, draws the year itself (RecapTV.swift) and has no personal recap.
 
 @MainActor @Observable final class RecapStore {
     static let shared = RecapStore()
@@ -33,6 +31,8 @@ import WebKit
 
     func load(_ kind: Recap.Kind, year: Int?) async {
         let logs = YearLogStore.shared
+        // The app fills the log in only a while after its launch: a year opened before that was empty.
+        logs.seedFromHistories()
         let years = kind == .year ? [logs.log(year ?? 0)] : logs.years.map(logs.log)
         var made = await Recap.material(years) { await RecapTitles.shared.resolve($0) }
         if let year { made.year = year }
@@ -85,11 +85,12 @@ import WebKit
 }
 
 /// The pages' own colours.
-private enum RecapInk {
+enum RecapInk {
     static let red = Color(red: 1, green: 0.29, blue: 0.11), sun = Color(red: 1, green: 0.78, blue: 0.18)
     static let paper = Color(red: 1, green: 0.95, blue: 0.85), ink = Color(red: 0.09, green: 0.075, blue: 0.06)
 }
 
+#if !os(tvOS)
 /// A recap to open, as a sheet.
 struct RecapRequest: Identifiable, Hashable {
     let kind: Recap.Kind
@@ -162,7 +163,6 @@ struct RecapEditor: View {
     /// The title of the tab it is the page of (ActivityPage.swift); nil in a sheet.
     private let tab: String?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     @Environment(\.openRoute) private var openRoute
     @State private var draft: Recap.Draft
     @State private var working = false
@@ -176,11 +176,7 @@ struct RecapEditor: View {
         self.request = request
         self.tab = tab
         _draft = State(initialValue: RecapStore.draft(request.kind))
-        #if os(iOS)
         _first = State(initialValue: request.kind == .year && !RecapStore.wasSeen(request.year))
-        #else
-        _first = State(initialValue: false)  // It would open a browser unasked.
-        #endif
     }
 
     private var kind: Recap.Kind { request.kind }
@@ -207,7 +203,7 @@ struct RecapEditor: View {
                         #if os(iOS)
                         .navigationBarTitleDisplayMode(.inline)
                         #endif
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Close")) { dismiss() }.disabled(working) } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Close")) { dismiss() }.disabled(working || shown != nil) } }
                 }
                 .tint(RecapInk.red)  // The profile under it tints everything white.
                 .discoverSheetSize(width: 560, height: 780)
@@ -221,6 +217,8 @@ struct RecapEditor: View {
             // Again on the way back from signing in.
             if first, !working, shown == nil, AccountStore.shared.account != nil, let material, !Recap.body(kind, material, draft: draft).isEmpty { make(material) }
             #if DEBUG
+            // QA: `-qaRecapPage <id>` shows that page of the website (`-qaWebsite`), without an account.
+            if let id = UserDefaults.standard.string(forKey: "qaRecapPage") { shown = Recap.Page(id: id, kind: .year, year: request.year ?? 0, updated: 0) }
             // QA: `-qaRecapMake 1` makes the page as soon as there is something to show.
             if UserDefaults.standard.bool(forKey: "qaRecapMake"), let material { make(material) }
             #endif
@@ -234,6 +232,15 @@ struct RecapEditor: View {
                 first = false
             }
         }
+        #else
+        // In the window, where the controls are: the Mac has no cover over the whole screen.
+        .overlay {
+            if let page = shown {
+                RecapPageView(page: page) { withAnimation(.easeOut(duration: 0.25)) { first = false; shown = nil } }
+                    .transition(.opacity)
+            }
+        }
+        .heroUnderToolbar(tab != nil && shown != nil, scheme: .dark)
         #endif
     }
 
@@ -462,18 +469,19 @@ struct RecapEditor: View {
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
         .frame(maxWidth: 560).frame(maxWidth: .infinity)
+        #if os(macOS)
+        // Not on under the sidebar, whose glass showed it as a block of another colour.
+        .background(.bar, ignoresSafeAreaEdges: .bottom)
+        #else
         .background(.bar)
+        #endif
     }
 
     private func make(_ material: Recap.Material) {
         run {
             let made = try await store.share(Recap.body(kind, material, draft: draft))
-            #if os(iOS)
             if kind == .year { RecapStore.markSeen(request.year) }
             shown = made
-            #else
-            openURL(made.freshURL)
-            #endif
         }
     }
     private func run(_ work: @escaping () async throws -> Void) {
@@ -661,29 +669,41 @@ private struct RecapPicker: View {
 
 // MARK: Looking at it
 
-#if os(iOS)
-/// The page itself, over the whole screen, as whoever gets the link sees it.
+/// The page itself, over the whole screen (on the Mac, over the page it was made on), as whoever gets the link sees it.
 struct RecapPageView: View {
     let page: Recap.Page
+    /// Puts it away where it isn't a cover of its own.
+    var close: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var loading = true
     @State private var failure: String?
     @State private var attempt = 0
-    /// The app draws a film's scenes (App/RecapFilm.swift); where it can't, the page draws them itself.
+    /// The iPhone and iPad app draws a film's scenes (App/RecapFilm.swift); where it can't, the page draws them itself.
     private var drawsFilm: Bool {
+        #if os(iOS)
         #if DEBUG
         // QA: `-qaRecapWeb 1` leaves them to the page.
         if UserDefaults.standard.bool(forKey: "qaRecapWeb") { return false }
         #endif
         return RecapFilmView.isAvailable
+        #else
+        return false
+        #endif
     }
+
+    /// Under the bars, but beside the Mac's sidebar: under it the middle of the page wasn't the middle of what shows.
+    #if os(macOS)
+    private static let bleeds = Edge.Set.vertical
+    #else
+    private static let bleeds = Edge.Set.all
+    #endif
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Color.black.ignoresSafeArea(edges: Self.bleeds)
             RecapWebView(address: page.freshURL, film: drawsFilm, loading: $loading, failure: $failure) { openURL($0) }
-                .id(attempt).opacity(loading || failure != nil ? 0 : 1).ignoresSafeArea()
+                .id(attempt).opacity(loading || failure != nil ? 0 : 1).ignoresSafeArea(edges: Self.bleeds)
             if let failure {
                 ContentUnavailableView { Label(L10n.text("Couldn't open the page."), systemImage: "wifi.exclamationmark") } description: { Text(failure) } actions: {
                     Button(L10n.text("Try Again")) { self.failure = nil; loading = true; attempt += 1 }.buttonStyle(.bordered)
@@ -708,7 +728,7 @@ struct RecapPageView: View {
                 } else {
                     ShareLink(item: page.url) { icon("square.and.arrow.up") }.accessibilityLabel(L10n.text("Share Link"))
                 }
-                Button { dismiss() } label: { icon("xmark") }.accessibilityLabel(L10n.text("Close")).accessibilityIdentifier("recap.close")
+                Button { if let close { close() } else { dismiss() } } label: { icon("xmark") }.keyboardShortcut(.cancelAction).accessibilityLabel(L10n.text("Close")).accessibilityIdentifier("recap.close")
             }
             .buttonStyle(.plain)
             .padding(.trailing, 16).padding(.top, 8)
@@ -719,5 +739,4 @@ struct RecapPageView: View {
             .frame(width: 44, height: 44).background(.black.opacity(0.55), in: Circle()).contentShape(Circle())
     }
 }
-#endif
 #endif

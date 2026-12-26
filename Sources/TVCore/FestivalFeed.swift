@@ -11,8 +11,8 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
     public var tabs: [WebTab]
     public init(festivals: [Festival], tabs: [WebTab] = []) { self.festivals = festivals; self.tabs = tabs }
 
-    /// A tab of the app that shows a web page, or one of the app's own, while it is on. iPhone, iPad and Mac only: Apple TV
-    /// has no web view.
+    /// A tab of the app that shows a web page, or one of the app's own, while it is on. Apple TV has
+    /// no web view: there only `yearInReview` shows.
     public struct WebTab: Codable, Sendable, Equatable, Identifiable, FeedAudience {
         /// Never reuse one: where the viewer moved the tab, that they hid it and that they opened it are remembered by it.
         public var id: String

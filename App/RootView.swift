@@ -1179,10 +1179,20 @@ private struct MacSidebar: View {
                 }
             }
             .animation(ContinuousMotion.settle, value: store.section == .settings)
-            .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 12)
+            .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 20)
         }
         .scrollIndicators(.never)
-        .safeAreaInset(edge: .bottom, spacing: 0) { SidebarStatus() }
+        // In a short window the rows fade out over the version and never run behind it (#10022), so it needs no plate of
+        // its own, which stood out as a block over a page's artwork.
+        .mask {
+            VStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 20)
+            }
+            .ignoresSafeArea(edges: .top)
+        }
+        .padding(.bottom, SidebarStatus.height)
+        .overlay(alignment: .bottom) { SidebarStatus() }
         .background { ThemedSidebarFill() }
     }
 }
@@ -1428,6 +1438,7 @@ private final class SidebarMotion {
 #endif
 
 struct SidebarStatus: View {
+    static let height: CGFloat = 40
     /// "Version 1.0 (1)"; nil when the bundle carries no version (e.g. MARKETING_VERSION unset).
     private var version: String? {
         let info = Bundle.main.infoDictionary
@@ -1444,11 +1455,8 @@ struct SidebarStatus: View {
                 .font(.caption).monospacedDigit().lineLimit(1)
                 .foregroundStyle(regions.map { AnyShapeStyle($0.onStatus) } ?? AnyShapeStyle(.tertiary))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20).frame(height: 40)
-                // Rows scrolling past in a short window don't show through the version (#10022); a mixed theme keeps
-                // its status colour.
-                .background { if let regions { regions.status } else { Rectangle().fill(.regularMaterial) } }
-                .overlay(alignment: .top) { if regions == nil { Divider().padding(.horizontal, 12) } }
+                .padding(.horizontal, 20).frame(height: Self.height)
+                .background { if let regions { regions.status } }
                 .selectable()
         }
     }
