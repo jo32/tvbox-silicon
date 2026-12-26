@@ -216,7 +216,8 @@ struct PodcastsView: View {
         .navigationDestination(item: $opened) { PodcastShowView(feed: $0, hint: openedHint?.feed == $0 ? openedHint : nil) }
         .refreshable { await library.refreshAll(force: true) }
         .task {
-            if !typed.isEmpty { runSearch(immediately: true) }
+            // Once: coming back from a show runs this again, with the results still here.
+            if !typed.isEmpty, searched != typed { runSearch(immediately: true) }
             await library.reloadRecent()
             await library.refreshAll()
         }
