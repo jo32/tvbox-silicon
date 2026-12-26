@@ -322,13 +322,14 @@ private struct WatchNowPhoneBackdrop: View {
 
 /// Feeds the hero pager's fractional page and whether a swipe is moving it to the backdrop's blend (#7840), on
 /// systems with scroll geometry and phase. Before them the backdrop keeps its selection crossfade. There too, a pull on
-/// past the last page goes on to the first (`HeroLoop`), once the pages are back in place.
+/// past the last page goes on to the first, and a pull on past the first page goes back to the last (`HeroLoop`), once
+/// the pages are back in place.
 private struct WatchNowHeroScrollFeed: ViewModifier {
     let width: CGFloat
     let state: WatchNowHeroState
-    let goRound: () -> Void
+    let wrap: (HeroLoop.Wrap) -> Void
     @State private var dragStart = 0.0
-    @State private var goesRound = false
+    @State private var pending: HeroLoop.Wrap?
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 18, macOS 15, *) {
             content
@@ -339,12 +340,12 @@ private struct WatchNowHeroScrollFeed: ViewModifier {
                     state.dragging = phase == .interacting || phase == .decelerating
                     let offset = Double(context.geometry.contentOffset.x + context.geometry.contentInsets.leading)
                     if phase == .interacting {
-                        dragStart = offset; goesRound = false
+                        dragStart = offset; pending = nil
                     } else if old == .interacting {
-                        goesRound = HeroLoop.goesRound(from: dragStart, released: offset,
-                                                       end: Double(context.geometry.contentSize.width - width))
+                        pending = HeroLoop.wrap(from: dragStart, released: offset,
+                                                end: Double(context.geometry.contentSize.width - width))
                     }
-                    if phase == .idle, goesRound { goesRound = false; goRound() }
+                    if phase == .idle, let pending { self.pending = nil; wrap(pending) }
                 }
         } else {
             content
@@ -363,7 +364,7 @@ private struct WatchNowPhoneHero: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var cover = CoverZoom()
-    /// The loop back to the first page is landing: the pager's own reports are not a swipe (#9995).
+    /// The loop to the other end is landing: the pager's own reports are not a swipe (#9995).
     @State private var wrapping = false
     #else
     @State private var hovering = false
@@ -413,7 +414,7 @@ private struct WatchNowPhoneHero: View {
             }
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: Binding(get: { selectedID }, set: { id in
-                // While the loop back to the first page lands, the pager reporting a page on the way
+                // While the loop to the other end lands, the pager reporting a page on the way
                 // must not flip the selection back and fight the jump (#9995).
                 if wrapping {
                     if id == state.selected { wrapping = false }
@@ -426,16 +427,21 @@ private struct WatchNowPhoneHero: View {
                 else { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = id } }
             }))
             .scrollIndicators(.hidden)
-            .modifier(WatchNowHeroScrollFeed(width: width, state: state) {
-                guard let first = entries.first, state.selected != first.id else { return }
+            .modifier(WatchNowHeroScrollFeed(width: width, state: state) { wrap in
+                let target: String?
+                switch wrap {
+                case .first: target = entries.first?.id
+                case .last: target = entries.last?.id
+                }
+                guard let target, state.selected != target else { return }
                 // No timed animation on the selection here: with one, the pager scrolls back through
-                // every page to reach the first, the backdrop and title out of step on the way, and
+                // every page to reach the other end, the backdrop and title out of step on the way, and
                 // the next swipe judders (#9995). Without it the pages jump straight there, and the
                 // backdrop still crossfades on its own `.animation(value: state.selected)`.
                 wrapping = true
-                state.selected = first.id
+                state.selected = target
             })
-            // The pager may never report the first page back (it is already the selection), so the
+            // The pager may never report the wrapped page back (it is already the selection), so the
             // guard in the setter cannot be the only way out: the next swipe ends the landing.
             .onChange(of: state.dragging) { _, dragging in if dragging { wrapping = false } }
             // The whole banner, as Discover's: its picture is the page's backdrop.
