@@ -45,6 +45,8 @@ import TVCore
     var autoAdvance = false
     /// Translating the page on screen, on request (`MangaPageTranslation`).
     let translation = MangaPageTranslation()
+    /// The page on screen in colour, on request.
+    let coloring = MangaPageColoring()
     /// Page shapes (width / height) as shown once known, margins trimmed, so the column doesn't jump as pages load.
     var aspects: [String: CGFloat] = [:]
     /// The pages' own shapes, before trimming: what pairing and splitting spreads go by.
@@ -79,6 +81,7 @@ import TVCore
         position = Position(chapter: reading.chapter, page: reading.page, part: reading.part.flatMap { MangaPiece.Part(rawValue: $0) } ?? .whole)
         mode = MangaStore.shared.mode(for: reading.comic)
         translation.reader = self
+        coloring.reader = self
     }
 
     var single: Bool { chapters.isEmpty }
@@ -223,15 +226,15 @@ import TVCore
     func prefetch() {
         let pages = currentPages, chapter = position.chapter
         // Nearest first, so the pages a turn either way lands on are fetched before the ones further off.
-        let chosen = MangaStore.shared.prefetchAhead, ahead = chosen == 0 ? (mode.paged ? 4 : 6) : chosen
-        let offsets = mode.paged ? [1, -1, 2, -2].filter { abs($0) <= ahead } + Array(stride(from: 3, through: ahead, by: 1)) : Array(1...ahead)
+        let chosen = MangaStore.shared.prefetchAhead, ahead = chosen == 0 ? (mode.singlePage ? 4 : 6) : chosen
+        let offsets = mode.singlePage ? [1, -1, 2, -2].filter { abs($0) <= ahead } + Array(stride(from: 3, through: ahead, by: 1)) : Array(1...ahead)
         let around: [(offset: Int, url: String)] = offsets.compactMap { offset in
             let index = position.page + offset
             return pages.indices.contains(index) ? (offset, pages[index]) : nil
         }
         // The paged reader's pages around it are decoded too, so turning to them shows them at once (#1280), both halves of a
         // spread it splits.
-        let width = mode.paged ? pagedWidth : 0, split = mode.paged && pagedSplit, trim = MangaStore.shared.trimsMargins
+        let width = mode.singlePage ? pagedWidth : 0, split = mode.singlePage && pagedSplit, trim = MangaStore.shared.trimsMargins
         let tag = MangaPageUpscaling.cacheTag
         var next: [String: Task<Void, Never>] = [:]
         // Done marks only matter for tasks still in the table, rerun marks only for this page.
@@ -241,7 +244,7 @@ import TVCore
             // Three pages ahead and two behind are decoded; the fourth ahead is only downloaded and
             // measured. Split halves can take the window past keepDecoded's ten images, whose caps
             // then evict the farthest pages first.
-            let decodes = mode.paged && offset <= 3
+            let decodes = mode.singlePage && offset <= 3
             let pageIndex = position.page + offset
             // The offset only matters as whether this page is decoded ahead, not merely downloaded.
             let taskKey = "\(chapter)\n\(url)\n\(width)\n\(split)\n\(trim)\n\(decodes)\n\(tag)"
@@ -262,7 +265,7 @@ import TVCore
                 existing.cancel()
             }
             prefetchDone.remove(taskKey)
-            next[taskKey] = Task(priority: mode.paged ? .medium : .utility) {
+            next[taskKey] = Task(priority: mode.singlePage ? .medium : .utility) {
                 defer { if !Task.isCancelled { prefetchDone.insert(taskKey) } }
                 guard let data = try? await pageData(url, chapter: chapter), !Task.isCancelled else {
                     // A failed prefetch leaves the table, so the next turn can try it again.
@@ -292,7 +295,7 @@ import TVCore
         }
         for (key, task) in prefetchTasks where next[key] == nil { task.cancel() }
         prefetchTasks = next
-        if position.page >= pages.count - 3, !mode.paged { Task { await loadNext() } }
+        if position.page >= pages.count - 3, !mode.singlePage { Task { await loadNext() } }
     }
 
     /// Stops prefetching when the reader goes away. A decode already running can't be stopped, but it keeps
@@ -345,7 +348,7 @@ import TVCore
     func translationPieces(_ spot: MangaTranslationPlan.Spot) async -> [(part: MangaPiece.Part, image: CGImage)]? {
         guard let url = translationURL(spot), let data = try? await pageData(url, chapter: spot.chapter) else { return nil }
         let trim = MangaStore.shared.trimsMargins, key = renderKey(url)
-        let split = mode.paged && pagedSplit && MangaSpreads.isSpread(aspect: MangaPageRender.aspect(data))
+        let split = mode.singlePage && pagedSplit && MangaSpreads.isSpread(aspect: MangaPageRender.aspect(data))
         var pieces: [(part: MangaPiece.Part, image: CGImage)] = []
         for part in split ? [MangaPiece.Part.left, .right] : [.whole] {
             guard let page = await MangaDecodeGate.shared.decode(foreground: false, operation: {
@@ -383,10 +386,10 @@ import TVCore
             func distance(_ entry: DecodedPage) -> Int {
                 let fields = entry.key.split(separator: "|", maxSplits: 4)
                 guard entry.chapter == position.chapter, fields.count == 5,
-                      String(fields[0]) == "\(Int(mode.paged ? pagedWidth : 0))",
+                      String(fields[0]) == "\(Int(mode.singlePage ? pagedWidth : 0))",
                       String(fields[2]) == "\(MangaStore.shared.trimsMargins)",
                       String(fields[3]) == MangaPageUpscaling.cacheTag,
-                      !(mode.paged && pagedSplit && String(fields[1]) == MangaPiece.Part.whole.rawValue
+                      !(mode.singlePage && pagedSplit && String(fields[1]) == MangaPiece.Part.whole.rawValue
                         && MangaSpreads.isSpread(aspect: shapes[String(fields[4])].map(Double.init)))
                 else { return .max }
                 return abs(entry.page - position.page)
@@ -559,25 +562,35 @@ struct MangaReaderView: View {
             }
             #if !os(tvOS)
             // Upscale Pages' model: its download, a failure with Try Again, and a moment's word once it's here.
-            MangaUpscaleModelBanner()
-                .padding(.bottom, chrome ? 112 + musicRoom : 24)
+            MangaUpscaleModelBanner(colors: model.coloring.on)
+                .padding(.bottom, chrome ? 160 + musicRoom : 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .animation(.smooth(duration: 0.2), value: chrome)
                 .animation(ContinuousMotion.settle, value: musicRoom)
             #endif
+            if let message = model.coloring.message {
+                Text(message).font(.footnote.weight(.medium)).foregroundStyle(.white).multilineTextAlignment(.center).lineLimit(4)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .glassSurface(MangaReaderChrome.glass, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .padding(.horizontal, 24).padding(.bottom, chrome ? 124 + musicRoom : 28)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .allowsHitTesting(false)
+                    .task(id: message) { try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { withAnimation { model.coloring.dismissMessage() } } }
+            }
             if let status = model.translation.status {
                 MangaTranslationStatusView(status: status, engine: model.translation.engineName)
                     .font(.footnote.weight(.medium)).foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .glassSurface(MangaReaderChrome.glass, in: Capsule())
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, chrome ? 76 + musicRoom : 28)
+                    .padding(.bottom, chrome ? 124 + musicRoom : 28)
                     .animation(ContinuousMotion.settle, value: musicRoom)
                     .allowsHitTesting(false)
             }
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
         }
         .subtitleTranslation(active: model.translation.needsSession)
+        .modifier(MangaColoringPrompts(coloring: model.coloring))
         .environment(\.colorScheme, .dark)
         #if DEBUG && os(iOS)
         .modifier(MangaQASideways())
@@ -616,7 +629,7 @@ struct MangaReaderView: View {
             try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { slowOpen = model.opening }
         }
-        .onDisappear { model.cancelPrefetch(); model.save(force: true) }
+        .onDisappear { model.cancelPrefetch(); model.coloring.stop(); model.save(force: true) }
         #if DEBUG
         .task { await MangaQA.translate(model) }
         #endif
@@ -629,6 +642,7 @@ struct MangaReaderView: View {
         case .vertical: MangaVerticalReader(model: model)
         case .horizontal: MangaHorizontalReader(model: model)
         case .leftToRight, .rightToLeft: MangaPagedReader(model: model)
+        case .panels: MangaPanelReader(model: model)
         }
     }
 
@@ -701,6 +715,7 @@ struct MangaPageImage: View {
                 Image(decorative: image, scale: 1).resizable().interpolation(.high)
                     .aspectRatio(CGFloat(image.width) / CGFloat(max(image.height, 1)), contentMode: .fit)
                     .modifier(MangaPageTint())
+                    .overlay { MangaColorLayer(model: model, image: image, url: url, part: part, chapter: chapter, index: index) }
                     .overlay {
                         MangaPageTranslationOverlay(
                             blocks: model.translation.blocks(url: url, part: part, trim: trim),
@@ -1445,7 +1460,7 @@ struct MangaPagedReader: View {
 }
 
 /// After a chapter's last page: the next chapter, or the end.
-private struct MangaPagedEnd: View {
+struct MangaPagedEnd: View {
     let model: MangaReaderModel
     var body: some View {
         VStack(spacing: 14) {
@@ -1757,6 +1772,8 @@ private struct MangaReaderChrome: View {
     @Binding var showsChapters: Bool
     let close: () -> Void
     @State private var store = MangaStore.shared
+    /// How the comic was read before Panel by Panel.
+    @State private var before: MangaReaderMode?
     #if !os(tvOS)
     @State private var adjustingPage = false
     #else
@@ -1770,6 +1787,13 @@ private struct MangaReaderChrome: View {
             #if os(iOS)
             // The music playing (#3465).
             ReaderMusicStrip(glass: MangaReaderChrome.glass)
+            #endif
+            #if !os(tvOS)
+            HStack(spacing: 10) {
+                extra(L10n.text("Panel by Panel"), "rectangle.split.2x2", on: model.mode == .panels, id: "manga.panels") { togglePanels() }
+                extra(L10n.text("AI Coloring"), "sparkles", on: model.coloring.on, id: "manga.coloring") { model.coloring.toggle() }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 10)
             #endif
             bottom
         }
@@ -1789,6 +1813,29 @@ private struct MangaReaderChrome: View {
         .modifier(ReaderBarsInTitleBar())
         #endif
     }
+
+    /// Panel by Panel on, or back to the way this comic was read before.
+    private func togglePanels() {
+        let position = model.position
+        if model.mode == .panels { model.mode = before ?? (store.scrollsRightToLeft ? .rightToLeft : .leftToRight) } else { before = model.mode; model.mode = .panels }
+        model.target = position
+    }
+
+    #if !os(tvOS)
+    /// The reader's two special ways with a page, by name over the bar; lit while on.
+    private func extra(_ title: String, _ symbol: String, on: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).font(.footnote.weight(.semibold)).lineLimit(1)
+                .foregroundStyle(on ? Color.black : .white)
+                .padding(.horizontal, 14).frame(height: 36)
+                .glassSurface(on ? GlassStyle.regular.tint(.white.opacity(0.9)).interactive() : MangaReaderChrome.glass, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(id)
+    }
+    #endif
 
     private var top: some View {
         HStack(spacing: 14) {
@@ -1824,6 +1871,14 @@ private struct MangaReaderChrome: View {
                 })) {
                     ForEach(MangaReaderMode.allCases) { Label($0.title, menuIcon: $0.symbol).tag($0) }
                 }
+                if model.mode == .panels || model.mode == .horizontal {
+                    // A paged mode says which way it runs; these two follow this.
+                    Toggle(L10n.text("Right to Left"), menuIcon: "arrow.left", isOn: Binding(get: { store.scrollsRightToLeft }, set: { on in
+                        let position = model.position
+                        store.scrollsRightToLeft = on
+                        model.target = position
+                    }))
+                }
                 #if os(iOS)
                 // #8408: how a paged screen turns. The vertical reader has no leaf to curl, and the TV remote and
                 // Mac trackpad have no drag to follow, so the choice is hidden there.
@@ -1838,7 +1893,7 @@ private struct MangaReaderChrome: View {
                 }
                 #endif
                 Section {
-                    Toggle(L10n.text(model.mode.paged ? "Auto Turn Pages" : "Auto Scroll"),
+                    Toggle(L10n.text(model.mode.singlePage ? "Auto Turn Pages" : "Auto Scroll"),
                            menuIcon: model.autoAdvance ? "pause.fill" : "play.fill",
                            isOn: Binding(get: { model.autoAdvance }, set: { model.autoAdvance = $0 }))
                 }
@@ -1849,6 +1904,9 @@ private struct MangaReaderChrome: View {
                     else { MangaMosaicSmoothingToggle() }
                 } label: {
                     Label(L10n.text("Upscale Pages"), menuIcon: "wand.and.sparkles")
+                }
+                if MangaColorModel.available {
+                    Menu { MangaColoringEnginePicker(coloring: model.coloring).pickerStyle(.inline) } label: { Label(L10n.text("AI Coloring"), menuIcon: "paintpalette") }
                 }
             // A fixed glyph opens the menu, not the mode's own arrow: the compact arrows read as download or eject, so viewers
             // never found the switch (#3844). The menu holds the page layout switches too, and rectangle.split.2x1 and
@@ -1905,6 +1963,12 @@ private struct MangaReaderChrome: View {
             .focused($playFocused)
             .accessibilityLabel(L10n.text(model.autoAdvance ? "Pause Automatic Reading" : "Start Automatic Reading"))
             MangaReaderSpeedControl()
+            Button { togglePanels() } label: { Image(systemName: model.mode == .panels ? "rectangle.split.2x2.fill" : "rectangle.split.2x2") }
+                .buttonStyle(NovelRoundButtonStyle())
+                .accessibilityLabel(L10n.text("Panel by Panel")).accessibilityAddTraits(model.mode == .panels ? .isSelected : [])
+            Button { model.coloring.toggle() } label: { Image(systemName: "sparkles").opacity(model.coloring.on ? 1 : 0.6) }
+                .buttonStyle(NovelRoundButtonStyle())
+                .accessibilityLabel(L10n.text("AI Coloring")).accessibilityAddTraits(model.coloring.on ? .isSelected : [])
             // Fills from the left in every reading mode, as progress bars do on the TV: filled from the right for
             // right-to-left comics, page 1 was a tick at the far end and read as the last page. The empty track stays dark
             // so it doesn't pass for filled over a white page.
@@ -1935,7 +1999,7 @@ private struct MangaReaderChrome: View {
                                       set: { value in model.target = .init(chapter: model.position.chapter, page: Int(value.rounded())) }),
                        in: 0...Double(count - 1), step: 1)
                     .tint(.white)
-                    .environment(\.layoutDirection, model.mode == .rightToLeft || model.mode == .horizontal && store.scrollsRightToLeft ? .rightToLeft : .leftToRight)
+                    .environment(\.layoutDirection, model.mode == .rightToLeft || (model.mode == .horizontal || model.mode == .panels) && store.scrollsRightToLeft ? .rightToLeft : .leftToRight)
             } else { Spacer() }
             #else
             Spacer()

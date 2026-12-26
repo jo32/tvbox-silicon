@@ -285,7 +285,7 @@ private extension View {
 /// One thing Storage Cleanup can free. Every case owns its own measure and its own clear action, so running a
 /// clean never has to touch a category the viewer left unchecked.
 private enum StorageCleanupItem: String, CaseIterable, Identifiable, Sendable {
-    case artwork, danmaku, catalogs, lookups, songs, comicPages, urlCache, plugins, bufferAhead, rescueCopies, comics, books, voices
+    case artwork, danmaku, catalogs, lookups, songs, comicPages, urlCache, plugins, bufferAhead, rescueCopies, comics, books, voices, models
 
     var id: String { rawValue }
 
@@ -303,7 +303,7 @@ private enum StorageCleanupItem: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .artwork, .danmaku, .catalogs, .lookups, .songs, .comicPages, .urlCache, .plugins: .cache
         case .bufferAhead, .rescueCopies: .temporary
-        case .comics, .books, .voices: .offline
+        case .comics, .books, .voices, .models: .offline
         }
     }
 
@@ -322,6 +322,7 @@ private enum StorageCleanupItem: String, CaseIterable, Identifiable, Sendable {
         case .comics: L10n.text("Cached Comics")
         case .books: L10n.text("Cached Books")
         case .voices: L10n.text("Read-Aloud Voices")
+        case .models: L10n.text("Picture Models")
         }
     }
 
@@ -341,6 +342,7 @@ private enum StorageCleanupItem: String, CaseIterable, Identifiable, Sendable {
         case .comics: L10n.text("Chapters saved to read offline. They need to be cached again after removal.")
         case .books: L10n.text("Chapter text saved as you read. It is fetched again when the chapter is opened.")
         case .voices: L10n.text("The natural voices that read novels aloud, and the sound they made. They need to be downloaded again after removal.")
+        case .models: L10n.text("The models behind Anime4K, Waifu2x and AI Coloring. They download again when used.")
         }
     }
 
@@ -525,6 +527,7 @@ struct StorageCleanupView: View {
         }
         result[.songs, default: 0] += MusicSongCache.shared.size
         result[.plugins, default: 0] += await PluginCache.bytes()
+        result[.models, default: 0] += await Task.detached(priority: .utility) { AIUpscaleModels.size() }.value
         #if !os(tvOS)
         result[.comics, default: 0] += ComicDownloadLibrary.shared.size
         result[.books, default: 0] += NovelBooks.savedText().bytes
@@ -592,6 +595,9 @@ struct StorageCleanupView: View {
             #if !os(tvOS)
             NovelReadAloud.shared.deleteVoices()
             #endif
+        case .models:
+            await MangaColorModel.shared.close()
+            AIUpscaleModels.shared.removeAll()
         }
     }
 
