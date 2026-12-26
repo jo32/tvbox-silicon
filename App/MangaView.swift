@@ -1224,6 +1224,12 @@ struct MangaSourceResults: View {
         .background { Backdrop() }
         .screenTitle(keyword)
         .task { if info == nil { await load() } }
+        .onChange(of: values) { _, next in
+            guard !next.isEmpty else { return }
+            var kept = Profiles.shared.currentDefaults.dictionary(forKey: "manga.searchOptions") as? [String: [String]] ?? [:]
+            kept[source] = next
+            Profiles.shared.currentDefaults.set(kept, forKey: "manga.searchOptions")
+        }
     }
 
     private func load() async {
@@ -1231,7 +1237,20 @@ struct MangaSourceResults: View {
         do { info = try await MangaRuntime.shared.info(source) }
         catch is CancellationError { return }
         catch { failure = error.mangaMessage }
-        if values.isEmpty, let info { values = MangaOptionRows.defaults(info.searchOptions) }
+        if values.isEmpty, let info {
+            // The filters last chosen on this source, kept only where the source still offers them:
+            // a source that changed its options falls back to its own defaults, never a dead value.
+            let kept = (Profiles.shared.currentDefaults.dictionary(forKey: "manga.searchOptions") as? [String: [String]])?[source] ?? []
+            values = info.searchOptions.enumerated().map { index, option in
+                guard kept.indices.contains(index) else { return option.defaultOptionValue }
+                if option.isMultiSelect {
+                    let picked = MangaSourceInfo.Option.decodeMulti(kept[index]).filter { value in option.choices.contains { $0.value == value } }
+                    return picked.isEmpty ? option.defaultOptionValue
+                        : MangaSourceInfo.Option.encodeMulti(option.choices.map(\.value).filter { picked.contains($0) })
+                }
+                return option.choices.contains { $0.value == kept[index] } ? kept[index] : option.defaultOptionValue
+            }
+        }
     }
 }
 
