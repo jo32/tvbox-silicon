@@ -434,6 +434,19 @@ enum SystemSpeech {
     @ObservationIgnored private var previewRun = 0
 
     @ObservationIgnored private(set) weak var reader: NovelReaderModel?
+    /// Reading on while the reader is closed (#10124): the model is kept here, since `reader` is weak
+    /// and closing the book would otherwise end the reading with it.
+    private(set) var minimized = false
+    @ObservationIgnored private var keptReader: NovelReaderModel?
+
+    /// Keeps reading with the reader closed; RootView's small bar pauses or stops it.
+    func minimize(_ model: NovelReaderModel) {
+        guard isReading(model) else { return }
+        keptReader = model
+        minimized = true
+    }
+
+    var minimizedBookName: String? { minimized ? keptReader?.book.name : nil }
     /// The audio engine, made the first time something is read (#6746). Made with the reader at launch, where Now
     /// Playing's state asks `isActive`, its engine's output started the audio session with the app's default category,
     /// which doesn't mix: opening Yingxia stopped the music another app was playing.
@@ -514,6 +527,7 @@ enum SystemSpeech {
             return
         }
         pending = nil; waitsForModel = false
+        minimized = false; keptReader = nil
         stopPreview()
         if reader !== model {
             chapters = [:]
@@ -602,6 +616,8 @@ enum SystemSpeech {
     }
 
     func stop() {
+        minimized = false
+        keptReader = nil
         resumesAfterInterruption = false
         startGeneration += 1
         generation += 1
@@ -714,6 +730,15 @@ enum SystemSpeech {
                 stopPreview()
             }
         }
+    }
+
+    /// Deletes the downloaded voices and the sound they made (#10143). Reading in one stops first; the panel then offers
+    /// the download again.
+    func deleteVoices() {
+        stopPreview()
+        if voice.isKokoro { stop() }
+        KokoroModel.shared.remove()
+        NovelSpeechCache.removeAll()
     }
 
     func stopPreview() {
@@ -1142,11 +1167,12 @@ enum SystemSpeech {
     }
 
     func start(paused: Bool) throws {
+        guard !paused else { return engine.prepare() }
         if !engine.isRunning {
             engine.prepare()
             try engine.start()
         }
-        if !paused { player.play() }
+        player.play()
     }
 
     func resume() throws {
@@ -1154,7 +1180,12 @@ enum SystemSpeech {
         player.play()
     }
 
-    func pause() { player.pause() }
+    /// The engine pauses too. With only the player paused it went on playing silence, so iOS took the app for one that
+    /// was still playing: a press on AirPods then said Pause again instead of Play (#10130).
+    func pause() {
+        player.pause()
+        engine.pause()
+    }
 
     /// Drops everything queued; their completions still arrive and are ignored by the caller.
     func stop() { player.stop() }

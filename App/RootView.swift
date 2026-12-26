@@ -324,6 +324,35 @@ struct RootView: View {
         // Music's Continue Playing picks it up.
         .onChange(of: store.playing) { _, channel in if channel != nil { store.music.stop() } }
         .modifier(PlayerPresentation(playing: $store.playing))
+        // A book left reading in the background (#10124): its small bar over every page.
+        .overlay(alignment: .bottom) {
+            let reading = NovelReadAloud.shared
+            if reading.minimized, reading.isActive, let name = reading.minimizedBookName {
+                HStack(spacing: 12) {
+                    Image(systemName: reading.phase == .playing ? "waveform" : "headphones")
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(L10n.text("Read Aloud")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Button { reading.togglePause() } label: {
+                        Image(systemName: reading.phase == .paused ? "play.fill" : "pause.fill")
+                            .frame(width: 40, height: 40)
+                    }
+                    .accessibilityLabel(reading.phase == .paused ? L10n.text("Read Aloud") : L10n.text("Pause"))
+                    Button { reading.stop() } label: {
+                        Image(systemName: "stop.fill").frame(width: 40, height: 40)
+                    }
+                    .accessibilityLabel(L10n.text("Stop Reading Aloud"))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .glassSurface(.regular, in: Capsule())
+                .padding(.horizontal, 16)
+                .padding(.bottom, 96)
+                .accessibilityIdentifier("novel.readAloud.miniBar")
+            }
+        }
         #if os(tvOS) || os(macOS)
         // What another device sent, while it opens.
         .overlay { PlayOnIncoming().animation(.spring(duration: 0.4), value: PlayOnController.shared.incoming?.title) }

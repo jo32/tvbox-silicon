@@ -9,6 +9,7 @@ struct NovelReadAloudPanel: View {
     /// Starts reading from the page on screen.
     let start: () -> Void
     @State private var reading = NovelReadAloud.shared
+    @Environment(\.dismiss) private var dismiss
     @State private var kokoro = KokoroModel.shared
     #if !os(tvOS)
     @State private var picksVoice = false
@@ -26,6 +27,19 @@ struct NovelReadAloudPanel: View {
                 sleepMenu
             }
             transport
+            if active {
+                // Leave the book reading while browsing the rest of the app (#10124); a small bar
+                // at the foot of every page pauses or stops it.
+                Button {
+                    reading.minimize(model)
+                    dismiss()
+                } label: {
+                    Label(L10n.text("Keep Reading in Background"), systemImage: "rectangle.on.rectangle")
+                        .font(.footnote.weight(.medium))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("novel.readAloud.background")
+            }
             rates
             #if !os(tvOS)
             fineRate
@@ -361,6 +375,8 @@ struct NovelVoicePicker: View {
     @State private var reading = NovelReadAloud.shared
     @State private var kokoro = KokoroModel.shared
     @State private var showsAISettings = false
+    @State private var confirmsDelete = false
+    @State private var voiceBytes: Int64 = 0
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -402,6 +418,28 @@ struct NovelVoicePicker: View {
                         }
                     } footer: {
                         Text(L10n.text("Read with your own API key through MiMo, Doubao, OpenAI or a compatible service."))
+                    }
+                    // About 200 to 400 MB that nothing could free (#10143).
+                    if kokoro.isReady {
+                        Section {
+                            Button(role: .destructive) { confirmsDelete = true } label: {
+                                HStack {
+                                    Label(L10n.text("Delete Downloaded Voices"), menuIcon: "trash")
+                                    Spacer(minLength: 8)
+                                    if voiceBytes > 0 {
+                                        Text(ByteCountFormatter.string(fromByteCount: voiceBytes, countStyle: .file)).foregroundStyle(.secondary).monospacedDigit()
+                                    }
+                                }
+                            }
+                            .accessibilityIdentifier("novel.voices.delete")
+                            .confirmationDialog(L10n.text("Delete Downloaded Voices?"), isPresented: $confirmsDelete, titleVisibility: .visible) {
+                                Button(L10n.text("Delete"), role: .destructive) { withAnimation(ContinuousMotion.rows) { reading.deleteVoices() } }
+                                Button(L10n.text("Cancel"), role: .cancel) {}
+                            } message: {
+                                Text(L10n.text("Reading in one of them stops. You can download them again at any time."))
+                            }
+                        }
+                        .task { voiceBytes = await Task.detached(priority: .utility) { KokoroModel.size() + NovelSpeechCache.size() }.value }
                     }
                 }
                 .onAppear { scroller.scrollTo(reading.voice.id, anchor: .center) }
