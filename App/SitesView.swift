@@ -6908,8 +6908,7 @@ extension VideoDetailView {
     private var allEpisodes: some View {
         let items = activeEpisodes
         let tile = compactTileWidth(items)
-        let compact = showsCompactEpisodes(items.count)
-        let stills = sheetListOnly || compact ? [:] : watchStills(items)
+        let stills = sheetListOnly ? [:] : watchStills(items)
         // A long series in pages of 50 or 100, opening at the one with the episode being watched (#1464).
         let pages = EpisodePages.pages(count: items.count)
         let current = currentEpisodeID.flatMap { id in items.firstIndex { $0.id == id } }
@@ -6919,11 +6918,11 @@ extension VideoDetailView {
         // uneven rows, and TMDB's stills sat beside plain cards. Lines of short names (第1集, 01) with no stills keep their
         // small tiles, which fit a long series on a screen.
         #if os(iOS)
-        let cards = !compact && (showsEpisodeCovers || !stills.isEmpty || tile == nil)
+        let cards = showsEpisodeCovers || !stills.isEmpty || tile == nil
         #else
         let cards = false
         #endif
-        let pictures = !sheetListOnly && !compact && (cards || !stills.isEmpty || showsEpisodeCovers)
+        let pictures = !sheetListOnly && (cards || !stills.isEmpty || showsEpisodeCovers)
         let marks = watchMarks(items)
         return NavigationStack {
             ScrollView {
@@ -6939,7 +6938,7 @@ extension VideoDetailView {
                     LazyVGrid(columns: columns, spacing: pictures ? 14 : 8) {
                         ForEach(shownOrder(shown)) {
                             watchEpisodeCard($0, tile: tile, fill: true, info: stills[$0.id], card: cards, list: sheetListOnly,
-                                             compactMode: compact, watch: marks.state($0.id)) { showsAllEpisodes = false }
+                                             watch: marks.state($0.id)) { showsAllEpisodes = false }
                                 .accessibilityIdentifier("episodes.sheet.item.\($0.id)")
                         }
                     }
