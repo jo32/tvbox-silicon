@@ -1059,6 +1059,10 @@ struct NovelBookLink: View {
 struct NovelShelfBookLink: View {
     let entry: NovelLibrary.ShelfBook
     @Binding var reading: NovelReading?
+    /// While the shelf is edited: whether the book is ticked. The card stays the same view then, as making every card
+    /// anew dropped frames when Edit was pressed (#10135).
+    var ticked: Bool? = nil
+    var tick: () -> Void = {}
     @State private var store = NovelStore.shared
     @State private var opening = false
     @State private var cover = CoverZoom()
@@ -1067,9 +1071,20 @@ struct NovelShelfBookLink: View {
     @Environment(Store.self) private var appStore
 
     var body: some View {
-        Button { Task { await open() } } label: {
+        Button { if ticked == nil { Task { await open() } } else { tick() } } label: {
             NovelCard(entry: entry)
                 .environment(\.coverZoom, cover)
+                .overlay(alignment: .topLeading) {
+                    if let ticked {
+                        Image(systemName: ticked ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(ticked ? Brand.accent : .secondary)
+                            .background(Circle().fill(.thinMaterial).padding(2))
+                            .padding(6)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: ticked == nil)
                 .overlay {
                     if opening {
                         ProgressView().tint(.white).padding(10).background(.black.opacity(0.45), in: Circle())
@@ -1093,18 +1108,21 @@ struct NovelShelfBookLink: View {
         }
         .cardButton()
         .contextMenu {
-            Button(L10n.text("Show Details"), menuIcon: "info.circle") { showDetails() }
-            // A local book is already on the device, and an audiobook's chapters are streams, not text.
-            if !entry.book.isAudio, !NovelLibrary.isLocal(entry.book) {
-                if let caching = store.caching[entry.id], caching.failed == 0 {
-                    Button(L10n.text("Cancel Caching"), menuIcon: "xmark") { store.cancelCaching(entry) }
-                } else {
-                    Button(L10n.text("Cache Whole Book"), menuIcon: "arrow.down.circle") { store.cacheWholeBook(entry) }
+            if ticked == nil {
+                Button(L10n.text("Show Details"), menuIcon: "info.circle") { showDetails() }
+                // A local book is already on the device, and an audiobook's chapters are streams, not text.
+                if !entry.book.isAudio, !NovelLibrary.isLocal(entry.book) {
+                    if let caching = store.caching[entry.id], caching.failed == 0 {
+                        Button(L10n.text("Cancel Caching"), menuIcon: "xmark") { store.cancelCaching(entry) }
+                    } else {
+                        Button(L10n.text("Cache Whole Book"), menuIcon: "arrow.down.circle") { store.cacheWholeBook(entry) }
+                    }
                 }
+                Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.remove(entry) } }
             }
-            Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.remove(entry) } }
         }
-        .accessibilityIdentifier("novel.shelf.book." + entry.id)
+        .accessibilityAddTraits(ticked == true ? .isSelected : [])
+        .accessibilityIdentifier((ticked == nil ? "novel.shelf.book." : "novel.shelf.select.") + entry.id)
         #if DEBUG
         .task {
             guard UserDefaults.standard.bool(forKey: "qaNovelShelfTap"), !Self.qaTapped else { return }

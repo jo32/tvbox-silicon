@@ -173,12 +173,16 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     public static let hdrBrightnesses: ClosedRange<Double> = 1...4
 
     public var foregroundRGBA: RGBA {
-        let (red, green, blue) = color.rgb
-        return customColor?.clamped ?? RGBA(red: red, green: green, blue: blue)
+        get {
+            let (red, green, blue) = color.rgb
+            return customColor?.clamped ?? RGBA(red: red, green: green, blue: blue)
+        }
+        set { customColor = newValue }
     }
 
     public var backgroundRGBA: RGBA {
-        backgroundColor?.clamped ?? RGBA(red: 0, green: 0, blue: 0, alpha: backdrop.opacity)
+        get { backgroundColor?.clamped ?? RGBA(red: 0, green: 0, blue: 0, alpha: backdrop.opacity) }
+        set { backgroundColor = newValue }
     }
 
     /// Plain text has no retained source typography; switching custom styling off restores its standard appearance.
