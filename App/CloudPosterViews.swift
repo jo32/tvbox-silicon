@@ -166,7 +166,9 @@ struct CloudPosterMatchSheet: View {
                     #endif
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                #if !os(tvOS)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } } }
+                #endif
             }
             #if os(macOS)
             .frame(minWidth: 420, minHeight: 520)
