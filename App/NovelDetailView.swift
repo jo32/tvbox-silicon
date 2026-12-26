@@ -29,6 +29,11 @@ struct NovelDetailView: View {
     @Environment(\.coverZoomSpace) private var covers
     #endif
     @State private var heroCover: CGImage?
+    #if !os(tvOS)
+    @State private var heroGlow: CGImage?
+    @State private var heroTint: MangaTint?
+    @Environment(\.colorScheme) private var scheme
+    #endif
     @Environment(\.openRoute) private var openRoute
     @Environment(Store.self) private var appStore
     #if os(macOS)
@@ -107,21 +112,21 @@ struct NovelDetailView: View {
         }
     }
 
-    #if os(tvOS)
     /// Once more when the details are in, which is when a book is known to have no cover.
     private var heroCoverKey: String { current.cover + (details == nil ? "" : "|") }
-    #else
-    private var heroCoverKey: String { current.cover }
-    #endif
 
     private func loadHeroCover() async {
         var found: CGImage?
         if let request = current.coverRequest { found = await PosterPalette.image(request.url, headers: request.headers) }
+        // Without a cover, the drawn one: the page shows the book either way.
+        if found == nil, details != nil || NovelLibrary.isLocal(book), !Task.isCancelled { found = NovelPlainCover.picture(title: current.name, author: current.author) }
+        guard let image = found, image !== heroCover, !Task.isCancelled else { return }
         #if os(tvOS)
-        if found == nil, details != nil, !Task.isCancelled { found = NovelPlainCover.board(for: current.name) }
-        #endif
-        guard let image = found, !Task.isCancelled else { return }
         withAnimation(.easeInOut(duration: 0.4)) { heroCover = image }
+        #else
+        let glow = MangaDetailBackdrop.glow(image)
+        withAnimation(.easeInOut(duration: 0.4)) { heroCover = image; heroGlow = glow; heroTint = MangaTint(image) }
+        #endif
     }
 
     /// Read from the start, or Continue where the viewer stopped.
@@ -160,17 +165,23 @@ struct NovelDetailView: View {
 
     // MARK: Shared parts
 
-    private var facts: String {
-        var parts: [String] = []
-        if !current.author.isEmpty { parts.append(current.author) }
-        let kinds = current.kind.split(whereSeparator: { ",， ".contains($0) }).prefix(3).joined(separator: " ")
-        if !kinds.isEmpty { parts.append(kinds) }
-        // Some rules pick several elements for the count, one per line: the first is the count.
-        if let count = current.wordCount.split(whereSeparator: \.isNewline).first?.trimmingCharacters(in: .whitespaces), !count.isEmpty {
-            parts.append(count)
-        }
-        return ContentText.display(parts.joined(separator: " · "))
+    private var kindWords: [String] { current.kind.split(whereSeparator: { ",， \n".contains($0) }).map(String.init) }
+    /// The source's genres, each once. Many rules put the day and time of the last update among them.
+    private var kinds: [String] {
+        var known = Set<String>()
+        return kindWords.filter { $0.contains(where: \.isLetter) }.map { ContentText.display($0) }.filter { known.insert($0).inserted }.prefix(8).map { $0 }
     }
+    private var updated: String? { kindWords.first { $0.wholeMatch(of: /\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}/) != nil } }
+    /// Some rules pick several elements for the count, one per line: the first is the count.
+    private var words: String? {
+        current.wordCount.split(whereSeparator: \.isNewline).first.map { ContentText.display($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0.isEmpty ? nil : $0 }
+    }
+    #if os(tvOS)
+    private var facts: String {
+        [current.author.isEmpty ? nil : ContentText.display(current.author), kinds.isEmpty ? nil : kinds.prefix(3).joined(separator: " "), words]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+    #endif
 
     private var readTitle: String { entry?.started == true ? L10n.text("Continue") : current.isAudio ? L10n.text("Listen") : L10n.text("Read") }
     private var readSymbol: String { current.isAudio ? "headphones" : "book.fill" }
@@ -225,7 +236,7 @@ struct NovelDetailView: View {
     private var blurb: some View {
         let text = ContentText.display(current.intro.trimmingCharacters(in: .whitespacesAndNewlines))
         return VStack(alignment: .leading, spacing: 4) {
-            Text(text).font(.callout).foregroundStyle(.secondary)
+            Text(text).font(.subheadline).lineSpacing(4).foregroundStyle(.primary.opacity(0.8))
                 .lineLimit(expanded ? nil : 4)
                 .fixedSize(horizontal: false, vertical: true)
             if !expanded, text.count > 80 { Text(L10n.text("More")).font(.callout.weight(.semibold)) }
@@ -236,251 +247,200 @@ struct NovelDetailView: View {
 
     // MARK: Pages
 
-    #if os(iOS)
-    /// As the comic page: the cover from the screen's top edge, the title and facts over its foot, a wide Read button with
-    /// round plates beside it, then the intro, contents and source on a dark page tinted by the cover.
+    #if !os(tvOS)
+    /// As the comic page: the book itself, turning in space, then its title, Read and what can be done with it, in the
+    /// cover's colours, light or dark.
     private var page: some View {
         GeometryReader { geometry in
-            let width = geometry.size.width
-            let fills = width < 600
-            let height = fills ? width * 1.25 : min(620, width * 0.6)
-            if width >= 700 { padPage(size: geometry.size) } else {
+            let width = geometry.size.width, wide = width >= 700
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    phoneHero(height: height, fills: fills)
-                    VStack(alignment: .leading, spacing: 20) {
-                        if !current.intro.isEmpty { blurb }
+                VStack(alignment: .leading, spacing: 26) {
+                    if wide { wideHero(width: width) } else { tallHero(width: width) }
+                    VStack(alignment: .leading, spacing: 18) {
                         status
-                        rows
+                        if wide {
+                            if !chapters.isEmpty {
+                                NovelChapterGrid(chapters: chapters, current: entry.flatMap { $0.started ? $0.chapterIndex : nil }) { index in
+                                    read(at: index, position: entry?.chapterIndex == index ? entry?.position ?? 0 : 0)
+                                }
+                            }
+                        } else { rows }
                     }
-                    .padding(.horizontal, DiscoverLayout.gutter)
-                    .frame(maxWidth: Layout.maxWidth, alignment: .leading)
+                    .padding(.horizontal, wide ? 40 : DiscoverLayout.gutter)
+                    .frame(maxWidth: wide ? Self.wideWidth : Layout.maxWidth, alignment: .leading)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.bottom, 40)
+                .padding(.bottom, 56)
             }
             .scrollIndicators(.hidden)
-            }
+            #if os(macOS)
+            .macHeroScroll(heroHeight: 420, past: $macPastHero)
+            #else
+            .refreshable { await load(refresh: true) }
+            #endif
         }
-        .background { MangaPageBackground(image: heroCover) }
-        .environment(\.colorScheme, .dark)
-        .ignoresSafeArea(edges: .top)
+        .background { MangaTitleBackdrop(glow: heroGlow, tint: heroTint) }
+        #if os(macOS)
+        .navigationTitle(macPastHero ? ContentText.display(current.name) : "")
+        .bandlessToolbar()
+        #else
         .navigationTitle("")
         .toolbarBackground(.hidden, for: .navigationBar)
-        .barsColorScheme(.dark)
+        #endif
+        .toolbar { ToolbarItem(placement: .primaryAction) { moreMenu } }
         .animation(.smooth(duration: 0.3), value: chapters.isEmpty)
     }
+    private static let wideWidth: CGFloat = 1240
 
-    /// iPad, as the Mac's page: the cover large in the hero's corner over a blur of itself, the title, Read and the plates
-    /// at its foot with the intro beside them, the chapters under it.
-    private func padPage(size: CGSize) -> some View {
-        let height = max(460, min(size.height * 0.7, size.width * 0.6, 720))
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 30) {
-                VStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(ContentText.display(current.name)).font(.system(size: 38, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
-                            .frame(maxWidth: 760, alignment: .leading).shadow(color: .black.opacity(0.4), radius: 10)
-                        if !facts.isEmpty { Text(facts).font(.system(size: 15, weight: .medium)).lineLimit(1).opacity(0.75) }
-                    }
-                    HStack(alignment: .top, spacing: 40) {
-                        padActions.frame(width: 340, alignment: .leading)
-                        if !current.intro.isEmpty { blurb.frame(maxWidth: 560, alignment: .leading) }
-                    }
-                }
-                .padding(.horizontal, 40).padding(.bottom, 36)
-                .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
-                .background { NovelHeroBackdrop(image: heroCover).readerCover(heroZoom, cornerRadius: 0).ignoresSafeArea() }
-                .foregroundStyle(.white)
-                VStack(alignment: .leading, spacing: 18) {
-                    status
-                    if !chapters.isEmpty {
-                        NovelChapterGrid(chapters: chapters, current: entry.flatMap { $0.started ? $0.chapterIndex : nil }) { index in
-                            read(at: index, position: entry?.chapterIndex == index ? entry?.position ?? 0 : 0)
-                        }
-                    }
-                }
-                .padding(.horizontal, 40)
+    private var moreMenu: some View {
+        Menu {
+            Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { await load(refresh: true) } }
+                .keyboardShortcut("r", modifiers: .command)
+            Button(L10n.text("Change Source"), menuIcon: "arrow.left.arrow.right", action: changeSource)
+            if let entry { NovelCacheItem(entry: entry) }
+            if entry?.started == true, !chapters.isEmpty {
+                Button(L10n.text("Start Over"), menuIcon: "arrow.counterclockwise") { read(at: readable.first?.index ?? 0, position: 0) }
+                    .accessibilityIdentifier("novel.startOver")
             }
-            .padding(.bottom, 40)
-        }
-        .scrollIndicators(.hidden)
+        } label: { Image(systemName: "ellipsis") }
+        .menuIndicator(.hidden)
+        .accessibilityLabel(L10n.text("More"))
+        .accessibilityIdentifier("novel.more")
     }
 
-    private var padActions: some View {
-        let shelved = entry != nil
-        return VStack(alignment: .leading, spacing: 18) {
+    private func changeSource() {
+        openRoute?(Route { AnyView(NovelSourcePicker(book: original, alternatives: alternatives) { switchTo($0) }) })
+    }
+
+    private func volume(width: CGFloat) -> some View {
+        MangaBook3D(cover: heroCover, title: current.name, width: width, chapters: readable.count)
+            #if os(iOS)
+            // The zoom keeps only what is inside its frame: room for the turned book's corners and its shadow.
+            .padding(44)
+            .readerCover(heroZoom, cornerRadius: 0)
+            .padding(-44)
+            #endif
+            .simultaneousGesture(TapGesture().onEnded { if !chapters.isEmpty { readOn() } })
+    }
+
+    private func tallHero(width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            volume(width: min(max(width * 0.46, 150), 210)).frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 34)
+            heading
+            actionRow.padding(.top, 18)
+            about.padding(.top, 20)
+        }
+        .padding(.horizontal, DiscoverLayout.gutter)
+    }
+
+    private func wideHero(width: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 52) {
+            volume(width: min(280, width * 0.27)).padding(.leading, 16)
+            VStack(alignment: .leading, spacing: 0) {
+                heading
+                actionRow.frame(maxWidth: 480).padding(.top, 22)
+                about.frame(maxWidth: 720, alignment: .leading).padding(.top, 22)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 40).padding(.top, 24).padding(.bottom, 16)
+        .frame(maxWidth: Self.wideWidth).frame(maxWidth: .infinity)
+    }
+
+    /// The title, then a line each for the author, the source, and how long the book is.
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(ContentText.display(current.name)).font(.system(.title, design: .serif, weight: .bold)).lineLimit(3).minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
+                #if os(macOS)
+                .textSelection(.enabled)
+                #endif
+                .accessibilityAddTraits(.isHeader)
+                .padding(.bottom, 3)
+            if !current.author.isEmpty { fact("person", ContentText.display(current.author)) }
+            Button(action: changeSource) { fact("globe", ContentText.display(store.name(of: book.sourceKey))).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .help(alternatives.count > 1 ? L10n.text("%lld sources have this book", alternatives.count) : L10n.text("Change Source"))
+                .accessibilityHint(L10n.text("Change Source"))
+            let length = [readable.isEmpty ? nil : L10n.text("%lld chapters", readable.count), words, updated.map { L10n.text("Updated %@", $0) }].compactMap { $0 }
+            Text(length.isEmpty ? " " : length.joined(separator: " · ")).lineLimit(1).foregroundStyle(.secondary)
+        }
+        .font(.subheadline)
+    }
+
+    private func fact(_ symbol: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol).font(.footnote).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true)
+            Text(text).lineLimit(1)
+        }
+    }
+
+    /// Read, or Continue where reading stopped, in the cover's colour; beside it one glass group: contents, the shelf, the
+    /// source.
+    private var actionRow: some View {
+        let shelved = entry != nil, tint = heroTint ?? .plain
+        return HStack(spacing: 12) {
             Button(action: readOn) {
-                HStack(spacing: 7) {
-                    Image(systemName: readSymbol)
-                    Text(readTitle)
-                    if let progressText { Text(progressText).fontWeight(.medium).opacity(0.55) }
+                HStack(spacing: 10) {
+                    Image(systemName: readSymbol).font(.system(size: 16, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(readTitle).font(.headline)
+                        if let progressText { Text(progressText).font(.caption.weight(.medium)).opacity(0.75) }
+                    }
+                    .lineLimit(1)
                 }
-                .font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                .foregroundStyle(.black)
-                .padding(.horizontal, 16).frame(maxWidth: .infinity).frame(height: 50)
-                .background(Capsule().fill(.white))
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(tint.onButton(scheme))
+                .padding(.horizontal, 18).frame(maxWidth: .infinity).frame(height: 50)
+                .background(Capsule().fill(tint.button(scheme)))
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .disabled(chapters.isEmpty).opacity(chapters.isEmpty ? 0.6 : 1)
             .accessibilityIdentifier("novel.read")
-            HStack(alignment: .top, spacing: 6) {
+            HStack(spacing: 0) {
+                RouteLink { NovelTOCView(book: original, chapters: chapters) } label: { groupIcon("list.bullet") }
+                    .buttonStyle(.plain).disabled(chapters.isEmpty)
+                    .help(L10n.text("Contents")).accessibilityLabel(L10n.text("Contents"))
                 Button { withAnimation(.smooth) { toggleShelf() } } label: {
-                    // The plate adds ".fill" when on.
-                    WatchPlateLabel(symbol: shelved ? "books.vertical" : "plus", caption: shelved ? L10n.text("On Bookshelf") : L10n.text("Add to Bookshelf"),
-                                    on: shelved, tint: Brand.accent)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("novel.shelf")
-                if entry?.started == true, !chapters.isEmpty {
-                    Button { read(at: readable.first?.index ?? 0, position: 0) } label: {
-                        WatchPlateLabel(symbol: "arrow.counterclockwise", caption: L10n.text("Start Over"))
-                    }
-                    .buttonStyle(.plain)
-                }
-                RouteLink { NovelSourcePicker(book: original, alternatives: alternatives) { switchTo($0) } } label: {
-                    WatchPlateLabel(symbol: "arrow.left.arrow.right", caption: store.name(of: book.sourceKey))
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint(L10n.text("Change Source"))
-                .accessibilityIdentifier("novel.source")
-            }
-            .environment(\.colorScheme, .dark)
-        }
-    }
-
-    private func phoneHero(height: CGFloat, fills: Bool) -> some View {
-        let shelved = entry != nil
-        return VStack(spacing: 14) {
-            Text(ContentText.display(current.name)).font(.system(size: 28, weight: .bold, design: .serif)).multilineTextAlignment(.center)
-                .lineLimit(3).minimumScaleFactor(0.7).shadow(color: .black.opacity(0.4), radius: 10)
-            if !facts.isEmpty { Text(facts).font(.system(size: 13)).multilineTextAlignment(.center).lineLimit(2).opacity(0.85) }
-            HStack(spacing: 12) {
-                Button(action: readOn) {
-                    HStack(spacing: 7) {
-                        Image(systemName: readSymbol)
-                        Text(readTitle)
-                        if let progressText { Text(progressText).fontWeight(.medium).opacity(0.55) }
-                    }
-                    .font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 16).frame(maxWidth: .infinity).frame(height: 54)
-                    .background(Capsule().fill(.white))
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(chapters.isEmpty).opacity(chapters.isEmpty ? 0.6 : 1)
-                .accessibilityIdentifier("novel.read")
-                Button { withAnimation(.smooth) { toggleShelf() } } label: {
-                    Image(systemName: shelved ? "books.vertical.fill" : "plus").font(.system(size: 20))
-                        .foregroundStyle(shelved ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.white))
+                    groupIcon(shelved ? "books.vertical.fill" : "plus")
+                        .foregroundStyle(shelved ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
                         .contentTransition(.symbolEffect(.replace))
                         // The shelf mark springs when the book is shelved or unshelved (#4629).
                         .symbolEffect(.bounce, value: shelved && !reduceMotion)
-                        .frame(width: 54, height: 54).glassSurface(.regular, in: Circle()).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .help(shelved ? L10n.text("On Bookshelf") : L10n.text("Add to Bookshelf"))
                 .accessibilityLabel(shelved ? L10n.text("On Bookshelf") : L10n.text("Add to Bookshelf"))
                 .accessibilityAddTraits(shelved ? .isSelected : [])
                 .accessibilityIdentifier("novel.shelf")
-                if entry?.started == true, !chapters.isEmpty {
-                    Button { read(at: readable.first?.index ?? 0, position: 0) } label: {
-                        Image(systemName: "arrow.counterclockwise").font(.system(size: 19, weight: .medium)).foregroundStyle(.white)
-                            .frame(width: 54, height: 54).glassSurface(.regular, in: Circle()).contentShape(Circle())
-                    }
+                Button(action: changeSource) { groupIcon("arrow.left.arrow.right") }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.text("Start Over"))
-                }
+                    .help(L10n.text("Change Source")).accessibilityLabel(L10n.text("Change Source"))
             }
-            .frame(maxWidth: 520)
+            .padding(.horizontal, 6)
+            .glassSurface(.regular, in: Capsule())
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity, minHeight: height, alignment: .bottom)
-        .background(alignment: .top) {
-            if current.coverRequest == nil {
-                // No cover: the drawn one, small, over the dark page.
-                NovelPlainCover(title: current.name, author: current.author).frame(width: 150, height: 200)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .readerCover(heroZoom, cornerRadius: 10).padding(.top, 110)
-            } else {
-                MangaPhoneCover(image: heroCover, height: height, fills: fills).readerCover(heroZoom, cornerRadius: 0)
-            }
-        }
-    }
-    #elseif os(macOS)
-    /// As the Mac's video and comic pages: the cover's colours under the toolbar, the cover large at the trailing edge,
-    /// the title, Read and plates at the hero's foot with the intro beside them.
-    private var page: some View {
-        GeometryReader { geometry in
-            let height = MacHeroMetrics.height(for: geometry.size)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 30) {
-                    MacVideoHero(height: height, width: geometry.size.width, backdrop: nil, backdropImage: heroCover, art: heroCover) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(ContentText.display(current.name)).font(.system(size: 36, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
-                                .frame(maxWidth: 760, alignment: .leading).textSelection(.enabled)
-                                .shadow(color: .black.opacity(0.4), radius: 10)
-                            if !facts.isEmpty { Text(facts).font(.system(size: 14, weight: .medium)).lineLimit(1).opacity(0.75) }
-                        }
-                    } actions: {
-                        macActions
-                    } side: {
-                        if !current.intro.isEmpty { MacHeroSynopsis(text: ContentText.display(current.intro.trimmingCharacters(in: .whitespacesAndNewlines)), lines: 5) }
-                    }
-                    // The chapters themselves under the hero, as the comic page's; the source is a plate beside the shelf.
-                    VStack(alignment: .leading, spacing: 18) {
-                        status
-                        if !chapters.isEmpty {
-                            NovelChapterGrid(chapters: chapters, current: entry.flatMap { $0.started ? $0.chapterIndex : nil }) { index in
-                                read(at: index, position: entry?.chapterIndex == index ? entry?.position ?? 0 : 0)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, MacHeroMetrics.gutter)
-                }
-                .padding(.bottom, 40)
-            }
-            .ignoresSafeArea(edges: .top)
-            .macHeroScroll(heroHeight: height, past: $macPastHero)
-        }
-        .background { MangaPageBackground(image: heroCover) }
-        .environment(\.colorScheme, .dark)
-        .navigationTitle(macPastHero ? ContentText.display(current.name) : "")
-        .artUnderToolbar(titled: macPastHero)
-        .animation(.smooth(duration: 0.3), value: chapters.isEmpty)
     }
 
-    private var macActions: some View {
-        let shelved = entry != nil
-        return VStack(alignment: .leading, spacing: 18) {
-            Button(action: readOn) {
-                HStack(spacing: 8) {
-                    Image(systemName: readSymbol)
-                    Text(readTitle)
-                    if let progressText { Text(progressText).fontWeight(.medium).opacity(0.7) }
-                }
-                .font(.headline).lineLimit(1).frame(maxWidth: .infinity)
-            }
-            .controlButton(prominent: true).tint(Brand.accent).appControlSize(.large)
-            .disabled(chapters.isEmpty)
-            .accessibilityIdentifier("novel.read")
-            HStack(alignment: .top, spacing: 6) {
-                // The plate adds ".fill" when on: "books.vertical.fill" here asked for a symbol that doesn't exist.
-                MacPlate(symbol: shelved ? "books.vertical" : "plus", caption: shelved ? L10n.text("On Bookshelf") : L10n.text("Add to Bookshelf"),
-                         on: shelved, tint: Brand.accent, id: "novel.shelf") {
-                    withAnimation(.smooth) { toggleShelf() }
-                }
-                if entry?.started == true, !chapters.isEmpty {
-                    MacPlate(symbol: "arrow.counterclockwise", caption: L10n.text("Start Over"), id: "novel.startOver") {
-                        read(at: readable.first?.index ?? 0, position: 0)
+    private func groupIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(width: 46, height: 50).contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var about: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if !kinds.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(kinds, id: \.self) { kind in
+                            Text(kind).font(.footnote.weight(.medium)).lineLimit(1)
+                                .padding(.horizontal, 11).padding(.vertical, 6).background(.primary.opacity(0.08), in: Capsule())
+                        }
                     }
                 }
-                MacPlate(symbol: "arrow.left.arrow.right", caption: store.name(of: book.sourceKey), id: "novel.source") {
-                    openRoute?(Route { AnyView(NovelSourcePicker(book: original, alternatives: alternatives) { switchTo($0) }) })
-                }
-                .help(alternatives.count > 1 ? L10n.text("%lld sources have this book", alternatives.count) : L10n.text("Change Source"))
+                .scrollIndicators(.hidden).scrollClipDisabled()
             }
+            if !current.intro.isEmpty { blurb }
         }
     }
     #else
@@ -501,8 +461,14 @@ struct NovelDetailView: View {
                 }
                 .padding(.horizontal, 80).padding(.bottom, 20)
                 .frame(maxWidth: .infinity, minHeight: 800, alignment: .bottomLeading)
+                .overlay(alignment: .topTrailing) {
+                    if let heroCover {
+                        MangaBook3D(cover: heroCover, title: current.name, width: 340, chapters: readable.count, turns: false)
+                            .padding(.trailing, 150).padding(.top, 60).transition(.opacity)
+                    }
+                }
                 // Up past the screen's top edge; its foot ends black, as the page under it.
-                .background { NovelHeroBackdrop(image: heroCover, above: 240).padding(.top, -300).padding(.horizontal, -100) }
+                .background { NovelHeroBackdrop(image: heroCover, above: 240, showsCover: false).padding(.top, -300).padding(.horizontal, -100) }
                 .foregroundStyle(.white)
                 VStack(alignment: .leading, spacing: 20) {
                     status

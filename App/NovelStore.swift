@@ -966,7 +966,6 @@ struct NovelPlainCover: View {
         .accessibilityHidden(true)
     }
 
-    #if os(tvOS)
     @MainActor private static var pictures: [String: CGImage] = [:]
 
     /// The whole cover as a picture, for shelves and grids. Kept, as a card asks for it at every redraw.
@@ -981,6 +980,7 @@ struct NovelPlainCover: View {
         return image
     }
 
+    #if os(tvOS)
     /// Its colours as a picture, for the hero of a page whose book or comic has no cover: an empty hero was a black screen.
     @MainActor static func board(for title: String) -> CGImage? {
         let renderer = ImageRenderer(content: NovelPlainCover(title: title, author: "", wordless: true).frame(width: 600, height: 800))
@@ -1063,6 +1063,23 @@ struct NovelShelfBookLink: View {
     /// anew dropped frames when Edit was pressed (#10135).
     var ticked: Bool? = nil
     var tick: () -> Void = {}
+
+    var body: some View {
+        NovelShelfBookButton(entry: entry, reading: $reading, ticked: ticked, tick: tick) { NovelCard(entry: entry) }
+            .cardButton()
+            .contextMenu { if ticked == nil { NovelShelfBookMenu(entry: entry) } }
+            .accessibilityAddTraits(ticked == true ? .isSelected : [])
+            .accessibilityIdentifier((ticked == nil ? "novel.shelf.book." : "novel.shelf.select.") + entry.id)
+    }
+}
+
+/// What opens a shelf book, around any picture of it: a card, or its spine.
+struct NovelShelfBookButton<Face: View>: View {
+    let entry: NovelLibrary.ShelfBook
+    @Binding var reading: NovelReading?
+    var ticked: Bool? = nil
+    var tick: () -> Void = {}
+    @ViewBuilder let face: () -> Face
     @State private var store = NovelStore.shared
     @State private var opening = false
     @State private var cover = CoverZoom()
@@ -1072,7 +1089,7 @@ struct NovelShelfBookLink: View {
 
     var body: some View {
         Button { if ticked == nil { Task { await open() } } else { tick() } } label: {
-            NovelCard(entry: entry)
+            face()
                 .environment(\.coverZoom, cover)
                 .overlay(alignment: .topLeading) {
                     if let ticked {
@@ -1106,60 +1123,73 @@ struct NovelShelfBookLink: View {
                 }
                 .animation(.easeOut(duration: 0.2), value: opening)
         }
-        .cardButton()
-        .contextMenu {
-            if ticked == nil {
-                Button(L10n.text("Show Details"), menuIcon: "info.circle") { showDetails() }
-                // A local book is already on the device, and an audiobook's chapters are streams, not text.
-                if !entry.book.isAudio, !NovelLibrary.isLocal(entry.book) {
-                    if let caching = store.caching[entry.id], caching.failed == 0 {
-                        Button(L10n.text("Cancel Caching"), menuIcon: "xmark") { store.cancelCaching(entry) }
-                    } else {
-                        Button(L10n.text("Cache Whole Book"), menuIcon: "arrow.down.circle") { store.cacheWholeBook(entry) }
-                    }
-                }
-                Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.remove(entry) } }
-            }
-        }
-        .accessibilityAddTraits(ticked == true ? .isSelected : [])
-        .accessibilityIdentifier((ticked == nil ? "novel.shelf.book." : "novel.shelf.select.") + entry.id)
         #if DEBUG
         .task {
-            guard UserDefaults.standard.bool(forKey: "qaNovelShelfTap"), !Self.qaTapped else { return }
-            Self.qaTapped = true
+            guard UserDefaults.standard.bool(forKey: "qaNovelShelfTap"), !NovelQA.tapped else { return }
+            NovelQA.tapped = true
             try? await Task.sleep(for: .seconds(2))
             await open()
         }
         #endif
     }
 
-    #if DEBUG
-    private static var qaTapped = false
-    #endif
-
-    private func showDetails() { openRoute?(Route { AnyView(NovelDetailView(book: entry.book)) }) }
-
     private func open() async {
         guard !opening else { return }
         opening = true
         defer { opening = false }
-        let book = entry.book
-        let chapters = await store.chaptersForReading(entry)
-        guard reading == nil, let current = store.shelfBook(book), current.book.id == book.id else { return }
-        guard !chapters.isEmpty else { showDetails(); return }
-        let start = current.readingStart(in: chapters, fromShelf: true)
-        // An audiobook's chapters play in the music player (#1130), from the second it stopped.
-        if book.isAudio {
-            appStore.listen(to: book, chapters: chapters, from: start.chapter, at: start.position > 0 && current.chapterIndex == start.chapter ? current.seconds : nil)
-            return
-        }
-        let next = NovelReading(book: book, chapters: chapters, chapter: min(start.chapter, chapters.count - 1), position: start.position)
+        guard let next = await NovelShelf.open(entry, in: appStore, details: { openRoute?(Route { AnyView(NovelDetailView(book: entry.book)) }) }), reading == nil else { return }
         #if os(macOS)
         openRoute?(Route { AnyView(NovelReaderView(reading: next)) })
         #else
         openedCover?.zoom = cover
         reading = next
         #endif
+    }
+}
+
+@MainActor enum NovelShelf {
+    /// Where reading goes on in a shelf book. Nil when something else opened: an audiobook plays, and a book that can't be
+    /// read here shows its page, which says why.
+    static func open(_ entry: NovelLibrary.ShelfBook, in appStore: Store, details: () -> Void) async -> NovelReading? {
+        let store = NovelStore.shared, book = entry.book
+        let chapters = await store.chaptersForReading(entry)
+        guard let current = store.shelfBook(book), current.book.id == book.id else { return nil }
+        guard !chapters.isEmpty else { details(); return nil }
+        let start = current.readingStart(in: chapters, fromShelf: true)
+        // An audiobook's chapters play in the music player (#1130), from the second it stopped.
+        if book.isAudio {
+            appStore.listen(to: book, chapters: chapters, from: start.chapter, at: start.position > 0 && current.chapterIndex == start.chapter ? current.seconds : nil)
+            return nil
+        }
+        return NovelReading(book: book, chapters: chapters, chapter: min(start.chapter, chapters.count - 1), position: start.position)
+    }
+}
+
+/// A shelf book's long-press menu, the same on every shelf.
+struct NovelShelfBookMenu: View {
+    let entry: NovelLibrary.ShelfBook
+    @State private var store = NovelStore.shared
+    @Environment(\.openRoute) private var openRoute
+    var body: some View {
+        Button(L10n.text("Show Details"), menuIcon: "info.circle") { openRoute?(Route { AnyView(NovelDetailView(book: entry.book)) }) }
+        NovelCacheItem(entry: entry)
+        Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.remove(entry) } }
+    }
+}
+
+/// Cache Whole Book, or stop it. Not for a local book, which is on the device already, nor an audiobook, whose chapters
+/// are streams and not text.
+struct NovelCacheItem: View {
+    let entry: NovelLibrary.ShelfBook
+    @State private var store = NovelStore.shared
+    var body: some View {
+        if !entry.book.isAudio, !NovelLibrary.isLocal(entry.book) {
+            if let caching = store.caching[entry.id], caching.failed == 0 {
+                Button(L10n.text("Cancel Caching"), menuIcon: "xmark") { store.cancelCaching(entry) }
+            } else {
+                Button(L10n.text("Cache Whole Book"), menuIcon: "arrow.down.circle") { store.cacheWholeBook(entry) }
+            }
+        }
     }
 }
 
@@ -1190,33 +1220,6 @@ enum NovelLayout {
     static let cardWidth: CGFloat = 104
     static let columns = [GridItem(.adaptive(minimum: 98, maximum: 140), spacing: 12, alignment: .top)]
     #endif
-}
-
-/// A titled row of books that scrolls sideways, as the Manga and Watch Now shelves.
-struct NovelShelfRow<Item: Identifiable, Content: View>: View {
-    let title: String
-    let items: [Item]
-    var route: Route? = nil
-    let link: (Item) -> Content
-
-    var body: some View {
-        #if os(tvOS)
-        WatchNowTVRail(title: title, seeAll: route.map { WatchNowTVSeeAll(height: WatchNowTVCover.height, route: $0) }, gutter: Layout.gutter) {
-            ForEach(items) { link($0).frame(width: NovelLayout.cardWidth) }
-        }
-        #else
-        VStack(alignment: .leading, spacing: 0) {
-            WatchNowPhoneHeading(title: title, route: route)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: Layout.cardSpacing) {
-                    ForEach(items) { link($0).frame(width: NovelLayout.cardWidth) }
-                }
-                .padding(.horizontal, DiscoverLayout.gutter)
-            }
-            .scrollClipDisabled()
-        }
-        #endif
-    }
 }
 
 enum NovelProgressText {
