@@ -893,7 +893,7 @@ struct MangaDetailView: View {
         .environment(\.colorScheme, .dark)
         .navigationTitle("")
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         .animation(.smooth(duration: 0.3), value: details != nil)
         .task(id: coverURL) { await loadHeroCover() }
     }

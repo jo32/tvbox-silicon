@@ -41,7 +41,7 @@ struct AudienceView: View {
         .navigationTitle(L10n.text("Audience"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         .refreshable { await reload() }
         #elseif os(tvOS)
         // The header names the title. The TV's large title stayed put over the poster as the page scrolled.
