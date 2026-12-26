@@ -9,9 +9,9 @@ import BackgroundTasks
 /// comparing the air schedules with the last check's baseline (TVCore's FollowUpdates). The dates are TMDB's —
 /// the original network's — so an alert says an episode is out there, not that a given source has it yet.
 ///
-/// Checked when the app comes to the front, the moment that covers most viewing, and on iOS also by a
-/// background refresh: whether the system grants that, and when, is out of the app's hands, so it is only ever
-/// a second leg and nothing promises an alert's timing.
+/// The coming two weeks' alerts are handed to the system ahead of time (`planAhead`), so they come with the app closed.
+/// What the plan didn't know (a date TMDB added late) is found when the app comes to the front, and on iOS also by a
+/// background refresh: whether the system grants that, and when, is out of the app's hands.
 enum FollowNotifications {
     /// Whether the viewer wants the alerts; the switch lives with the list it belongs to, in the Following
     /// Calendar's menu. Delivery also needs the system's permission, asked for when a series is followed.
@@ -39,8 +39,9 @@ enum FollowNotifications {
         let shows = store.followedShows.shows
         let schedules = await AirSchedules.shared.schedules(shows.map(\.id))
         let today = AirSchedule.day(Date())
-        let result = FollowUpdates.evaluate(shows: shows, schedules: schedules,
-                                            baseline: FollowUpdates.loadBaseline(), today: today)
+        // The planned alerts that came are no news.
+        let baseline = FollowUpdates.counting(FollowUpdates.loadPlan(), into: FollowUpdates.loadBaseline(), now: Date())
+        let result = FollowUpdates.evaluate(shows: shows, schedules: schedules, baseline: baseline, today: today)
         FollowUpdates.saveBaseline(result.baseline)
         guard alertsEnabled, !result.updates.isEmpty else { return }
         await deliver(result.updates, shows: shows, today: today)
@@ -48,30 +49,91 @@ enum FollowNotifications {
     }
 
     #if os(iOS) || os(macOS)
+    @MainActor private static var planning: Task<Void, Never>?
+
+    /// Hands the coming days' alerts to the system, in place of the ones it had: after each check, when the followed
+    /// list or the switch changes, and as the app leaves the screen. One at a time, each with the list as it is then.
+    @MainActor static func planAhead(store: Store) async {
+        let earlier = planning
+        let task = Task { @MainActor in
+            await earlier?.value
+            await plan(store: store)
+        }
+        planning = task
+        await task.value
+    }
+
+    @MainActor private static func plan(store: Store) async {
+        let shows = store.followedShows.shows
+        let schedules = alertsEnabled ? await AirSchedules.shared.schedules(shows.map(\.id)) : [:]
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        let now = Date(), old = FollowUpdates.loadPlan()
+        // What came is written down before the plan that says so is replaced.
+        let baseline = FollowUpdates.counting(old, into: FollowUpdates.loadBaseline(), now: now)
+        FollowUpdates.saveBaseline(baseline)
+        center.removePendingNotificationRequests(withIdentifiers: old.flatMap { [identifier($0.update), summaryIdentifier($0.day)] })
+        guard alertsEnabled, settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+            return FollowUpdates.savePlan([])
+        }
+        let alerts = FollowUpdates.plan(shows: shows, schedules: schedules, baseline: baseline, now: now)
+        FollowUpdates.savePlan(alerts)
+        let names = names(shows)
+        for (day, alerts) in Dictionary(grouping: alerts, by: \.day) {
+            guard let date = alerts.first?.date() else { continue }
+            let time = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour], from: date)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: time, repeats: false)
+            if alerts.count > ownAlerts {
+                try? await center.add(UNNotificationRequest(identifier: summaryIdentifier(day), content: summary(alerts.count), trigger: trigger))
+                continue
+            }
+            for alert in alerts {
+                try? await center.add(UNNotificationRequest(identifier: identifier(alert.update), content: content(alert.update, names: names),
+                                                             trigger: trigger))
+            }
+        }
+    }
+
+    /// A handful of series get a word each; a flood becomes one summary instead of a stack of banners.
+    private static let ownAlerts = 5
+
+    /// One request per state of a series: a later check that finds the same episodes replaces, not repeats.
+    private static func identifier(_ update: FollowUpdate) -> String { "follow-\(update.showID)-\(update.season)-\(update.airedCount)" }
+    private static func summaryIdentifier(_ day: String) -> String { "follow-summary-\(day)" }
+
+    private static func names(_ shows: [FollowedShow]) -> [Int: String] {
+        Dictionary(shows.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private static func summary(_ count: Int) -> UNNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = L10n.text("New Episodes")
+        content.body = L10n.text("%@ shows have new episodes", String(count))
+        content.sound = .default
+        return content
+    }
+
+    private static func content(_ update: FollowUpdate, names: [Int: String]) -> UNNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = names[update.showID] ?? ""
+        content.body = update.isNewSeason
+            ? L10n.text("Season %@", String(update.season)) + " · " + L10n.text("Episode %@", update.range)
+            : L10n.text("Episode %@", update.range)
+        content.sound = .default
+        return content
+    }
+
     private static func deliver(_ updates: [FollowUpdate], shows: [FollowedShow], today: String) async {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
-        // A handful of series get a word each; a flood becomes one summary instead of a stack of banners.
-        if updates.count > 5 {
-            let content = UNMutableNotificationContent()
-            content.title = L10n.text("New Episodes")
-            content.body = L10n.text("%@ shows have new episodes", String(updates.count))
-            content.sound = .default
-            try? await center.add(UNNotificationRequest(identifier: "follow-summary-\(today)", content: content, trigger: nil))
+        if updates.count > ownAlerts {
+            try? await center.add(UNNotificationRequest(identifier: summaryIdentifier(today), content: summary(updates.count), trigger: nil))
             return
         }
-        let names = Dictionary(shows.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let names = names(shows)
         for update in updates {
-            let content = UNMutableNotificationContent()
-            content.title = names[update.showID] ?? ""
-            content.body = update.isNewSeason
-                ? L10n.text("Season %@", String(update.season)) + " · " + L10n.text("Episode %@", update.range)
-                : L10n.text("Episode %@", update.range)
-            content.sound = .default
-            // One request per state of a series: a later check that finds the same episodes replaces, not repeats.
-            try? await center.add(UNNotificationRequest(identifier: "follow-\(update.showID)-\(update.season)-\(update.airedCount)",
-                                                         content: content, trigger: nil))
+            try? await center.add(UNNotificationRequest(identifier: identifier(update), content: content(update, names: names), trigger: nil))
         }
     }
 
@@ -142,6 +204,7 @@ enum FollowNotifications {
         task.expirationHandler = { Task { @MainActor in expire() } }
         work = Task { @MainActor in
             await checkNow(store: Store.shared)
+            await planAhead(store: Store.shared)
             // Podcasts' new episodes ride the same run, after the series (#8219): one task, one schedule.
             await PodcastNotifications.checkNow(store: Store.shared)
             // And the Bookshelf's and favorite comics' new chapters (#8139).
