@@ -429,3 +429,28 @@ func comicShelfSaveCost() throws {
     saved["chaptersLeft"] = nil
     #expect(try JSONDecoder().decode(MangaLibrary.Progress.self, from: JSONSerialization.data(withJSONObject: saved)).remainingChapters == 0)
 }
+
+/// The Manga page's reading totals count the shelf as it stands: one entry per comic at its latest
+/// date, finished chapters from the read marks, and the last seven days by calendar day.
+@Test func mangaReadingStatsCountTheShelfAsItStands() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    func progress(_ id: String, daysAgo: Double) -> MangaLibrary.Progress {
+        MangaLibrary.Progress(comic: MangaComic(id: id, sourceKey: "s", title: id), chapterID: "c1", chapterTitle: "1",
+                              chapterIndex: 0, chapterCount: 10, page: 0, pageCount: 20,
+                              updated: now.addingTimeInterval(-daysAgo * 86_400))
+    }
+    var read = MangaLibrary.ReadChapters()
+    read.mark("c1", of: "s@a"); read.mark("c2", of: "s@a"); read.mark("", of: "s@a"); read.mark("c1", of: "s@b")
+    let stats = MangaLibrary.readingStats(
+        history: [progress("a", daysAgo: 30), progress("a", daysAgo: 1), progress("b", daysAgo: 6), progress("c", daysAgo: 7)],
+        favorites: [MangaLibrary.Favorite(comic: MangaComic(id: "a", sourceKey: "s", title: "a")),
+                    MangaLibrary.Favorite(comic: MangaComic(id: "a", sourceKey: "s", title: "a"))],
+        bookmarks: [MangaLibrary.Bookmark(comic: MangaComic(id: "a", sourceKey: "s", title: "a"), chapterID: "c1", chapterTitle: "1", chapterIndex: 0)],
+        read: read, now: now, calendar: calendar)
+    // "a" counts once, in the window by its newest row; "b" six days ago is in, "c" seven is out.
+    #expect(stats == MangaLibrary.ReadingStats(comics: 3, chaptersRead: 3, comicsReadInLastSevenDays: 2, favorites: 1, bookmarks: 1))
+    let empty = MangaLibrary.readingStats(history: [], favorites: [], bookmarks: [], read: MangaLibrary.ReadChapters(), now: now, calendar: calendar)
+    #expect(empty == MangaLibrary.ReadingStats(comics: 0, chaptersRead: 0, comicsReadInLastSevenDays: 0, favorites: 0, bookmarks: 0))
+}

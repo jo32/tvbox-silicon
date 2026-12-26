@@ -67,6 +67,10 @@ struct MangaView: View {
                         // Comics with chapters cached to read offline (#3700).
                         MangaCachedShelf()
                         #endif
+                        if !store.history.isEmpty {
+                            MangaReadingStatsSection(stats: MangaLibrary.readingStats(history: store.history, favorites: store.favorites,
+                                                                                      bookmarks: store.bookmarks, read: store.readChapters))
+                        }
                         // Folders of Cloud Files kept as comic libraries.
                         CloudComicLibrariesShelf(libraries: store.cloudLibraries)
                         if store.sources.isEmpty && store.cloudLibraries.libraries.isEmpty {
@@ -103,6 +107,45 @@ struct MangaView: View {
         #if DEBUG
         .task { await MangaQA.start(openRoute: openRoute) }
         #endif
+    }
+}
+
+/// Reading totals under the shelves, counted from the shelf itself (`MangaLibrary.readingStats`):
+/// comics and chapters read, comics read in the last seven days, favorites and bookmarks.
+private struct MangaReadingStatsSection: View {
+    let stats: MangaLibrary.ReadingStats
+    #if os(tvOS)
+    private let gutter = Layout.gutter
+    #else
+    private let gutter = DiscoverLayout.gutter
+    #endif
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: L10n.text("Reading Statistics"))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 10)], alignment: .leading, spacing: 10) {
+                tile(stats.comics, "Comics Read")
+                tile(stats.chaptersRead, "Chapters Read")
+                tile(stats.comicsReadInLastSevenDays, "Read in the Last 7 Days")
+                tile(stats.favorites, "Favorites")
+                tile(stats.bookmarks, "Bookmarks")
+            }
+        }
+        .padding(.horizontal, gutter)
+        .accessibilityIdentifier("manga.readingStats")
+    }
+    private func tile(_ value: Int, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            #if os(tvOS)
+            Text(value, format: .number).font(.system(size: 36, weight: .bold)).monospacedDigit()
+            #else
+            Text(value, format: .number).font(.title2.weight(.bold)).monospacedDigit()
+            #endif
+            Text(L10n.text(label)).font(.caption).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
