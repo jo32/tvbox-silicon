@@ -1161,7 +1161,7 @@ struct DiscoverFollowingView: View {
         .navigationBarTitleDisplayMode(.inline)
         // The bar keeps its background, so the agenda doesn't run under the clock once scrolled (as DiscoverListView,
         // #3972).
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         #endif
         #if !os(tvOS)
         .toolbar {

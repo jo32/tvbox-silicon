@@ -2,11 +2,26 @@ import SwiftUI
 import UniformTypeIdentifiers
 import TVCore
 
-/// The Novels section: the bookshelf, then a book source's explore lists. Search looks through every source at once,
-/// as Legado does, and joins the same book from several sources into one result.
+/// The Novels page's two parts.
+enum NovelSection: String, CaseIterable, Identifiable {
+    case library, browse
+    static let key = "novel.section"
+    var id: String { rawValue }
+    var title: String { self == .library ? L10n.text("Bookshelf") : L10n.text("Browse") }
+    var symbol: String { self == .library ? "books.vertical" : "safari.fill" }
+}
+
+/// The Novels section: the viewer's own books on a bookshelf, and a book source's explore lists. Search looks through every
+/// source at once, as Legado does, and joins the same book from several sources into one result.
 struct NovelView: View {
     @State private var store = NovelStore.shared
     @State private var reading: NovelReading?
+    @StoredSetting(NovelSection.key) private var chosen = NovelSection.library
+    @StoredSetting(NovelShelfKeys.style) private var shelfStyle = MangaShelfStyle.covers
+    @StoredSetting(NovelShelfKeys.featured) private var featuredStyle = MangaFeaturedStyle.cards
+    @State private var tint = MangaFeaturedTint()
+    /// The first books of the list being browsed.
+    @State private var featured: [NovelBook] = []
     @Environment(\.openRoute) private var openRoute
     #if !os(tvOS)
     @State private var importing = false
@@ -15,94 +30,44 @@ struct NovelView: View {
     @State private var addedMessage: String?
     @State private var showingSettings = false
     #endif
+    #if os(iOS)
+    @State private var roomy = false
+    #endif
+
+    private var nothing: Bool { store.enabledSources.isEmpty && store.shelf.isEmpty }
+    #if !os(tvOS)
+    /// The wood is its own light or dark, and the bars over it follow.
+    private var barScheme: ColorScheme? { !nothing && chosen == .library ? shelfStyle.wood?.scheme : nil }
+    #endif
 
     var body: some View {
         Group {
-            if store.enabledSources.isEmpty && store.shelf.isEmpty {
-                NovelWelcome()
+            if nothing {
+                NovelWelcome().background { Backdrop() }
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
-                        #if os(tvOS)
-                        HStack(spacing: 16) {
-                            RouteLink { NovelSearchView() } label: { Label(L10n.text("Search Books"), systemImage: "magnifyingglass") }
-                                .controlButton(prominent: true)
-                                .accessibilityIdentifier("novel.search")
-                            if !store.shelf.isEmpty {
-                                RouteLink { NovelShelfView() } label: { Label(L10n.text("Bookshelf"), systemImage: "books.vertical") }.controlButton()
-                            }
-                        }
-                        .padding(.horizontal, Layout.gutter)
-                        .tvFocusSection()
-                        #endif
-                        if !store.shelf.isEmpty {
-                            // The shelf in a frame of its own (#9647): it is the viewer's own books, and among
-                            // the source's explore rows below it read as just another of the source's lists.
-                            NovelShelfRow(title: L10n.text("Bookshelf"), items: Array(NovelLibrary.shown(store.shelf).prefix(20)),
-                                          route: Route { AnyView(NovelShelfView()) }) { entry in
-                                // Straight into the reader; its page and removal on a long press (right click on the Mac).
-                                NovelShelfBookLink(entry: entry, reading: $reading)
-                            }
-                            #if !os(tvOS)
-                            // The frame reaches past the covers on both sides; they stay in line with the rows below.
-                            .padding(.horizontal, -DiscoverLayout.gutter / 2)
-                            .padding(.vertical, 12)
-                            .background {
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .fill(.primary.opacity(0.05))
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                            .strokeBorder(.primary.opacity(0.08))
-                                    }
-                            }
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .padding(.horizontal, DiscoverLayout.gutter / 2)
-                            #endif
-                        }
-                        if let source = store.currentExplore {
-                            NovelExploreBrowse(source: source).id(source.key + source.revision)
-                        } else if store.searchable.isEmpty {
-                            EmptyResults(symbol: "books.vertical", title: L10n.text("No Book Sources"),
-                                         message: L10n.text("Turn on book sources under Sources › Book Sources to read here."))
-                        } else {
-                            EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"),
-                                         message: L10n.text("Your sources have no explore pages. Search for a title or an author."))
-                        }
-                    }
-                    .padding(.vertical, Layout.gutter)
-                    .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
-                }
-                #if !os(tvOS)
-                .scrollDismissesKeyboard(.interactively)
+                #if os(tvOS)
+                VStack(spacing: 20) { sectionSwitch.zIndex(1); parts }.padding(.top, 20).background { Backdrop() }
+                #else
+                parts
                 #endif
             }
         }
-        .background { Backdrop() }
         .tabTitle(L10n.text("Novels"))
         // An audiobook plays in the music player (#9132): its strip belongs here too, or minimizing
         // Now Playing leaves no way back to it from the Novels section.
         .musicPlayerInset()
-        .onAppear { store.checkShelf() }
+        .onAppear {
+            store.checkShelf()
+            // Someone with an empty shelf starts among the books to find.
+            if UserDefaults.standard.object(forKey: NovelSection.key) == nil { chosen = store.shelf.isEmpty && store.currentExplore != nil ? .browse : .library }
+        }
         .shelfReader($reading)
         #if !os(tvOS)
-        .toolbar {
-            ToolbarItemGroup {
-                Button { showingSettings = true } label: { MenuIcon.toolbarImage("gearshape").foregroundStyle(.primary) }
-                    .accessibilityLabel(L10n.text("Settings"))
-                    .accessibilityIdentifier("novel.settings")
-                Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
-                    .accessibilityLabel(L10n.text("Import Books"))
-                    .accessibilityIdentifier("novel.import")
-                Button { addingByURL = true } label: { Image(systemName: "link") }
-                    .accessibilityLabel(L10n.text("Add by URL"))
-                    .accessibilityIdentifier("novel.addByURL")
-                if !store.searchable.isEmpty {
-                    RouteLink { NovelSearchView() } label: { Image(systemName: "magnifyingglass") }
-                        .accessibilityLabel(L10n.text("Search"))
-                        .accessibilityIdentifier("novel.search")
-                }
-            }
-        }
+        .modifier(MangaBarScheme(scheme: barScheme))
+        .toolbar { toolbar }
+        #if os(iOS)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 1000 } action: { roomy = $0 }
+        #endif
         .sheet(isPresented: $showingSettings) { NovelReaderSettingsSheet() }
         .sheet(isPresented: $addingByURL) {
             NovelAddByURLSheet { book in
@@ -142,6 +107,116 @@ struct NovelView: View {
         .task { await NovelQA.start(openRoute: openRoute) }
         #endif
     }
+
+    private var sectionSwitch: some View {
+        SectionSwitch(items: NovelSection.allCases.map { .init(value: $0, title: $0.title, symbol: $0.symbol) }, chosen: $chosen, name: "novel") {
+            #if os(tvOS)
+            RouteLink { NovelSearchView() } label: { Label(L10n.text("Search Books"), systemImage: "magnifyingglass") }.glassPill()
+                .accessibilityIdentifier("novel.search")
+            if chosen == .library { NovelShelfControlsTV() }
+            #endif
+        }
+    }
+
+    @ViewBuilder private var parts: some View {
+        switch chosen {
+        case .library: NovelBookshelfView(reading: $reading) { chosen = .browse }
+        case .browse: browse
+        }
+    }
+
+    private var browse: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                    if featuredStyle != .off, featured.count > 2, store.currentExplore != nil {
+                        MangaFeatured(comics: featured.map { ShelfVolume(id: $0.id, title: $0.name, detail: $0.author, cover: .book($0)) }, style: featuredStyle,
+                                      width: proxy.size.width, above: proxy.safeAreaInsets.top, page: tint) { volume in
+                            AnyView(Group { if let book = featured.first(where: { $0.id == volume.id }) { NovelDetailView(book: book) } })
+                        } tell: { volume in
+                            guard var book = featured.first(where: { $0.id == volume.id }) else { return nil }
+                            if book.intro.isEmpty { book = (try? await NovelBooks.shared.details(book)) ?? book }
+                            return .init(status: book.kind.split(whereSeparator: { ",， ".contains($0) }).first.map { ContentText.display(String($0)) }, blurb: book.intro)
+                        }
+                        .transition(.opacity)
+                    } else {
+                        Color.clear.frame(height: max(0, Layout.gutter - Layout.sectionSpacing))
+                    }
+                    if let source = store.currentExplore {
+                        NovelExploreBrowse(source: source, found: { books in
+                            guard books.count > 2, books.map(\.id) != featured.map(\.id) else { return }
+                            withAnimation(ContinuousMotion.settle) { featured = books }
+                        })
+                        .id(source.key + source.revision)
+                    } else if store.searchable.isEmpty {
+                        EmptyResults(symbol: "books.vertical", title: L10n.text("No Book Sources"),
+                                     message: L10n.text("Turn on book sources under Sources › Book Sources to read here."))
+                    } else {
+                        EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"),
+                                     message: L10n.text("Your sources have no explore pages. Search for a title or an author."),
+                                     action: L10n.text("Search Books"), actionSymbol: "magnifyingglass") { openRoute?(Route { AnyView(NovelSearchView()) }) }
+                    }
+                }
+                .padding(.bottom, Layout.gutter)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            #if !os(tvOS)
+            .scrollDismissesKeyboard(.interactively)
+            #endif
+        }
+        .background { MangaTintedBackdrop(tint: featuredStyle == .off || featured.isEmpty ? nil : tint.tint).underSectionBar() }
+        .onChange(of: store.currentExplore?.key) { featured = []; tint.tint = nil }
+    }
+
+    // MARK: The bar
+
+    #if !os(tvOS)
+    /// The switch in the middle and one menu at the end hold everything the page has.
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        #if os(iOS)
+        // A wide iPad has its tabs in the middle of the bar: beside them the switch needs no second row.
+        ToolbarItem(placement: roomy ? .topBarLeading : .principal) { if !nothing { sectionSwitch } }
+        #else
+        ToolbarItem(placement: .principal) { if !nothing { sectionSwitch } }
+        #endif
+        ToolbarItem(placement: .primaryAction) {
+            Menu {
+                if !nothing {
+                    if chosen == .library {
+                        Menu(L10n.text("Category"), menuIcon: "tag") { NovelShelfCategoryPicker() }
+                        Menu(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down") { NovelShelfSortPicker() }
+                        Menu(L10n.text("Bookshelf Style"), menuIcon: "books.vertical") { MangaShelfStylePicker(key: NovelShelfKeys.style) }
+                    } else {
+                        Menu(L10n.text("Featured Books"), menuIcon: "rectangle.portrait") {
+                            MangaFeaturedPicker(key: NovelShelfKeys.featured, standard: .cards, title: L10n.text("Featured Books"))
+                        }
+                    }
+                }
+                Section {
+                    if !store.searchable.isEmpty {
+                        Button(L10n.text("Search Books"), menuIcon: "magnifyingglass") { openRoute?(Route { AnyView(NovelSearchView()) }) }
+                            .accessibilityIdentifier("novel.search")
+                    }
+                    if chosen == .library, !store.shelf.isEmpty {
+                        Button(L10n.text("Search Bookshelf"), menuIcon: "text.magnifyingglass") { openRoute?(Route { AnyView(NovelShelfView()) }) }
+                        Button(L10n.text("Select Books"), menuIcon: "checklist") { openRoute?(Route { AnyView(NovelShelfView(startsEditing: true)) }) }
+                            .accessibilityIdentifier("novel.shelf.edit")
+                    }
+                }
+                Section {
+                    Button(L10n.text("Import Books"), menuIcon: "square.and.arrow.down") { importing = true }.accessibilityIdentifier("novel.import")
+                    Button(L10n.text("Add by URL"), menuIcon: "link") { addingByURL = true }.accessibilityIdentifier("novel.addByURL")
+                }
+                Section {
+                    Button(L10n.text("Book Sources"), menuIcon: "server.rack") { openRoute?(Route { AnyView(NovelSourcesView()) }) }
+                    Button(L10n.text("Settings"), menuIcon: "gearshape") { showingSettings = true }.accessibilityIdentifier("novel.settings")
+                }
+            } label: { Image(systemName: "ellipsis") }
+            .menuIndicator(.hidden)
+            .accessibilityLabel(L10n.text("More")).accessibilityIdentifier("novel.page.more")
+        }
+    }
+    #endif
 
     #if !os(tvOS)
     private func runImport(_ urls: [URL]) async {
@@ -264,6 +339,8 @@ struct NovelExploreBrowse: View {
     let source: NovelSource
     /// On the Audiobooks page's own browsing (#10045): takes the audiobook source picked, and leaves Novels' alone.
     var choose: ((String) -> Void)? = nil
+    /// Told the first books of the list on show, for the covers over it.
+    var found: (([NovelBook]) -> Void)? = nil
     @Environment(Store.self) private var appStore
     @State private var store = NovelStore.shared
     @State private var kinds: [NovelExploreKind]?
@@ -322,7 +399,7 @@ struct NovelExploreBrowse: View {
             } else if loadedRevision != revision {
                 ProgressView().frame(maxWidth: .infinity).padding(40)
             } else if let current {
-                NovelBookGrid(id: source.key + current.key, kept: { await NovelBooks.shared.keptExplore(source.key, url: current.kind.url) }) { page in
+                NovelBookGrid(id: source.key + current.key, kept: { await NovelBooks.shared.keptExplore(source.key, url: current.kind.url) }, found: found) { page in
                     try await NovelBooks.shared.explore(source.key, url: current.kind.url, page: page)
                 }
                 .id(revision)
@@ -657,6 +734,7 @@ struct NovelBookGrid: View {
     var id: String
     /// The first page as last seen, shown until `load` answers (#2121).
     var kept: (() async -> [NovelBook]?)? = nil
+    var found: (([NovelBook]) -> Void)? = nil
     let load: (Int) async throws -> [NovelBook]
     @State private var books: [NovelBook] = []
     @State private var page = 0
@@ -682,6 +760,13 @@ struct NovelBookGrid: View {
             .padding(.horizontal, Layout.gutter)
             if books.isEmpty, loading, failure == nil { ProgressView().padding(.top, 60) }
             footer
+        }
+        .onChange(of: books.prefix(8).map(\.id)) {
+            guard let found else { return }
+            var known = Set<String>()
+            var first: [NovelBook] = []
+            for book in books.prefix(30) where first.count < 8 && !book.cover.isEmpty && known.insert(book.id).inserted { first.append(book) }
+            found(first)
         }
         .task(id: id) {
             guard shownID != id || books.isEmpty else { return }
@@ -1065,12 +1150,15 @@ private struct ShelfReader: ViewModifier {
 struct NovelShelfView: View {
     /// From Music's Audiobooks tile (#8044): the shelf's audiobooks only, under their own title.
     var onlyAudio = false
+    /// Opened to choose books: with the ticks out.
+    var startsEditing = false
     @State private var store = NovelStore.shared
     @State private var reading: NovelReading?
     /// While on, a card ticks instead of opening, so a full shelf can be emptied at once (#1845).
     @State private var editing = false
     @State private var selected: Set<String> = []
     @State private var confirming = false
+    @State private var started = false
     /// A full shelf is long: a search finds a book by its title or author, as typed or by pinyin (#7271).
     @State private var query = ""
     /// Books and audiobooks share one shelf, mixed together; these chips show one kind at a time
@@ -1139,23 +1227,8 @@ struct NovelShelfView: View {
             }
             LazyVGrid(columns: NovelLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                 ForEach(shown) { entry in
-                    if editing {
-                        Button {
-                            if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
-                        } label: {
-                            NovelCard(entry: entry)
-                                .overlay(alignment: .topLeading) {
-                                    Image(systemName: selected.contains(entry.id) ? "checkmark.circle.fill" : "circle")
-                                        .font(.title3)
-                                        .foregroundStyle(selected.contains(entry.id) ? Brand.accent : .secondary)
-                                        .background(Circle().fill(.thinMaterial).padding(2))
-                                        .padding(6)
-                                }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("novel.shelf.select." + entry.id)
-                    } else {
-                        NovelShelfBookLink(entry: entry, reading: $reading)
+                    NovelShelfBookLink(entry: entry, reading: $reading, ticked: editing ? selected.contains(entry.id) : nil) {
+                        if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
                     }
                 }
             }
@@ -1165,6 +1238,7 @@ struct NovelShelfView: View {
         .catalogSearchable(text: $query, prompt: L10n.text("Title or author"))
         .background { Backdrop() }
         .screenTitle(L10n.text(onlyAudio ? "Audiobooks" : "Bookshelf"))
+        .onAppear { if startsEditing, !started { started = true; editing = true } }
         .shelfReader($reading)
         #if !os(tvOS)
         .toolbar {
