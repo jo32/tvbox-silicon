@@ -82,6 +82,9 @@ struct TVMInput {
     /// The stream whose Dolby Vision configuration is stale: profile 7 declared, but no RPU in its first frames (a base
     /// layer kept alone, its RPUs and enhancement layer stripped). It is the HDR10 base it is; -1 when none.
     int doviAbsent;
+    /// The streams (a bit each, the first 64) whose container declares their Dolby Vision, before `probe_colors` adds
+    /// what one left out.
+    uint64_t doviDeclared;
 };
 
 static int input_read(void *opaque, uint8_t *buffer, int size) {
@@ -389,6 +392,11 @@ static TVMInput *open_input(void *context, TVMReadFunction read, TVMInterruptFun
     status = avformat_find_stream_info(format, NULL);
     if (status < 0) { tvm_close(input); fail(error, errorSize, status, "stream info"); return NULL; }
     if (!prepare) return input;
+    for (unsigned index = 0; index < format->nb_streams && index < 64; index++) {
+        const AVCodecParameters *par = format->streams[index]->codecpar;
+        if (av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_DOVI_CONF))
+            input->doviDeclared |= 1ULL << index;
+    }
     if (size >= 0) probe_colors(format);
     // Any of its packets tells (the first read, or one after those `probe_colors` decoded); the rewind below follows.
     if (size >= 0) probe_dovi_layer(input);
@@ -471,6 +479,7 @@ int tvm_stream(const TVMInput *input, int index, TVMStream *out) {
         out->doviProfile = record->dv_profile; out->doviLevel = record->dv_level;
         out->doviCompatibility = record->dv_bl_signal_compatibility_id;
     }
+    out->doviUndeclared = out->doviProfile > 0 && index < 64 && !(input->doviDeclared >> index & 1);
     if (input->doviAbsent == index) out->doviProfile = out->doviLevel = out->doviCompatibility = -1;
     out->doviEnhancement = input->doviLayerStream == index ? input->doviLayer : 0;
     out->doviSeparateLayer = input->doviLayerStream == index && input->doviSeparate;

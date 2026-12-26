@@ -118,6 +118,41 @@ import Testing
             + ["/v2/file/get_video_preview_play_info", "cdn fhd.m3u8"])
     }
 
+    /// An original the drive sends too slowly (#10035) gives way to the transcoded copy; one that keeps up doesn't.
+    @Test func aSlowOriginalGivesWayToTheTranscodedCopy() async throws {
+        AliyunStub.reset()
+        let saved = AliyunSaved("r1")
+        let drive = AliyunFiles(session: AliyunStub.session, load: { saved.token }, store: { saved.replace($0, with: $1) })
+        #expect(try await drive.stream("2:v1", name: "第1集.mkv").scheme == CloudStreams.scheme)
+        // 1,234,567 bytes over 100 s want 12 KB/s.
+        #expect(await !drive.playsCopy("2:v1", name: "第1集.mkv", speed: 20_000, duration: 100))
+        #expect(try await drive.stream("2:v1", name: "第1集.mkv").scheme == CloudStreams.scheme)
+        #expect(await drive.playsCopy("2:v1", name: "第1集.mkv", speed: 5_000, duration: 100))
+        let copy = try await drive.stream("2:v1", name: "第1集.mkv")
+        #expect(copy.lastPathComponent == "fhd.m3u8" && CloudStreams.driveCopy(copy)?.tooSlow == true)
+        // The copy refused: the original again.
+        AliyunStub.refuseCopies()
+        #expect(try await drive.stream("2:v1", name: "第1集.mkv").scheme == CloudStreams.scheme)
+    }
+
+    @Test func waitingTwentySecondsOfTheLastTwoMinutesIsSlow() {
+        let file = URL(string: "tvbox-files://file?drive=aliyun&id=1")!, next = URL(string: "tvbox-files://file?drive=aliyun&id=2")!
+        var slow = SlowOriginal(), said: [Int] = []
+        // Ten seconds of waiting, a minute of playing, ten more.
+        for second in 0...100 where slow.update(waiting: second <= 10 || second > 70, file: file, now: Double(second)) { said.append(second) }
+        #expect(said == [81])
+        slow = SlowOriginal()
+        // Short waits minutes apart, and the time the app was suspended, are not.
+        said = []
+        for minute in 0..<10 {
+            for second in 0...8 where slow.update(waiting: true, file: file, now: Double(minute * 130 + second)) { said.append(second) }
+        }
+        // Another episode starts over.
+        slow = SlowOriginal()
+        for second in 0...30 where slow.update(waiting: true, file: second <= 15 ? file : next, now: Double(second)) { said.append(second) }
+        #expect(said.isEmpty)
+    }
+
     /// Both links refused (#9555): the server's reason is the error. A link taken another way plays with those headers.
     @Test func aRefusedCopySaysWhyAndAnotherWayIsKept() async throws {
         AliyunStub.reset()
@@ -216,6 +251,7 @@ final class AliyunStub: URLProtocol, @unchecked Sendable {
     static func reset() { lock.withLock { log = []; spent = []; current = ""; sessions = [:]; wrongSignatures = 0; downloadsRefused = false; copiesRefused = false; page = AliyunFiles.referer } }
     /// The download server refuses the API's links (HTTP 403), as it did for #7566.
     static func refuseDownloads() { lock.withLock { downloadsRefused = true } }
+    static func refuseCopies() { lock.withLock { copiesRefused = true } }
     static func refuseEverything() { lock.withLock { downloadsRefused = true; copiesRefused = true } }
     /// The download server takes requests from this page only.
     static func takeOnly(_ referer: String) { lock.withLock { page = referer } }

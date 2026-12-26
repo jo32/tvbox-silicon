@@ -102,8 +102,7 @@ public actor WebDAV {
     }
 
     private func refusal(_ server: AListServer) -> Error {
-        server.username.isEmpty ? CloudFilesError.signInRequired(server.name)
-            : TVError.unsupported(L10n.text("%@ didn't accept the user name and password.", server.name))
+        server.signInRefused
     }
 
     private func propfind(_ server: AListServer, path: String, folder: Bool, depth: Int) async throws -> (status: Int, data: Data, url: URL?) {

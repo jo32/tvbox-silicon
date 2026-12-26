@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// The on-device plugin queue turning a caller away because it is full. That is this device's queue, not the
 /// source: the same call works once the calls ahead of it finish.
@@ -53,6 +54,7 @@ final class SerializedPluginWorker: @unchecked Sendable {
     }
     private let lock = NSLock()
     private let execute: @Sendable (String, String) -> Result<String, Error>
+    private let ran = OSAllocatedUnfairLock(initialState: false)
     /// Tells the host a running call lost its callers (resources, request id). The id reaches the
     /// host as the request's `request` field.
     private let abandon: (@Sendable (String, String) -> Void)?
@@ -82,8 +84,15 @@ final class SerializedPluginWorker: @unchecked Sendable {
         self.timeout = timeout; self.searchTimeout = searchTimeout; self.interactiveTimeout = interactiveTimeout; self.maximumPending = maximumPending
         self.maximumWaiting = max(maximumPending, maximumWaiting ?? 0)
         self.searchWidth = width; self.interactiveWidth = max(1, interactiveWidth)
-        self.abandon = abandon; self.execute = execute
+        self.abandon = abandon
+        self.execute = { [ran] resources, json in
+            ran.withLock { $0 = true }
+            return execute(resources, json)
+        }
     }
+
+    /// Whether any call went to the host since launch: before the first one there is no runtime, and nothing to ask it.
+    var hasRun: Bool { ran.withLock { $0 } }
 
     func request(resources: String, json: String, search: Bool = false, onStart: (@Sendable () -> Void)? = nil) async throws -> String {
         let id = UUID()

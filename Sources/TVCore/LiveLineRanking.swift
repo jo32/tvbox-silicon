@@ -3,7 +3,8 @@ import Foundation
 /// How a live channel's lines are tried when choosing one (#8326): known fast lines first, then fair, slow, lines not
 /// measured yet, and known failures last; lines of the same rank keep their order. Built only from answers
 /// `ChannelProbe` already keeps (Check Lines, or the response times shown beside channels), so no extra request is
-/// made and the result is predictable.
+/// made and the result is predictable. When the viewer sorts by response time (#9991), lines with no measurement
+/// left are measured as the channel opens and the list is re-sorted around the line playing.
 public enum LiveLineRanking {
     /// Settings › Live TV › Sort Lines by Response Time (#5516), off unless chosen: the player's line list goes by
     /// `sorted` instead of the playlists' order.
@@ -20,6 +21,15 @@ public enum LiveLineRanking {
             case .failed: (index, Int.max)
             }
         }.sorted { $0.time < $1.time }.map(\.index)
+    }
+
+    /// Where the lines at `positions` in the `old` order sit in the `new` order: re-sorting a channel's lines
+    /// around the line playing (and the ones tried or given up on) keeps each of them the same line.
+    public static func remapped(_ positions: [Int], from old: [Int], to new: [Int]) -> [Int] {
+        positions.compactMap { position in
+            guard old.indices.contains(position) else { return nil }
+            return new.firstIndex(of: old[position])
+        }
     }
 
     /// fast → fair → slow → not measured → failed.

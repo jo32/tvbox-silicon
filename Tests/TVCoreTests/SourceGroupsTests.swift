@@ -194,10 +194,35 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(!SubscriptionFiling.away(entry: subscription, groups: [group, partlyHidden], document: partly, folders: [folder], folderKey: folderKey))
     #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [group, partlyHidden],
                                              documents: [subscription.address: partly], folders: [folder], folderKey: folderKey).isEmpty)
-    // Off, or keeping a group of its own, it stays.
+    // Off, or with a source of its own that was never filed, it stays.
     #expect(SubscriptionFiling.awayAddresses(entries: [entry(copy.origin.absoluteString, name: "One", enabled: false)], groups: [group], documents: documents, folders: [folder], folderKey: folderKey).isEmpty)
-    let own = SourceGroup(kind: .subscription(subscription.address), title: "One", sites: [])
-    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [group, own], documents: documents, folders: [folder], folderKey: folderKey).isEmpty)
+    let own = SourceGroup(kind: .subscription(subscription.address), title: "One", sites: [site, other])
+    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [group, own], documents: [subscription.address: partly], folders: [folder], folderKey: folderKey).isEmpty)
+}
+
+/// Hide Grouped Subscriptions with the page's own groups, where a filed source stays in its subscription's too (#9935).
+@Test func aSubscriptionFiledWholeStandsDownInThePagesGroups() throws {
+    let first = try document("https://one.example/a.json", keys: ["show", "other"])
+    let second = try document("https://two.example/b.json", keys: ["more"])
+    let one = entry(first.origin.absoluteString, name: "One", enabled: true), two = entry(second.origin.absoluteString, name: "Two", enabled: true)
+    let documents = [one.address: first, two.address: second]
+    let merged = try #require(Subscription.merge([first, second]))
+    let folderKey = { (site: Site) in SourceFolders.key(site, origin: merged.origin) }
+    func away(filing keys: Set<String>, pinned: Set<String> = [], hidden: Set<String> = []) -> Set<String> {
+        let folder = SourceFolder(id: "mine", name: "Mine", keys: merged.sites.filter { keys.contains($0.key) }.map(folderKey))
+        let groups = SourceGroups.make(entries: [one, two], documents: documents, builtIns: [], builtInOrigin: merged.origin, mergedSites: merged.sites,
+                                       pinOrder: merged.sites.filter { pinned.contains($0.key) }, userHidden: { hidden.contains($0.key) },
+                                       includeHidden: false, jarURL: nil, folders: [folder], folderKey: folderKey)
+        return SubscriptionFiling.awayAddresses(entries: [one, two], groups: groups, documents: documents, folders: [folder], folderKey: folderKey)
+    }
+    #expect(away(filing: []).isEmpty)
+    #expect(away(filing: ["show"]).isEmpty)
+    #expect(away(filing: ["show", "other"]) == [one.address])
+    #expect(away(filing: ["show", "other", "more"]) == [one.address, two.address])
+    // Filed and hidden or pinned still counts as filed; hidden or pinned alone keeps the card.
+    #expect(away(filing: ["show", "other"], pinned: ["show"], hidden: ["other"]) == [one.address])
+    #expect(away(filing: ["show"], pinned: ["other"]).isEmpty)
+    #expect(away(filing: ["show"], hidden: ["other"]).isEmpty)
 }
 
 @Test func driveSourcesGetTheirOwnGroupAfterRecommendedAndKeepTheirOtherGroups() throws {

@@ -94,3 +94,28 @@ private func video(_ name: String, year: String? = nil, id: String? = nil) -> Vi
     #expect(ranked.map(\.site.key) == ["a", "b"])
     #expect(ranked.allSatisfy { !$0.decisive })
 }
+
+/// Picking a season and picking a source coexist (#10089): an Emby series is one candidate holding every season,
+/// so season three from it is not replaced by another source's season-three title once the viewer chose Emby,
+/// and that source's own season-three title wins over another source's either way.
+@Test func sourceTitleMatchPickKeepsTheViewersSourceAcrossSeasons() {
+    let wanted = SourceTitleMatch.Wanted(names: ["庆余年"], year: 2019, numberedSeasons: true)
+    let emby = Site(key: "builtin.files.alist.1", name: "我的emby", type: 3, api: "csp_YingxiaCloudFiles",
+                    raw: ["cloudFilesMediaServerKind": .string("emby")])
+    let cat = site("cat")
+    let matches = SourceTitleMatch.candidates([video("庆余年")], site: emby, wanted: wanted)
+        + SourceTitleMatch.candidates([video("庆余年"), video("庆余年 第三季")], site: cat, wanted: wanted)
+    let chosen = matches[0]
+    #expect(SourceTitleMatch.isWholeSeries(chosen))
+    #expect(SourceTitleMatch.pick(matches: matches, chosen: chosen, season: 3, finished: true,
+                                  pickedByViewer: true)?.site.key == emby.key)
+    // Settled on by the page, not picked: another source's third season stands in, as before.
+    #expect(SourceTitleMatch.pick(matches: matches, chosen: chosen, season: 3, finished: true,
+                                  pickedByViewer: false)?.site.key == cat.key)
+    // The chosen source's own third season wins over another source's.
+    let own = SourceTitleMatch.candidates([video("庆余年"), video("庆余年 第三季")], site: cat, wanted: wanted)
+    #expect(SourceTitleMatch.pick(matches: matches, chosen: own[0], season: 3, finished: true,
+                                  pickedByViewer: false)?.video.name == "庆余年 第三季")
+    #expect(SourceTitleMatch.pick(matches: matches, chosen: chosen, season: nil, finished: false,
+                                  pickedByViewer: false)?.site.key == emby.key)
+}
