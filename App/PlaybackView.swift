@@ -4453,15 +4453,15 @@ extension PlaybackSession {
             }
             prepared.url = address
         }
-        // A source that unwrapped its own Go multi-thread proxy also declared how many connections it
-        // reads with (`thread`). Stream that exact CDN link with the declared parallel reads, so Remux's
-        // single-connection rule for other sources never touches it (#10081).
+        // A source that wraps its CDN link in its own Go proxy says it is read on several connections (`thread`), and
+        // through one the drive sent 0.1 MB/s (#10081). That link streams like any other drive file; every other link
+        // keeps `Remux.httpSource`'s one connection.
         if let thread = await EmbeddedJarHost.shared.revealedDirect(address) {
             try Task.checkCancellation()
             let revealed = address
             if let direct = await EmbeddedJarHost.probeDirect(revealed, headers: channel.headers) {
                 try Task.checkCancellation()
-                address = CloudStreams.register(direct, parallel: thread, renewal: renewal(for: channel, length: direct.length, name: direct.name)) {
+                address = CloudStreams.register(direct, parallel: thread < CloudStreams.usualConnections ? thread : nil, renewal: renewal(for: channel, length: direct.length, name: direct.name)) {
                     await EmbeddedJarHost.probeDirect(revealed, headers: channel.headers)
                 }
                 prepared.url = address

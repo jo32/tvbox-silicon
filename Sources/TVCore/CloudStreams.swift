@@ -28,6 +28,9 @@ public enum CloudStreams {
         }
     }
 
+    /// Connections a drive file is read ahead on unless its source wants fewer.
+    public static let usualConnections = CloudByteStream.parallel
+
     /// A playable address for `source`. `refresh` resolves the file again when its CDN link expires. `parallel` caps
     /// the connections it reads ahead on; a proxy that downloads each request with its own threads wants one.
     /// `renewal`, when `refresh` gives nothing new (the same expired link, or none), asks the source for the episode

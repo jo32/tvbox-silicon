@@ -840,6 +840,16 @@ import VideoToolbox
         #expect(try await source.read(at: 0, count: 16).count == 16)
     }
 
+    /// A link a source reads on several connections (#10081) streams like a drive file once it told its length; a playlist
+    /// behind such a link is no file to read in pieces.
+    @Test func aRevealedLinkIsAFileUnlessItIsAPlaylist() async throws {
+        let file = RangeServer.add("revealed-\(UUID().uuidString).mkv", Data([0x1A, 0x45, 0xDF, 0xA3]) + Data(count: 5000))
+        let source = try #require(await EmbeddedJarHost.probeDirect(file, headers: ["X-Test": "1"], configuration: RangeServer.configuration))
+        #expect(source.length == 5004 && source.url == file && source.headers == ["X-Test": "1"])
+        let list = RangeServer.add("revealed-\(UUID().uuidString)", Data("#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:4,\na.ts\n".utf8))
+        #expect(await EmbeddedJarHost.probeDirect(list, headers: [:], configuration: RangeServer.configuration) == nil)
+    }
+
     @Test func aLinkThatSendsTheRestOfTheFileIsReadThroughOneResponse() async throws {
         let size = 12 << 20
         var bytes = Data(count: size)

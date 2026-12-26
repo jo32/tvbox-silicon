@@ -207,16 +207,11 @@ public class CloudDriveBridgeTest {
             check(CloudDriveBridge.revealedThread("https://example.com/other.mp4") == 0, "Unrelated link was registered");
             check(new JSONObject(tvbox.runtime.InProcessHost.request("{\"command\":\"revealedDirect\",\"url\":\"https://example.com/other.mp4\"}")).getInt("result") == 0,
                 "revealedDirect answered an unregistered link");
-            // Expired registrations are dropped.
-            var field = CloudDriveBridge.class.getDeclaredField("revealed"); field.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            var map = (Map<String, Object>) field.get(null);
-            check(map.containsKey(aowuCdn), "Registration was not stored");
-            var revealed = Class.forName("tvbox.runtime.CloudDriveBridge$Revealed").getDeclaredConstructor(int.class, long.class);
-            revealed.setAccessible(true);
-            map.put(aowuCdn, revealed.newInstance(16, System.currentTimeMillis() - 1));
-            check(CloudDriveBridge.revealedThread(aowuCdn) == 0, "Expired registration was kept");
-            check(!map.containsKey(aowuCdn), "Expired registration was not removed");
+            // Only the last 256 links are kept.
+            for (int i = 0; i < 256; i++)
+                bridge.rewriteAddress("http://127.0.0.1:2525/proxy?url=" + URLEncoder.encode("https://cdn.example.com/" + i, StandardCharsets.UTF_8) + "&thread=8");
+            check(CloudDriveBridge.revealedThread("https://cdn.example.com/255") == 8, "Latest link was dropped");
+            check(CloudDriveBridge.revealedThread(aowuCdn) == 0, "Remembered links grow without end");
         }
     }
 

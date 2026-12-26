@@ -40,30 +40,23 @@ public final class CloudDriveBridge implements AutoCloseable {
     private volatile Proxy proxy;
     private final java.util.concurrent.atomic.AtomicInteger configurationReads = new java.util.concurrent.atomic.AtomicInteger();
     /**
-     * The `thread` a source declared when unwrapping its own Go multi-thread proxy (#10081). Keyed by the
-     * revealed CDN link, so the app can read that file with the same number of connections the source asked for
-     * without changing how any other link is read. Bounded and expiring; never carries credentials.
+     * The `thread` a source declared when unwrapping its own Go multi-thread proxy (#10081), by the CDN link it
+     * wrapped, so the app can read that file on several connections without changing how any other link is read.
+     * The last 256 links, never sent anywhere.
      */
-    private static final Map<String, Revealed> revealed = new ConcurrentHashMap<>();
-    private record Revealed(int thread, long expiresAt) {}
-    private static final long REVEALED_TTL = 30 * 60_000L;
     private static final int REVEALED_LIMIT = 256;
+    private static final Map<String, Integer> revealed = Collections.synchronizedMap(new LinkedHashMap<>() {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) { return size() > REVEALED_LIMIT; }
+    });
 
     private static void rememberRevealed(String address, int thread) {
-        if (thread <= 1) return;
-        long now = System.currentTimeMillis();
-        revealed.entrySet().removeIf(entry -> entry.getValue().expiresAt() < now);
-        if (revealed.size() >= REVEALED_LIMIT) revealed.entrySet().removeIf(entry -> entry.getValue().expiresAt() < now + REVEALED_TTL / 2);
-        revealed.put(address, new Revealed(Math.min(thread, 32), now + REVEALED_TTL));
+        if (thread > 1) revealed.put(address, thread); else revealed.remove(address);
     }
 
     /** The declared `thread` for a link this bridge unwrapped, or 0 when the link was not unwrapped. */
     public static int revealedThread(String address) {
-        if (address == null) return 0;
-        Revealed found = revealed.get(address);
-        if (found == null) return 0;
-        if (found.expiresAt() < System.currentTimeMillis()) { revealed.remove(address, found); return 0; }
-        return found.thread();
+        Integer thread = address == null ? null : revealed.get(address);
+        return thread == null ? 0 : thread;
     }
 
     public CloudDriveBridge(Path cache) throws IOException {
