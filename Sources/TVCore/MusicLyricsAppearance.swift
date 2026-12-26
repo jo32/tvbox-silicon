@@ -210,3 +210,15 @@ extension MusicLyrics {
         return MusicLyrics(lines: lines, synced: true, platform: .qq)
     }
 }
+
+/// Music Settings › Auto-Hide Controls in Lyrics (`musicLyricsAutoHide`, #8165). Off until switched on.
+/// Standard Now Playing already fills the screen with the lines when this is on; Turntable uses the same rule (#10019).
+public enum MusicLyricsAutoHide {
+    public static let key = "musicLyricsAutoHide"
+
+    /// Whether the idle wait may fade the title, controls and deck, leaving the lyrics alone.
+    public static func canHide(enabled: Bool, lyricsOpen: Bool, playing: Bool, hasLines: Bool,
+                               timingShown: Bool = false, voiceOver: Bool = false) -> Bool {
+        enabled && lyricsOpen && playing && hasLines && !timingShown && !voiceOver
+    }
+}

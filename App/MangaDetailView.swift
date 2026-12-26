@@ -9,6 +9,8 @@ struct MangaReading: Identifiable {
     var page: Int
     /// Which half of a split spread to open on, when continuing.
     var part: String? = nil
+    /// `MangaDetails.groupEnds`; empty where only the chapters are known.
+    var groupEnds: [Int] = []
     var id: String { comic.identity }
 }
 
@@ -147,7 +149,7 @@ struct MangaDetailView: View {
             #if DEBUG
             // `-qaMangaReadUpTo <n>` and `-qaMangaBookmarks <n,n>`: what the chapters' long-press menu does, for screenshots.
             if let upTo = UserDefaults.standard.object(forKey: "qaMangaReadUpTo") as? String, let at = Int(upTo), loaded.chapters.indices.contains(at) {
-                store.markChaptersRead(upTo: loaded.chapters[at], in: loaded.chapters, chapters: loaded.chapters, of: named)
+                store.markChaptersRead(upTo: loaded.chapters[at], in: loaded.chapters, chapters: loaded.chapters, groupEnds: loaded.groupEnds, of: named)
             }
             for at in (UserDefaults.standard.string(forKey: "qaMangaBookmarks") ?? "").split(separator: ",").compactMap({ Int($0) })
             where loaded.chapters.indices.contains(at) && !store.isBookmarked(loaded.chapters[at].id, of: comic) {
@@ -185,7 +187,7 @@ struct MangaDetailView: View {
 
     private func read(at index: Int, page: Int, part: String? = nil) {
         guard let details else { return }
-        reading = MangaReading(comic: details.comic.merged(comic), chapters: details.chapters, chapter: index, page: page, part: part)
+        reading = MangaReading(comic: details.comic.merged(comic), chapters: details.chapters, chapter: index, page: page, part: part, groupEnds: details.groupEnds)
     }
 
     /// Switches to this comic on another installed source (#2489): searches the other source by title and opens the
@@ -782,7 +784,7 @@ struct MangaDetailView: View {
         // The first chapter has nothing before it: Mark as Read says it all.
         if list.first != chapter {
             Button(L10n.text("Mark as Read Up to Here"), menuIcon: "text.badge.checkmark") {
-                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: list, chapters: chapters, of: named) }
+                withAnimation(.smooth) { store.markChaptersRead(upTo: chapter, in: list, chapters: chapters, groupEnds: details?.groupEnds ?? [], of: named) }
             }
         }
         let bookmarked = store.isBookmarked(chapter.id, of: comic)
@@ -891,7 +893,7 @@ struct MangaDetailView: View {
         .environment(\.colorScheme, .dark)
         .navigationTitle("")
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         .animation(.smooth(duration: 0.3), value: details != nil)
         .task(id: coverURL) { await loadHeroCover() }
     }

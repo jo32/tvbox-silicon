@@ -86,6 +86,7 @@ public final class InProcessHost {
             if ("recoverProxy".equals(input.optString("command"))) return recoverProxy(input.getString("url"));
             if ("recoverListeners".equals(input.optString("command"))) return recoverListeners();
             if ("directMedia".equals(input.optString("command"))) return directMedia(input.getString("url"));
+            if ("revealedDirect".equals(input.optString("command"))) return revealedDirect(input.getString("url"));
             if ("trim".equals(input.optString("command"))) { ConvertAhead.release(); return new JSONObject().put("result", trim("memory pressure", true)).toString(); }
             if ("cancel".equals(input.optString("command"))) return cancel(input.optString("request"));
             // Background work: it yields to every plugin request (see ConvertAhead).
@@ -195,6 +196,11 @@ public final class InProcessHost {
             }
             return new JSONObject().put("result", address).toString();
         } finally { gate.readLock().unlock(); }
+    }
+
+    /** {@code {"command":"revealedDirect","url":…}}: the `thread` declared when this CDN link was unwrapped, or 0. */
+    private static String revealedDirect(String address) throws Exception {
+        return new JSONObject().put("result", CloudDriveBridge.revealedThread(address)).toString();
     }
 
     /** {@code {"command":"directMedia","url":…}}: the CDN request behind a cloud-drive proxy address. */

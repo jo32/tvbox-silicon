@@ -1911,6 +1911,10 @@ struct NovelReaderView: View {
                 Text(failure).font(.footnote).padding(.horizontal, 16).padding(.vertical, 10)
                     .glassSurface(.regular, in: Capsule()).padding(.bottom, 10)
             }
+            #if os(iOS)
+            // The music playing (#3465), while no panel is open; above the bar's shade, which reaches up behind it.
+            if panel == nil { ReaderMusicStrip().zIndex(1).transition(.opacity) }
+            #endif
             bottomPanel
                 #if os(tvOS)
                 .focusSection()
@@ -3689,6 +3693,75 @@ struct NovelRoundButtonStyle: ButtonStyle {
     }
 }
 
+#if !os(tvOS)
+/// Writing on a bookmark (#7935): the place is already marked, this adds the reader's own words.
+private struct BookmarkNoteEditor: View {
+    let bookmark: NovelBookmark
+    let colors: (background: Color, text: Color)
+    let save: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text: String
+
+    init(bookmark: NovelBookmark, colors: (background: Color, text: Color), save: @escaping (String) -> Void) {
+        self.bookmark = bookmark; self.colors = colors; self.save = save
+        _text = State(initialValue: bookmark.note ?? "")
+    }
+
+    var body: some View {
+        #if os(macOS)
+        // A plain fixed-size sheet, as the contents it opens from (`NovelReaderContents`).
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(L10n.text("Note")).font(.headline)
+                Spacer(minLength: 0)
+                Button(L10n.text("Cancel")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(L10n.text("Save")) { save(text); dismiss() }
+                    .keyboardShortcut("s")
+            }
+            .padding(.horizontal, 16).padding(.top, 16)
+            editor
+        }
+        .foregroundStyle(colors.text)
+        .frame(width: 440, height: 340)
+        .background(colors.background)
+        #else
+        NavigationStack {
+            editor
+                .foregroundStyle(colors.text)
+                .background(colors.background.ignoresSafeArea())
+                .navigationTitle(L10n.text("Note"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L10n.text("Save")) { save(text); dismiss() }
+                    }
+                }
+        }
+        .presentationDetents([.medium, .large])
+        #endif
+    }
+
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(bookmark.chapterTitle).font(.headline).lineLimit(1)
+            if !bookmark.excerpt.isEmpty {
+                Text(bookmark.excerpt).font(.callout).opacity(0.7).lineLimit(3)
+            }
+            TextEditor(text: $text)
+                .frame(minHeight: 140)
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .background(colors.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityIdentifier("novel.reader.bookmark.note")
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+    }
+}
+#endif
+
 /// The table of contents inside the reader, the current chapter in view, and the book's bookmarks beside it.
 private struct NovelReaderContents: View {
     let model: NovelReaderModel
@@ -3699,6 +3772,7 @@ private struct NovelReaderContents: View {
     /// A chapter, and how far into it.
     let open: (Int, Double) -> Void
     @State private var store = NovelStore.shared
+    @State private var editingNote: NovelBookmark?
 
     private var bookmarks: [NovelBookmark] { store.bookmarks(model.book, in: model.chapters) }
 
@@ -3779,6 +3853,13 @@ private struct NovelReaderContents: View {
                     }
             }
         }
+        #if !os(tvOS)
+        .sheet(item: $editingNote) { bookmark in
+            BookmarkNoteEditor(bookmark: bookmark, colors: colors) { note in
+                store.setBookmarkNote(note, on: bookmark.id, in: model.book)
+            }
+        }
+        #endif
     }
 }
 
@@ -3820,6 +3901,9 @@ extension NovelReaderContents {
                                 if !bookmark.excerpt.isEmpty {
                                     Text(bookmark.excerpt).font(.system(size: 23)).foregroundStyle(.secondary).lineLimit(2)
                                 }
+                                if let note = bookmark.note, !note.isEmpty {
+                                    Text(note).font(.system(size: 23)).lineLimit(3)
+                                }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -3847,6 +3931,7 @@ extension NovelReaderContents {
                                 Text(bookmark.created, format: .dateTime.month().day()).font(.caption).opacity(0.6)
                             }
                             if !bookmark.excerpt.isEmpty { Text(bookmark.excerpt).font(.callout).opacity(0.7).lineLimit(2) }
+                            if let note = bookmark.note, !note.isEmpty { Text(note).font(.callout).lineLimit(3) }
                         }
                         .foregroundStyle(colors.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -3854,6 +3939,9 @@ extension NovelReaderContents {
                     }
                     .accessibilityIdentifier("novel.reader.bookmark." + bookmark.id.uuidString)
                     .contextMenu {
+                        Button { editingNote = bookmark } label: {
+                            Label(L10n.text("Note"), menuIcon: "square.and.pencil")
+                        }
                         Button(role: .destructive) { store.removeBookmark(bookmark.id, from: model.book) } label: {
                             Label(L10n.text("Remove Bookmark"), menuIcon: "trash")
                         }

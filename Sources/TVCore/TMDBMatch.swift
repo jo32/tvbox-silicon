@@ -533,7 +533,7 @@ extension TMDBMatch {
     nonisolated(unsafe) private static let seasonEpisode = /[Ss][0-9]{1,2}\s*[Ee][Pp]?\s*([0-9]+)/
     nonisolated(unsafe) private static let episodeMark = /(?:第|[Ee][Pp]?\s*)([0-9]+)/
     /// The H of "H.265", right before its number.
-    nonisolated(unsafe) private static let codecPrefix = /(?:^|[^A-Za-z0-9])[HhXx][ ._]$/
+    nonisolated(unsafe) private static let codecPrefix = /(?:^|[^A-Za-z0-9])[HhXx][ ._-]$/
     nonisolated(unsafe) private static let digitRun = /[0-9]+(?:\.[0-9]+)?/
     nonisolated(unsafe) private static let seasonMark = /[Ss]([0-9]{1,2})\s*[Ee]/
     /// 第6期上, 第5期（上）, 第3集下集; not 第3集中字, whose 中 starts a word.

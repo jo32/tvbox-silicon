@@ -40,6 +40,14 @@ public struct NovelSource: Codable, Hashable, Sendable, Identifiable {
         return .milliseconds(Int(min(milliseconds, 60_000)))
     }
 
+    /// How many requests may be under way at once at that pace: "2/5000" allows two, a plain "1000" one after another.
+    var requestOverlap: Int {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+              let rate = Self.string(object["concurrentRate"]) else { return 1 }
+        let parts = rate.split(separator: "/").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        return parts.count == 2 ? Int(min(Double(NovelBooks.downloadLanes), max(1, parts[0]))) : 1
+    }
+
     public init?(object: [String: Any]) {
         guard let key = Self.string(object["bookSourceUrl"])?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty,
               JSONSerialization.isValidJSONObject(object),
@@ -60,6 +68,14 @@ public struct NovelSource: Codable, Hashable, Sendable, Identifiable {
         signsIn = !(form.isEmpty || form == "[]") || (login.lowercased().hasPrefix("http") && !login.contains(where: \.isWhitespace))
         json = String(decoding: data, as: UTF8.self)
         revision = PluginChecksum.sha256(data)
+    }
+
+    /// The audiobook sources among `sources` that can be browsed (#10045): the Audiobooks page
+    /// lists these beside the shelf, so a 听书 source is reachable from the listening page itself
+    /// and not only through Novels' explore picker. A searchable-only audio source stays out:
+    /// it has no explore lists to open, and search already asks it.
+    public static func audioExplorable(_ sources: [NovelSource]) -> [NovelSource] {
+        sources.filter { $0.isAudio && $0.explorable }
     }
 
     /// The sources a Legado book source file holds: a JSON array of sources, or one source object.

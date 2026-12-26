@@ -266,7 +266,7 @@ struct NovelDetailView: View {
         .ignoresSafeArea(edges: .top)
         .navigationTitle("")
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .barsColorScheme(.dark)
         .animation(.smooth(duration: 0.3), value: chapters.isEmpty)
     }
 
