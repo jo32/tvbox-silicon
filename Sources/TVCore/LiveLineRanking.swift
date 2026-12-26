@@ -5,6 +5,23 @@ import Foundation
 /// `ChannelProbe` already keeps (Check Lines, or the response times shown beside channels), so no extra request is
 /// made and the result is predictable.
 public enum LiveLineRanking {
+    /// Settings › Live TV › Sort Lines by Response Time (#5516), off unless chosen: the player's line list goes by
+    /// `sorted` instead of the playlists' order.
+    public static let sortsKey = "live.sortLinesBySpeed"
+
+    /// The places of `lines` by the response times already measured, quickest first, then the ones not measured, then the
+    /// ones that failed; lines that tie keep their order. Places rather than lines: what is remembered for a channel
+    /// (`LiveLineMemory`) goes by the playlists' order, whichever order the list shows.
+    public static func sortedIndices(_ lines: [Channel], result: (URL) -> ChannelProbe.Result?) -> [Int] {
+        lines.indices.map { index -> (index: Int, time: Int) in
+            switch result(lines[index].url) {
+            case .answered(let milliseconds): (index, milliseconds)
+            case nil: (index, Int.max - 1)
+            case .failed: (index, Int.max)
+            }
+        }.sorted { $0.time < $1.time }.map(\.index)
+    }
+
     /// fast → fair → slow → not measured → failed.
     public static func rank(_ speed: ChannelProbe.Speed?) -> Int {
         guard let speed else { return 3 }
