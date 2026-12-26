@@ -10,6 +10,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case home = "Watch Now", discover = "Discover", live = "Live TV", music = "Music", manga = "Manga", novels = "Novels", rss = "RSS", search = "Global Search", sites = "Sources", files = "Cloud Files", favorites = "Favorites", history = "Playback History", downloads = "Downloads", settings = "Settings", more = "More"
     /// Messages from the website (App/Announcements.swift); only the phone lists it, in More.
     case messages = "Messages"
+    /// Podcasts (#9218): a page More lists, and Edit Tab Bar orders with the other sections (#10091). Only the phone
+    /// lists it; it stays with Music, so hiding Music hides it too.
+    case podcasts = "Podcasts"
     /// Apple TV's sidebar item for the song playing, first while one is loaded; it opens the player.
     case nowPlaying = "Now Playing"
     /// Incognito mode (#3021): listed with the sections, as the owner asked, but a switch rather than a page. Choosing
@@ -49,6 +52,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .history: "clock.arrow.circlepath"
         case .settings: "slider.horizontal.3"
         case .messages: "megaphone.fill"
+        case .podcasts: "dot.radiowaves.left.and.right"
         case .more: "ellipsis"
         case .nowPlaying: "waveform"
         case .incognito: "eye.slash.fill"
@@ -835,6 +839,7 @@ struct SectionPage: View {
         case .history: PlaybackHistoryView()
         case .settings: SettingsView()
         case .messages: MessagesView()
+        case .podcasts: PodcastsView()
         case .festival: FestivalSectionPage()
         case .activity1, .activity2, .activity3: ActivitySectionPage(section: section)
         // Not pages: their tabs and rows act in place (Incognito switches, Now Playing opens the player).
@@ -1292,7 +1297,7 @@ extension AppSection {
         case .history: "history"
         case .settings: "sliders"
         case .incognito: "eye-off"
-        case .messages, .more, .nowPlaying, .festival, .activity1, .activity2, .activity3: nil
+        case .messages, .podcasts, .more, .nowPlaying, .festival, .activity1, .activity2, .activity3: nil
         }
     }
 }

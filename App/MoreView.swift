@@ -32,8 +32,8 @@ struct PhoneTabs: Equatable {
     static func slots(horizontal: UserInterfaceSizeClass?, vertical: UserInterfaceSizeClass?) -> Int {
         horizontal == .regular && vertical == .regular ? wideBarSlots : barSlots
     }
-    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings])
-    /// The iPad sidebar's order until the viewer arranges it. Messages is left out: only the phone lists it.
+    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings, .podcasts])
+    /// The iPad sidebar's order until the viewer arranges it. Messages and Podcasts are left out: only the phone lists them.
     /// RSS (#6035) is not among them: it lives on the Sources page.
     static let sidebarStandard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
     var bar: [AppSection]
@@ -52,7 +52,7 @@ struct PhoneTabs: Equatable {
     /// The sections of the iPad's sidebar (iOS 18 and later, full width), in the tab bar editor's order (#427).
     static func sidebar(stored: String, hiding hidden: [AppSection] = []) -> [AppSection] {
         let order = stored.isEmpty ? sidebarStandard : { let tabs = PhoneTabs(stored: stored); return tabs.bar + tabs.more }()
-        return order.filter { $0 != .messages && !hidden.contains($0) }
+        return order.filter { $0 != .messages && $0 != .podcasts && !hidden.contains($0) }
     }
 
     init(stored: String) {
@@ -113,6 +113,7 @@ extension AppSection {
         case .favorites: Brand.rose
         case .downloads: Brand.teal
         case .messages: Color(red: 1.0, green: 0.60, blue: 0.20)
+        case .podcasts: Color.red
         case .files: Color(red: 0.25, green: 0.62, blue: 0.98)
         case .settings, .more: Color(white: 0.56)
         case .incognito: Color(red: 0.42, green: 0.40, blue: 0.62)
@@ -139,6 +140,7 @@ extension AppSection {
         case .favorites: "k-heart-rose"
         case .downloads: "k-download-teal"
         case .messages: "k-megaphone-orange"
+        case .podcasts: "k-audio-lines-pink"
         case .files: "k-folder-blue"
         case .settings, .more: "k-settings-gray"
         case .incognito: "k-eye-off-violet"
@@ -298,12 +300,8 @@ struct MoreView: View {
                         ForEach(tabs.more) { section in
                             MoreRow(section: section, count: count(section), badge: badge(section))
                         }
-                        // Podcasts and Audiobooks have pages of their own but no section (#9218, #5201, #2945):
-                        // they were reachable only through Music's library, so More lists them beside the sections.
-                        if showsPodcasts {
-                            MoreListeningRow(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
-                                             tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
-                        }
+                        // Audiobooks still has a page of its own but no section (#9218, #5201, #2945):
+                        // More lists it beside the sections. Podcasts is a section now, so Edit Tab Bar can order it (#10091).
                         if showsAudiobooks {
                             MoreListeningRow(title: L10n.text("Audiobooks"), symbol: "headphones",
                                              tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
@@ -322,16 +320,10 @@ struct MoreView: View {
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
-                    if showsPodcasts || showsAudiobooks {
+                    if showsAudiobooks {
                         HStack(spacing: 12) {
-                            if showsPodcasts {
-                                MoreListeningTile(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
-                                                  tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
-                            }
-                            if showsAudiobooks {
-                                MoreListeningTile(title: L10n.text("Audiobooks"), symbol: "headphones",
-                                                  tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
-                            }
+                            MoreListeningTile(title: L10n.text("Audiobooks"), symbol: "headphones",
+                                              tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
@@ -446,8 +438,6 @@ struct MoreView: View {
         @AppStorage(TabIconChoices.key) private var storedIcons = ""
     }
 
-    /// Podcasts are part of Music, and stay out while it does.
-    private var showsPodcasts: Bool { !store.hiddenSections.contains(.music) }
     /// As in Music's library, once the bookshelf holds one (#8044).
     private var showsAudiobooks: Bool { !store.hiddenSections.contains(.novels) && audiobookCount > 0 }
     /// The audiobooks on the bookshelf, as Music's Audiobooks tile counts them (#8044).
@@ -470,6 +460,7 @@ struct MoreView: View {
         case .messages: announcements.all.count
         case .sites: store.subscription.map { store.orderedSites($0).count }
         case .music: musicSourceCount
+        case .podcasts: store.podcasts.shows.count
         // Count actual installed comic sources and loaded, deduplicated book sources, not the lists advertising them.
         case .manga: MangaStore.shared.sources.count
         case .novels: NovelStore.shared.sources.count

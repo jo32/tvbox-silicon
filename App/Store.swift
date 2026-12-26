@@ -429,7 +429,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// off in Settings › Appearance & Tab Bar › Hide or Show Sections on iOS (#8740). The tab order keeps them,
     /// so one switched back on returns to the place it had.
     var hiddenSections: [AppSection] {
-        automaticHiddenSections + userHiddenSections.filter { !automaticHiddenSections.contains($0) }
+        var hidden = automaticHiddenSections + userHiddenSections.filter { !automaticHiddenSections.contains($0) }
+        // Podcasts stays with Music (#9218): hiding Music hides Podcasts too, as More did before Edit Tab Bar listed it (#10091).
+        if hidden.contains(.music), !hidden.contains(.podcasts) { hidden.append(.podcasts) }
+        #if !os(iOS)
+        // Only the phone lists Podcasts, as it lists Messages.
+        if !hidden.contains(.podcasts) { hidden.append(.podcasts) }
+        #endif
+        return hidden
     }
     /// Where the viewer's own section switches are kept: comma-separated `AppSection` raw values, per device as the
     /// phone's tab order is — a Mac or Apple TV layout is unlike the phone's, and Apple TV has its own in Settings ›
