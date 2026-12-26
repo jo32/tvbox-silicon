@@ -84,7 +84,28 @@ public enum TMDBMatch {
         let stem = core.replacingOccurrences(of: #"\.(mp4|mkv|avi|ts|mov|flv|rmvb|m4v|wmv|webm|iso)$"#, with: "", options: [.regularExpression, .caseInsensitive])
         let letters = stem.unicodeScalars.filter(CharacterSet.letters.contains)
         let namesAWork = letters.contains { !$0.isASCII } || letters.count >= 3
+        // "【电影】【奥德赛 The Odyssey】【4K】【纯净无广】✅ 9天前" (#1671): all that is left is when it was posted, and that
+        // was looked up. The title is one of the brackets then.
+        if namesAWork, core.range(of: postedNote, options: .regularExpression) != nil { return bracketedTitle(name) ?? name }
         return namesAWork ? core : name
+    }
+
+    /// Only a time ago or a day, whatever marks stand around it: "✅ 9天前", "昨天", "刚刚更新".
+    private static let postedNote = #"^[^\p{L}\p{N}]*(?:[0-9]+ *(?:秒|分钟|小时|天|周|个?月|年)前|刚刚|今天|昨天|前天)(?:更新|发布)?[^\p{L}\p{N}]*$"#
+    /// What a bracket says of a copy rather than names: its kind, picture, sound, or how much of it there is.
+    private static let bracketNotes = ["电影", "电视剧", "剧集", "动漫", "综艺", "纪录片", "短剧", "无广", "纯净", "字幕", "音轨", "国语", "粤语",
+                                       "双语", "中字", "网盘", "夸克", "百度", "阿里", "合集", "全集", "完结", "更新", "高码", "原盘", "杜比", "高清", "超清", "蓝光"]
+
+    /// The first bracket of `name` that could be a title: not one of the notes above, and with letters once a picture
+    /// size or format is taken out of it.
+    private static func bracketedTitle(_ name: String) -> String? {
+        name.matches(of: /[\[【(（]([^\]】)）]*)[\]】)）]/).map { $0.1.trimmingCharacters(in: .whitespaces) }.first { text in
+            guard !bracketNotes.contains(where: { text.contains($0) }) else { return false }
+            let rest = text.replacingOccurrences(of: #"(?i)\b(?:[248]K|[0-9]{3,4}[PI]|HDR10?\+?|HDR|SDR|DV|WEB-?DL|BluRay|REMUX|H\.?26[45]|HEVC|AVC|x26[45]|[0-9]+FPS|[0-9.]+ ?[GM]B)\b"#,
+                                                 with: "", options: .regularExpression)
+            let letters = rest.unicodeScalars.filter(CharacterSet.letters.contains)
+            return letters.contains { !$0.isASCII } || letters.count >= 3
+        }
     }
 
     /// Sources whose videos aren't on TMDB: the recommended sources that say so (`yingxia.tmdb` false: short dramas,
