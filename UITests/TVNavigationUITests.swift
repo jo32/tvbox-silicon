@@ -973,6 +973,39 @@ final class TVNavigationUITests: XCTestCase {
     }
 
     /// Poster titles are part of their card's label, so look for the text anywhere in a label.
+    /// Settings > Subtitle Style > Font Color > Red: the number follows each press, and so does the colour's own page
+    /// on the way back. Both stood still until the page was opened again (#10170).
+    func testSubtitleColorNumbersFollowThePresses() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-qaSection", "settings", "-qaPage", "subtitle-style", "-qaIsolatedData", "1", "-qaVersion", "999.0", "-updates.announcedVersion", "999.0",
+                               "-qaSubscription", "http://127.0.0.1:8776/stall-config.json",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let remote = XCUIRemote.shared
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        func focus() -> String { focused.exists ? focused.label : "none" }
+        func go(to label: String) {
+            for _ in 0..<24 where !focus().hasPrefix(label) { remote.press(.down); usleep(400_000) }
+            XCTAssertTrue(focus().hasPrefix(label), "\(label) did not take focus: \(focus())")
+        }
+        XCTAssertTrue(shown("Use Custom Style", in: app).waitForExistence(timeout: 60), "The style page did not appear")
+        sleep(2)
+        for _ in 0..<3 where !focus().hasPrefix("Subtitles") { remote.press(.right); sleep(1) }
+        go(to: "Font Color")
+        remote.press(.select); sleep(2)
+        go(to: "Red")
+        XCTAssertTrue(focus().contains("100%"), focus())
+        remote.press(.select); sleep(2)
+        go(to: "Smaller")
+        remote.press(.select); sleep(1)
+        XCTAssertTrue(shown("95%", in: app).exists, "The number did not follow the first press")
+        remote.press(.select); sleep(1)
+        XCTAssertTrue(shown("90%", in: app).exists, "The number did not follow the second press")
+        remote.press(.menu); sleep(2)
+        go(to: "Red")
+        XCTAssertTrue(focus().contains("90%"), "The colour's page kept the old number: \(focus())")
+    }
+
     private func shown(_ text: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
