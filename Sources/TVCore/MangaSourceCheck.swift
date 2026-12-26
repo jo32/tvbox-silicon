@@ -67,6 +67,21 @@ import os
     public func working(in sources: [MangaInstalledSource]) -> Int {
         sources.count { if case .working = outcome($0) { true } else { false } }
     }
+    /// Sources a check could ask that no check has answered for yet: installed since the last check, or
+    /// skipped while offline. They are not "all responding" until they have answered.
+    public func unchecked(in sources: [MangaInstalledSource]) -> [MangaInstalledSource] {
+        sources.filter { !$0.isFile && answers[$0.key] == nil }
+    }
+
+    /// Check These Again, as Check Sources offers for video sources (#4418): asks only the sources the
+    /// latest check listed as not responding, since many are only briefly down. The others keep their
+    /// answers; a source that answers now leaves the list.
+    public func recheckFailing(in sources: [MangaInstalledSource], width: Int = MangaSourceCheck.width,
+                               probe: @escaping @Sendable (MangaInstalledSource) async -> Answer = MangaSourceCheck.probe) {
+        let failing = failing(in: sources)
+        guard !failing.isEmpty else { return }
+        start(failing, width: width, probe: probe)
+    }
 
     /// Checks the sources of `sources` that can be asked; a check already running stops first.
     public func start(_ sources: [MangaInstalledSource], width: Int = MangaSourceCheck.width,
