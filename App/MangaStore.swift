@@ -352,14 +352,15 @@ import TVCore
     /// Mark as Read Up to Here (#3720): `chapter` and those before it in `list` (its group, in reading order). Continue
     /// then goes on after it, unless reading had already got further: and a comic read elsewhere joins Continue Reading,
     /// which also keeps the marks from going with comics that are neither there nor favorites.
-    func markChaptersRead(upTo chapter: MangaChapter, in list: [MangaChapter], chapters: [MangaChapter], of comic: MangaComic) {
+    func markChaptersRead(upTo chapter: MangaChapter, in list: [MangaChapter], chapters: [MangaChapter], groupEnds: [Int], of comic: MangaComic) {
         if readChapters.mark(upTo: chapter.id, in: list.map(\.id), of: comic.identity) { shelfStore.save(read: readChapters) }
         guard let marked = chapters.firstIndex(of: chapter) else { return }
         let current = progress(comic).flatMap { progress in chapters.firstIndex { $0.id == progress.chapterID } }
         let next = marked + 1
         guard next < chapters.count, current.map({ $0 <= marked }) ?? true else { return }
         record(MangaLibrary.Progress(comic: comic, chapterID: chapters[next].id, chapterTitle: chapters[next].title, chapterIndex: next,
-                                     chapterCount: chapters.count, page: 0, pageCount: 0))
+                                     chapterCount: chapters.count, page: 0, pageCount: 0,
+                                     chaptersLeft: MangaLibrary.Progress.chaptersLeft(after: next, groupEnds: groupEnds)))
     }
 
     // MARK: Bookmarked chapters (#3721)
@@ -573,6 +574,9 @@ struct MangaCard: View {
     /// New chapters since the viewer last looked, badged on the cover's corner: the "%d new" caption
     /// under the title is easy to walk past on a shelf of covers.
     var newChapters = 0
+    /// Chapters left after the one being read (#10023), badged on the opposite corner from `newChapters`,
+    /// so a cover can say both. Zero where no progress is known.
+    var remainingChapters = 0
     var body: some View {
         #if os(tvOS)
         // Watch Now's and Discover's card (WatchNowTVCover): a 2:3 cover the focus lift grows, and one line of title and
@@ -581,17 +585,21 @@ struct MangaCard: View {
         VStack(spacing: 5) {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
                 .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
+                .coverOverlay(alignment: .topLeading) { remainingBadge }
                 .coverOverlay(alignment: .topTrailing) { newBadge }
             TVCoverCaption(title: comic.title, detail: detail)
         }
         .accessibilityElement(children: .combine)
-        // The badge is painted into the cover, so its count is said here.
-        .accessibilityValue(newChapters > 0 ? L10n.text("%d new", newChapters) : "")
+        // The badges are painted into the cover, so their counts are said here.
+        .accessibilityValue([remainingChapters > 0 ? L10n.text("%d chapters left", remainingChapters) : nil,
+                             newChapters > 0 ? L10n.text("%d new", newChapters) : nil]
+            .compactMap { $0 }.joined(separator: ", "))
         #else
         VStack(alignment: .leading, spacing: 8) {
             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(alignment: .topLeading) { remainingBadge }
                 .overlay(alignment: .topTrailing) { newBadge }
                 .zoomCover(cornerRadius: 10)
             VStack(alignment: .leading, spacing: 2) {
@@ -608,6 +616,18 @@ struct MangaCard: View {
 }
 
 extension MangaCard {
+    @ViewBuilder private var remainingBadge: some View {
+        if remainingChapters > 0 {
+            Text(L10n.text("%d chapters left", remainingChapters))
+                .font(.caption2.weight(.bold)).foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(.black.opacity(0.65), in: Capsule())
+                .padding(6)
+                .accessibilityLabel(L10n.text("%d chapters left", remainingChapters))
+        }
+    }
+
     @ViewBuilder private var newBadge: some View {
         if newChapters > 0 {
             Text(L10n.text("%d new", newChapters))
@@ -626,8 +646,12 @@ struct MangaComicLink: View {
     var caption: String? = nil
     var showsSource = false
     var newChapters = 0
+    var remainingChapters = 0
     var body: some View {
-        RouteLink { MangaDetailView(comic: comic) } label: { MangaCard(comic: comic, caption: caption, showsSource: showsSource, newChapters: newChapters) }
+        RouteLink { MangaDetailView(comic: comic) } label: {
+            MangaCard(comic: comic, caption: caption, showsSource: showsSource, newChapters: newChapters,
+                      remainingChapters: remainingChapters)
+        }
             .cardButton()
     }
 }
@@ -650,6 +674,19 @@ struct TVCoverCaption: View {
 }
 #endif
 
+/// How tightly the library grid packs its covers (KiokuYomi lets the grid's margins and spacing be
+/// adjusted): three stops rather than sliders, remembered across launches.
+enum MangaGridDensity: String, CaseIterable {
+    case compact, standard, large
+    var title: String {
+        switch self {
+        case .compact: L10n.text("Compact")
+        case .standard: L10n.text("Standard")
+        case .large: L10n.text("Large")
+        }
+    }
+}
+
 enum MangaLayout {
     #if os(tvOS)
     static let cardWidth: CGFloat = 220
@@ -661,6 +698,26 @@ enum MangaLayout {
     static let cardWidth: CGFloat = 112
     static let columns = [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: 12, alignment: .top)]
     #endif
+
+    /// The library grid's columns at a density: compact fits another cover across a phone,
+    /// large gives each cover room. Apple TV keeps its focus-sized covers at every stop.
+    static func columns(_ density: MangaGridDensity) -> [GridItem] {
+        #if os(tvOS)
+        columns
+        #elseif os(macOS)
+        switch density {
+        case .compact: [GridItem(.adaptive(minimum: 112, maximum: 140), spacing: 12, alignment: .top)]
+        case .standard: columns
+        case .large: [GridItem(.adaptive(minimum: 180, maximum: 230), spacing: 24, alignment: .top)]
+        }
+        #else
+        switch density {
+        case .compact: [GridItem(.adaptive(minimum: 84, maximum: 110), spacing: 8, alignment: .top)]
+        case .standard: columns
+        case .large: [GridItem(.adaptive(minimum: 140, maximum: 190), spacing: 16, alignment: .top)]
+        }
+        #endif
+    }
 }
 
 /// A titled row of covers that scrolls sideways. On iPhone and the Mac its heading is Watch Now's: the whole line opens
@@ -672,6 +729,8 @@ struct MangaShelfRow<Content: View>: View {
     var showsSource = false
     /// New-chapter counts by comic identity, badged on the covers (the Favorites shelf).
     var newChapters: [String: Int] = [:]
+    /// Chapters left by comic identity, badged as well (#10023).
+    var remainingChapters: [String: Int] = [:]
     var route: Route? = nil
     let link: (MangaComic) -> Content
     @Environment(\.openRoute) private var openRoute
@@ -719,15 +778,17 @@ struct MangaShelfRow<Content: View>: View {
 /// Shelves that only open comics keep the default link; others can add their own content (a removal menu, say).
 extension MangaShelfRow where Content == MangaComicLink {
     init(title: String, comics: [MangaComic], captions: [String: String] = [:], showsSource: Bool = false,
-         newChapters: [String: Int] = [:], route: Route? = nil) {
+         newChapters: [String: Int] = [:], remainingChapters: [String: Int] = [:], route: Route? = nil) {
         self.title = title
         self.comics = comics
         self.captions = captions
         self.showsSource = showsSource
         self.newChapters = newChapters
+        self.remainingChapters = remainingChapters
         self.route = route
         self.link = { comic in MangaComicLink(comic: comic, caption: captions[comic.identity], showsSource: showsSource,
-                                               newChapters: newChapters[comic.identity] ?? 0) }
+                                               newChapters: newChapters[comic.identity] ?? 0,
+                                               remainingChapters: remainingChapters[comic.identity] ?? 0) }
     }
 }
 
