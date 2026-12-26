@@ -1080,6 +1080,30 @@ struct NovelShelfView: View {
                 .tvFocusSection()
             }
             if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
+            if onlyAudio && query.isEmpty {
+                // The audiobook sources themselves (#10045): they lived only in Novels' explore
+                // picker, so the Audiobooks page showed the shelf and nothing to listen to next.
+                // Apple TV's explorable list holds no audio sources, so nothing shows there.
+                let audioSources = NovelSource.audioExplorable(store.explorable)
+                if !audioSources.isEmpty {
+                    ChipRow {
+                        HStack(spacing: 10) {
+                            ForEach(audioSources) { source in
+                                RouteLink { NovelExploreBrowse(source: source) } label: {
+                                    Label(ContentText.display(source.name), systemImage: "headphones")
+                                        .font(.subheadline.weight(.medium)).lineLimit(1)
+                                        .padding(.horizontal, 12).padding(.vertical, 8)
+                                        .background { Capsule().fill(.primary.opacity(0.06)) }
+                                }
+                                .accessibilityIdentifier("novel.audiobooks.source." + source.key)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Layout.gutter)
+                    .padding(.top, Layout.gutter)
+                    .tvFocusSection()
+                }
+            }
             if shown.isEmpty && query.isEmpty && onlyAudio {
                 EmptyResults(symbol: "headphones", title: L10n.text("No Audiobooks Yet"),
                              message: L10n.text("Audiobooks you add to the Bookshelf from a book source appear here.")) { EmptyView() }
