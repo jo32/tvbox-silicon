@@ -848,12 +848,11 @@ struct MusicTrackRow: View {
                 Text([soloOnPage ? nil : track.displayArtistLine, number == nil ? track.displayAlbum : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 #else
-                // The artist and the album open their pages; the rest of the row plays the song. Plain text while picking.
-                // On iOS a cover row's line sits 3 pt lower (#8114, #8661), so a tap meant for the song is less
-                // likely to land on the artist; `songTapArea` keeps the links to their own text. The cover is 48 pt and the two lines with
-                // the wider gap are 48, so the row is no taller. A numbered row's line names only the artist
-                // and its height is the text's, so it keeps its place.
-                MusicBylineLinks(track: track, inList: true, separator: " · ", showsArtist: !soloOnPage, showsAlbum: number == nil, linked: !picking)
+                // The line under a song is plain text in a list: taps meant for the song kept landing on the
+                // artist or album link instead of playing it (#9269, #8661, #8114, #9112), even after the line
+                // moved 3 pt lower and the separator gained dead ground. The whole row plays the song; Go to
+                // Artist and Go to Album stay in the row's menu, and Now Playing's line still links.
+                MusicBylineLinks(track: track, inList: true, separator: " · ", showsArtist: !soloOnPage, showsAlbum: number == nil, linked: false)
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     .padding(.top, bylineTopPadding)
                 #endif
