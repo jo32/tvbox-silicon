@@ -1127,8 +1127,8 @@ struct NovelReaderView: View {
         #endif
         .onDisappear {
             model.save(force: true)
-            // Closing the book stops its reading.
-            if readAloud.isReading(model) || readAloud.waitsForModel { readAloud.stop() }
+            // Closing the book stops its reading, unless it was left reading in the background (#10124).
+            if !readAloud.minimized, readAloud.isReading(model) || readAloud.waitsForModel { readAloud.stop() }
         }
     }
 

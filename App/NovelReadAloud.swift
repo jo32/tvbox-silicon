@@ -434,6 +434,19 @@ enum SystemSpeech {
     @ObservationIgnored private var previewRun = 0
 
     @ObservationIgnored private(set) weak var reader: NovelReaderModel?
+    /// Reading on while the reader is closed (#10124): the model is kept here, since `reader` is weak
+    /// and closing the book would otherwise end the reading with it.
+    private(set) var minimized = false
+    @ObservationIgnored private var keptReader: NovelReaderModel?
+
+    /// Keeps reading with the reader closed; RootView's small bar pauses or stops it.
+    func minimize(_ model: NovelReaderModel) {
+        guard isReading(model) else { return }
+        keptReader = model
+        minimized = true
+    }
+
+    var minimizedBookName: String? { minimized ? keptReader?.book.name : nil }
     /// The audio engine, made the first time something is read (#6746). Made with the reader at launch, where Now
     /// Playing's state asks `isActive`, its engine's output started the audio session with the app's default category,
     /// which doesn't mix: opening Yingxia stopped the music another app was playing.
@@ -514,6 +527,7 @@ enum SystemSpeech {
             return
         }
         pending = nil; waitsForModel = false
+        minimized = false; keptReader = nil
         stopPreview()
         if reader !== model {
             chapters = [:]
@@ -602,6 +616,8 @@ enum SystemSpeech {
     }
 
     func stop() {
+        minimized = false
+        keptReader = nil
         resumesAfterInterruption = false
         startGeneration += 1
         generation += 1

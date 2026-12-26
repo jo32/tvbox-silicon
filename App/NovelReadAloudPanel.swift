@@ -9,6 +9,7 @@ struct NovelReadAloudPanel: View {
     /// Starts reading from the page on screen.
     let start: () -> Void
     @State private var reading = NovelReadAloud.shared
+    @Environment(\.dismiss) private var dismiss
     @State private var kokoro = KokoroModel.shared
     #if !os(tvOS)
     @State private var picksVoice = false
@@ -26,6 +27,19 @@ struct NovelReadAloudPanel: View {
                 sleepMenu
             }
             transport
+            if active {
+                // Leave the book reading while browsing the rest of the app (#10124); a small bar
+                // at the foot of every page pauses or stops it.
+                Button {
+                    reading.minimize(model)
+                    dismiss()
+                } label: {
+                    Label(L10n.text("Keep Reading in Background"), systemImage: "rectangle.on.rectangle")
+                        .font(.footnote.weight(.medium))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("novel.readAloud.background")
+            }
             rates
             #if !os(tvOS)
             fineRate
