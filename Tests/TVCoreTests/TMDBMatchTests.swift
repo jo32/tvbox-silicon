@@ -60,6 +60,12 @@ struct TMDBMatchTests {
         #expect(TMDBMatch.lookupTitle("The Body (2026)") == "The Body")
         #expect(TMDBMatch.lookupTitle("钢铁少女团") == "钢铁少女团")
         #expect(TMDBMatch.lookupTitle("[国语] 球状闪电") == "球状闪电")
+        // #1671: every part in brackets, and only when it was posted left outside them.
+        #expect(TMDBMatch.lookupTitle("【电影】【奥德赛 The Odyssey】【4K】【纯净无广】✅ 9天前") == "奥德赛 The Odyssey")
+        #expect(TMDBMatch.lookupTitle("【4K HDR】【心诉】昨天更新") == "心诉")
+        // Nothing in the brackets names a work, or the days are the title's own.
+        #expect(TMDBMatch.lookupTitle("【电影】【4K】3小时前") == "【电影】【4K】3小时前")
+        #expect(TMDBMatch.lookupTitle("【4K】昨天的故事") == "昨天的故事")
     }
 
     private func details(season: Int, episodes: Int, seasons: [(Int, Int)]) throws -> TMDBMatch.Details {
