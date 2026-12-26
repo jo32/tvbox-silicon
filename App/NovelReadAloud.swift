@@ -716,6 +716,15 @@ enum SystemSpeech {
         }
     }
 
+    /// Deletes the downloaded voices and the sound they made (#10143). Reading in one stops first; the panel then offers
+    /// the download again.
+    func deleteVoices() {
+        stopPreview()
+        if voice.isKokoro { stop() }
+        KokoroModel.shared.remove()
+        NovelSpeechCache.removeAll()
+    }
+
     func stopPreview() {
         previewRun += 1
         guard previewing != nil || previewOutput != nil else { return }

@@ -386,6 +386,98 @@ final class PlayerControlsUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
+    /// Changing the live channel without leaving the player (#9916, #9266, #10109, #10028): the arrows beside Play, a slide
+    /// sideways, and the favorites and recent channels in the channel list, which leads back to the playlist; the Live page
+    /// then plays a recent channel in one tap. `PLAYER_SHOTS=<folder>` keeps pictures of the steps.
+    @MainActor func testLiveChannelSwitching() {
+        let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
+        func shot(_ name: String) {
+            guard let folder = ProcessInfo.processInfo.environment["PLAYER_SHOTS"] else { return }
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder + "/" + name + ".png"))
+        }
+        let app = launch(["-qaSection", "live", "-qaSubscription", server + "/config.json", "-qaPage", "player-live:" + server, "-player.button.favorite", "1"], playing: false)
+        func shown(_ id: String) -> XCUIElement {
+            let button = app.buttons[id].firstMatch
+            for _ in 0..<6 where !(button.exists && button.isHittable) {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.3)).tap()
+                Thread.sleep(forTimeInterval: 1)
+            }
+            XCTAssertTrue(button.exists, id)
+            return button
+        }
+        func channel(_ number: Int) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Channel \(number)")).firstMatch
+        }
+        func playing(_ number: Int, _ what: String) {
+            shown("player.channels").tap()
+            wait(what) { channel(number).exists && channel(number).isSelected }
+        }
+        func closeList() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+            wait("the list closes") { !app.buttons["player.channels.close"].exists }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        func slide(from: Double, to: Double) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.4))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.42)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        Thread.sleep(forTimeInterval: 6)
+        let ok = app.alerts.buttons["OK"]
+        if ok.exists { ok.tap() }
+        _ = shown("player.nextChannel"); shot("1-upright")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 3)
+        let next = shown("player.nextChannel"); shot("2-controls")
+        XCTAssertTrue(app.buttons["player.previousChannel"].exists)
+        XCTAssertFalse(app.buttons["player.next"].exists)
+        next.tap()
+        Thread.sleep(forTimeInterval: 2)
+        playing(6, "Next Channel"); closeList()
+        slide(from: 0.7, to: 0.35); shot("3-slid")
+        Thread.sleep(forTimeInterval: 3)
+        playing(7, "a slide left goes on"); closeList()
+        slide(from: 0.5, to: 0.47)
+        Thread.sleep(forTimeInterval: 2)
+        playing(7, "a short slide goes nowhere"); closeList()
+        shown("player.favorite").tap()
+        Thread.sleep(forTimeInterval: 9)
+        shown("player.channels").tap()
+        let favorites = app.buttons["player.channels.favorites"].firstMatch
+        Thread.sleep(forTimeInterval: 1); shot("4-list")
+        wait("the favorites are in the list") { favorites.exists && favorites.isHittable }
+        shot("4-list")
+        favorites.tap()
+        wait("only the favorite") { channel(7).exists && !channel(8).exists }
+        shot("5-favorites")
+        app.buttons["player.channels.recents"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1); shot("6-recent")
+        XCTAssertTrue(channel(7).exists)
+        app.buttons["QA Live"].firstMatch.tap()
+        wait("back to the playlist") { channel(8).exists }
+        // A pick beside the picture leaves the list open.
+        channel(8).tap()
+        Thread.sleep(forTimeInterval: 9)
+        favorites.tap()
+        wait("the favorite") { channel(7).exists && !channel(9).exists }
+        channel(7).tap()
+        Thread.sleep(forTimeInterval: 2)
+        // The only favorite plays, and the list still leads back.
+        XCTAssertTrue(app.buttons["QA Live"].firstMatch.exists)
+        shot("7-one-favorite")
+        closeList()
+        shown("player.close").tap()
+        XCUIDevice.shared.orientation = .portrait
+        let recent = app.buttons["live.recent.Channel 7"].firstMatch
+        // The note about the recommended sources waits until the player has gone.
+        if ok.waitForExistence(timeout: 4) { ok.tap() }
+        Thread.sleep(forTimeInterval: 1); shot("8-live")
+        wait("the Live page has the recent channels") { recent.exists && recent.isHittable }
+        recent.tap()
+        Thread.sleep(forTimeInterval: 4)
+        _ = shown("player.nextChannel"); shot("9-played")
+        app.terminate()
+    }
+
     /// Selecting on the Favorites page (#8922, #8885): a tap ticks a card instead of opening it, the ticked ones go in a
     /// new folder together, and Remove takes them all off after asking. Not the player's, but its script has the server.
     @MainActor func testFavoritesSelectTogether() {

@@ -117,6 +117,24 @@ final class TVNavigationUITests: XCTestCase {
         remote.press(.select)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live.list.Channel 1' AND isSelected == true")).firstMatch
             .waitForExistence(timeout: 8), "The picked channel is not playing")
+        // The recent channels stand above the groups (#10109, #10028), and the groups stay while one of them plays.
+        let recent = app.buttons["Recent"]
+        remote.press(.left); sleep(1)
+        for _ in 0..<5 where !recent.hasFocus { remote.press(.up); sleep(1) }
+        XCTAssertTrue(recent.hasFocus, "The recent channels are not above the groups")
+        sleep(1)
+        if let folder = ProcessInfo.processInfo.environment["PLAYER_SHOTS"] {
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder + "/tv-recent.png"))
+        }
+        XCTAssertTrue(row(6).exists, "A channel watched before is not in the recent channels")
+        XCTAssertFalse(row(1).exists)
+        remote.press(.right); sleep(1)
+        for _ in 0..<3 where !row(6).hasFocus { remote.press(.down); sleep(1) }
+        remote.press(.select); sleep(8)
+        remote.press(.select)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'live.list.Channel 6' AND isSelected == true")).firstMatch
+            .waitForExistence(timeout: 8), "The recent channel is not playing")
+        XCTAssertTrue(app.buttons["News"].exists, "The playlist's groups went away")
     }
 
     func testBackWhileAnEpisodeLoadsClosesThePlayerFromTheTransportBar() throws {

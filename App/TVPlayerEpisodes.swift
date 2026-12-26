@@ -414,12 +414,18 @@ struct TVLiveChannelList: View {
     @FocusState private var focus: Item?
 
     private enum Item: Hashable { case group(String), channel(String) }
+    /// The viewer's favorites and recent channels stand above the playlist's groups (#10109), named apart from any group.
+    private static func id(of shelf: Store.LiveShelf) -> String { "\u{1}" + shelf.rawValue }
+    private static func shelf(_ id: String) -> Store.LiveShelf? { Store.LiveShelf.allCases.first { Self.id(of: $0) == id } }
 
     private var playing: Channel { store.playing ?? channel }
 
     var body: some View {
         HStack(spacing: 0) {
-            if let lineup = store.lineup(for: playing) ?? store.replayLineup(for: playing) { columns(lineup) }
+            // While a favorite plays, the groups are still those of the playlist watched before it.
+            if let own = store.openLineup(for: playing) ?? store.replayLineup(for: playing) {
+                columns(store.liveShelf == nil ? own : store.liveBase?.lineup ?? LiveLineup(title: "", channels: []))
+            }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -437,12 +443,17 @@ struct TVLiveChannelList: View {
     private func columns(_ lineup: LiveLineup) -> some View {
         let playing = playing
         var seen = Set<String>()
-        let groups = lineup.channels.map(\.group).filter { seen.insert($0).inserted }
-        let group = chosen.flatMap { groups.contains($0) ? $0 : nil } ?? playing.group
-        let items = groups.count > 1 ? lineup.channels.filter { $0.group == group } : lineup.channels
+        let own = lineup.channels.map(\.group).filter { seen.insert($0).inserted }
+        let shelves = Store.LiveShelf.allCases.filter { $0 == store.liveShelf || !store.channels(on: $0).isEmpty }
+        let groups = shelves.map(Self.id) + own
+        let start = store.liveShelf.map(Self.id) ?? (own.contains(playing.group) ? playing.group : own.first ?? "")
+        let group = chosen.flatMap { groups.contains($0) ? $0 : nil } ?? start
+        let shelf = Self.shelf(group)
+        let items = shelf.map { $0 == .recents && $0 == store.liveShelf ? store.liveLineup?.channels ?? [] : store.channels(on: $0) }
+            ?? (own.count > 1 ? lineup.channels.filter { $0.group == group } : lineup.channels)
         return HStack(spacing: 24) {
-            if groups.count > 1 { groupColumn(groups, shown: group) }
-            channelColumn(items, playing: playing).id(group)
+            if groups.count > 1 { groupColumn(groups, shown: group, title: own.count == 1 ? lineup.title : nil) }
+            channelColumn(items, playing: playing, shelf: shelf).id(group)
         }
         .padding(.leading, 80)
         // Moving left from a channel goes to its group, not to whichever group is beside it on screen.
@@ -457,14 +468,22 @@ struct TVLiveChannelList: View {
         }
     }
 
-    private func groupColumn(_ groups: [String], shown: String) -> some View {
+    /// `title`: what a playlist of a single group is called, beside the favorites.
+    private func groupColumn(_ groups: [String], shown: String, title: String?) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 10) {
                     ForEach(groups, id: \.self) { value in
                         Button { chosen = value } label: {
-                            Text(value.isEmpty ? L10n.text("Ungrouped") : value).lineLimit(1)
-                                .frame(maxWidth: .infinity)
+                            HStack(spacing: 12) {
+                                if let shelf = Self.shelf(value) {
+                                    Image(systemName: shelf.symbol).font(.caption)
+                                    Text(shelf == .recents ? L10n.text("Recent") : shelf.title).lineLimit(1)
+                                } else {
+                                    Text(title ?? (value.isEmpty ? L10n.text("Ungrouped") : value)).lineLimit(1)
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(TVEpisodePlateStyle(selected: value == shown, capsule: true))
                         .focused($focus, equals: .group(value))
@@ -480,14 +499,20 @@ struct TVLiveChannelList: View {
         }
     }
 
-    private func channelColumn(_ items: [Channel], playing: Channel) -> some View {
+    private func play(_ item: Channel, on shelf: Store.LiveShelf?) {
+        if let shelf { store.watch(item, on: shelf) } else if store.liveShelf != nil, let base = store.liveBase {
+            store.watch(item, in: base.lineup, guide: base.guide, source: base.source)
+        } else { store.playing = item }
+    }
+
+    private func channelColumn(_ items: [Channel], playing: Channel, shelf: Store.LiveShelf?) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 12) {
                     ForEach(items) { item in
                         let current = item.id == playing.id
                         Button {
-                            if !current { store.playing = item }
+                            if !current { play(item, on: shelf) }
                             close()
                         } label: {
                             HStack(spacing: 18) {
