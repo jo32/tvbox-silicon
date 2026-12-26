@@ -433,3 +433,20 @@ private func settle(_ check: @MainActor () -> Bool) async {
     await load.value
     #expect(!later.busy)
 }
+
+/// The comics and novels rows (#7014) wait to be switched on, and a backup carries that.
+@MainActor @Test func favoriteComicsAndNovelsRowsAreOffUntilSwitchedOn() throws {
+    let suite = "WatchNowOff-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let layout = WatchNowLayout(defaults: defaults)
+    #expect(!layout.shows("mangaFavorites") && !layout.shows("novelFavorites") && layout.shows("favorites"))
+    layout.setShows("mangaFavorites", true)
+    layout.setShows("favorites", false)
+    #expect(layout.shows("mangaFavorites") && !layout.shows("novelFavorites") && !layout.shows("favorites"))
+    let again = WatchNowLayout(defaults: defaults)
+    #expect(again.shows("mangaFavorites") && !again.shows("favorites"))
+    layout.setShows("mangaFavorites", false)
+    layout.setShows("favorites", true)
+    #expect(!layout.shows("mangaFavorites") && layout.shows("favorites") && layout.hiddenSections.isEmpty)
+}
