@@ -1246,6 +1246,9 @@ struct MangaLibraryView: View {
     @State private var query = ""
     /// How Favorites are ordered (#4720), kept across visits as the bookshelf's sort is.
     @StoredSetting("manga.favoriteSort") private var sort = MangaLibrary.FavoriteSort.updates
+    /// New Chapter Alerts (#8139), the same switch as Settings › Watch Now: where new chapters are
+    /// badged is where a reader looks for the reminder, as the Following Calendar's menu has its switch.
+    @AppStorage(ShelfNotifications.alertsEnabledKey) private var chapterAlerts = false
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
     var body: some View {
         // Worked out once for the grid and its empty state; with nothing typed every comic stays.
@@ -1297,6 +1300,10 @@ struct MangaLibraryView: View {
                         Text(L10n.text("Recently Added")).tag(MangaLibrary.FavoriteSort.added)
                         Text(L10n.text("Recently Read")).tag(MangaLibrary.FavoriteSort.recentlyRead)
                     }
+                    Divider()
+                    Toggle(L10n.text("New Chapter Alerts"), isOn: $chapterAlerts)
+                        .onChange(of: chapterAlerts) { _, on in ShelfNotifications.changed(on) }
+                        .accessibilityIdentifier("manga.favorites.chapterAlerts")
                 } label: {
                     MenuIcon.toolbarImage("arrow.up.arrow.down")
                 }
