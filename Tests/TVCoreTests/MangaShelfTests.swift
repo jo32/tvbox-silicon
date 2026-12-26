@@ -384,3 +384,22 @@ func comicShelfSaveCost() throws {
     #expect(MangaLibrary.sorted(favorites, by: .title).map(\.comic.title) == ["Akira", "Bleach", "Naruto"])
     #expect(MangaLibrary.sorted(favorites, by: .added).map(\.comic.title) == ["Bleach", "Naruto", "Akira"])
 }
+
+/// Favorites by last read (#6857): the comic read most recently first, as the novel bookshelf's
+/// Recently Read; one never read sorts after them, newest added first among the unread.
+@Test func mangaFavoritesSortByRecentlyRead() {
+    func favorite(_ title: String, daysAgo: Double) -> MangaLibrary.Favorite {
+        MangaLibrary.Favorite(comic: MangaComic(id: title, sourceKey: "s", title: title),
+                              added: Date(timeIntervalSinceNow: -daysAgo * 86_400))
+    }
+    let favorites = [favorite("Bleach", daysAgo: 1), favorite("Akira", daysAgo: 9), favorite("Naruto", daysAgo: 5)]
+    let lastRead = ["Akira": Date(timeIntervalSinceNow: -3_600), "Naruto": Date(timeIntervalSinceNow: -86_400)]
+    // Identity is source + id; build the map the page builds, from progress identities.
+    let byIdentity = Dictionary(uniqueKeysWithValues: favorites.compactMap { favorite in
+        lastRead[favorite.comic.title].map { (favorite.id, $0) }
+    })
+    #expect(MangaLibrary.sorted(favorites, by: .recentlyRead, lastRead: byIdentity).map(\.comic.title)
+            == ["Akira", "Naruto", "Bleach"])
+    #expect(MangaLibrary.sorted(favorites, by: .recentlyRead).map(\.comic.title)
+            == ["Bleach", "Naruto", "Akira"])
+}
