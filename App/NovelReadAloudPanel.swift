@@ -27,6 +27,9 @@ struct NovelReadAloudPanel: View {
             }
             transport
             rates
+            #if !os(tvOS)
+            fineRate
+            #endif
             if let failure = reading.failure {
                 Text(failure).font(.caption).opacity(0.75).multilineTextAlignment(.center)
             } else if active, reading.kokoroFailed {
@@ -143,6 +146,30 @@ extension NovelReadAloudPanel {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.text("Speed"))
     }
+
+    #if !os(tvOS)
+    /// The speed in use, a twentieth slower or faster at a time (#9864): the buttons above go by quarters.
+    private var fineRate: some View {
+        HStack(spacing: 14) {
+            fineStep(-1, symbol: "minus", label: L10n.text("Decrease"))
+            Text(Self.rateLabel(reading.rate)).font(.footnote.monospacedDigit().weight(.semibold))
+                .frame(minWidth: 52)
+                .accessibilityLabel(L10n.text("Speed"))
+                .accessibilityValue(Self.rateLabel(reading.rate))
+                .accessibilityIdentifier("novel.readAloud.rate")
+            fineStep(1, symbol: "plus", label: L10n.text("Increase"))
+        }
+    }
+
+    private func fineStep(_ steps: Int, symbol: String, label: String) -> some View {
+        let next = NovelReadAloudSpeed.stepped(reading.rate, by: steps)
+        return Button { reading.rate = next } label: { Image(systemName: symbol) }
+            .buttonStyle(NovelRoundButtonStyle(size: 32))
+            .buttonRepeatBehavior(.enabled)
+            .disabled(abs(next - reading.rate) < 0.001)
+            .accessibilityLabel(label)
+    }
+    #endif
 
     static func rateLabel(_ rate: Double) -> String {
         rate.formatted(.number.precision(.fractionLength(0...2))) + "×"

@@ -924,3 +924,104 @@ struct PodcastNewEpisodesView: View {
         return episode.track(show: show?.title ?? "", cover: show?.image)
     }
 }
+
+/// Radio (#9083): stations the listener added by stream address, played live in the music player.
+/// A station is a name and a stream; there are no episodes, no places and nothing to mark played.
+struct RadioView: View {
+    @Environment(Store.self) private var store
+    private var stations: [RadioStation] { RadioStations.shared.all }
+    @State private var name = ""
+    @State private var address = ""
+    @State private var refused = false
+
+    private var candidate: RadioStation? { RadioStation.make(name: name, address: address) }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                #if os(tvOS)
+                MusicNowPlayingButton()
+                #endif
+                if stations.isEmpty {
+                    EmptyResults(symbol: "antenna.radiowaves.left.and.right", title: L10n.text("No Radio Stations Yet"),
+                                 message: L10n.text("Add a station by its stream address, and it plays live here."))
+                }
+                ForEach(stations) { station in
+                    row(station)
+                }
+                #if !os(tvOS)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(L10n.text("Add Station")).font(.title3.weight(.bold))
+                    TextField(L10n.text("Station Name"), text: $name)
+                        .textFieldStyle(.roundedBorder)
+                    TextField(L10n.text("Stream Address"), text: $address)
+                        .textFieldStyle(.roundedBorder)
+                        #if os(iOS)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        #endif
+                    if refused {
+                        Label(L10n.text("That isn't a web stream address."), systemImage: "exclamationmark.triangle")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Button(L10n.text("Add Station")) { add() }
+                        .controlButton(prominent: true)
+                        .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                .padding(.top, 24)
+                #endif
+            }
+            .glassRowInsets()
+            .pageContainer()
+        }
+        .screenBackdrop()
+        .screenTitle(L10n.text("Radio"))
+        .musicPlayerInset()
+    }
+
+    private func row(_ station: RadioStation) -> some View {
+        let current = store.music.track?.source?.isRadio == true
+            && store.music.track?.source?.address == station.stream.absoluteString
+        return Button {
+            if current, store.music.failure == nil {
+                store.music.toggle()
+            } else {
+                store.music.play(MusicQueue(tracks: [station.track], start: 0, source: L10n.text("Radio")))
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: current && store.music.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.title2).foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(station.name).font(.body.weight(.medium)).lineLimit(1)
+                    Text(station.stream.host() ?? station.stream.absoluteString)
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if current {
+                    Image(systemName: "waveform").foregroundStyle(.orange)
+                }
+            }
+            .padding(.horizontal, 14).frame(minHeight: 56)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.06)) }
+            .contentShape(.rect(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(L10n.text("Remove Station"), menuIcon: "trash", role: .destructive) {
+                RadioStations.shared.remove(station)
+            }
+        }
+        .accessibilityIdentifier("radio.station")
+    }
+
+    private func add() {
+        guard let candidate else { refused = true; return }
+        refused = false
+        RadioStations.shared.add(candidate)
+        name = ""
+        address = ""
+    }
+}

@@ -390,3 +390,41 @@ private func item(_ id: String, _ title: String, day: Int) -> FeedDocument.Item 
     library.add(waiting, document: FeedDocument(title: "Waiting", items: [item("3", "Three", day: 3)]))
     #expect(library.subscription(waiting)?.needsAttention == false)
 }
+
+/// Unread Only (#6881) keeps the unread articles in order, asking read state per article so a
+/// change since the list was read counts; off, the list is untouched.
+@Test func feedUnreadOnlyKeepsUnreadInOrder() {
+    let feed = URL(string: "https://feeds.example.com/thepaper")!
+    let articles = [FeedArticle(feed: feed, item: item("1", "One", day: 1), read: true),
+                    FeedArticle(feed: feed, item: item("2", "Two", day: 2)),
+                    FeedArticle(feed: feed, item: item("3", "Three", day: 3), read: true),
+                    FeedArticle(feed: feed, item: item("4", "Four", day: 4))]
+    #expect(FeedArticleFilter.shown(articles, unreadOnly: false, isRead: \.read).map(\.item.id) == ["1", "2", "3", "4"])
+    #expect(FeedArticleFilter.shown(articles, unreadOnly: true, isRead: \.read).map(\.item.id) == ["2", "4"])
+    // Marked read since the list was read: the page's own state wins over the article's.
+    #expect(FeedArticleFilter.shown(articles, unreadOnly: true) { $0.read || $0.item.id == "2" }.map(\.item.id) == ["4"])
+    #expect(FeedArticleFilter.shown([], unreadOnly: true, isRead: \.read).isEmpty)
+}
+
+/// A starred article (#6881) outlives its feed's window, in full, and goes with its feed. Unread Only finds older unread
+/// articles past the read ones.
+@Test func feedStarsKeepTheArticle() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let feed = URL(string: "https://feeds.example.com/stars")!
+    let library = FeedLibrary(root: root)
+    var kept = item("0", "Kept", day: 1); kept.content = "<p>All of it</p>"
+    library.add(feed, document: FeedDocument(title: "Stars", items: [kept]))
+    library.setStarred(true, try #require(library.articles(in: feed).first))
+    library.setRead(true, feed: feed, item: "0")
+    // As many newer ones as a feed keeps push it out.
+    library.add(feed, document: FeedDocument(title: "Stars", items: (1...FeedLibrary.maxArticlesPerFeed).map { item("n\($0)", "New \($0)", day: 2) }))
+    #expect(!library.articles(in: feed).contains { $0.item.id == "0" })
+    let again = FeedLibrary(root: root)
+    #expect(again.starredArticles().map(\.item.title) == ["Kept"] && again.starredArticles().first?.read == true)
+    #expect(again.item("0", in: feed)?.content == "<p>All of it</p>")
+    again.setRead(true, feed: feed, items: (1..<FeedLibrary.maxArticlesPerFeed).map { "n\($0)" })
+    #expect(again.newestArticles(limit: 5, unreadOnly: true).map(\.item.id) == ["n\(FeedLibrary.maxArticlesPerFeed)"])
+    again.remove(feed)
+    #expect(again.starredArticles().isEmpty && FeedLibrary(root: root).starredIDs.isEmpty)
+}

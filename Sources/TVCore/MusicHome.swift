@@ -71,6 +71,29 @@ public enum MusicHomeSource: Hashable, Sendable, Identifiable {
         MusicHomeSource(id: id).flatMap { $0.isAvailable ? $0 : nil } ?? standard
     }
 
+    /// The sources whose lists follow the chosen one's on the Music page (#7816), one ID a line. None until picked.
+    public static let extraKey = "musicHomeExtraSources"
+    /// Each one asks its source and adds a page of shelves, so a few at most.
+    public static let extraLimit = 3
+
+    /// The saved ones there are, in the order they were picked, without the chosen source.
+    public static func extras(_ saved: String, besides chosen: MusicHomeSource) -> [MusicHomeSource] {
+        var seen: Set<MusicHomeSource> = [chosen]
+        return Array(saved.split(separator: "\n").compactMap { MusicHomeSource(id: String($0)) }
+            .filter { $0.isAvailable && seen.insert($0).inserted }.prefix(extraLimit))
+    }
+
+    /// `saved` with `source` added at the end, or taken out. At the limit nothing more is added.
+    public static func togglingExtra(_ source: MusicHomeSource, in saved: String, besides chosen: MusicHomeSource) -> String {
+        var extras = extras(saved, besides: chosen)
+        if let index = extras.firstIndex(of: source) {
+            extras.remove(at: index)
+        } else if source != chosen, extras.count < extraLimit {
+            extras.append(source)
+        }
+        return extras.map(\.id).joined(separator: "\n")
+    }
+
     /// Every source with a home to show: the catalogs, the sources marked music in the subscription's order, then the
     /// enabled extensions with charts or playlists.
     public static var available: [MusicHomeSource] {
@@ -121,17 +144,33 @@ public struct MusicHomeFeed: MusicBrowseSource {
     }
 }
 
-/// The Music page's homes, a model for each source, kept for the session: switching back shows the shelves at once.
+/// The Music page's homes, a model for each source, kept for the session: switching back shows the shelves at once. What
+/// they show is kept on the device too, for the next launch (#2121).
 @MainActor @Observable public final class MusicHomes {
     /// Changes when the sources a home can come from change: a source marked or unmarked, an extension added or turned off.
     public private(set) var revision = 0
     @ObservationIgnored private var models: [String: MusicBrowseModel] = [:]
 
-    public init() {}
+    /// When each kind of source last changed. On the device, as the kept shelves are: the app can quit before a changed
+    /// source's new shelves were fetched, and the old ones must not pass for fresh at the next launch.
+    nonisolated static let changedKey = "musicHomeSourcesChanged"
+    @ObservationIgnored private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    func changedAt(_ platform: MusicPlatform) -> Date? {
+        (defaults.dictionary(forKey: Self.changedKey)?[platform.rawValue] as? Double).map(Date.init(timeIntervalSince1970:))
+    }
+
+    /// By profile, as extensions and marked sources are its own, and by language, as the shelves' names are. A marked
+    /// source's ID holds its subscription's address, so it goes in hashed.
+    static func key(_ source: MusicHomeSource) -> String {
+        AnswerCache.key("musicHome", Profiles.shared.currentID, PluginChecksum.sha256(Data(source.id.utf8)), TMDBMatch.language)
+    }
 
     public func model(_ source: MusicHomeSource) -> MusicBrowseModel {
         if let model = models[source.id] { return model }
-        let model = MusicBrowseModel(sources: [MusicHomeFeed(source)])
+        let model = MusicBrowseModel(sources: [MusicHomeFeed(source)], keptAs: Self.key(source), changedAt: changedAt(source.platform))
         models[source.id] = model
         return model
     }
@@ -139,6 +178,9 @@ public struct MusicHomeFeed: MusicBrowseSource {
     /// `platform`'s sources changed: their homes load again when next shown.
     public func sourcesChanged(_ platform: MusicPlatform) {
         models = models.filter { MusicHomeSource(id: $0.key)?.platform != platform }
+        var changes = defaults.dictionary(forKey: Self.changedKey) ?? [:]
+        changes[platform.rawValue] = Date().timeIntervalSince1970
+        defaults.set(changes, forKey: Self.changedKey)
         revision += 1
     }
 }
