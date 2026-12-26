@@ -80,6 +80,23 @@ import TVCore
         }
         if let key = defaults.string(forKey: "qaMangaSource") { store.selectedSource = key }
         if let mode = defaults.string(forKey: "qaMangaMode").flatMap(MangaReaderMode.init(rawValue:)) { store.readerMode = mode }
+        // `-qaMangaShelf <n>`: n comics of the current source's first page go on the shelf, some read, some with new chapters.
+        if let count = defaults.string(forKey: "qaMangaShelf").flatMap({ Int($0) }), store.favorites.isEmpty, let source = store.currentSource {
+            var comics: [MangaComic] = [], cursor: MangaCursor?
+            repeat {
+                guard let result = try? await MangaRuntime.shared.explore(source.key, page: 0, cursor: cursor) else { break }
+                comics += result.shelves.flatMap(\.comics) + result.page.comics
+                cursor = result.page.next
+            } while comics.count < count && cursor != nil
+            for (index, comic) in comics.prefix(count).enumerated().reversed() {
+                store.toggleFavorite(comic)
+                let total = 8 + index * 7 % 60
+                if index % 3 != 1 {
+                    store.record(.init(comic: comic, chapterID: "\(index)", chapterTitle: "", chapterIndex: index * 5 % total, chapterCount: total, page: 3, pageCount: 20))
+                }
+                store.qaNewChapters(index % 4 == 0 ? 2 : 0, total: total, of: comic)
+            }
+        }
         // `-qaMangaTwoPages 0|1` and `-qaMangaFirstPageAlone 0|1`: the reader's two-page switches (#3844).
         if defaults.object(forKey: "qaMangaTwoPages") != nil { store.pagesSideBySide = defaults.bool(forKey: "qaMangaTwoPages") }
         if defaults.object(forKey: "qaMangaFirstPageAlone") != nil { store.coverAlone = defaults.bool(forKey: "qaMangaFirstPageAlone") }
@@ -91,6 +108,8 @@ import TVCore
         }
         #endif
         guard let openRoute else { return }
+        // With its source kept from an earlier launch this gets here before the section itself has finished opening.
+        try? await Task.sleep(for: .seconds(1.5))
         switch defaults.string(forKey: "qaMangaPage") {
         case "sources": openRoute(Route { AnyView(MangaSourcesView()) })
         case "repo": openRoute(Route { AnyView(MangaRepositoryView(url: repository ?? MangaSources.veneraRepository)) })

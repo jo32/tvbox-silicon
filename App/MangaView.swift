@@ -15,102 +15,281 @@ enum MangaPageRows {
     static let favoritesKey = "manga.showsFavorites"
 }
 
-/// The Manga section: what the viewer is reading and saved, then the chosen Venera source's explore pages.
+/// The Manga page's three parts.
+enum MangaSection: String, CaseIterable, Identifiable {
+    case library, browse, history
+    static let key = "manga.section"
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .library: L10n.text("Bookshelf")
+        case .browse: L10n.text("Browse")
+        case .history: L10n.text("History")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .library: "books.vertical"
+        case .browse: "safari.fill"
+        case .history: "clock"
+        }
+    }
+}
+
+/// Bookshelf, Browse and History: one switch in the middle of the bar. Apple TV has no bar, so there it is a row of chips,
+/// with the bookshelf's menus after them.
+private struct MangaSectionSwitch: View {
+    @StoredSetting(MangaSection.key) private var chosen = MangaSection.library
+    @StoredSetting(MangaPageRows.historyKey) private var showsHistory = true
+    #if !os(tvOS)
+    @Namespace private var highlight
+    #if os(macOS)
+    private static let height: CGFloat = 34
+    #else
+    private static let height: CGFloat = 44
+    #endif
+    #endif
+    private var sections: [MangaSection] { MangaSection.allCases.filter { $0 != .history || showsHistory } }
+    var body: some View {
+        #if os(tvOS)
+        HStack(spacing: 20) {
+            ForEach(sections) { item in
+                Chip(title: item.title, selected: item == chosen, symbol: item.symbol) { chosen = item }.fixedSize()
+                    .accessibilityIdentifier("manga.section.\(item.rawValue)")
+            }
+            if chosen == .library {
+                Spacer(minLength: 20)
+                MangaShelfControlsTV()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Layout.gutter)
+        .tvFocusSection()
+        #else
+        // Every part by its icon, the one on show by name too.
+        HStack(spacing: 2) {
+            ForEach(sections) { item in
+                let on = item == chosen
+                Button { withAnimation(ContinuousMotion.highlight) { chosen = item } } label: {
+                    HStack(spacing: 6) {
+                        MenuIcon.toolbarImage(item.symbol)
+                        if on { Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize().transition(.opacity) }
+                    }
+                    .foregroundStyle(on ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                    .padding(.horizontal, on ? 14 : 12).frame(height: Self.height - 8)
+                    .background { if on { Capsule().fill(.primary.opacity(0.12)).matchedGeometryEffect(id: "on", in: highlight) } }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(item.title)
+                .accessibilityLabel(item.title)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("manga.section.\(item.rawValue)")
+            }
+        }
+        .padding(4)
+        #if os(iOS)
+        .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+        #endif
+        .fixedSize()
+        #endif
+    }
+}
+
+/// The Manga section: the viewer's own comics on a bookshelf, the chosen source's comics, and what was read lately.
 struct MangaView: View {
     @State private var store = MangaStore.shared
     @Environment(\.openRoute) private var openRoute
+    @StoredSetting(MangaSection.key) private var chosen = MangaSection.library
     @StoredSetting(MangaPageRows.historyKey) private var showsHistory = true
-    @StoredSetting(MangaPageRows.favoritesKey) private var showsFavorites = true
+    @StoredSetting(MangaShelfStyle.key) private var shelfStyle = MangaShelfStyle.covers
+    @StoredSetting(MangaBookshelf.Category.key) private var category = MangaBookshelf.Category.all
+    @StoredSetting(MangaFeaturedStyle.key) private var featured = MangaFeaturedStyle.hero
+    @State private var tint = MangaFeaturedTint()
+    @State private var confirmsClear = false
+    #if os(iOS)
+    @State private var roomy = false
+    #endif
+
+    private var section: MangaSection { chosen == .history && !showsHistory ? .library : chosen }
+    private var nothing: Bool {
+        store.sources.isEmpty && store.history.isEmpty && store.favorites.isEmpty && store.bookmarks.isEmpty && store.cloudLibraries.libraries.isEmpty
+    }
+    #if !os(tvOS)
+    /// The wood is its own light or dark, and the bars over it follow.
+    private var barScheme: ColorScheme? { !nothing && section == .library ? shelfStyle.wood?.scheme : nil }
+    #endif
 
     var body: some View {
         Group {
-            if store.sources.isEmpty && store.history.isEmpty && store.favorites.isEmpty && store.cloudLibraries.libraries.isEmpty {
-                MangaWelcome()
+            if nothing {
+                MangaWelcome().background { Backdrop() }
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
-                        if showsHistory, !store.history.isEmpty {
-                            let history = Array(store.history.prefix(20))
-                            let captions = Dictionary(history.map { ($0.id, MangaProgressText.short($0)) }, uniquingKeysWith: { a, _ in a })
-                            let remaining = MangaProgressText.remainingCounts()
-                            MangaShelfRow(title: L10n.text("Continue Reading"), comics: history.map(\.comic), captions: captions,
-                                          route: Route { AnyView(MangaLibraryView(kind: .history)) }) { comic in
-                                MangaComicLink(comic: comic, caption: captions[comic.identity],
-                                               remainingChapters: remaining[comic.identity] ?? 0)
-                                    // The same removal the full Continue Reading list offers: long press on iOS/tvOS,
-                                    // right click on the Mac. Without it this shelf could only open a comic, never remove one.
-                                    .contextMenu {
-                                        if let progress = store.history.first(where: { $0.id == comic.identity }) {
-                                            Button(L10n.text("Remove from History"), menuIcon: "trash", role: .destructive) {
-                                                store.forget(progress)
-                                            }
-                                        }
-                                    }
-                            }
-                        }
-                        if showsFavorites, !store.favorites.isEmpty {
-                            // Those with new chapters first, saying how many (#1105).
-                            let favorites = store.favoritesByUpdates.prefix(30)
-                            MangaShelfRow(title: L10n.text("Favorites"), comics: favorites.map(\.comic),
-                                          captions: MangaProgressText.updates(favorites.map(\.comic)), showsSource: store.sources.count > 1,
-                                          newChapters: MangaProgressText.newCounts(favorites.map(\.comic)), remainingChapters: MangaProgressText.remainingCounts(),
-                                          route: Route { AnyView(MangaLibraryView(kind: .favorites)) })
-                        }
-                        if !store.bookmarks.isEmpty {
-                            // Comics with bookmarked chapters (#3721), each under its latest; its page lists them all.
-                            let latest = MangaLibrary.bookmarkedComics(store.bookmarks).prefix(30)
-                            MangaShelfRow(title: L10n.text("Bookmarks"), comics: latest.map(\.comic),
-                                          captions: Dictionary(latest.map { ($0.comic.identity, $0.chapterTitle) }, uniquingKeysWith: { a, _ in a }),
-                                          route: Route { AnyView(MangaLibraryView(kind: .bookmarks)) })
-                        }
-                        #if !os(tvOS)
-                        // Comics with chapters cached to read offline (#3700).
-                        MangaCachedShelf()
-                        #endif
-                        // Folders of Cloud Files kept as comic libraries.
-                        CloudComicLibrariesShelf(libraries: store.cloudLibraries)
-                        if store.sources.isEmpty && store.cloudLibraries.libraries.isEmpty {
-                            EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
-                                         message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
-                        } else if !store.sources.isEmpty {
-                            if let source = store.currentSource {
-                                MangaSourceBrowse(source: source.key, revision: source.revision)
-                            } else {
-                                EmptyResults(symbol: "eye.slash", title: L10n.text("No Comic Sources"),
-                                             message: L10n.text("Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources."))
-                            }
-                        }
-                    }
-                    .padding(.vertical, Layout.gutter)
-                    // Leading: with nothing wider under it, the source's heading was centred on the page (#3851).
-                    .frame(maxWidth: Layout.maxWidth, alignment: .leading).frame(maxWidth: .infinity)
-                }
-                #if os(iOS)
-                // Pull to re-ask the browsed source: its explore shelves are kept ten minutes, so a
-                // source that just updated otherwise shows the old shelves with no way to sync them,
-                // as a comic's chapter list could before its own pull (#7169).
-                .refreshable {
-                    if let source = store.currentSource { await MangaRuntime.shared.forgetExplore(source.key) }
-                }
+                #if os(tvOS)
+                VStack(spacing: 20) { MangaSectionSwitch().zIndex(1); parts }.padding(.top, 20).background { Backdrop() }
+                #else
+                parts
                 #endif
             }
         }
-        .background { Backdrop() }
         .modifier(MangaNoticeBanner())
         .tabTitle(L10n.text("Manga"))
         #if !os(tvOS)
-        .toolbar {
-            ToolbarItemGroup {
-                if !store.sources.isEmpty {
-                    RouteLink { MangaSearchView() } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel(L10n.text("Search"))
-                }
-            }
+        .modifier(MangaBarScheme(scheme: barScheme))
+        .toolbar { if !nothing { toolbar } }
+        #if os(iOS)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 1000 } action: { roomy = $0 }
+        #endif
+        .confirmationDialog(L10n.text("Clear Reading History?"), isPresented: $confirmsClear, titleVisibility: .visible) {
+            Button(L10n.text("Clear"), role: .destructive) { withAnimation(ContinuousMotion.rows) { store.clearHistory() } }
+            Button(L10n.text("Cancel"), role: .cancel) {}
         }
         #endif
-        .onAppear { store.checkUpdates() }
+        .onAppear {
+            store.checkUpdates()
+            // Someone who has nothing on the shelf yet starts among the comics to find.
+            if UserDefaults.standard.object(forKey: MangaSection.key) == nil { chosen = store.favorites.isEmpty && store.history.isEmpty && !store.sources.isEmpty ? .browse : .library }
+        }
         #if DEBUG
         .task { await MangaQA.start(openRoute: openRoute) }
         #endif
+    }
+
+    @ViewBuilder private var parts: some View {
+        switch section {
+        case .library: MangaBookshelfView { chosen = .browse }
+        case .browse: browse
+        case .history: MangaHistoryPage()
+        }
+    }
+
+    private var browse: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                    if store.sources.isEmpty {
+                        EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
+                                     message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
+                            .padding(.top, Layout.gutter)
+                    } else if let source = store.currentSource {
+                        MangaSourceBrowse(source: source.key, revision: source.revision, width: proxy.size.width, above: proxy.safeAreaInsets.top, tint: tint)
+                    } else {
+                        EmptyResults(symbol: "eye.slash", title: L10n.text("No Comic Sources"),
+                                     message: L10n.text("Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources."))
+                            .padding(.top, Layout.gutter)
+                    }
+                }
+                .padding(.bottom, Layout.gutter)
+                // Leading: with nothing wider under it, the source's heading was centred on the page (#3851).
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            #if os(iOS)
+            // Pull to re-ask the browsed source: its explore shelves are kept ten minutes, so a
+            // source that just updated otherwise shows the old shelves with no way to sync them,
+            // as a comic's chapter list could before its own pull (#7169).
+            .refreshable {
+                if let source = store.currentSource { await MangaRuntime.shared.forgetExplore(source.key) }
+            }
+            #endif
+        }
+        .background { MangaTintedBackdrop(tint: featured == .off ? nil : tint.tint).underSectionBar() }
+    }
+
+    // MARK: The bar
+
+    #if !os(tvOS)
+    /// The switch in the middle and one menu at the end hold everything the page has.
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        #if os(iOS)
+        // A wide iPad has its tabs in the middle of the bar: beside them the switch needs no second row.
+        ToolbarItem(placement: roomy ? .topBarLeading : .principal) { MangaSectionSwitch() }
+        #else
+        ToolbarItem(placement: .principal) { MangaSectionSwitch() }
+        #endif
+        ToolbarItem(placement: .primaryAction) {
+            Menu {
+                switch section {
+                case .library: libraryItems
+                case .browse: browseItems
+                case .history:
+                    Button(L10n.text("Search History"), menuIcon: "magnifyingglass") { openLibrarySearch(.reading) }
+                    Button(L10n.text("Clear Reading History"), menuIcon: "trash", role: .destructive) { confirmsClear = true }.disabled(store.history.isEmpty)
+                }
+            } label: { Image(systemName: "ellipsis") }
+            .menuIndicator(.hidden)
+            .accessibilityLabel(L10n.text("More")).accessibilityIdentifier("manga.page.more")
+        }
+    }
+
+    @ViewBuilder private var libraryItems: some View {
+        Menu(L10n.text("Category"), menuIcon: "tag") { MangaShelfCategoryPicker() }
+        Menu(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down") { MangaShelfSortPicker() }
+        Menu(L10n.text("Bookshelf Style"), menuIcon: "books.vertical") { MangaShelfStylePicker() }
+        Section {
+            Button(L10n.text("Search Library"), menuIcon: "magnifyingglass") { openLibrarySearch(.all) }
+            // Ask every favorite's source now, past the six-hour wait.
+            Button(L10n.text("Check for Updates…"), menuIcon: "arrow.clockwise") { store.checkUpdates(force: true) }
+                .disabled(store.checkingUpdates || store.favorites.isEmpty)
+            Button(L10n.text("Cached Comics"), menuIcon: "arrow.down.circle") { openRoute?(Route { AnyView(ComicDownloadsView()) }) }
+            sourcesButton
+        }
+    }
+
+    @ViewBuilder private var browseItems: some View {
+        if let source = store.currentSource {
+            Button(L10n.text("Search"), menuIcon: "magnifyingglass") { openRoute?(Route { AnyView(MangaSearchView()) }) }
+            Button(L10n.text("Search This Source"), menuIcon: "text.magnifyingglass") { openRoute?(Route { AnyView(MangaSourceSearchView(source: source.key)) }) }
+            Button(L10n.text("Categories"), menuIcon: "square.grid.2x2") { openRoute?(Route { AnyView(MangaCategoriesView(source: source.key)) }) }
+            Menu(L10n.text("Featured Comics"), menuIcon: "rectangle.portrait") { MangaFeaturedPicker() }
+        }
+        Section { sourcesButton }
+    }
+
+    private var sourcesButton: some View {
+        Button(L10n.text("Comic Sources"), menuIcon: "server.rack") { openRoute?(Route { AnyView(MangaSourcesView()) }) }
+    }
+
+    /// Every comic on the shelf, or in the history, with a search field over them.
+    private func openLibrarySearch(_ category: MangaBookshelf.Category) {
+        let comics = MangaBookshelf.entries(category: category, favorites: store.favorites, history: store.history, bookmarks: store.bookmarks, cached: [],
+                                            updates: store.updates, sort: .recentlyRead, showsHistory: showsHistory).map(\.comic)
+        openRoute?(Route { AnyView(MangaShelfPage(title: category == .all ? L10n.text("Bookshelf") : L10n.text("History"), comics: comics)) })
+    }
+    #endif
+}
+
+#if !os(tvOS)
+/// The bars take the wood's light or dark; without wood they are left to the system.
+private struct MangaBarScheme: ViewModifier {
+    let scheme: ColorScheme?
+    @Environment(\.colorScheme) private var system
+    func body(content: Content) -> some View {
+        content.environment(\.colorScheme, scheme ?? system)
+            #if os(iOS)
+            .barsColorScheme(scheme)
+            #endif
+    }
+}
+#endif
+
+/// What was read, the latest first, each where it was left.
+private struct MangaHistoryPage: View {
+    @State private var store = MangaStore.shared
+    var body: some View {
+        ScrollView {
+            if store.history.isEmpty {
+                EmptyResults(symbol: "clock", title: L10n.text("No Comics"), message: L10n.text("Comics you read show here.")).padding(.top, 60)
+            }
+            LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
+                ForEach(store.history) { progress in
+                    MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress), remainingChapters: progress.remainingChapters)
+                        .contextMenu { MangaShelfMenu(entry: .init(comic: progress.comic, progress: progress)) }
+                }
+            }
+            .padding(Layout.gutter)
+            .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+        }
+        .background { Backdrop() }
     }
 }
 
@@ -177,6 +356,13 @@ private struct MangaSourcePickerTV: View {
 struct MangaSourceBrowse: View {
     let source: String
     let revision: String
+    /// The page's width and how far its bars reach over it, for the comics across its top.
+    var width: CGFloat = 0
+    var above: CGFloat = 0
+    let tint: MangaFeaturedTint
+    @StoredSetting(MangaFeaturedStyle.key) private var featuredStyle = MangaFeaturedStyle.hero
+    /// The comics at the top: the first of the page shown, kept while another of the source's pages loads.
+    @State private var featured: [MangaComic] = []
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
     @State private var loadedInfo: MangaSourceInfo?
@@ -216,7 +402,16 @@ struct MangaSourceBrowse: View {
     }
 
     var body: some View {
+        let found = foundFeatured
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            if featuredStyle != .off, featured.count > 2, width > 0 {
+                MangaFeatured(comics: featured, style: featuredStyle, width: width, above: above, page: tint)
+                    .id(sourceID)
+                    .padding(.bottom, 14)
+                    .transition(.opacity)
+            } else {
+                Color.clear.frame(height: Layout.gutter - Layout.headerSpacing)
+            }
             #if os(tvOS)
             tvHeader
             #else
@@ -233,6 +428,9 @@ struct MangaSourceBrowse: View {
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(40)
             }
+        }
+        .onChange(of: found, initial: true) { _, found in
+            if found.count > 2, found != featured { withAnimation(ContinuousMotion.settle) { featured = found } }
         }
         .onChange(of: page) {
             shownShelves = nil
@@ -251,10 +449,23 @@ struct MangaSourceBrowse: View {
             }
             loadedSource = sourceID
             loadedInfo = nil; firstPage = nil; failure = nil; page = 0
+            if !foundFeatured.isEmpty { featured = foundFeatured } else { featured = []; tint.tint = nil }
             shelfPrepareTask?.cancel(); shelfPrepareTask = nil
             shownShelves = nil; shelfRequest = nil; shelfFailure = nil
             await load()
         }
+    }
+
+    /// The first comics with covers of what the page shows: its first shelf, or the top of its list.
+    private var foundFeatured: [MangaComic] {
+        guard let state = keptGrids.state(for: shelfKey(page)) else { return [] }
+        var known = Set<String>()
+        var found: [MangaComic] = []
+        for comic in state.shelves.flatMap(\.comics) + state.comics where !comic.cover.isEmpty && known.insert(comic.identity).inserted {
+            found.append(comic)
+            if found.count == 8 { break }
+        }
+        return found
     }
 
     private func load() async {
@@ -286,18 +497,19 @@ struct MangaSourceBrowse: View {
     }
 
     #if !os(tvOS)
-    /// As the Novels page's source bar: a heading, then the source's name as a glass capsule that switches
-    /// source, its categories as a labelled chip beside it, and Search This Source at the end. The capsule
-    /// used to open the categories too, so the first two buttons did the same thing and switching sat third
-    /// as a bare icon (#9914). A source with several explore pages lists them under it. Until the source
-    /// answers it has its installed name and the switch.
+    /// The source's categories as a labelled chip and Search This Source; a source with several explore pages lists them
+    /// under it. The source itself is named, and switched, at its start (`MangaSourceSwitch`), also while it
+    /// loads or after it failed.
     private var phoneHeader: some View {
         let hasCategories = info.map { !$0.categoryParts.isEmpty || !$0.rankingOptions.isEmpty } ?? false
         return VStack(alignment: .leading, spacing: 10) {
-            Text(L10n.text("Browse Comics")).font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
             HStack(spacing: 8) {
-                MangaSourceSwitch(name: ContentText.display(info?.name ?? MangaStore.shared.name(of: source)))
+                MangaSourceSwitch(name: ContentText.display(MangaStore.shared.name(of: source)))
+                // A source with one page has no strip under this to name it.
+                if let info, info.explore.count == 1, !info.explore[0].title.isEmpty, info.text(info.explore[0].title) != info.name {
+                    Text(info.text(info.explore[0].title)).font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1)
+                        .accessibilityAddTraits(.isHeader).padding(.trailing, 4)
+                }
                 // A source whose explore is a single page (47O: only 推荐, its 22 categories in
                 // category.parts) shows no strip either, so the categories look absent. A labelled chip
                 // beside the source is the discoverable way in (#8151, lost in the header redesign), and
@@ -1144,6 +1356,9 @@ struct MangaSourceSearchView: View {
     @AppStorage("mangaSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     @State private var query = ""
     @State private var submitted = ""
+    /// The source's search filters, on show before a word is searched and kept from one search to the next.
+    @State private var info: MangaSourceInfo?
+    @State private var filters: [String] = []
 
     private var history: [String] { SearchHistory.decode(historyData) }
 
@@ -1159,6 +1374,9 @@ struct MangaSourceSearchView: View {
             if submitted.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                        if let info, !info.searchOptions.isEmpty {
+                            VStack(alignment: .leading, spacing: Layout.headerSpacing) { MangaOptionRows(options: info.searchOptions, info: info, values: $filters) }
+                        }
                         RecentSearches(history: history, clear: { historyData = Data() },
                                        remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: history)) }) { item in
                             query = item
@@ -1173,9 +1391,10 @@ struct MangaSourceSearchView: View {
                     .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
                 }
             } else {
-                MangaSourceResults(source: source, keyword: submitted)
+                MangaSourceResults(source: source, keyword: submitted, values: $filters)
             }
         }
+        .task { if info == nil { info = try? await MangaRuntime.shared.info(source); if filters.isEmpty, let info { filters = MangaOptionRows.defaults(info.searchOptions) } } }
         #if os(tvOS)
         .safeAreaInset(edge: .top, alignment: .leading) {
             let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1210,14 +1429,21 @@ struct MangaSourceSearchView: View {
 struct MangaSourceResults: View {
     let source: String
     let keyword: String
+    /// The search page's own filters; a page opened from a tag or a shelf has its own.
+    private let shared: Binding<[String]>?
     @State private var info: MangaSourceInfo?
     @State private var failure: String?
-    @State private var values: [String] = []
+    @State private var own: [String] = []
+    private var values: [String] { get { shared?.wrappedValue ?? own } nonmutating set { if let shared { shared.wrappedValue = newValue } else { own = newValue } } }
+
+    init(source: String, keyword: String, values: Binding<[String]>? = nil) {
+        self.source = source; self.keyword = keyword; shared = values
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.headerSpacing) {
                 if let info {
-                    MangaOptionRows(options: info.searchOptions, info: info, values: $values)
+                    MangaOptionRows(options: info.searchOptions, info: info, values: shared ?? $own)
                     MangaComicGrid(load: { cursor in
                         try await MangaRuntime.shared.search(source, keyword: keyword, options: values.map(Optional.some), cursor: cursor)
                     }, id: ([source, keyword] + values).map { "\($0.count):\($0)" }.joined(separator: "|"))
@@ -1268,7 +1494,7 @@ struct MangaLibraryView: View {
                 case .favorites:
                     ForEach(favorites) { favorite in
                         MangaComicLink(comic: favorite.comic, caption: MangaProgressText.updates([favorite.comic])[favorite.id], showsSource: true,
-                                       newChapters: store.newChapters(favorite.comic), remainingChapters: remaining[favorite.id] ?? 0)
+                                       newChapters: store.newChapters(favorite.comic), remainingChapters: remaining[favorite.id] ?? 0, marksSaved: false)
                             .contextMenu { Button(L10n.text("Remove from Favorites"), systemImage: "heart.slash", role: .destructive) { store.toggleFavorite(favorite.comic) } }
                     }
                 case .history:
@@ -1410,6 +1636,7 @@ struct MangaFlow: SwiftUI.Layout {
 private struct MangaSourceSwitch: View {
     let name: String
     @State private var store = MangaStore.shared
+    private static func color(_ key: String) -> Color { Color(hue: MangaBookshelf.build(key, salt: 5), saturation: 0.55, brightness: 0.68) }
     var body: some View {
         Menu {
             Picker(L10n.text("Comic Sources"), selection: Binding(get: { store.currentSource?.key ?? "" }, set: { store.selectedSource = $0 })) {
@@ -1417,16 +1644,18 @@ private struct MangaSourceSwitch: View {
             }
             .pickerStyle(.inline)
         } label: {
-            HStack(spacing: 6) {
-                Text(name).lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            HStack(spacing: 7) {
+                // Sources carry no picture of their own: a round letter in a colour that is always theirs.
+                Text(verbatim: String(name.first ?? "?")).font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 24, height: 24).background(Self.color(store.currentSource?.key ?? name), in: Circle())
+                Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
             }
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
+            .padding(.leading, 8).padding(.trailing, 14).frame(height: SourceStrip.controlSize)
             .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
             .contentShape(Capsule())
         }
-        .menuStyle(.button).buttonStyle(.plain).tint(.primary)
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).tint(.primary)
         .layoutPriority(1)
         .accessibilityValue(name)
         #if os(macOS)
