@@ -767,6 +767,8 @@ private struct MusicContinueCard: View {
 
 struct MusicTrackRow: View {
     @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
+    @Environment(\.musicAlbumOnScreen) private var albumOnScreen
     let track: MusicTrack
     /// Its place in an album or playlist, shown instead of the cover.
     var number: Int?
@@ -800,14 +802,29 @@ struct MusicTrackRow: View {
 
     private func row(picking: Bool) -> some View {
         let current = store.music.track?.id == track.id
-        return Button {
+        let playButton = Button {
             if picking, let picker { picker.toggle(track) } else { action() }
         } label: {
             label(picking: picking, current: current)
         }
         .glassRow()
+        .accessibilityLabel(Text([track.title, track.artistLine].joined(separator: ", ")))
+        .accessibilityAddTraits(picking && picker?.contains(track) == true ? .isSelected : [])
+        #if os(tvOS)
+        return playButton
         // On Apple TV, a long press. In edit mode it acts on every picked song there; elsewhere edit mode has the bar.
-        #if os(iOS)
+        .contextMenu {
+            menuContent(picking: picking)
+        }
+        #elseif os(iOS)
+        return ZStack(alignment: .leading) {
+            playButton
+            if !picking, number == nil, let openRoute, MusicAlbumLookup.hasAlbumID(track),
+               albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
+                MusicAlbumCoverButton(track: track, size: MusicLayout.art, openRoute: openRoute)
+                    .frame(width: MusicLayout.art, height: MusicLayout.art)
+            }
+        }
         // The row itself has no background on iOS, so the system's own preview let the rows under it show through
         // and their titles overlapped the lifted row's (#6203); the preview draws the same row on an opaque surface.
         .contextMenu {
@@ -822,12 +839,18 @@ struct MusicTrackRow: View {
                 .environment(store)
         }
         #else
+        return ZStack(alignment: .leading) {
+            playButton
+            if !picking, number == nil, let openRoute, MusicAlbumLookup.hasAlbumID(track),
+               albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
+                MusicAlbumCoverButton(track: track, size: MusicLayout.art, openRoute: openRoute)
+                    .frame(width: MusicLayout.art, height: MusicLayout.art)
+            }
+        }
         .contextMenu {
             menuContent(picking: picking)
         }
         #endif
-        .accessibilityLabel(Text([track.title, track.artistLine].joined(separator: ", ")))
-        .accessibilityAddTraits(picking && picker?.contains(track) == true ? .isSelected : [])
     }
 
     @ViewBuilder private func menuContent(picking: Bool) -> some View {
@@ -1017,12 +1040,35 @@ struct MusicAlbumMenu: View {
     var body: some View {
         if let openRoute, MusicAlbumLookup.canLook(track), albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
             Button {
-                let track = track
-                openRoute(Route { AnyView(MusicTrackAlbumView(track: track)) })
+                openRoute(Self.route(for: track))
             } label: { Label(L10n.text("Go to Album"), menuIcon: "square.stack") }
         }
     }
+
+    static func route(for track: MusicTrack) -> Route {
+        Route { AnyView(MusicTrackAlbumView(track: track)) }
+    }
 }
+
+#if !os(tvOS)
+struct MusicAlbumCoverButton: View {
+    let track: MusicTrack
+    let size: CGFloat
+    let openRoute: RouteOpener
+
+    var body: some View {
+        Button {
+            openRoute(MusicAlbumMenu.route(for: track))
+        } label: {
+            MusicArtwork(url: track.artwork, size: size).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .linkLift()
+        .accessibilityLabel(Text(track.displayAlbum ?? L10n.text("Go to Album")))
+        .accessibilityHint(L10n.text("Go to Album"))
+    }
+}
+#endif
 
 #if DEBUG
 extension View {
@@ -1068,7 +1114,7 @@ struct MusicTrackLink<Face: View>: View {
         #endif
         if let track, let opener, target == .album, MusicAlbumLookup.canLook(track),
            !inList || albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
-            Button { opener(Route { AnyView(MusicTrackAlbumView(track: track)) }) } label: { label }
+            Button { opener(MusicAlbumMenu.route(for: track)) } label: { label }
                 .buttonStyle(PressFade())
                 .linkLift()
                 .accessibilityHint(L10n.text("Go to Album"))
