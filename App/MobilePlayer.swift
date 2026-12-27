@@ -707,8 +707,10 @@ struct MobilePlayerView: View {
             if !Task.isCancelled, SyncPanel.offered(session) { openSync(SyncPanel.qaKind) }
         }
         // `-qaPlayerPanel <seconds>` opens the player panel (`PlayerPanel`) that long after the player opens, for screenshots;
-        // `-qaPlayerPanelPage danmaku` on that page.
+        // `-qaPlayerPanelPage danmaku` on that page. `-qaPlayerFloat <seconds>` starts Picture in Picture, as its button does.
         .task {
+            let float = UserDefaults.standard.double(forKey: "qaPlayerFloat")
+            if float > 0 { try? await Task.sleep(for: .seconds(float)); if !Task.isCancelled { pip.toggle() } }
             let delay = UserDefaults.standard.double(forKey: "qaPlayerPanel")
             guard delay > 0 else { return }
             try? await Task.sleep(for: .seconds(delay))
@@ -4056,6 +4058,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
             self?.state.didFailToStart()
             self?.feed?.didStop()
             self?.install()
+            if let self { FloatingPlayback.shared.failed(self) }
             // Once per failure, not once per tap on the button: the same refusal again within a minute says nothing new.
             guard let self, self.lastFailure?.detail != detail || Date().timeIntervalSince(self.lastFailure?.at ?? .distantPast) > 60 else { return }
             self.lastFailure = (detail, Date())
@@ -4100,10 +4103,21 @@ private final class AVKitParts: @unchecked Sendable {
         parked = Parked(channel: channel, session: session, pip: pip, landscape: PlayerOrientation.mask == .landscape)
         self.store = store
         watchForLock()
-        // The window plays on into the next episode as the player does (#1719, #2127), but nothing opens over the app:
-        // the queue moves on inside the window, and the window's return to the app opens the player on the episode it
-        // reached. An episode that can't be queued (one the player converts as it plays) ends there.
-        session.onPlaybackEnded = nil
+        follow(session, store: store)
+    }
+
+    /// The window plays on into the next episode as the player does (#1719, #2127), but nothing opens over the app:
+    /// the queue moves on inside the window, and the window's return to the app opens the player on the episode it
+    /// reached. An episode that can't be queued (one the player converts as it plays) starts when this one ends (#4704).
+    private func follow(_ session: PlaybackSession, store: Store) {
+        session.onPlaybackEnded = { [weak self, weak store, weak session] in
+            guard let self, let store, let session, let channel = self.parked?.channel, self.holds(session) else { return }
+            EpisodeHandover.playOn(session, after: channel, store: store) { [weak self] in self?.parked?.channel == $0 } moved: { [weak self] next in
+                guard let self else { return }
+                self.move(to: next, session: session)
+                self.follow(session, store: store)
+            } close: { [weak self] in self?.end() }
+        }
         session.upcomingEpisode = { [weak self, weak store] in
             guard let store, let channel = self?.parked?.channel else { return nil }
             return await store.upcomingEpisode(after: channel) { [weak self] in self?.parked?.channel == $0 }
@@ -4111,9 +4125,14 @@ private final class AVKitParts: @unchecked Sendable {
         session.onAdvance = { [weak self, weak store, weak session] next in
             guard let self, let parked = self.parked, parked.session === session else { return }
             store?.followFloating(to: next, from: parked.channel)
-            self.parked = Parked(channel: next, session: parked.session, pip: parked.pip, landscape: parked.landscape)
-            VideoNowPlaying.shared.update(title: next.name, session: parked.session)
+            self.move(to: next, session: parked.session)
         }
+    }
+
+    private func move(to next: Channel, session: PlaybackSession) {
+        guard let parked, parked.session === session else { return }
+        self.parked = Parked(channel: next, session: parked.session, pip: parked.pip, landscape: parked.landscape)
+        VideoNowPlaying.shared.update(title: next.name, session: parked.session)
     }
 
     func holds(_ session: PlaybackSession) -> Bool { parked?.session === session }
@@ -4178,6 +4197,18 @@ private final class AVKitParts: @unchecked Sendable {
     func stopped(_ pip: PictureInPicture) {
         guard let parked, parked.pip === pip, restoring == nil else { return }
         end()
+    }
+
+    /// iOS refused the window after the player screen had closed for it: the player opens again where the video is. It
+    /// played on unseen before, with only its sound left. A moment later, as the screen is still on its way out.
+    func failed(_ pip: PictureInPicture) {
+        guard let parked, parked.pip === pip else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            // A watch page has taken it back by now.
+            guard let self, let parked = self.parked, parked.pip === pip, !pip.active, let store = self.store else { return }
+            store.playing = parked.channel
+        }
     }
 
     /// Ends the floating video, if any.

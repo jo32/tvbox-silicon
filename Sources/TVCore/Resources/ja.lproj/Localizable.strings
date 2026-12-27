@@ -5424,3 +5424,13 @@
 "You've already sent this to this video." = "この動画には同じコメントを送信済みです。";
 "You're sending too quickly. Wait a moment and try again." = "送信が早すぎます。少し待ってからもう一度お試しください。";
 "You can't send danmaku until %@, because several of your comments were reported." = "複数のコメントが報告されたため、%@まで弾幕コメントを送信できません。";
+"Cache the Next Episode Automatically" = "次のエピソードを自動キャッシュ";
+"Halfway through a cached episode, the next one is cached too." = "キャッシュ済みのエピソードを半分まで見ると、次のエピソードもキャッシュします。";
+"With Cache the Next Episode Automatically on, the next episode is cached halfway through a cached one." = "「次のエピソードを自動キャッシュ」をオンにすると、キャッシュ済みのエピソードを半分まで見たところで次のエピソードをキャッシュします。";
+"0.05× Slower" = "0.05× 遅く";
+"0.05× Faster" = "0.05× 速く";
+"Your Name" = "あなたの名前";
+"Other Yingxia viewers see this name on your profile, in audiences and in rankings. Signing in again doesn't change it." = "ほかの映匣ユーザーには、プロフィール、視聴者一覧、ランキングでこの名前が表示されます。サインインし直しても変わりません。";
+"The name is too long. Keep it under %lld characters." = "名前が長すぎます。%lld文字以内にしてください。";
+"This name isn't allowed. Choose another." = "この名前は使えません。別の名前にしてください。";
+"Enter a name with letters or numbers." = "文字または数字を含む名前を入力してください。";

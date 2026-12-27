@@ -456,6 +456,8 @@ struct PlaybackView: View {
             if !floating {
                 let wasFullScreen = floatedFromFullScreen
                 floatedFromFullScreen = false
+                // A player screen that closed for the window is not coming back by itself: `FloatingPlayback` opens it again.
+                guard watch != nil else { return }
                 if session.error == nil, let parked = FloatingPlayback.shared.take(session) {
                     reclaim(parked)
                     // Only a window that came back: one that was closed ended its video, and nothing is left to take.
@@ -1408,7 +1410,19 @@ private struct PlayerSurface: NSViewRepresentable {
         if let parked, parked.session !== session { end() }
         parked = Parked(channel: channel, session: session, controller: controller, coordinator: coordinator)
         self.store = store
-        session.onPlaybackEnded = nil
+        follow(session, store: store)
+    }
+
+    /// The window plays on into the next episode; one that can't be queued is started when this one ends (#4704).
+    private func follow(_ session: PlaybackSession, store: Store) {
+        session.onPlaybackEnded = { [weak self, weak store, weak session] in
+            guard let self, let store, let session, let channel = self.parked?.channel, self.holds(session) else { return }
+            EpisodeHandover.playOn(session, after: channel, store: store) { [weak self] in self?.parked?.channel == $0 } moved: { [weak self] next in
+                guard let self else { return }
+                self.move(to: next, session: session)
+                self.follow(session, store: store)
+            } close: { [weak self] in self?.end() }
+        }
         session.upcomingEpisode = { [weak self, weak store] in
             guard let store, let channel = self?.parked?.channel else { return nil }
             return await store.upcomingEpisode(after: channel) { [weak self] in self?.parked?.channel == $0 }
@@ -1416,10 +1430,15 @@ private struct PlayerSurface: NSViewRepresentable {
         session.onAdvance = { [weak self, weak store, weak session] next in
             guard let self, let parked = self.parked, parked.session === session else { return }
             store?.followFloating(to: next, from: parked.channel)
-            self.parked = Parked(channel: next, session: parked.session, controller: parked.controller,
-                                 coordinator: parked.coordinator, viewDisappeared: parked.viewDisappeared,
-                                 sessionReclaimed: parked.sessionReclaimed, controllerReclaimed: parked.controllerReclaimed)
+            self.move(to: next, session: parked.session)
         }
+    }
+
+    private func move(to next: Channel, session: PlaybackSession) {
+        guard let parked, parked.session === session else { return }
+        self.parked = Parked(channel: next, session: parked.session, controller: parked.controller,
+                             coordinator: parked.coordinator, viewDisappeared: parked.viewDisappeared,
+                             sessionReclaimed: parked.sessionReclaimed, controllerReclaimed: parked.controllerReclaimed)
     }
 
     func holds(_ session: PlaybackSession) -> Bool { parked?.session === session }
@@ -4578,7 +4597,7 @@ extension Store {
 /// Shared setup leaves the native AVKit controls and Bilibili resolution intact.
 /// `resuming`: the session already plays the channel (back from Picture in Picture), and only its links to the store are
 /// made again.
-@MainActor private func startCatalogPlayback(_ session: PlaybackSession, channel: Channel, store: Store, resuming: Bool = false) {
+@MainActor func startCatalogPlayback(_ session: PlaybackSession, channel: Channel, store: Store, resuming: Bool = false) {
     session.recordCachedPlayback = { [weak store] channel, position, duration in
         store?.recordCachedPlayback(channel, position: position, duration: duration)
     }
@@ -4604,6 +4623,9 @@ extension Store {
     if !resuming { session.start(channel, livePlaylist: store.liveLineup?.position(of: channel) != nil) }
     session.onPlaybackEnded = { [weak store, weak session] in
         guard channel.replay == nil, let store, store.autoPlayNext else { return }
+        #if os(iOS) || os(tvOS)
+        if let session { EpisodeHandover.hold(session, after: channel) }
+        #endif
         let file = store.nextFile(after: channel)
         let next = store.nextEpisode(after: channel)
         // Apple TV always returns to the detail page at the end (#8293); iPhone, iPad and the Mac with Return to Video
@@ -4621,8 +4643,13 @@ extension Store {
         // A video playlist played in order (#6024) goes on to its next entry once this one is done.
         let playlist = store.videoPlaylists.step(afterEnding: channel.historyContext, hasNextEpisode: next != nil,
                                                  isPlayable: { store.playsInPlaylist($0) })
-        switch PlaybackEnd.decision(hasNextFile: file != nil, hasNextEpisode: next != nil,
-                                    autoPlayNext: store.autoPlayNext, leavesAtEnd: leaves, playlist: playlist) {
+        let decision = PlaybackEnd.decision(hasNextFile: file != nil, hasNextEpisode: next != nil,
+                                            autoPlayNext: store.autoPlayNext, leavesAtEnd: leaves, playlist: playlist)
+        #if os(iOS) || os(tvOS)
+        // Left for another app, the video is in the window iOS opened by itself: it has to stay up for the next one (#4704).
+        if decision != .exit, decision != .stay, UIApplication.shared.applicationState != .active { session?.keepsLastFrame = true }
+        #endif
+        switch decision {
         case .nextFile: if let file { store.playing = file }
         case .nextEpisode: if let next { store.selectEpisode(next, from: channel) }
         case .nextInPlaylist: if case .next(let item) = playlist { store.playPlaylistEntry(item) }

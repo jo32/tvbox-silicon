@@ -585,6 +585,9 @@ import CoreAudio
         return viewerDanmaku.rendered.isEmpty ? own : own + ":\(viewerDanmaku.revision)"
     }
     var onPlaybackEnded: (() -> Void)?
+    /// The next `stop()` leaves the finished video's last frame up, for an episode about to start in the same floating
+    /// window (`EpisodeHandover`).
+    @ObservationIgnored var keepsLastFrame = false
     /// Plays another line of the same episode when this file can't play here (an MKV original);
     /// returns that line's name, or nil when there is none.
     var onUnplayableFile: (() -> String?)?
@@ -4190,7 +4193,10 @@ import CoreAudio
         endObserver = nil
         if let failureObserver { NotificationCenter.default.removeObserver(failureObserver) }
         failureObserver = nil
-        player.pause(); player.removeAllItems(); item = nil
+        // A floating window closes the moment its player is empty: the last frame stays until the next episode replaces it.
+        player.pause(); if !keepsLastFrame { player.removeAllItems() }
+        keepsLastFrame = false
+        item = nil
     }
     /// Records where the episode is; `item` is the episode's own, which the queue may already have moved past.
     func saveHistory(completed: Bool = false, item: AVPlayerItem? = nil) {
