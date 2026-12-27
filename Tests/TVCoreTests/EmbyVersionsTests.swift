@@ -60,4 +60,44 @@ struct EmbyVersionsTests {
         let plain = try #require(JSONSerialization.jsonObject(with: Emby.request(id: "m1", MediaServerReport(event: .stop, position: 10, duration: 100)).1) as? [String: Any])
         #expect(plain["ItemId"] as? String == "m1" && plain["MediaSourceId"] == nil)
     }
+
+    /// Emby 4.11 says a search found 0 beside what it found: the next page was never asked for.
+    @Test func aSearchWhoseTotalIsMissingGoesOn() {
+        let zero: [String: Any] = ["TotalRecordCount": 0]
+        #expect(Emby.total(zero, start: 0, limit: 60, count: 60) == 61 && Emby.total(zero, start: 60, limit: 60, count: 60) == 121)
+        // A page that isn't full is the last one, and so is an empty one.
+        #expect(Emby.total(zero, start: 60, limit: 60, count: 7) == 67 && Emby.total(zero, start: 60, limit: 60, count: 0) == 0)
+        #expect(Emby.total(nil, start: 0, limit: nil, count: 5) == 5)
+        // A total that holds is kept, a full last page's too.
+        #expect(Emby.total(["TotalRecordCount": 60], start: 0, limit: 60, count: 60) == 60 && Emby.total(["TotalRecordCount": 261], start: 0, limit: 60, count: 60) == 261)
+    }
+
+    /// A Blu-ray kept as its folder comes as the disc's main title, an M2TS.
+    @Test func aBlurayFolderPlaysAsItsStream() {
+        let drive = CloudFilesDrive.alist(server)
+        for path in ["/m/Steel Girl (2012)", "/m/Concert.2024"] {
+            let file = Emby.file(["Id": "b", "Name": "Concert", "Type": "Movie", "IsFolder": false, "MediaSources": [["Id": "b", "Path": path, "Container": "bluray"]]], server: server)
+            #expect(file?.name == "Concert.m2ts" && file.map { drive.plays($0) } == true)
+        }
+        #expect(Emby.type(path: "/m/Disc.ISO", container: "bluray") == "iso")
+    }
+
+    @Test func subtitleFilesBesideAVideoAreOffered() throws {
+        func track(_ index: Int, _ codec: String, external: Bool = true, language: String = "chi", title: String = "", isDefault: Bool = false) -> [String: Any] {
+            ["Type": "Subtitle", "Index": index, "Codec": codec, "IsExternal": external, "Language": language, "Title": title, "DisplayTitle": "Track \(index)", "IsDefault": isDefault]
+        }
+        let item: [String: Any] = ["Id": "m1", "MediaSources": [
+            ["Id": "s1", "MediaStreams": [["Type": "Video", "Index": 0], track(1, "subrip", external: false), track(2, "srt"), track(3, "ass", title: "chs&eng", isDefault: true),
+                                          track(4, "PGSSUB"), track(5, "webvtt", language: "ger")]],
+            ["Id": "s2", "MediaStreams": [track(7, "ssa")]]]]
+        let found = Emby.subtitles(item, id: "m1", server: server)
+        #expect(found.map(\.name) == ["chs&eng", "Track 2", "Track 5"] && found.map(\.language) == ["zh", "zh", "ger"])
+        func value(_ subtitle: ExternalSubtitle, _ name: String) -> String? {
+            URLComponents(url: subtitle.url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
+        }
+        #expect(value(found[0], "id") == "m1#s1#3" && value(found[0], "drive") == "alist.e" && value(found[2], "name") == "subtitle.vtt")
+        // The version playing has its own.
+        #expect(Emby.subtitles(item, id: "m1@s2", server: server).map { value($0, "id") } == ["m1#s2#7"])
+        #expect(Emby.subtitles(["Id": "m1"], id: "m1", server: server).isEmpty)
+    }
 }

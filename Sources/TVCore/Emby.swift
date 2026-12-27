@@ -149,7 +149,7 @@ public actor Emby {
         if let start, let limit { query["StartIndex"] = String(start); query["Limit"] = String(limit) }
         let answer = try await call(server, query: query) { "/Users/\($0)/Items" } as? [String: Any]
         let items = answer?["Items"] as? [[String: Any]] ?? []
-        return (items, (answer?["TotalRecordCount"] as? NSNumber)?.intValue ?? items.count)
+        return (items, Self.total(answer, start: start ?? 0, limit: limit, count: items.count))
     }
 
     /// The user's libraries, remembering which list their films or series as a whole.
@@ -205,8 +205,16 @@ public actor Emby {
                        start: Int, limit: Int = wallPageSize) async throws -> (titles: [MediaLibraryTitle], total: Int) {
         let query = Self.titlesQuery(library: library, term: term, order: order, start: start, limit: limit)
         let answer = try await call(server, query: query) { "/Users/\($0)/Items" } as? [String: Any]
-        let titles = (answer?["Items"] as? [[String: Any]] ?? []).compactMap { Self.title($0, server: server) }
-        return (titles, (answer?["TotalRecordCount"] as? NSNumber)?.intValue ?? titles.count)
+        let items = answer?["Items"] as? [[String: Any]] ?? []
+        return (items.compactMap { Self.title($0, server: server) }, Self.total(answer, start: start, limit: limit, count: items.count))
+    }
+
+    /// How many items a listing has in all. Emby 4.11 answers a search with a total of 0 beside what it found, which
+    /// ended every search at its first page: a full page whose total doesn't reach its own end has one more after it.
+    static func total(_ answer: [String: Any]?, start: Int, limit: Int?, count: Int) -> Int {
+        let said = (answer?["TotalRecordCount"] as? NSNumber)?.intValue ?? 0
+        guard count > 0, said < start + count else { return said }
+        return start + count + (count == limit ? 1 : 0)
     }
 
     static func titlesQuery(library: MediaLibrary?, term: String, order: MediaLibraryOrder, start: Int, limit: Int) -> [String: String] {
@@ -238,8 +246,8 @@ public actor Emby {
                                                     "Fields": "Path,MediaSources", "StartIndex": String((page - 1) * size), "Limit": String(size)]) {
             "/Users/\($0)/Items"
         } as? [String: Any]
-        let files = (answer?["Items"] as? [[String: Any]] ?? []).flatMap { Self.files($0, server: server) }
-        return (files, (answer?["TotalRecordCount"] as? NSNumber)?.intValue ?? files.count)
+        let items = answer?["Items"] as? [[String: Any]] ?? []
+        return (items.flatMap { Self.files($0, server: server) }, Self.total(answer, start: (page - 1) * size, limit: size, count: items.count))
     }
 
     /// The versions of a film or episode the server keeps as one item (#3930): a 4K file and a 1080p one, say. Each is a
@@ -424,8 +432,11 @@ public actor Emby {
         var file = path ?? ""
         if let address = URLComponents(string: file), address.host != nil { file = address.path }
         let type = (file as NSString).pathExtension.lowercased()
-        if !type.isEmpty, type.count <= 5, type != "strm" { return type }
         let names = (container ?? "").lowercased().split(separator: ",").map(String.init).filter { $0 != "strm" }
+        // A Blu-ray's own folder: the server streams its main title, an M2TS. The folder's name has no extension, though a
+        // dot in it reads as one. A disc image is a file and keeps its own.
+        if names.first == "bluray", type != "iso" { return "m2ts" }
+        if !type.isEmpty, type.count <= 5, type != "strm" { return type }
         if names.contains("mp4") { return "mp4" }
         guard let first = names.first else { return nil }
         return ["matroska": "mkv", "mpegts": "ts", "mpeg": "mpg"][first] ?? first
@@ -455,8 +466,51 @@ public actor Emby {
         return CloudStreams.register(source) { [self] in try? await self.source(server, id: id, name: name) }
     }
 
+    // MARK: Subtitles kept beside a video
+
+    /// The subtitle files the server keeps beside a video. Its listings name only the video, so they were never offered;
+    /// the tracks inside the file are the player's own. Each is an address of Cloud Files, so no token is in it.
+    func subtitles(_ server: AListServer, id: String) async throws -> [ExternalSubtitle] {
+        let item = try await call(server) { "/Users/\($0)/Items/\(Self.split(id).item)" } as? [String: Any] ?? [:]
+        return Self.subtitles(item, id: id, server: server)
+    }
+
+    static func subtitles(_ item: [String: Any], id: String, server: AListServer) -> [ExternalSubtitle] {
+        let (itemID, version) = split(id)
+        let sources = item["MediaSources"] as? [[String: Any]] ?? []
+        guard let media = version.flatMap({ version in sources.first { $0["Id"] as? String == version } }) ?? sources.first,
+              let source = media["Id"] as? String else { return [] }
+        let tracks = (media["MediaStreams"] as? [[String: Any]] ?? []).filter { $0["Type"] as? String == "Subtitle" && $0["IsExternal"] as? Bool == true }
+        // The server's default first, then its order.
+        let ordered = tracks.filter { $0["IsDefault"] as? Bool == true } + tracks.filter { $0["IsDefault"] as? Bool != true }
+        return ordered.compactMap { track in
+            guard let index = (track["Index"] as? NSNumber)?.intValue, let type = subtitleTypes[(track["Codec"] as? String ?? "").lowercased()] else { return nil }
+            let code = (track["Language"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+            let label = [track["Title"], track["DisplayTitle"]].compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+            var address = URLComponents()
+            address.scheme = CloudFiles.scheme; address.host = "file"
+            address.queryItems = [URLQueryItem(name: "drive", value: CloudFilesDrive.alist(server).key),
+                                  URLQueryItem(name: "id", value: [itemID, source, String(index)].joined(separator: subtitleMark)),
+                                  URLQueryItem(name: "name", value: "subtitle." + type)]
+            let language = SubtitleMatch.language(code)
+            return address.url.map { ExternalSubtitle(name: label ?? type.uppercased(), url: $0, language: language.isEmpty ? code : language) }
+        }
+    }
+
+    /// The text formats the app reads, by the name the servers give each, with the extension their address takes.
+    private static let subtitleTypes = ["srt": "srt", "subrip": "srt", "ass": "ass", "ssa": "ssa", "vtt": "vtt", "webvtt": "vtt"]
+    /// Between a subtitle's item, media source and track in its file id.
+    private static let subtitleMark = "#"
+
     /// The file as the server stores it, read by ranges with the sign-in's token.
     func source(_ server: AListServer, id: String, name: String) async throws -> CloudStreams.Source {
+        let track = id.components(separatedBy: Self.subtitleMark)
+        if track.count == 3 {
+            let signIn = try await signedIn(server)
+            let path = "/Videos/\(track[0])/\(track[1])/Subtitles/\(track[2])/Stream." + (name as NSString).pathExtension
+            guard let url = URL(string: server.address + path).map({ ServerAddresses.live($0, server) }) else { throw TVError.invalidURL }
+            return CloudStreams.Source(url: url, headers: Self.headers(server, token: signIn.token), length: 0, name: name)
+        }
         // One version of the item (#3930): its own media source, else the first.
         let (id, version) = Self.split(id)
         let item = try await call(server) { "/Users/\($0)/Items/\(id)" } as? [String: Any] ?? [:]
