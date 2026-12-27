@@ -110,4 +110,32 @@ struct OrientationPolicyTests {
         #expect(released == .portrait)
         #expect(policy.allowed == .allButUpsideDown)
     }
+
+    @Test func controlLockHoldsLandscapeUntilUnlocked() {
+        var policy = OrientationPolicy()
+        _ = policy.holdPortrait(true)
+        #expect(policy.allowed == .portrait)
+
+        // Locking while landscape (rotation-opened Full Screen) holds landscape over the watch page's portrait
+        // hold; unlocking only refreshes, forcing nothing upright (#10368).
+        let locked = policy.setControlLockLandscape(true)
+        #expect(locked == .landscape)
+        #expect(policy.controlLockLandscape)
+        #expect(policy.allowed == .landscape)
+
+        let unlocked = policy.setControlLockLandscape(false)
+        #expect(unlocked == .refresh)
+        #expect(!policy.controlLockLandscape)
+        #expect(policy.allowed == .portrait)
+    }
+
+    @Test func unlockingControlsKeepsRotateButtonLandscape() {
+        var policy = OrientationPolicy()
+        _ = policy.set(landscape: true)
+        // Already landscape by the rotate button: the control lock changes nothing, and unlocking must not
+        // drop the rotate button's lock.
+        #expect(policy.setControlLockLandscape(true) == nil)
+        #expect(policy.setControlLockLandscape(false) == nil)
+        #expect(policy.allowed == .landscape)
+    }
 }

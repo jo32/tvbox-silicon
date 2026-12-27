@@ -1329,6 +1329,13 @@ private struct PlayerSurface: NSViewRepresentable {
         if let request = policy.setStandalonePlayer(active) { apply(request) }
     }
 
+    /// The control lock, taken while landscape, holds landscape until unlocked (#10368).
+    static var controlLockLandscape: Bool { policy.controlLockLandscape }
+
+    static func setControlLockLandscape(_ hold: Bool) {
+        if let request = policy.setControlLockLandscape(hold) { apply(request) }
+    }
+
     /// Landscape the way the phone is held when it is held sideways. Asked for either landscape, UIKit turned the screen
     /// to one side first and then, following the phone, to the other: turned to the right, a watch page's video went
     /// left and then right (#6694). Held upright (the rotate button), either side, as before. The lock still allows

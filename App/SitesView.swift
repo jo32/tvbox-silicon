@@ -6239,7 +6239,8 @@ struct VideoDetailView: View {
             turnedFullScreen = true
             setFullScreen(landscape: true)
         case .portrait:
-            guard fullScreen, turnedFullScreen else { return }
+            // Locked while landscape, the picture stays Full Screen however the phone is held (#10368).
+            guard fullScreen, turnedFullScreen, !PlayerOrientation.controlLockLandscape else { return }
             setFullScreen(landscape: false)
         default:
             break

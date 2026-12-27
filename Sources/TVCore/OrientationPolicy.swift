@@ -54,13 +54,17 @@ public struct OrientationPolicy: Sendable, Equatable {
     }
 
     public private(set) var lockedLandscape = false
+    public private(set) var controlLockLandscapeCount = 0
     public private(set) var portraitHoldCount = 0
     public private(set) var standalonePlayerCount = 0
 
     public init() {}
 
+    /// The player's control lock, engaged while landscape, holds landscape too (#10368).
+    public var controlLockLandscape: Bool { controlLockLandscapeCount > 0 }
+
     public var allowed: Allowed {
-        if lockedLandscape { return .landscape }
+        if lockedLandscape || controlLockLandscape { return .landscape }
         if portraitHoldCount > 0 && standalonePlayerCount == 0 { return .portrait }
         return .allButUpsideDown
     }
@@ -78,6 +82,19 @@ public struct OrientationPolicy: Sendable, Equatable {
         guard lockedLandscape else { return nil }
         lockedLandscape = false
         return forcePortrait ? .portrait : .refresh
+    }
+
+    /// Reference-counted landscape hold from the player's control lock, engaged while landscape (#10368): locking
+    /// the controls there also locks the orientation, as Bilibili's lock does. Counted apart from
+    /// `lockedLandscape`, so unlocking never drops a lock the rotate button took, and releasing it only refreshes
+    /// — the phone's own turning decides what happens next, nothing is forced upright.
+    public mutating func setControlLockLandscape(_ hold: Bool) -> Request? {
+        let before = allowed
+        if hold { controlLockLandscapeCount += 1 }
+        else { controlLockLandscapeCount = max(0, controlLockLandscapeCount - 1) }
+        let after = allowed
+        guard before != after else { return nil }
+        return after == .landscape ? .landscape : .refresh
     }
 
     /// Reference-counted portrait hold while a watch page is on screen. Releasing it never forces portrait, and

@@ -275,6 +275,9 @@ struct MobilePlayerView: View {
     /// Full screen, the controls and every touch on the picture can be locked, so a hand on the screen doesn't skip or
     /// pause. A tap then shows the lock button alone for a moment.
     @State private var locked = false
+    /// This lock took the landscape hold (`PlayerOrientation.setControlLockLandscape`), to give it back on unlock
+    /// or when the player goes away locked (#10368).
+    @State private var lockHoldsLandscape = false
     /// Incremented on each touch-triggered skip forward/back to fire a soft haptic (#9231).
     @State private var skipHaptic = 0
     @State private var showsLock = false
@@ -589,6 +592,7 @@ struct MobilePlayerView: View {
         }
         .onDisappear {
             cancelPendingTap()
+            if lockHoldsLandscape { lockHoldsLandscape = false; PlayerOrientation.setControlLockLandscape(false) }
             clock.detach()
             // Floating in Picture in Picture, the video plays on and keeps Now Playing (`FloatingPlayback.end`
             // stops it when the window closes); closing the screen alone must not take the Lock Screen away.
@@ -1380,6 +1384,15 @@ struct MobilePlayerView: View {
         cancelPendingTap()
         lockTask?.cancel()
         withAnimation(.easeOut(duration: 0.2)) { locked = lock }
+        // Locking while landscape locks the orientation too, as Bilibili's lock does: turning the phone upright
+        // must not leave Full Screen under a locked picture (#10368). Unlocking only hands the turning back.
+        if lock, PlayerOrientation.available, verticalSizeClass == .compact, !lockHoldsLandscape {
+            lockHoldsLandscape = true
+            PlayerOrientation.setControlLockLandscape(true)
+        } else if !lock, lockHoldsLandscape {
+            lockHoldsLandscape = false
+            PlayerOrientation.setControlLockLandscape(false)
+        }
         if lock {
             // The picture to itself; the lock button stays a moment to show where it is.
             endBoost()
