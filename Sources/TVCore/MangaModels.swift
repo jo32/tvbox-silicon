@@ -27,6 +27,29 @@ public struct MangaComic: Codable, Hashable, Sendable, Identifiable {
 
     /// Whether every word typed is in the title, the subtitle (often the author) or a tag, ignoring
     /// case and width: what searching Favorites, Continue Reading and Bookmarks keeps (#4720).
+    /// How exactly a search word hits this comic, best first (#10301): the whole title, the title's
+    /// start, anywhere in the title, then the subtitle (often the author) or a tag. Sources answer
+    /// in whatever order they finish, so search results are shown in this order instead.
+    public func searchRank(_ text: String) -> Int {
+        let word = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !word.isEmpty else { return 4 }
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.compare(word, options: options) == .orderedSame { return 0 }
+        if name.range(of: word, options: options.union(.anchored)) != nil { return 1 }
+        if name.range(of: word, options: options) != nil { return 2 }
+        if ([subtitle] + tags).contains(where: { $0.range(of: word, options: options) != nil }) { return 3 }
+        return 4
+    }
+
+    /// Search results best match first, keeping the order sources answered in within one rank, so a
+    /// later source's exact hit rises above earlier loose ones without reshuffling equals (#10301).
+    public static func ranked(_ comics: [MangaComic], for text: String) -> [MangaComic] {
+        comics.enumerated()
+            .sorted { ($0.element.searchRank(text), $0.offset) < ($1.element.searchRank(text), $1.offset) }
+            .map(\.element)
+    }
+
     public func matches(_ text: String) -> Bool {
         let words = text.split(whereSeparator: \.isWhitespace)
         let fields = [title, subtitle] + tags

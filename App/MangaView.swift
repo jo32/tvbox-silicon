@@ -1245,7 +1245,8 @@ struct MangaSearchView: View {
                                 await MangaImages.shared.prepareCovers(source: key, urls: urls, generation: mine, width: width)
                                 return nil
                             }
-                            comics += fresh
+                            // Best match first (#10301), not whichever source answered first.
+                            comics = MangaComic.ranked(comics + fresh, for: keyword)
                             continue
                         }
                     case .failure(let failure): failures.append(MangaSearchMiss(id: source.key, name: source.name, message: failure.message))
