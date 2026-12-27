@@ -4499,6 +4499,10 @@
 "Play Original Quality…" = "Play Original Quality…";
 "Quark TV Sign-In" = "Quark TV Sign-In";
 "UC TV Sign-In" = "UC TV Sign-In";
+"UC TV" = "UC TV";
+"Quark TV" = "Quark TV";
+"Original-Quality TV Token Access" = "Original-Quality TV Token Access";
+"Original-quality TV tokens are granted per subscription here. Other sign-ins use the source's Config Center." = "Original-quality TV tokens are granted per subscription here. Other sign-ins use the source's Config Center.";
 "Full Dolby Vision (FEL)" = "Full Dolby Vision (FEL)";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays.";
 "Lossless Atmos & DTS:X" = "Lossless Atmos & DTS:X";

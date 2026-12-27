@@ -33,6 +33,25 @@ public actor LocalJarHost {
     }
     private var sessions: [String: Entry] = [:]
 
+    init() {
+        // A refreshed TV token is seeded when a JAR session starts; retire idle sessions so the next call picks it up.
+        Task { @MainActor in
+            for await _ in NotificationCenter.default.notifications(named: QuarkTV.tokensChanged) {
+                await LocalJarHost.shared.retireIdleSessions()
+            }
+        }
+    }
+
+    private func retireIdleSessions() {
+        for (key, entry) in sessions where entry.active == 0 {
+            // Never interrupt a session still serving media; it will pick up the token when it next starts.
+            if let process = try? await entry.task.value, process.hasRecentMediaActivity { continue }
+            sessions.removeValue(forKey: key)
+            let retired = entry.task
+            Task { if let process = try? await retired.value { process.stop() } }
+        }
+    }
+
     /// Snapshot only: do not wait for a still-starting process when ordering search.
     public func reusableSourceKeys() -> Set<String> {
         Set(sessions.values.filter { $0.ready && Date().timeIntervalSince($0.lastUse) < 300 }.map(\.sourceKey))
@@ -120,7 +139,24 @@ public actor LocalJarHost {
                     // JAR sources and CatPaw bundles keep taking the saved sign-ins from the file, as they always have.
                     // Python and JavaScript sources get only those their subscription may read (`DriveAccess`).
                     let sharesAccounts = runtime == .jar || catPawOpen != nil
-                    if sharesAccounts { input["cloudAccounts"] = CloudDriveAccounts.pluginFileURL.path }
+                    if sharesAccounts {
+                        input["cloudAccounts"] = CloudDriveAccounts.pluginFileURL.path
+                        // If a granted plugin refreshed its TV token itself, adopt it before handing out this session's
+                        // copy; the partner rotates refresh_token, so two stale copies would sign the device out.
+                        let tvBox = root.appendingPathComponent("Profiles/" + profileKey).appendingPathComponent("external/TVBox")
+                        for (service, name) in [(QuarkTV.Service.uc, "uc_token.txt"), (.quark, "quark_token.txt")] {
+                            if let text = try? String(contentsOf: tvBox.appendingPathComponent(name), encoding: .utf8) {
+                                _ = QuarkTV.adoptOAuthJSON(service, text)
+                            }
+                        }
+                        // Only the TV tokens this subscription was explicitly allowed to receive.
+                        if let origin = scriptOrigin ?? configurationOrigin,
+                           case .object(let values) = await DriveAccess.shared.begin(config: origin).payload {
+                            let granted = values.compactMapValues { if case .string(let text) = $0 { text } else { nil } }
+                                .filter { $0.key == "uc_tv_token" || $0.key == "quark_tv_token" }
+                            if !granted.isEmpty { input["tvTokens"] = granted }
+                        }
+                    }
                     // The starting call's sign-ins, for a spider that reads them in init().
                     else { input["drives"] = DriveAccess.call?.values ?? [:] }
                     if sealed { input["scriptEphemeral"] = true }
