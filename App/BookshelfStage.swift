@@ -293,9 +293,11 @@ private struct MangaBookPreview<Items: View>: View {
         }
         .environment(\.colorScheme, .dark)
         .task {
-            if cover == nil { cover = await entry.cover.image() }
+            // The flight starts at once on the cover already kept; waiting on the image first held the book
+            // still, then let it jump. The sharp cover swaps in after the spring settles, not mid-flight.
             withAnimation(ContinuousMotion.reduced ? .easeInOut(duration: 0.15) : .spring(response: 0.55, dampingFraction: 0.84)) { landed = true }
-            // The sharp cover once it is large.
+            if cover == nil { cover = await entry.cover.image() ?? entry.drawn }
+            try? await Task.sleep(for: .seconds(0.65))
             if let sharp = await entry.cover.sharp(width: 800), !Task.isCancelled { cover = sharp }
         }
         #if os(macOS)

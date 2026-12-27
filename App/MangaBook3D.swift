@@ -35,6 +35,42 @@ struct MangaTint: Equatable {
         }
         red = r / total; green = g / total; blue = b / total
     }
+    /// The colour most of a picture is in, lively ones first; paper white and ink black don't count.
+    static func main(_ image: CGImage) -> MangaTint {
+        let wide = 24, high = 36
+        var pixels = [UInt8](repeating: 0, count: wide * high * 4)
+        let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: wide * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: wide, height: high))
+            return true
+        }
+        var bins: [Int: (weight: Double, r: Double, g: Double, b: Double)] = [:]
+        for at in stride(from: 0, to: drawn ? pixels.count : 0, by: 4) {
+            let r = Double(pixels[at]) / 255, g = Double(pixels[at + 1]) / 255, b = Double(pixels[at + 2]) / 255
+            let top = max(r, g, b), low = min(r, g, b)
+            guard top > 0.08, low < 0.86 else { continue }
+            let weight = 0.08 + (top - low) / top * (0.4 + top) * 1.9
+            var bin = bins[Int(r * 4.99) * 25 + Int(g * 4.99) * 5 + Int(b * 4.99)] ?? (0, 0, 0, 0)
+            bin.weight += weight; bin.r += r * weight; bin.g += g * weight; bin.b += b * weight
+            bins[Int(r * 4.99) * 25 + Int(g * 4.99) * 5 + Int(b * 4.99)] = bin
+        }
+        guard let most = bins.values.max(by: { $0.weight < $1.weight }) else { return MangaTint(image) }
+        return MangaTint(red: most.r / most.weight, green: most.g / most.weight, blue: most.b / most.weight)
+    }
+    /// A whole page of it, deep enough for white words in the dark and pale enough for black ones in the light.
+    func scene(_ scheme: ColorScheme) -> Color {
+        let own = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+        if scheme == .dark {
+            let by = min(max(own, 0.1), 0.24) / max(own, 0.02)
+            // Deeper is also duller: some of the liveliness is given back.
+            func lively(_ part: Double) -> Double { min(1, max(0, (own + (part - own) * 1.35) * by)) }
+            return Color(red: lively(red), green: lively(green), blue: lively(blue))
+        }
+        let to = own >= 0.76 ? 0 : (0.76 - own) / (1 - own)
+        return Color(red: red + (1 - red) * to, green: green + (1 - green) * to, blue: blue + (1 - blue) * to)
+    }
     init(red: Double, green: Double, blue: Double) { self.red = red; self.green = green; self.blue = blue }
 
     var color: Color { Color(red: red, green: green, blue: blue) }

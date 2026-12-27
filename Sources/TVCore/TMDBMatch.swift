@@ -585,7 +585,7 @@ public actor TMDBMatchStore {
     init(database: @escaping @autoclosure @Sendable () -> Database? = LookupDatabase.shared, choicesURL: URL? = nil,
          choicesDatabase: (@Sendable () -> Database?)? = nil) {
         opener = database
-        self.choicesURL = choicesURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "tmdb-choices.json")
+        self.choicesURL = choicesURL ?? URL.keptFiles.appending(path: "tmdb-choices.json")
         if let choicesDatabase {
             choicesOpener = choicesDatabase
         } else if choicesURL == nil {

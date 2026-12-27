@@ -6,7 +6,7 @@ import WebKit
 #endif
 
 // Tabs the website adds (`tabs` in website/public/festivals.json): the viewer's Year in Review, which is the app's own page
-// (RecapViews.swift), or an activity: one web page, which can ask the app who is signed in (Docs/DEVELOPMENT.md, "Website tabs").
+// (RecapViews.swift; RecapTV.swift on Apple TV, which has only this one), or an activity: one web page, which can ask the app who is signed in (Docs/DEVELOPMENT.md, "Website tabs").
 
 extension AppSection {
     /// The slots the website's tabs fill, in the feed's order.
@@ -35,7 +35,11 @@ struct ActivitySectionPage: View {
     let section: AppSection
     var body: some View {
         #if os(tvOS)
-        Color.clear
+        if let activity = Festivals.shared.activity(in: section) {
+            RecapTVPage().id(activity.id).onAppear { Festivals.shared.markOpened(activity) }
+        } else {
+            Color.clear.screenBackdrop()
+        }
         #else
         if let activity = Festivals.shared.activity(in: section) {
             Group {
