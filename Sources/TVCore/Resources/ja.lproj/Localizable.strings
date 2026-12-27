@@ -5013,6 +5013,7 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "カバーに合わせた背景色";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "特集カバーに合わせて「見つける」と「今すぐ観る」の背景色を変えます。オフにするとアプリのカラーテーマを使用します。";
+"Show Home Hero Poster" = "ホームの大きなポスターを表示";
 
 /* Merge round 48: source switching, air times */
 "Set Air Time" = "放送時刻を設定";
@@ -5329,3 +5330,5 @@
 "Precache Limit" = "プリキャッシュ上限";
 "No Limit" = "制限なし";
 "%lld MB" = "%lld MB";
+"Back to Reading" = "朗読中の場所へ戻る";
+"Brightness Left, Episodes Right" = "左は明るさ、右はエピソード切替";

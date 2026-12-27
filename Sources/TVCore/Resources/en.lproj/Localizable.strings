@@ -5013,6 +5013,7 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "Cover-Tinted Backgrounds";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme.";
+"Show Home Hero Poster" = "Show Home Hero Poster";
 
 /* Merge round 48: source switching, air times */
 "Set Air Time" = "Set Air Time";
@@ -5329,3 +5330,5 @@
 "Precache Limit" = "Precache Limit";
 "No Limit" = "No Limit";
 "%lld MB" = "%lld MB";
+"Back to Reading" = "Back to Reading";
+"Brightness Left, Episodes Right" = "Brightness Left, Episodes Right";

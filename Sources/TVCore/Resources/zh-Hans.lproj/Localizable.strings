@@ -5011,6 +5011,7 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "封面沉浸色";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "让精选封面为发现和现在观看页面染色。关闭后使用应用的颜色主题。";
+"Show Home Hero Poster" = "显示主页大海报";
 
 /* Merge round 48: source switching, air times */
 "Set Air Time" = "设置更新时间";
@@ -5327,3 +5328,5 @@
 "Precache Limit" = "预取上限";
 "No Limit" = "无上限";
 "%lld MB" = "%lld MB";
+"Back to Reading" = "回到正在朗读";
+"Brightness Left, Episodes Right" = "左侧亮度，右侧切换集数";
