@@ -5149,6 +5149,7 @@
 "What It Shows" = "顯示內容";
 "Numbers" = "數字統計";
 "Most Watched" = "看得最多";
+"Continue Listening" = "繼續聽書";
 "Recommended by Me" = "我的推薦";
 "Poster Wall" = "海報牆";
 "Month by Month" = "每月統計";
@@ -5335,4 +5336,3 @@
 "Lyrics Medium" = "中等";
 "Watching Now" = "在看";
 "%lld episodes watched" = "看過 %lld 集";
-"Continue Listening" = "繼續聽書";

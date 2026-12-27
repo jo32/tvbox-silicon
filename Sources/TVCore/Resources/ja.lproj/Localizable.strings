@@ -5149,6 +5149,7 @@
 "Watch with me" = "いっしょに観よう";
 "The big words your recap opens and ends with." = "まとめの最初と最後に大きく表示されます。";
 "What It Shows" = "表示する内容";
+"Continue Listening" = "続きを聴く";
 "Numbers" = "数字";
 "Most Watched" = "よく観た作品";
 "Recommended by Me" = "おすすめした作品";
@@ -5337,4 +5338,3 @@
 "Lyrics Medium" = "中字";
 "Watching Now" = "視聴中";
 "%lld episodes watched" = "%lld話まで視聴";
-"Continue Listening" = "続きを聴く";

@@ -5149,6 +5149,7 @@
 "Watch with me" = "Watch with me";
 "The big words your recap opens and ends with." = "The big words your recap opens and ends with.";
 "What It Shows" = "What It Shows";
+"Continue Listening" = "Continue Listening";
 "Numbers" = "Numbers";
 "Most Watched" = "Most Watched";
 "Recommended by Me" = "Recommended by Me";
@@ -5337,4 +5338,3 @@
 "Lyrics Medium" = "Medium";
 "Watching Now" = "Watching Now";
 "%lld episodes watched" = "%lld episodes watched";
-"Continue Listening" = "Continue Listening";

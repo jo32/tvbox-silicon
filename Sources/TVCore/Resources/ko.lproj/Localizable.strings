@@ -5149,6 +5149,7 @@
 "Watch with me" = "같이 봐요";
 "The big words your recap opens and ends with." = "리캡의 처음과 끝에 크게 표시됩니다.";
 "What It Shows" = "표시할 내용";
+"Continue Listening" = "이어 듣기";
 "Numbers" = "숫자";
 "Most Watched" = "가장 많이 본 작품";
 "Recommended by Me" = "내가 추천한 작품";
@@ -5337,4 +5338,3 @@
 "Lyrics Medium" = "중간 굵기";
 "Watching Now" = "시청 중";
 "%lld episodes watched" = "%lld화 시청함";
-"Continue Listening" = "이어 듣기";
