@@ -5306,3 +5306,11 @@
 "Get a Token on Bangumi" = "Get a Token on Bangumi";
 "Paste the token here" = "Paste the token here";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain.";
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "Added a radio playlist (%lld stations). Listen in Music › Radio.";
+"This address lists %lld subscriptions. They were added and routed to their sections." = "This address lists %lld subscriptions. They were added and routed to their sections.";
+"This address no longer holds a radio playlist." = "This address no longer holds a radio playlist.";
+"Add a station by its stream address, or add a radio playlist where sources are added, and it plays live here." = "Add a station by its stream address, or add a radio playlist where sources are added, and it plays live here.";
+"Search Stations" = "Search Stations";
+"Added by Hand" = "Added by Hand";
+"A radio playlist could not be refreshed; its stations stay as they were." = "A radio playlist could not be refreshed; its stations stay as they were.";
+"%lld stations" = "%lld stations";

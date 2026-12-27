@@ -13,7 +13,7 @@ public enum Playlist {
         var unresolved = 0
         // Where each named channel is in `result`, by group and name: the same channel again is another line of it.
         var named: [String: Int] = [:]
-        var name: String?, logo: URL?, guideID: String?, group = "", entryHeaders = headers
+        var name: String?, logo: URL?, guideID: String?, group = "", entryHeaders = headers, isRadio = false, listIsRadio = false
         var defaults: [String: String] = [:], catchup: ChannelCatchup?
         // The header's own agent and referrer, for every entry that names none (#6614).
         var headerHeaders: [String: String] = [:]
@@ -27,12 +27,16 @@ public enum Playlist {
                 defaults = attributes.catchup
                 if let agent = attributes.httpUserAgent, !agent.isEmpty { headerHeaders["User-Agent"] = agent }
                 if let referrer = attributes.referrer, !referrer.isEmpty { headerHeaders["Referer"] = referrer }
+                // `#EXTM3U x-yingxia-type="radio"` declares the whole list radio, for lists whose
+                // entries carry no `radio="true"` of their own.
+                listIsRadio = attributes.listType?.lowercased() == "radio"
             } else if line.hasPrefix("#EXTINF:") {
                 let parsed = M3UAttributes.parse(extinf: line)
                 name = parsed.title ?? L10n.text("Unnamed channel")
                 group = parsed.attributes.groupTitle ?? ""
                 logo = parsed.attributes.tvgLogo.flatMap { try? WebAddress.resolve($0, relativeTo: origin) }
                 guideID = parsed.attributes.guideID
+                isRadio = listIsRadio || parsed.attributes.isRadio
                 entryHeaders = headers.merging(headerHeaders) { _, header in header }
                 let attributes = defaults.merging(parsed.attributes.catchup) { _, entry in entry }
                 catchup = catchupDeclaration(attributes)
@@ -60,16 +64,18 @@ public enum Playlist {
                     if let scheme = address.firstMatch(of: /^\s*([A-Za-z][A-Za-z0-9+.-]*):\/\//)?.1.lowercased(), !["http", "https"].contains(scheme) {
                         otherSchemes.insert(scheme)
                     } else if origin == nil, !address.contains("://") { unresolved += 1 }
-                    name = nil; catchup = nil; continue
+                    name = nil; catchup = nil; isRadio = false; continue
                 }
                 if let name, let at = named[group + "|" + name] {
                     // The same channel again in its group: another line of it, as TVBox players treat it (#679).
                     for line in lines where line.url != result[at].url && !result[at].alternates.contains(where: { $0.url == line.url }) {
                         result[at].alternates.append(line)
                     }
+                    result[at].isRadio = result[at].isRadio || isRadio
                 } else {
                     var channel = Channel(name: name ?? first.url.lastPathComponent, group: group, url: first.url, logo: logo, headers: first.headers)
                     channel.guideID = guideID
+                    channel.isRadio = isRadio
                     channel.catchup = first.catchup
                     for line in lines.dropFirst() where line.url != channel.url && !channel.alternates.contains(where: { $0.url == line.url }) {
                         channel.alternates.append(line)
@@ -79,7 +85,7 @@ public enum Playlist {
                         result.append(channel)
                     }
                 }
-                name = nil; logo = nil; guideID = nil; catchup = nil; entryHeaders = headers.merging(headerHeaders) { _, header in header }
+                name = nil; logo = nil; guideID = nil; catchup = nil; isRadio = false; entryHeaders = headers.merging(headerHeaders) { _, header in header }
             }
         }
         guard result.isEmpty else { return result }
@@ -182,12 +188,15 @@ private struct M3UAttributes {
     var xTvgURL: String?
     var urlTvg: String?
     var catchup: [String: String] = [:]
+    var radio: String?
+    var listType: String?
 
     var guideID: String? {
         [tvgID, tvgName].compactMap { $0?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
     }
     var referrer: String? { httpReferrer ?? httpReferer }
     var guideAddress: String? { xTvgURL ?? urlTvg }
+    var isRadio: Bool { radio?.lowercased() == "true" }
 
     static func parse(extinf line: String) -> (attributes: M3UAttributes, title: String?) {
         // Commas inside quoted attributes are not the title separator.
@@ -254,6 +263,10 @@ private struct M3UAttributes {
                 if result.xTvgURL == nil { result.xTvgURL = value }
             case "url-tvg":
                 if result.urlTvg == nil { result.urlTvg = value }
+            case "radio":
+                if result.radio == nil { result.radio = value }
+            case "x-yingxia-type":
+                if result.listType == nil { result.listType = value }
             case "catchup", "catchup-source", "catchup-days", "catchup-replace", "catchup-timezone":
                 if keyStart == text.startIndex || text[text.index(before: keyStart)].isWhitespace {
                     let name = String(key)

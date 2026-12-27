@@ -1238,7 +1238,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if source.isRadio {
             guard let url = URL(string: source.address) else { throw TVError.invalidConfiguration }
             // No history context: nothing is written to Continue Watching, wherever it plays.
-            return Channel(name: context.videoName, group: L10n.text("Radio"), url: url)
+            let station = RadioStations.shared.all.first { $0.stream == url }
+            return Channel(name: context.videoName, group: L10n.text("Radio"), url: url,
+                           logo: station?.logo, headers: station?.headers ?? [:])
         }
         // A podcast episode plays its file, from where listening stopped (#7406).
         if let key = source.podcastKey {
@@ -1449,7 +1451,29 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             case .directory(let entries):
                 let added = entries.filter { entry in !subscriptions.contains { $0.address == entry.address } }
                 subscriptions += added
-                notice = L10n.text("This address lists %lld subscriptions. They were added switched off; turn on the ones you want.", added.count)
+                // One already listed switched off is switched on by the manifest naming it.
+                for entry in entries where entry.enabled {
+                    if let index = subscriptions.firstIndex(where: { $0.address == entry.address }) {
+                        subscriptions[index].enabled = true
+                    }
+                }
+                // A combined manifest's entries arrive switched on (see `Subscription.directory`):
+                // fetch them now, so each kind routes to its section from this one address. A
+                // plain directory's arrive switched off, for the viewer to choose among.
+                let on = subscriptions.filter { entry in entry.enabled && entries.contains { $0.address == entry.address && $0.enabled } }
+                if on.isEmpty {
+                    notice = L10n.text("This address lists %lld subscriptions. They were added switched off; turn on the ones you want.", added.count)
+                } else {
+                    saveSubscriptionList()
+                    _ = await fetch(on)
+                    notice = L10n.text("This address lists %lld subscriptions. They were added and routed to their sections.", added.count)
+                }
+            case .radioPlaylist(let stations, let playlist):
+                // A marked radio playlist goes to Music › Radio, grouped as the list groups it,
+                // and is remembered there for refresh; it is not a live playlist.
+                let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
+                let held = RadioStations.shared.keep(stations, from: playlist, name: title.isEmpty ? nil : title)
+                notice = L10n.text("Added a radio playlist (%lld stations). Listen in Music › Radio.", held)
             case .comicSources(let count):
                 // Comic source lists feed Manga (and show it); they are listed under Subscriptions too.
                 // The name typed for it is kept, as a book source list's is (#3501).
@@ -2047,6 +2071,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 routed.insert(entry.address)
             case .success(.feedList(let outlines)):
                 _ = importFeedList(outlines)
+                routed.insert(entry.address)
+            case .success(.radioPlaylist(let stations, let address)):
+                _ = RadioStations.shared.keep(stations, from: address, name: name)
                 routed.insert(entry.address)
             case .failure(let error):
                 Diagnostics.shared.failure("subscription", "refresh host=\(URL(string: entry.address)?.host() ?? "-")", error)

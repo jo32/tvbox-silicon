@@ -542,6 +542,58 @@ func liveApplePodcastsLinksAndFallback() async throws {
     #expect(RadioStations(defaults: defaults).all.isEmpty)
 }
 
+/// A marked radio playlist reads as stations with their groups; a TV live list does not, and a
+/// mostly-TV list with a stray mark does not either. Keeping one replaces only its own
+/// stations: hand-added and other subscriptions' stations stay, a shared stream is not
+/// duplicated, and removing the subscription removes only what it brought in.
+@MainActor @Test func radioPlaylistListAndKeep() throws {
+    let origin = URL(string: "https://example.com/radio/zh.m3u")!
+    let text = """
+    #EXTM3U
+    #EXTINF:-1 group-title="中国·央广" tvg-logo="https://img.example/zgzs.png" radio="true",中国之声
+    https://radio.example/zgzs.m3u8
+    #EXTINF:-1 group-title="中国·广东" radio="true",广东新闻
+    https://radio.example/gd.mp3
+    """
+    let stations = try #require(RadioStation.list(from: Data(text.utf8), origin: origin))
+    #expect(stations.map(\.name) == ["中国之声", "广东新闻"])
+    #expect(stations.map(\.group) == ["中国·央广", "中国·广东"])
+    #expect(stations[0].logo?.absoluteString == "https://img.example/zgzs.png")
+    #expect(stations.allSatisfy { $0.source == origin })
+
+    let tv = "#EXTM3U\n#EXTINF:-1 group-title=\"央视\",CCTV1\nhttps://example.com/cctv1.m3u8\n"
+    #expect(RadioStation.list(from: Data(tv.utf8), origin: origin) == nil)
+    let stray = tv + "#EXTINF:-1 radio=\"true\",One\nhttps://radio.example/one.mp3\n"
+        + "#EXTINF:-1,CCTV2\nhttps://example.com/cctv2.m3u8\n"
+    #expect(RadioStation.list(from: Data(stray.utf8), origin: origin) == nil)
+
+    let suite = "Radio-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let library = RadioStations(defaults: defaults)
+    let byHand = try #require(RadioStation.make(name: "Mine", address: "https://radio.example/zgzs.m3u8"))
+    library.add(byHand)
+    // 中国之声's stream is already kept by hand, so the playlist holds one station here.
+    #expect(library.keep(stations, from: origin, name: "中文电台") == 1)
+    #expect(library.all.map(\.name) == ["Mine", "广东新闻"])
+    #expect(library.subscriptions.map(\.address) == [origin])
+    // A refresh with a changed list replaces this subscription's stations only.
+    let changed = [RadioStation(name: "广东音乐", stream: URL(string: "https://radio.example/gdyy.mp3")!,
+                                 group: "中国·广东", source: origin)]
+    #expect(library.keep(changed, from: origin) == 1)
+    #expect(library.all.map(\.name) == ["Mine", "广东音乐"])
+    library.remove(library.subscriptions[0])
+    #expect(library.all == [byHand])
+    #expect(RadioStations(defaults: defaults).subscriptions.isEmpty)
+}
+
+/// Stations saved before groups and subscriptions existed still decode.
+@Test func radioStationDecodesOldShape() throws {
+    let old = Data(#"[{"name":"News","stream":"https://radio.example.com/live.mp3"}]"#.utf8)
+    let stations = try JSONDecoder().decode([RadioStation].self, from: old)
+    #expect(stations.count == 1 && stations[0].group == nil && stations[0].source == nil)
+}
+
 /// "Play a podcast" (#8377) starts the newest episode not yet played, and nothing when caught up.
 @MainActor @Test func podcastNextToPlaySkipsPlayed() async {
     let library = PodcastLibrary(store: nil)

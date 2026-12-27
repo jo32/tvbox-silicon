@@ -135,15 +135,26 @@ extension Subscription {
     var tag: String { String(PluginChecksum.sha256(Data(origin.absoluteString.utf8)).prefix(6)) }
 
     /// The subscriptions a directory (多仓) lists: `urls` as [{name, url}], or `storeHouse` as
-    /// [{sourceName, sourceUrl}]. Nil when the document is not a directory.
+    /// [{sourceName, sourceUrl}]. Nil when the document is not a directory. A directory's entries
+    /// arrive switched off, for the viewer to choose among.
+    ///
+    /// A combined manifest — `{"yingxia": {"version": 1, "entries": [{"type": …, "name": …,
+    /// "url": …}]}}` — lists one address per kind (video, live, radio, book, comic, music,
+    /// podcast, rss) for the one add-a-source entrance to route each to its section. Its entries
+    /// arrive switched on: the manifest is the choice, already made. The declared `type` is a
+    /// hint only; each entry is still recognised by its content when fetched, so a wrong or
+    /// missing type routes by what the address actually holds.
     public static func directory(_ data: Data, origin: URL) -> [SubscriptionEntry]? {
         guard let raw = try? SubscriptionDocument.decode(data), raw["sites"] == nil, raw["lives"] == nil else { return nil }
         var seen = Set<String>()
-        let entries = ((raw["urls"]?.array ?? []) + (raw["storeHouse"]?.array ?? [])).compactMap { item -> SubscriptionEntry? in
+        func entry(_ item: JSONValue, enabled: Bool) -> SubscriptionEntry? {
             guard let fields = item.object, let text = (fields["url"] ?? fields["sourceUrl"])?.string,
                   let url = try? WebAddress.resolve(text, relativeTo: origin), seen.insert(url.absoluteString).inserted else { return nil }
-            return SubscriptionEntry(address: url.absoluteString, name: (fields["name"] ?? fields["sourceName"])?.string ?? "", enabled: false)
+            return SubscriptionEntry(address: url.absoluteString, name: (fields["name"] ?? fields["sourceName"])?.string ?? "", enabled: enabled)
         }
+        let manifest = (raw["yingxia"]?.object?["entries"]?.array ?? []).compactMap { entry($0, enabled: true) }
+        let listed = ((raw["urls"]?.array ?? []) + (raw["storeHouse"]?.array ?? [])).compactMap { entry($0, enabled: false) }
+        let entries = manifest + listed
         return entries.isEmpty ? nil : entries
     }
 }
@@ -231,6 +242,11 @@ public enum SubscriptionImport: Sendable {
     case feed(URL, FeedDocument)
     /// An OPML list of feeds (#6035): every feed it names, for the RSS section to add at once.
     case feedList([FeedOutline])
+    /// A radio playlist: an M3U whose entries are marked `radio="true"` (or whose header
+    /// declares `x-yingxia-type="radio"`), and the address it was fetched from. It feeds
+    /// Music › Radio, grouped by each entry's `group-title`; a TV live list carries no such
+    /// mark and stays a subscription's live playlist.
+    case radioPlaylist([RadioStation], URL)
 }
 
 extension Subscription {
@@ -276,6 +292,11 @@ extension HTTPClient {
         if let pages = NovelSourceIndex.pages(from: data) { return .novelIndex(try await NovelSourceIndex.offers(pages: pages, http: self)) }
         if let servers = AListServer.list(from: data) { return .alist(servers) }
         if let entries = Subscription.directory(data, origin: finalURL) { return .directory(entries) }
+        // A marked radio playlist, before the subscription parse would take a bare M3U for a
+        // TV live list. The mark is required, never the suffix: both kinds are M3U.
+        if let stations = RadioStation.list(from: data, origin: finalURL, headers: headers) {
+            return .radioPlaylist(stations, finalURL)
+        }
         // RSS/Atom and OPML are XML, so they are sniffed after every JSON kind above and confirmed
         // by parsing, before the page scan and the subscription parse: a feed's article HTML must
         // not read as a page of book source lists, and its commas and addresses must not read as a

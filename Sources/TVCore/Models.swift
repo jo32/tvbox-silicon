@@ -497,6 +497,9 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
     public var sourceID: String? = nil
     /// Provider-declared history support for this address, saved with favorites.
     public var catchup: ChannelCatchup? = nil
+    /// The playlist marked this entry `radio="true"`: a radio station, not a TV channel, so a
+    /// list of them added by address goes to Music › Radio instead of Live. Saved with a favorite.
+    public var isRadio: Bool = false
     /// A finite programme generated from a catchup declaration; never a live-room or automatic next-channel item.
     public var replay: ProgrammeReplay? = nil
     /// The original line used to request another interval of this replay, including after it is restored.
@@ -508,6 +511,7 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
             line.guideID = guideID
             line.sourceID = sourceID
             line.catchup = $0.catchup
+            line.isRadio = isRadio
             return line
         }
     }
@@ -523,7 +527,7 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         self.historyContext = historyContext; self.resumePosition = resumePosition; self.subtitles = subtitles
         self.skips = skips; self.bilibiliPart = bilibiliPart
     }
-    private enum CodingKeys: String, CodingKey { case name, group, url, logo, headers, skipScope, historyContext, resumePosition, alternates, guideID, sourceID, catchup, replay, replaySource }
+    private enum CodingKeys: String, CodingKey { case name, group, url, logo, headers, skipScope, historyContext, resumePosition, alternates, guideID, sourceID, catchup, replay, replaySource, isRadio }
     /// Favorites saved before channels had lines have none.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -541,5 +545,6 @@ public struct Channel: Identifiable, Codable, Hashable, Sendable {
         catchup = try values.decodeIfPresent(ChannelCatchup.self, forKey: .catchup)
         replay = try values.decodeIfPresent(ProgrammeReplay.self, forKey: .replay)
         replaySource = try values.decodeIfPresent(ChannelLine.self, forKey: .replaySource)
+        isRadio = try values.decodeIfPresent(Bool.self, forKey: .isRadio) ?? false
     }
 }

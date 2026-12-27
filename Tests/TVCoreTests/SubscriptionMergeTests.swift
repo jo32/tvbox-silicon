@@ -95,6 +95,21 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
     #expect(SubscriptionEntry(address: "https://repo.example").title == "repo.example")
 }
 
+/// A combined manifest lists one address per kind; its entries arrive switched on, named, with
+/// relative addresses resolved and repeats dropped, ready for each to route by its content.
+@Test func combinedManifestListsItsEntriesSwitchedOn() throws {
+    let manifest = try JSONSerialization.data(withJSONObject: ["yingxia": ["version": 1, "name": "All", "entries": [
+        ["type": "video", "name": "影视", "url": "./video.json"],
+        ["type": "radio", "name": "中文电台", "url": "https://example.com/radio/zh.m3u"],
+        ["type": "radio", "name": "Again", "url": "https://example.com/radio/zh.m3u"],
+    ]]])
+    let entries = try #require(Subscription.directory(manifest, origin: first))
+    #expect(entries == [
+        SubscriptionEntry(address: "https://one.example/tv/video.json", name: "影视", enabled: true),
+        SubscriptionEntry(address: "https://example.com/radio/zh.m3u", name: "中文电台", enabled: true),
+    ])
+}
+
 @Test func aSubscriptionEntryDecodesWithoutANote() throws {
     // Saved before notes existed: no note key, and the entry must still load.
     let old = Data(#"{"address":"https://one.example/tv/a.json","name":"One","enabled":false}"#.utf8)
