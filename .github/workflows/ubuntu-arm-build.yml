@@ -19,6 +19,13 @@
 #   guest mounts.
 # - Only dispatch this from the fork. Do not propose this workflow upstream.
 #
+# Run 52046631528 (full workflow, feat/spine-smooth): sherpa simulator
+# salvage, Aether stand-ins and AppleRuntime stub all worked; xcodebuild
+# exit 74 only on FFmpeg/LibASS/MPV placeholders. Root cause: the meson
+# shim ran mesonmain.py as a file (relative-import ImportError), and
+# pkg-config is absent in the guest. Fixes below: `python3 -m
+# mesonbuild.mesonmain`, guest-compiled pkgconf, and cache save-always
+# (actions/cache post was skipped on failure, sherpa rebuilt ~20 min).
 # Run 52045438380 (minimal workflow) died in build-apple-ffmpeg.sh:59:
 # guest python3 -m venv creates no pip (ensurepip trimmed), so meson/ninja
 # install fails. Fix: Linux step pre-seeds macOS ninja + meson/jinja wheels
@@ -120,8 +127,12 @@ jobs:
           # toolchain; do not leave a token in .git/config for it.
           persist-credentials: false
 
-      - name: Cache native builds and Maven repo
-        uses: actions/cache@v4
+      # Restore/save split: actions/cache only saves on job success, and
+      # run 52046631528 proved a failing precheck then rebuilds sherpa
+      # (~20 min) every time. The save step below runs always().
+      - name: Restore native build cache
+        id: native-cache
+        uses: actions/cache/restore@v4
         with:
           path: build/ci-cache
           key: ubuntu-arm-native-${{ hashFiles('Scripts/build-apple-*.sh', 'Vendor/MPV/patches/**', 'Runtime/JavaHost/pom.xml') }}
@@ -152,7 +163,14 @@ jobs:
           pip download --no-deps -d . meson==1.9.1
           pip download --no-deps -d . jinja2==3.1.6 markupsafe || true
           curl -fsSL -o cmake.tar.gz https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-macos-universal.tar.gz
+          # pkg-config is missing in the guest (run 52046631528 diagnostics)
+          # and libass/mpv cross files embed `command -v pkg-config`, FFmpeg
+          # configure searches PATH. No relocatable macOS binary is published,
+          # so ship the source; the guest compiles it with its own clang.
+          curl -fsSL -o pkgconf.tar.gz https://github.com/pkgconf/pkgconf/releases/download/pkgconf-3.0.11/pkgconf-3.0.11.tar.gz
           cd "$GITHUB_WORKSPACE"
+          mkdir -p build/ci-tools/pkgconf-src
+          tar -xzf build/ci-tools/dl/pkgconf.tar.gz -C build/ci-tools/pkgconf-src --strip-components=1
           mkdir -p build/ci-tools/cmake
           tar -xzf build/ci-tools/dl/cmake.tar.gz -C build/ci-tools/cmake --strip-components=1
           for cache in tvbox-ffmpeg tvbox-libass; do
@@ -161,7 +179,9 @@ jobs:
             unzip -o -q build/ci-tools/dl/ninja.zip -d "$tools/bin"
             chmod +x "$tools/bin/ninja"
             unzip -o -q build/ci-tools/dl/meson*.whl -d "$tools/lib"
-            printf '#!/bin/sh\nexec python3 "%s/lib/mesonbuild/mesonmain.py" "$@"\n' "/work/workspace/$tools" > "$tools/bin/meson"
+            # -m, not the file path: mesonmain.py uses relative imports
+            # (run 52046631528: ImportError, ffmpeg/libass/mpv all died).
+            printf '#!/bin/sh\nPYTHONPATH="/work/workspace/%s/lib" exec python3 -m mesonbuild.mesonmain "$@"\n' "$tools" > "$tools/bin/meson"
             chmod +x "$tools/bin/meson"
           done
           tools="build/ci-cache/tvbox-mpv/work/meson-1.9.1-ninja-1.13.2-jinja2-3.1.6"
@@ -171,7 +191,7 @@ jobs:
           unzip -o -q build/ci-tools/dl/meson*.whl -d "$tools/lib"
           unzip -o -q build/ci-tools/dl/jinja2*.whl -d "$tools/lib" || true
           unzip -o -q build/ci-tools/dl/MarkupSafe*.whl -d "$tools/lib" || unzip -o -q build/ci-tools/dl/markupsafe*.whl -d "$tools/lib" || true
-          printf '#!/bin/sh\nPYTHONPATH="/work/workspace/%s/lib" exec python3 "/work/workspace/%s/lib/mesonbuild/mesonmain.py" "$@"\n' "$tools" "$tools" > "$tools/bin/meson"
+          printf '#!/bin/sh\nPYTHONPATH="/work/workspace/%s/lib" exec python3 -m mesonbuild.mesonmain "$@"\n' "$tools" > "$tools/bin/meson"
           chmod +x "$tools/bin/meson"
           ls -l build/ci-tools/cmake/CMake.app/Contents/bin/cmake build/ci-cache/tvbox-ffmpeg/work/meson-1.9.1-ninja-1.13.2/bin/
 
@@ -199,7 +219,26 @@ jobs:
             export TVBOX_MPV_CACHE=/work/workspace/build/ci-cache/tvbox-mpv
             export TVBOX_AETHER_CACHE=/work/workspace/build/ci-cache/tvbox-aether
             mkdir -p build/ci-cache
-            export PATH="/work/workspace/build/ci-tools/cmake/CMake.app/Contents/bin:$PATH"
+            export PATH="/work/workspace/build/ci-cache/pkgconf-install/bin:/work/workspace/build/ci-tools/cmake/CMake.app/Contents/bin:$PATH"
+            # pkg-config for libass/mpv cross files and FFmpeg configure;
+            # compiled in the guest (source seeded by the Linux step),
+            # installed into the cache so later runs skip this.
+            if ! command -v pkg-config >/dev/null 2>&1; then
+              echo "=== building pkgconf in guest ==="
+              ( cd build/ci-tools/pkgconf-src \
+                && CC="$(xcrun --sdk macosx --find clang)" \
+                   CFLAGS="-arch arm64 -isysroot $(xcrun --sdk macosx --show-sdk-path)" \
+                   LDFLAGS="-arch arm64 -isysroot $(xcrun --sdk macosx --show-sdk-path)" \
+                   ./configure --prefix=/work/workspace/build/ci-cache/pkgconf-install \
+                     --disable-shared > /tmp/pkgconf-configure.log 2>&1 \
+                && make -j4 > /tmp/pkgconf-make.log 2>&1 \
+                && make install > /tmp/pkgconf-install.log 2>&1 ) \
+                || { echo "pkgconf build failed:"; tail -20 /tmp/pkgconf-*.log; }
+              # pkgconf installs as pkgconf; scripts ask for pkg-config.
+              ln -sf pkgconf build/ci-cache/pkgconf-install/bin/pkg-config 2>/dev/null || true
+            fi
+            pkg-config --version || echo "pkg-config STILL MISSING"
+            python3 --version || true
 
             echo "=== guest diagnostics (unverified toolchain, see workflow header) ==="
             uname -a || true
@@ -337,6 +376,24 @@ jobs:
             echo "--- first error: lines (known gaps are listed in the workflow header) ---"
             grep -m 40 -E '(^| )error:' build-ci-ubuntu-arm.log || echo "(no error: lines)"
             exit "$status"
+
+      # Save even when the guest step failed, so finished native slices
+      # (sherpa especially) are not rebuilt next run. Lock dirs must not
+      # be cached: a restored lock makes the scripts refuse to build.
+      - name: Trim cache locks
+        if: always()
+        run: |
+          rm -rf build/ci-cache/tvbox-*/lock build/ci-cache/tvbox-*/*.stage \
+                 build/ci-cache/tvbox-*/*.partial 2>/dev/null || true
+          du -sh build/ci-cache 2>/dev/null || true
+
+      - name: Save native build cache
+        if: always() && steps.native-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: build/ci-cache
+          key: ubuntu-arm-native-${{ hashFiles('Scripts/build-apple-*.sh', 'Vendor/MPV/patches/**', 'Runtime/JavaHost/pom.xml') }}
 
       - name: Summarize build log
         if: always()
