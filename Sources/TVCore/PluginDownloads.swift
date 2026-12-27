@@ -32,6 +32,9 @@ actor PluginDownloads {
     }
     private struct Metadata: Codable {
         let sha256: String
+        /// The copy's MD5, so a stored bundle needn't be hashed again to name it or check it against
+        /// the checksum its subscription declares. Absent in copies stored before it was kept.
+        var md5: String? = nil
         let etag: String?
         let modified: String?
         var expires: Date
@@ -81,16 +84,26 @@ actor PluginDownloads {
     }
 
     func data(at url: URL, http: HTTPClient, progress: Update? = nil) async throws -> Data {
-        if let (address, data) = Self.preview, address == url { return data }
-        if let data = try ImportedFiles.data(at: url) { return data }
+        try await plugin(at: url, http: http, progress: progress).data
+    }
+
+    /// The plugin and its MD5. A CatPawOpen bundle runs past 20 MB, and its hosts named the copy they
+    /// run by hashing the whole bundle on every call; the MD5 is already known here, where the copy
+    /// was checked against the checksum its subscription declares.
+    func plugin(at url: URL, http: HTTPClient, progress: Update? = nil) async throws -> (data: Data, md5: String) {
+        if let (address, data) = Self.preview, address == url { return (data, PluginChecksum.md5(data)) }
+        if let data = try ImportedFiles.data(at: url) { return (data, PluginChecksum.md5(data)) }
         // `yingxia serve` (DeveloperServer): the developer's files change at any moment, so they are never reused.
-        if DeveloperServer.shared.reports(url) { return try await download(url, http: http, key: nil, stored: nil, declared: nil) }
+        if DeveloperServer.shared.reports(url) {
+            let data = try await download(url, http: http, key: nil, stored: nil, declared: nil)
+            return (data, PluginChecksum.md5(data))
+        }
         progress?(.checking, 0, nil)
         let declared = DeclaredChecksums.shared.md5(for: url)
         if var hit = cached[url], hit.expires > Date(), current(hit.md5, of: url, declared: declared) {
             hit.used = Date(); cached[url] = hit
             progress?(.reusing, 0, nil)
-            return hit.data
+            return (hit.data, hit.md5)
         }
         let key = url.absoluteString
         let observer = UUID()
@@ -100,21 +113,26 @@ actor PluginDownloads {
                 progress(flight.latest.0, flight.latest.1, flight.latest.2)
             }
             defer { pending[key]?.observers[observer] = nil }
-            return try await flight.task.value
+            let data = try await flight.task.value
+            return (data, PluginChecksum.md5(data))
         }
         let download = Task { try await self.fetch(url, http: http, key: key, declared: declared) }
         pending[key] = Flight(task: download, observers: progress.map { [observer: $0] } ?? [:])
         do {
             let data = try await download.value
             pending[key] = nil
-            cached[url] = Cached(data: data, expires: Date().addingTimeInterval(lifetime), used: Date(), md5: PluginChecksum.md5(data))
+            let md5 = PluginChecksum.md5(data)
+            cached[url] = Cached(data: data, expires: Date().addingTimeInterval(lifetime), used: Date(), md5: md5)
             // The plugin just fetched always stays, even alone over the budget: one up to `pluginSizeLimit` would
-            // otherwise be read from disk and hashed again on every request it serves.
-            while cached.count > 8 || (cached.count > 1 && cached.values.reduce(0, { $0 + $1.data.count }) > 40_000_000) {
+            // otherwise be read from disk and hashed again on every request it serves. The budget holds
+            // two such bundles (a subscription's plain and full CatPawOpen entries, each past 25 MB):
+            // at 40 MB they evicted each other, and every call alternating between them read and hashed
+            // a whole bundle from disk again.
+            while cached.count > 8 || (cached.count > 1 && cached.values.reduce(0, { $0 + $1.data.count }) > 80_000_000) {
                 guard let oldest = cached.filter({ $0.key != url }).min(by: { $0.value.used < $1.value.used })?.key else { break }
                 cached[oldest] = nil
             }
-            return data
+            return (data, md5)
         } catch { pending[key] = nil; throw error }
     }
     /// The settings beside a CatPawOpen bundle (index.js -> index.config.js), which name the sites its sources read.
@@ -151,7 +169,7 @@ actor PluginDownloads {
     /// Without this, the next request ran the older stored copy first and only refreshed it for the time after (#1431).
     func store(_ data: Data, for url: URL) {
         guard !Task.isCancelled, ImportedFiles.file(for: url) == nil else { return }
-        let meta = Metadata(sha256: PluginChecksum.sha256(data), etag: nil, modified: nil, expires: Date().addingTimeInterval(lifetime))
+        let meta = Metadata(sha256: PluginChecksum.sha256(data), md5: PluginChecksum.md5(data), etag: nil, modified: nil, expires: Date().addingTimeInterval(lifetime))
         save(data, metadata: meta, url: url)
         cached[url] = Cached(data: data, expires: meta.expires, used: Date(), md5: PluginChecksum.md5(data))
     }
@@ -225,7 +243,7 @@ actor PluginDownloads {
     }
     private func fetch(_ url: URL, http: HTTPClient, key: String, declared: String?) async throws -> Data {
         let stored = read(url)
-        if let (meta, data) = stored, !current(PluginChecksum.md5(data), of: url, declared: declared, mismatch: meta.mismatch) {
+        if let (meta, data) = stored, !current(meta.md5 ?? PluginChecksum.md5(data), of: url, declared: declared, mismatch: meta.mismatch) {
             // The subscription names another version than the stored copy (#3455): download it before running one.
             Diagnostics.shared.record(.info, "jar.cache", "stored plugin from \(url.host ?? "local") doesn't match its declared MD5; downloading it again")
             do { return try await download(url, http: http, key: key, stored: nil, replacing: data, declared: declared) }
@@ -289,8 +307,8 @@ actor PluginDownloads {
         guard (200..<300).contains(response.statusCode) else { throw TVError.http(response.statusCode) }
         report(key, .downloading, Int64(data.count), response.expectedContentLength > 0 ? response.expectedContentLength : nil)
         report(key, .verifying)
-        var meta = Metadata(sha256: PluginChecksum.sha256(data), etag: response.value(forHTTPHeaderField: "ETag"), modified: response.value(forHTTPHeaderField: "Last-Modified"), expires: Date().addingTimeInterval(lifetime))
-        if let declared, case let actual = PluginChecksum.md5(data), actual != declared {
+        var meta = Metadata(sha256: PluginChecksum.sha256(data), md5: PluginChecksum.md5(data), etag: response.value(forHTTPHeaderField: "ETag"), modified: response.value(forHTTPHeaderField: "Last-Modified"), expires: Date().addingTimeInterval(lifetime))
+        if let declared, let actual = meta.md5, actual != declared {
             // Run it as TVBox does: subscriptions often update a plugin but not the MD5 they declare for it.
             Diagnostics.shared.record(.warning, "jar.cache", "plugin from \(url.host ?? "local") doesn't match the MD5 its subscription declares (declared \(declared), got \(actual)); running it")
             mismatches[url] = declared; meta.mismatch = declared

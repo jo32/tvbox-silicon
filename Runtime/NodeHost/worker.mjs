@@ -87,8 +87,16 @@ const driveKeys = new Set(['quark_cookie', 'quark_service_ticket', 'uc_cookie', 
     'yingxia_tier', 'yingxia_points', 'yingxia_telegram_id', 'yingxia_skus']);
 let drives = {};
 const envFile = path.join(process.env.NODE_PATH || '.', 'yingxia-env.json');
-function ownValues() { try { return JSON.parse(fs.readFileSync(envFile, 'utf8')); } catch { return {}; } }
-function keepOwn(values) { try { fs.writeFileSync(envFile, JSON.stringify(values)); } catch (error) { log('CATPAW_ENV', error.message); } }
+// Read once and kept: a bundle asks ENV for its values on every call (a source's guard reads its
+// keys each time, and a page listing every source asks hundreds of times), and each ask used to
+// read and parse this file again. Only this worker writes it (set/delete below), so the copy
+// can't go stale behind its back.
+let own = null;
+function ownValues() {
+    if (!own) { try { own = JSON.parse(fs.readFileSync(envFile, 'utf8')); } catch { own = {}; } }
+    return own;
+}
+function keepOwn(values) { own = values; try { fs.writeFileSync(envFile, JSON.stringify(values)); } catch (error) { log('CATPAW_ENV', error.message); } }
 globalThis.ENV = Object.freeze({
     get(key, fallback = '') {
         key = String(key);
