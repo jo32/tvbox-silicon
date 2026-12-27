@@ -84,6 +84,9 @@ import TVCore
     private(set) var popular: [TMDBCatalog.Item] = []
     static let popularShown = 20
 
+    /// The films and series still to come (the Coming Soon shelf, #9110). Empty until it loads, and when nothing answers.
+    private(set) var upcoming: [TMDBCatalog.Item] = []
+
     private enum List {
         static func feed(_ feed: TMDBCatalog.Feed) -> String { "catalog.\(feed.rawValue)" }
         static let collections = "collections"
@@ -91,6 +94,7 @@ import TVCore
         static func douban(_ feed: DoubanCatalog.Feed) -> String { "douban.\(feed.rawValue)" }
         static let popular = "popular"
         static let commented = "commented"
+        static let upcoming = "catalog.upcoming"
     }
     private func key(_ list: String) -> String { AnswerCache.discoverKey(list, language: language) }
 
@@ -117,6 +121,7 @@ import TVCore
         for (feed, items) in kept.douban where douban[feed] == nil { douban[feed] = items }
         if popular.isEmpty { popular = kept.popular }
         if commented.isEmpty { commented = kept.commented }
+        if upcoming.isEmpty { upcoming = kept.upcoming }
     }
 
     /// Everything kept for one language, as `restore` shows it.
@@ -127,6 +132,7 @@ import TVCore
         var douban: [DoubanCatalog.Feed: [DoubanCatalog.Item]] = [:]
         var popular: [TMDBCatalog.Item] = []
         var commented: [CommentedTitle] = []
+        var upcoming: [TMDBCatalog.Item] = []
 
         static func read(_ language: String, feeds: [TMDBCatalog.Feed]) -> Kept {
             let answers = AnswerCache.shared
@@ -138,6 +144,7 @@ import TVCore
             for feed in DoubanCatalog.Feed.allCases { kept.douban[feed] = answers.kept([DoubanCatalog.Item].self, for: key(List.douban(feed)))?.value }
             kept.popular = answers.kept([TMDBCatalog.Item].self, for: key(List.popular))?.value ?? []
             kept.commented = answers.kept([CommentedTitle].self, for: key(List.commented))?.value ?? []
+            kept.upcoming = answers.kept([TMDBCatalog.Item].self, for: key(List.upcoming))?.value ?? []
             return kept
         }
     }
@@ -155,6 +162,17 @@ import TVCore
             return await DiscoverTitles.items(list.works.compactMap { $0.title }.prefix(Self.popularShown)).compactMap { $0 }
         }
         if case .fetched(let found) = outcome, popular != found { popular = found }
+    }
+
+    func loadUpcoming(force: Bool = false, freshFor: TimeInterval = DiscoverModel.freshFor) async {
+        await share("upcoming", again: force) {
+            await self.restore()
+            let language = self.language
+            let outcome = await self.answers.refresh(self.key(List.upcoming), freshFor: self.upcoming.isEmpty ? 0 : freshFor, force: force) {
+                try await TMDBUpcoming.list(language: language, reload: force)
+            }
+            if case .fetched(let found) = outcome { self.upcoming = found }
+        }
     }
 
     /// The titles people write about most on Yingxia lately, with their newest notes (the Most Commented on Yingxia shelf).
@@ -208,7 +226,7 @@ import TVCore
             // The app's language changed: the lists on show are in the old one.
             language = TMDBMatch.language
             for feed in Self.feeds { show(nil, feed) }
-            collections = nil; calendar = [:]; douban = [:]; popular = []; commented = []
+            collections = nil; calendar = [:]; douban = [:]; popular = []; commented = []; upcoming = []
             featuredAnswered = false; restored = false; restoring = nil
         }
         loading = true
@@ -328,6 +346,9 @@ struct DiscoverView: View {
     @StoredSetting(TMDBCalendar.Region.preferenceKey, store: Profiles.shared.currentDefaults) private var seriesRegion = TMDBCalendar.Region.all
     @State private var heroState = DiscoverHeroState()
     @State private var onScreen = false
+    /// Following Calendar or Favorite Movies got its first title from a bell on this page (#9110): the shelf waits until
+    /// another section is opened, as coming in above it would push the bell away from under the finger.
+    @State private var held: Set<DiscoverSection> = []
     @Environment(\.scenePhase) private var scenePhase
     @State private var editing = false
     @State private var searchShown = false
@@ -498,6 +519,7 @@ struct DiscoverView: View {
                 #endif
                 .refreshable {
                     PosterRetry.shared.ask()
+                    if visible(.upcoming) { Task { await model.loadUpcoming(force: true) } }
                     let feeds = activeDoubanFeeds
                     if !feeds.isEmpty {
                         async let douban: Void = model.loadDouban(feeds, refresh: true)
@@ -600,7 +622,13 @@ struct DiscoverView: View {
         .heroUnderToolbar(heroShown && !pastHero, scheme: usesPosterTint ? (heroState.paint?.isDark == false ? .light : .dark) : systemScheme)
         #endif
         .onAppear { onScreen = true }
-        .onDisappear { onScreen = false }
+        .onDisappear {
+            onScreen = false
+            // Not for a page opened from here: coming back finds the place it was left at.
+            if store.section != .discover { held = [] }
+        }
+        .onChange(of: store.followedTitles.titles.isEmpty) { _, empty in if !empty, onScreen { held.insert(.favorites) } }
+        .onChange(of: store.followedShows.shows.isEmpty) { _, empty in if !empty, onScreen { held.insert(.following) } }
         #if DEBUG && !os(macOS)
         .onAppear { QAFramePacing.startIfAsked() }
         #endif
@@ -612,8 +640,10 @@ struct DiscoverView: View {
             Task {
                 await model.load(freshFor: DiscoverModel.foregroundFreshFor)
                 await model.loadDouban(activeDoubanFeeds, freshFor: DiscoverModel.foregroundFreshFor)
+                if visible(.upcoming) { await model.loadUpcoming(freshFor: DiscoverModel.foregroundFreshFor) }
             }
         }
+        .task(id: visible(.upcoming)) { if visible(.upcoming) { await model.loadUpcoming() } }
         .task(id: store.visibleHistory.isEmpty) { if !store.visibleHistory.isEmpty, visible(.popular) { await model.loadPopular() } }
         .task(id: store.visibleHistory.isEmpty) { if !store.visibleHistory.isEmpty, visible(.commented) { await model.loadCommented() } }
         .task(id: activeDoubanFeeds) { await model.loadDouban(activeDoubanFeeds) }
@@ -655,7 +685,7 @@ struct DiscoverView: View {
             case .genres: [.family, .animation, .kids]
             case .rankings: [.topTelevision, .topMovies]
             case .companies: [.warner, .universal, .paramount, .sony, .waltDisney]
-            case .following, .favorites, .popular, .commented, .airingAnime, .airingSeries, .douban, .people: []
+            case .following, .favorites, .popular, .commented, .airingAnime, .airingSeries, .douban, .upcoming, .people: []
             }
         }
     }
@@ -678,6 +708,7 @@ struct DiscoverView: View {
         guard !refreshingCovers else { return }
         refreshingCovers = true
         PosterRetry.shared.ask()
+        if visible(.upcoming) { Task { await model.loadUpcoming(force: true) } }
         Task {
             let feeds = activeDoubanFeeds
             if !feeds.isEmpty {
@@ -717,8 +748,9 @@ struct DiscoverView: View {
                 #endif
             }
         case .douban: doubanShelves
-        case .following: following
-        case .favorites: favorites
+        case .upcoming: upcomingShelf
+        case .following: if !held.contains(.following) { following }
+        case .favorites: if !held.contains(.favorites) { favorites }
         case .popular: popularShelf
         case .commented: commentedShelf
         case .airingAnime: airing(.anime)
@@ -806,6 +838,32 @@ struct DiscoverView: View {
             }
             // Followed series are kept without scores: the Worker has them (`LibraryRatings`).
             .task(id: shows.map(\.id)) { await LibraryRatings.shared.load(shows.map(\.ratingTitle)) }
+        }
+    }
+
+    /// What is still to come (#9110), soonest first, each under its day; its heading opens the list by month.
+    @ViewBuilder private var upcomingShelf: some View {
+        let items = DiscoverUpcoming.current(model.upcoming)
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                #if os(tvOS)
+                sectionHeading(DiscoverSection.upcoming.title)
+                DiscoverTVNativeShelf(entries: items.prefix(20).map(DiscoverUpcoming.entry), identifier: "upcoming") { index in
+                    if let index {
+                        openRoute?(Route { AnyView(DiscoverDetailView(item: items[index])) })
+                    } else {
+                        openRoute?(Route { AnyView(DiscoverUpcomingView(items: items)) })
+                    }
+                }.frame(height: DiscoverLayout.posterWidth * 1.5 + DiscoverLayout.captionHeight + 48)
+                #else
+                moreHeading(DiscoverSection.upcoming.title, identifier: "discover.more.upcoming") { DiscoverUpcomingView(items: items) }
+                DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
+                    LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
+                        ForEach(items.prefix(20), id: \.key) { DiscoverUpcomingCard(item: $0).frame(width: DiscoverLayout.posterWidth) }
+                    }.padding(.horizontal, DiscoverLayout.gutter)
+                }
+                #endif
+            }
         }
     }
 
@@ -2197,6 +2255,8 @@ struct DiscoverTVGrid<Chips: View, Footer: View>: View {
     let identifier: String
     /// Shows the score under the title, as the lists' pages do (#467).
     var showsRating = false
+    /// The line under a title, when it isn't the date or year (Coming Soon's day and kind).
+    var caption: ((TMDBCatalog.Item) -> String)?
     let reachedEnd: () async -> Void
     @ViewBuilder let chips: () -> Chips
     @ViewBuilder let footer: () -> Footer
@@ -2227,13 +2287,13 @@ struct DiscoverTVGrid<Chips: View, Footer: View>: View {
     }
 
     private func tile(_ item: TMDBCatalog.Item) -> some View {
-        let caption = item.date ?? item.year.map(String.init) ?? " "
+        let line = caption?(item) ?? item.date ?? item.year.map(String.init) ?? " "
         return VStack(spacing: 5) {
             PosterImage(url: item.poster).frame(width: 224, height: 336)
                 .overlay(alignment: .bottomLeading) { AudienceCoverBadge(work: item.key, size: 34).padding(10) }
             VStack(spacing: 0) {
                 Text(item.displayName).font(.system(size: 29))
-                Text(caption).font(.system(size: 23, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                Text(line).font(.system(size: 23, weight: .medium)).foregroundStyle(.white.opacity(0.5))
                 if showsRating {
                     CatalogRatings(item: item, size: 21, compact: true).frame(height: 28)
                 }
@@ -2568,7 +2628,7 @@ private extension TMDBCatalog.Feed {
 #endif
 
 enum DiscoverSection: String, CaseIterable, Identifiable {
-    case hero, following, favorites, popular, commented, airingAnime, airingSeries, douban, nowPlaying, onTheAir, trending, collections, animation, people, networks, genres, rankings, companies
+    case hero, following, favorites, popular, commented, airingAnime, airingSeries, douban, nowPlaying, onTheAir, upcoming, trending, collections, animation, people, networks, genres, rankings, companies
     var id: String { rawValue }
     /// The shelves in the saved order (comma-separated), Featured Titles first: it is the top of the page (#3663).
     static func ordered(_ saved: String) -> [DiscoverSection] {
@@ -2587,6 +2647,7 @@ enum DiscoverSection: String, CaseIterable, Identifiable {
         case .douban: L10n.text("Douban Hot Lists")
         case .nowPlaying: L10n.text("In Theaters")
         case .onTheAir: L10n.text("On the Air")
+        case .upcoming: L10n.text("Coming Soon")
         case .trending: L10n.text("Trending This Week")
         case .collections: L10n.text("Featured Collections")
         case .animation: L10n.text("Popular Animation")

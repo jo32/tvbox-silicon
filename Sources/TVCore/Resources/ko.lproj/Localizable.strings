@@ -3612,7 +3612,7 @@
 "High" = "높음";
 "HDR Strength" = "HDR 강도";
 "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "'HDR 강도'는 하이라이트를 얼마나 밝게 할지 정합니다. 얼굴 같은 중간 톤은 그대로 유지됩니다.";
-"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "팔로우한 시리즈에 새 에피소드가 공개되면 알림을 받습니다. '내 프로그램' 메뉴에도 같은 스위치가 있습니다.";
+"Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch." = "팔로우한 시리즈에 새 에피소드가 공개되거나, 개봉 전에 즐겨찾기에 추가한 영화가 개봉하면 알림을 받습니다. '내 프로그램' 메뉴에도 같은 스위치가 있습니다.";
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "보면서 자막을 번역할 수도 있습니다. 플레이어의 자막 메뉴에서 '어시스턴트로 번역'을 켜세요.";
 "Check All" = "모두 확인";
 "Checking %@ of %@" = "확인 중 %@/%@";
@@ -5334,6 +5334,26 @@
 "Lyrics Medium" = "중간 굵기";
 "Watching Now" = "시청 중";
 "%lld episodes watched" = "%lld화 시청함";
+
+/* Coming Soon (#9110) */
+"Added to Favorites" = "즐겨찾기에 추가됨";
+"We'll remind you the day it opens" = "개봉일에 알려 드립니다";
+"Remind Me" = "알림 받기";
+"Turn Off Reminder" = "알림 끄기";
+"In theaters today" = "오늘 개봉";
+/* Settings › Local Cache › AI Models */
+"AI Models" = "AI 모델";
+"Colors black-and-white comic pages" = "흑백 만화에 색을 입힙니다";
+"Reads comic pages for Translate Page" = "‘이 페이지 번역’을 위해 만화의 글자를 읽습니다";
+"Sharpens anime and comic pages quickly" = "애니메이션과 만화를 빠르게 선명하게 합니다";
+"Sharpens the most and removes compression noise" = "가장 선명하게 하고 압축 노이즈를 없앱니다";
+"Reads novels aloud" = "소설을 소리 내어 읽습니다";
+"Turns speech in videos into subtitles" = "동영상의 음성을 자막으로 만듭니다";
+"Speech" = "음성";
+"These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time." = "이 모델들은 이 기기에서 실행되며 앱에 포함되어 있지 않습니다. 처음 필요할 때 다운로드되며, 여기서 미리 받을 수도 있습니다.";
+"Delete %@?" = "‘%@’을(를) 삭제할까요?";
+"It downloads again the next time it's needed." = "다음에 필요할 때 다시 다운로드됩니다.";
+"Download" = "다운로드";
 
 "Added a radio playlist (%lld stations). Listen in Music › Radio." = "라디오 재생목록(방송국 %lld개)을 추가했습니다. 음악 › 라디오에서 들을 수 있습니다.";
 "“%@” couldn't be refreshed. Its stations stay as they were." = "“%@”을(를) 새로 고치지 못했습니다. 기존 방송국은 그대로 유지됩니다.";

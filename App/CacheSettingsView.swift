@@ -28,6 +28,13 @@ struct CacheSettingsView: View {
                     StorageCleanupView()
                 }
                 .accessibilityIdentifier("cache.storageCleanup")
+                SettingsLinkRow(symbol: "cpu", tint: .teal, title: L10n.text("AI Models")) {
+                    AIModelsView()
+                }
+                .accessibilityIdentifier("cache.aiModels")
+                #if !os(tvOS)
+                .settingsAnchor(.aiModels)
+                #endif
             }
             SettingsGroup(title: L10n.text("Cached Content"), footer: L10n.text("Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained.")) {
                 SettingsRow(symbol: "internaldrive", tint: Brand.cyan, title: ByteCountFormatter.string(fromByteCount: Int64(summary.bytes), countStyle: .file))
@@ -598,6 +605,7 @@ struct StorageCleanupView: View {
             #endif
         case .models:
             await MangaColorModel.shared.close()
+            await MangaTextModel.shared.close()
             AIUpscaleModels.shared.removeAll()
         }
     }

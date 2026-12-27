@@ -118,12 +118,65 @@ public enum AIUpscaleUse: Sendable { case pages, video }
             let url = try await task.value
             states[id] = .ready
             return url
+        } catch where task.isCancelled {
+            // Stopped in Settings, not failed: it can be asked for again.
+            states[id] = .missing
+            throw CancellationError()
         } catch {
             // In words for the reader's banner and Settings; the log has the type.
             states[id] = .failed(error.localizedDescription)
             Diagnostics.shared.record(.warning, "upscale", "\(id) not downloaded: \(Diagnostics.describe(error))")
             throw error
         }
+    }
+
+    /// Stops downloading `ids`; what they were for asks again when next used.
+    public func cancel(_ ids: [String]) {
+        for id in ids { tasks[id]?.cancel() }
+    }
+
+    /// Deletes the downloaded models whose names start with `family`, with the files that came beside them
+    /// (Settings › AI Models).
+    public func remove(family: String) {
+        cancel(tasks.keys.filter { $0.hasPrefix(family) })
+        for url in Self.files(family: family) { try? FileManager.default.removeItem(at: url) }
+        for id in states.keys where id.hasPrefix(family) { states[id] = .missing }
+    }
+
+    /// Bytes the downloaded models whose names start with `family` take.
+    public nonisolated static func size(family: String) -> Int64 { files(family: family).reduce(0) { $0 + bytes(at: $1) } }
+
+    /// Everything in the folder that belongs to `family`: a model's other files are named after it.
+    nonisolated static func files(family: String, in folder: URL = AIUpscaleModels.folder) -> [URL] {
+        guard !family.isEmpty else { return [] }
+        return ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).filter { $0.lastPathComponent.hasPrefix(family) }
+    }
+
+    private nonisolated static func bytes(at url: URL) -> Int64 {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .isDirectoryKey]
+        guard let values = try? url.resourceValues(forKeys: keys), values.isDirectory == true else {
+            return Int64((try? url.resourceValues(forKeys: keys).fileSize) ?? 0)
+        }
+        guard let inside = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total: Int64 = 0
+        for case let file as URL in inside { total += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        return total
+    }
+
+    /// What each listed model downloads, once the list has been read.
+    public private(set) var downloadSizes: [String: Int64] = [:]
+
+    /// What downloading the ones of `ids` that aren't here takes; nil until the list has been read.
+    public func downloadSize(of ids: [String]) -> Int64? {
+        let missing = ids.filter { Self.installed($0) == nil }
+        let known = missing.compactMap { downloadSizes[$0] }
+        return known.count == missing.count && !missing.isEmpty ? known.reduce(0, +) : nil
+    }
+
+    /// Reads the list for the sizes, to show before downloading.
+    public func loadSizes() async {
+        guard downloadSizes.isEmpty, let models = try? await loadCatalog().models else { return }
+        downloadSizes = Dictionary(models.map { ($0.id, $0.files.reduce(Int64(0)) { $0 + Int64($1.size) }) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Deletes every downloaded model (Settings › Storage).
