@@ -35,6 +35,8 @@ import TVCore
         // First: an Apple TV whose preferences a live plugin's channel list made too big stopped at every launch, at the
         // first save of anything (#8059, #8064).
         LivePluginStorage.moveLongValuesAtLaunch()
+        // Then the lists of hidden and arranged sources, which grow with them.
+        UserDefaults.packLongListsAtLaunch()
         #if os(tvOS)
         Task.detached(priority: .utility) { LivePluginStorage.recordLargePreferences() }
         #endif

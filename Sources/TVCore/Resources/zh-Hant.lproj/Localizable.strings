@@ -4264,6 +4264,7 @@
 "Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "只有腳本檔案本身會被加密，它匯入的模組仍以一般檔案載入。CatPaw 套件、JAR 爬蟲和由多個檔案組成的外掛無法做成私有腳本。";
 "Save to Files…" = "儲存到「檔案」…";
 "Save…" = "儲存…";
+"Key Saved" = "金鑰已儲存";
 "Saved." = "已儲存。";
 "Keep the original file: a private script can't be turned back into it." = "請保留原始檔案：私有腳本無法再變回原始檔案。";
 "This file is already a private script." = "這個檔案已經是私有腳本。";
