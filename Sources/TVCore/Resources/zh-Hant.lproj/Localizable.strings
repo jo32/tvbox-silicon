@@ -1,4 +1,10 @@
 // Shared UI and user-facing errors. English is the source language.
+"Save and Show" = "儲存並顯示";
+"Save, but Hide" = "儲存但不顯示";
+"Don't Save (Incognito)" = "不儲存（無痕）";
+"Set for the whole subscription" = "已為整個訂閱設定";
+"Varies by Source" = "各來源不同";
+"Playback History: %@" = "播放記錄：%@";
 "Select Single-Source Subscriptions" = "選取單一來源訂閱";
 "Add Sources…" = "加入來源⋯";
 "Add Sources to %@" = "加入來源至%@";
@@ -4809,8 +4815,6 @@
 "Hide %lld Playlists?" = "隱藏 %lld 個直播源？";
 "They stay in Hide or Show Live TV, where they can be shown again." = "它們會留在「隱藏或顯示直播」中，可在那裡重新顯示。";
 "%lld not checked" = "%lld 個未檢測";
-"Hide from Playback History" = "從播放記錄中隱藏";
-"Show in Playback History" = "在播放記錄中顯示";
 "Sources in History" = "播放記錄中的來源";
 "Detail Description Follows the App's Language" = "影片介紹跟隨介面語言";
 "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "詳情頁的影片介紹會在簡體和繁體中文之間轉換，與 App 的介面語言一致。";

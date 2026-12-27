@@ -1117,20 +1117,8 @@ struct SourcesLibraryView: View {
             Button { open { Self.settingsPage(entry) } } label: {
                 Label(L10n.text("Subscription Settings"), menuIcon: "slider.horizontal.3")
             }
-            // Every source of this subscription out of Playback History and Continue Watching at once (#8501,
-            // #2538), through the batch change that had no caller: one save, one sync. Per source it was a tap
-            // each on the source's own menu, which a subscription of hundreds made impractical. Partly hidden
-            // counts as shown, so the tap hides the rest; all hidden, it shows them all again.
-            if let document = store.documents[entry.address], !document.sites.isEmpty {
-                let allHidden = document.sites.allSatisfy { store.hiddenHistorySources.contains($0, origin: document.origin) }
-                Button {
-                    store.hiddenHistorySources.setHidden(document.sites, origin: document.origin, hidden: !allHidden)
-                } label: {
-                    Label(L10n.text(allHidden ? "Show in Playback History" : "Hide from Playback History"),
-                          menuIcon: allHidden ? "clock.arrow.circlepath" : "eye.slash")
-                }
-                .accessibilityIdentifier("sources.subscription.hideHistory." + entry.title)
-            }
+            // What every source of this subscription leaves in Playback History (#8501, #2538), in one choice.
+            if let document = store.documents[entry.address] { SourceHistoryMenu(subscription: document, title: entry.title) }
             // tvOS has no pasteboard.
             #if !os(tvOS)
             Button {
@@ -3196,6 +3184,8 @@ private struct SubscriptionCard: View {
                         HStack(spacing: 12) {
                             if !copy.sites.isEmpty { count(L10n.text("%lld sources", copy.sites.count), symbol: "l-grid", ink: ink) }
                             if !copy.lives.isEmpty { count(L10n.text("%lld live", copy.lives.count), symbol: "l-radio-tower", ink: ink) }
+                            // Here, not beside the name, which a narrow card already cuts.
+                            if Incognito.shared.coversSubscription(origin: copy.origin) { UnsavedHistoryMark(color: ink.secondary) }
                         }
                         .font(LibraryFont.caption)
                         .lineLimit(1)

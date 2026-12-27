@@ -351,7 +351,7 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
 
     private func record(_ entry: MusicHistoryEntry) {
-        guard incognito.remembers(.of(entry.track?.source?.context)) else { return }
+        guard incognito.remembers(playing: entry.track?.source?.context) else { return }
         history.removeAll { $0.id == entry.id }
         history.insert(entry, at: 0)
         if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
@@ -397,7 +397,7 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
 
     public func saveResumePoint(_ point: MusicResumePoint?) {
         // Clearing it follows what it would clear.
-        guard incognito.remembers(.of((point ?? resumePoint)?.queue.tracks.first?.source?.context)) else { return }
+        guard incognito.remembers(playing: (point ?? resumePoint)?.queue.tracks.first?.source?.context) else { return }
         // Each kind keeps its own point (#10353): a song stopping never overwrites where a book stopped.
         if let point, Self.isListening(point) {
             guard point != listeningResumePoint else { return }

@@ -1,4 +1,10 @@
 // Shared UI and user-facing errors. English is the source language.
+"Save and Show" = "保存して表示";
+"Save, but Hide" = "保存するが表示しない";
+"Don't Save (Incognito)" = "保存しない（シークレット）";
+"Set for the whole subscription" = "サブスクリプション全体の設定です";
+"Varies by Source" = "ソースごとに異なります";
+"Playback History: %@" = "再生履歴：%@";
 "Select Single-Source Subscriptions" = "ソースが1つのサブスクリプションを選択";
 "Add Sources…" = "ソースを追加…";
 "Add Sources to %@" = "%@にソースを追加";
@@ -4811,8 +4817,6 @@
 "Hide %lld Playlists?" = "%lld 個のプレイリストを隠しますか？";
 "They stay in Hide or Show Live TV, where they can be shown again." = "それらは「ライブを隠す/表示」に残り、そこで再表示できます。";
 "%lld not checked" = "%lld 件未チェック";
-"Hide from Playback History" = "再生履歴から隠す";
-"Show in Playback History" = "再生履歴に表示";
 "Sources in History" = "再生履歴のソース";
 "Detail Description Follows the App's Language" = "詳細ページのあらすじをアプリの言語に合わせる";
 "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "詳細ページの作品紹介を、アプリの言語に合わせて簡体字と繁体字の間で変換します。";

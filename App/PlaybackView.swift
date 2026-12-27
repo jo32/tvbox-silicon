@@ -4106,7 +4106,7 @@ import CoreAudio
         #if os(macOS)
         displayAwake.hold(false)
         #endif
-        if let part = bilibiliPart, let item, item.status == .readyToPlay {
+        if let part = bilibiliPart, let item, item.status == .readyToPlay, Incognito.remembers(playing: historyContext) {
             let seconds = item.currentTime().seconds
             Task { await BilibiliHeartbeat.shared.report(part, seconds: seconds, final: true) }
         }
@@ -4196,13 +4196,15 @@ import CoreAudio
             lastHistoryPosition = time
             history.record(context, position: time, duration: length.isFinite ? length : 0)
         }
-        if let part = bilibiliPart { Task { await BilibiliHeartbeat.shared.report(part, seconds: time, final: completed) } }
+        if let part = bilibiliPart, Incognito.remembers(playing: context) { Task { await BilibiliHeartbeat.shared.report(part, seconds: time, final: completed) } }
     }
 
     /// Tells Trakt the video started, paused or stopped: at these player events only, never on a timer (#2957). The
     /// scrobbler sends it off the main thread and asks Incognito first. `item` is the episode's own, which the queue may
     /// already have moved past.
     private func scrobble(_ event: TraktScrobbleSession.Event, item: AVPlayerItem? = nil) {
+        // A source set to Don't Save tells nobody either (`SourceHistoryMode`).
+        guard Incognito.remembers(playing: historyContext) else { return }
         // A media server hears the same events, and where playback is every few seconds between them (`sample`).
         switch event {
         case .playing: reportToServer(.playing, item: item)
@@ -4258,7 +4260,7 @@ import CoreAudio
     /// and stopping, and every 10 seconds while it plays (`MediaServerReportSession`). Off the main thread, and not in
     /// Incognito (`MediaServerReporter`).
     private func reportToServer(_ event: MediaServerReportSession.Event, item: AVPlayerItem? = nil) {
-        guard let serverItem, let place = reportedPlace(ended: event == .ended, item: item),
+        guard let serverItem, Incognito.remembers(playing: historyContext), let place = reportedPlace(ended: event == .ended, item: item),
               let report = serverSession.next(event, position: place.time, duration: place.length, now: Date()) else { return }
         MediaServerReporter.shared.report(report, for: serverItem)
     }

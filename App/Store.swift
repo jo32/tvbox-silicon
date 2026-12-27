@@ -1846,6 +1846,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         tabLayout.moveOrigin(from: old, to: new)
         hiddenSources.moveOrigin(from: old, to: new)
         hiddenHistorySources.moveOrigin(from: old, to: new)
+        Incognito.shared.moveOrigin(from: old, to: new)
         searchSources.moveOrigin(from: old, to: new)
         sourceOrder.moveOrigin(from: old, to: new)
         sourceFolders.moveOrigin(from: old, to: new)
@@ -2715,7 +2716,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// own search is kept on that source's page (#9380), not added to Global Search's.
     /// Incognito (#3021): searched, but not added.
     func rememberVideoSearch(_ text: String, site: (origin: URL, key: String)? = nil) {
-        guard Incognito.remembers else { return }
+        // A source covered on its own keeps its own searches unremembered too; Global Search has no one source.
+        guard site.map({ Incognito.remembers(.video, origin: $0.origin, sourceKey: $0.key) }) ?? Incognito.remembers
+        else { return }
         let key = site.map { SearchHistory.siteKey(origin: $0.origin, siteKey: $0.key) } ?? "videoSearchHistory"
         let old = SearchHistory.decode(defaults.data(forKey: key) ?? Data())
         defaults.set(SearchHistory.encode(SearchHistory.adding(text, to: old)), forKey: key)
