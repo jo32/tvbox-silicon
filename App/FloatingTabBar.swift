@@ -165,6 +165,8 @@ struct FloatingTabBar: UIViewRepresentable {
         private static let inner: CGFloat = 4
         /// iOS 26's height, and how far down its tabs sit in it.
         private static let tall: CGFloat = 62, drop: CGFloat = 6
+        /// How much further down icons without names sit, to stand in the middle.
+        private static let namelessDrop: CGFloat = 7
 
         private static func nameWidth(_ item: UITabBarItem) -> CGFloat {
             max(28, ((item.title ?? "") as NSString).size(withAttributes: [.font: font]).width.rounded(.up))
@@ -229,10 +231,13 @@ struct FloatingTabBar: UIViewRepresentable {
                 capsule = CGRect(x: margin, y: 0, width: bar.bounds.width - 2 * margin, height: height)
                 seat(buttons)
                 var x = margin + inner
+                // With the names off the system still leaves their room under the icons, which then sat high (#10318).
+                let nameless = items.allSatisfy { ($0.title ?? "").isEmpty }
+                let top = Self.drop + (nameless ? Self.namelessDrop : 0)
                 seatedWidth = bar.bounds.width
                 seats = zip(buttons, Self.widths(items, in: room)).map { button, width in
                     defer { x += width }
-                    return (button, CGRect(x: x, y: Self.drop, width: width, height: 48))
+                    return (button, CGRect(x: x, y: top, width: width, height: 48))
                 }
                 buttons.forEach(settle)
             } else {

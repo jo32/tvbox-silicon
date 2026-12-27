@@ -3391,6 +3391,9 @@ private struct DesktopPlaybackRoot: View {
         DesktopPlaybackView(channel: channel, session: session, pip: pip, window: window).environment(store)
             // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
             .playerControlsStyle()
+            // This window has its own root, so it hosts the device's translation too: without it the translated lines were
+            // asked for and never answered (#10344).
+            .subtitleTranslation()
             .onChange(of: session.paused) { _, _ in remote.refresh(session, title: nil) }
             .onChange(of: session.chosenSpeed) { _, _ in remote.refresh(session, title: nil) }
             .onChange(of: session.boost) { _, _ in remote.refresh(session, title: nil) }

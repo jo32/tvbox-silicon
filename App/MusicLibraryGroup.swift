@@ -375,6 +375,9 @@ private struct MusicLibraryChip: View {
 private struct MusicLibraryTile: View {
     let item: MusicLibraryItem
     private typealias Metrics = MusicLibraryGroup.Metrics
+    /// Taller with larger text, whose second line ran out of the tile (#10319).
+    @ScaledMetric(relativeTo: .subheadline) private var textScale: CGFloat = 1
+    private var height: CGFloat { Metrics.tileHeight * max(1, textScale) }
 
     var body: some View {
         RouteLink { item.kind.destination } label: {
@@ -394,7 +397,7 @@ private struct MusicLibraryTile: View {
                 }
             }
             .padding(12)
-            .frame(maxWidth: .infinity, minHeight: Metrics.tileHeight, maxHeight: Metrics.tileHeight, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
             .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous))
         }

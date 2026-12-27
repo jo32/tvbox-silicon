@@ -7667,6 +7667,7 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
             handBack()
+            leftTabs = tabBarController; leftStack = navigationController
             if #available(iOS 26, *) { showBarAsPageShrinks() }
         }
 
@@ -7687,6 +7688,28 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
             coordinator.animate(alongsideTransition: nil) { [weak tabs] context in
                 if context.isCancelled { tabs?.setTabBarHidden(true, animated: false) }
             }
+        }
+
+        private weak var leftTabs: UITabBarController?
+        private weak var leftStack: UINavigationController?
+
+        /// Gone back from before it had finished opening, the page's hide could land after it had left, and the page behind
+        /// stayed without its bar until another was opened (#10355). Looked at again once everything has settled.
+        @available(iOS 26, *) private func showBarLeftHidden() {
+            guard let tabs = leftTabs, let stack = leftStack else { return }
+            leftTabs = nil; leftStack = nil
+            for wait in [0.1, 0.6, 1.5] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak tabs, weak stack] in
+                    guard let tabs, tabs.isTabBarHidden, let stack, stack.viewIfLoaded?.window != nil, stack.transitionCoordinator == nil,
+                          let page = stack.topViewController, !Self.holdsBar(page) else { return }
+                    tabs.setTabBarHidden(false, animated: true)
+                }
+            }
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            if #available(iOS 26, *) { showBarLeftHidden() }
         }
 
         /// Whether a page hides the bar too: another watch page, gone back to from one opened on it.

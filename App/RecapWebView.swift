@@ -145,8 +145,9 @@ struct RecapWebView: NSViewRepresentable {
             if url.scheme == "https", action.navigationType == .linkActivated { parent.open(url) }
             decisionHandler(.cancel)
         }
+        /// Shown as soon as it starts to draw, as on iPhone: finishing waits for every picture and trailer on it (#10340).
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { parent.loading = false }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            parent.loading = false
             // The arrow keys move through the film without a click on it first.
             webView.window?.makeFirstResponder(webView)
         }

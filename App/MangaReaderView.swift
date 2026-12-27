@@ -655,6 +655,7 @@ struct MangaReaderView: View {
         .onAppear { store.hidesSidebar = true }
         .onDisappear { store.hidesSidebar = false; store.readerChromeVisible = true }
         .onChange(of: chrome, initial: true) { _, shown in store.readerChromeVisible = shown }
+        .modifier(ReaderBarsAtPointer(shown: $chrome))
         #endif
         #if os(tvOS)
         // Back puts the bar away first, as in the player, then leaves. With no pages to read there is only leaving.
@@ -2428,6 +2429,44 @@ private struct MangaChapterPicker: View {
 }
 
 #if os(macOS)
+/// Brings a reader's controls up as the pointer reaches the top or the foot of the page, and puts them away once it has
+/// left. Only a click in the middle of the page did, which nothing says: after a page or two the window had no button left,
+/// not even its own, and quitting the app looked like the only way out (#10227).
+struct ReaderBarsAtPointer: ViewModifier {
+    @Binding var shown: Bool
+    /// A panel of the reader's own is open, which goes with the controls.
+    var inUse = false
+    @State private var height: CGFloat = 0
+    /// Shown by the pointer, not by a click: only then do they go by themselves.
+    @State private var byPointer = false
+    @State private var atEdge = false
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .onContinuousHover { phase in
+                let edge = if case .active(let point) = phase { point.y < 90 || point.y > height - 130 } else { false }
+                if edge != atEdge { atEdge = edge }
+                if edge, !shown {
+                    byPointer = true
+                    withAnimation(.smooth(duration: 0.2)) { shown = true }
+                }
+            }
+            .onChange(of: shown) { _, shown in if !shown { byPointer = false } }
+            .task(id: [atEdge, inUse]) {
+                guard !atEdge, !inUse, byPointer else { return }
+                // A menu, a popover or a sheet opened from the controls would close with them.
+                repeat { guard (try? await Task.sleep(for: .seconds(1.2))) != nil else { return } } while Self.opened
+                guard byPointer else { return }
+                withAnimation(.smooth(duration: 0.2)) { shown = false }
+            }
+    }
+
+    private static var opened: Bool {
+        RunLoop.main.currentMode == .eventTracking || NSApp.windows.contains { $0.isVisible && ($0.isSheet || $0.className.contains("Popover")) }
+    }
+}
+
 /// Puts a reader's controls up in the window's title bar, lined up with the bottom bar, and hides the window's close,
 /// minimise and zoom buttons while they are up: with the toolbar hidden, macOS fades those in when the pointer comes near,
 /// over the bar's close button. The reader's own close button, Esc and Command-W still close it; the buttons come back
