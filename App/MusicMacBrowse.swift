@@ -298,6 +298,8 @@ private struct MusicSongGrid: View {
 /// A song in the grid: cover, title and artist; on the Mac its menu too, on Apple TV a long press.
 private struct MusicSongCell: View {
     @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
+    @Environment(\.musicAlbumOnScreen) private var albumOnScreen
     let track: MusicTrack
     var divider = true
     let action: () -> Void
@@ -308,7 +310,7 @@ private struct MusicSongCell: View {
         #if os(tvOS)
         Button(action: action) {
             HStack(spacing: 18) {
-                MusicArtwork(url: track.artwork, size: MusicBrowseMetrics.songArt)
+                artwork
                     .overlay { if current { MusicPlayingBadge(current: true) } }
                 labels(current: current, title: 26, artist: 21)
             }
@@ -330,7 +332,7 @@ private struct MusicSongCell: View {
         }
         #else
         HStack(spacing: 10) {
-            MusicArtwork(url: track.artwork, size: MusicBrowseMetrics.songArt)
+            artwork
                 .overlay { if current || hovering { MusicPlayingBadge(current: current) } }
             labels(current: current, title: 12.5, artist: 11.5)
             MusicRowHeart(track: track, revealed: hovering)
@@ -344,6 +346,27 @@ private struct MusicSongCell: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, action)
+        #if os(macOS)
+        .accessibilityActions {
+            if let openRoute, MusicAlbumLookup.hasAlbumID(track),
+               albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
+                Button(L10n.text("Go to Album")) { openRoute(MusicAlbumMenu.route(for: track)) }
+            }
+        }
+        #endif
+        #endif
+    }
+
+    @ViewBuilder private var artwork: some View {
+        #if os(macOS)
+        if let openRoute, MusicAlbumLookup.hasAlbumID(track),
+           albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
+            MusicAlbumCoverButton(track: track, size: MusicBrowseMetrics.songArt, openRoute: openRoute)
+        } else {
+            MusicArtwork(url: track.artwork, size: MusicBrowseMetrics.songArt)
+        }
+        #else
+        MusicArtwork(url: track.artwork, size: MusicBrowseMetrics.songArt)
         #endif
     }
 
@@ -370,6 +393,7 @@ private struct MusicPlayingBadge: View {
             }
         }
         .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 }
 
@@ -442,6 +466,8 @@ struct MusicSongTable: View {
 
 private struct MusicSongTableRow: View {
     @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
+    @Environment(\.musicAlbumOnScreen) private var albumOnScreen
     let index: Int
     let track: MusicTrack
     let numbered: Bool
@@ -466,8 +492,15 @@ private struct MusicSongTableRow: View {
                 .font(.system(size: 12)).foregroundStyle(.secondary)
                 .frame(width: 24, alignment: .trailing)
             } else {
-                MusicArtwork(url: track.artwork, size: 36)
-                    .overlay { if current || hovering { MusicPlayingBadge(current: current) } }
+                Group {
+                    if !picking, let openRoute, MusicAlbumLookup.hasAlbumID(track),
+                       albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
+                        MusicAlbumCoverButton(track: track, size: 36, openRoute: openRoute)
+                    } else {
+                        MusicArtwork(url: track.artwork, size: 36)
+                    }
+                }
+                .overlay { if current || hovering { MusicPlayingBadge(current: current) } }
             }
             HStack(spacing: 6) {
                 Text(track.displayTitle).lineLimit(1)
@@ -502,6 +535,12 @@ private struct MusicSongTableRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(current || picked ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default) { tap(picking) }
+        .accessibilityActions {
+            if !picking, let openRoute, MusicAlbumLookup.hasAlbumID(track),
+               albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
+                Button(L10n.text("Go to Album")) { openRoute(MusicAlbumMenu.route(for: track)) }
+            }
+        }
     }
 
     private func tap(_ picking: Bool) {
