@@ -138,6 +138,18 @@
 # 8. AetherEngine defaults off (AETHER=0 stand-ins from the repo script);
 #    turning the input on builds five platform slices incl. tvOS and is
 #    expected to hit gap 1.
+#
+# Batch mode: pass `refs` as a comma/newline-separated list to compile
+# many PR branches in one run as matrix jobs (fail-fast off, so one red
+# branch never cancels the others). Concurrency is per-ref at job level
+# with cancel-in-progress off: re-dispatching a branch queues behind its
+# in-flight precheck instead of killing it, and different branches run
+# in parallel (max-parallel caps runner/cache-restore thundering herd).
+# Only the first matrix job saves the shared native cache; every job
+# restoring/saving the same key raced and all but one save were dropped.
+# Log artifacts are named by matrix job index (branch names contain
+# slashes, which artifact names reject, and v4 artifacts are immutable
+# so identical names across matrix jobs collide).
 
 name: Ubuntu ARM build precheck (unsigned)
 
@@ -145,7 +157,11 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Branch, tag or SHA to compile (empty = this branch)
+        description: Branch, tag or SHA to compile (empty = this branch; ignored when refs is set)
+        required: false
+        type: string
+      refs:
+        description: "Batch mode: comma/newline-separated branches, tags or SHAs, one matrix job each (overrides ref)"
         required: false
         type: string
       aether:
@@ -162,12 +178,52 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ubuntu-arm-build-${{ inputs.ref || github.ref }}
-  cancel-in-progress: true
-
+# No workflow-level concurrency: it keyed on the single ref input and
+# cancelled an in-flight batch whenever another dispatch landed. The
+# per-ref job-level group on the build job below replaces it.
 jobs:
+  prepare:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    outputs:
+      refs: ${{ steps.parse.outputs.refs }}
+      first-ref: ${{ steps.parse.outputs.first-ref }}
+    steps:
+      - id: parse
+        env:
+          REFS_INPUT: ${{ inputs.refs }}
+          FALLBACK_REF: ${{ inputs.ref || github.ref }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          raw = os.environ.get("REFS_INPUT", "")
+          refs = []
+          for part in re.split(r"[,\n]", raw):
+              ref = part.strip()
+              if ref and ref not in refs:
+                  refs.append(ref)
+          if not refs:
+              refs = [os.environ["FALLBACK_REF"]]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("refs=" + json.dumps(refs) + "\n")
+              out.write("first-ref=" + refs[0] + "\n")
+          print("matrix refs:", refs)
+          PY
+
   build:
+    needs: prepare
+    name: build (${{ matrix.ref }})
+    strategy:
+      # One red PR branch must not cancel the rest of the batch.
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        ref: ${{ fromJSON(needs.prepare.outputs.refs) }}
+    # Same branch dispatched twice queues instead of cancelling the
+    # in-flight precheck; different branches are independent groups.
+    concurrency:
+      group: ubuntu-arm-build-${{ matrix.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04-arm
     # GitHub-hosted cap is 360. First run builds native libraries from
     # scratch under translation; the macOS workflow's 180 is not enough.
@@ -175,7 +231,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ matrix.ref }}
           # The guest mounts this workspace and runs an unverified
           # toolchain; do not leave a token in .git/config for it.
           persist-credentials: false
@@ -595,8 +651,12 @@ jobs:
                  build/ci-cache/sherpa-salvage 2>/dev/null || true
           du -sh build/ci-cache 2>/dev/null || true
 
+      # Only the first matrix job saves: all jobs share one cache key,
+      # and parallel saves of the same key race (first wins, the rest
+      # error out). This step is always(), so it still saves the
+      # native slices even if that job's compile went red.
       - name: Save native build cache
-        if: always() && steps.native-cache.outputs.cache-hit != 'true'
+        if: always() && steps.native-cache.outputs.cache-hit != 'true' && matrix.ref == needs.prepare.outputs.first-ref
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
@@ -609,7 +669,7 @@ jobs:
           {
             echo "## Ubuntu ARM precheck (not authoritative; macOS runner decides)"
             echo
-            echo "Ref: \`${{ inputs.ref || github.ref }}\`"
+            echo "Ref: \`${{ matrix.ref }}\`"
             echo
             if [ -f build-ci-ubuntu-arm.log ]; then
               echo "First \`error:\` lines (compare against the known-gap list in the workflow header):"
@@ -626,6 +686,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ubuntu-arm-build-log
+          # Unique per matrix job: v4 artifacts are immutable, so a
+          # shared name collides across the batch; branch names carry
+          # slashes, which artifact names reject. The job name above
+          # (build (<ref>)) maps index to branch in the run UI.
+          name: ubuntu-arm-build-log-${{ strategy.job-index }}
           path: build-ci-ubuntu-arm.log
           if-no-files-found: ignore
