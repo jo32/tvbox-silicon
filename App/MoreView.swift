@@ -995,7 +995,9 @@ private struct TabLongPressSheet: View {
     }
 }
 
-/// One tab's long-press destination: None, or any browsable section other than the tab itself.
+/// One tab's long-press destination: None, or any browsable section other than the tab itself, including one
+/// switched off in Hide or Show Sections, which the shortcut still opens (#10363). One the app itself keeps out
+/// (automaticHiddenSections) is not offered.
 private struct TabLongPressPicker: View {
     let section: AppSection
     @Environment(Store.self) private var store
@@ -1009,7 +1011,7 @@ private struct TabLongPressPicker: View {
                     Image(systemName: "xmark.circle").font(.system(size: 21, weight: .semibold))
                         .foregroundStyle(.secondary).frame(width: 30, height: 30)
                 }
-                ForEach(AppSection.longPressTargets.filter { $0 != section && !store.hiddenSections.contains($0) }) { target in
+                ForEach(AppSection.longPressTargets.filter { $0 != section && !store.automaticHiddenSections.contains($0) }) { target in
                     option(target.rawValue, title: target.title, picked: picked) {
                         SectionGlyph(section: target, size: 26).frame(width: 30, height: 30)
                     }
