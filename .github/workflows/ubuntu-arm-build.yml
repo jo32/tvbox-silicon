@@ -19,6 +19,21 @@
 #   guest mounts.
 # - Only dispatch this from the fork. Do not propose this workflow upstream.
 #
+# Run 52054648960 (full workflow, feat/spine-smooth): native chain
+# complete -- all four xcframeworks OK (FFmpeg cache hit, libass+mpv
+# built with the host-cc shims, sherpa salvage cache hit), Swift
+# compiled (1843 SwiftCompile tasks), xcodebuild exit 65 with only
+# three distinct errors: (1) a real PR error, MangaSpines.swift:200
+# Equatable conformance crossing into main-actor code -- fixed on the
+# branch with nonisolated ==, the pattern PlayerView already uses;
+# (2) two macro plugin flakes, "failed to send request to plugin"
+# (@Observable in MPVPlayback, SwiftUICore._StateProjectedValue),
+# while hundreds of other macro expansions succeeded -- guest plugin
+# server dying under parallel load, not code. Mitigations: ARCHS=
+# arm64 (generic simulator destination also built x86_64, but the
+# native simulator slices are arm64-only, so that half could never
+# link and only doubled compile/plugin load), and one incremental
+# xcodebuild retry when the only errors are plugin flakes.
 # Run 52052704436 (full workflow, feat/spine-smooth): PYTHONPATH fix
 # proved -- FFmpeg simulator slice built, sherpa salvage cached, guest
 # diagnostics clean (meson 1.9.1, jinja2, pkg-config 3.0.11). LibASS
@@ -532,16 +547,37 @@ jobs:
 
             echo "=== xcodebuild TVBox-iOS Simulator (Debug, unsigned) ==="
             set -o pipefail
-            xcodebuild -project TVBox.xcodeproj -scheme TVBox-iOS \
-              -configuration Debug \
-              -destination 'generic/platform=iOS Simulator' \
-              -derivedDataPath /work/workspace/build/CI-ubuntu-arm \
-              -clonedSourcePackagesDirPath /work/SourcePackages \
-              -skipMacroValidation -skipPackagePluginValidation \
-              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGN_IDENTITY="" AETHER="$AETHER" \
-              build 2>&1 | tee build-ci-ubuntu-arm.log | tail -80
-            status=${PIPESTATUS[0]}
+            # ARCHS=arm64: the native simulator slices are arm64-only;
+            # the x86_64 half of a generic simulator build can never
+            # link here and only doubles compile/macro-plugin load
+            # (run 52054648960 plugin flakes).
+            run_build() {
+              xcodebuild -project TVBox.xcodeproj -scheme TVBox-iOS \
+                -configuration Debug \
+                -destination 'generic/platform=iOS Simulator' \
+                -derivedDataPath /work/workspace/build/CI-ubuntu-arm \
+                -clonedSourcePackagesDirPath /work/SourcePackages \
+                -skipMacroValidation -skipPackagePluginValidation \
+                CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+                CODE_SIGN_IDENTITY="" AETHER="$AETHER" ARCHS=arm64 \
+                build 2>&1 | tee build-ci-ubuntu-arm.log | tail -80
+              return "${PIPESTATUS[0]}"
+            }
+            run_build
+            status=$?
+            # Guest macro plugin server flakes under parallel load
+            # ("failed to send request to plugin", run 52054648960):
+            # if those are the only errors, one incremental retry
+            # reuses derived data and usually passes. Real errors
+            # are never retried.
+            if [ "$status" != "0" ] \
+               && grep -q 'failed to send request to plugin' build-ci-ubuntu-arm.log \
+               && ! grep -E '(^| )error:' build-ci-ubuntu-arm.log \
+                    | grep -qv 'failed to send request to plugin'; then
+              echo "=== only macro plugin flakes; retrying xcodebuild once ==="
+              run_build
+              status=$?
+            fi
             echo "=== xcodebuild exit: $status ==="
             echo "--- first error: lines (known gaps are listed in the workflow header) ---"
             grep -m 100 -E '(^| )error:' build-ci-ubuntu-arm.log || echo "(no error: lines)"
