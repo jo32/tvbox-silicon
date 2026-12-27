@@ -434,7 +434,7 @@ struct WatchNowTVCover: View {
     private var height: CGFloat { landscape ? Self.landscapeHeight : square ? Self.width : Self.height }
     @ViewBuilder private var picture: some View {
         if let comic {
-            MangaCover(source: comic.sourceKey, url: comic.cover)
+            MangaCover(source: comic.sourceKey, url: comic.cover, title: comic.title, author: comic.subtitle)
         } else if let book {
             NovelCover(book: book)
         } else {

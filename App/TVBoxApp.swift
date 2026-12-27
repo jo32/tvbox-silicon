@@ -62,6 +62,8 @@ import TVCore
         Task.detached(priority: .utility) { SecretMigration.run() }
         // Prepared plugins cleared while they were running go now, before one starts.
         Task.detached(priority: .utility) { PluginCache.finishClearing() }
+        // Comic pages coloured days ago and not read since.
+        Task.detached(priority: .utility) { MangaColoredPages.device.trim() }
         // The badge pack in Settings, fetched and saved for the player (BadgePacks).
         BadgePacks.refreshAtLaunch()
     }

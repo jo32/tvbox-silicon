@@ -980,7 +980,8 @@ struct NovelReaderView: View {
             // A reader with only an error on it closes: its tools over the error led nowhere.
             let failedOnly = model.failure != nil && model.place == nil && model.lines.isEmpty
             if panel != nil { withAnimation(.smooth) { panel = nil } }
-            else if chrome || failedOnly { close() } else { withAnimation(.smooth) { chrome = true } }
+            // The bar goes first, as in the player and the comic reader; the next press leaves.
+            else if chrome, !failedOnly { withAnimation(.smooth) { chrome = false } } else { close() }
         }
         // Play/Pause pauses reading aloud wherever focus is: on the bar's buttons it reached only the page before.
         .onPlayPauseCommand { if readAloud.isReading(model) { readAloud.togglePause() } else { withAnimation(.smooth) { chrome.toggle() } } }

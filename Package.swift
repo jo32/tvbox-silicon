@@ -8,7 +8,7 @@ let package = Package(
     // Read Aloud's GPU voice (KokoroMLX).
     dependencies: [.package(url: "https://github.com/ml-explore/mlx-swift.git", exact: "0.33.0")],
     targets: [.executableTarget(name: "TVBoxProbe", dependencies: ["TVCore"]), .target(name: "TVCore", dependencies: ["OnnxRuntimeC", "DexRuntime", "QuickJS", "TVMedia", "TVMPV", "SMBClient", "CArchive", "WidgetData", "CrashSignal",
-                                                 // Read Aloud's Kokoro voice; Apple TV has no ONNX Runtime (Sources/TVCore/KokoroVoice.swift).
+                                                 // Read Aloud's Kokoro voice; Apple TV has only ONNX Runtime from it, for OnnxRuntimeC (Sources/TVCore/KokoroVoice.swift).
                                                  .target(name: "SherpaOnnx", condition: .when(platforms: [.iOS, .macOS])),
                                                  .target(name: "KokoroMLX", condition: .when(platforms: [.iOS, .macOS]))], resources: [.process("Resources"), .copy("ScriptAssets")]),
         .target(name: "DexRuntime", path: "Vendor/DexRuntime", exclude: ["LICENSE", "UPSTREAM.md", "Core/Base/dx_fuzz.c", "Core/DEX/dx_verifier.c"], publicHeadersPath: "include", cSettings: [.define("NDEBUG")], linkerSettings: [.linkedLibrary("z")]), .target(name: "QuickJS", path: "Vendor/QuickJS", exclude: ["LICENSE", "UPSTREAM.md"], sources: ["quickjs.c", "libregexp.c", "libunicode.c", "dtoa.c", "TVScript.c"], publicHeadersPath: "include", cSettings: [.define("_GNU_SOURCE"), .define("QUICKJS_NG_BUILD"), .define("NDEBUG")]),
@@ -26,8 +26,8 @@ let package = Package(
         // Scripts/build-apple-sherpa-onnx.sh makes the library Vendor/SherpaOnnx links to: sherpa-onnx's C API and ONNX Runtime.
         .binaryTarget(name: "SherpaOnnx", path: "Vendor/SherpaOnnx/SherpaOnnx.xcframework"),
         // ONNX Runtime's own C API over the same library, for AI Coloring's model (Vendor/OnnxRuntimeC/UPSTREAM.md).
-        .target(name: "OnnxRuntimeC", dependencies: [.target(name: "SherpaOnnx", condition: .when(platforms: [.iOS, .macOS]))], path: "Vendor/OnnxRuntimeC",
-                exclude: ["UPSTREAM.md"], publicHeadersPath: "include"),
+        .target(name: "OnnxRuntimeC", dependencies: ["SherpaOnnx"], path: "Vendor/OnnxRuntimeC",
+                exclude: ["UPSTREAM.md"], publicHeadersPath: "include", linkerSettings: [.linkedLibrary("c++"), .linkedFramework("Foundation")]),
         // Kokoro on the GPU (Read Aloud): mlx-audio-swift's Kokoro network on MLX, Docs/novel-read-aloud.md.
         // The products carry the platform condition too: without it Xcode links MLX into the Apple TV app as well.
         .target(name: "KokoroMLX", dependencies: [.product(name: "MLX", package: "mlx-swift", condition: .when(platforms: [.iOS, .macOS])),

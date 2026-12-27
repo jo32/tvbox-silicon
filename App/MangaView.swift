@@ -133,7 +133,7 @@ struct MangaView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .background { MangaTintedBackdrop(tint: featured == .off ? nil : tint.tint).underSectionBar() }
+        .background { MangaTintedBackdrop(tint: featured == .off ? nil : tint.tint, scene: tint.scene).underSectionBar() }
     }
 
     // MARK: The bar
@@ -347,7 +347,7 @@ struct MangaSourceBrowse: View {
         let found = foundFeatured
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             if featuredStyle != .off, featured.count > 2, width > 0 {
-                MangaFeatured(comics: featured.map { ShelfVolume(id: $0.identity, title: $0.title, detail: $0.subtitle, cover: .comic(source: $0.sourceKey, url: $0.cover)) },
+                MangaFeatured(comics: featured.map { ShelfVolume(id: $0.identity, title: $0.title, detail: $0.subtitle, cover: .comic(source: $0.sourceKey, url: $0.cover), scored: .init($0)) },
                               style: featuredStyle, width: width, above: above, page: tint) { volume in
                     AnyView(Group { if let comic = featured.first(where: { $0.identity == volume.id }) { MangaDetailView(comic: comic) } })
                 } tell: { volume in
