@@ -503,6 +503,12 @@ struct MusicNowPlayingScreen: View {
                     Label(L10n.text("Lyrics Settings…"), menuIcon: "paintpalette")
                 }
                 .accessibilityIdentifier("music.lyricsLook.open")
+                // The controls leave the lyrics by themselves, a tap brings them back (#8165): also here,
+                // where the lyrics are being read, not only in Music Settings (#10389).
+                Toggle(isOn: $lyricsAutoHide) {
+                    Label(L10n.text("Auto-Hide Controls in Lyrics"), menuIcon: "eye.slash")
+                }
+                .accessibilityIdentifier("music.lyricsAutoHide")
                 Divider()
             }
             if music.sourceStream != nil {
@@ -1272,7 +1278,7 @@ struct MusicCoverLyrics: View {
                             .font(look.font(size: size, weight: index == current ? .semibold : .regular))
                             .foregroundStyle(index == current ? look.sung(.white) : look.upcoming(.white.opacity(0.55)))
                             .lineLimit(1)
-                            .frame(maxWidth: .infinity, minHeight: size * 1.3, maxHeight: size * 1.3, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: size * 1.3, maxHeight: size * 1.3, alignment: (look.pickedAlignment ?? .leading).frame)
                     }
                 }
                 // As high for a last line or two as for all of them, so the controls don't move.
