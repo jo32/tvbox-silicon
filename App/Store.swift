@@ -309,6 +309,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var episodeError: String?
     /// Bounded automatic line switching for the playing catalog episode (#2560).
     @ObservationIgnored var lineFallback = PlaybackLineFallback()
+    /// When a cached episode's next one may be looked for again (`cacheNext`).
+    @ObservationIgnored private var nextCacheAttempts: [String: Date] = [:]
     var autoPlayNext: Bool {
         didSet { if persistsChanges { defaults.set(autoPlayNext, forKey: "autoPlayNextEpisode") } }
     }
@@ -3690,7 +3692,34 @@ extension Store {
             let episode = Episode(id: context.episodeID, name: context.episodeName, address: "", flag: context.episodeFlag)
             id = library.item(for: DownloadSource(site: site, videoID: context.videoID, episode: episode))?.id
         } else { return }
-        if let id { library.recordPlayback(id: id, profile: profile.id, position: position, duration: duration) }
+        guard let id else { return }
+        library.recordPlayback(id: id, profile: profile.id, position: position, duration: duration)
+        if let item = library.item(id: id), item.status == .completed { cacheNext(after: item, position: position, duration: duration) }
+    }
+
+    /// Cache the Next Episode Automatically (#2492): half way through a cached episode, the one after it on the same line
+    /// joins Offline Cache, under its rules (Wi-Fi only, how many at a time). Once an episode; a source that didn't
+    /// answer, as on a plane, is asked again five minutes later.
+    private func cacheNext(after item: DownloadItem, position: Double, duration: Double) {
+        guard UserDefaults.standard.bool(forKey: DownloadLibrary.cachesNextKey), DownloadLibrary.nextIsDue(position: position, duration: duration),
+              Date() >= nextCacheAttempts[item.id] ?? .distantPast, let context = item.historyContext(in: subscription) else { return }
+        nextCacheAttempts[item.id] = .distantFuture
+        Task { [weak self] in
+            do {
+                guard let self else { return }
+                let client = try self.downloadClient(for: item)
+                let video = try await client.detail(item.source.videoID)
+                guard let next = EpisodePlaylist(video.episodes).next(after: context) else { return }
+                let source = DownloadSource(site: client.site, videoID: video.id, episode: next)
+                // Already there, even paused by hand: left as it is.
+                guard DownloadLibrary.shared.item(for: source) == nil else { return }
+                DownloadLibrary.shared.download(source, title: video.name, poster: video.poster, posterHeaders: video.posterHeaders)
+                Diagnostics.shared.record(.info, "downloads", "next episode added name=\(next.name)")
+            } catch {
+                self?.nextCacheAttempts[item.id] = Date().addingTimeInterval(300)
+                Diagnostics.shared.failure("downloads", "next episode", error)
+            }
+        }
     }
 
     func savedChannel(_ item: DownloadItem) -> Channel {

@@ -5424,3 +5424,13 @@
 "You've already sent this to this video." = "이 영상에 이미 같은 댓글을 보냈습니다.";
 "You're sending too quickly. Wait a moment and try again." = "너무 빨리 보내고 있습니다. 잠시 후 다시 시도하세요.";
 "You can't send danmaku until %@, because several of your comments were reported." = "여러 댓글이 신고되어 %@까지 탄막을 보낼 수 없습니다.";
+"Cache the Next Episode Automatically" = "다음 회 자동 캐시";
+"Halfway through a cached episode, the next one is cached too." = "캐시한 회를 절반까지 보면 다음 회도 캐시합니다.";
+"With Cache the Next Episode Automatically on, the next episode is cached halfway through a cached one." = "‘다음 회 자동 캐시’를 켜면 캐시한 회를 절반까지 본 뒤 다음 회를 캐시합니다.";
+"0.05× Slower" = "0.05× 느리게";
+"0.05× Faster" = "0.05× 빠르게";
+"Your Name" = "내 이름";
+"Other Yingxia viewers see this name on your profile, in audiences and in rankings. Signing in again doesn't change it." = "다른 잉시아 사용자에게 프로필, 시청자 목록, 순위에서 이 이름이 보입니다. 다시 로그인해도 바뀌지 않습니다.";
+"The name is too long. Keep it under %lld characters." = "이름이 너무 깁니다. %lld자 이내로 입력하세요.";
+"This name isn't allowed. Choose another." = "사용할 수 없는 이름입니다. 다른 이름을 선택하세요.";
+"Enter a name with letters or numbers." = "글자나 숫자가 들어간 이름을 입력하세요.";

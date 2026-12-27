@@ -367,6 +367,10 @@ import TVCore
         keep(try await withSession { try await AccountService.setSharing(sharing, token: $0) })
     }
 
+    func setName(_ name: String) async throws {
+        keep(try await withSession { try await AccountService.setName(name, token: $0) })
+    }
+
     func setHistoryShown(_ shown: Bool) async throws {
         keep(try await withSession { try await AccountService.setHistoryShown(shown, token: $0) })
     }

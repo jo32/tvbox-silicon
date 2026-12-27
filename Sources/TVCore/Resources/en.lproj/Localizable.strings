@@ -5424,3 +5424,13 @@
 "You've already sent this to this video." = "You've already sent this to this video.";
 "You're sending too quickly. Wait a moment and try again." = "You're sending too quickly. Wait a moment and try again.";
 "You can't send danmaku until %@, because several of your comments were reported." = "You can't send danmaku until %@, because several of your comments were reported.";
+"Cache the Next Episode Automatically" = "Cache the Next Episode Automatically";
+"Halfway through a cached episode, the next one is cached too." = "Halfway through a cached episode, the next one is cached too.";
+"With Cache the Next Episode Automatically on, the next episode is cached halfway through a cached one." = "With Cache the Next Episode Automatically on, the next episode is cached halfway through a cached one.";
+"0.05× Slower" = "0.05× Slower";
+"0.05× Faster" = "0.05× Faster";
+"Your Name" = "Your Name";
+"Other Yingxia viewers see this name on your profile, in audiences and in rankings. Signing in again doesn't change it." = "Other Yingxia viewers see this name on your profile, in audiences and in rankings. Signing in again doesn't change it.";
+"The name is too long. Keep it under %lld characters." = "The name is too long. Keep it under %lld characters.";
+"This name isn't allowed. Choose another." = "This name isn't allowed. Choose another.";
+"Enter a name with letters or numbers." = "Enter a name with letters or numbers.";

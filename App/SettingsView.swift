@@ -1478,6 +1478,7 @@ struct FormSettingsView: View {
     private var pageTitle: String { L10n.text("Settings") }
     #endif
 
+    @StoredSetting(DownloadLibrary.cachesNextKey) private var cachesNext = false
     var body: some View {
         @Bindable var store = store
         let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1935,6 +1936,13 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.cloudflareChecks")
                 .settingsAnchor(.playbackRow("cloudflareChecks"))
+                // Cached episodes (Library › Offline Cache) keep one ahead (#2492).
+                Toggle(isOn: $cachesNext) {
+                    FormLabel(symbol: "arrow.down.circle.fill", tint: .blue, title: L10n.text("Cache the Next Episode Automatically"), subtitle: L10n.text("Halfway through a cached episode, the next one is cached too."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.cachesNext")
+                .settingsAnchor(.playbackRow("cachesNext"))
                 // Where people look for it first (#1488): the switch, and where each title's times are set.
                 Toggle(isOn: $skipsIntros) {
                     FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Automatically skip intro and outro"), subtitle: SettingsNote.introOutro)
@@ -3195,6 +3203,8 @@ private extension FormSettingsView {
         }
         add(.playbackRow("wifiOnly"), title: L10n.text("Cache on Wi-Fi Only"), section: secPlayback,
             keywords: ["wifi", "cache", "download", "缓存", "流量"])
+        add(.playbackRow("cachesNext"), title: L10n.text("Cache the Next Episode Automatically"), section: secPlayback, subtitle: L10n.text("Halfway through a cached episode, the next one is cached too."),
+            keywords: ["cache", "download", "next", "episode", "offline", "缓存", "下载", "下一集", "自动"])
         add(.playbackRow("autoDelete"), title: L10n.text("Delete Cached Items After"), section: secPlayback,
             keywords: ["cache", "download", "delete", "storage", "缓存", "下载", "删除", "空间"])
         add(.playbackRow("sharper"), title: L10n.text("Sharper Picture"), section: secPlayback,
@@ -3571,6 +3581,7 @@ struct PlaybackSettingsView: View {
     /// The speed every video starts at (Settings › Playback), saved on change.
     @State private var playbackSpeed = PlaybackSpeed.standard
     @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
+    @StoredSetting(DownloadLibrary.cachesNextKey) private var cachesNext = false
     var body: some View {
         SettingsPage(title: L10n.text("Playback"), symbol: "slider.horizontal.below.rectangle", glassCards: true) {
             // Where people look for it first (#1488): the switch, and where each title's times are set.
@@ -4163,6 +4174,7 @@ struct PlaybackSettingsView: View {
             // Where #2746 looked for it: a phone or a cellular iPad off Wi-Fi spends no mobile data on downloads.
             SettingsGroup(title: L10n.text("Offline Cache"),
                           footer: L10n.text("With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data.")
+                            + " " + L10n.text("With Cache the Next Episode Automatically on, the next episode is cached halfway through a cached one.")
                             + " " + L10n.text("Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept.")) {
                 Toggle(isOn: Binding(get: { DownloadLibrary.shared.wifiOnly }, set: { DownloadLibrary.shared.wifiOnly = $0 })) {
                     FormLabel(symbol: "wifi", tint: .blue, title: L10n.text("Cache on Wi-Fi Only"))
@@ -4170,6 +4182,12 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.downloadsWifiOnly")
                 .settingsAnchor(.playbackRow("wifiOnly"))
+                Toggle(isOn: $cachesNext) {
+                    FormLabel(symbol: "arrow.down.circle.fill", tint: .blue, title: L10n.text("Cache the Next Episode Automatically"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.cachesNext")
+                .settingsAnchor(.playbackRow("cachesNext"))
                 // #5875: a season of cached episodes filled a phone, and taking them off was one row at a time.
                 Picker(selection: Binding(get: { DownloadLibrary.shared.autoDeleteDays },
                                           set: { DownloadLibrary.shared.autoDeleteDays = $0 })) {
@@ -5574,6 +5592,7 @@ struct TVSettingsView: View {
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
 
+    @StoredSetting(DownloadLibrary.cachesNextKey) private var cachesNext = false
     var body: some View {
         TVSettingsLayout {
             TVSettingsHero()
@@ -5715,6 +5734,11 @@ struct TVSettingsView: View {
                     qualityDefault = all[((all.firstIndex(of: mode) ?? 0) + 1) % all.count].rawValue
                 }
                 .accessibilityIdentifier("settings.qualityDefault")
+            }
+            // Cached episodes keep one ahead (#2492).
+            TVSettingsSection(footer: L10n.text("Halfway through a cached episode, the next one is cached too.")) {
+                TVSettingsToggle(title: L10n.text("Cache the Next Episode Automatically"), isOn: $cachesNext)
+                    .accessibilityIdentifier("settings.cachesNext")
             }
             // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
             TVSettingsSection(footer: BufferAhead.note()) {

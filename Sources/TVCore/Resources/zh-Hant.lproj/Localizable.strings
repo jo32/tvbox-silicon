@@ -5422,3 +5422,13 @@
 "You've already sent this to this video." = "你已經給這部影片發過這則彈幕了。";
 "You're sending too quickly. Wait a moment and try again." = "傳送太快了，請稍候再試。";
 "You can't send danmaku until %@, because several of your comments were reported." = "你有多則彈幕被檢舉，%@ 前不能發彈幕。";
+"Cache the Next Episode Automatically" = "自動快取下一集";
+"Halfway through a cached episode, the next one is cached too." = "已快取的一集看到一半時，自動快取下一集。";
+"With Cache the Next Episode Automatically on, the next episode is cached halfway through a cached one." = "開啟「自動快取下一集」後，已快取的一集看到一半時會快取下一集。";
+"0.05× Slower" = "慢 0.05×";
+"0.05× Faster" = "快 0.05×";
+"Your Name" = "你的暱稱";
+"Other Yingxia viewers see this name on your profile, in audiences and in rankings. Signing in again doesn't change it." = "其他映匣使用者會在你的主頁、觀眾列表和排行榜上看到這個暱稱。重新登入不會改變它。";
+"The name is too long. Keep it under %lld characters." = "暱稱太長了，請不要超過 %lld 個字。";
+"This name isn't allowed. Choose another." = "不能使用這個暱稱，請換一個。";
+"Enter a name with letters or numbers." = "請輸入包含文字或數字的暱稱。";
