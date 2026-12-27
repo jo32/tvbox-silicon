@@ -539,13 +539,14 @@ final class MPVPlayback {
     }
 
     /// Turns binaural sound on and off as headphones come and go. A second after the change: unplugging also pauses the
-    /// video, and the engine rebuilds in the state it is in, so a rebuild before that pause would play on out loud.
+    /// video, and the engine rebuilds in the state it is in, so a rebuild before that pause would play on out loud. Paused,
+    /// it waits for the video to play again: until then a rebuilt engine says it is at 0, which would move the progress bar.
     private func followHeadphones() {
         routeObserver = NotificationCenter.default.addObserver(forName: AudioOutput.changed, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.routeSettling?.cancel()
                 self?.routeSettling = Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(1))
+                    repeat { try? await Task.sleep(for: .seconds(1)) } while !Task.isCancelled && self?.aether?.isPaused == true
                     guard !Task.isCancelled, let self, let aether = self.aether else { return }
                     let binaural = AudioOutput.isPlainHeadphones
                     guard binaural != self.binaural else { return }
