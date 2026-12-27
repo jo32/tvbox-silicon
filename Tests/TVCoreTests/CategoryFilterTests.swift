@@ -159,4 +159,10 @@ export default {
     // A value the source no longer offers falls back to the initial one.
     let changed = [filters[0], CategoryFilter(key: "year", name: "Year", options: [.init(name: "2026", value: "2026")])]
     #expect(CategoryFilterMemory.last(for: changed, scope: "s|movie", defaults: defaults) == ["type": "drama", "year": "2026"])
+    // Past the limit the one picked longest ago goes, whatever its name.
+    for index in 0..<CategoryFilterMemory.limit {
+        CategoryFilterMemory.save(["type": "drama"], for: filters, scope: "a|\(index)", defaults: defaults)
+    }
+    #expect(CategoryFilterMemory.last(for: filters, scope: "s|movie", defaults: defaults) == nil)
+    #expect(CategoryFilterMemory.last(for: filters, scope: "a|0", defaults: defaults) != nil)
 }

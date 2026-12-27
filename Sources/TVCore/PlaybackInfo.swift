@@ -33,16 +33,6 @@ public enum PlayerHourlyClock {
     }
 }
 
-/// The clock shown by itself on the hour (#7925): the corner readout (or the TV's clock) comes up for the first minute of each
-/// hour and then goes again, for viewers who don't want it kept on the picture. A whole minute, so the clock still redraws only
-/// as the minute turns. Off unless chosen; Always Show still keeps it there the whole time.
-public enum PlayerHourlyClock {
-    public static let key = "player.timeOnHour"
-    public static func shows(enabled: Bool, at date: Date, calendar: Calendar = .current) -> Bool {
-        enabled && calendar.component(.minute, from: date) == 0
-    }
-}
-
 /// What the player's info panel shows (Settings → Show Video Info, off by default): the picture, the sound and the
 /// stream's rate, one line each, from what AVFoundation reports about the playing item; and the short tags over the
 /// seek bar (`badges`), which show with the controls. Only the wording lives here; the app reads the values.

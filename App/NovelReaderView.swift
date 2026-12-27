@@ -1388,7 +1388,10 @@ struct NovelReaderView: View {
                     HStack(spacing: 12) {
                         if store.showsReadingProgress { Text(model.progressText) }
                         if store.showsPageCount {
-                            Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: model.remainingChapters(after: place.chapter), hasPrevious: model.previous(place.chapter) != nil))
+                            // The progress already counts the chapters.
+                            let counts = !store.showsReadingProgress
+                            Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: counts ? model.remainingChapters(after: place.chapter) : 0,
+                                           hasPrevious: counts && model.previous(place.chapter) != nil))
                         }
                         Spacer(minLength: 8)
                         if model.fetching != nil { ProgressView().appControlSize(.mini) }

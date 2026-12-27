@@ -554,7 +554,8 @@ struct SubtitleOverlay: View {
             // Following the primary (#10246), the secondary's plain lines stack right beside them at the
             // primary's place: above a primary in the lower half, below one in the upper half. Alone, they
             // keep that place, so the band doesn't jump when a primary line comes and goes.
-            let following = !cues.native && cues.secondary.map { $0.style.followsPrimary && !$0.styled.isActive } == true
+            // An ASS primary is drawn where its script puts it, so then the secondary keeps its own band.
+            let following = !cues.native && !cues.styled.isActive && cues.secondary.map { $0.style.followsPrimary && !$0.styled.isActive } == true
             if following, let secondary = cues.secondary {
                 let style = cues.style.effectiveTextStyle
                 let secondStyle = secondary.style.clamped.effectiveTextStyle

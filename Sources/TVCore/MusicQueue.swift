@@ -376,6 +376,7 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         year?.forgetAll(.song)
         history = []
         musicResumePoint = nil
+        listeningResumePoint = nil
         scheduleSave()
         onHistoryChange?()
     }

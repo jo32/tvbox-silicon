@@ -165,6 +165,7 @@ struct PlaybackView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
+    @StoredSetting(TVPlayerClock.Corner.key) private var clockCorner = TVPlayerClock.Corner.topRight.rawValue
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var playbackSpeed: Float { session.chosenSpeed }
     /// Picture › Fill Screen, kept like the iPhone's Fit and Fill (#3737): a choice held only by this screen went back to
@@ -786,7 +787,7 @@ struct PlaybackView: View {
             } label: {
                 Image(systemName: session.externalSubtitles.selected == nil ? "captions.bubble" : "captions.bubble.fill")
                     .font(.headline).frame(width: 22, height: 22)
-                    .foregroundStyle(session.externalSubtitles.selected == nil ? Color.white : Color.orange)
+                    .foregroundStyle(session.externalSubtitles.selected == nil ? AnyShapeStyle(.foreground) : AnyShapeStyle(Color.orange))
             }
             .chromeButton()
             .accessibilityLabel(L10n.text("Subtitles"))
@@ -5233,7 +5234,8 @@ struct TVPlayerTitleRow: View {
                     .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
                     .shadow(color: .black.opacity(0.6), radius: 3)
                     .padding(.top, Metrics.clockTop)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: TVPlayerClock.Corner(stored: clockCorner) == .topLeft ? .topLeading : .topTrailing)
                     // Kept on the picture while the controls are hidden, when chosen (#7942), or on the hour
                     // alone (#7925); the rest of the row still comes and goes with the transport bar.
                     .opacity(session.showsPicture && session.error == nil

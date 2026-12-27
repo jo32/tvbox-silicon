@@ -3545,7 +3545,7 @@ struct CategoryFilterBar: View {
             }
         }
         .accessibilityIdentifier("site.filters")
-        .onAppear(perform: loadLast)
+        .onChange(of: memoryKey, initial: true) { loadLast() }
         #if DEBUG
         // `-qaOpenFilter <key>` opens that filter's choices, for screenshots.
         .task { if let key = UserDefaults.standard.string(forKey: "qaOpenFilter") { try? await Task.sleep(for: .seconds(1)); open = key } }
@@ -3573,7 +3573,7 @@ struct CategoryFilterBar: View {
         }
         .scrollIndicators(.hidden).scrollClipDisabled().focusSection()
         .accessibilityIdentifier("site.filters")
-        .onAppear(perform: loadLast)
+        .onChange(of: memoryKey, initial: true) { loadLast() }
         #else
         if expandsRows {
             expandedRows
@@ -3589,6 +3589,7 @@ struct CategoryFilterBar: View {
                             Button { choose(offeredLast) } label: {
                                 Label(L10n.text("Last Filters"), systemImage: "clock.arrow.circlepath")
                                     .font(.subheadline.weight(.semibold)).padding(.horizontal, 12).frame(height: 38)
+                                    .glassSurface(.regular, in: Capsule())
                             }
                             .accessibilityIdentifier("site.filters.last")
                         }
@@ -3602,7 +3603,7 @@ struct CategoryFilterBar: View {
             .scrollIndicators(.hidden).scrollClipDisabled().frame(height: 38)
             .tint(.primary)
             .accessibilityIdentifier("site.filters")
-        .onAppear(perform: loadLast)
+            .onChange(of: memoryKey, initial: true) { loadLast() }
         }
         #endif
     }
@@ -3656,7 +3657,7 @@ struct CategoryFilterBar: View {
         }
         .tint(.primary)
         .accessibilityIdentifier("site.filters")
-        .onAppear(perform: loadLast)
+        .onChange(of: memoryKey, initial: true) { loadLast() }
     }
     #endif
 

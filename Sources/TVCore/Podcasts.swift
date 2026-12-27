@@ -43,7 +43,6 @@ public struct PodcastShow: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// One episode of a podcast: an RSS item with a sound (or video) file attached.
 /// The order a show's episodes are listed and played in (#10296).
 public enum PodcastEpisodeOrder: String, CaseIterable, Sendable {
     case newestFirst, oldestFirst
@@ -66,6 +65,7 @@ public enum PodcastEpisodeOrder: String, CaseIterable, Sendable {
     }
 }
 
+/// One episode of a podcast: an RSS item with a sound (or video) file attached.
 public struct PodcastEpisode: Codable, Hashable, Sendable, Identifiable {
     public var feed: URL
     /// The item's own key (`<guid>`), else its link or file.

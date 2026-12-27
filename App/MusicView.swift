@@ -566,7 +566,7 @@ private struct MusicHome: View {
         let listening = store.music.track == nil ? library.listeningResumePoint : nil
         let downloads = !MusicDownloadLibrary.shared.items.isEmpty
         let own = MusicOwnModel.shared
-        let empty = library.history.isEmpty && resumable == nil && !downloads && browse.sections.isEmpty && !browse.loading && !browse.incomplete
+        let empty = library.history.isEmpty && resumable == nil && listening == nil && !downloads && browse.sections.isEmpty && !browse.loading && !browse.incomplete
             && store.playlists.playlists.isEmpty
             && store.favorites.musicTracks.isEmpty && store.favorites.musicCollections.isEmpty && store.favorites.musicArtists.isEmpty
             && own.servers.isEmpty && !own.showsLocal
@@ -683,7 +683,7 @@ private struct MusicHome: View {
         }
         #if !os(tvOS)
         // More sources' lists, once picked (#7816).
-        MusicHomeExtraShelves(chosen: source, only: shelfSourceID)
+        MusicHomeExtraShelves(chosen: source, only: pickedShelfSource)
         #endif
         if browse.incomplete && !browse.loading {
             Button { Task { await browse.load() } } label: {
@@ -702,10 +702,15 @@ private struct MusicHome: View {
     }
 
     #if !os(tvOS)
-    private var showsChosenShelves: Bool { shelfSourceID == nil || shelfSourceID == source.id }
+    /// The picked source while it is still on the page; one taken off in settings shows them all again.
+    private var pickedShelfSource: String? {
+        guard let id = shelfSourceID, id == source.id || MusicHomeSource.extras(extraSourceIDs, besides: source).contains(where: { $0.id == id }) else { return nil }
+        return id
+    }
+    private var showsChosenShelves: Bool { pickedShelfSource == nil || pickedShelfSource == source.id }
 
     private func shelfCapsule(_ id: String?, title: String) -> some View {
-        let picked = shelfSourceID == id
+        let picked = pickedShelfSource == id
         return Button { shelfSourceID = id } label: {
             Text(title).font(.subheadline.weight(picked ? .semibold : .regular)).lineLimit(1)
                 .foregroundStyle(Color.primary)

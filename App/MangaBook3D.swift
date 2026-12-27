@@ -463,7 +463,9 @@ final class MangaBookView: MangaBookBase {
     }
 
     private static func back(_ cover: CGImage, tint: MangaTint, synopsis: String = "") -> CGImage? {
-        guard let context = canvas(160, 240), let soft = soft(cover) else { return nil }
+        // Four times the size it is laid out in: the synopsis is small print.
+        guard let context = canvas(640, 960), let soft = soft(cover) else { return nil }
+        context.scaleBy(x: 4, y: 4)
         let all = CGRect(x: 0, y: 0, width: 160, height: 240)
         context.interpolationQuality = .high
         context.draw(soft, in: all)
@@ -483,10 +485,19 @@ final class MangaBookView: MangaBookBase {
             }
             let attributes = [kCTFontAttributeName: font, kCTForegroundColorAttributeName: ink,
                               kCTParagraphStyleAttributeName: style] as [CFString: Any]
-            let text = CFAttributedStringCreate(nil, words as CFString, attributes as CFDictionary)
-            let setter = CTFramesetterCreateWithAttributedString(text)
             let path = CGPath(rect: CGRect(x: 26, y: 84, width: 108, height: 114), transform: nil)
-            CTFrameDraw(CTFramesetterCreateFrame(setter, CFRange(location: 0, length: 0), path, nil), context)
+            func frame(_ words: String) -> CTFrame? {
+                guard let text = CFAttributedStringCreate(nil, words as CFString, attributes as CFDictionary) else { return nil }
+                return CTFramesetterCreateFrame(CTFramesetterCreateWithAttributedString(text), CFRange(location: 0, length: 0), path, nil)
+            }
+            if var laid = frame(words) {
+                let fits = CTFrameGetVisibleStringRange(laid).length, all = words as NSString
+                if fits < all.length, fits > 2 {
+                    let end = all.rangeOfComposedCharacterSequence(at: fits - 2).location
+                    laid = frame(all.substring(to: end).trimmingCharacters(in: .whitespacesAndNewlines) + "…") ?? laid
+                }
+                CTFrameDraw(laid, context)
+            }
         }
         context.setFillColor(CGColor(gray: 1, alpha: 0.9))
         context.fill(CGRect(x: 104, y: 18, width: 38, height: 26))

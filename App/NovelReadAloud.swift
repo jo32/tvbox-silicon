@@ -105,13 +105,24 @@ enum NovelVoice: Hashable, Identifiable {
     static var kokoroMen: [NovelVoice] { Kokoro.speakers.indices.filter { Kokoro.speakers[$0].hasPrefix("zm_") }.map(NovelVoice.kokoro) }
     static var kokoroEnglish: [NovelVoice] { Kokoro.speakers.indices.filter { !Kokoro.speakers[$0].hasPrefix("z") }.map(NovelVoice.kokoro) }
 
-    /// The system's installed Chinese and English voices, by name (#10311).
-    static var systemVoices: [NovelVoice] {
-        AVSpeechSynthesisVoice.speechVoices()
-            .filter { $0.language.hasPrefix("zh") || $0.language.hasPrefix("en") }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            .map { .systemVoice($0.identifier) }
+    /// The system's installed Chinese voices, then its English ones, by name (#10311), without its joke voices (Bells,
+    /// Bubbles). Listing them asks the system's speech service, so it is done once and again when they change.
+    @MainActor static var systemVoices: [NovelVoice] {
+        _ = voicesObserver
+        if let listed { return listed }
+        let voices = AVSpeechSynthesisVoice.speechVoices().filter { !$0.voiceTraits.contains(.isNoveltyVoice) }
+        let found = ["zh", "en"].flatMap { language in
+            voices.filter { $0.language.hasPrefix(language) }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }.map { NovelVoice.systemVoice($0.identifier) }
+        listed = found
+        return found
     }
+    @MainActor private static var listed: [NovelVoice]?
+    @MainActor private static let voicesObserver = NotificationCenter.default.addObserver(
+        forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { listed = nil }
+        }
 }
 
 /// A voice's sample in the voice list (#6424): a sentence of a book in that voice, kept with the book's sounds (so a

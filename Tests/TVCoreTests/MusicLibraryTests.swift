@@ -534,6 +534,8 @@ private struct PagedSongs: MusicCatalogSource {
     #expect(queue.nextIndex(repeat: .off) == 2)
     // A song no longer in the list still plays on its own.
     #expect(library.recentQueue(from: song("Z", "z")).tracks.count == 1)
+}
+
 @MainActor @Test func musicAndListeningKeepSeparateResumePoints() throws {
     // #10353 / #10352: playing a song used to overwrite where an audiobook stopped, and the other way round.
     let file = FileManager.default.temporaryDirectory.appending(path: "music-library-\(UUID().uuidString).json")
@@ -551,9 +553,10 @@ private struct PagedSongs: MusicCatalogSource {
     library.flush()
     let reopened = MusicLibrary(file: file)
     #expect(reopened.listeningResumePoint == book && reopened.musicResumePoint == music)
-    // Clearing Recently Played clears the songs' card and leaves the book's place.
+    // Clearing Recently Played clears both cards, as it cleared the one (#718); a book's place stays with the book.
     reopened.clearHistory()
-    #expect(reopened.musicResumePoint == nil && reopened.listeningResumePoint == book)
+    #expect(reopened.musicResumePoint == nil && reopened.listeningResumePoint == nil)
+}
 
 /// Recently Played syncs by entry, newest first and capped (#10359); adopting never touches Continue Playing.
 @MainActor @Test func musicHistorySyncValuesRoundTrip() {

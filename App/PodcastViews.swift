@@ -749,13 +749,13 @@ struct PodcastShowView: View {
         let subscribed = library.isSubscribed(feed)
         let size = PodcastMetrics.button
         HStack(spacing: 10) {
-            if let next = next(episodes) {
+            if let next = next(listed) {
                 let state = library.state(of: next)
                 let current = store.music.track?.source?.podcastKey == next.id
                 let resumes = if case .inProgress = state { true } else { false }
                 Button { PodcastPlayer.playOrToggle(next, in: listed, store: store, show: show) } label: {
                     PodcastPlayPill(state: state == .played ? .unplayed : state, duration: next.duration, current: current,
-                                    inverted: scheme == .light, title: L10n.text(resumes ? "Continue Playing" : "Play Latest"),
+                                    inverted: scheme == .light, title: L10n.text(resumes ? "Continue Playing" : order == .newestFirst ? "Play Latest" : "Play"),
                                     height: size, stretches: !wide)
                 }
                 .buttonStyle(.plain)
@@ -841,9 +841,9 @@ struct PodcastShowView: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 12) {
-                if let next = next(episodes) {
+                if let next = next(listed) {
                     let resumes = if case .inProgress = library.state(of: next) { true } else { false }
-                    Button(L10n.text(resumes ? "Continue Playing" : "Play Latest"), menuIcon: "play.fill") {
+                    Button(L10n.text(resumes ? "Continue Playing" : order == .newestFirst ? "Play Latest" : "Play"), menuIcon: "play.fill") {
                         PodcastPlayer.play(next, in: listed, store: store, show: show)
                     }
                     .controlButton()

@@ -1589,19 +1589,20 @@ typealias MusicTrack = TVCore.MusicTrack
         // The stream prepared while the chapter before played (#10263), while its address is still fresh.
         let prepared = preparedSource.flatMap { $0.track == track.id && Date().timeIntervalSince($0.at) < 600 ? $0.channel : nil }
         preparedSource = nil
-        let given = givenStream?.track == track.id ? givenStream?.channel : prepared
+        let given = givenStream?.track == track.id ? givenStream?.channel : nil
         givenStream = nil
         let resolve = resolveSource
         task = Task {
             do {
                 let stream: Channel
-                if let given { stream = given }
+                if let given = given ?? prepared { stream = given }
                 else if let resolve { stream = try await resolve(source) }
                 else { throw CancellationError() }
+                let local = given == nil && prepared != nil ? await self.precache.served(stream.url) : nil
                 guard self.generation == run else { return }
                 // The source's own place to continue from (a podcast episode's, #7406), unless the listener asked for one.
                 // Live radio (#9083) always plays from now.
-                self.startSource(stream, track: track, at: source.isRadio ? nil : resumeAt ?? (given == nil ? stream.resumePosition : nil), run: run)
+                self.startSource(stream, track: track, at: source.isRadio ? nil : resumeAt ?? (given == nil ? stream.resumePosition : nil), run: run, local: local)
             } catch {
                 guard self.generation == run else { return }
                 self.songFailed(MusicProviderError(error), run: run, message: error.localizedDescription)
@@ -1609,7 +1610,8 @@ typealias MusicTrack = TVCore.MusicTrack
         }
     }
 
-    private func startSource(_ stream: Channel, track: MusicTrack, at seconds: Double?, run: UUID) {
+    /// `local`: the relay's address of the beginning fetched ahead (`prepareSourceNext`), played in its place.
+    private func startSource(_ stream: Channel, track: MusicTrack, at seconds: Double?, run: UUID, local: URL? = nil) {
         tearDownItem()
         sourceStream = stream
         // Addresses only the video player can open (its own schemes for drives and remuxed streams) go there.
@@ -1617,7 +1619,7 @@ typealias MusicTrack = TVCore.MusicTrack
             handOff(stream, reason: "scheme \(stream.url.scheme ?? "-")", picture: false)
             return
         }
-        let item = setItem(url: stream.url, local: precache.served(stream.url), headers: stream.headers,
+        let item = setItem(url: stream.url, local: local, headers: stream.headers,
                            precise: stream.url.pathExtension.lowercased() == "flac", metadata: track, at: seconds, run: run)
         Diagnostics.shared.record(.info, "music", "start source host=\(stream.url.host() ?? "-")")
         // A stream with a picture belongs in the video player. AVPlayer gives the picture's size once it has one:

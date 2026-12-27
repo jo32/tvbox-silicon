@@ -1562,7 +1562,7 @@ struct MobilePlayerView: View {
         if showsTags && alwaysShowsTags && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
             PlaybackBadges(session: session, active: true)
                 .padding(.horizontal, 20)
-                .padding(tagsCorner.isTop ? .top : .bottom, tagsCorner.isTop ? 16 : phoneSideways ? 8 : 16)
+                .padding(tagsCorner.isTop ? .top : .bottom, tagsCorner.isTop ? (tagsUnderStatus ? 44 : 16) : phoneSideways ? 8 : 16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity,
                        alignment: tagsCorner.isTop ? (tagsCorner.isLeft ? .topLeading : .topTrailing)
                                                    : (tagsCorner.isLeft ? .bottomLeading : .bottomTrailing))
@@ -1570,6 +1570,10 @@ struct MobilePlayerView: View {
                 .allowsHitTesting(false)
                 .transition(.opacity)
         }
+    }
+    /// The time and battery (`statusCorner`) are kept in the same top corner: the tags sit under them.
+    private var tagsUnderStatus: Bool {
+        showsStatus && (alwaysShowsStatus || hourlyShowsStatus) && statusOnTopLeft == tagsCorner.isLeft
     }
     private var phoneSideways: Bool { UIDevice.current.userInterfaceIdiom == .phone && verticalSizeClass == .compact }
 

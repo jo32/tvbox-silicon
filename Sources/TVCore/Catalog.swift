@@ -85,7 +85,7 @@ public struct CategoryFilter: Identifiable, Hashable, Sendable, Codable {
 /// its initial choices; nothing is applied until the viewer asks. Resetting doesn't erase the memory.
 public enum CategoryFilterMemory {
     public static let key = "categoryFilters.lastUsed"
-    /// Categories remembered; beyond this the oldest by scope name go, so the store stays small.
+    /// Categories remembered; beyond this the ones picked longest ago go, so the store stays small.
     static let limit = 100
 
     /// `choices` kept to what `filters` still offer, over their initial values.
@@ -104,12 +104,9 @@ public enum CategoryFilterMemory {
                             defaults: UserDefaults = .standard) {
         let kept = validated(choices, for: filters)
         guard kept != CategoryFilter.initialChoices(filters) else { return }
-        var all = load(defaults)
-        all[scope] = kept
-        while all.count > limit {
-            guard let oldest = all.keys.sorted().first, oldest != scope else { break }
-            all.removeValue(forKey: oldest)
-        }
+        var all = load(defaults).filter { $0.scope != scope }
+        all.append(Saved(scope: scope, choices: kept))
+        all.removeFirst(max(0, all.count - limit))
         if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: key) }
     }
 
@@ -117,15 +114,21 @@ public enum CategoryFilterMemory {
     /// it no longer differs from the initial choices.
     public static func last(for filters: [CategoryFilter], scope: String,
                             defaults: UserDefaults = .standard) -> [String: String]? {
-        guard let saved = load(defaults)[scope] else { return nil }
-        let kept = validated(saved, for: filters)
+        guard let saved = load(defaults).last(where: { $0.scope == scope }) else { return nil }
+        let kept = validated(saved.choices, for: filters)
         return kept == CategoryFilter.initialChoices(filters) ? nil : kept
     }
 
-    private static func load(_ defaults: UserDefaults) -> [String: [String: String]] {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([String: [String: String]].self, from: $0) } ?? [:]
+    /// Oldest first.
+    private struct Saved: Codable {
+        let scope: String
+        let choices: [String: String]
+    }
+    private static func load(_ defaults: UserDefaults) -> [Saved] {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) } ?? []
     }
 }
+
 public struct Episode: Identifiable, Hashable, Sendable, Codable {
     public let id: String
     public let name: String
