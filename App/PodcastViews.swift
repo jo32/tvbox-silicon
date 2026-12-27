@@ -934,59 +934,134 @@ struct PodcastNewEpisodesView: View {
     }
 }
 
-/// Radio (#9083): stations the listener added by stream address, played live in the music player.
-/// A station is a name and a stream; there are no episodes, no places and nothing to mark played.
+/// Radio (#9083): stations added by their stream address, and whole radio playlists (#10356), played live in the music
+/// player. There are no episodes, no places and nothing to mark played. This page is for listening: stations are added
+/// and kept on Sources › Music › Radio (owner, 12-27), as every other source.
 struct RadioView: View {
     @Environment(Store.self) private var store
-    private var stations: [RadioStation] { RadioStations.shared.all }
-    @State private var name = ""
-    @State private var address = ""
-    @State private var refused = false
+    @State private var query = ""
+    /// The section picked in the chips; nil shows them all.
+    @State private var picked: String?
+    private var library: RadioStations { RadioStations.shared }
 
-    private var candidate: RadioStation? { RadioStation.make(name: name, address: address) }
+    #if os(tvOS)
+    private static let columns = [GridItem(.adaptive(minimum: 520), spacing: 28)]
+    private static let spacing: CGFloat = 20
+    private static let art: CGFloat = 72
+    #else
+    private static let columns = [GridItem(.adaptive(minimum: 300), spacing: 12)]
+    private static let spacing: CGFloat = 10
+    private static let art: CGFloat = 44
+    #endif
+    /// Search is for a page too long to look through.
+    private static let searchFrom = 12
 
     var body: some View {
+        let sections = library.sections(matching: query)
+        let titles = query.isEmpty ? sections.map(\.title) : []
+        let chosen = picked.flatMap { titles.contains($0) ? $0 : nil }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 #if os(tvOS)
                 MusicNowPlayingButton()
+                RouteLink { MusicSourcesPage(kind: .radio) } label: { Label(L10n.text("Add Station"), systemImage: "plus") }
+                    .glassPill()
+                    .focusSection()
+                    .padding(.bottom, 16)
+                    .accessibilityIdentifier("radio.add")
                 #endif
-                if stations.isEmpty {
-                    EmptyResults(symbol: "antenna.radiowaves.left.and.right", title: L10n.text("No Radio Stations Yet"),
-                                 message: L10n.text("Add a station by its stream address, and it plays live here."))
+                #if os(macOS)
+                Text(L10n.text("Radio")).font(.largeTitle.weight(.bold)).padding(.bottom, 8)
+                #endif
+                ForEach(library.playlists.filter { library.failed.contains($0.id) }) { playlist in
+                    Label(L10n.text("“%@” couldn't be refreshed. Its stations stay as they were.", playlist.title), systemImage: "exclamationmark.triangle")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
-                ForEach(stations) { station in
-                    row(station)
-                }
-                #if !os(tvOS)
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(L10n.text("Add Station")).font(.title3.weight(.bold))
-                    TextField(L10n.text("Station Name"), text: $name)
-                        .textFieldStyle(.roundedBorder)
-                    TextField(L10n.text("Stream Address"), text: $address)
-                        .textFieldStyle(.roundedBorder)
-                        #if os(iOS)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        #endif
-                    if refused {
-                        Label(L10n.text("That isn't a web stream address."), systemImage: "exclamationmark.triangle")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                if titles.count > 1 {
+                    ChipRow(scrollTo: chosen) {
+                        HStack(spacing: 8) {
+                            Chip(title: L10n.text("All"), selected: chosen == nil) { pick(nil) }
+                            ForEach(titles, id: \.self) { title in
+                                Chip(title: title, selected: chosen == title) { pick(title) }.id(title)
+                            }
+                        }
                     }
-                    Button(L10n.text("Add Station")) { add() }
-                        .controlButton(prominent: true)
-                        .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .padding(.bottom, 8)
                 }
-                .padding(.top, 24)
-                #endif
+                if library.all.isEmpty {
+                    empty
+                } else if sections.isEmpty {
+                    EmptyResults(symbol: "magnifyingglass", title: L10n.text("No Results"))
+                } else {
+                    LazyVGrid(columns: Self.columns, alignment: .leading, spacing: Self.spacing) {
+                        ForEach(chosen == nil ? sections : sections.filter { $0.title == chosen }) { section in
+                            Section {
+                                ForEach(section.stations) { row($0) }
+                            } header: {
+                                // One section alone needs no heading: the chip, or the page's title, says it.
+                                if chosen == nil, sections.count > 1 || !query.isEmpty {
+                                    Text(section.title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
+                                }
+                            }
+                        }
+                    }
+                    .id(chosen)
+                    .transition(ContinuousMotion.panelTransition)
+                }
             }
             .glassRowInsets()
             .pageContainer()
         }
         .screenBackdrop()
         .screenTitle(L10n.text("Radio"))
+        .refreshable { await library.refreshAll() }
+        #if os(macOS)
+        .toolbar(removing: .title)
+        #endif
+        #if !os(tvOS)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                RouteLink { MusicSourcesPage(kind: .radio, adds: library.all.isEmpty) } label: { Image(systemName: "plus") }
+                    .help(L10n.text("Add Station")).accessibilityLabel(L10n.text("Add Station"))
+                    .accessibilityIdentifier("radio.add")
+            }
+        }
+        .modifier(RadioSearch(on: library.all.count >= Self.searchFrom, query: $query))
+        #else
+        .onPlayPauseCommand { store.music.toggle() }
+        #endif
+        .task { await library.refreshAll(staleOnly: true) }
         .musicPlayerInset()
+    }
+
+    private func pick(_ title: String?) { withAnimation(ContinuousMotion.settle) { picked = title } }
+
+    @ViewBuilder private var empty: some View {
+        if !library.refreshing.isEmpty {
+            ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+        } else {
+            EmptyResults(symbol: "antenna.radiowaves.left.and.right", title: L10n.text("No Radio Stations Yet"),
+                         message: L10n.text("Add one station, or a whole radio playlist, and it plays live here.")) {
+                #if !os(tvOS)
+                RouteLink { MusicSourcesPage(kind: .radio, adds: true) } label: { Label(L10n.text("Add in Sources"), systemImage: "plus") }
+                    .controlButton(prominent: true)
+                #endif
+            }
+        }
+    }
+
+    /// Most lists have no logos: a quiet tile in Radio's own colour rather than a dark missing cover on every row.
+    @ViewBuilder private func logo(_ station: RadioStation) -> some View {
+        if let url = station.logo {
+            MusicArtwork(url: url, size: Self.art, symbol: "antenna.radiowaves.left.and.right", cornerRadius: 10)
+        } else {
+            Image(systemName: "antenna.radiowaves.left.and.right")
+                .font(.system(size: Self.art * 0.4, weight: .medium)).foregroundStyle(.orange)
+                .frame(width: Self.art, height: Self.art)
+                .background(.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHidden(true)
+        }
     }
 
     private func row(_ station: RadioStation) -> some View {
@@ -1000,37 +1075,46 @@ struct RadioView: View {
             }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: current && store.music.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.title2).foregroundStyle(.orange)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(station.name).font(.body.weight(.medium)).lineLimit(1)
-                    Text(station.stream.host() ?? station.stream.absoluteString)
-                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                }
+                logo(station)
+                Text(station.name).font(.body.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
+                    .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
                 Spacer(minLength: 0)
-                if current {
-                    Image(systemName: "waveform").foregroundStyle(.orange)
-                }
+                Image(systemName: current && store.music.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.subheadline).foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary))
             }
-            .padding(.horizontal, 14).frame(minHeight: 56)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: Self.art + 16, alignment: .leading)
+            #if !os(tvOS)
             .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.06)) }
+            #endif
             .contentShape(.rect(cornerRadius: 14))
         }
-        .buttonStyle(.plain)
+        .glassRow()
         .contextMenu {
-            Button(L10n.text("Remove Station"), menuIcon: "trash", role: .destructive) {
-                RadioStations.shared.remove(station)
+            // A playlist's station would be back with its next refresh: the playlist goes from its own menu.
+            if library.isOwn(station) {
+                Button(L10n.text("Remove Station"), menuIcon: "trash", role: .destructive) {
+                    withAnimation(ContinuousMotion.rows) { library.remove(station) }
+                }
             }
         }
         .accessibilityIdentifier("radio.station")
     }
+}
 
-    private func add() {
-        guard let candidate else { refused = true; return }
-        refused = false
-        RadioStations.shared.add(candidate)
-        name = ""
-        address = ""
+#if !os(tvOS)
+/// The search field, once there are enough stations to need one.
+private struct RadioSearch: ViewModifier {
+    let on: Bool
+    @Binding var query: String
+    func body(content: Content) -> some View {
+        if on {
+            #if os(iOS)
+            content.musicLikedSearch(text: $query, prompt: L10n.text("Search Stations"))
+            #else
+            content.catalogSearchable(text: $query, prompt: L10n.text("Search Stations"))
+            #endif
+        } else { content }
     }
 }
+#endif

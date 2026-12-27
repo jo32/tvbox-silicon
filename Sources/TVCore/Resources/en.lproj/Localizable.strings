@@ -5192,12 +5192,8 @@
 "Unstar" = "Unstar";
 "New Chapters First" = "New Chapters First";
 "Radio" = "Radio";
-"Add a station by its stream address" = "Add a station by its stream address";
 "No Radio Stations Yet" = "No Radio Stations Yet";
-"Add a station by its stream address, and it plays live here." = "Add a station by its stream address, and it plays live here.";
 "Add Station" = "Add Station";
-"Station Name" = "Station Name";
-"Stream Address" = "Stream Address";
 "That isn't a web stream address." = "That isn't a web stream address.";
 "Remove Station" = "Remove Station";
 "Refresh Subscriptions" = "Refresh Subscriptions";
@@ -5337,3 +5333,19 @@
 "Lyrics Medium" = "Medium";
 "Watching Now" = "Watching Now";
 "%lld episodes watched" = "%lld episodes watched";
+
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "Added a radio playlist (%lld stations). Listen in Music › Radio.";
+"“%@” couldn't be refreshed. Its stations stay as they were." = "“%@” couldn't be refreshed. Its stations stay as they were.";
+"Add one station, or a whole radio playlist, and it plays live here." = "Add one station, or a whole radio playlist, and it plays live here.";
+"Add stations and radio playlists" = "Add stations and radio playlists";
+"Paste one station's stream, or a playlist (M3U or TXT) of many. A playlist's stations are refreshed every day." = "Paste one station's stream, or a playlist (M3U or TXT) of many. A playlist's stations are refreshed every day.";
+"Station or Playlist Address" = "Station or Playlist Address";
+"My Stations" = "My Stations";
+"Radio Playlists" = "Radio Playlists";
+"Search Stations" = "Search Stations";
+"%lld stations" = "%lld stations";
+"Add in Sources" = "Add in Sources";
+"Couldn't Refresh" = "Couldn't Refresh";
+"Stations and radio playlists, played live in Music." = "Stations and radio playlists, played live in Music.";
+"Unsubscribe from “%@”" = "Unsubscribe from “%@”";
+"Radio Sources" = "Radio Sources";
