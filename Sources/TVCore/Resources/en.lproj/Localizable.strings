@@ -5325,3 +5325,4 @@
 "Minimal" = "Minimal";
 "Full" = "Full";
 "A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom.";
+"Show Time on the Hour" = "Show Time on the Hour";
