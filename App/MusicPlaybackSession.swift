@@ -282,6 +282,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// The next chapter's stream, resolved and warmed while this one plays (#10263), and when it was found:
     /// a source's signed addresses expire, so it is used only while fresh.
     @ObservationIgnored private var preparedSource: (track: String, channel: Channel, at: Date)?
+    @ObservationIgnored private var sourcePreparationFailed: (track: String, at: Date)?
     @ObservationIgnored private var sourcePreparation: Task<Void, Never>?
     private var pictureObservation: NSKeyValueObservation?
     /// The Sleep Timer stopped playback at the end of a song: the next one is cued, and loads when Play is pressed.
@@ -1077,11 +1078,16 @@ typealias MusicTrack = TVCore.MusicTrack
     /// chapter to prepare, and a podcast episode's own place is kept by its library either way.
     private func prepareSourceNext(_ next: MusicTrack, source: MusicSourceEpisode) {
         guard sourceStream != nil, !source.isRadio, preparedSource?.track != next.id, sourcePreparation == nil,
+              sourcePreparationFailed?.track != next.id || Date().timeIntervalSince(sourcePreparationFailed!.at) > 60,
               let resolve = resolveSource else { return }
         sourcePreparation = Task { [weak self] in
             defer { self?.sourcePreparation = nil }
             guard let channel = try? await resolve(source), !Task.isCancelled,
-                  ["http", "https"].contains(channel.url.scheme?.lowercased() ?? "") else { return }
+                  ["http", "https"].contains(channel.url.scheme?.lowercased() ?? "") else {
+                // A source that would not resolve is not asked again on every tick.
+                if !Task.isCancelled { self?.sourcePreparationFailed = (next.id, Date()) }
+                return
+            }
             guard let self, self.upcoming?.id == next.id else { return }
             self.preparedSource = (next.id, channel, Date())
             let ext = channel.url.pathExtension
