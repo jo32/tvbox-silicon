@@ -15,3 +15,10 @@ import Testing
     #expect(TurntableTrackSwipe.direction(dx: .infinity, dy: 0) == nil)
     #expect(TurntableTrackSwipe.direction(dx: 60, dy: .nan) == nil)
 }
+
+@Test func turntableOrbitPitchFollowsTheFinger() {
+    // #10299: dragging down tips the view down over the deck; dragging up tips it back.
+    #expect(TurntableOrbit.pitch(dragY: 40, degreesPerPoint: 0.5) == 10)
+    #expect(TurntableOrbit.pitch(dragY: -40, degreesPerPoint: 0.5) == -10)
+    #expect(TurntableOrbit.pitch(dragY: 0, degreesPerPoint: 0.5) == 0)
+}

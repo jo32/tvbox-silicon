@@ -1,8 +1,10 @@
 import Foundation
 
-/// The destination a long press on a phone tab opens (#9361), by the source section's raw value
-/// (`AppSection.rawValue`: "Watch Now", "Discover", "Novels", …). Saved under `key` as one JSON object of only the
-/// entries that differ from `defaults`; an empty string value means "None" (an explicitly disabled built-in shortcut).
+/// The destinations a long press on a phone tab offers (#9361, several since #10381), by the source section's raw
+/// value (`AppSection.rawValue`: "Watch Now", "Discover", "Novels", …). Saved under `key` as one JSON object of only
+/// the entries that differ from `defaults`; a value is its destinations joined with commas (a section name never
+/// holds one), a single destination is the form older builds wrote, and an empty string value means "None" (an
+/// explicitly disabled built-in shortcut).
 /// An empty stored value means the viewer has not changed anything, so `defaults` apply.
 ///
 /// Read leniently, like `TabIconChoices`: a damaged or hand-edited value falls back to the built-in shortcuts, and
@@ -58,10 +60,26 @@ public struct TabLongPressActions: Equatable, Sendable {
         return text
     }
 
-    /// Where a long press on `section` goes, or nil when it has no action.
-    public func action(for section: String) -> String? {
-        guard let target = targets[section], !target.isEmpty else { return nil }
-        return target
+    /// Where a long press on `section` goes first, or nil when it has no action.
+    public func action(for section: String) -> String? { actions(for: section).first }
+
+    /// Every destination a long press on `section` offers, in the order they were picked (#10381).
+    public func actions(for section: String) -> [String] {
+        guard let target = targets[section], !target.isEmpty else { return [] }
+        return target.split(separator: ",").map(String.init)
+    }
+
+    /// Adds `target` to `section`'s long-press menu, or takes it out when it is already there (#10381).
+    public mutating func toggle(_ target: String, for section: String) {
+        guard Self.isSectionName(section), Self.isSectionName(target), target != section else { return }
+        var picked = actions(for: section)
+        if let at = picked.firstIndex(of: target) { picked.remove(at: at) } else { picked.append(target) }
+        if picked.isEmpty {
+            targets[section] = Self.defaults[section] == nil ? nil : ""
+        } else {
+            guard targets[section] != nil || Self.defaults[section] != nil || targets.count < Self.maxEntries else { return }
+            targets[section] = picked.joined(separator: ",")
+        }
     }
 
     /// Picks `target` for `section`, or with nil explicitly turns off even a built-in shortcut. A section name that
@@ -99,12 +117,17 @@ public struct TabLongPressActions: Equatable, Sendable {
     }
 
     /// The valid entries of `raw`, at most `maxEntries`, taken in the sections' sorted order so the same value always
-    /// keeps the same ones. An empty target is kept as an explicit "None".
+    /// keeps the same ones. An empty target is kept as an explicit "None"; a list keeps its valid names, once each.
     static func sanitized(_ raw: [String: String]) -> [String: String] {
         var result: [String: String] = [:]
         for section in raw.keys.sorted() where result.count < maxEntries && isSectionName(section) {
             let target = raw[section] ?? ""
-            if target.isEmpty || isSectionName(target) { result[section] = target }
+            if target.isEmpty { result[section] = target; continue }
+            var names: [String] = []
+            for name in target.split(separator: ",").map(String.init) where isSectionName(name) && !names.contains(name) {
+                names.append(name)
+            }
+            if !names.isEmpty { result[section] = names.joined(separator: ",") }
         }
         return result
     }

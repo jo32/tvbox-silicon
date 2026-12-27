@@ -92,7 +92,7 @@ actor FestivalAssetCache {
         muted.toggle()
         #if os(iOS)
         // A muted clip mixes with other apps' audio (MutedPreviewAudio); one with its sound on plays as the app's videos do.
-        if !muted { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback) }
+        if !muted { try? SilentSwitch.session(movie: true).apply() }
         #endif
         player.isMuted = muted
     }

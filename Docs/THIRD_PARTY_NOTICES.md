@@ -70,6 +70,10 @@ On iPhone, iPad and Mac GPUs the voice runs on [MLX Swift](https://github.com/ml
 
 The voice, [Kokoro-82M v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) by hexgrad (Apache-2.0), is not part of the app; it downloads when a reader asks for it.
 
+## Music enhancement
+
+[Apollo](https://github.com/JusperLee/Apollo) by Kai Li and Yi Luo, CC BY-SA 4.0, converted to Core ML (`Scripts/music-enhance/convert.py`) and downloaded only when Enhance Low-Bitrate Songs is switched on. The converted model stays under CC BY-SA 4.0. Its training data (MUSDB18-HQ, MoisesDB) is offered for non-commercial use; see [music-enhance.md](music-enhance.md).
+
 ## Reference implementation
 
 The scripts of the recommended sources are not part of this app: the sources service serves them and the app

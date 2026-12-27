@@ -644,3 +644,21 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     // Kept across launches.
     #expect(DownloadLibrary(root: root, defaults: defaults).items.first { $0.id == "q0" }?.choice == "1080P")
 }
+
+@Test func cachedSongsSearchAndSort() {
+    // #10257 / #10256: Cached Songs could neither be searched nor reordered.
+    func download(_ title: String, _ artist: String, _ album: String?, _ day: Double) -> MusicDownload {
+        var track = MusicTrack(platform: .qq, songID: title, title: title, artists: [artist])
+        track.album = album
+        var item = MusicDownload(track: track, created: Date(timeIntervalSince1970: day))
+        item.finished = Date(timeIntervalSince1970: day)
+        return item
+    }
+    let downloads = [download("别想他", "高进", nil, 30), download("Alpha", "Zed", "First", 10), download("Beta", "Ann", nil, 20)]
+    #expect(MusicDownloadSort.recentlySaved.applied(to: downloads).map(\.track.title) == ["别想他", "Beta", "Alpha"])
+    #expect(Array(MusicDownloadSort.title.applied(to: downloads).map(\.track.title).prefix(2)) == ["Alpha", "Beta"])
+    #expect(Array(MusicDownloadSort.artist.applied(to: downloads).map(\.track.title).prefix(2)) == ["Beta", "Alpha"])
+    #expect(MusicDownloadSort.recentlySaved.applied(to: downloads, query: "高进").map(\.track.title) == ["别想他"])
+    #expect(MusicDownloadSort.recentlySaved.applied(to: downloads, query: "first").map(\.track.title) == ["Alpha"])
+    #expect(MusicDownloadSort.recentlySaved.applied(to: downloads, query: "nothing").isEmpty)
+}

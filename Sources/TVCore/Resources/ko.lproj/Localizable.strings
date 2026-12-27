@@ -1,4 +1,10 @@
 // Shared UI and user-facing errors. English is the source language.
+"Save and Show" = "저장하고 표시";
+"Save, but Hide" = "저장하되 숨기기";
+"Don't Save (Incognito)" = "저장 안 함(시크릿)";
+"Set for the whole subscription" = "구독 전체에 설정됨";
+"Varies by Source" = "소스마다 다름";
+"Playback History: %@" = "재생 기록: %@";
 "Select Single-Source Subscriptions" = "소스가 하나인 구독 선택";
 "Add Sources…" = "소스 추가…";
 "Add Sources to %@" = "%@에 소스 추가";
@@ -635,6 +641,7 @@
 "No danmaku found. Try another title or server." = "탄막을 찾을 수 없습니다. 다른 제목이나 서버를 사용해 보세요.";
 "Find Danmaku" = "탄막 찾기";
 "Search sends only the title to the selected danmaku service. Choose the correct season and episode; some videos have no comments." = "검색 시 선택한 탄막 서비스에 제목만 전송합니다. 올바른 시즌과 회차를 선택하세요. 일부 동영상에는 탄막이 없습니다.";
+"Search sends only the title to Dandanplay, iQIYI and Tencent Video. Choose the correct season and episode; some videos have no comments." = "검색 시 제목만 Dandanplay, iQIYI, Tencent Video로 전송합니다. 올바른 시즌과 회차를 선택하세요. 댓글이 없는 영상도 있습니다.";
 "Danmaku server URL" = "탄막 서버 URL";
 "Danmaku Service" = "탄막 서비스";
 "Uses a public Dandanplay-compatible service. You can enter your own danmu_api server. Availability depends on the service." = "Dandanplay 호환 공개 서비스를 사용합니다. 직접 운영하는 danmu_api 서버를 입력할 수도 있습니다. 사용 가능 여부는 서비스에 따라 다릅니다.";
@@ -1605,7 +1612,7 @@
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "Dandanplay 공식 서비스를 사용합니다. 호환되는 자체 서버를 입력할 수도 있습니다.";
 "This build is missing its Dandanplay API configuration." = "이 빌드에는 Dandanplay API 구성이 없습니다.";
-"Uses Dandanplay first, then tries iQIYI and Tencent Video if no comments are found or the service is unavailable. Official public episode pages are sent to dmku, or to danmu.zxz.ee when dmku has none; stream URLs and playback headers are never sent." = "Dandanplay를 먼저 사용하고, 탄막을 찾지 못하거나 서비스를 사용할 수 없으면 iQIYI와 Tencent Video를 시도합니다. 공식 공개 회차 페이지만 dmku로 전송하며(dmku에 없으면 danmu.zxz.ee로 전송), 스트림 URL과 재생 헤더는 전송하지 않습니다.";
+"Finds the episode on iQIYI and Tencent Video by its title and reads its comments from the platform itself. Only when that has none is the public episode page sent to dmku or danmu.zxz.ee, and the title to Dandanplay last. Stream URLs and playback headers are never sent." = "제목으로 iQIYI와 Tencent Video에서 해당 회차를 찾아 플랫폼의 탄막을 직접 읽습니다. 거기에 없을 때만 공개 회차 페이지를 dmku 또는 danmu.zxz.ee로 보내고, 마지막으로 제목으로 Dandanplay를 검색합니다. 스트림 URL과 재생 헤더는 전송하지 않습니다.";
 "Dandanplay has reached its request limit for now. Try again later, or choose another danmaku server." = "Dandanplay의 요청 한도에 도달했습니다. 나중에 다시 시도하거나 다른 탄막 서버를 선택하세요.";
 "Open Config Center" = "구성 센터 열기";
 "Config Center" = "구성 센터";
@@ -2337,6 +2344,12 @@
 "Font Size" = "글자 크기";
 "Line Spacing" = "줄 간격";
 "Lyrics Blur" = "가사 흐림";
+"Font Weight" = "글꼴 굵기";
+"Lyrics Light" = "얇게";
+"Regular" = "보통";
+"Semibold" = "세미볼드";
+"Text Alignment" = "텍스트 정렬";
+"Center" = "가운데";
 "Margins" = "여백";
 "Appearance" = "모양";
 "Light" = "라이트";
@@ -3485,6 +3498,7 @@
 "Page Adjustments" = "페이지 조정";
 "Split Wide Pages" = "펼침 페이지 나누기";
 "Trim Margins" = "여백 자르기";
+"Scroll Scrubber" = "스크롤 막대";
 "Two Pages in Landscape" = "가로 화면에서 두 쪽 보기";
 "First Page Alone" = "첫 페이지 단독 표시";
 "Mark as Read Up to Here" = "여기까지 읽음으로 표시";
@@ -3605,7 +3619,7 @@
 "High" = "높음";
 "HDR Strength" = "HDR 강도";
 "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "'HDR 강도'는 하이라이트를 얼마나 밝게 할지 정합니다. 얼굴 같은 중간 톤은 그대로 유지됩니다.";
-"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "팔로우한 시리즈에 새 에피소드가 공개되면 알림을 받습니다. '내 프로그램' 메뉴에도 같은 스위치가 있습니다.";
+"Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch." = "팔로우한 시리즈에 새 에피소드가 공개되거나, 개봉 전에 즐겨찾기에 추가한 영화가 개봉하면 알림을 받습니다. '내 프로그램' 메뉴에도 같은 스위치가 있습니다.";
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "보면서 자막을 번역할 수도 있습니다. 플레이어의 자막 메뉴에서 '어시스턴트로 번역'을 켜세요.";
 "Check All" = "모두 확인";
 "Checking %@ of %@" = "확인 중 %@/%@";
@@ -3627,6 +3641,9 @@
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "‘편집’을 탭한 다음 행을 드래그해 순서를 바꿉니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";
 "Press and hold a shelf to move it." = "섹션을 길게 눌러 이동할 수 있습니다.";
 "Drag a shelf to move it." = "섹션을 드래그해 순서를 바꿉니다.";
+"Music Shelves" = "음악 선반";
+"Shelf Display" = "선반 표시 방식";
+"Thumbnails" = "썸네일";
 "Play Music Video" = "뮤직비디오 재생";
 "No music video was found for this song." = "이 노래의 뮤직비디오를 찾지 못했습니다.";
 "Play Similar Songs" = "비슷한 곡 재생";
@@ -3899,6 +3916,7 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "이 플레이리스트는 다른 기기에서 만들어졌고 iCloud가 옮길 수 있는 것보다 곡이 많아 이름만 동기화되었습니다. 여기서 추가한 곡은 이 기기에만 저장됩니다.";
 "Date Added" = "추가한 날짜";
 "Custom Order" = "사용자 지정 순서";
+"Import Time" = "가져온 시간";
 "Arrange Songs" = "곡 순서 변경";
 "Drag songs to reorder them. Songs you add go on top." = "곡을 드래그하여 순서를 변경하세요. 추가한 곡은 맨 위에 들어갑니다.";
 "Unknown Artist" = "알 수 없는 아티스트";
@@ -4247,6 +4265,7 @@
 "Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "스크립트 파일 자체만 암호화되며, 가져오는 모듈은 일반 파일로 불러옵니다. CatPaw 번들, JAR 스파이더, 여러 파일로 된 플러그인은 비공개 스크립트로 만들 수 없습니다.";
 "Save to Files…" = "파일에 저장…";
 "Save…" = "저장…";
+"Key Saved" = "키 저장됨";
 "Saved." = "저장했습니다.";
 "Keep the original file: a private script can't be turned back into it." = "원본 파일을 보관하세요. 비공개 스크립트는 원래 파일로 되돌릴 수 없습니다.";
 "This file is already a private script." = "이 파일은 이미 비공개 스크립트입니다.";
@@ -4484,6 +4503,9 @@
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "돌비 비전 프로필 7의 풀 향상 레이어(FEL, UHD 블루레이의 2레이어 형식)를 AetherEngine에서 두 레이어를 합성해 원래 색보정대로 재생합니다. 재생 엔진이 '자동'일 때도 마찬가지입니다. 끄면 기본 레이어만 재생합니다.";
 "Lossless Atmos & DTS:X" = "무손실 Atmos 및 DTS:X";
 "TrueHD Atmos and DTS:X play in AetherEngine with their height channels, as spatial audio on headphones or as Dolby Atmos on a receiver. Off, they play as lossless 7.1. The sound is rendered on this device, not passed through." = "TrueHD Atmos와 DTS:X를 AetherEngine으로 재생해 높이 채널을 유지합니다. 헤드폰에서는 공간 음향, 리시버에서는 Dolby Atmos로 들립니다. 끄면 무손실 7.1로 재생합니다. 소리는 이 기기에서 렌더링되며 패스스루가 아닙니다.";
+"Surround on Headphones" = "헤드폰 서라운드";
+"On ordinary wired or Bluetooth headphones, surround sound played in AetherEngine comes from around and above you (binaural rendering). Turn on Lossless Atmos & DTS:X to include their height channels. Other surround videos need AetherEngine as the Player Engine." = "일반 유선 또는 Bluetooth 헤드폰에서 AetherEngine이 재생하는 서라운드 사운드가 주변과 위쪽에서 들립니다(바이노럴 렌더링). 높이 채널까지 들으려면 '무손실 Atmos 및 DTS:X'를 켜세요. 다른 서라운드 동영상은 플레이어 엔진을 AetherEngine으로 설정해야 합니다.";
+" Headphones the system plays Spatial Audio on, such as AirPods, keep it." = " AirPods처럼 시스템이 공간 음향을 재생하는 헤드폰은 그대로 유지됩니다.";
 
 /* Music extension access (MusicExtensionAccess) */
 "Allow “%@” to Use Your Source Variables and Cookies?" = "“%@”에서 소스 변수와 쿠키를 사용하도록 허용하겠습니까?";
@@ -4796,8 +4818,6 @@
 "Hide %lld Playlists?" = "재생 목록 %lld개를 숨길까요?";
 "They stay in Hide or Show Live TV, where they can be shown again." = "숨긴 항목은 '라이브 숨기기/표시'에 남아 있으며 거기서 다시 표시할 수 있습니다.";
 "%lld not checked" = "%lld개 미확인";
-"Hide from Playback History" = "재생 기록에서 숨기기";
-"Show in Playback History" = "재생 기록에 표시";
 "Sources in History" = "재생 기록의 소스";
 "Detail Description Follows the App's Language" = "상세 페이지 설명을 앱 언어에 맞추기";
 "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "상세 페이지의 작품 설명을 앱 언어에 맞춰 간체자와 번체자 사이에서 변환합니다.";
@@ -4930,6 +4950,7 @@
 "Show Page Count" = "페이지 수 표시";
 "Look Up" = "사전 찾기";
 "Press and Hold" = "길게 누르기";
+"Press and Hold to Read Aloud" = "길게 눌러 읽어주기";
 "Search the Other %lld Sources" = "나머지 소스 %lld개 검색";
 "Video Playlist" = "재생목록";
 "Add to Video Playlist" = "재생목록에 추가";
@@ -4962,7 +4983,6 @@
 "Importing %lld songs." = "노래 %lld곡을 가져오는 중입니다.";
 "Use This File" = "이 파일 사용";
 "Don't Use" = "사용 안 함";
-"The newest %lld show how they're doing. Open an older one to check it." = "최근 %lld개는 처리 상태가 표시됩니다. 이전 피드백은 열면 확인할 수 있습니다.";
 "Cover Shape" = "커버 모양";
 "Landscape Covers" = "가로형";
 "Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "'가로형'을 선택하면 소스 목록의 커버를 모두 가로로 표시합니다. 커버가 영상 캡처인 소스에 알맞습니다. '자동'은 소스의 설정이나 처음 불러온 커버의 모양을 따릅니다.";
@@ -4971,6 +4991,8 @@
 "Leave the name empty to show the server's address again." = "이름을 비워 두면 서버 주소가 다시 표시됩니다.";
 "Pause When Locked" = "잠그면 일시 정지";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "‘잠그면 일시 정지’를 켜면 기기를 잠글 때 비디오가 일시 정지됩니다. ‘백그라운드에서 소리 재생’이나 ‘PIP’가 켜져 있어도 마찬가지입니다. 기기에 암호가 설정되어 있어야 하며, 화면이 꺼진 뒤 몇 초 걸릴 수 있습니다.";
+"Respect Silent Switch" = "무음 스위치 존중";
+"With Respect Silent Switch on, video and music are silent while the iPhone's silent switch is on. Sound then stops in the background and with the screen off, even with Play Sound in Background or Picture in Picture on." = "‘무음 스위치 존중’을 켜면 iPhone 무음 스위치가 켜져 있는 동안 비디오와 음악이 무음이 됩니다. 이때는 ‘백그라운드에서 소리 재생’이나 ‘PIP’가 켜져 있어도 백그라운드나 화면이 꺼지면 소리가 멈춥니다.";
 
 "Jump to Bottom" = "맨 아래로 이동";
 "Jump to the End" = "소스 목록 끝으로 이동";
@@ -5000,6 +5022,7 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "표지 색상의 배경";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "추천 표지의 색상으로 둘러보기와 지금 보기의 배경을 물들입니다. 끄면 앱의 색상 테마를 사용합니다.";
+"Show Home Hero Poster" = "홈 대형 포스터 표시";
 
 /* Merge round 48: source switching, air times */
 "Set Air Time" = "방영 시간 설정";
@@ -5125,6 +5148,10 @@
 "Nothing to Show Yet" = "아직 보여줄 내용이 없음";
 "Watch, listen or read something, and it appears here." = "보거나 듣거나 읽은 작품이 여기에 표시됩니다.";
 "Looking back…" = "돌아보는 중…";
+"A year on Yingxia" = "Yingxia와 함께한 한 해";
+"%lld plays" = "%lld회 재생";
+"Happy New Year" = "새해 복 많이 받으세요";
+"May %@ bring you good films, good songs and good books" = "%@년에도 좋은 영화와 음악, 책과 함께하세요";
 "In Your Words" = "나의 한마디";
 "Opening Words" = "여는 말";
 "Closing Words" = "닫는 말";
@@ -5174,12 +5201,8 @@
 "Unstar" = "별표 해제";
 "New Chapters First" = "새 챕터 먼저";
 "Radio" = "라디오";
-"Add a station by its stream address" = "스트림 주소로 방송국 추가";
 "No Radio Stations Yet" = "아직 라디오 방송국이 없습니다";
-"Add a station by its stream address, and it plays live here." = "스트림 주소로 방송국을 추가하면 여기서 라이브로 재생됩니다.";
 "Add Station" = "방송국 추가";
-"Station Name" = "방송국 이름";
-"Stream Address" = "스트림 주소";
 "That isn't a web stream address." = "웹 스트림 주소가 아닙니다.";
 "Remove Station" = "방송국 삭제";
 "Refresh Subscriptions" = "구독 새로고침";
@@ -5263,6 +5286,8 @@
 "Featured Comics" = "추천 만화";
 "This page is too long to color." = "이 페이지는 너무 길어 채색할 수 없습니다.";
 "With My API Key" = "내 API 키로";
+"Text Recognition" = "텍스트 인식";
+"Reading pages on this device" = "이 기기에서 페이지의 글자를 읽습니다";
 "Coloring pages on this device" = "이 기기에서 페이지를 채색합니다";
 "This page couldn't be colored on this device." = "이 기기에서 이 페이지를 채색하지 못했습니다.";
 "Picture Models" = "이미지 모델";
@@ -5273,3 +5298,112 @@
 "Imported Books" = "가져온 도서";
 "Books you add stand on this shelf." = "추가한 책이 이 책장에 꽂힙니다.";
 "No books in “%@”." = "“%@”에 책이 없습니다.";
+"I Want One" = "갖고 싶어요";
+"You Want This" = "갖고 싶다고 했어요";
+"Updated" = "업데이트";
+"Word Count" = "글자 수";
+"Add to Bangumi" = "Bangumi에 추가";
+"Plan to Read" = "읽고 싶음";
+"Reading Now" = "읽는 중";
+"Finished Reading" = "다 읽음";
+"On Hold" = "보류";
+"Dropped" = "중단";
+"My Rating" = "내 평점";
+"Remove Rating" = "평점 삭제";
+"Not saved. Try again." = "저장되지 않았습니다. 다시 시도하세요.";
+"%lld votes" = "%lld명 평가";
+"Volume %lld" = "%lld권";
+"Signed in to Bangumi" = "Bangumi에 로그인됨";
+"Not signed in to Bangumi." = "Bangumi에 로그인되지 않았습니다.";
+"Bangumi didn't accept this token. It may be mistyped or expired." = "Bangumi에서 이 토큰을 받아들이지 않았습니다. 잘못 입력했거나 만료되었을 수 있습니다.";
+"Bangumi didn't answer (%lld). Try again later." = "Bangumi가 응답하지 않았습니다(%lld). 나중에 다시 시도하세요.";
+"1. Get a Token" = "1. 토큰 받기";
+"2. Paste It Here" = "2. 여기에 붙여넣기";
+"Sign in on Bangumi's page, create an access token and copy it. It works for up to a year." = "Bangumi 페이지에서 로그인하고 액세스 토큰을 만들어 복사하세요. 최대 1년간 유효합니다.";
+"The token stays in this device's Keychain. Scores show without signing in." = "토큰은 이 기기의 키체인에만 저장됩니다. 로그인하지 않아도 평점은 표시됩니다.";
+"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out." = "읽은 만화와 소설은 Bangumi에 ‘읽는 중’으로 표시되고 마지막으로 다 읽은 화가 기록되며, 시청한 애니메이션 에피소드는 ‘봤어요’로 표시됩니다. 진행 상황은 뒤로 가지 않습니다. 가져온 책, 개인 도서 서버, 시크릿 모드는 제외됩니다.";
+"Connect to Bangumi" = "Bangumi 연결";
+"Sync the anime you watch and the books you read, and rate your books." = "시청한 애니메이션과 읽기 진행 상황을 동기화하고 읽은 작품을 평가하세요.";
+"Get a Token on Bangumi" = "Bangumi에서 토큰 받기";
+"Paste the token here" = "여기에 토큰 붙여넣기";
+"Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "페이지에서 로그인한 뒤 토큰을 만들어 복사하세요. 토큰은 이 기기의 키체인에만 저장됩니다.";
+
+"Data Saver" = "데이터 절약";
+"On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality." = "셀룰러 등 종량제 네트워크에서는 TMDB 이미지를 작은 크기로 불러옵니다. Wi-Fi에서는 고화질을 유지합니다.";
+"Minimal" = "최소";
+"Full" = "전체";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "프리셋은 영역, 크기, 불투명도, 속도, 간격, 밀도, 댓글 종류를 한 번에 설정합니다. 하나라도 바꾸면 사용자 지정이 됩니다.";
+"Show Time on the Hour" = "정각에 시간 표시";
+"Precache Limit" = "미리 캐시 한도";
+"No Limit" = "제한 없음";
+"%lld MB" = "%lld MB";
+"Back to Reading" = "읽는 곳으로 돌아가기";
+"Brightness Left, Episodes Right" = "왼쪽 밝기, 오른쪽 에피소드 전환";
+"Lyrics Medium" = "중간 굵기";
+"Watching Now" = "시청 중";
+"%lld episodes watched" = "%lld화 시청함";
+
+/* Coming Soon (#9110) */
+"Added to Favorites" = "즐겨찾기에 추가됨";
+"We'll remind you the day it opens" = "개봉일에 알려 드립니다";
+"Remind Me" = "알림 받기";
+"Turn Off Reminder" = "알림 끄기";
+"In theaters today" = "오늘 개봉";
+/* Settings › Local Cache › AI Models */
+"AI Models" = "AI 모델";
+"Colors black-and-white comic pages" = "흑백 만화에 색을 입힙니다";
+"Reads comic pages for Translate Page" = "‘이 페이지 번역’을 위해 만화의 글자를 읽습니다";
+"Sharpens anime and comic pages quickly" = "애니메이션과 만화를 빠르게 선명하게 합니다";
+"Sharpens the most and removes compression noise" = "가장 선명하게 하고 압축 노이즈를 없앱니다";
+"Reads novels aloud" = "소설을 소리 내어 읽습니다";
+"Turns speech in videos into subtitles" = "동영상의 음성을 자막으로 만듭니다";
+"Speech" = "음성";
+"These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time." = "이 모델들은 이 기기에서 실행되며 앱에 포함되어 있지 않습니다. 처음 필요할 때 다운로드되며, 여기서 미리 받을 수도 있습니다.";
+"Delete %@?" = "‘%@’을(를) 삭제할까요?";
+"It downloads again the next time it's needed." = "다음에 필요할 때 다시 다운로드됩니다.";
+"Download" = "다운로드";
+
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "라디오 재생목록(방송국 %lld개)을 추가했습니다. 음악 › 라디오에서 들을 수 있습니다.";
+"“%@” couldn't be refreshed. Its stations stay as they were." = "“%@”을(를) 새로 고치지 못했습니다. 기존 방송국은 그대로 유지됩니다.";
+"Add one station, or a whole radio playlist, and it plays live here." = "방송국 하나 또는 라디오 재생목록 전체를 추가하면 여기서 실시간으로 들을 수 있습니다.";
+"Add stations and radio playlists" = "방송국과 라디오 재생목록 추가";
+"Paste one station's stream, or a playlist (M3U or TXT) of many. A playlist's stations are refreshed every day." = "방송국 하나의 스트림 주소나 여러 방송국이 든 재생목록(M3U 또는 TXT) 주소를 붙여넣으세요. 재생목록의 방송국은 매일 새로 고쳐집니다.";
+"Station or Playlist Address" = "방송국 또는 재생목록 주소";
+"My Stations" = "내 방송국";
+"Radio Playlists" = "라디오 재생목록";
+"Search Stations" = "방송국 검색";
+"%lld stations" = "방송국 %lld개";
+"Add in Sources" = "소스에서 추가";
+"Couldn't Refresh" = "새로 고치지 못함";
+"Stations and radio playlists, played live in Music." = "음악에서 실시간으로 듣는 방송국과 라디오 재생목록.";
+"Unsubscribe from “%@”" = "“%@” 구독 취소";
+"Radio Sources" = "라디오 소스";
+
+/* Settings › Local Cache › Enhance Low-Bitrate Songs */
+"Enhance Low-Bitrate Songs" = "저음질 노래 향상";
+"Enhancing estimates the sound MP3 compression removed; it doesn't bring back the original. It is for kept songs of 128 kbps or less, runs in the background, and pauses when this device is hot, in Low Power Mode or short of memory. The original files aren't changed, and switching this off deletes the enhanced copies." = "MP3 압축으로 사라진 소리를 추정해 채웁니다. 원래 소리를 되돌리는 것은 아닙니다. 캐시된 128 kbps 이하의 노래만 백그라운드에서 처리하며, 기기가 뜨겁거나 저전력 모드이거나 메모리가 부족하면 일시 중지합니다. 원본 파일은 바뀌지 않으며, 끄면 향상된 사본이 삭제됩니다.";
+"%1$lld of %2$lld low-bitrate songs enhanced" = "저음질 노래 %2$lld곡 중 %1$lld곡 향상됨";
+"This device is too slow for it." = "이 기기는 속도가 느려 사용할 수 없습니다.";
+"Downloading the model… %@" = "모델 다운로드 중… %@";
+"Music Enhancement" = "음악 향상";
+"Estimates the detail low-bitrate songs lost" = "저음질 노래가 잃은 세부를 추정합니다";
+"This also turns off Enhance Low-Bitrate Songs and deletes the enhanced copies." = "‘저음질 노래 향상’도 꺼지고 향상된 사본이 삭제됩니다.";
+"Enhanced" = "향상됨";
+"Close Book and Keep Listening" = "책을 닫고 계속 듣기";
+"Opens the book" = "책 열기";
+"Video Tags Corner" = "비디오 태그 모서리";
+"Top Left" = "왼쪽 위";
+"Top Right" = "오른쪽 위";
+"Bottom Left" = "왼쪽 아래";
+"Bottom Right" = "오른쪽 아래";
+"Follow Primary Subtitles" = "기본 자막 따라가기";
+"Last Filters" = "지난 필터";
+"Show Book Title" = "책 제목 표시";
+"Show Reading Progress" = "읽기 진행률 표시";
+"Search Cached Songs" = "저장한 곡 검색";
+"Recently Saved" = "최근 저장순";
+"No Cached Songs Match" = "일치하는 저장 곡이 없습니다";
+"No cached song's title, artist or album matches the search." = "검색과 일치하는 곡명, 아티스트, 앨범이 없습니다.";
+"System Voices" = "시스템 음성";
+"Continue Listening" = "이어 듣기";
+"Clock Position" = "시계 위치";

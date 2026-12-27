@@ -14,6 +14,10 @@ enum DiscoverFollowing {
         return "\(value.formatted(Date.FormatStyle(locale: Locale(identifier: L10n.resolvedLanguage())).weekday(.abbreviated))) \(day)"
     }
 
+    static func format(_ date: String, _ style: Date.FormatStyle) -> String {
+        AirSchedule.date(date).map { $0.formatted(style.locale(Locale(identifier: L10n.resolvedLanguage()))) } ?? date
+    }
+
     /// "11-16": a day without its year, as Rex shows it.
     static func monthDay(_ date: String) -> String { String(date.dropFirst(5)) }
 
@@ -145,12 +149,26 @@ extension DiscoverFollowing {
         withAnimation(.snappy(duration: 0.2)) { store.followedShows.toggle(item) }
         // Following a series is the moment to ask about new-episode alerts (#1186): the intent is plainest here.
         if following { FollowNotifications.requestAuthorizationIfNeeded() }
-        DiscoverToast.shared.show(following: following)
+        DiscoverToast.shared.show(following ? .followed : .unfollowed)
     }
 
     /// Favorites or unfavorites a movie: the title page's button on the phone and on the TV (#2782).
+    /// One still to come is remembered with its day, and announced then (#9110).
     @MainActor static func toggleFavorite(_ item: TMDBCatalog.Item, in store: Store) {
         withAnimation(.snappy(duration: 0.2)) { store.followedTitles.toggle(item) }
+        guard store.followedTitles.contains(item.id), TMDBUpcoming.isComing(item, today: today) else { return }
+        #if os(tvOS)
+        DiscoverToast.shared.show(.film(reminds: false))
+        #else
+        FollowNotifications.noteFilmDates([item], replacing: false, store: store)
+        FollowNotifications.requestAuthorizationIfNeeded()
+        DiscoverToast.shared.show(.film(reminds: FollowNotifications.alertsEnabled && !FollowNotifications.refused))
+        Task {
+            // The day in the viewer's own country, when Coming Soon has it.
+            await FollowNotifications.refreshFilmDates(store: store)
+            await FollowNotifications.planAhead(store: store)
+        }
+        #endif
     }
 
     @MainActor static func unfavorite(_ id: Int, in store: Store) {
@@ -160,7 +178,7 @@ extension DiscoverFollowing {
     @MainActor static func unfollow(_ id: Int, in store: Store) {
         withAnimation(.snappy(duration: 0.25)) { store.followedShows.unfollow(id) }
         FollowingReferenceTimes.shared.set(nil, for: id, in: store)
-        DiscoverToast.shared.show(following: false)
+        DiscoverToast.shared.show(.unfollowed)
     }
 
     /// Opens or closes the air calendar card without the cover's slide: the card fades and springs by itself.
@@ -180,18 +198,37 @@ extension DiscoverFollowing {
 @MainActor @Observable final class DiscoverToast {
     static let shared = DiscoverToast()
 
+    enum Kind: Equatable {
+        case followed, unfollowed
+        /// A movie still to come, favorited; `reminds` where the app can say so on the day.
+        case film(reminds: Bool)
+
+        var title: String {
+            switch self {
+            case .followed: L10n.text("Following Show")
+            case .unfollowed: L10n.text("Unfollowed Show")
+            case .film: L10n.text("Added to Favorites")
+            }
+        }
+        var hint: String? {
+            switch self {
+            case .followed: L10n.text("New episodes show up in Following Calendar")
+            case .film(reminds: true): L10n.text("We'll remind you the day it opens")
+            case .unfollowed, .film: nil
+            }
+        }
+    }
+
     struct Note: Equatable {
         let id = UUID()
-        let following: Bool
+        let kind: Kind
     }
 
     private(set) var note: Note?
 
-    func show(following: Bool) {
-        note = Note(following: following)
-        var text = L10n.text(following ? "Following Show" : "Unfollowed Show")
-        if following { text += ". " + L10n.text("New episodes show up in Following Calendar") }
-        AccessibilityNotification.Announcement(text).post()
+    func show(_ kind: Kind) {
+        note = Note(kind: kind)
+        AccessibilityNotification.Announcement([kind.title, kind.hint].compactMap { $0 }.joined(separator: ". ")).post()
     }
 
     func clear(_ value: Note) { if note == value { note = nil } }
@@ -214,7 +251,7 @@ struct DiscoverToastHost: ViewModifier {
         content.overlay(alignment: .bottom) {
             ZStack {
                 if active, let note = toast.note {
-                    DiscoverToastLabel(following: note.following)
+                    DiscoverToastLabel(kind: note.kind)
                         .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.85, anchor: .bottom)),
                                                 removal: .opacity.combined(with: .scale(scale: 0.92, anchor: .bottom))))
                         .task(id: note.id) {
@@ -232,7 +269,8 @@ struct DiscoverToastHost: ViewModifier {
 }
 
 private struct DiscoverToastLabel: View {
-    let following: Bool
+    let kind: DiscoverToast.Kind
+    private var following: Bool { kind != .unfollowed }
 
     #if os(tvOS)
     private static let icon: CGFloat = 40, title: CGFloat = 28, hint: CGFloat = 24, height: CGFloat = 76, spacing: CGFloat = 14
@@ -246,9 +284,9 @@ private struct DiscoverToastLabel: View {
                 .font(.system(size: Self.icon * 0.5, weight: .heavy))
                 .frame(width: Self.icon, height: Self.icon)
                 .background(Circle().fill(following ? Color.green : Color.white.opacity(0.3)))
-            Text(L10n.text(following ? "Following Show" : "Unfollowed Show")).font(.system(size: Self.title, weight: .semibold))
-            if following {
-                Text(L10n.text("New episodes show up in Following Calendar")).font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.65))
+            Text(kind.title).font(.system(size: Self.title, weight: .semibold))
+            if let hint = kind.hint {
+                Text(hint).font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.65))
             }
         }
         .lineLimit(1).minimumScaleFactor(0.8)
@@ -1076,10 +1114,6 @@ extension DiscoverFollowing {
         let days = Int((to.timeIntervalSince(from) / 86_400).rounded())
         return days == 1 ? L10n.text("Tomorrow") : L10n.text("In %@ days", String(days))
     }
-
-    static func format(_ date: String, _ style: Date.FormatStyle) -> String {
-        AirSchedule.date(date).map { $0.formatted(style.locale(Locale(identifier: L10n.resolvedLanguage()))) } ?? date
-    }
 }
 
 /// The Following Calendar's page (#1186): last week to four weeks on, a week at a time under a header that stays at
@@ -1088,7 +1122,7 @@ struct DiscoverFollowingView: View {
     @Environment(Store.self) private var store
     @State private var schedules: [Int: AirSchedule]
     @State private var loading = false
-    /// Opened at this week, last week's episodes just above it.
+    /// Opened at today (or the next day with episodes), earlier days just above it.
     @State private var placed = false
     /// New-episode alerts for the followed series (#1186): on unless the viewer turns them off here.
     @AppStorage(FollowNotifications.alertsEnabledKey) private var followAlerts = true
@@ -1102,8 +1136,7 @@ struct DiscoverFollowingView: View {
         let agenda = AirSchedule.agenda(shows, schedules: schedules, today: today, from: weeks.first?.start, days: weeks.count * 7)
         let listed = Set(agenda.flatMap { $0.entries.map(\.show.id) })
         let quiet = shows.filter { !listed.contains($0.id) }.map { AirSchedule.Upcoming(show: $0, schedule: schedules[$0.id], day: nil) }
-        let thisWeek = weeks.first { $0.offset == 0 }
-        let pastShown = agenda.contains { $0.date < (thisWeek?.start ?? today) }
+        let pastShown = agenda.contains { $0.date < today }
         ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -1148,9 +1181,15 @@ struct DiscoverFollowingView: View {
             .padding(.bottom, 40)
         }
         .onChange(of: pastShown, initial: true) {
-            guard pastShown, !placed, let target = weeks.first(where: { week in week.offset >= 0 && agenda.contains { $0.date >= week.start && $0.date <= week.end } }) else { return }
+            guard pastShown, !placed, let target = agenda.first(where: { $0.date >= today }) else { return }
             placed = true
-            Task { @MainActor in proxy.scrollTo(target.start, anchor: .top) }
+            // Its week first: the days of a week the lazy column hasn't built yet can't be scrolled to. Then the day, a
+            // little down, clear of the week's heading pinned at the top.
+            Task { @MainActor in
+                if let week = weeks.first(where: { $0.start <= target.date && target.date <= $0.end }) { proxy.scrollTo(week.start, anchor: .top) }
+                try? await Task.sleep(for: .milliseconds(50))
+                proxy.scrollTo("day-\(target.date)", anchor: UnitPoint(x: 0.5, y: 0.09))
+            }
         }
         }
         .navigationTitle(L10n.text("Following Calendar"))
@@ -1226,6 +1265,7 @@ struct DiscoverFollowingView: View {
             }
         }
         .opacity(day.date < today ? 0.7 : 1)
+        .id("day-\(day.date)")
     }
 }
 
