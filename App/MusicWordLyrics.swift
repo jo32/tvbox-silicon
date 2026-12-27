@@ -43,12 +43,7 @@ enum MusicLyricAlignment: Hashable {
     /// line stays on the side it was.
     static func shown(for line: MusicLyricLine, primaryAgent: String?) -> MusicLyricAlignment {
         // The listener's own alignment (#10038) wins over the style's side and the duet sides.
-        switch MusicLyricsLook.shared.appearance.alignment {
-        case "center": return .center
-        case "trailing": return .trailing
-        case "leading": return .leading
-        default: break
-        }
+        if let picked = MusicLyricsLook.shared.pickedAlignment { return picked }
         return UserDefaults.standard.bool(forKey: "musicAlignsDuetLyrics") ? MusicLyricAlignment(line: line, primaryAgent: primaryAgent) : .leading
     }
 
@@ -240,6 +235,7 @@ struct MusicLyricText: View {
             Text(line.text.isEmpty ? "♪" : line.text)
                 .font(look.font(size: fontSize, weight: .bold))
                 .foregroundStyle(active || !synced ? color : dim ?? color.opacity(0.32))
+                .multilineTextAlignment(alignment.text)
                 .frame(maxWidth: .infinity, alignment: alignment.frame)
         }
     }

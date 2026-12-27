@@ -149,7 +149,7 @@ struct MusicLyricsSettingsView: View {
 
     static func weightTitle(_ weight: String) -> String {
         switch weight {
-        case "light": L10n.text("Light")
+        case "light": L10n.text("Lyrics Light")
         case "regular": L10n.text("Regular")
         case "medium": L10n.text("Medium")
         case "semibold": L10n.text("Semibold")
@@ -332,12 +332,17 @@ struct MusicLyricsPreview: View {
         let soft = softness(look, size: size)
         GeometryReader { proxy in
             let width = max(1, proxy.size.width - 40)
-            VStack(alignment: .leading, spacing: size * 0.8 * look.lineSpacing) {
+            let alignment = look.pickedAlignment ?? .leading
+            VStack(alignment: alignment.horizontal, spacing: size * 0.8 * look.lineSpacing) {
                 Text(lyrics.lines[0].text).font(look.font(size: size, weight: .bold)).foregroundStyle(rest).blur(radius: soft)
+                    .multilineTextAlignment(alignment.text)
+                    .frame(maxWidth: .infinity, alignment: alignment.frame)
                 MusicLyricsPreviewLine(line: lyrics.lines[1], size: size, width: width, lit: lit,
                                        highlight: look.highlight, reduceMotion: reduceMotion, faceKey: look.faceKey,
-                                       font: look.lineFont(size: size))
+                                       font: look.lineFont(size: size), alignment: alignment)
                 Text(lyrics.lines[2].text).font(look.font(size: size, weight: .bold)).foregroundStyle(rest).blur(radius: soft)
+                    .multilineTextAlignment(alignment.text)
+                    .frame(maxWidth: .infinity, alignment: alignment.frame)
             }
             .animation(.smooth(duration: 0.25), value: soft)
             .lineLimit(1)
@@ -376,10 +381,11 @@ private struct MusicLyricsPreviewLine: View {
     let reduceMotion: Bool
     let faceKey: String
     let font: CTFont?
+    var alignment: MusicLyricAlignment = .leading
     @State private var start = Date()
 
     var body: some View {
-        let drawing = MusicLyricDrawing(line: line, fontSize: size, width: width, font: font)
+        let drawing = MusicLyricDrawing(line: line, fontSize: size, width: width, alignment: alignment, font: font)
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduceMotion)) { context in
             let elapsed = context.date.timeIntervalSince(start).truncatingRemainder(dividingBy: 3.6)
             let time = reduceMotion ? line.time + 1.2 : line.time + min(elapsed, 3)
@@ -391,7 +397,7 @@ private struct MusicLyricsPreviewLine: View {
                 }
             }
         }
-        .frame(width: width, height: drawing.height, alignment: .leading)
+        .frame(width: width, height: drawing.height, alignment: alignment.frame)
         .id(faceKey)
     }
 }

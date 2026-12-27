@@ -159,6 +159,16 @@ extension MusicLyricsColor {
         return face.font(size: size, weight: pickedWeight ?? weight)
     }
 
+    /// The side the listener picked for every line (#10038), or nil for each style's own.
+    var pickedAlignment: MusicLyricAlignment? {
+        switch appearance.alignment {
+        case "leading": .leading
+        case "center": .center
+        case "trailing": .trailing
+        default: nil
+        }
+    }
+
     /// The weight the listener picked for every line (#10038), or nil for each style's own.
     var pickedWeight: Font.Weight? {
         switch appearance.weight {
