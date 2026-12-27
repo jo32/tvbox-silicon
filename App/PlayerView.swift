@@ -258,7 +258,7 @@ struct PlaybackView: View {
                                  replaySeekSession: session.canSeekReplay ? session : nil,
                                  syncSession: session.isLive ? nil : session, syncOffered: SyncPanel.offered(session),
                                  titleRow: AnyView(TVPlayerTitleRow(channel: channel, session: session, transportBar: transportBar).environment(store)),
-                                 findDanmaku: danmakuFinder, viewers: session.viewerDanmaku, sendsDanmaku: session.viewerDanmaku.available, position: { session.currentSeconds },
+                                 findDanmaku: danmakuFinder, viewers: session.viewerDanmaku, sendsDanmaku: session.viewerDanmaku.sends, position: { session.currentSeconds },
                                  onReadyForDisplay: { session.setDisplayReady($0) },
                                  mpvLayer: session.mpv?.layer, mpvEngineView: session.mpv?.engineView, mpvAudio: session.mpv?.audioTracks ?? [],
                                  mpvSubtitles: session.mpv?.subtitleTracks ?? [],

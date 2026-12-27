@@ -5460,3 +5460,8 @@
 "An Agent Is Asking" = "AI 助理請求許可";
 "Allow All Changes Until Yingxia Closes" = "映匣結束前允許所有更改";
 "Not Allowed" = "未允許";
+"Also send to Bilibili" = "同時發到嗶哩嗶哩";
+"Also send to Bilibili as %@" = "同時以「%@」發到嗶哩嗶哩";
+"Sends to Bilibili as %@" = "以「%@」發到嗶哩嗶哩";
+"Sign in to Bilibili in Settings to send it there too." = "在設定中登入嗶哩嗶哩，即可同時發到那裡。";
+"Sent to Yingxia, but not to Bilibili: %@" = "已發到映匣，但沒能發到嗶哩嗶哩：%@";

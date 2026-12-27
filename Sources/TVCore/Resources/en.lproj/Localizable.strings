@@ -5462,3 +5462,8 @@
 "An Agent Is Asking" = "An Agent Is Asking";
 "Allow All Changes Until Yingxia Closes" = "Allow All Changes Until Yingxia Closes";
 "Not Allowed" = "Not Allowed";
+"Also send to Bilibili" = "Also send to Bilibili";
+"Also send to Bilibili as %@" = "Also send to Bilibili as %@";
+"Sends to Bilibili as %@" = "Sends to Bilibili as %@";
+"Sign in to Bilibili in Settings to send it there too." = "Sign in to Bilibili in Settings to send it there too.";
+"Sent to Yingxia, but not to Bilibili: %@" = "Sent to Yingxia, but not to Bilibili: %@";

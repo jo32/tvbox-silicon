@@ -2,7 +2,8 @@ import SwiftUI
 import TVCore
 
 /// The comments Yingxia's viewers sent to the video playing, and sending one (`ViewerDanmaku`). They join whatever other
-/// danmaku the video has. Nothing of it shows until the server says it is open.
+/// danmaku the video has. Nothing of them shows until the server says it is open. A comment also goes to Bilibili when the
+/// danmaku on screen are from there (`BilibiliDanmakuTarget`).
 @MainActor @Observable final class ViewerDanmakuModel {
     /// The server takes comments for this video.
     private(set) var available = false
@@ -17,6 +18,21 @@ import TVCore
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var asked = false
     @ObservationIgnored private var generation = 0
+    /// Who comments to Bilibili are sent as, "" for a name not known; nil when signed out there.
+    private(set) var bilibiliSender: String?
+    private var bilibili: (@MainActor () -> BilibiliDanmakuTarget?)?
+    /// Sent to Bilibili alone, for this playing: what is read from it was loaded before.
+    @ObservationIgnored private var own: [Danmaku] = []
+    /// Taken by Yingxia and not by Bilibili: sent again, it goes only there.
+    @ObservationIgnored private var half: (text: String, time: Double)?
+
+    /// The danmaku on screen are a Bilibili video's.
+    var onBilibili: Bool { bilibili?() != nil }
+    var toBilibili: Bool { bilibiliSender != nil && onBilibili }
+    /// There is somewhere to send a comment.
+    var sends: Bool { available || toBilibili }
+    /// Read again as the writing bar opens: signing in happens in Settings.
+    func readSender() { let sender = BilibiliDanmakuTarget.sender; if sender != bilibiliSender { bilibiliSender = sender } }
 
     init() {
         // Danmaku or the switch in Settings turned on or off while a video plays.
@@ -24,11 +40,14 @@ import TVCore
     }
     @objc nonisolated private func settingsChanged() { Task { @MainActor [weak self] in self?.follow() } }
 
-    private var wanted: Bool { ViewerDanmaku.enabled && UserDefaults.standard.object(forKey: DanmakuPreference.key) as? Bool ?? true }
+    private var showsDanmaku: Bool { UserDefaults.standard.object(forKey: DanmakuPreference.key) as? Bool ?? true }
+    private var wanted: Bool { ViewerDanmaku.enabled && showsDanmaku }
 
     /// A video starts; nil for a live room, whose comments are the room's.
-    func start(_ context: PlaybackHistoryContext?, matchKey: String?) {
+    func start(_ context: PlaybackHistoryContext?, matchKey: String?, bilibili: (@MainActor () -> BilibiliDanmakuTarget?)? = nil) {
         stop()
+        self.bilibili = bilibili
+        if bilibili != nil { readSender() }
         self.context = context; self.matchKey = matchKey
         follow()
     }
@@ -36,6 +55,7 @@ import TVCore
     func stop() {
         generation += 1
         task?.cancel(); task = nil; context = nil; matchKey = nil; video = nil; asked = false; available = false; comments = []; mine = []
+        bilibili = nil; own = []; half = nil
         redraw()
     }
 
@@ -60,25 +80,49 @@ import TVCore
     }
 
     private func redraw() {
-        let next = wanted ? ViewerDanmaku.rendered(comments, mine: mine, hidden: ViewerDanmaku.hiddenPeople) : []
+        let viewers = wanted ? ViewerDanmaku.rendered(comments, mine: mine, hidden: ViewerDanmaku.hiddenPeople) : []
+        let next = own.isEmpty || !showsDanmaku ? viewers : ViewerDanmaku.merge(viewers, own.sorted { $0.time < $1.time })
         guard next != rendered else { return }
         rendered = next; revision += 1
     }
 
-    /// Sends `text` at the moment the video is at; it crosses the picture once the server has it.
-    func send(_ text: String, color: UInt32, position: () -> Double) async throws {
-        guard let video, !sending else { return }
+    /// Sends `text` at the moment the video is at; it crosses the picture once it is taken. Yingxia first: what its rules
+    /// refuse isn't posted under the viewer's name elsewhere either.
+    func send(_ text: String, color: UInt32, toBilibili wanted: Bool, position: () -> Double) async throws {
+        guard !sending else { return }
+        let target = wanted && bilibiliSender != nil ? bilibili?() : nil
+        let again = half?.text == text ? half : nil
+        // Yingxia has it, and Bilibili is no longer wanted: done.
+        if again != nil, target == nil { half = nil; return }
+        let video = AccountStore.shared.signedIn && available ? video : nil
+        guard video != nil || target != nil else { return }
         sending = true
         defer { sending = false }
         let active = generation
-        let time = position()
-        let sent = try await AccountStore.shared.sendDanmaku(text, at: time.isFinite ? time : 0, color: color, to: video)
-        guard generation == active else { return }
-        // The video played on meanwhile, and a comment whose moment has passed isn't drawn: here it shows from now.
-        let now = position(), behind = now + 0.4 - sent.at
-        mine.insert(sent.id)
-        comments.append(.init(id: sent.id, at: behind > 0 && behind < 30 ? now + 0.4 : sent.at, text: sent.text, color: sent.color, by: sent.by))
+        let now = position(), time = again?.time ?? (now.isFinite ? now : 0)
+        if again == nil, let video {
+            let sent = try await AccountStore.shared.sendDanmaku(text, at: time, color: color, to: video)
+            if generation == active {
+                mine.insert(sent.id)
+                comments.append(.init(id: sent.id, at: shown(sent.at, position()), text: sent.text, color: sent.color, by: sent.by))
+                redraw()
+            }
+        }
+        half = nil
+        guard let target else { return }
+        do { try await target.send(text, at: time, color: color) } catch {
+            guard video != nil || again != nil else { throw error }
+            if generation == active { half = (text, time) }
+            throw TVError.unsupported(L10n.text("Sent to Yingxia, but not to Bilibili: %@", error.localizedDescription))
+        }
+        guard video == nil, again == nil, generation == active else { return }
+        own.append(Danmaku(time: shown(time, position()), position: .scroll, color: color, text: text))
         redraw()
+    }
+    /// The video played on meanwhile, and a comment whose moment has passed isn't drawn: here it shows from now.
+    private func shown(_ time: Double, _ now: Double) -> Double {
+        let behind = now + 0.4 - time
+        return behind > 0 && behind < 30 ? now + 0.4 : time
     }
 
     func delete(_ viewer: Danmaku.Viewer) async throws {
@@ -129,13 +173,13 @@ struct ViewerDanmakuActions: View {
     }
 }
 
-/// The player's way to sending a comment, shown while the server takes them. A view of its own, so an answer coming in
+/// The player's way to sending a comment, shown while there is somewhere to send it. A view of its own, so an answer coming in
 /// redraws only the row.
 struct SendDanmakuButton: View {
     let model: ViewerDanmakuModel
     let action: () -> Void
     var body: some View {
-        if model.available {
+        if model.sends {
             Button(action: action) { Label(L10n.text("Send Danmaku…"), menuIcon: "paperplane") }
                 .accessibilityIdentifier("player.sendDanmaku")
         }
@@ -154,7 +198,13 @@ struct DanmakuComposer: View {
     @State private var failure: String?
     @State private var sent = false
     @AppStorage(ViewerDanmaku.colorKey) private var storedColor = 0xFFFFFF
+    @AppStorage(BilibiliDanmakuTarget.enabledKey) private var alsoBilibili = true
     @FocusState private var writing: Bool
+
+    private var toYingxia: Bool { accounts.signedIn && model.available }
+    private var writes: Bool { toYingxia || model.toBilibili }
+    /// With nowhere else to send it, Bilibili isn't a choice.
+    private var toBilibili: Bool { model.toBilibili && (alsoBilibili || !toYingxia) }
 
     private var color: UInt32 { UInt32(exactly: storedColor) ?? 0xFFFFFF }
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -188,7 +238,7 @@ struct DanmakuComposer: View {
         failure = nil; sent = false
         Task { @MainActor in
             do {
-                try await model.send(words, color: color, position: position)
+                try await model.send(words, color: color, toBilibili: toBilibili, position: position)
                 text = ""
                 #if os(tvOS)
                 sent = true
@@ -197,6 +247,13 @@ struct DanmakuComposer: View {
                 #endif
             } catch { failure = error.localizedDescription }
         }
+    }
+
+    /// Said before anything is posted under the viewer's own name.
+    private var bilibiliTitle: String {
+        let name = model.bilibiliSender ?? ""
+        if name.isEmpty { return L10n.text("Also send to Bilibili") }
+        return toYingxia ? L10n.text("Also send to Bilibili as %@", name) : L10n.text("Sends to Bilibili as %@", name)
     }
 
     private static func paint(_ color: UInt32) -> Color {
@@ -217,7 +274,7 @@ struct DanmakuComposer: View {
     #if os(tvOS)
     private var tvStrip: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if accounts.signedIn {
+            if writes {
                 HStack(spacing: 20) {
                     TextField(L10n.text("Write a comment"), text: $text).onSubmit(send).font(.system(size: 28)).frame(width: 760)
                         .foregroundStyle(Self.paint(color)).accessibilityIdentifier("danmaku.compose")
@@ -229,13 +286,21 @@ struct DanmakuComposer: View {
                     }
                     .buttonStyle(TVEpisodePlateStyle(selected: false, capsule: true)).fixedSize()
                     .accessibilityLabel(L10n.text("Color")).accessibilityValue(Self.name(color))
+                    // Only where it is a choice; the line below says where a comment goes.
+                    if model.toBilibili, toYingxia {
+                        Button { alsoBilibili.toggle() } label: {
+                            HStack(spacing: 14) { BilibiliGlyph(size: 28); Text(toBilibili ? L10n.text("On") : L10n.text("Off")) }
+                        }
+                        .buttonStyle(TVEpisodePlateStyle(selected: false, capsule: true)).fixedSize()
+                        .accessibilityLabel(bilibiliTitle).accessibilityValue(toBilibili ? L10n.text("On") : L10n.text("Off"))
+                    }
                     Button(action: send) { Text(L10n.text("Send")) }
                         .buttonStyle(TVEpisodePlateStyle(selected: false, capsule: true)).fixedSize().disabled(!ready)
                         .accessibilityIdentifier("danmaku.compose.send")
                     Spacer(minLength: 0)
                 }
                 .frame(height: 80)
-                Text(note).font(.system(size: 23)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                Text(failure == nil && !sent && toBilibili ? bilibiliTitle : note).font(.system(size: 23)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
             } else {
                 // Something the remote can rest on, or the tab couldn't be reached.
                 Button(action: {}) { Text(L10n.text("Sign in to your Yingxia account in Settings to send danmaku.")) }
@@ -246,12 +311,33 @@ struct DanmakuComposer: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
         .tvPlayerStrip()
-        .task { await accounts.refresh() }
+        .task { model.readSender(); await accounts.refresh() }
     }
     #else
+    @ViewBuilder private var bilibiliRow: some View {
+        if model.toBilibili {
+            Button { if toYingxia { alsoBilibili.toggle() } } label: {
+                HStack(spacing: 8) {
+                    BilibiliGlyph(size: 16)
+                    Text(bilibiliTitle).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 8)
+                    if toYingxia {
+                        Image(systemName: toBilibili ? "checkmark.circle.fill" : "circle").font(.title3)
+                            .foregroundStyle(toBilibili ? AnyShapeStyle(BilibiliMark.pink) : AnyShapeStyle(.white.opacity(0.5)))
+                    }
+                }
+                .padding(.horizontal, 6).frame(minHeight: 34).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).allowsHitTesting(toYingxia)
+            .accessibilityAddTraits(toBilibili ? .isSelected : []).accessibilityIdentifier("danmaku.compose.bilibili")
+        } else if model.onBilibili {
+            Label { Text(L10n.text("Sign in to Bilibili in Settings to send it there too.")) } icon: { BilibiliGlyph(size: 14) }
+                .font(.caption).foregroundStyle(.white.opacity(0.6)).padding(.horizontal, 6)
+        }
+    }
     private var bar: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if accounts.signedIn {
+            if writes {
                 HStack(spacing: 10) {
                     TextField(L10n.text("Write a comment"), text: $text)
                         .textFieldStyle(.plain).focused($writing).onSubmit(send)
@@ -290,6 +376,7 @@ struct DanmakuComposer: View {
                         .accessibilityLabel(Self.name(choice)).accessibilityAddTraits(choice == color ? .isSelected : [])
                     }
                 }
+                bilibiliRow
                 Text(note).font(.caption).foregroundStyle(failure == nil ? AnyShapeStyle(.white.opacity(0.6)) : AnyShapeStyle(Color.orange))
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6)
             } else {
@@ -308,8 +395,8 @@ struct DanmakuComposer: View {
         .foregroundStyle(.white)
         .animation(ContinuousMotion.settle, value: note)
         .onChange(of: text) { _, _ in if failure != nil { failure = nil } }
-        .onAppear { writing = true }
-        .onChange(of: accounts.signedIn) { _, signedIn in if signedIn { writing = true } }
+        .onAppear { writing = true; model.readSender() }
+        .onChange(of: writes) { _, writes in if writes { writing = true } }
         .task { await accounts.refresh() }
         #if DEBUG
         // `-qaDanmakuSend <text>`: written and sent by itself, for runs nobody taps.

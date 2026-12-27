@@ -5462,3 +5462,8 @@
 "An Agent Is Asking" = "에이전트의 요청";
 "Allow All Changes Until Yingxia Closes" = "映匣 종료 시까지 모든 변경 허용";
 "Not Allowed" = "허용 안 됨";
+"Also send to Bilibili" = "Bilibili에도 보내기";
+"Also send to Bilibili as %@" = "%@(으)로 Bilibili에도 보내기";
+"Sends to Bilibili as %@" = "%@(으)로 Bilibili에 보내기";
+"Sign in to Bilibili in Settings to send it there too." = "설정에서 Bilibili에 로그인하면 거기에도 보낼 수 있습니다.";
+"Sent to Yingxia, but not to Bilibili: %@" = "Yingxia에는 보냈지만 Bilibili에는 보내지 못했습니다: %@";
