@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="{{language}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<style>
+  :root { color-scheme: light dark; --page: #f2f2f7; --card: #fff; --words: #111; --quiet: #6b6b70; }
+  @media (prefers-color-scheme: dark) { :root { --page: #000; --card: #1c1c1e; --words: #f5f5f7; --quiet: #98989f; } }
+  body { margin: 0; padding: 32px 20px; font: 17px/1.45 -apple-system, system-ui, sans-serif; background: var(--page); color: var(--words); }
+  main { max-width: 520px; margin: auto; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 10px; }
+  p { margin: 0 0 22px; color: var(--quiet); }
+  button { width: 100%; padding: 15px; border: 0; border-radius: 14px; font: inherit; font-weight: 600; background: #0a7cff; color: #fff; }
+  textarea { box-sizing: border-box; width: 100%; height: 46vh; margin-top: 18px; padding: 14px; border: 0; border-radius: 14px; background: var(--card); color: var(--words); font: 12px/1.5 ui-monospace, Menlo, monospace; }
+</style>
+<main>
+  <h1>{{title}}</h1>
+  <p>{{about}}</p>
+  <button data-copied="{{copied}}">{{copy}}</button>
+  <textarea readonly></textarea>
+</main>
+<script>
+  const [key, ...hosts] = location.hash.slice(1).split(",");
+  const box = document.querySelector("textarea"), button = document.querySelector("button"), words = button.textContent;
+  box.value = "{{prompt}}".split("{{key}}").join(key).split("{{hosts}}").join(hosts.join(" "));
+  button.onclick = () => {
+    // A page without https has no navigator.clipboard.
+    box.focus(); box.setSelectionRange(0, box.value.length);
+    if (document.execCommand("copy")) { button.textContent = button.dataset.copied; setTimeout(() => { button.textContent = words; }, 2000); }
+  };
+</script>
+</html>

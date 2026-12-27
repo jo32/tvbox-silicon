@@ -242,6 +242,9 @@ struct AssistantSettingsView: View {
                 TVSettingsLink(title: L10n.text("Model"), value: model.modelTitle) { AssistantModelPage(model: model) }
                 TVSettingsToggle(title: L10n.text("Ask Before Changes"), isOn: $asks)
             }
+            TVSettingsSection {
+                TVSettingsLink(title: L10n.text("Connect Agents"), value: L10n.text(AssistantServer.shared.isOn ? "On" : "Off")) { AssistantServerView() }
+            }
             TVSettingsSection(footer: AssistantSettingsModel.privacyNote) {
                 AssistantTVClearRow()
             }
@@ -305,6 +308,17 @@ struct AssistantSettingsView: View {
                 EmptyView()
             } footer: {
                 Text(AssistantSettingsModel.asksNote)
+            }
+
+            SettingsCardSection {
+                FormLink(symbol: "desktopcomputer", tint: .blue, title: L10n.text("Connect Agents"), value: L10n.text(AssistantServer.shared.isOn ? "On" : "Off")) {
+                    AssistantServerView()
+                }
+                .accessibilityIdentifier("assistant.server")
+            } header: {
+                EmptyView()
+            } footer: {
+                Text(L10n.text("Let agents such as Claude Code control Yingxia from your computer."))
             }
 
             SettingsCardSection {
