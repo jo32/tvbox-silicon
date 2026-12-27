@@ -1176,6 +1176,14 @@ Silero VAD
 https://github.com/snakers4/silero-vad
 MIT License. Copyright (c) 2020-present Silero Team.
 
+Music AI Enhance (model downloaded on first use, not bundled)
+
+audioreconstructor 2.0.2 (model "audioreconstructor-v2.0.2")
+https://github.com/rohan-prasen/audioreconstruction
+MIT License. Copyright (c) Rohan Prasen Kedari.
+The model file is downloaded unchanged from the app's server or the maker's
+release page and checked against its SHA-256 either way.
+
 Exact source revisions, source URLs, build inputs and platform modifications
 are recorded in Scripts/build-apple-*.sh and Runtime/AppleRuntime/patches.
 These notices do not replace the accompanying upstream licence texts.

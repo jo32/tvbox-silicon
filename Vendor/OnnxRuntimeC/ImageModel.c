@@ -1,18 +1,8 @@
 #include "ImageModel.h"
-#include <TargetConditionals.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#if TARGET_OS_TV
-YXImageModel *YXImageModelOpen(const char *path, int threads, char *error, size_t errorSize) {
-    snprintf(error, errorSize, "no ONNX Runtime on this device");
-    return NULL;
-}
-int YXImageModelRun(YXImageModel *model, const char *inputName, const float *input, int64_t inputChannels, const char *outputName, float *output,
-                    int64_t outputChannels, int64_t height, int64_t width, char *error, size_t errorSize) { return 1; }
-void YXImageModelClose(YXImageModel *model) {}
-#else
 #include "onnxruntime/onnxruntime_c_api.h"
 
 struct YXImageModel {
@@ -68,6 +58,20 @@ int YXImageModelRun(YXImageModel *model, const char *inputName, const float *inp
     return bad;
 }
 
+int YXAudioModelRun(YXImageModel *model, const char *inputName, const float *input, const char *outputName, float *output,
+                    int64_t channels, int64_t samples, char *error, size_t errorSize) {
+    const OrtApi *api = model->api;
+    int64_t shape[3] = {1, channels, samples};
+    size_t bytes = (size_t)(channels * samples) * sizeof(float);
+    OrtValue *in = NULL, *out = NULL;
+    int bad = failed(api, api->CreateTensorWithDataAsOrtValue(model->memory, (void *)input, bytes, shape, 3, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &in), error, errorSize)
+        || failed(api, api->CreateTensorWithDataAsOrtValue(model->memory, output, bytes, shape, 3, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &out), error, errorSize)
+        || failed(api, api->Run(model->session, NULL, &inputName, (const OrtValue *const *)&in, 1, &outputName, 1, &out), error, errorSize);
+    if (in) api->ReleaseValue(in);
+    if (out) api->ReleaseValue(out);
+    return bad;
+}
+
 void YXImageModelClose(YXImageModel *model) {
     if (!model) return;
     if (model->memory) model->api->ReleaseMemoryInfo(model->memory);
@@ -75,4 +79,3 @@ void YXImageModelClose(YXImageModel *model) {
     if (model->env) model->api->ReleaseEnv(model->env);
     free(model);
 }
-#endif

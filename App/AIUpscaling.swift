@@ -393,7 +393,6 @@ struct AIModelStatus: View {
     }
 }
 
-#if !os(tvOS)
 /// Over the comic reader while Upscale Pages waits for its model: how far the download has got, why it failed with Try
 /// Again, and for a moment once the model is here, that the pages are being upscaled with it. Before, a model that didn't
 /// download only left pages as they were, and nothing said so.
@@ -446,6 +445,8 @@ private struct MangaModelBanner: View {
                             Text(L10n.text("Couldn't download the %@ model", name))
                             Text(message).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
                         }
+                        // On Apple TV the remote stays with the page and its bar: switching the feature on again tries again.
+                        #if !os(tvOS)
                         Button { retry(ids) } label: {
                             Label(L10n.text("Try Again"), systemImage: "arrow.clockwise").fixedSize()
                         }
@@ -458,7 +459,11 @@ private struct MangaModelBanner: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(L10n.text("Close"))
+                        #endif
                     }
+                    #if os(tvOS)
+                    .task { try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled { dismissed = true } }
+                    #endif
                 default:
                     if arrived {
                         banner {
@@ -497,15 +502,28 @@ private struct MangaModelBanner: View {
     private func banner<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 10) { content() }
             .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+            #if os(tvOS)
+            .padding(.horizontal, 28).padding(.vertical, 14).frame(minHeight: 66)
+            #else
             .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).frame(minHeight: 40)
+            #endif
             // Dark glass: white words stay readable over a white page.
+            #if os(tvOS)
+            .glassSurface(GlassStyle.regular.tint(.black.opacity(0.45)), in: Capsule())
+            #else
             .glassOrFill(.regular.tint(.black.opacity(0.45)), Color.black.opacity(0.75), in: Capsule())
+            #endif
             .environment(\.colorScheme, .dark)
+            #if os(tvOS)
+            .frame(maxWidth: 1000)
+            #else
             .frame(maxWidth: 440)
+            #endif
             .padding(.horizontal, 16)
     }
 }
 
+#if !os(tvOS)
 /// Settings › Picture, under Sharper Picture: which upscaler (iPhone, iPad, Mac).
 struct VideoUpscalerPicker: View {
     @AppStorage(VideoUpscaler.key) private var stored = ""
@@ -588,6 +606,16 @@ struct TVMangaUpscalingRow: View {
     }
 }
 
+/// What colours pages on Apple TV, for the same reason: a network on it, or the viewer's own API key.
+struct TVMangaColoringRow: View {
+    @StoredSetting(MangaColoringEngine.key) private var engine = MangaColoringEngine.device
+    var body: some View {
+        TVSettingsAction(title: L10n.text("AI Coloring"), value: engine.title, busy: TVUpscalerRows.busy([MangaColorModel.modelID])) {
+            engine = engine == .device ? .service : .device
+        }
+    }
+}
+
 /// The Waifu2x denoise level on Apple TV: each press moves to the next level, as the other TV settings rows do.
 struct TVWaifu2xDenoiseRow: View {
     @StoredSetting(Waifu2xDenoise.key) private var stored = Waifu2xDenoise.low.rawValue
@@ -602,3 +630,79 @@ struct TVWaifu2xDenoiseRow: View {
     }
 }
 #endif
+
+/// Settings › Local Cache › AI Models: every model the app can download, none of them bundled — the picture
+/// models and AI Coloring download on first use, the music network (about 107 MB) only when asked. Each can
+/// be fetched ahead (on Wi-Fi, before it is needed somewhere the download would fail) or deleted to free the
+/// space; a deleted model downloads again when next needed. Downloads try the app's CDN first, then the
+/// maker's own release page, checked against the same SHA-256 either way.
+struct AIModelManagerView: View {
+    var body: some View {
+        SettingsPage(title: L10n.text("AI Models"), symbol: "cpu", glassCards: true) {
+            SettingsGroup(footer: L10n.text("Models aren't part of the app: each downloads the first time it's used, from the app's server or, if that can't be reached, the maker's own page. Delete one to free its space; it downloads again when next needed.")) {
+                ForEach(AIUpscaleModels.known, id: \.id) { model in
+                    AIModelRow(id: model.id, title: L10n.text(model.title))
+                }
+            }
+        }
+    }
+}
+
+private struct AIModelRow: View {
+    let id: String
+    let title: String
+    var body: some View {
+        let state = AIUpscaleModels.shared.state(id)
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail(state)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer()
+            switch state {
+            case .ready:
+                Button(L10n.text("Delete"), role: .destructive) { AIUpscaleModels.shared.remove(id) }
+            case .downloading(let done):
+                ProgressView(value: done).frame(maxWidth: 90)
+            case .missing, .failed:
+                Button(L10n.text("Download")) {
+                    Task { try? await AIUpscaleModels.shared.prepare(id, retry: true) }
+                }
+            }
+        }
+        .accessibilityIdentifier("aiModels.\(id)")
+    }
+
+    private func detail(_ state: AIUpscaleModels.State) -> String {
+        switch state {
+        case .ready: ByteCountFormatter.string(fromByteCount: AIUpscaleModels.size(id), countStyle: .file)
+        case .downloading(let done): L10n.text("Downloading Model… %@", done.formatted(.percent.precision(.fractionLength(0))))
+        case .missing: L10n.text("Not downloaded")
+        case .failed(let message): message
+        }
+    }
+}
+
+/// Settings › Local Cache › Song Cache: enhance kept lossy songs with the music network. Switching it on
+/// downloads the model (about 107 MB); switching it off deletes the enhanced copies, not the songs.
+struct MusicAIEnhanceToggle: View {
+    @AppStorage(AudioEnhanceModel.key) private var on = false
+    var body: some View {
+        Toggle(isOn: $on) {
+            FormLabel(symbol: "wand.and.sparkles", tint: .pink, title: L10n.text("Music AI Enhance"))
+        }
+        .accessibilityIdentifier("cache.musicAIEnhance")
+        .onChange(of: on) { _, on in
+            if on {
+                Task { try? await AIUpscaleModels.shared.prepare(AudioEnhanceModel.modelID, retry: true) }
+            } else {
+                AudioEnhanceModel.removeAll()
+            }
+        }
+        if on {
+            AIModelStatus(ids: [AudioEnhanceModel.modelID])
+            Text(L10n.text("Kept MP3 and other lossy songs are enhanced on this device (model about 107 MB) and play enhanced next time. Lossless songs are left alone; the estimate can't bring back what compression removed."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}

@@ -95,7 +95,13 @@ import Foundation
         guard anyQuality || Self.serves(entry, preference) else { return nil }
         entries[track.id]?.used = Date()
         save()
-        return MusicPlaybackSelection(track: track, candidate: entry.candidate, stream: ResolvedMusicStream(url: file), probe: entry.probe,
+        // AI Enhance: a lossy kept song plays its enhanced copy once that is made; until then it plays as kept
+        // and the copy is made in the background for next time. Lossless is never enhanced.
+        var play = file
+        if AudioEnhanceModel.isOn, !entry.probe.format.isLossless {
+            if let enhanced = AudioEnhanceModel.ready(file) { play = enhanced } else { AudioEnhanceModel.prepare(file) }
+        }
+        return MusicPlaybackSelection(track: track, candidate: entry.candidate, stream: ResolvedMusicStream(url: play), probe: entry.probe,
                                       degraded: preference.wantsLossless && !entry.probe.format.isLossless, attempts: [], untried: [])
     }
 
@@ -146,6 +152,7 @@ import Foundation
             self.evict()
             self.save()
             Diagnostics.shared.record(.info, "music", "song kept in the cache: \(kept >> 10) KB, \(probe.format.label)")
+            if !probe.format.isLossless { AudioEnhanceModel.prepare(root.appending(path: name)) }
         }
         job = (id, task)
     }
@@ -174,6 +181,7 @@ import Foundation
         job?.task.cancel(); job = nil
         entries = [:]
         try? FileManager.default.removeItem(at: root)
+        AudioEnhanceModel.removeAll()
     }
 
     /// Drops the songs played longest ago until the rest fit.

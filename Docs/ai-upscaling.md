@@ -26,11 +26,27 @@ Neither model ships in the app. Each one is downloaded from the CDN the first ti
 
 `https://download.getmegaportal.com/yingxia/models/v1/` is in the R2 bucket `megaportal-downloads`, under `yingxia/models/v1/`.
 
-- `models.json` lists each model: `{id, kind: "anime4k"|"coreml", files: [{path, name, size, sha256}]}`. It is cached for 10 minutes.
+- `models.json` lists each model: `{id, kind: "anime4k"|"coreml"|"onnx", files: [{path, name, size, sha256, mirrors?}]}`. It is cached for 10 minutes.
+- `mirrors` are the same file at absolute HTTPS addresses elsewhere (the maker's own release page): the CDN is
+  tried first, then each mirror, every source checked against the same size and SHA-256. One link serves where
+  the other is blocked — GitHub/Hugging Face in mainland China, the CDN elsewhere. Settings › Local Cache ›
+  AI Models lists every model to download ahead or delete; none is bundled.
 - Model files are immutable and cached for 1 year. To change a model, add a new file name; never overwrite one.
 - `anime4k/<name>.a4k` is one file per Anime4K model.
 - `waifu2x/<id>/…` holds a Core ML package's files (`Manifest.json`, `Data/com.apple.CoreML/model.mlmodel`, `…/weights/weight.bin`).
-- Each folder has a `LICENSE` file.
+- `manga/manga-colorizer-int8.onnx` is AI Coloring's network, copied unchanged from [lookx2/manga-colorization](https://huggingface.co/lookx2/manga-colorization) (revision `9b421e3e`), as Hugging Face is blocked in mainland China. Its author states no license.
+- `audio/audioreconstructor-v2.0.2.onnx` is Music AI Enhance's network (112,608,277 bytes, SHA-256
+  `b08db07825ebb164a927e9ef50dc5e566d1c13c0515af039fc2350b7a523c379`), copied unchanged from
+  [rohan-prasen/audioreconstruction](https://github.com/rohan-prasen/audioreconstruction) release
+  `audioreconstructor-v2.0.2` (MIT), with that release URL as its mirror. To publish it, upload the file and add
+  to `models.json`: `{"id": "audioreconstructor-v2.0.2", "kind": "onnx", "files": [{"path":
+  "audio/audioreconstructor-v2.0.2.onnx", "name": "model.onnx", "size": 112608277, "sha256":
+  "b08db07825ebb164a927e9ef50dc5e566d1c13c0515af039fc2350b7a523c379", "mirrors":
+  ["https://github.com/rohan-prasen/audioreconstruction/releases/download/audioreconstructor-v2.0.2/model.onnx"]}]}`.
+  It hears stereo 44.1 kHz in 131072-sample segments (`audio` → `audio_out`); `AudioEnhanceModel` enhances a
+  kept lossy song whole, off the playback path, into a derived file. Its benchmark does not beat 256 kbps MP3,
+  so lossless is never enhanced and the switch is off by default.
+- Each other folder has a `LICENSE` file.
 
 Cloudflare refuses Python's default user agent (403). Check with `curl`.
 

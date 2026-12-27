@@ -38,7 +38,7 @@ public enum AIUpscaleUse: Sendable { case pages, video }
 /// Where the upscalers' models come from and where they are kept. The CDN lists them in `models.json`: each model is one
 /// Anime4K weights file (`.a4k`, a few KB), or the files of a Core ML package (Waifu2x, about 1 MB) that is compiled
 /// on the device once downloaded. Every file is checked against the SHA-256 the list gives. AI Coloring's network
-/// (`MangaColorModel`) isn't on the CDN: it comes from where its maker publishes it, at one fixed revision.
+/// (`MangaColorModel`, `.onnx`) is listed too: Hugging Face, where its maker publishes it, is blocked in mainland China.
 @MainActor @Observable public final class AIUpscaleModels {
     public static let shared = AIUpscaleModels()
     public nonisolated static let catalogURL = URL(string: "https://download.getmegaportal.com/yingxia/models/v1/models.json")!
@@ -57,7 +57,7 @@ public enum AIUpscaleUse: Sendable { case pages, video }
     @ObservationIgnored private var catalog: Catalog?
 
     nonisolated static var folder: URL {
-        URL.applicationSupportDirectory.appending(path: "AIUpscale", directoryHint: .isDirectory)
+        URL.keptFiles.appending(path: "AIUpscale", directoryHint: .isDirectory)
     }
 
     /// Where a downloaded model is: an `.a4k` file or a compiled `.mlmodelc` folder; nil until downloaded.
@@ -107,8 +107,7 @@ public enum AIUpscaleUse: Sendable { case pages, video }
         }
         states[id] = .downloading(0)
         let task = Task { () throws -> URL in
-            let listed = Self.published[id] == nil ? try await self.loadCatalog().models.first(where: { $0.id == id }) : Self.published[id]
-            guard let model = listed else { throw AIUpscaleError.unknownModel(id) }
+            guard let model = try await self.loadCatalog().models.first(where: { $0.id == id }) else { throw AIUpscaleError.unknownModel(id) }
             return try await Self.download(model) { done in
                 Task { @MainActor in if case .downloading = self.states[id] { self.states[id] = .downloading(done) } }
             }
@@ -127,6 +126,35 @@ public enum AIUpscaleUse: Sendable { case pages, video }
         }
     }
 
+    /// Every model Settings › AI Models lists, downloaded or not: the picture models and AI Coloring (already
+    /// downloaded on first use, never bundled) and the music reconstruction network (about 107 MB, so it is only
+    /// fetched when asked for there or by switching AI Enhance on).
+    public nonisolated static let known: [(id: String, title: String)] = [
+        ("anime4k-upscale-denoise-L", "Anime4K (comic pages)"),
+        ("anime4k-restore-M", "Anime4K Restore (video)"),
+        ("anime4k-upscale-M", "Anime4K (video)"),
+        ("anime4k-upscale-S", "Anime4K (video, light)"),
+        ("waifu2x-art-noise1", "Waifu2x"),
+        (MangaColorModel.modelID, "AI Coloring"),
+        (AudioEnhanceModel.modelID, "Music AI Enhance"),
+    ]
+
+    /// Bytes one downloaded model takes; 0 when it isn't here.
+    public nonisolated static func size(_ id: String) -> Int64 {
+        guard let url = installed(id) else { return 0 }
+        if let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize { return Int64(bytes) }
+        guard let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total: Int64 = 0
+        for case let file as URL in files { total += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        return total
+    }
+
+    /// Deletes one downloaded model (Settings › AI Models); it downloads again when next needed.
+    public func remove(_ id: String) {
+        if let url = Self.installed(id) { try? FileManager.default.removeItem(at: url) }
+        states[id] = .missing
+    }
+
     /// Deletes every downloaded model (Settings › Storage).
     public func removeAll() {
         try? FileManager.default.removeItem(at: Self.folder)
@@ -143,18 +171,14 @@ public enum AIUpscaleUse: Sendable { case pages, video }
     // MARK: Catalog
 
     struct Catalog: Decodable {
-        struct File: Decodable { let path: String; let name: String; let size: Int; let sha256: String }
+        /// `path` is on the app's CDN (relative to the list); `mirrors` are the same file elsewhere (the maker's own
+        /// release page), tried in order when the CDN can't be reached or answers damaged. Every source is checked
+        /// against the same size and SHA-256, so a mirror can never substitute a different model.
+        struct File: Decodable { let path: String; let name: String; let size: Int; let sha256: String; let mirrors: [String]? }
         struct Model: Decodable { let id: String; let kind: String; let files: [File] }
         let version: Int
         let models: [Model]
     }
-
-    /// Models published by their makers, not listed on the CDN.
-    nonisolated static let published: [String: Catalog.Model] = [
-        MangaColorModel.modelID: .init(id: MangaColorModel.modelID, kind: "onnx", files: [
-            .init(path: "https://huggingface.co/lookx2/manga-colorization/resolve/9b421e3e89598aa3563be53f94cfd58b65b49702/manga-colorizer-int8.onnx",
-                  name: "manga-colorizer-int8.onnx", size: 32_536_990, sha256: "cbf5f19c289107f37de2add52b03c6ed713800a33ac2baf80ad3188c22c152f3")])
-    ]
 
     private func loadCatalog() async throws -> Catalog {
         if let catalog { return catalog }
@@ -199,23 +223,40 @@ public enum AIUpscaleUse: Sendable { case pages, video }
         #endif
         var done = 0
         for file in model.files {
-            guard let url = URL(string: file.path, relativeTo: catalogURL)?.absoluteURL else { throw AIUpscaleError.download(file.name) }
-            // Never from the URL cache: the files are served as immutable, so a copy cached before a model was replaced
-            // would fail its digest for good.
-            let (temporary, response) = try await URLSession.shared.download(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
-                                                                                         timeoutInterval: 60),
-                                                                              delegate: Progress { [done] part in progress((Double(done) + part * Double(file.size)) / Double(total)) })
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AIUpscaleError.download(file.name) }
-            let data = try Data(contentsOf: temporary)
-            try? manager.removeItem(at: temporary)
-            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            guard data.count == file.size, digest == file.sha256 else {
-                // What arrived instead, for a report: a proxy's page, a cut-off file, or an older model.
-                let head = data.prefix(16).map { String(format: "%02x", $0) }.joined()
-                let type = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? "-"
-                Diagnostics.shared.record(.warning, "upscale", "\(file.name) from \(url.host() ?? "-"): got \(data.count) bytes sha256 \(digest.prefix(12)) type \(type) head \(head), expected \(file.size) bytes sha256 \(file.sha256.prefix(12))")
-                throw AIUpscaleError.corrupt(file.name)
+            // The CDN first (it answers where GitHub and Hugging Face are blocked), then each mirror the list
+            // gives (for where the CDN is the one that can't be reached). A source that fails or answers damaged
+            // falls through to the next; only when every source has failed does the download fail.
+            let sources = ([file.path] + (file.mirrors ?? [])).compactMap { URL(string: $0, relativeTo: catalogURL)?.absoluteURL }
+                .filter { $0.scheme == "https" }
+            guard !sources.isEmpty else { throw AIUpscaleError.download(file.name) }
+            var data: Data?
+            var lastError: Error = AIUpscaleError.download(file.name)
+            for url in sources {
+                do {
+                    // Never from the URL cache: the files are served as immutable, so a copy cached before a model
+                    // was replaced would fail its digest for good. A large model (the music network) gets longer.
+                    let (temporary, response) = try await URLSession.shared.download(
+                        for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 300),
+                        delegate: Progress { [done] part in progress((Double(done) + part * Double(file.size)) / Double(total)) })
+                    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AIUpscaleError.download(file.name) }
+                    let arrived = try Data(contentsOf: temporary)
+                    try? manager.removeItem(at: temporary)
+                    let digest = SHA256.hash(data: arrived).map { String(format: "%02x", $0) }.joined()
+                    guard arrived.count == file.size, digest == file.sha256 else {
+                        // What arrived instead, for a report: a proxy's page, a cut-off file, or an older model.
+                        let head = arrived.prefix(16).map { String(format: "%02x", $0) }.joined()
+                        let type = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? "-"
+                        Diagnostics.shared.record(.warning, "upscale", "\(file.name) from \(url.host() ?? "-"): got \(arrived.count) bytes sha256 \(digest.prefix(12)) type \(type) head \(head), expected \(file.size) bytes sha256 \(file.sha256.prefix(12))")
+                        throw AIUpscaleError.corrupt(file.name)
+                    }
+                    data = arrived
+                    break
+                } catch {
+                    lastError = error
+                    Diagnostics.shared.record(.warning, "upscale", "\(file.name) from \(url.host() ?? "-") failed: \(Diagnostics.describe(error))")
+                }
             }
+            guard let data else { throw lastError }
             // `name` is the file's place in the model: "upscale-M.a4k", or "Data/com.apple.CoreML/model.mlmodel" in a package.
             let destination = staging.appending(path: file.name)
             guard isInside(file.name) else {

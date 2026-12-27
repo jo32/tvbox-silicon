@@ -28,6 +28,10 @@ struct CacheSettingsView: View {
                     StorageCleanupView()
                 }
                 .accessibilityIdentifier("cache.storageCleanup")
+                SettingsLinkRow(symbol: "cpu", tint: .purple, title: L10n.text("AI Models")) {
+                    AIModelManagerView()
+                }
+                .accessibilityIdentifier("cache.aiModels")
             }
             SettingsGroup(title: L10n.text("Cached Content"), footer: L10n.text("Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained.")) {
                 SettingsRow(symbol: "internaldrive", tint: Brand.cyan, title: ByteCountFormatter.string(fromByteCount: Int64(summary.bytes), countStyle: .file))
@@ -86,6 +90,7 @@ struct CacheSettingsView: View {
             }
             .accessibilityIdentifier("cache.songCacheSize")
             #endif
+            MusicAIEnhanceToggle()
             SettingsActionRow(symbol: "trash", title: L10n.text("Clear Song Cache"), destructive: true) {
                 MusicSongCache.shared.clear()
                 songs = SongCacheSummary()
@@ -218,6 +223,7 @@ struct CacheSettingsView: View {
             await Task.detached {
                 MediaCache.shared.clear(); URLCache.shared.removeAllCachedResponses(); PlaybackRescue.removeLeftoverCopies()
                 BufferAhead.removeLeftovers()
+                MangaColoredPages.device.clear()
                 MangaImages.clearCache()
                 // Not generated subtitle tracks (SpeechSubtitleCache): they take a long time to make again.
                 NovelSpeechCache.removeAll()

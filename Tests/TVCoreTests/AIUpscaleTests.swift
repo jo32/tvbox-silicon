@@ -30,6 +30,15 @@ import Testing
         #expect(!AIUpscaleModels.isInside("Data\\model"))
     }
 
+    @Test func catalogMirrorsDecode() throws {
+        // A file may name mirrors (the maker's page) beside its CDN path; older lists without them still decode.
+        let json = #"{"version":1,"models":[{"id":"m","kind":"onnx","files":[{"path":"audio/m.onnx","name":"model.onnx","size":3,"sha256":"abc","mirrors":["https://example.com/model.onnx"]},{"path":"a.a4k","name":"a.a4k","size":1,"sha256":"def"}]}]}"#
+        let catalog = try JSONDecoder().decode(AIUpscaleModels.Catalog.self, from: Data(json.utf8))
+        #expect(catalog.models.first?.files.first?.mirrors == ["https://example.com/model.onnx"])
+        #expect(catalog.models.first?.files.last?.mirrors == nil)
+        #expect(AIUpscaleModels.known.contains { $0.id == AudioEnhanceModel.modelID })
+    }
+
     @Test func refusesDamagedModels() throws {
         let good = try model()
         #expect(throws: (any Error).self) { try Anime4KNetwork.Description(data: Data("A4K2".utf8) + good.dropFirst(4)) }
