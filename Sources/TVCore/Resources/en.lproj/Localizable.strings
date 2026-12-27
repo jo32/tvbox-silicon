@@ -2340,6 +2340,12 @@
 "Font Size" = "Font Size";
 "Line Spacing" = "Line Spacing";
 "Lyrics Blur" = "Lyrics Blur";
+"Font Weight" = "Font Weight";
+"Lyrics Light" = "Light";
+"Regular" = "Regular";
+"Semibold" = "Semibold";
+"Text Alignment" = "Text Alignment";
+"Center" = "Center";
 "Margins" = "Margins";
 "Appearance" = "Appearance";
 "Light" = "Light";

@@ -2337,6 +2337,12 @@
 "Font Size" = "文字サイズ";
 "Line Spacing" = "行間";
 "Lyrics Blur" = "歌詞のぼかし";
+"Font Weight" = "フォントの太さ";
+"Lyrics Light" = "細字";
+"Regular" = "標準";
+"Semibold" = "やや太字";
+"Text Alignment" = "文字の配置";
+"Center" = "中央";
 "Margins" = "余白";
 "Appearance" = "外観";
 "Light" = "ライト";

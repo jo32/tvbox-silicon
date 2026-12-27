@@ -2340,6 +2340,12 @@
 "Font Size" = "字号";
 "Line Spacing" = "行距";
 "Lyrics Blur" = "歌词模糊";
+"Font Weight" = "字体粗细";
+"Lyrics Light" = "细体";
+"Regular" = "常规";
+"Semibold" = "半粗";
+"Text Alignment" = "文字对齐";
+"Center" = "居中";
 "Margins" = "页边距";
 "Appearance" = "外观";
 "Light" = "浅色";

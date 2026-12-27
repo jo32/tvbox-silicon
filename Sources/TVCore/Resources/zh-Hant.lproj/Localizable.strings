@@ -2337,6 +2337,12 @@
 "Font Size" = "字級";
 "Line Spacing" = "行距";
 "Lyrics Blur" = "歌詞模糊";
+"Font Weight" = "字體粗細";
+"Lyrics Light" = "細體";
+"Regular" = "常規";
+"Semibold" = "半粗";
+"Text Alignment" = "文字對齊";
+"Center" = "置中";
 "Margins" = "頁邊距";
 "Appearance" = "外觀";
 "Light" = "淺色";

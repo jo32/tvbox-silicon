@@ -2337,6 +2337,12 @@
 "Font Size" = "글자 크기";
 "Line Spacing" = "줄 간격";
 "Lyrics Blur" = "가사 흐림";
+"Font Weight" = "글꼴 굵기";
+"Lyrics Light" = "얇게";
+"Regular" = "보통";
+"Semibold" = "세미볼드";
+"Text Alignment" = "텍스트 정렬";
+"Center" = "가운데";
 "Margins" = "여백";
 "Appearance" = "모양";
 "Light" = "라이트";
