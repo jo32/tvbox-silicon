@@ -1111,13 +1111,26 @@ struct NovelShelfBookButton<Face: View>: View {
     /// read here shows its page, which says why.
     static func open(_ entry: NovelLibrary.ShelfBook, in appStore: Store, details: () -> Void) async -> NovelReading? {
         let store = NovelStore.shared, book = entry.book
+        // An audiobook's current chapter resolves while its table of contents is fetched, so
+        // opening waits for the slower of the two, not both in turn. A failure, or a start
+        // chapter the fresh table moved, falls back to resolving when the player asks.
+        let resolving: Task<(chapter: NovelChapter, channel: Channel)?, Never>? = book.isAudio ? Task {
+            guard let saved = await NovelBooks.shared.savedChapters(book) else { return nil }
+            let start = entry.readingStart(in: saved, fromShelf: true)
+            guard let chapter = saved.first(where: { $0.index == start.chapter && !$0.isVolume }),
+                  let channel = try? await NovelListening.channel(for: .init(book: book, chapter: chapter, count: saved.count))
+            else { return nil }
+            return (chapter, channel)
+        } : nil
         let chapters = await store.chaptersForReading(entry)
         guard let current = store.shelfBook(book), current.book.id == book.id else { return nil }
         guard !chapters.isEmpty else { details(); return nil }
         let start = current.readingStart(in: chapters, fromShelf: true)
         // An audiobook's chapters play in the music player (#1130), from the second it stopped.
         if book.isAudio {
-            appStore.listen(to: book, chapters: chapters, from: start.chapter, at: start.position > 0 && current.chapterIndex == start.chapter ? current.seconds : nil)
+            let resolved = await resolving?.value
+            let stream = resolved.flatMap { $0.chapter.index == start.chapter && $0.chapter.url == chapters.first(where: { $0.index == start.chapter })?.url ? $0.channel : nil }
+            appStore.listen(to: book, chapters: chapters, from: start.chapter, at: start.position > 0 && current.chapterIndex == start.chapter ? current.seconds : nil, stream: stream)
             return nil
         }
         return NovelReading(book: book, chapters: chapters, chapter: min(start.chapter, chapters.count - 1), position: start.position)
