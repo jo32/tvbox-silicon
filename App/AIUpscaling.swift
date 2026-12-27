@@ -400,10 +400,7 @@ struct MangaUpscaleModelBanner: View {
     @StoredSetting(MangaPageUpscaling.key) private var stored = MangaPageUpscaling.off.rawValue
     /// AI Coloring's model is spoken for here too, once the viewer switched it on.
     var colors = false
-    /// And what reads pages for Translate Page.
-    var translates = false
     @State private var wantsColors = false
-    @State private var wantsText = false
     var body: some View {
         VStack(spacing: 8) {
             if let upscaler = (MangaPageUpscaling(rawValue: stored) ?? .off).upscaler {
@@ -413,12 +410,8 @@ struct MangaUpscaleModelBanner: View {
             if wantsColors {
                 MangaModelBanner(ids: [MangaColorModel.modelID], name: L10n.text("AI Coloring"), ready: L10n.text("Coloring pages on this device"))
             }
-            if wantsText {
-                MangaModelBanner(ids: [MangaTextModel.modelID], name: L10n.text("Text Recognition"), ready: L10n.text("Reading pages on this device"))
-            }
         }
         .onChange(of: colors, initial: true) { _, on in if on, MangaColoringEngine.current == .device { wantsColors = true } }
-        .onChange(of: translates, initial: true) { _, on in if on { wantsText = true } }
     }
 }
 
