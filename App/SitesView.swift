@@ -6020,7 +6020,7 @@ struct VideoDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .background { EdgeSwipeBack(enabled: !fullScreen, pictureHeight: playerHeight, goBack: { dismiss() }) }
         .toolbar(.hidden, for: .tabBar)
-        .background { HoldTabBarHidden() }
+        .background { HoldTabBarHidden(givesStripToPage: true) }
         .onAppear {
             store.watchPageScopes.formUnion(watchScopes)
             PlayerOrientation.holdPortrait(true)
@@ -6232,7 +6232,7 @@ struct VideoDetailView: View {
     /// it upright again returns to the page. The watch page holds the interface upright (`PlayerOrientation`), so it
     /// doesn't turn by itself: this listens to the phone's own turning instead.
     private func phoneTurned() {
-        guard watchChannel != nil, PlayerOrientation.available, scenePhase == .active else { return }
+        guard watchChannel != nil, PlayerOrientation.available, !PlayerOrientation.holding, scenePhase == .active else { return }
         switch UIDevice.current.orientation {
         case .landscapeLeft, .landscapeRight:
             guard !fullScreen else { return }
@@ -7729,10 +7729,14 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
 
         /// SwiftUI keeps the bar's strip out of the page's safe area until something else changes it, such as a turn: the
         /// player's controls stood a bar's height too high. Moving the insets there and back has it look again. Not
-        /// during the layout pass this is called from.
+        /// during the layout pass this is called from, nor while the phone turns (#10184).
         private func giveStrip(to page: UIViewController?) {
-            DispatchQueue.main.async { [weak page] in
+            DispatchQueue.main.async { [weak self, weak page] in
                 guard let page else { return }
+                if let turn = page.transitionCoordinator {
+                    turn.animate(alongsideTransition: nil) { _ in self?.giveStrip(to: page) }
+                    return
+                }
                 let insets = page.additionalSafeAreaInsets
                 page.additionalSafeAreaInsets.bottom += 1
                 page.view.layoutIfNeeded()

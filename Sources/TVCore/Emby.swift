@@ -95,7 +95,58 @@ public actor Emby {
     /// A folder for its page as a title: its files, each once, and a line for each version its episodes are kept in (#9643).
     func folder(_ server: AListServer, id: String) async throws -> (files: [CloudFile], versions: [(label: String, files: [CloudFile])]) {
         if id == "/" { return (try await views(server), []) }
-        return Self.folder(try await rawItems(server, id: id, versions: true).items, server: server)
+        let items = try await rawItems(server, id: id, versions: true).items
+        if let seasons = await seasons(server, id: id, of: items) { return (seasons, []) }
+        return Self.folder(await withVersions(items, server: server), server: server)
+    }
+
+    /// A series' seasons as folders, when the server gave every season's episodes at once as the series' own: they stood in
+    /// one line, three episodes 1 together (#10373). Nil for anything else, and where the seasons don't list by themselves.
+    private func seasons(_ server: AListServer, id: String, of items: [[String: Any]]) async -> [CloudFile]? {
+        guard Self.mixesSeasons(items), let user = try? await signedIn(server).user,
+              let answer = try? await call(server, query: ["UserId": user], { _ in "/Shows/\(id)/Seasons" }) as? [String: Any],
+              let seasons = answer["Items"] as? [[String: Any]] else { return nil }
+        let folders = seasons.compactMap { season in
+            Self.file(season.merging(["IsFolder": true]) { $1 }, server: server)
+        }
+        guard folders.count > 1, let first = folders.first, first.id != id,
+              let inside = try? await rawItems(server, id: first.id).items, !inside.isEmpty, !Self.mixesSeasons(inside) else { return nil }
+        return folders
+    }
+    static func mixesSeasons(_ items: [[String: Any]]) -> Bool {
+        !items.isEmpty && items.allSatisfy { $0["Type"] as? String == "Episode" } && Set(items.compactMap { ($0["ParentIndexNumber"] as? NSNumber)?.intValue }).count > 1
+    }
+
+    /// A season's episodes with every version of each. Some servers list one media source an episode whatever they are asked,
+    /// and name the others only on the episode's own page (#10243). The first episode's page tells: one request where
+    /// episodes have one version, and where they have more, the others' pages too, a few at a time.
+    private func withVersions(_ items: [[String: Any]], server: AListServer) async -> [[String: Any]] {
+        func listed(_ item: [String: Any]) -> Int { (item["MediaSources"] as? [Any])?.count ?? 0 }
+        let episodes = items.indices.filter { items[$0]["Type"] as? String == "Episode" && items[$0]["Id"] is String }
+        guard let first = episodes.first, episodes.count <= 200, episodes.allSatisfy({ listed(items[$0]) <= 1 }),
+              let sources = await mediaSources(server, id: items[first]["Id"] as? String ?? ""), sources.count > 1 else { return items }
+        var out = items
+        out[first]["MediaSources"] = sources
+        var next = 1
+        while next < episodes.count, !Task.isCancelled {
+            let batch = episodes[next..<min(next + 6, episodes.count)]
+            next += batch.count
+            let asked = batch.map { place in
+                let id = items[place]["Id"] as? String ?? ""
+                return (place, Task { await self.mediaSourcesData(server, id: id) })
+            }
+            for (place, task) in asked {
+                if let data = await task.value, let sources = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]], !sources.isEmpty { out[place]["MediaSources"] = sources }
+            }
+        }
+        return out
+    }
+    private func mediaSources(_ server: AListServer, id: String) async -> [[String: Any]]? {
+        (try? await call(server) { "/Users/\($0)/Items/\(id)" } as? [String: Any])?["MediaSources"] as? [[String: Any]]
+    }
+    /// As data, which passes between tasks.
+    private func mediaSourcesData(_ server: AListServer, id: String) async -> Data? {
+        await mediaSources(server, id: id).flatMap { try? JSONSerialization.data(withJSONObject: $0) }
     }
 
     /// The files as `folder` gives them: every item once, playing the version the server lists first, then for each version

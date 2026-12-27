@@ -1558,6 +1558,21 @@ import CoreAudio
         return true
     }
 
+    /// AVPlayer can go on waiting in the middle of an episode with ten seconds and more loaded, on a link that only just
+    /// keeps up: pausing and playing again was the way on (#10328). Asked to play after a few seconds of that, as after a jump.
+    private func resumeIfReady(_ item: AVPlayerItem) {
+        let reason = player.reasonForWaitingToPlay
+        guard !isLive, showsPicture, item.status == .readyToPlay, player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+              reason == .toMinimizeStalls || reason == .evaluatingBufferingRate,
+              case let now = player.currentTime(),
+              let loaded = item.loadedTimeRanges.lazy.map(\.timeRangeValue).first(where: { CMTimeRangeContainsTime($0, time: now) }),
+              CMTimeRangeGetEnd(loaded).seconds - now.seconds >= 10 else { readyWaits = 0; return }
+        readyWaits += 1
+        guard readyWaits >= 4 else { return }
+        readyWaits = 0
+        resumeAfterJump()
+    }
+
     /// An episode that waits at one position for a minute while more than a minute of its video came in (`StuckPlayback`,
     /// #4716) won't play by waiting longer: the next line, the catalog's next line, else a message saying so, as for a
     /// picture that never draws. Before, the spinner ran until the viewer gave up.
@@ -2273,6 +2288,8 @@ import CoreAudio
     @ObservationIgnored private var jumpResume: Task<Void, Never>?
     /// Where the clock was at the last jump notice or once-a-second sample: none before the first sample, so the
     /// seek that restores a saved place (which has its own start, `restorePositionIfNeeded`) isn't taken for one.
+    /// Seconds spent waiting with enough loaded (`resumeIfReady`).
+    @ObservationIgnored private var readyWaits = 0
     @ObservationIgnored private var clockMark: SeekResume.Clock?
     private func markClock() {
         let seconds = player.currentTime().seconds
@@ -3996,6 +4013,7 @@ import CoreAudio
         playCopyIfSlow(channel, waiting: item.status == .unknown || item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
                            && player.reasonForWaitingToPlay != .waitingForCoordinatedPlayback, generation: activeGeneration)
         if reopenIfSilent(item, received: next.received, channel: channel, url: url, generation: activeGeneration) { return false }
+        resumeIfReady(item)
         if leaveIfStuck(item, received: next.received, required: next.required, channel: channel) { return false }
         if !showsPicture || next.received == 0 { next.loaded = startEarlyIfKeepingUp(item, streamed: cloud != nil && liveTransfer == nil) }
         if transfer.received == 0, transfer.loaded == 0, next.received > 0 || next.loaded > 0 { note(L10n.text("Receiving video from %@", Self.server(next.host))) }

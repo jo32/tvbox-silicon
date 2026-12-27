@@ -26,6 +26,16 @@ import VideoToolbox
         #expect(CloudFile.playsOriginal("a.mkv") && CloudFile.playsOriginal("a.mp4") && !CloudFile.playsOriginal("a.ape"))
     }
 
+    /// Memory short, a 4K film's pictures go before its sound, and one played doesn't come back for a subtitle (#10328).
+    @Test func picturesGoFirstAndAreMadeOnce() {
+        let order = [(true, false, 3), (true, false, 40), (true, true, 40), (false, false, 5), (false, true, 5)]
+            .map { RemuxSession.evictionOrder(served: $0.0, sound: $0.1, distance: $0.2) }
+        #expect(order.indices.sorted { order[$0] < order[$1] } == [1, 0, 2, 3, 4])
+        #expect(RemuxSession.makesWhole(7, pictured: [], asked: false))
+        #expect(!RemuxSession.makesWhole(7, pictured: [7], asked: false))
+        #expect(RemuxSession.makesWhole(7, pictured: [7], asked: true))
+    }
+
     @Test func segmentsHandOutTheirBytesInBoundedReads() async throws {
         let segment = RemuxSegment()
         let pieces = (0..<100).map { piece in Data((0..<40_000).map { UInt8(truncatingIfNeeded: $0 * 7 + piece) }) }

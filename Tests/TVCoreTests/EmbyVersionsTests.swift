@@ -40,6 +40,25 @@ struct EmbyVersionsTests {
         #expect(Emby.folder([items[1]], server: server).versions.isEmpty)
     }
 
+    /// A server that lists one version an episode and names the others on the episode's own page (#10243).
+    @Test func versionsOnlyOnAnEpisodesPageAreFound() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [OneVersionLists.self]
+        let folder = try await Emby(session: URLSession(configuration: configuration)).folder(server, id: "season")
+        #expect(folder.files.map(\.id) == ["e1", "e2", "e3"] && folder.versions.map(\.label) == ["1080P", "4K"])
+        #expect(folder.versions.last?.files.map(\.id) == ["e1@e1-4k", "e2@e2-4k", "e3@e3-4k"])
+    }
+
+    /// A server that answers a series with all its episodes: its seasons are asked for by name (#10373).
+    @Test func aSeriesGivenFlatListsItsSeasons() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FlatSeries.self]
+        let emby = Emby(session: URLSession(configuration: configuration))
+        let series = try await emby.folder(server, id: "series")
+        #expect(series.files.map(\.name) == ["Season 1", "Season 2"] && series.files.allSatisfy(\.isFolder) && series.versions.isEmpty)
+        #expect(try await emby.folder(server, id: "s2").files.map(\.id) == ["s2e1", "s2e2"])
+    }
+
     @Test func oneVersionStaysOneFile() {
         let item: [String: Any] = ["Id": "m1", "Name": "Heat", "Type": "Movie", "IsFolder": false, "MediaSources": [source("m1", width: 3840, height: 2160)]]
         #expect(Emby.files(item, server: server).map(\.id) == ["m1"])
@@ -99,5 +118,50 @@ struct EmbyVersionsTests {
         // The version playing has its own.
         #expect(Emby.subtitles(item, id: "m1@s2", server: server).map { value($0, "id") } == ["m1#s2#7"])
         #expect(Emby.subtitles(["Id": "m1"], id: "m1", server: server).isEmpty)
+    }
+}
+
+private final class OneVersionLists: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        func source(_ id: String, _ width: Int, _ height: Int) -> [String: Any] {
+            ["Id": id, "Path": "/m/\(id).mkv", "Container": "mkv", "MediaStreams": [["Type": "Video", "Width": width, "Height": height]]]
+        }
+        func episode(_ number: Int, all: Bool) -> [String: Any] {
+            ["Id": "e\(number)", "Name": "Part", "Type": "Episode", "IndexNumber": number, "IsFolder": false,
+             "MediaSources": [source("e\(number)", 1920, 1080)] + (all ? [source("e\(number)-4k", 3840, 2160)] : [])]
+        }
+        let path = request.url!.path
+        let answer: [String: Any] = if path.hasSuffix("AuthenticateByName") { ["AccessToken": "t", "User": ["Id": "u"]] }
+            else if path.hasSuffix("/Views") { ["Items": []] }
+            else if path.hasSuffix("/Items") { ["Items": (1...3).map { episode($0, all: false) }, "TotalRecordCount": 3] }
+            else { episode(Int(path.suffix(1)) ?? 1, all: true) }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: answer))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+private final class FlatSeries: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        func episodes(_ season: Int) -> [[String: Any]] {
+            (1...2).map { ["Id": "s\(season)e\($0)", "Name": "Part", "Type": "Episode", "IndexNumber": $0, "ParentIndexNumber": season, "IsFolder": false, "Container": "mkv"] }
+        }
+        let path = request.url!.path, query = request.url!.query() ?? ""
+        let answer: [String: Any] = if path.hasSuffix("AuthenticateByName") { ["AccessToken": "t", "User": ["Id": "u"]] }
+            else if path.hasSuffix("/Views") { ["Items": []] }
+            else if path.hasSuffix("/Shows/series/Seasons") { ["Items": (1...2).map { ["Id": "s\($0)", "Name": "Season \($0)", "Type": "Season"] }] }
+            else if query.contains("ParentId=series") { ["Items": episodes(2) + episodes(1)] }
+            else if query.contains("ParentId=s1") { ["Items": episodes(1)] }
+            else if query.contains("ParentId=s2") { ["Items": episodes(2)] }
+            else { [:] }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: answer))
+        client?.urlProtocolDidFinishLoading(self)
     }
 }

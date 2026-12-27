@@ -588,6 +588,9 @@ struct MobilePlayerView: View {
             #endif
         }
         .onDisappear {
+            #if os(iOS)
+            PlayerOrientation.hold(false)
+            #endif
             cancelPendingTap()
             clock.detach()
             // Floating in Picture in Picture, the video plays on and keeps Now Playing (`FloatingPlayback.end`
@@ -1380,6 +1383,9 @@ struct MobilePlayerView: View {
         cancelPendingTap()
         lockTask?.cancel()
         withAnimation(.easeOut(duration: 0.2)) { locked = lock }
+        #if os(iOS)
+        PlayerOrientation.hold(lock)
+        #endif
         if lock {
             // The picture to itself; the lock button stays a moment to show where it is.
             endBoost()

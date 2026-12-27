@@ -647,12 +647,17 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                                  subscription: subscriptionRevision, mergesSources: mergesHistorySources)
         if let cached = visibleFavoritesCache, cached.stamp == stamp { return cached.items }
         // Before a subscription has loaded nothing can be checked: hiding every favorite then flashed "No Favorites Yet".
-        guard subscription != nil else { return favorites.items }
-        let present = presentSourceKeys
+        guard let subscription else { return favorites.items }
+        let present = presentSourceKeys, drives = Set(subscription.sites.filter(\.isCloudFiles).map(\.sourceKey))
+        // A drive's titles carry the address of whichever subscription came first when they were saved, which another
+        // device, or another order here, doesn't have: they are here while the drive is signed in (#10258).
+        func opens(_ video: FavoriteVideo) -> Bool {
+            present.contains("\(video.origin.absoluteString)|\(video.sourceKey)") || drives.contains(video.sourceKey)
+        }
         let items = favorites.items.filter { item in
             switch item {
-            case .video(let video): present.contains("\(video.origin.absoluteString)|\(video.sourceKey)")
-            case .episode(let episode): present.contains("\(episode.video.origin.absoluteString)|\(episode.video.sourceKey)")
+            case .video(let video): opens(video)
+            case .episode(let episode): opens(episode.video)
             default: true
             }
         }
@@ -2688,8 +2693,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     func isFavorite(_ channel: Channel) -> Bool { favorites.contains(.live(channel)) }
 
     func catalogClient(for video: FavoriteVideo) -> CatalogClient? {
-        guard let config = subscription,
-              let site = config.sites.first(where: { $0.origin(or: config.origin) == video.origin && $0.sourceKey == video.sourceKey }) else { return nil }
+        guard let config = subscription else { return nil }
+        guard let site = config.sites.first(where: { $0.origin(or: config.origin) == video.origin && $0.sourceKey == video.sourceKey }) else {
+            // At the address the favorite has, so its page knows it as that favorite (`visibleFavorites`).
+            guard config.sites.contains(where: { $0.isCloudFiles && $0.sourceKey == video.sourceKey }) else { return nil }
+            return CloudFilesSource.drive(sourceKey: video.sourceKey).map { CloudFilesSource.client($0, origin: video.origin) }
+        }
         return CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
     }
     /// A saved title whose source is gone (#8305, #6170): instead of dead-ending with an error, search the
