@@ -549,8 +549,18 @@ struct PlayerPanel: View {
                     Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
                     // One dimmed line with the network speed, when both stay on the picture (#7551).
-                    Toggle(isOn: $compactStatus) { Label(L10n.text("Compact Corner Readout"), menuIcon: "rectangle.fill") }
-                        .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus || !showsNetworkSpeed || !alwaysShowsNetworkSpeed)
+                    // Turning it on turns its prerequisites on too (#10250): the panel has no switch for
+                    // alwaysShowsNetworkSpeed, so gating on it left this row greyed out with no way through.
+                    Toggle(isOn: Binding(get: { compactStatus }, set: { on in
+                        compactStatus = on
+                        if on {
+                            showsStatus = true
+                            alwaysShowsStatus = true
+                            showsNetworkSpeed = true
+                            alwaysShowsNetworkSpeed = true
+                        }
+                    })) { Label(L10n.text("Compact Corner Readout"), menuIcon: "rectangle.fill") }
+                        .settingsSwitch()
                     Toggle(isOn: $statusOnTopLeft) { Label(L10n.text("Show on Top Left"), menuIcon: "rectangle.tophalf.inset.filled") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
                 }
