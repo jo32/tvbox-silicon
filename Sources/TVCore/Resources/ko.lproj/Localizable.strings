@@ -4496,6 +4496,9 @@
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "돌비 비전 프로필 7의 풀 향상 레이어(FEL, UHD 블루레이의 2레이어 형식)를 AetherEngine에서 두 레이어를 합성해 원래 색보정대로 재생합니다. 재생 엔진이 '자동'일 때도 마찬가지입니다. 끄면 기본 레이어만 재생합니다.";
 "Lossless Atmos & DTS:X" = "무손실 Atmos 및 DTS:X";
 "TrueHD Atmos and DTS:X play in AetherEngine with their height channels, as spatial audio on headphones or as Dolby Atmos on a receiver. Off, they play as lossless 7.1. The sound is rendered on this device, not passed through." = "TrueHD Atmos와 DTS:X를 AetherEngine으로 재생해 높이 채널을 유지합니다. 헤드폰에서는 공간 음향, 리시버에서는 Dolby Atmos로 들립니다. 끄면 무손실 7.1로 재생합니다. 소리는 이 기기에서 렌더링되며 패스스루가 아닙니다.";
+"Surround on Headphones" = "헤드폰 서라운드";
+"On ordinary wired or Bluetooth headphones, surround sound played in AetherEngine comes from around and above you (binaural rendering). Turn on Lossless Atmos & DTS:X to include their height channels. Other surround videos need AetherEngine as the Player Engine." = "일반 유선 또는 Bluetooth 헤드폰에서 AetherEngine이 재생하는 서라운드 사운드가 주변과 위쪽에서 들립니다(바이노럴 렌더링). 높이 채널까지 들으려면 '무손실 Atmos 및 DTS:X'를 켜세요. 다른 서라운드 동영상은 플레이어 엔진을 AetherEngine으로 설정해야 합니다.";
+" Headphones the system plays Spatial Audio on, such as AirPods, keep it." = " AirPods처럼 시스템이 공간 음향을 재생하는 헤드폰은 그대로 유지됩니다.";
 
 /* Music extension access (MusicExtensionAccess) */
 "Allow “%@” to Use Your Source Variables and Cookies?" = "“%@”에서 소스 변수와 쿠키를 사용하도록 허용하겠습니까?";

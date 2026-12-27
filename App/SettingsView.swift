@@ -490,7 +490,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
             case "liveLastChannel", "liveOnAirBadges", "liveSortLines", "liveMergePlaylists", "liveLogoAddress": .liveTV
             case "videoInfo", "infoHideAfter", "networkSpeed", "networkSpeedAlways", "dataSaver", "tagStyle",
                  "controlsStyle", "keepControls", "controlsHideDelay": .player
-            case "dolbyVisionFEL", "objectAudio": .picture
+            case "dolbyVisionFEL", "objectAudio", "headphoneSurround": .picture
             case "subtitleStyle", "subtitleSources", "subtitleLanguages", "subtitlePriority", "translationEngine": .subtitles
             default: .playback
             }
@@ -1412,6 +1412,7 @@ struct FormSettingsView: View {
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
     @StoredSetting(ObjectAudio.key) private var rendersObjectAudio = false
+    @StoredSetting(HeadphoneSurround.key) private var surroundsHeadphones = false
     // Settings the desktop player already obeys but this page never showed: ad skipping runs in the
     // HLS proxy, and the controls, skip buttons and held-arrow boost read the rest.
     @StoredSetting(AdSkip.key) private var skipsAds = true
@@ -2119,6 +2120,15 @@ struct FormSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.objectAudio")
                     .settingsAnchor(.playbackRow("objectAudio"))
+                }
+                // Surround as binaural stereo on headphones, in AetherEngine (Docs/object-audio.md).
+                if AetherEngineLoader.isAvailable {
+                    Toggle(isOn: $surroundsHeadphones) {
+                        FormLabel(symbol: "headphones", tint: .purple, title: L10n.text("Surround on Headphones"), subtitle: HeadphoneSurround.note)
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.headphoneSurround")
+                    .settingsAnchor(.playbackRow("headphoneSurround"))
                 }
             } header: {
                 Text(L10n.text("Picture"))
@@ -3062,6 +3072,10 @@ private extension FormSettingsView {
             add(.playbackRow("objectAudio"), title: L10n.text("Lossless Atmos & DTS:X"), section: secPlayback,
                 keywords: ["truehd", "atmos", "dts:x", "dtsx", "spatial audio", "passthrough", "全景声", "空间音频", "源码", "直通", "音效"])
         }
+        if AetherEngineLoader.isAvailable {
+            add(.playbackRow("headphoneSurround"), title: L10n.text("Surround on Headphones"), section: secPlayback,
+                keywords: ["headphones", "binaural", "surround", "atmos", "spatial audio", "耳机", "双耳", "双耳渲染", "环绕声", "空间音频"])
+        }
         if UIDevice.current.userInterfaceIdiom == .phone {
             add(.playbackRow("fullScreenOrientation"), title: L10n.text("Full Screen Orientation"), section: secPlayback,
                 keywords: ["full screen", "orientation", "portrait", "landscape", "rotate", "vertical", "全屏", "方向", "竖屏", "横屏", "旋转"])
@@ -3276,6 +3290,10 @@ private extension FormSettingsView {
         if ObjectAudio.offered(aetherRuns: AetherEngineLoader.isAvailable) {
             add(.playbackRow("objectAudio"), title: L10n.text("Lossless Atmos & DTS:X"), section: secPlayback,
                 keywords: ["truehd", "atmos", "dts:x", "dtsx", "spatial audio", "passthrough", "全景声", "空间音频", "源码", "直通", "音效"])
+        }
+        if AetherEngineLoader.isAvailable {
+            add(.playbackRow("headphoneSurround"), title: L10n.text("Surround on Headphones"), section: secPlayback,
+                keywords: ["headphones", "binaural", "surround", "atmos", "spatial audio", "耳机", "双耳", "双耳渲染", "环绕声", "空间音频"])
         }
         add(.playbackRow("autoPlay"), title: L10n.text("Play Automatically"), section: secPlayback,
             subtitle: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens."),
@@ -3549,6 +3567,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
     @StoredSetting(ObjectAudio.key) private var rendersObjectAudio = false
+    @StoredSetting(HeadphoneSurround.key) private var surroundsHeadphones = false
     /// The speed every video starts at (Settings › Playback), saved on change.
     @State private var playbackSpeed = PlaybackSpeed.standard
     @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
@@ -3594,6 +3613,17 @@ struct PlaybackSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.objectAudio")
                     .settingsAnchor(.playbackRow("objectAudio"))
+                }
+            }
+            // Surround as binaural stereo on headphones, in AetherEngine (Docs/object-audio.md).
+            if AetherEngineLoader.isAvailable {
+                SettingsGroup(footer: HeadphoneSurround.note) {
+                    Toggle(isOn: $surroundsHeadphones) {
+                        FormLabel(symbol: "headphones", tint: .purple, title: L10n.text("Surround on Headphones"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.headphoneSurround")
+                    .settingsAnchor(.playbackRow("headphoneSurround"))
                 }
             }
             // iPhone only: the player turns the screen only there (`PlayerOrientation.available`).
@@ -5527,6 +5557,7 @@ struct TVSettingsView: View {
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
     @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
     @StoredSetting(ObjectAudio.key) private var rendersObjectAudio = false
+    @StoredSetting(HeadphoneSurround.key) private var surroundsHeadphones = false
     @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
     @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
@@ -5758,6 +5789,13 @@ struct TVSettingsView: View {
                 TVSettingsSection(footer: ObjectAudio.note) {
                     TVSettingsToggle(title: L10n.text("Lossless Atmos & DTS:X"), isOn: $rendersObjectAudio)
                         .accessibilityIdentifier("settings.objectAudio")
+                }
+            }
+            // Surround as binaural stereo on headphones, in AetherEngine (Docs/object-audio.md).
+            if AetherEngineLoader.isAvailable {
+                TVSettingsSection(footer: HeadphoneSurround.note) {
+                    TVSettingsToggle(title: L10n.text("Surround on Headphones"), isOn: $surroundsHeadphones)
+                        .accessibilityIdentifier("settings.headphoneSurround")
                 }
             }
             if VideoEnhancement.offered {
