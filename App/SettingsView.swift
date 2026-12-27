@@ -6043,6 +6043,14 @@ struct TVSidebarSettingsView: View {
                 ForEach(listed) { section in
                     row(section, layout: layout, listed: listed)
                 }
+                // The website's tabs on now (a yearly review, an activity): the same switch Hide or Show
+                // Sections gives them on iPhone and iPad, which Apple TV had no way to reach (#10394).
+                // Hiding one is remembered for that tab, not for the next one.
+                ForEach(Array(zip(AppSection.activities, Festivals.shared.activities)), id: \.1.id) { section, activity in
+                    TVSettingsToggle(title: section.title, isOn: Binding(get: { Festivals.shared.isShown(activity) },
+                                                                         set: { Festivals.shared.show(activity, $0) }))
+                        .accessibilityIdentifier("settings.sidebar." + section.rawValue)
+                }
             }
             TVSettingsSection {
                 TVSettingsAction(title: L10n.text("Reset")) { store.sidebarLayout = TVSidebarLayout() }
