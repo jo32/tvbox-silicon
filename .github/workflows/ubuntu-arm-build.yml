@@ -19,6 +19,23 @@
 #   guest mounts.
 # - Only dispatch this from the fork. Do not propose this workflow upstream.
 #
+# Run 52052704436 (full workflow, feat/spine-smooth): PYTHONPATH fix
+# proved -- FFmpeg simulator slice built, sherpa salvage cached, guest
+# diagnostics clean (meson 1.9.1, jinja2, pkg-config 3.0.11). LibASS
+# died in fribidi meson setup: "Compiler for language c for the build
+# machine not found" / "No build machine compiler for
+# 'gen.tab/gen-unicode-version.c'", MPV died with it (it reruns the
+# libass script), xcodebuild exit 74 on LibASS/MPV placeholders only,
+# still no Swift compiled. Root cause: meson cross builds still need a
+# build-machine compiler for native generators; it searches
+# CC_FOR_BUILD, then cc/gcc/clang in PATH, and the trimmed guest has
+# none (clang lives in the toolchain dir, not on PATH). Fix: guest
+# command seeds build/ci-tools/hostbin/cc+c++ shims (macosx clang with
+# explicit target+sysroot, the same flags the pkgconf build proved)
+# plus ar/ranlib/strip/ld links, prepends it to PATH and exports
+# CC_FOR_BUILD/CXX_FOR_BUILD, with a compile-and-run self-check.
+# Cache key bumped v2 -> v3 so the first run that builds LibASS/MPV
+# actually saves those outputs (exact-hit restore skips save).
 # Run 52050117410 (full workflow, feat/spine-smooth): pkgconf built and
 # worked, sherpa simulator salvage worked again, but FFmpeg/LibASS/MPV
 # still placeholders, xcodebuild exit 74, no Swift compiled. Root cause:
@@ -80,7 +97,7 @@
 #    workflow change alters what ci-cache must contain, otherwise an
 #    exact-hit restore makes the save step skip and new native outputs
 #    are rebuilt every run (run 52050117410 saved the first cache; its
-#    key had no version, hence v2).
+#    key had no version, hence v2, then v3).
 # 4. AppleRuntime (on-device JVM). The iOS target force-loads
 #    build/AppleRuntime/<platform>/lib/libTVAppleRuntime.a, produced by
 #    Scripts/package-apple-runtime.sh from a full OpenJDK-mobile cross
@@ -156,7 +173,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/ci-cache
-          key: ubuntu-arm-native-v2-${{ hashFiles('Scripts/build-apple-*.sh', 'Vendor/MPV/patches/**', 'Runtime/JavaHost/pom.xml') }}
+          key: ubuntu-arm-native-v3-${{ hashFiles('Scripts/build-apple-*.sh', 'Vendor/MPV/patches/**', 'Runtime/JavaHost/pom.xml') }}
           restore-keys: ubuntu-arm-native-
 
       - uses: actions/setup-java@v4
@@ -306,6 +323,43 @@ jobs:
             fi
             pkg-config --version || echo "pkg-config STILL MISSING"
             python3 --version || true
+            # Build-machine compiler for meson native generators
+            # (fribidi gen-unicode-version, run 52052704436): meson
+            # searches CC_FOR_BUILD, then cc/gcc/clang in PATH; the
+            # trimmed guest has none on PATH. Shim cc/c++ to the macosx
+            # clang with explicit target+sysroot (flags the pkgconf
+            # build above proved), so generator executables compile
+            # and run in the guest. Host (simulator) compilers stay
+            # the cross files' absolute clang paths; CC itself is
+            # deliberately not exported.
+            mkdir -p build/ci-tools/hostbin
+            host_clang=$(xcrun --sdk macosx --find clang)
+            host_clangxx=$(xcrun --sdk macosx --find clang++)
+            host_sysroot=$(xcrun --sdk macosx --show-sdk-path)
+            for name in cc clang; do
+              printf '#!/bin/sh\nexec "%s" -target arm64-apple-macos14.0 -isysroot "%s" "$@"\n' \
+                "$host_clang" "$host_sysroot" > "build/ci-tools/hostbin/$name"
+              chmod +x "build/ci-tools/hostbin/$name"
+            done
+            for name in c++ clang++; do
+              printf '#!/bin/sh\nexec "%s" -target arm64-apple-macos14.0 -isysroot "%s" "$@"\n' \
+                "$host_clangxx" "$host_sysroot" > "build/ci-tools/hostbin/$name"
+              chmod +x "build/ci-tools/hostbin/$name"
+            done
+            for name in ar ranlib strip ld; do
+              ln -sf "$(xcrun --sdk macosx --find "$name")" \
+                "build/ci-tools/hostbin/$name" 2>/dev/null || true
+            done
+            export PATH="/work/workspace/build/ci-tools/hostbin:$PATH"
+            export CC_FOR_BUILD=/work/workspace/build/ci-tools/hostbin/cc
+            export CXX_FOR_BUILD=/work/workspace/build/ci-tools/hostbin/c++
+            cc --version | head -1 || echo "host cc shim NOT working"
+            echo 'int main(void) { return 42; }' > /tmp/hostcc.c
+            if cc /tmp/hostcc.c -o /tmp/hostcc; then
+              /tmp/hostcc; echo "host cc compile-and-run exit: $? (42 expected)"
+            else
+              echo "host cc compile FAILED; meson native generators will fail"
+            fi
 
             echo "=== guest diagnostics (unverified toolchain, see workflow header) ==="
             uname -a || true
@@ -314,7 +368,7 @@ jobs:
               printf '%s: ' "$sdk"
               xcrun --sdk "$sdk" --show-sdk-path 2>/dev/null || echo "MISSING"
             done
-            for tool in git python3 cmake curl unzip patch shasum rsync make pkg-config brew xcodegen; do
+            for tool in git python3 cmake curl unzip patch shasum rsync make pkg-config cc c++ brew xcodegen; do
               printf '%s: ' "$tool"
               command -v "$tool" || echo "MISSING"
             done
@@ -511,7 +565,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/ci-cache
-          key: ubuntu-arm-native-v2-${{ hashFiles('Scripts/build-apple-*.sh', 'Vendor/MPV/patches/**', 'Runtime/JavaHost/pom.xml') }}
+          key: ubuntu-arm-native-v3-${{ hashFiles('Scripts/build-apple-*.sh', 'Vendor/MPV/patches/**', 'Runtime/JavaHost/pom.xml') }}
 
       - name: Summarize build log
         if: always()
@@ -525,7 +579,7 @@ jobs:
               echo "First \`error:\` lines (compare against the known-gap list in the workflow header):"
               echo
               echo '```'
-              grep -m 40 -E '(^| )error:' build-ci-ubuntu-arm.log || echo "(no error: lines)"
+              grep -m 100 -E '(^| )error:' build-ci-ubuntu-arm.log || echo "(no error: lines)"
               echo '```'
             else
               echo "No build log was produced; the guest command did not reach xcodebuild."
