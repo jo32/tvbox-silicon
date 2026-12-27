@@ -43,6 +43,9 @@ import os
     @ObservationIgnored private var shownAt = Date.distantPast
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
+    /// Whether the running round asks every source, so finishing it may move `finishedAt`. A recheck of the
+    /// failing few leaves the last full check's time standing: the others were not asked again.
+    @ObservationIgnored private var roundIsFull = true
     @ObservationIgnored private let file: URL
 
     private struct Saved: Codable {
@@ -80,16 +83,22 @@ import os
                                probe: @escaping @Sendable (MangaInstalledSource) async -> Answer = MangaSourceCheck.probe) {
         let failing = failing(in: sources)
         guard !failing.isEmpty else { return }
-        start(failing, width: width, probe: probe)
+        start(failing, width: width, probe: probe, full: false)
     }
 
     /// Checks the sources of `sources` that can be asked; a check already running stops first.
     public func start(_ sources: [MangaInstalledSource], width: Int = MangaSourceCheck.width,
                       probe: @escaping @Sendable (MangaInstalledSource) async -> Answer = MangaSourceCheck.probe) {
+        start(sources, width: width, probe: probe, full: true)
+    }
+
+    private func start(_ sources: [MangaInstalledSource], width: Int,
+                       probe: @escaping @Sendable (MangaInstalledSource) async -> Answer, full: Bool) {
         let round = sources.filter { !$0.isFile }
         guard !round.isEmpty else { return }
         task?.cancel()
         generation += 1
+        roundIsFull = full
         let current = generation
         total = round.count; done = 0; asked = 0; pending = [:]; shownAt = .distantPast
         stopped = false; running = true
@@ -126,7 +135,7 @@ import os
         show()
         running = false
         task = nil
-        finishedAt = Date()
+        if roundIsFull || finishedAt == nil { finishedAt = Date() }
         let saved = Saved(finishedAt: finishedAt, answers: answers.mapValues { answer in
             guard case .failed(let message) = answer.outcome else { return answer }
             return Answer(outcome: .failed(String(Diagnostics.redact(message).prefix(256))),

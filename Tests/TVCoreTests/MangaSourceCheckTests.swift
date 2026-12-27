@@ -40,11 +40,17 @@ private func source(_ key: String, kind: String? = nil) -> MangaInstalledSource 
     // A source installed since the check has not answered yet; the comic file is never asked.
     let grown = sources + [source("new")]
     #expect(check.unchecked(in: grown).map(\.key) == ["new"])
+    let fullCheckAt = try #require(check.finishedAt)
 
     // Check These Again asks only the failing source, which answers now; the others keep their answers.
-    check.recheckFailing(in: grown) { _ in MangaSourceCheck.Answer(outcome: .working(seconds: 0.1)) }
+    check.recheckFailing(in: grown) { _ in
+        try? await Task.sleep(for: .milliseconds(50))
+        return MangaSourceCheck.Answer(outcome: .working(seconds: 0.1))
+    }
     for _ in 0..<100 where check.running { try await Task.sleep(for: .milliseconds(20)) }
     #expect(check.total == 1)
     #expect(check.failing(in: grown).isEmpty && check.working(in: grown) == 2)
     #expect(check.unchecked(in: grown).map(\.key) == ["new"])
+    // The recheck asked one source, so "last checked" still dates the last full check.
+    #expect(check.finishedAt == fullCheckAt)
 }
