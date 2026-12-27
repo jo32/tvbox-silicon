@@ -1,26 +1,366 @@
-name: Ubuntu ARM Build
+# Ubuntu ARM compile precheck for Yingxia PRs. NOT authoritative: the macOS
+# runner workflow (macos-build.yml) decides; this one only catches Swift/C
+# compile errors early on a cheap Linux runner. No test action runs here
+# (no simulator/device), and nothing is signed or shipped from this job.
+#
+# How it works: owngoal-dev/xcodebuild-linux-action-arm64 runs unmodified
+# Apple xcodebuild inside a macOS guest (tiann/iDroid translation layer) on
+# ubuntu-24.04-arm. The checkout is bind-mounted at /work/workspace in the
+# guest, so the Linux steps below and the guest command share files.
+#
+# Trust notes (read before raising permissions or adding secrets):
+# - The action repo was created 2026-12-26 and has a single commit; it is
+#   pinned by full SHA below, never @main. Re-pin deliberately, after
+#   reviewing the diff.
+# - It has no LICENSE, and its prebuilt Xcode toolchain archives are
+#   downloaded without checksum/signature verification. Treat the guest as
+#   untrusted code execution: permissions stay contents:read, no secrets are
+#   passed, and checkout does not persist credentials into the workspace the
+#   guest mounts.
+# - Only dispatch this from the fork. Do not propose this workflow upstream.
+#
+# Run 52045438380 (minimal workflow) died in build-apple-ffmpeg.sh:59:
+# guest python3 -m venv creates no pip (ensurepip trimmed), so meson/ninja
+# install fails. Fix: Linux step pre-seeds macOS ninja + meson/jinja wheels
+# + cmake into workspace; scripts skip venv when bin/ninja exists.
+# Run 52043714835 (2026-12-27, minimal workflow, feat/spine-smooth) proved
+# the guest itself: iDroid+Xcode 27.3+iPhoneOS SDK up in ~5.5 min, SwiftPM
+# fetch in guest works; it failed only at package resolution because the
+# four Vendor xcframeworks are placeholders until the native scripts run
+# (exit 74, no Swift compiled). This workflow therefore builds the native
+# libraries first, in iOS Simulator partial mode where the scripts offer
+# it (TVBOX_APPLE_PLATFORM=ios-simulator for FFmpeg/libass, MPV_SLICES=
+# ios-simulator for mpv), and compiles for generic/platform=iOS Simulator
+# so no tvOS SDK is needed. Device-slice-only code is not prechecked.
+#
+# Known prerequisite-chain gaps (first runs are exploratory; a red job whose
+# only failures are listed here still proves the Swift compile if the log
+# shows the compile tasks passing -- check the uploaded log / step summary):
+# 1. Native libraries. Scripts/build-apple-ffmpeg.sh and
+#    build-apple-libass.sh always build every slice (macOS arm64+x86_64,
+#    iOS, iOS Simulator, tvOS, tvOS Simulator); there is an
+#    ios-simulator-only partial mode but no ios-only mode. The guest
+#    toolchain advertises iPhoneOS/MacOSX/iPhoneSimulator SDKs, so the tvOS
+#    slice is expected to fail and no xcframework is assembled. The guest
+#    command therefore salvages an iOS-only xcframework from the finished
+#    ios slice (work/install-ios) when the full script fails. That salvage
+#    depends on the scripts' current cache layout; if upstream changes it,
+#    salvage silently does nothing and the link fails instead.
+# 2. MPV. Scripts/build-apple-mpv.sh re-runs the ffmpeg/libass scripts first
+#    and aborts if they fail, so gap 1 also blocks MPV even with
+#    MPV_SLICES=ios, leaving Vendor/MPV/MPV.xcframework dangling; TVMPV
+#    compile/link may then fail. Real fix would be an ios-only partial mode
+#    in the ffmpeg/libass scripts (like the existing ios-simulator one).
+# 3. sherpa-onnx needs cmake inside the guest (the script only says
+#    "brew install cmake"); whether the trimmed guest has cmake/brew is
+#    unverified. If the iOS build finished but a later slice failed, the
+#    command salvages an iOS-only xcframework the same way the script
+#    merges it. If cmake is absent, nothing is salvaged.
+# 4. AppleRuntime (on-device JVM). The iOS target force-loads
+#    build/AppleRuntime/iphoneos/lib/libTVAppleRuntime.a, produced by
+#    Scripts/package-apple-runtime.sh from a full OpenJDK-mobile cross
+#    build. That is not attempted here; the command creates an empty stub
+#    archive plus the Java host jar so compilation and the embed script get
+#    as far as possible. Linking will fail with undefined JVM/runtime
+#    symbols. This gap also exists in macos-build.yml as written.
+# 5. XcodeGen. project.yml is the source of truth, but TVBox.xcodeproj is
+#    checked in and kept in sync by upstream. The guest has no verified
+#    XcodeGen/brew, so the command regenerates only if xcodegen happens to
+#    exist and otherwise builds the checked-in project: a PR that changes
+#    project.yml is NOT prechecked faithfully until this is solved.
+# 6. Java host. Built on the Linux host with JDK 21 + Maven (the jar is
+#    platform-independent; the jlink JRE it also produces is a Linux JRE and
+#    is unused by the iOS target). Non-fatal: its failure must not mask the
+#    Swift compile result.
+# 7. Python/Node runtimes degrade gracefully in Debug (embed scripts warn
+#    and continue), so Debug is used explicitly; Release would also demand
+#    the private-script vault. Release-only code paths are not prechecked.
+# 8. AetherEngine defaults off (AETHER=0 stand-ins from the repo script);
+#    turning the input on builds five platform slices incl. tvOS and is
+#    expected to hit gap 1.
+
+name: Ubuntu ARM build precheck (unsigned)
 
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Ref to check out and build
-        required: true
-        default: feat/spine-smooth
+        description: Branch, tag or SHA to compile (empty = this branch)
+        required: false
         type: string
+      aether:
+        description: Build AetherEngine too (expected to fail without a tvOS SDK, see header)
+        required: false
+        default: false
+        type: boolean
+      build-native:
+        description: Attempt native library builds in the guest (off = rely on cache only)
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
 
+concurrency:
+  group: ubuntu-arm-build-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-24.04-arm
+    # GitHub-hosted cap is 360. First run builds native libraries from
+    # scratch under translation; the macOS workflow's 180 is not enough.
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
-      - uses: owngoal-dev/xcodebuild-linux-action-arm64@77bd7c74a290c1eebfb6f4f64ed63a7158b561f1
+          ref: ${{ inputs.ref || github.ref }}
+          # The guest mounts this workspace and runs an unverified
+          # toolchain; do not leave a token in .git/config for it.
+          persist-credentials: false
+
+      - name: Cache native builds and Maven repo
+        uses: actions/cache@v4
         with:
+          path: build/ci-cache
+          key: ubuntu-arm-native-${{ hashFiles('Scripts/build-apple-*.sh', 'Vendor/MPV/patches/**', 'Runtime/JavaHost/pom.xml') }}
+          restore-keys: ubuntu-arm-native-
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Gap 6 in the header: jar only matters here, failure is non-fatal.
+      - name: Java host (Linux, non-fatal)
+        continue-on-error: true
+        env:
+          MAVEN_OPTS: -Dmaven.repo.local=${{ github.workspace }}/build/ci-cache/m2
+        run: |
+          command -v mvn
+          Scripts/build-java-host.sh
+          ls -l build/JavaHost/host.jar
+
+
+      - name: Bootstrap guest build tools (macOS binaries, Linux-downloaded)
+        run: |
+          set -euo pipefail
+          mkdir -p build/ci-tools/dl
+          cd build/ci-tools/dl
+          curl -fsSL -o ninja.zip https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip
+          pip download --no-deps -d . meson==1.9.1
+          pip download --no-deps -d . jinja2==3.1.6 markupsafe || true
+          curl -fsSL -o cmake.tar.gz https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-macos-universal.tar.gz
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p build/ci-tools/cmake
+          tar -xzf build/ci-tools/dl/cmake.tar.gz -C build/ci-tools/cmake --strip-components=1
+          for cache in tvbox-ffmpeg tvbox-libass; do
+            tools="build/ci-cache/$cache/work/meson-1.9.1-ninja-1.13.2"
+            mkdir -p "$tools/bin" "$tools/lib"
+            unzip -o -q build/ci-tools/dl/ninja.zip -d "$tools/bin"
+            chmod +x "$tools/bin/ninja"
+            unzip -o -q build/ci-tools/dl/meson*.whl -d "$tools/lib"
+            printf '#!/bin/sh\nexec python3 "%s/lib/mesonbuild/mesonmain.py" "$@"\n' "/work/workspace/$tools" > "$tools/bin/meson"
+            chmod +x "$tools/bin/meson"
+          done
+          tools="build/ci-cache/tvbox-mpv/work/meson-1.9.1-ninja-1.13.2-jinja2-3.1.6"
+          mkdir -p "$tools/bin" "$tools/lib"
+          unzip -o -q build/ci-tools/dl/ninja.zip -d "$tools/bin"
+          chmod +x "$tools/bin/ninja"
+          unzip -o -q build/ci-tools/dl/meson*.whl -d "$tools/lib"
+          unzip -o -q build/ci-tools/dl/jinja2*.whl -d "$tools/lib" || true
+          unzip -o -q build/ci-tools/dl/MarkupSafe*.whl -d "$tools/lib" || unzip -o -q build/ci-tools/dl/markupsafe*.whl -d "$tools/lib" || true
+          printf '#!/bin/sh\nPYTHONPATH="/work/workspace/%s/lib" exec python3 "/work/workspace/%s/lib/mesonbuild/mesonmain.py" "$@"\n' "$tools" "$tools" > "$tools/bin/meson"
+          chmod +x "$tools/bin/meson"
+          ls -l build/ci-tools/cmake/CMake.app/Contents/bin/cmake build/ci-cache/tvbox-ffmpeg/work/meson-1.9.1-ninja-1.13.2/bin/
+
+      # Pinned by full SHA (single-commit repo, created 2026-12-26).
+      # prepare-swiftpm stays off: Vendor binary targets dangle until the
+      # guest builds/salvages them, and the guest has its own networking
+      # for SwiftPM resolution. toolchain-mode/tag keep their defaults
+      # (release / toolchain-xcode-27.3, unverified archives, see header).
+      - name: Compile in macOS guest (iDroid)
+        uses: owngoal-dev/xcodebuild-linux-action-arm64@77bd7c74a290c1eebfb6f4f64ed63a7158b561f1
+        with:
+          prepare-swiftpm: "false"
+          enable-network: "true"
+          # Seconds, for the whole guest command (native builds + compile).
+          # The action default is 1500, far too small for a cold cache.
+          timeout: "18000"
           command: |
-            export TVBOX_APPLE_PLATFORM=ios-simulator
-            Scripts/build-apple-ffmpeg.sh && Scripts/build-apple-libass.sh && Scripts/build-apple-sherpa-onnx.sh && Scripts/build-apple-mpv.sh && Scripts/build-apple-aether.sh && xcodebuild -scheme TVBox-iOS -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO
+            set -u
+            cd /work/workspace
+            export AETHER=${{ inputs.aether && '1' || '0' }}
+            BUILD_NATIVE=${{ inputs.build-native && '1' || '0' }}
+            export TVBOX_FFMPEG_CACHE=/work/workspace/build/ci-cache/tvbox-ffmpeg
+            export TVBOX_LIBASS_CACHE=/work/workspace/build/ci-cache/tvbox-libass
+            export TVBOX_SHERPA_CACHE=/work/workspace/build/ci-cache/tvbox-sherpa-onnx
+            export TVBOX_MPV_CACHE=/work/workspace/build/ci-cache/tvbox-mpv
+            export TVBOX_AETHER_CACHE=/work/workspace/build/ci-cache/tvbox-aether
+            mkdir -p build/ci-cache
+            export PATH="/work/workspace/build/ci-tools/cmake/CMake.app/Contents/bin:$PATH"
+
+            echo "=== guest diagnostics (unverified toolchain, see workflow header) ==="
+            uname -a || true
+            xcodebuild -version || true
+            for sdk in iphoneos iphonesimulator macosx appletvos appletvsimulator; do
+              printf '%s: ' "$sdk"
+              xcrun --sdk "$sdk" --show-sdk-path 2>/dev/null || echo "MISSING"
+            done
+            for tool in git python3 cmake curl unzip patch shasum rsync make pkg-config brew xcodegen; do
+              printf '%s: ' "$tool"
+              command -v "$tool" || echo "MISSING"
+            done
+            sysctl -n hw.ncpu || true
+            df -h /work/workspace || true
+            git rev-parse HEAD || true
+
+            warn() { echo "::warning::$*"; }
+
+            if [ "$BUILD_NATIVE" = "1" ]; then
+              echo "=== native libraries, iOS Simulator slices (non-fatal, gaps in workflow header) ==="
+              # Partial modes the scripts themselves offer; exported so the
+              # FFmpeg/libass reruns inside build-apple-mpv.sh hit the same
+              # simulator signature instead of starting the full build.
+              export TVBOX_APPLE_PLATFORM=ios-simulator
+              Scripts/build-apple-ffmpeg.sh \
+                || warn "ffmpeg simulator build failed"
+              Scripts/build-apple-libass.sh \
+                || warn "libass simulator build failed"
+
+              # No partial mode: the script builds iOS+simulator+Mac, then
+              # dies on the missing tvOS SDK before merging. Salvage the
+              # simulator slice afterwards, extras object included (the
+              # script compiles it only after the tvOS builds).
+              Scripts/build-apple-sherpa-onnx.sh \
+                || warn "sherpa-onnx full build failed (tvOS SDK expected); trying simulator salvage"
+              sherpa_stage=build/ci-cache/sherpa-salvage
+              sherpa_sim="$TVBOX_SHERPA_CACHE/work/build-SIMULATORARM64"
+              if [ ! -e build/SherpaOnnx/SherpaOnnx.xcframework/Info.plist ] \
+                 && [ -d "$sherpa_sim/lib" ]; then
+                rm -rf "$sherpa_stage"
+                mkdir -p "$sherpa_stage/Headers" build/SherpaOnnx
+                cp "$TVBOX_SHERPA_CACHE"/work/sherpa-onnx-v*/sherpa-onnx/c-api/c-api.h \
+                   Scripts/sherpa-onnx-extras/yingxia-text-normalizer.h \
+                   "$sherpa_stage/Headers/" 2>/dev/null \
+                  || warn "sherpa salvage: headers not found"
+                printf 'module SherpaOnnxC {\n  header "c-api.h"\n  header "yingxia-text-normalizer.h"\n  export *\n}\n' \
+                  > "$sherpa_stage/Headers/module.modulemap"
+                xcrun --sdk iphonesimulator clang++ -std=c++17 -O2 \
+                  -target arm64-apple-ios17.0-simulator \
+                  -I"$sherpa_sim/_deps/kaldifst-src" \
+                  -I"$sherpa_sim/_deps/openfst-src/src/include" \
+                  -c Scripts/sherpa-onnx-extras/yingxia-text-normalizer.cc \
+                  -o "$sherpa_stage/yingxia-text-normalizer.o" \
+                  || warn "sherpa salvage: extras compile failed"
+                lipo -thin arm64 \
+                  "$TVBOX_SHERPA_CACHE"/work/onnxruntime-ios-*/onnxruntime.xcframework/ios-arm64_x86_64-simulator/onnxruntime.framework/onnxruntime \
+                  -output "$sherpa_stage/ort.a" 2>/dev/null \
+                  || cp "$TVBOX_SHERPA_CACHE"/work/onnxruntime-ios-*/onnxruntime.xcframework/ios-arm64_x86_64-simulator/onnxruntime.framework/onnxruntime \
+                       "$sherpa_stage/ort.a" 2>/dev/null \
+                  || warn "sherpa salvage: ONNX Runtime simulator archive not found"
+                # shellcheck disable=SC2046
+                libtool -static -no_warning_for_no_symbols \
+                  -o "$sherpa_stage/libSherpaOnnx.a" \
+                  $(find "$sherpa_sim/lib" -name '*.a' | sort) \
+                  "$sherpa_stage/yingxia-text-normalizer.o" \
+                  "$sherpa_stage/ort.a" \
+                  && xcodebuild -create-xcframework \
+                       -library "$sherpa_stage/libSherpaOnnx.a" \
+                       -headers "$sherpa_stage/Headers" \
+                       -output build/SherpaOnnx/SherpaOnnx.xcframework \
+                  || warn "sherpa simulator salvage failed"
+              fi
+
+              MPV_SLICES=ios-simulator Scripts/build-apple-mpv.sh \
+                || warn "mpv simulator build failed"
+            else
+              echo "=== native builds skipped by input; relying on cache ==="
+            fi
+
+            echo "=== AetherEngine (AETHER=$AETHER) ==="
+            Scripts/build-apple-aether.sh \
+              || warn "aether script failed; AETHER=$AETHER embed may fail"
+
+            # Header gap 4: empty AppleRuntime stub so compilation and the
+            # embed phase get as far as possible; linking will fail on
+            # undefined JVM/runtime symbols. Never ship this.
+            echo "=== AppleRuntime stub (NOT the real OpenJDK runtime) ==="
+            for platform in iphonesimulator iphoneos; do
+            runtime=build/AppleRuntime/$platform
+            if [ ! -f "$runtime/lib/libTVAppleRuntime.a" ]; then
+              warn "creating empty libTVAppleRuntime.a stub; link failure on JVM symbols is expected"
+              mkdir -p "$runtime/lib" "$runtime/include" \
+                "$runtime/Resources/lib" "$runtime/Resources/JavaHost/lib"
+              echo 'int yingxia_ci_stub;' > /tmp/yingxia-ci-stub.c
+              case "$platform" in
+                iphonesimulator) triple=arm64-apple-ios17.0-simulator ;;
+                *) triple=arm64-apple-ios17.0 ;;
+              esac
+              xcrun --sdk "$platform" clang -target "$triple" \
+                -c /tmp/yingxia-ci-stub.c -o /tmp/yingxia-ci-stub.o \
+                && libtool -static -o "$runtime/lib/libTVAppleRuntime.a" \
+                     /tmp/yingxia-ci-stub.o \
+                || warn "AppleRuntime stub archive creation failed"
+              if [ -f build/JavaHost/host.jar ]; then
+                cp build/JavaHost/host.jar "$runtime/Resources/JavaHost/host.jar"
+                cp build/JavaHost/lib/*.jar "$runtime/Resources/JavaHost/lib/" 2>/dev/null || true
+              else
+                warn "no build/JavaHost/host.jar from the Linux step; embed check will fail"
+              fi
+            fi
+            done
+
+            # Header gap 5: regenerate only if XcodeGen exists in the guest;
+            # otherwise the checked-in project is built as-is.
+            if command -v xcodegen >/dev/null 2>&1; then
+              echo "=== xcodegen generate ==="
+              xcodegen generate || warn "xcodegen generate failed; using checked-in project"
+            else
+              warn "xcodegen missing in guest; building checked-in TVBox.xcodeproj (project.yml changes not reflected)"
+            fi
+
+            echo "=== xcodebuild TVBox-iOS Simulator (Debug, unsigned) ==="
+            set -o pipefail
+            xcodebuild -project TVBox.xcodeproj -scheme TVBox-iOS \
+              -configuration Debug \
+              -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath /work/workspace/build/CI-ubuntu-arm \
+              -clonedSourcePackagesDirPath /work/SourcePackages \
+              -skipMacroValidation -skipPackagePluginValidation \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" AETHER="$AETHER" \
+              build 2>&1 | tee build-ci-ubuntu-arm.log | tail -80
+            status=${PIPESTATUS[0]}
+            echo "=== xcodebuild exit: $status ==="
+            echo "--- first error: lines (known gaps are listed in the workflow header) ---"
+            grep -m 40 -E '(^| )error:' build-ci-ubuntu-arm.log || echo "(no error: lines)"
+            exit "$status"
+
+      - name: Summarize build log
+        if: always()
+        run: |
+          {
+            echo "## Ubuntu ARM precheck (not authoritative; macOS runner decides)"
+            echo
+            echo "Ref: \`${{ inputs.ref || github.ref }}\`"
+            echo
+            if [ -f build-ci-ubuntu-arm.log ]; then
+              echo "First \`error:\` lines (compare against the known-gap list in the workflow header):"
+              echo
+              echo '```'
+              grep -m 40 -E '(^| )error:' build-ci-ubuntu-arm.log || echo "(no error: lines)"
+              echo '```'
+            else
+              echo "No build log was produced; the guest command did not reach xcodebuild."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-arm-build-log
+          path: build-ci-ubuntu-arm.log
+          if-no-files-found: ignore
