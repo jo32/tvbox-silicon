@@ -376,10 +376,10 @@ extension View {
 
     #if !os(macOS)
     /// Light or dark ink for the bars over a page that paints itself: the navigation bar, and the floating tab bar, whose
-    /// glass turns with it. The glass of iOS 26 sees for itself what lies under it.
+    /// glass turns with it. The glass of iOS 26 sees for itself what lies under it; the mini player in it is told.
     @ViewBuilder func barsColorScheme(_ scheme: ColorScheme?) -> some View {
         #if os(iOS)
-        if FloatingTabBar.inUse { toolbarColorScheme(scheme, for: .navigationBar).background { FloatingBarInk(scheme: scheme) } } else { toolbarColorScheme(scheme, for: .navigationBar) }
+        toolbarColorScheme(scheme, for: .navigationBar).background { FloatingBarInk(scheme: scheme) }
         #else
         toolbarColorScheme(scheme, for: .navigationBar)
         #endif
@@ -479,6 +479,7 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
             let controller = ToolbarAppearanceController.forWindow(window)
             controller.update(token: ObjectIdentifier(self), anchor: self, scheme: newScheme)
             if changed || newScheme != nil { controller.scheduleSync() }
+            if changed { controller.settle() }
         }
 
         func detach() {
@@ -502,6 +503,7 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
             let controller = ToolbarAppearanceController.forWindow(window)
             controller.update(token: ObjectIdentifier(self), anchor: self, scheme: scheme)
             controller.scheduleSync()
+            controller.settle()
         }
 
         override func layout() {
@@ -535,8 +537,23 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
     private var entries: [Entry] = []
     private var styled: [WeakView] = []
     private var pendingSync = false
+    private var settling: Task<Void, Never>?
 
     private init(window: NSWindow) { self.window = window }
+
+    /// Before macOS 26 SwiftUI can put the pushed page's Back button in the toolbar after the page itself has appeared,
+    /// and it stayed black over dark art (#10094): the toolbar is gone over again as the push settles.
+    func settle() {
+        guard #unavailable(macOS 26) else { return }
+        settling?.cancel()
+        settling = Task { [weak self] in
+            for wait in [0.15, 0.35, 0.7] {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                self?.sync()
+            }
+        }
+    }
 
     static func forWindow(_ window: NSWindow) -> ToolbarAppearanceController {
         if let existing = table.object(forKey: window) { return existing }
@@ -1137,7 +1154,7 @@ struct StatusNotice: View {
 }
 
 #if !os(tvOS)
-private struct FilterChipStyle: ButtonStyle {
+struct FilterChipStyle: ButtonStyle {
     let selected: Bool
     /// Its row draws the selection's glass (`ChipHighlight`).
     var highlighted = false
@@ -1858,6 +1875,9 @@ struct PosterImage: View {
     /// Called when the cover still couldn't be loaded after its retry, so the view can show another picture instead
     /// (#5042: the History card falls back to the library's cover for the title).
     var onFailure: (@MainActor () -> Void)? = nil
+    /// A book's cover: the drawn one stands in when there is no picture, and with `atOnce` while it loads too.
+    var drawn: DrawnCover? = nil
+    var atOnce = false
     @State private var bitmap: PosterBitmap?
     /// Both tries failed. The cover is asked for again when its card comes back on screen, and with `PosterRetry`: it
     /// stayed a placeholder until the page was left and opened again (#9904).
@@ -1917,6 +1937,8 @@ struct PosterImage: View {
         cover(Request(resource: resource, pixels: pixels, shape: shape, fill: nil, trim: trimsBorders))
         #endif
     }
+
+    private var standIn: DrawnCover? { atOnce || failed || url == nil ? drawn : nil }
 
     private func cover(_ request: Request) -> some View {
         let drawn = shown(request)
@@ -2018,7 +2040,7 @@ struct PosterImage: View {
     /// One image, cropped to the frame and never clipped: a borderless button lifts the first image in its label and
     /// draws the glass rim around it, which a clip would cut off, as on Discover's covers.
     private func artwork(_ bitmap: PosterBitmap?) -> some View {
-        TVCoverImage(image: bitmap?.image, symbol: symbol)
+        TVCoverImage(image: bitmap?.image ?? standIn.flatMap { DrawnCover.picture(title: $0.title, author: $0.author, wordless: $0.wordless) }, symbol: symbol)
     }
 
     static let placeholder: CGImage = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { context in
@@ -2038,8 +2060,10 @@ struct PosterImage: View {
     #else
     private func artwork(_ bitmap: PosterBitmap?) -> some View {
         ZStack {
-            Color(white: 0.20)
-            if let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) }
+            if bitmap == nil, let standIn { standIn } else {
+                Color(white: 0.20)
+                if let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) }
+            }
             if let bitmap { Color.clear.overlay { Image(decorative: bitmap.image, scale: 1).resizable().scaledToFill() } }
         }
         // A filled cover is wider than its frame; clip its drawing and its hit area, or the overflow

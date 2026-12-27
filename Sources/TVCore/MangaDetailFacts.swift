@@ -18,9 +18,12 @@ public struct MangaDetailFacts: Sendable {
     public var genres: [Tag] = []
     /// The rest, labelled with the source's own group names.
     public var groups: [(name: String, values: [String])] = []
+    /// Numbers a source tells about a comic (followers, popularity, ratings, score), under its own names, in that order.
+    public var stats: [(name: String, value: String)] = []
 
     public init(tags: [(name: String, values: [String])]) {
         var artists: [Tag] = []
+        var ranked: [(rank: Int, name: String, value: String)] = []
         for group in tags {
             let values = group.values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             guard !values.isEmpty else { continue }
@@ -29,13 +32,29 @@ public struct MangaDetailFacts: Sendable {
             case .artist: artists += values.map { Tag(namespace: group.name, value: $0) }
             case .status: if status == nil { status = Tag(namespace: group.name, value: values[0]) }
             case .genre: genres += values.map { Tag(namespace: group.name, value: $0) }
-            case .other: groups.append((name: group.name, values: values))
+            case .other:
+                // Only a number is a statistic; words under such a name stay a group.
+                if let rank = Self.statRank(group.name), values.count == 1, values[0].count <= 14, values[0].contains(where: \.isNumber) {
+                    ranked.append((rank, group.name, values[0]))
+                } else { groups.append((name: group.name, values: values)) }
             }
         }
         for artist in artists where !creators.contains(where: { $0.value == artist.value }) { creators.append(artist) }
         var seen = Set<String>()
         genres = genres.filter { seen.insert($0.value.lowercased()).inserted }
+        stats = ranked.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }.map { ($0.element.name, $0.element.value) }
     }
+
+    private static func statRank(_ name: String) -> Int? {
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return statNames.firstIndex { $0.contains(key) }
+    }
+    private static let statNames: [Set<String>] = [
+        ["followers", "follows", "favorites", "favourites", "bookmarks", "subscribers", "likes", "收藏", "收藏数", "追漫", "关注", "订阅", "點贊", "点赞", "フォロワー", "お気に入り", "즐겨찾기"],
+        ["popularity", "views", "view", "reads", "hot", "人气", "人氣", "热度", "熱度", "浏览", "瀏覽", "观看", "觀看", "阅读", "点击", "閲覧数", "人気", "조회수", "인기"],
+        ["ratings", "votes", "rating count", "评分人数", "評分人數", "评价人数", "評価数", "평가 수"],
+        ["score", "rating", "stars", "评分", "評分", "得分", "評価", "평점"],
+    ]
 }
 
 /// What a source's tag group holds, by its name.

@@ -15,10 +15,13 @@ import TVCore
 ///   `-qaNovelPanel bookmarks|sources` opens the bookmarks list or Change Source (#1450, #1452);
 ///   `-qaNovelJumps 300,20,187` lets go of the chapter slider at those places, 4 s apart; `-qaNovelTOC 1` opens the
 ///   book's table of contents.
+/// - `-qaNovelSection <n>` browses the source's nth heading (from 0); with `-qaNovelList <n>` the nth list under it.
+/// - `-qaNovelShelf <n>` puts n books of the source's first explore list on an empty shelf, some read, some with new chapters.
 /// - `-qaNovelAutoScroll <delay>` (iOS) scrolls the page up and down for 20 s like a finger and writes the late frames
 ///   to Library/Caches/qa-scroll.txt.
 @MainActor enum NovelQA {
     private static var started = false
+    static var tapped = false
 
     static func start(openRoute: RouteOpener?) async {
         guard !started else { return }
@@ -55,7 +58,24 @@ import TVCore
             else if await NovelFonts.shared.importFont(URL(fileURLWithPath: path)) { store.font = .custom }
             print("QA_NOVEL_FONT \(NovelFonts.registeredName ?? "-") font=\(store.font.rawValue)")
         }
+        if let count = defaults.string(forKey: "qaNovelShelf").flatMap({ Int($0) }), store.shelf.isEmpty {
+            for _ in 0..<40 where store.currentExplore == nil { try? await Task.sleep(for: .milliseconds(500)) }
+            if let source = store.currentExplore, let kinds = try? await NovelBooks.shared.exploreKinds(source.key) {
+                var books: [NovelBook] = []
+                for kind in kinds where !kind.url.isEmpty && books.count < count { books += (try? await NovelBooks.shared.explore(source.key, url: kind.url, page: 1)) ?? [] }
+                for (index, book) in books.prefix(count).enumerated().reversed() {
+                    let total = 40 + index * 37 % 700
+                    if !store.isOnShelf(book) { store.toggleShelf(book, count: total) }
+                    if index % 3 != 1 {
+                        let at = index * 53 % total
+                        store.record(book, chapter: NovelChapter(index: at, title: "\(at + 1)", url: "qa\(at)"), count: total, position: 0.4)
+                    }
+                }
+            }
+        }
         guard let openRoute else { return }
+        // The section is still settling in: a page pushed now is lost on iPhone.
+        try? await Task.sleep(for: .seconds(1.5))
         switch defaults.string(forKey: "qaNovelPage") {
         case "search": openRoute(Route { AnyView(NovelSearchView()) })
         case "sources": openRoute(Route { AnyView(NovelSourcesView()) })

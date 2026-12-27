@@ -399,6 +399,8 @@ private struct GlassPlate: UIViewRepresentable {
 @MainActor @Observable final class FloatingBarLook {
     static let shared = FloatingBarLook()
     fileprivate(set) var dark: Bool?
+    /// What the page on screen paints itself in; nil for one that follows the app.
+    private(set) var page: ColorScheme?
     @ObservationIgnored fileprivate weak var bar: UITabBar? { didSet { if bar !== oldValue { turn() } } }
     /// The pages on screen that have a say, the latest to appear last. A page under another, or in another tab, has left the window.
     @ObservationIgnored private var pages: [Weak] = []
@@ -417,6 +419,8 @@ private struct GlassPlate: UIViewRepresentable {
 
     fileprivate func turn() {
         let style = pages.last?.page?.style ?? .unspecified
+        let scheme: ColorScheme? = style == .unspecified ? nil : style == .dark ? .dark : .light
+        if page != scheme { page = scheme }
         guard let bar, bar.overrideUserInterfaceStyle != style else { return }
         bar.overrideUserInterfaceStyle = style
     }

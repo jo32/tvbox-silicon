@@ -594,7 +594,7 @@ private struct TVSubtitleStylePage: View {
                             style.color = Self.next(style.color); style.customColor = nil
                         }
                         TVSettingsLink(title: L10n.text("Font Color")) {
-                            TVSubtitleColorPage(title: L10n.text("Font Color"), color: Binding(get: { style.foregroundRGBA }, set: { style.customColor = $0 }))
+                            TVSubtitleColorPage(title: L10n.text("Font Color"), color: $style.foregroundRGBA)
                         }
                         // #2725: a subtitle in Simplified characters read in Traditional, or the other way round.
                         TVSettingsAction(title: L10n.text("Chinese Script"), value: Self.scriptTitle(style.script)) {
@@ -618,7 +618,7 @@ private struct TVSubtitleStylePage: View {
                             style.backdrop = Self.next(style.backdrop); style.backgroundColor = nil
                         }
                         TVSettingsLink(title: L10n.text("Background Color")) {
-                            TVSubtitleColorPage(title: L10n.text("Background Color"), color: Binding(get: { style.backgroundRGBA }, set: { style.backgroundColor = $0 }))
+                            TVSubtitleColorPage(title: L10n.text("Background Color"), color: $style.backgroundRGBA)
                         }
                         TVSettingsLink(title: L10n.text("Outline Color")) {
                             TVSubtitleColorPage(title: L10n.text("Outline Color"), color: $style.outlineColor)
@@ -718,17 +718,27 @@ struct TVSubtitleValuePage: View {
     let step: Double
     let standard: Double
     let format: (Double) -> String
+    /// The number last chosen here. A pushed page isn't drawn again for a binding made of closures, so it stood still
+    /// while the colour under it changed (#10170).
+    @State private var chosen: Double?
+
     var body: some View {
+        let value = chosen ?? self.value
         TVSettingsSubpage(symbol: "slider.horizontal.3", title: title) {
             TVSettingsSection(title: format(value)) {
-                TVSettingsAction(title: L10n.text("Smaller")) { value = max(range.lowerBound, value - step) }
+                TVSettingsAction(title: L10n.text("Smaller")) { choose(max(range.lowerBound, value - step)) }
                     .disabled(value <= range.lowerBound)
-                TVSettingsAction(title: L10n.text("Larger")) { value = min(range.upperBound, value + step) }
+                TVSettingsAction(title: L10n.text("Larger")) { choose(min(range.upperBound, value + step)) }
                     .disabled(value >= range.upperBound)
-                TVSettingsAction(title: L10n.text("Reset")) { value = standard }
+                TVSettingsAction(title: L10n.text("Reset")) { choose(standard) }
                     .disabled(abs(value - standard) < 0.0001)
             }
         }
+    }
+
+    private func choose(_ new: Double) {
+        chosen = new
+        value = new
     }
 }
 
@@ -750,7 +760,7 @@ private struct TVSubtitleColorPage: View {
     }
     private func channel(_ title: String, _ key: WritableKeyPath<SubtitleStyle.RGBA, Double>) -> some View {
         TVSettingsLink(title: L10n.text(title), value: color[keyPath: key].formatted(.percent.precision(.fractionLength(0)))) {
-            TVSubtitleValuePage(title: L10n.text(title), value: Binding(get: { color[keyPath: key] }, set: { color[keyPath: key] = $0 }),
+            TVSubtitleValuePage(title: L10n.text(title), value: $color[dynamicMember: key],
                                 range: 0...1, step: 0.05, standard: key == \.alpha ? 1 : 0,
                                 format: { $0.formatted(.percent.precision(.fractionLength(0))) })
         }

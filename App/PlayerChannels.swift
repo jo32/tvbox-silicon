@@ -50,6 +50,7 @@ struct PlayerChannelsSheet: View {
     /// nil shows the playing channel's own list. Picking a channel from it switches the lineup too.
     @State private var browsed: LiveLineup?
     @State private var browsedSource: LiveSource?
+    @State private var browsedShelf: Store.LiveShelf?
     @State private var browsedGuide: LiveGuide?
     @State private var loadingSource: String?
     @State private var browseFailed = false
@@ -60,12 +61,30 @@ struct PlayerChannelsSheet: View {
     /// A channel picked from a list of several, or one of several lines.
     @MainActor static func offered(for channel: Channel, session: PlaybackSession, in store: Store) -> Bool {
         store.lineup(for: channel) != nil || session.lines.count > 1 || store.replayLineup(for: channel) != nil
+            // The one favorite there is plays: the list it was reached from is still a tap away (#10109).
+            || store.liveShelf != nil && store.liveBase != nil && store.openLineup(for: channel) != nil
     }
 
     /// The channel playing now.
     private var playing: Channel { store.playing ?? channel }
 
-    private var title: String { browsed?.title ?? store.lineup(for: playing)?.title ?? playing.name }
+    private var title: String { browsed?.title ?? store.openLineup(for: playing)?.title ?? playing.name }
+
+    /// The viewer's favorites and recent channels from every platform and playlist (#10109), while there are any.
+    private var shelves: [Store.LiveShelf] {
+        guard store.openLineup(for: playing) != nil || store.liveBase != nil else { return [] }
+        return Store.LiveShelf.allCases.filter { $0 == store.liveShelf || !store.channels(on: $0).isEmpty }
+    }
+    /// The other lists in the row at the top: the rooms or the search the channel came from, then the playlists (#9182).
+    private var lists: [SourceStrip.Item] {
+        let base = store.liveBase.flatMap { $0.source == nil ? SourceStrip.Item(id: Self.baseID, name: $0.lineup.title) : nil }
+        return (base.map { [$0] } ?? []) + store.liveSources.map { .init(id: $0.id, name: $0.name) }
+    }
+    private static let baseID = "list:base"
+    private static func id(of shelf: Store.LiveShelf) -> String { "list:" + shelf.rawValue }
+    /// The list the playing channel is from.
+    private var playingList: String { store.liveShelf.map(Self.id) ?? store.liveLineupSource ?? Self.baseID }
+    private var shownList: String { browsed == nil ? playingList : browsedShelf.map(Self.id) ?? browsedSource?.id ?? Self.baseID }
 
     var body: some View {
         Group { if let undock { docked(undock) } else { sheet } }
@@ -128,10 +147,14 @@ struct PlayerChannelsSheet: View {
 
     private var content: some View {
         let playing = playing
-        let channels = browsed?.channels ?? store.lineup(for: playing)?.channels ?? []
-        var seen = Set<String>()
-        let groups = channels.map(\.group).filter { seen.insert($0).inserted }
-        let shown = group.flatMap { groups.contains($0) ? $0 : nil } ?? playing.group
+        // The favorites as they are now: one may have been added or taken off while this one plays.
+        let lineup = browsed ?? store.openLineup(for: playing)
+        let channels = browsed?.channels ?? (store.liveShelf == .favorites ? store.channels(on: .favorites) : lineup?.channels) ?? []
+        // The favorites and the recent channels are one short list, whatever each platform calls its groups.
+        let whole = browsed == nil ? store.liveShelf != nil : browsedShelf != nil
+        let groups = whole ? [] : lineup?.groups ?? []
+        let shown = group.flatMap { groups.contains($0) ? $0 : nil } ?? (groups.contains(playing.group) ? playing.group : groups.first ?? "")
+        let shelves = shelves, lists = lists, shownList = shownList
         let items = groups.count > 1 ? channels.filter { $0.group == shown } : channels
         // The lines and groups stay put above the channels: in the same scroll view, choosing a group scrolled them away.
         return VStack(spacing: 0) {
@@ -139,15 +162,17 @@ struct PlayerChannelsSheet: View {
             // player, opening the other source and picking a channel there. Browsing one here loads
             // its channels into this list; the playing channel keeps playing until one is picked,
             // and a source that fails to load leaves the list as it was.
-            if store.liveSources.count > 1 {
+            if shelves.count + lists.count > 1 {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L10n.text("Live Sources")).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                    SourceStrip(items: store.liveSources.map { .init(id: $0.id, name: $0.name) },
-                                selection: loadingSource ?? browsedSource?.id ?? store.liveLineupSource ?? "") { id in
-                        if let source = store.liveSources.first(where: { $0.id == id }) { browse(source) }
+                    HStack(spacing: 8) {
+                        // They keep their place: in the row of playlists they slid out of sight as it opened on the playing one.
+                        ForEach(shelves) { shelf in shelfButton(shelf, selected: loadingSource == nil && shownList == Self.id(of: shelf)) }
+                        if !lists.isEmpty {
+                            SourceStrip(items: lists, selection: loadingSource ?? shownList) { id in browse(id) }
+                                .contentMargins(.trailing, 16, for: .scrollContent)
+                                .padding(.trailing, -16)
+                        }
                     }
-                    .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
-                    .padding(.horizontal, -16)
                     if loadingSource != nil {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
@@ -188,7 +213,7 @@ struct PlayerChannelsSheet: View {
                 if groups.count > 1 { groupColumn(groups, shown: shown) }
                 ScrollView {
                     LazyVStack(spacing: 4) {
-                        ForEach(items) { item in row(item, current: item.id == playing.id).id(item.id) }
+                        ForEach(items) { item in row(item, current: item.id == playing.id).id(item.id).onAppear { if !whole, item.id == items.last?.id { loadMore(lineup) } } }
                     }
                     .scrollTargetLayout()
                     .padding(.leading, groups.count > 1 ? 8 : 16).padding(.trailing, undock == nil ? 16 : 10)
@@ -199,7 +224,7 @@ struct PlayerChannelsSheet: View {
                 // onAppear came before the sheet had laid out its lazy stack and left a long list at the top, as the
                 // episode sheet found (#1173); the position is set once the list appears instead, and the anchor is
                 // let go once the lazy stack has placed it, so scrolling afterwards is the viewer's.
-                .task(id: shown) {
+                .task(id: shownList + "|" + shown) {
                     let target = items.first { $0.id == playing.id } ?? items.first
                     openingAnchor = target?.id == playing.id ? .center : .top
                     settled = false
@@ -208,6 +233,8 @@ struct PlayerChannelsSheet: View {
                     if !Task.isCancelled { settled = true }
                 }
             }
+            .id(shownList)
+            .transition(ContinuousMotion.panelTransition)
         }
     }
 
@@ -285,21 +312,56 @@ struct PlayerChannelsSheet: View {
         guard loadingSource != source.id else { return }
         browseTask?.cancel()
         loadingSource = nil; browseFailed = false
-        if source.id == store.liveLineupSource, store.lineup(for: playing) != nil {
-            browsed = nil; browsedSource = nil; browsedGuide = nil; group = nil
-            return
-        }
         guard browsedSource?.id != source.id else { return }
+        if let base = store.liveBase, base.source?.id == source.id { return show(base.lineup, source: source, guide: base.guide) }
         loadingSource = source.id
         browseTask = Task {
             let playlist = try? await HTTPClient().playlist(source)
             guard !Task.isCancelled else { return }
             loadingSource = nil
             guard let playlist, !playlist.channels.isEmpty else { browseFailed = true; return }
-            browsed = LiveLineup(title: source.name, channels: playlist.channels)
-            browsedSource = source
-            browsedGuide = LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: store)
+            show(LiveLineup(title: source.name, channels: playlist.channels, isRooms: source.isBuiltIn, more: LiveCatalog.pager(source)), source: source,
+                 guide: LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: store))
+        }
+    }
+
+    /// A list picked in the row at the top. The favorites, the recent channels and the list last watched from are here
+    /// already; another playlist loads first.
+    private func browse(_ id: String) {
+        if id != playingList, let source = store.liveSources.first(where: { $0.id == id }) { return browse(source) }
+        browseTask?.cancel()
+        loadingSource = nil; browseFailed = false
+        if id == playingList {
+            show(nil)
+        } else if let shelf = Store.LiveShelf.allCases.first(where: { Self.id(of: $0) == id }) {
+            show(LiveLineup(title: shelf.title, channels: store.channels(on: shelf)), shelf: shelf)
+        } else if let base = store.liveBase {
+            show(base.lineup, source: base.source, guide: base.guide)
+        }
+    }
+
+    private func shelfButton(_ shelf: Store.LiveShelf, selected: Bool) -> some View {
+        Button { browse(Self.id(of: shelf)) } label: { Image(systemName: shelf.symbol).imageScale(.medium).frame(minWidth: 20) }
+            .buttonStyle(FilterChipStyle(selected: selected))
+            .help(shelf.title)
+            .accessibilityLabel(shelf.title)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("player.channels." + shelf.rawValue)
+    }
+
+    private func show(_ lineup: LiveLineup?, source: LiveSource? = nil, guide: LiveGuide? = nil, shelf: Store.LiveShelf? = nil) {
+        withAnimation(ContinuousMotion.settle) {
+            browsed = lineup; browsedSource = source; browsedGuide = guide; browsedShelf = shelf
             group = nil
+        }
+    }
+
+    /// The platform's next page of rooms, as its page loads them on reaching the last one.
+    private func loadMore(_ lineup: LiveLineup?) {
+        guard let lineup, lineup.more != nil else { return }
+        Task {
+            guard let longer = await store.loadMoreRooms(in: lineup), browsed?.more === longer.more else { return }
+            browsed = longer
         }
     }
 
@@ -308,9 +370,11 @@ struct PlayerChannelsSheet: View {
             guard !current else { return }
             picked = true
             if let browsed {
-                store.watch(item, in: browsed, guide: browsedGuide, source: browsedSource)
+                store.watch(item, in: browsed, guide: browsedGuide, source: browsedSource, shelf: browsedShelf)
                 // It is the playing list now.
-                self.browsed = nil; browsedSource = nil; browsedGuide = nil
+                self.browsed = nil; browsedSource = nil; browsedGuide = nil; browsedShelf = nil
+            } else if let shelf = store.liveShelf {
+                store.watch(item, on: shelf)
             } else {
                 store.playing = item
             }

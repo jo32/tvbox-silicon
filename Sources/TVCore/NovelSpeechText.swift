@@ -19,7 +19,7 @@ public enum NovelSpeechText {
     private static let clauses: Set<unichar> = Set("，,、：:—".utf16)
 
     /// The sentences of `text`, each at most about `limit` characters (a longer one is cut after a comma, or else
-    /// at the limit), in order. Line breaks end sentences; pieces with nothing to say (only punctuation and spaces)
+    /// at the limit), in order. Line breaks end sentences, unless a text file broke the line inside one; pieces with nothing to say (only punctuation and spaces)
     /// are left out.
     public static func sentences(in text: String, limit: Int = 64) -> [NovelSpokenSentence] {
         let string = text as NSString
@@ -35,7 +35,7 @@ public enum NovelSpeechText {
             start = end
             guard upper > lower else { return }
             for piece in cut(NSRange(location: lower, length: upper - lower), in: string, limit: limit) {
-                let spoken = string.substring(with: piece)
+                let spoken = spoken(string.substring(with: piece))
                 if spoken.unicodeScalars.contains(where: { CharacterSet.alphanumerics.contains($0) }) {
                     result.append(NovelSpokenSentence(range: piece, text: spoken))
                 }
@@ -45,9 +45,11 @@ public enum NovelSpeechText {
         while index < length {
             let character = string.character(at: index)
             if character == 0x0A || character == 0x0D || character == 0x2029 || character == 0x2028 {
-                emit(index)
+                if !runsOn(from: start, to: index, in: string) {
+                    emit(index)
+                    start = index + 1
+                }
                 index += 1
-                start = index
                 continue
             }
             let isFullStop = character == 0x2E && (index + 1 == length || isSpace(string.character(at: index + 1))
@@ -56,7 +58,14 @@ public enum NovelSpeechText {
                 var end = index + 1
                 // "？！", "……", "。”" and "!”)" stay together.
                 while end < length, terminals.contains(string.character(at: end)) || string.character(at: end) == 0x2E { end += 1 }
+                let mark = end
                 while end < length, closers.contains(string.character(at: end)) { end += 1 }
+                // “我……我不知道” is one sentence: a word or two on their own came out garbled.
+                if end == mark, end - start <= 8, end < length, !isBreak(string.character(at: end)),
+                   string.substring(with: NSRange(location: index, length: end - index)).allSatisfy({ $0 == "\u{2026}" || $0 == "." }) {
+                    index = end
+                    continue
+                }
                 emit(end)
                 index = end
                 continue
@@ -65,6 +74,38 @@ public enum NovelSpeechText {
         }
         emit(length)
         return result
+    }
+
+    /// What is said for a piece. An ellipsis is a pause: as it stood, the voice was given its six full stops in a row and
+    /// made noises of them (#10126). A line break inside a sentence says nothing.
+    static func spoken(_ text: String) -> String {
+        // A private character stands for the ellipsis, so a comma of the text's own stays as it is.
+        text.replacing(/[\n\r\u{2028}\u{2029}][ \t\u{3000}\u{A0}]*/, with: "")
+            .replacing(/(?:\u{2026}|\.{3,}|\u{3002}{2,}|\u{B7}{3,})+/, with: "\u{E000}")
+            .replacing(/^([\u{201C}\u{2018}"'\u{300C}\u{300E}]*)\u{E000}/) { String($0.output.1) }
+            // Beside another mark that mark is the pause.
+            .replacing(/\u{E000}(?=[\u{FF0C},\u{3002}\u{FF01}\u{FF1F}!?;\u{FF1B}])/, with: "")
+            .replacing(/([\u{FF0C},\u{3002}\u{FF01}\u{FF1F}!?;\u{FF1B}])\u{E000}/) { String($0.output.1) }
+            .replacing(/\u{E000}(?=[\u{201D}\u{2019}"'\u{300D}\u{300F}\u{FF09})]*$)/, with: "\u{3002}")
+            .replacing("\u{E000}", with: "\u{FF0C}")
+    }
+
+    /// Whether the line break at `end` is only where a text file wrapped its lines: the line stops at a comma, or it is
+    /// long and stops at a word. A heading is short, and a paragraph ends with its mark.
+    private static func runsOn(from start: Int, to end: Int, in string: NSString) -> Bool {
+        var last = end
+        while last > start, isSpace(string.character(at: last - 1)) { last -= 1 }
+        guard last > start, end + 1 < string.length else { return false }
+        // An empty line is a break whatever comes before it.
+        guard !isBreak(string.character(at: end + 1)) || string.character(at: end) == 0x0D else { return false }
+        let mark = string.character(at: last - 1)
+        if mark == 0xFF0C || mark == 0x3001 || mark == 0x2C { return true }
+        guard last - start >= 24, let scalar = Unicode.Scalar(mark) else { return false }
+        return (0x4E00...0x9FFF).contains(scalar.value)
+    }
+
+    private static func isBreak(_ character: unichar) -> Bool {
+        character == 0x0A || character == 0x0D || character == 0x2028 || character == 0x2029
     }
 
     /// A sentence longer than `limit` in pieces: each cut after the last comma before the limit (not too near the

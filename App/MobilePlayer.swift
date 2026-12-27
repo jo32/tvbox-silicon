@@ -207,6 +207,8 @@ struct MobilePlayerView: View {
     /// An episode slide is under way, and what it says so far.
     @State private var slidingEpisodes = false
     @State private var episodeSlide: EpisodeSlide?
+    @State private var channelSlide = LiveChannelSlide()
+    @State private var slidingChannel = false
     /// What two taps do (#3360): play or pause as it starts (#1745), so the sides don't skip.
     @StoredSetting(PictureDoubleTap.key) private var doubleTapChoice = PictureDoubleTap.standard()
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -420,6 +422,7 @@ struct MobilePlayerView: View {
             swipeLabel
             levelLabel
             episodeSlideLabel
+            LiveChannelSlideCard(slide: channelSlide, inline: inline)
             episodeFailureLabel
             FrameSaverNotice(saver: frames, top: inline ? (chromeVisible ? 58 : 10) : chromeVisible ? 112 : 24)
                 .animation(.easeOut(duration: 0.2), value: chromeVisible)
@@ -1042,6 +1045,19 @@ struct MobilePlayerView: View {
             cancelPendingTap()
             slidingEpisodes = true
             hideChrome()
+        case .began(.channel):
+            cancelPendingTap()
+            slidingChannel = true
+            channelSlide.begin()
+            hideChrome()
+        case .moved(let moved, let size, let velocity) where slidingChannel:
+            channelSlide.move(moved.width, velocity: velocity.width, width: size.width, from: channel, in: store.lineup(for: channel))
+        case .ended where slidingChannel:
+            slidingChannel = false
+            if let other = channelSlide.end() { store.playing = other }
+        case .cancelled where slidingChannel:
+            slidingChannel = false
+            channelSlide.cancel()
         case .moved(let moved, let size, let velocity) where slidingEpisodes:
             slideEpisode(moved: moved.height, velocity: velocity.height, height: size.height)
         case .ended where slidingEpisodes:
@@ -1166,9 +1182,9 @@ struct MobilePlayerView: View {
         }
     }
 
-    /// The brightness or the volume a slide up or down sets: an upright bar at the edge of the picture, across from the
-    /// side being slid, so the finger doing it doesn't cover it (#7864): the volume (slid on the right) on the left, the
-    /// brightness on the right. Across the middle of the picture it covered what was being watched, and lingered there
+    /// The brightness or the volume a slide up or down sets: an upright bar at the edge of the picture on the side being
+    /// slid, brightness on the left and volume on the right, where people look for it (#8272, #8886; across from the finger,
+    /// #7864, read as the other setting). Across the middle of the picture it covered what was being watched, and lingered there
     /// after the slide (#3046, #2843).
     @ViewBuilder private var levelLabel: some View {
         if let level {
@@ -1188,8 +1204,8 @@ struct MobilePlayerView: View {
             .accessibilityLabel(L10n.text(level.volume ? "Volume" : "Brightness"))
             .accessibilityValue(Text(level.value, format: .percent.precision(.fractionLength(0))))
             .accessibilityIdentifier("player.level")
-            .padding(level.volume ? .leading : .trailing, inline ? 12 : 24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: level.volume ? .leading : .trailing)
+            .padding(level.volume ? .trailing : .leading, inline ? 12 : 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: level.volume ? .trailing : .leading)
             .allowsHitTesting(false)
             .transition(.opacity)
         }
@@ -1540,6 +1556,8 @@ struct MobilePlayerView: View {
     /// At the top of a watch page: smaller controls, and the page has the title.
     private var inline: Bool { layout == .inline }
     private var seekable: Bool { session.hasTimeline && !session.isBroadcast }
+    /// Previous and Next Channel stand in the middle, and a slide sideways changes the channel.
+    private var channelSteps: Bool { !seekable && playingOn == nil && session.error == nil && store.lineup(for: channel) != nil }
 
     private var controls: some View {
         ZStack {
@@ -1835,7 +1853,7 @@ struct MobilePlayerView: View {
 
     private var pictureGestures: PictureGestures {
         PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels,
-                        episodes: { slidesEpisodes && (episodeStep(back: false) != nil || episodeStep(back: true) != nil) }, moves: zoom != nil, pinch: pinched)
+                        episodes: { slidesEpisodes && (episodeStep(back: false) != nil || episodeStep(back: true) != nil) }, channels: { channelSteps && !pip.active }, moves: zoom != nil, pinch: pinched)
     }
 
     /// Before iOS 26 SwiftUI's host of a UIKit view keeps the touches its view doesn't want, so the new controls take the
@@ -1891,6 +1909,7 @@ struct MobilePlayerView: View {
         state.muted = session.muted
         // Without skip buttons where two taps on a side already skip (#2061).
         state.skipStep = seekable && !tapsSkip ? SkipInterval.seconds(skipInterval) : nil
+        state.channelSteps = channelSteps
         state.showsTags = showsTags
         state.live = session.isLive
         // While loading with no timeline yet the step buttons already work, so full screen is reachable (#2678).
@@ -1907,7 +1926,7 @@ struct MobilePlayerView: View {
         // On a watch page the episodes are listed under the picture, so only Speed and Full Screen show.
         // A live video keeps Next and the lists in the small player too (#6022).
         if !inline || session.isLive {
-            if let next = store.step(back: false, from: channel, session: session) { state.next = .init(title: next.title(back: false), busy: next.busy) }
+            if !channelSteps, let next = store.step(back: false, from: channel, session: session) { state.next = .init(title: next.title(back: false), busy: next.busy) }
             state.episodes = PlayerEpisodesSheet.offered(for: channel, in: store)
             state.channels = PlayerChannelsSheet.offered(for: channel, session: session, in: store)
             state.guide = PlayerGuideSheet.offered(for: channel, in: store)
@@ -1953,6 +1972,7 @@ struct MobilePlayerView: View {
         actions.pip = { pip.toggle() }
         actions.playPause = { session.togglePlayback() }
         actions.skip = { session.skip($0); sought() }
+        actions.previous = { store.step(back: true, from: channel, session: session)?.go() }
         actions.next = { store.step(back: false, from: channel, session: session)?.go() }
         actions.episodes = { withAnimation(.snappy(duration: 0.3)) { showsEpisodes = true } }
         actions.channels = { withAnimation(.snappy(duration: 0.3)) { showsChannels = true } }
@@ -2115,7 +2135,8 @@ struct MobilePlayerView: View {
     /// in which case the buttons would only duplicate the gesture. Inline, at the top of a watch page, the skip
     /// buttons were left out entirely (#3207): smaller ones, as the play button already shrinks there.
     private var centerRow: some View {
-        HStack(spacing: 20) {
+        HStack(spacing: channelSteps ? 28 : 20) {
+            if channelSteps { channelStepButton(back: true) }
             if seekable && !tapsSkip {
                 let step = SkipInterval.seconds(skipInterval)
                 Button { session.skip(-step); skipHaptic += 1; sought() } label: { Image(systemName: SkipInterval.symbol(forward: false, seconds: step)) }
@@ -2135,8 +2156,16 @@ struct MobilePlayerView: View {
                     .buttonStyle(PlayerCircleStyle(size: inline ? 40 : 52))
                     .accessibilityLabel(L10n.text("Forward %@ seconds", String(Int(step))))
             }
+            if channelSteps { channelStepButton(back: false) }
         }
         .simultaneousGesture(TapGesture().onEnded { keepChrome() })
+    }
+
+    private func channelStepButton(back: Bool) -> some View {
+        Button { store.step(back: back, from: channel, session: session)?.go() } label: { Image(systemName: back ? "backward.end.fill" : "forward.end.fill") }
+            .buttonStyle(PlayerCircleStyle(size: inline ? 40 : 52))
+            .accessibilityLabel(L10n.text(back ? "Previous Channel" : "Next Channel"))
+            .accessibilityIdentifier(back ? "player.previousChannel" : "player.nextChannel")
     }
 
     /// The buttons by the seek bar (12-18): what is touched while watching, in two capsules. Next and the lists lead
@@ -2149,7 +2178,7 @@ struct MobilePlayerView: View {
         // A live video keeps Next and the lists in the small player too (#6022): switching channels took going to full
         // screen first. Any other video's episodes are on the page under it.
         let listsHere = !inline || session.isLive
-        let next = listsHere ? store.step(back: false, from: channel, session: session) : nil
+        let next = listsHere && !channelSteps ? store.step(back: false, from: channel, session: session) : nil
         let episodes = listsHere && showsEpisodesButton && PlayerEpisodesSheet.offered(for: channel, in: store)
         let channels = listsHere && PlayerChannelsSheet.offered(for: channel, session: session, in: store)
         let guide = listsHere && PlayerGuideSheet.offered(for: channel, in: store)
@@ -3198,10 +3227,11 @@ struct PictureGestures: UIViewRepresentable {
     /// Sideways seeks; up or down sets the brightness on the left half and the volume on the right. On a zoomed
     /// picture, any slide moves it (#4378).
     /// Up or down may go to another episode instead (`PictureSlide`).
-    enum Slide { case seek, brightness, volume, episode, move }
+    /// Sideways on a live channel, which has nothing to seek, goes to the next or the previous one (`LiveChannelSwipe`).
+    enum Slide { case seek, brightness, volume, episode, channel, move }
     /// Two fingers: where they began (in a view `in` big), the scale since then and where they are now, the end.
     enum Pinch { case began(at: CGPoint, in: CGSize), changed(scale: CGFloat, at: CGPoint), ended(scale: CGFloat) }
-    /// `cancelled`: an episode slide the system took away (a call, a second finger) goes nowhere.
+    /// `cancelled`: an episode or channel slide the system took away (a call, a second finger) goes nowhere.
     enum Swipe { case began(Slide), moved(CGSize, in: CGSize, velocity: CGSize), ended, cancelled }
     /// Where the tap landed across the picture, and the picture's width.
     let tap: (CGFloat, CGFloat) -> Void
@@ -3211,6 +3241,8 @@ struct PictureGestures: UIViewRepresentable {
     var levels = true
     /// Whether they go to another episode here instead, asked as a slide begins.
     var episodes: () -> Bool = { false }
+    /// Whether slides sideways change the live channel here, asked as a slide begins.
+    var channels: () -> Bool = { false }
     /// The picture is zoomed: a slide moves it instead of seeking or setting a level.
     var moves = false
     /// Pinched out or in, as in YouTube: fill the screen or fit the picture, or zoom it past Fill (#4378).
@@ -3268,7 +3300,7 @@ struct PictureGestures: UIViewRepresentable {
             case .changed:
                 let moved = pan.translation(in: view), speed = pan.velocity(in: view)
                 parent?.swipe(.moved(CGSize(width: moved.x, height: moved.y), in: view.bounds.size, velocity: CGSize(width: speed.x, height: speed.y)))
-            case .cancelled, .failed: parent?.swipe(slide == .episode ? .cancelled : .ended)
+            case .cancelled, .failed: parent?.swipe(slide == .episode || slide == .channel ? .cancelled : .ended)
             case .ended: parent?.swipe(.ended)
             default: break
             }
@@ -3292,7 +3324,7 @@ struct PictureGestures: UIViewRepresentable {
             guard let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view else { return true }
             if parent?.moves == true { slide = .move; return true }
             let velocity = pan.velocity(in: view)
-            if abs(velocity.x) > abs(velocity.y) { slide = .seek; return true }
+            if abs(velocity.x) > abs(velocity.y) { slide = parent?.channels() == true ? .channel : .seek; return true }
             let location = pan.location(in: view)
             guard PictureLevel.slides(fromY: location.y, height: view.bounds.height) else { return false }
             if parent?.episodes() == true { slide = .episode; return true }

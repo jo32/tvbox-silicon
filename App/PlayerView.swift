@@ -673,7 +673,8 @@ struct PlaybackView: View {
 
     /// The list the live channel was picked from, for the info panel's Channel List tab (#1010): nil when there is none.
     private var channelChoices: ChannelChoices? {
-        guard let lineup = store.lineup(for: channel) ?? store.replayLineup(for: channel) else { return nil }
+        guard let lineup = store.lineup(for: channel) ?? store.replayLineup(for: channel)
+                ?? (store.liveShelf != nil && store.liveBase != nil ? store.openLineup(for: channel) : nil) else { return nil }
         let store = store, channel = channel
         return ChannelChoices(key: "\(lineup.title):\(lineup.channels.count):\(channel.id)", panel: {
             AnyView(TVPlayerChannelsPanel(channel: channel).environment(store))
@@ -2371,7 +2372,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     private static func subtitleFileActions(_ external: ExternalSubtitles, slot: ExternalSubtitles.Slot,
                                            hasEmbeddedSelection: Bool = false, presenter: UIViewController) -> [UIMenuElement] {
         var children: [UIMenuElement] = []
-        if external.hasSources || external.onlineState != .idle { children.append(onlineMenu(external, slot: slot)) }
+        if external.hasSources || external.onlineState != .idle { children.append(onlineMenu(external, slot: slot, presenter: presenter)) }
         children.append(UIAction(title: L10n.text("Add Subtitles from Address…"), image: MenuIcon.uiImage("link")) { [weak presenter] _ in
             if let presenter { askAddress(external, slot: slot, from: presenter) }
         })
@@ -2437,6 +2438,30 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         present(alert, over: controller)
     }
 
+    /// The title, season and episode the subtitle search asks for, to correct with the remote's keyboard, dictation or a
+    /// nearby iPhone (#10136), as the search sheet's fields do on the other devices. The results come into the menu.
+    private static func askSearchWords(_ external: ExternalSubtitles, from controller: UIViewController) {
+        let hint = external.hint ?? SubtitleHint(title: "")
+        let alert = UIAlertController(title: L10n.text("Edit Search Words"), message: nil, preferredStyle: .alert)
+        let fields = [("Title", hint.title), ("Season", hint.season.map(String.init) ?? ""), ("Episode", hint.episode.map(String.init) ?? "")]
+        for (index, item) in fields.enumerated() {
+            alert.addTextField { field in
+                field.placeholder = L10n.text(item.0)
+                field.text = item.1
+                field.autocorrectionType = .no
+                if index > 0 { field.keyboardType = .numberPad }
+                field.accessibilityIdentifier = "subtitles.words.\(index)"
+            }
+        }
+        alert.addAction(UIAlertAction(title: L10n.text("Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: L10n.text("Search"), style: .default) { [weak alert] _ in
+            let words = (alert?.textFields ?? []).map { $0.text ?? "" }
+            guard words.count == 3, let edited = hint.edited(title: words[0], season: words[1], episode: words[2]) else { return }
+            external.search(edited)
+        })
+        present(alert, over: controller)
+    }
+
     /// Presents `alert` over the player once nothing else is on top of it. A transport-bar menu is still presented
     /// while the action chosen in it runs (and an alert while its button's handler runs), and UIKit refuses a second
     /// presentation then ("already presenting"), so this waits for it to go, up to three seconds.
@@ -2454,12 +2479,16 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     }
 
     /// Subtitle sources (#576 M2): Search Online, then the results best first as they come in. The search uses the
-    /// video's names as the catalog gives them; there is no editing them with the remote.
-    private static func onlineMenu(_ external: ExternalSubtitles, slot: ExternalSubtitles.Slot = .primary) -> UIMenu {
+    /// video's names as the catalog gives them, or the words typed in Edit Search Words (#10136).
+    private static func onlineMenu(_ external: ExternalSubtitles, slot: ExternalSubtitles.Slot = .primary, presenter: UIViewController) -> UIMenu {
         var items: [UIMenuElement] = []
+        let edit = UIAction(title: L10n.text("Edit Search Words…"), subtitle: external.hint?.title, image: MenuIcon.uiImage("pencil")) { [weak presenter] _ in
+            if let presenter { askSearchWords(external, from: presenter) }
+        }
         switch external.onlineState {
         case .idle:
             items.append(UIAction(title: L10n.text("Search Online"), image: MenuIcon.uiImage("magnifyingglass")) { _ in external.search() })
+            items.append(edit)
         case .noSources:
             items.append(UIAction(title: L10n.text("No subtitle sources are on."), subtitle: L10n.text("Settings › Subtitle Sources"), attributes: [.disabled]) { _ in })
         case .searching, .done:
@@ -2485,6 +2514,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                     }
                 }
                 items.append(UIAction(title: L10n.text("Search Again"), image: MenuIcon.uiImage("arrow.clockwise")) { _ in external.search() })
+                items.append(edit)
             }
         }
         return UIMenu(title: L10n.text("Online"), options: .displayInline, children: items)

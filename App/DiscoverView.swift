@@ -1876,18 +1876,44 @@ private struct DiscoverHeroLogo: View {
     let logo: URL?
     var leads = false
     @State private var failed = false
+    @State private var aspect: CGFloat?
     var body: some View {
         Group {
             if leads {
                 HeroLeadingLogo(name: item.displayName, logo: logo)
             } else if let logo, !failed {
-                TMDBArtwork(url: logo, maxPixels: 1000, fill: false, onFailure: { failed = true })
+                TMDBArtwork(url: logo, maxPixels: 1000, fill: false, aspect: $aspect, onFailure: { failed = true })
                     .accessibilityLabel(item.name)
+                    .overlay(alignment: .bottom) {
+                        if aspect == nil, TMDBArtwork.cached(logo) == nil {
+                            HeroTitleWait(name: item.displayName, weight: .semibold, centred: true)
+                        }
+                    }
             } else {
                 Text(item.displayName).font(.system(size: 40, weight: .semibold))
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
             }
         }
+    }
+}
+
+/// The title in words while its logo is on its way (#10127): on a slow connection the poster had no name for many seconds.
+/// Most logos arrive at once, so the words wait a moment rather than flash by; the logo then fades in as they fade out.
+private struct HeroTitleWait: View {
+    let name: String
+    let weight: Font.Weight
+    let centred: Bool
+    @State private var shown = false
+    var body: some View {
+        Text(name).font(.system(size: 40, weight: weight))
+            .multilineTextAlignment(centred ? .center : .leading).lineLimit(2).minimumScaleFactor(0.6)
+            .opacity(shown ? 1 : 0)
+            .transition(.opacity)
+            .accessibilityHidden(true)
+            .task {
+                try? await Task.sleep(for: .milliseconds(500))
+                if !Task.isCancelled { withAnimation(.easeOut(duration: 0.25)) { shown = true } }
+            }
     }
 }
 
@@ -1908,6 +1934,9 @@ struct HeroLeadingLogo: View {
             TMDBArtwork(url: logo, maxPixels: 1000, fill: false, aspect: $aspect, onFailure: { failed = true })
                 .frame(width: width, height: width / shape)
                 .opacity(known == nil ? 0 : 1)
+                .overlay(alignment: .bottomLeading) {
+                    if known == nil { HeroTitleWait(name: name, weight: .bold, centred: false).frame(width: box.width, alignment: .leading) }
+                }
                 .accessibilityLabel(name)
         } else {
             Text(name).font(.system(size: 40, weight: .bold)).multilineTextAlignment(.leading).lineLimit(2).minimumScaleFactor(0.6)

@@ -41,6 +41,7 @@ struct LiveView: View {
                                                remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: past)) }) { item in
                                     query = item; remember(item); searchFocused = false
                                 }
+                                RecentLiveRow()
                                 LiveSourceGrid(sources: sources, grouped: true)
                                 if showsFavoriteChannels, !store.visibleFavorites(.live).isEmpty {
                                     favoriteChannels
@@ -156,15 +157,141 @@ extension LiveView {
               let source = store.liveSources.first(where: { $0.id == last.source }) else { return }
         resuming = true
         defer { resuming = false }
-        var channel = last.channel, lineup = LiveLineup(title: source.name, channels: [last.channel]), guide: LiveGuide?
-        if let playlist = try? await HTTPClient().playlist(source) {
-            guard let found = last.match(in: playlist.channels) else { return }
-            channel = found
-            lineup = LiveLineup(title: source.name, channels: playlist.channels)
-            guide = LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: store)
+        guard let playlist = try? await HTTPClient().playlist(source) else {
+            guard !Task.isCancelled, store.playing == nil else { return }
+            return store.watch(last.channel, in: LiveLineup(title: source.name, channels: [last.channel]), source: source)
         }
-        guard !Task.isCancelled, store.playing == nil else { return }
-        store.watch(channel, in: lineup, guide: guide, source: source)
+        guard let found = last.match(in: playlist.channels), !Task.isCancelled, store.playing == nil else { return }
+        store.watch(found, from: playlist, of: source)
+    }
+}
+
+/// A playlist as `HTTPClient.playlist` loads it.
+typealias LivePlaylist = (channels: [Channel], guide: String?)
+
+extension Store {
+    /// Plays a playlist's channel as its channel list does, with the rest of the playlist and its guide.
+    func watch(_ channel: Channel, from playlist: LivePlaylist, of source: LiveSource) {
+        watch(channel, in: LiveLineup(title: source.name, channels: playlist.channels),
+              guide: LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: self), source: source)
+    }
+}
+
+/// The channels watched lately, at the top of the Live page: one tap plays, with no playlist to choose first (#10028,
+/// #9753). The channel is found again in its playlist as that loads now, so the player switches through the whole playlist;
+/// a playlist that takes too long, or no longer lists it, leaves the kept address and the other recent channels.
+struct RecentLiveRow: View {
+    @Environment(Store.self) private var store
+    @State private var opening: String?
+    @State private var task: Task<Void, Never>?
+    #if os(tvOS)
+    private static let width: CGFloat = 400, spacing: CGFloat = 32
+    #else
+    private static let width: CGFloat = 188, spacing: CGFloat = 10
+    #endif
+
+    var body: some View {
+        let recents = store.recentLive
+        if !recents.isEmpty {
+            VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+                HStack(alignment: .firstTextBaseline) {
+                    SectionHeader(title: L10n.text("Recent Channels"))
+                    Spacer(minLength: 12)
+                    Button(L10n.text("Clear")) { withAnimation(ContinuousMotion.settle) { store.removeRecentLive() } }
+                        .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("live.recent.clear")
+                }
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: Self.spacing) {
+                        ForEach(recents, id: \.channel.id) { recent in
+                            Button { open(recent) } label: {
+                                RecentLiveCard(channel: recent.channel, place: place(of: recent), opening: opening == recent.channel.id)
+                                    .frame(width: Self.width)
+                            }
+                            .tileButton()
+                            .contextMenu {
+                                Button(role: .destructive) { withAnimation(ContinuousMotion.rows) { store.removeRecentLive(recent.channel) } } label: {
+                                    Label(L10n.text("Remove"), menuIcon: "trash")
+                                }
+                            }
+                            .accessibilityIdentifier("live.recent.\(recent.channel.name)")
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+            }
+            .tvFocusSection()
+            .transition(ContinuousMotion.panelTransition)
+            .onDisappear { task?.cancel(); opening = nil }
+        }
+    }
+
+    private func place(of recent: LastLiveChannel) -> String {
+        store.liveSources.first { $0.id == recent.source }.map { LiveSourceCard.split($0.name).title } ?? recent.channel.displayGroup
+    }
+
+    private func open(_ recent: LastLiveChannel) {
+        task?.cancel()
+        guard let source = store.liveSources.first(where: { $0.id == recent.source }) else { opening = nil; return store.watch(recent.channel, on: .recents) }
+        opening = recent.channel.id
+        task = Task {
+            let playlist = await Self.playlist(source, within: .seconds(4))
+            guard !Task.isCancelled else { return }
+            opening = nil
+            guard store.playing == nil else { return }
+            if let playlist, let found = recent.match(in: playlist.channels) {
+                store.watch(found, from: playlist, of: source)
+            } else {
+                store.watch(recent.channel, on: .recents)
+            }
+        }
+    }
+
+    private static func playlist(_ source: LiveSource, within limit: Duration) async -> LivePlaylist? {
+        await withTaskGroup(of: LivePlaylist?.self) { group in
+            group.addTask { try? await HTTPClient().playlist(source) }
+            group.addTask { try? await Task.sleep(for: limit); return nil }
+            defer { group.cancelAll() }
+            return await group.next() ?? nil
+        }
+    }
+}
+
+private struct RecentLiveCard: View {
+    @Environment(\.isFocused) private var isFocused
+    let channel: Channel
+    let place: String
+    let opening: Bool
+    #if os(tvOS)
+    private var focused: Bool { isFocused }
+    private let padding: CGFloat = 18, radius: CGFloat = 28
+    #else
+    private let focused = false
+    private let padding: CGFloat = 10, radius: CGFloat = 16
+    #endif
+    var body: some View {
+        HStack(spacing: padding) {
+            ChannelLogo(channel: channel, size: 40)
+                .overlay {
+                    if opening {
+                        ZStack { Color.black.opacity(0.45); ProgressView().tint(.white).appControlSize(.small) }
+                            .clipShape(RoundedRectangle(cornerRadius: 40 * 0.28, style: .continuous))
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: opening)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(channel.displayName).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    .foregroundStyle(focused ? Color.black : Color.primary)
+                Text(place).font(.caption).lineLimit(1)
+                    .foregroundStyle(focused ? Color.black.opacity(0.6) : Color.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(padding)
+        .background { TileSurface(focused: focused, radius: radius) }
+        .accessibilityElement(children: .combine)
     }
 }
 

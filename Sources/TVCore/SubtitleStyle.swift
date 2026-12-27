@@ -50,7 +50,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     }
 
     public enum TextColor: String, Codable, CaseIterable, Sendable {
-        case white, yellow, cyan, green, pink
+        case white, yellow, cyan, green, pink, darkGray
         /// Red, green and blue from 0 to 1.
         public var rgb: (red: Double, green: Double, blue: Double) {
             switch self {
@@ -59,6 +59,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
             case .cyan: (0.45, 0.88, 1)
             case .green: (0.55, 0.95, 0.55)
             case .pink: (1, 0.62, 0.8)
+            case .darkGray: (0.3, 0.3, 0.3)
             }
         }
         public var title: String {
@@ -68,6 +69,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
             case .cyan: L10n.text("Cyan")
             case .green: L10n.text("Green")
             case .pink: L10n.text("Pink")
+            case .darkGray: L10n.text("Dark Gray")
             }
         }
     }
@@ -173,12 +175,16 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     public static let hdrBrightnesses: ClosedRange<Double> = 1...4
 
     public var foregroundRGBA: RGBA {
-        let (red, green, blue) = color.rgb
-        return customColor?.clamped ?? RGBA(red: red, green: green, blue: blue)
+        get {
+            let (red, green, blue) = color.rgb
+            return customColor?.clamped ?? RGBA(red: red, green: green, blue: blue)
+        }
+        set { customColor = newValue }
     }
 
     public var backgroundRGBA: RGBA {
-        backgroundColor?.clamped ?? RGBA(red: 0, green: 0, blue: 0, alpha: backdrop.opacity)
+        get { backgroundColor?.clamped ?? RGBA(red: 0, green: 0, blue: 0, alpha: backdrop.opacity) }
+        set { backgroundColor = newValue }
     }
 
     /// Plain text has no retained source typography; switching custom styling off restores its standard appearance.

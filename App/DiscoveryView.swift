@@ -2612,9 +2612,15 @@ struct SourceStrip: View {
     var offersEndJump = false
     var vertical = false
     var compactVertical = false
+    /// Every chip at once, on as many lines as they need.
+    var wraps = false
+    /// Told whether the row holds more than fits.
+    var overflows: ((Bool) -> Void)? = nil
 
     var body: some View {
-        if vertical {
+        if wraps {
+            MangaFlow(spacing: 6) { chips }.padding(.vertical, 4)
+        } else if vertical {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 6) { chips }
@@ -2635,7 +2641,7 @@ struct SourceStrip: View {
 
     private var horizontalStrip: some View {
         ScrollStrip(scrollTo: selection, leftLabel: "Scroll sources left", rightLabel: "Scroll sources right",
-                    jumpEndID: offersEndJump ? items.last?.id : nil) {
+                    jumpEndID: offersEndJump ? items.last?.id : nil, overflows: overflows) {
             Group {
                 // Global Search's row holds a chip for every source still being asked: with several hundred sources a
                 // plain stack built and laid out all of them each time sources answered, which kept the main thread busy
@@ -2744,6 +2750,7 @@ struct ScrollStrip<Content: View>: View {
     var overlayArrows = false
     var arrowCenter: CGFloat?
     let jumpEndID: String?
+    var overflows: ((Bool) -> Void)?
     let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(macOS)
@@ -2755,13 +2762,14 @@ struct ScrollStrip<Content: View>: View {
 
     init(scrollTo: String? = nil, leftLabel: String = "Scroll left", rightLabel: String = "Scroll right",
          overlayArrows: Bool = false, arrowCenter: CGFloat? = nil,
-         jumpEndID: String? = nil, @ViewBuilder content: () -> Content) {
+         jumpEndID: String? = nil, overflows: ((Bool) -> Void)? = nil, @ViewBuilder content: () -> Content) {
         self.scrollTo = scrollTo
         self.leftLabel = leftLabel
         self.rightLabel = rightLabel
         self.overlayArrows = overlayArrows
         self.arrowCenter = arrowCenter
         self.jumpEndID = jumpEndID
+        self.overflows = overflows
         self.content = content()
     }
 
@@ -2851,6 +2859,7 @@ struct ScrollStrip<Content: View>: View {
                     .accessibilityIdentifier("search.jumpToLastSource")
                 }
             }
+            .onChange(of: edges.leading || edges.trailing) { _, more in overflows?(more) }
             .onAppear {
                 guard let scrollTo else { return }
                 #if os(macOS)

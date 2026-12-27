@@ -205,6 +205,16 @@ public enum LiveCatalog {
         return rooms.map(\.channel)
     }
 
+    /// The pages after `channels`, with the same source on each room.
+    public static func pager(_ source: LiveSource) -> LiveRoomPager? {
+        guard let platform = source.platform else { return nil }
+        return LiveRoomPager(after: 1) { page in
+            let area = try await areas(platform).first ?? .recommended
+            guard !isHome(area) else { return [] }
+            return try await rooms(platform, area: area, page: page).map { var channel = $0.channel; channel.sourceID = source.id; return channel }
+        }
+    }
+
     /// The platform and room of a room channel's address.
     public static func room(_ url: URL) -> (platform: LivePlatform, id: String)? {
         guard url.host() == "room", let platform = LivePlatform(scheme: url.scheme) else { return nil }

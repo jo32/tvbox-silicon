@@ -11,7 +11,7 @@ import Testing
     @Test func chineseSentencesKeepTheirMarksAndQuotes() {
         #expect(texts("“我喜欢《第九交响曲》。”这句话，影山梓说不出口。最后的形同陌路就是从这里开始的！")
                 == ["“我喜欢《第九交响曲》。”", "这句话，影山梓说不出口。", "最后的形同陌路就是从这里开始的！"])
-        #expect(texts("真的吗？！……他问。") == ["真的吗？！……", "他问。"])
+        #expect(texts("真的吗？！……他问。") == ["真的吗？！", "他问。"])
     }
 
     @Test func rangesPointBackIntoTheText() {
@@ -48,4 +48,22 @@ import Testing
             #expect(sentence.text.allSatisfy { $0 == "𠀋" })
         }
     }
+}
+
+/// Six full stops in a row, a line a text file wrapped, and a word on its own were what the voice stumbled over (#10126).
+@Test func ellipsesAndWrappedLinesAreReadAsPauses() {
+    func said(_ text: String) -> [String] { NovelSpeechText.sentences(in: text).map(\.text) }
+    #expect(said("我……我不知道。") == ["我，我不知道。"])
+    #expect(said("“他走了……”她说。") == ["“他走了。”", "她说。"])
+    #expect(said("……好吧。") == ["好吧。"])
+    #expect(said("真的吗……？") == ["真的吗？"])
+    #expect(said("他慢慢地走进了那间暗室……里面没有人。") == ["他慢慢地走进了那间暗室。", "里面没有人。"])
+    #expect(said("等等......别走。") == ["等等，别走。"])
+    // The place highlighted is still the text's own.
+    let text = "天黑了，\n风很大。\n第三节\n他来了。"
+    #expect(said(text) == ["天黑了，风很大。", "第三节", "他来了。"])
+    #expect(NovelSpeechText.sentences(in: text).first?.range == NSRange(location: 0, length: 9))
+    let line = String(repeating: "山", count: 30)
+    #expect(said(line + "\n水流。") == [line + "水流。"])
+    #expect(said(line + "\n\n水流。") == [line, "水流。"])
 }
