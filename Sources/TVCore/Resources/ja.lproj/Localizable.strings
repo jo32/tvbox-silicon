@@ -640,6 +640,7 @@
 "No danmaku found. Try another title or server." = "弾幕がありません。別の作品名やサーバーをお試しください。";
 "Find Danmaku" = "弾幕を検索";
 "Search sends only the title to the selected danmaku service. Choose the correct season and episode; some videos have no comments." = "検索時は作品名のみを選択した弾幕サービスに送信します。正しいシーズンと話数を選んでください。弾幕がない作品もあります。";
+"Search sends only the title to Dandanplay, iQIYI and Tencent Video. Choose the correct season and episode; some videos have no comments." = "検索ではタイトルのみを弾弾play、iQIYI、Tencent Videoに送信します。正しいシーズンと話数を選んでください。コメントのない動画もあります。";
 "Danmaku server URL" = "弾幕サーバーURL";
 "Danmaku Service" = "弾幕サービス";
 "Uses a public Dandanplay-compatible service. You can enter your own danmu_api server. Availability depends on the service." = "公開のDandanplay互換サービスを使用します。独自のdanmu_apiサーバーも指定できます。利用可否はサービスに依存します。";
@@ -1611,7 +1612,7 @@
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "Dandanplay公式サービスを使用します。独自の互換サーバーも指定できます。";
 "This build is missing its Dandanplay API configuration." = "このビルドにはDandanplay API設定がありません。";
-"Uses Dandanplay first, then tries iQIYI and Tencent Video if no comments are found or the service is unavailable. Official public episode pages are sent to dmku, or to danmu.zxz.ee when dmku has none; stream URLs and playback headers are never sent." = "Dandanplayを優先し、コメントが見つからないかサービスを利用できない場合はiQIYIとTencent Videoを検索します。dmku（見つからない場合は danmu.zxz.ee）には公式の公開エピソードページのみ送信し、ストリームURLや再生ヘッダーは送信しません。";
+"Finds the episode on iQIYI and Tencent Video by its title and reads its comments from the platform itself. Only when that has none is the public episode page sent to dmku or danmu.zxz.ee, and the title to Dandanplay last. Stream URLs and playback headers are never sent." = "作品名でiQIYIとTencent Videoの該当エピソードを探し、プラットフォーム自身のコメントを直接読み込みます。そこにない場合のみ、公開エピソードページをdmkuまたはdanmu.zxz.eeに送り、最後に作品名でDandanplayを検索します。ストリームURLや再生ヘッダーは送信しません。";
 "Dandanplay has reached its request limit for now. Try again later, or choose another danmaku server." = "Dandanplayのリクエスト上限に達しました。しばらくしてからもう一度試すか、別の弾幕サーバーを選んでください。";
 "Open Config Center" = "設定センターを開く";
 "Config Center" = "設定センター";

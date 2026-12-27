@@ -705,12 +705,13 @@ struct MobilePlayerView: View {
             try? await Task.sleep(for: .seconds(delay))
             if !Task.isCancelled, SyncPanel.offered(session) { openSync(SyncPanel.qaKind) }
         }
-        // `-qaPlayerPanel <seconds>` opens the player panel (`PlayerPanel`) that long after the player opens, for screenshots.
+        // `-qaPlayerPanel <seconds>` opens the player panel (`PlayerPanel`) that long after the player opens, for screenshots;
+        // `-qaPlayerPanelPage danmaku` on that page.
         .task {
             let delay = UserDefaults.standard.double(forKey: "qaPlayerPanel")
             guard delay > 0 else { return }
             try? await Task.sleep(for: .seconds(delay))
-            if !Task.isCancelled { openPanel() }
+            if !Task.isCancelled { openPanel(UserDefaults.standard.string(forKey: "qaPlayerPanelPage") == "danmaku" ? .danmaku : nil) }
         }
         // `-qaPlayerSkip <seconds>` opens the intro and outro sheet that long after the player opens, for screenshots.
         .task {

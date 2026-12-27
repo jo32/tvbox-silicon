@@ -640,6 +640,7 @@
 "No danmaku found. Try another title or server." = "未找到弹幕，请尝试其他片名或服务。";
 "Find Danmaku" = "查找弹幕";
 "Search sends only the title to the selected danmaku service. Choose the correct season and episode; some videos have no comments." = "搜索只会向所选弹幕服务发送片名，请选择正确的季度和集数，部分影片没有弹幕。";
+"Search sends only the title to Dandanplay, iQIYI and Tencent Video. Choose the correct season and episode; some videos have no comments." = "搜索只会向弹弹play、爱奇艺和腾讯视频发送片名，请选择正确的季度和集数，部分影片没有弹幕。";
 "Danmaku server URL" = "弹幕服务地址";
 "Danmaku Service" = "弹幕服务";
 "Uses a public Dandanplay-compatible service. You can enter your own danmu_api server. Availability depends on the service." = "使用公开的弹弹play兼容服务，也可填入自建 danmu_api 服务地址；可用性取决于服务端。";
@@ -1614,7 +1615,7 @@
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "使用弹弹play官方服务，也可填入自建兼容服务地址。";
 "This build is missing its Dandanplay API configuration." = "此版本缺少弹弹play API 配置。";
-"Uses Dandanplay first, then tries iQIYI and Tencent Video if no comments are found or the service is unavailable. Official public episode pages are sent to dmku, or to danmu.zxz.ee when dmku has none; stream URLs and playback headers are never sent." = "优先使用弹弹play；没有找到弹幕或服务不可用时，再查询爱奇艺和腾讯视频。仅将官方公开单集页面交给 dmku（dmku 没有时交给 danmu.zxz.ee），不发送播放流地址或请求头。";
+"Finds the episode on iQIYI and Tencent Video by its title and reads its comments from the platform itself. Only when that has none is the public episode page sent to dmku or danmu.zxz.ee, and the title to Dandanplay last. Stream URLs and playback headers are never sent." = "按片名在爱奇艺和腾讯视频找到对应剧集，直接读取平台自己的弹幕。平台没有弹幕时，才把公开的单集页面交给 dmku 或 danmu.zxz.ee，最后才用片名查询弹弹play。不会发送播放流地址或请求头。";
 "Dandanplay has reached its request limit for now. Try again later, or choose another danmaku server." = "弹弹play 的请求次数暂时用完了，请稍后再试，或换一个弹幕服务器。";
 "Open Config Center" = "打开配置中心";
 "Config Center" = "配置中心";
