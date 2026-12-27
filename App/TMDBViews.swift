@@ -1228,6 +1228,8 @@ struct TMDBEpisodeTile: View {
     var backdropHeaders: [String: String] = [:]
     /// One line under the picture, TMDB's title then the name: the player's compact Episodes tab.
     var oneLine = false
+    /// Two lines of TMDB's synopsis, their room kept on an episode without one: a row takes its height from its first
+    /// tiles, and one with more under its picture had the picture squeezed.
     var showsOverview = false
     /// Watched, or how far it got (#7263): a checkmark before the name, or a line along the picture's foot.
     var watch: EpisodeWatchState = .unwatched
@@ -1328,8 +1330,8 @@ struct TMDBEpisodeTile: View {
                 let caption = [resourceName, file].compactMap { $0 }
                 Text(caption.isEmpty ? " " : caption.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
-                if showsOverview, let overview = info?.overview, !overview.isEmpty {
-                    Text(overview).font(.caption).foregroundStyle(.secondary).lineLimit(2).cardCaption()
+                if showsOverview {
+                    Text(info?.overview ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true).cardCaption()
                 }
             }
         }
@@ -1337,7 +1339,14 @@ struct TMDBEpisodeTile: View {
         .environment(\.tileCoverSize, width.map { CGSize(width: $0, height: $0 * 9 / 16) })
         .frame(width: width, alignment: .leading)
         .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
+        // The picture is always 16:9 of the width, whatever height a row offers.
+        .fixedSize(horizontal: false, vertical: true)
         .contentShape(Rectangle())
+    }
+
+    /// Whether any of a row's episodes has a synopsis, for `showsOverview`: one answer for the row keeps it even.
+    static func hasOverviews(_ stills: some Collection<TMDBMatch.EpisodeInfo>) -> Bool {
+        stills.contains { !$0.overview.isEmpty }
     }
 
     /// TMDB's stand-in for an episode it has no title for yet (第08集, Episode 8), which only repeats the number.

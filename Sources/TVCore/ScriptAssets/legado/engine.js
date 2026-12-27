@@ -1963,6 +1963,8 @@ function exploreKinds() {
             if (typeof style === 'string') { try { style = JSON.parse(style); } catch { style = null; } }
             const kind = { title: String(k.title), url: k.url == null ? '' : String(k.url) };
             if (style && typeof style === 'object' && style.layout_wrapBefore) kind.wrap = true;
+            // One as wide as the page (a genre) heads the lists after it.
+            if (style && typeof style === 'object' && Number(style.layout_flexBasisPercent) === 1) kind.full = true;
             kinds.push(kind);
         }
     } else {

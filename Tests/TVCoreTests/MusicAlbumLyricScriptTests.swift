@@ -71,6 +71,20 @@ import Testing
     #expect(album.kind == .album && album.platform == .qq && album.collectionID == "003DFRzD192KKD" && album.title == "七里香")
 }
 
+@Test func coverNavigationNeedsAnAlbumIDAndBuildsItsAlbumTarget() throws {
+    var track = MusicTrack(platform: .qq, songID: "x", title: "Song", artists: ["Artist"], album: "Album")
+    #expect(!MusicAlbumLookup.hasAlbumID(track))
+    #expect(MusicAlbumLookup.known(track) == nil)
+
+    track.albumIDs = [.qq: ""]
+    #expect(!MusicAlbumLookup.hasAlbumID(track))
+    track.albumIDs = [.qq: "album-1"]
+    #expect(MusicAlbumLookup.hasAlbumID(track))
+
+    let target = try #require(MusicAlbumLookup.known(track))
+    #expect(target.kind == .album && target.platform == .qq && target.collectionID == "album-1")
+}
+
 private struct FakeAlbums: MusicCollectionSource {
     let platform: MusicPlatform
     let found: [MusicCollection]
