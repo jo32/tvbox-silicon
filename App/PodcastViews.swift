@@ -550,6 +550,8 @@ struct PodcastShowView: View {
     /// The big title is on screen: the navigation bar leaves the name out until it scrolls away.
     @State private var titleInView = true
     @State private var confirmsUnsubscribe = false
+    /// Newest first, as feeds list them, or oldest first to hear a show from its start (#10296).
+    @StoredSetting("podcast.episodeOrder") private var order = PodcastEpisodeOrder.newestFirst
     @State private var tint: Color?
 
     private var library: PodcastLibrary { store.podcasts }
@@ -570,13 +572,14 @@ struct PodcastShowView: View {
 
     var body: some View {
         let episodes = episodes
+        let listed = order.sorted(episodes)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 #if os(tvOS)
                 MusicNowPlayingButton()
-                tvHeader(episodes).padding(.bottom, 20)
+                tvHeader(episodes, listed: listed).padding(.bottom, 20)
                 #else
-                header(episodes).padding(.bottom, 24)
+                header(episodes, listed: listed).padding(.bottom, 24)
                 #endif
                 if episodes.isEmpty {
                     if loading {
@@ -590,12 +593,27 @@ struct PodcastShowView: View {
                 }
                 #if !os(tvOS)
                 if !episodes.isEmpty {
-                    Text(PodcastText.episodes(episodes.count)).font(.title3.weight(.bold)).monospacedDigit()
-                        .accessibilityAddTraits(.isHeader)
+                    HStack {
+                        Text(PodcastText.episodes(episodes.count)).font(.title3.weight(.bold)).monospacedDigit()
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 8)
+                        Menu {
+                            Picker(L10n.text("Sort By"), selection: $order) {
+                                Text(L10n.text("Newest First")).tag(PodcastEpisodeOrder.newestFirst)
+                                Text(L10n.text("Oldest First")).tag(PodcastEpisodeOrder.oldestFirst)
+                            }
+                        } label: {
+                            Label(L10n.text(order == .newestFirst ? "Newest First" : "Oldest First"), systemImage: "arrow.up.arrow.down")
+                                .font(.subheadline)
+                        }
+                        .menuStyle(.button).buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("Sort By"))
+                        .accessibilityIdentifier("podcast.sort")
+                    }
                 }
                 #endif
-                ForEach(episodes) { episode in
-                    PodcastEpisodeRow(episode: episode, queue: episodes, preview: show)
+                ForEach(listed) { episode in
+                    PodcastEpisodeRow(episode: episode, queue: listed, preview: show)
                 }
             }
             .glassRowInsets()
@@ -683,7 +701,7 @@ struct PodcastShowView: View {
             .accessibilityHidden(true)
     }
 
-    @ViewBuilder private func header(_ episodes: [PodcastEpisode]) -> some View {
+    @ViewBuilder private func header(_ episodes: [PodcastEpisode], listed: [PodcastEpisode]) -> some View {
         let art = MusicArtwork(url: cover, size: PodcastMetrics.showCover, symbol: "dot.radiowaves.left.and.right")
             .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
         VStack(alignment: wide ? .leading : .center, spacing: 18) {
@@ -692,14 +710,14 @@ struct PodcastShowView: View {
                     art
                     VStack(alignment: .leading, spacing: 16) {
                         titleBlock(alignment: .leading)
-                        actions(episodes)
+                        actions(episodes, listed: listed)
                     }
                     Spacer(minLength: 0)
                 }
             } else {
                 art.padding(.top, 6)
                 titleBlock(alignment: .center)
-                actions(episodes)
+                actions(episodes, listed: listed)
             }
             if let summary = PodcastNotes.clean(show?.summary) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -727,7 +745,7 @@ struct PodcastShowView: View {
 
     /// One white pill (Play Latest, or Continue Playing with the time left); the subscription beside it as glass:
     /// a "+ Subscribe" pill that folds into a round check once subscribed; and More, a round glass button.
-    @ViewBuilder private func actions(_ episodes: [PodcastEpisode]) -> some View {
+    @ViewBuilder private func actions(_ episodes: [PodcastEpisode], listed: [PodcastEpisode]) -> some View {
         let subscribed = library.isSubscribed(feed)
         let size = PodcastMetrics.button
         HStack(spacing: 10) {
@@ -735,7 +753,7 @@ struct PodcastShowView: View {
                 let state = library.state(of: next)
                 let current = store.music.track?.source?.podcastKey == next.id
                 let resumes = if case .inProgress = state { true } else { false }
-                Button { PodcastPlayer.playOrToggle(next, in: [next], store: store, show: show) } label: {
+                Button { PodcastPlayer.playOrToggle(next, in: listed, store: store, show: show) } label: {
                     PodcastPlayPill(state: state == .played ? .unplayed : state, duration: next.duration, current: current,
                                     inverted: scheme == .light, title: L10n.text(resumes ? "Continue Playing" : "Play Latest"),
                                     height: size, stretches: !wide)
@@ -806,7 +824,7 @@ struct PodcastShowView: View {
     #endif
 
     #if os(tvOS)
-    @ViewBuilder private func tvHeader(_ episodes: [PodcastEpisode]) -> some View {
+    @ViewBuilder private func tvHeader(_ episodes: [PodcastEpisode], listed: [PodcastEpisode]) -> some View {
         let subscribed = library.isSubscribed(feed)
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: MusicLayout.gap + 4) {
@@ -826,7 +844,7 @@ struct PodcastShowView: View {
                 if let next = next(episodes) {
                     let resumes = if case .inProgress = library.state(of: next) { true } else { false }
                     Button(L10n.text(resumes ? "Continue Playing" : "Play Latest"), menuIcon: "play.fill") {
-                        PodcastPlayer.play(next, in: [next], store: store, show: show)
+                        PodcastPlayer.play(next, in: listed, store: store, show: show)
                     }
                     .controlButton()
                 }
@@ -844,6 +862,10 @@ struct PodcastShowView: View {
                 if subscribed {
                     Menu {
                         Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { await load(force: true) } }
+                        Picker(L10n.text("Sort By"), selection: $order) {
+                            Text(L10n.text("Newest First")).tag(PodcastEpisodeOrder.newestFirst)
+                            Text(L10n.text("Oldest First")).tag(PodcastEpisodeOrder.oldestFirst)
+                        }
                         Button(L10n.text("Mark All as Played"), menuIcon: "text.badge.checkmark") { library.setPlayed(true, episodes) }
                             .disabled(episodes.isEmpty)
                         Divider()

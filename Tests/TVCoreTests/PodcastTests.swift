@@ -614,4 +614,13 @@ https://radio.example/b.mp3
 @Test func radioStationsSavedBeforePlaylistsDecode() throws {
     let old = Data(#"[{"name":"News","stream":"https://radio.example/live.mp3"}]"#.utf8)
     #expect(try JSONDecoder().decode([RadioStation].self, from: old).first?.group == nil)
+@Test func podcastEpisodesSortOldestFirst() {
+    // #10296: a show could only be listed and played newest first.
+    let feed = URL(string: "https://example.com/feed.xml")!
+    func episode(_ guid: String, _ day: Double?) -> PodcastEpisode {
+        PodcastEpisode(feed: feed, guid: guid, title: guid, published: day.map { Date(timeIntervalSince1970: $0) }, audio: URL(string: "https://example.com/\(guid).mp3")!)
+    }
+    let episodes = [episode("new", 300), episode("old", 100), episode("undated", nil), episode("mid", 200)]
+    #expect(PodcastEpisodeOrder.newestFirst.sorted(episodes).map(\.guid) == ["new", "old", "undated", "mid"])
+    #expect(PodcastEpisodeOrder.oldestFirst.sorted(episodes).map(\.guid) == ["old", "mid", "new", "undated"])
 }
