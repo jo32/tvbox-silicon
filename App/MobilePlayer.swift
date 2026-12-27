@@ -4262,7 +4262,7 @@ struct BufferedTrack: Shape {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self else { return }
-                if self.player?.timeControlStatus != .playing, let address = self.address, PlaybackBuffer.ahead(of: address) > 0 { self.measureLoaded() }
+                if self.player?.timeControlStatus != .playing, self.address != nil { self.measureLoaded() }
             }
         }
     }
@@ -4537,7 +4537,7 @@ struct BufferedTrack: Shape {
         } ?? []
         let loaded = PlaybackBuffer.ranges(ranges, duration: duration)
         // A cloud drive's stream reads far ahead of the player, which counts only what it has read itself (#8747).
-        let ahead = address.map(PlaybackBuffer.ahead(of:)) ?? 0
+        let ahead = address.map { PlaybackBuffer.ahead(of: $0, after: PlaybackBuffer.end(loaded, at: position)) } ?? 0
         updateBuffered(PlaybackBuffer.extended(loaded, at: position, by: ahead, duration: duration))
     }
 
