@@ -238,6 +238,14 @@ private let history: [AgentMessage] = [
         #expect(AgentHTTP.parseModels(chatGPT) == [AgentModelInfo(id: "gpt-6.2-sol", name: "GPT-6.2 Sol"), AgentModelInfo(id: "gpt-6.1-mini", name: "GPT-6.1 mini")])
         let openAI: JSONValue = ["object": "list", "data": [["id": "text-embedding-3-small"], ["id": "o4-mini"], ["id": "gpt-4.1"], ["id": "gpt-5"], ["id": "whisper-1"]]]
         #expect(AgentHTTP.parseModels(openAI).map(\.id) == ["gpt-5", "gpt-4.1", "o4-mini"])
+        // A list labelling entries by kind (MartLLM, #10172) keeps only its chat entries, with their names.
+        let mixed: JSONValue = ["data": [["id": "some/picture", "type": "image", "display_name": "Picture"],
+                                          ["id": "google/gemini-3.7-flash", "type": "chat", "display_name": "Gemini 3.7 Flash"],
+                                          ["id": "some/clip", "type": "video"]]]
+        #expect(AgentHTTP.parseModels(mixed) == [AgentModelInfo(id: "google/gemini-3.7-flash", name: "Gemini 3.7 Flash")])
+        // A `type` that labels no chat entry is not a kind label: nothing is dropped for it.
+        let typed: JSONValue = ["data": [["id": "model-a", "type": "model"], ["id": "model-b", "type": "model"]]]
+        #expect(AgentHTTP.parseModels(typed).map(\.id) == ["model-a", "model-b"])
     }
 }
 

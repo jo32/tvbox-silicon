@@ -180,13 +180,16 @@ enum AgentHTTP {
                 return AgentModelInfo(id: slug, name: entry["display_name"]?.string ?? slug)
             }
         }
-        // Models that can't chat, by the names OpenAI and the usual compatible servers give them. A server that
-        // says what each entry is (`type`, as MartLLM does, #10172) is believed instead: only its chat entries stay.
+        // Models that can't chat, by the names OpenAI and the usual compatible servers give them. A list that
+        // labels its entries by kind and has chat entries in it (MartLLM's, #10172) is believed instead: only
+        // its chat entries stay. A list with no chat-labelled entry keeps the name filter alone, so a server
+        // whose `type` means something else loses no models to this.
         let other = ["embed", "tts", "whisper", "dall-e", "davinci", "babbage", "moderation", "image", "audio", "realtime", "transcribe", "search-api", "sora", "rerank"]
-        let chat = entries.filter { entry in
+        let labelled = entries.contains { $0["type"]?.string?.lowercased() == "chat" }
+        let chat = labelled ? entries.filter { entry in
             if let type = entry["type"]?.string { return type.lowercased() == "chat" }
             return true
-        }
+        } : entries
         let ids = chat.compactMap { $0["id"]?.string }.filter { id in !other.contains { id.lowercased().contains($0) } }
         var seen = Set<String>()
         let unique = ids.filter { seen.insert($0).inserted }
