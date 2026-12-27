@@ -21,4 +21,6 @@ jobs:
           ref: ${{ inputs.ref }}
       - uses: owngoal-dev/xcodebuild-linux-action-arm64@77bd7c74a290c1eebfb6f4f64ed63a7158b561f1
         with:
-          command: xcodebuild -scheme TVBox-iOS build CODE_SIGNING_ALLOWED=NO
+          command: |
+            export TVBOX_APPLE_PLATFORM=ios-simulator
+            Scripts/build-apple-ffmpeg.sh && Scripts/build-apple-libass.sh && Scripts/build-apple-sherpa-onnx.sh && Scripts/build-apple-mpv.sh && Scripts/build-apple-aether.sh && xcodebuild -scheme TVBox-iOS -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO
