@@ -177,6 +177,7 @@ struct GlobalSearchView: View {
     @AppStorage("searchShowsActivity") private var showsActivity = false
     /// With this on, the chosen source chip is the whole search: the other sources are never asked (#3307).
     /// The choice carries over from search to search; it needs a chosen chip, so the button waits until one is.
+    @State private var pageID = UUID()
     @AppStorage(SearchModel.restrictsKey) private var restrictsToSource = false
     /// Whether the end of the results is on screen, so finished pages can ask for the next.
     @State private var endVisible = false
@@ -537,9 +538,10 @@ struct GlobalSearchView: View {
                 // so its back button can return to where the search came from (#5849).
                 swipeBackTo = (store.section == .more || sectionsInMore.contains(.search)) ? nil : store.sectionBeforeSearch
                 pageVisible = true
+                model.page = pageID
                 if let config = store.subscription { model.resumeSuspended(config: config) }
             }
-            .onDisappear { endVisible = false; pageVisible = false; model.suspend() }
+            .onDisappear { endVisible = false; pageVisible = false; if model.page == pageID { model.suspend() } }
             // Leaving the app suspends the search like leaving the page does: while the app stays
             // alive in the background (picture in picture, audio), its plugin calls kept asking
             // sources and draining the battery (#9088). Coming back to this page resumes it; a

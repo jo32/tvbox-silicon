@@ -428,7 +428,7 @@ struct RootView: View {
             }
             .background {
                 if UIDevice.current.userInterfaceIdiom == .phone, phoneTabs {
-                    TabShortcuts(actions: shownTabActions,
+                    TabShortcuts(actions: shownTabActions, tabs: tabs,
                                  sections: inMore.filter { $0 != .incognito && $0 != .nowPlaying }) { section in
                         openShortcut(section)
                     }
@@ -1987,10 +1987,12 @@ enum TabBarMenuPreview {
 
 /// Native context menus on the phone's tab bar (#6509, #9361). UIKit owns the long press and normal tab selection.
 /// More keeps its menu of sections kept in More; any other tab with a configured `TabLongPressActions` destination
-/// offers that one action. If the system does not expose a tab as an accessibility target, leave the bar alone: guessing
-/// from its index or equal-width regions would also catch the mini player or a neighboring tab on a minimized bar.
+/// offers that one action. Tabs are told apart by their buttons' places. Their accessibility names are empty until
+/// something like VoiceOver asks for them, so going by those, no tab had a menu for most people (#10338, #9998).
 private struct TabShortcuts: UIViewRepresentable {
     var actions: TabLongPressActions
+    /// The tabs in the bar, in order.
+    var tabs: [AppSection]
     var sections: [AppSection]
     var choose: (AppSection) -> Void
 
@@ -2006,6 +2008,7 @@ private struct TabShortcuts: UIViewRepresentable {
     func updateUIView(_ view: Anchor, context: Context) {
         let coordinator = context.coordinator
         coordinator.actions = actions
+        coordinator.tabs = tabs
         coordinator.sections = sections
         coordinator.choose = choose
         coordinator.attach(view)
@@ -2029,6 +2032,7 @@ private struct TabShortcuts: UIViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, UIContextMenuInteractionDelegate {
         var actions = TabLongPressActions()
+        var tabs: [AppSection] = []
         var sections: [AppSection] = []
         var choose: ((AppSection) -> Void)?
         private weak var bar: UITabBar?
@@ -2066,51 +2070,29 @@ private struct TabShortcuts: UIViewRepresentable {
             return nil
         }
 
-        /// The identifier is assigned by tabLabel. Require an exact, unambiguous public accessibility target,
-        /// either the item itself or a hit view belonging to it. A system tab without exposed identity is not a target.
-        private func isHit(_ section: AppSection, at location: CGPoint, in bar: UITabBar,
-                           items: [UITabBarItem], pointInScreen: CGPoint, barFrame: CGRect,
-                           identifierOnly: Bool) -> Bool {
-            let identifier = "root.tab." + section.rawValue
-            let title = section.title
-            let matchingItems = items.filter {
-                $0.accessibilityIdentifier == identifier ||
-                    (!identifierOnly && ($0.accessibilityLabel == title || $0.title == title))
-            }
-            guard matchingItems.count == 1, let item = matchingItems.first else { return false }
-            let frame = item.accessibilityFrame
-            // Some UIKit items do not report their individual frame. A whole-bar frame is not enough.
-            if !frame.isEmpty, !frame.isInfinite, frame.width < barFrame.width,
-               barFrame.contains(frame), frame.contains(pointInScreen) {
-                return true
-            }
-            var view = bar.hitTest(location, with: nil)
-            while let target = view, target !== bar {
-                if target.accessibilityIdentifier == identifier ||
-                    (!identifierOnly && target.isAccessibilityElement && target.accessibilityLabel == title) {
-                    return true
-                }
-                view = target.superview
-            }
-            return false
-        }
-
+        /// The tab under a press: the bar's buttons from its leading edge are the tabs in their order. A bar drawn small
+        /// has one button, the chosen tab's. Any other number of buttons isn't the tabs, and gets no menu.
         private func section(at location: CGPoint, in bar: UITabBar) -> AppSection? {
             guard let window = bar.window, !bar.isHidden, bar.bounds.contains(location),
                   bar.convert(bar.bounds, to: window).midY > window.bounds.midY,
-                  let items = bar.items else { return nil }
-            let pointInScreen = bar.convert(location, to: window.screen.coordinateSpace)
-            let barFrame = bar.convert(bar.bounds, to: window.screen.coordinateSpace)
-            for section in AppSection.allCases where isHit(section, at: location, in: bar, items: items,
-                                                          pointInScreen: pointInScreen, barFrame: barFrame,
-                                                          identifierOnly: true) {
-                return section
+                  let items = bar.items, items.count == tabs.count else { return nil }
+            var groups: [[UIControl]] = []
+            func collect(_ view: UIView) {
+                guard !view.isHidden, view.alpha > 0.01 else { return }
+                let buttons = view.subviews.compactMap { $0 as? UIControl }.filter { !$0.isHidden && $0.alpha > 0.01 && !$0.bounds.isEmpty }
+                if !buttons.isEmpty { groups.append(buttons) }
+                for child in view.subviews where !(child is UIControl) { collect(child) }
             }
-            // Fall back to an exact title, carried by one item only, on systems that don't expose the items' identifiers
-            // (#6509). Only More had this, so on those a page picked for any other tab was never offered (#9998).
-            return AppSection.allCases.first {
-                isHit($0, at: location, in: bar, items: items, pointInScreen: pointInScreen, barFrame: barFrame, identifierOnly: false)
+            collect(bar)
+            func holds(_ button: UIControl) -> Bool { button.convert(button.bounds, to: bar).contains(location) }
+            if let row = groups.first(where: { $0.count == tabs.count && $0.contains(where: holds) }) {
+                let ordered = row.sorted { $0.convert($0.bounds, to: bar).midX < $1.convert($1.bounds, to: bar).midX }
+                guard let place = ordered.firstIndex(where: holds) else { return nil }
+                return tabs[bar.effectiveUserInterfaceLayoutDirection == .rightToLeft ? tabs.count - 1 - place : place]
             }
+            guard !groups.contains(where: { $0.count == tabs.count }), groups.contains(where: { $0.count == 1 && holds($0[0]) }),
+                  let chosen = bar.selectedItem, let place = items.firstIndex(of: chosen) else { return nil }
+            return tabs[place]
         }
 
         func contextMenuInteraction(_ interaction: UIContextMenuInteraction,

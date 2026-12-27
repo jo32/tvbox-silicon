@@ -468,25 +468,25 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
 
     final class Anchor: NSView {
         private var scheme: ColorScheme?
-        private weak var trackedWindow: NSWindow?
+        /// Held, not looked up again when the view goes: a window being closed takes its views apart while it is itself
+        /// going away, and forming a weak reference to it then ends the app (#10340).
+        private var controller: ToolbarAppearanceController?
         private var lastDetailRange: ClosedRange<CGFloat>?
 
         func setScheme(_ newScheme: ColorScheme?) {
             let changed = scheme != newScheme
             scheme = newScheme
             guard let window else { return }
-            trackedWindow = window
             let controller = ToolbarAppearanceController.forWindow(window)
+            self.controller = controller
             controller.update(token: ObjectIdentifier(self), anchor: self, scheme: newScheme)
             if changed || newScheme != nil { controller.scheduleSync() }
             if changed { controller.settle() }
         }
 
         func detach() {
-            if let window = trackedWindow ?? self.window {
-                ToolbarAppearanceController.forWindow(window).remove(token: ObjectIdentifier(self))
-            }
-            trackedWindow = nil
+            controller?.remove(token: ObjectIdentifier(self))
+            controller = nil
             lastDetailRange = nil
         }
 
@@ -498,9 +498,9 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
-            trackedWindow = window
             lastDetailRange = nil
             let controller = ToolbarAppearanceController.forWindow(window)
+            self.controller = controller
             controller.update(token: ObjectIdentifier(self), anchor: self, scheme: scheme)
             controller.scheduleSync()
             controller.settle()

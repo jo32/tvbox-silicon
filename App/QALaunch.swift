@@ -262,11 +262,13 @@ enum QALaunch {
         }
         // `-qaFakeHistory 1` records three made-up titles at the end, two thirds and a quarter, without a source, for
         // Continue Watching's covers.
-        if UserDefaults.standard.bool(forKey: "qaFakeHistory") {
+        if UserDefaults.standard.integer(forKey: "qaFakeHistory") > 0 {
             let origin = URL(string: "https://qa.invalid/sub.json")!
-            for (index, fraction) in [1.0, 0.64, 0.27].enumerated() {
+            // More than 3 fills the History page, for scrolling it.
+            for index in 0..<max(3, UserDefaults.standard.integer(forKey: "qaFakeHistory")) {
+                let fraction = [1.0, 0.64, 0.27][index % 3]
                 let context = PlaybackHistoryContext(origin: origin, sourceKey: "qa", sourceName: "QA", videoID: "qa\(index)",
-                                                     videoName: ["Northern Lights", "Harbor Days", "The Long Road"][index],
+                                                     videoName: ["Northern Lights", "Harbor Days", "The Long Road"][index % 3] + (index < 3 ? "" : " of " + String(UnicodeScalar(UInt8(65 + index % 26))) + String(UnicodeScalar(UInt8(97 + index / 26 % 26)))),
                                                      poster: URL(string: "https://picsum.photos/seed/yingxia\(index)/800/450"),
                                                      episodeID: "e1", episodeName: "Episode 1", episodeFlag: "qa")
                 store.playbackHistory.record(context, position: 1200 * fraction, duration: 1200, now: Date().addingTimeInterval(Double(-index * 60)))
