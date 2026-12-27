@@ -11,6 +11,7 @@ struct LivePluginsView: View {
     @State private var installed = LivePlugins.shared.installed
     @State private var sources = LivePlugins.shared.sources
     @State private var address = ""
+    @FocusState private var addressFocused: Bool
     @State private var adding = false
     @State private var failure: String?
     /// The source just added, its plugins listed for installing.
@@ -161,6 +162,7 @@ struct LivePluginsView: View {
                     .keyboardType(.URL).textInputAutocapitalization(.never)
                     #endif
                     .autocorrectionDisabled()
+                    .focused($addressFocused)
                     .onSubmit(add)
                 SettingsActionRow(symbol: "plus", tint: .green, title: L10n.text("Add"), busy: adding) { add() }
                     .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || adding)
@@ -171,6 +173,17 @@ struct LivePluginsView: View {
             }
         }
         .formStyle(.grouped)
+        // Scrolling puts the keyboard down, and Done on its toolbar does too (#10312): the field is at
+        // the foot of the form, and the keyboard covered the Add row it was typed for.
+        .scrollDismissesKeyboard(.interactively)
+        #if os(iOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button(L10n.text("Done")) { addressFocused = false }
+            }
+        }
+        #endif
         .navigationTitle(L10n.text("Live Plugins"))
         #endif
     }

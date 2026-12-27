@@ -69,6 +69,10 @@ import Testing
     #expect(PlaybackSpeed.speedLabel(2.5) == "2.5×")
     #expect(PlaybackSpeed.speeds.contains(PlaybackSpeed.standard))
     #expect(PlaybackSpeed.speeds.contains(2.5))
+    // Faster than 4× for a series finished in an evening (#10244), in both menus.
+    #expect(PlaybackSpeed.speeds.suffix(2) == [5, 6])
+    #expect(PlaybackSpeed.fineSpeeds.suffix(2) == [5, 6])
+    #expect(PlaybackSpeed.speedLabel(6) == "6×")
 }
 
 @Test func playbackSpeedFineControlOffersTenthsOnlyWhenEnabled() throws {

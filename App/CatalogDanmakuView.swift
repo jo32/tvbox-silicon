@@ -288,7 +288,12 @@ import UniformTypeIdentifiers
     func load(_ episode: CatalogDanmakuEpisode, anime: CatalogDanmakuAnime, client: CatalogDanmakuClient, siblings: [CatalogDanmakuEpisode] = []) async throws {
         let settings = Preferences.load(), resolver = settings.resolver(server: client.server.absoluteString)
         let active = generation
-        let comments = try await client.comments(episode)
+        let onPlatform = OfficialDanmakuCatalog.isPlatformWork(anime)
+        let comments: [CatalogDanmakuComment]
+        if onPlatform {
+            guard let page = episode.url else { throw TVError.invalidURL }
+            comments = try await resolver.comments(page: page.absoluteString).comments
+        } else { comments = try await client.comments(episode) }
         try Task.checkCancellation()
         guard generation == active, Preferences.load() == settings else { throw CancellationError() }
         guard !comments.isEmpty else { throw TVError.unsupported(L10n.text("No danmaku found. Try another title or server.")) }
@@ -308,6 +313,11 @@ import UniformTypeIdentifiers
             return asked.videoName == context.videoName && asked.year == context.year ? [context] : [context, asked]
         } ?? []
         for context in contexts where !siblings.isEmpty && !resolver.isCustomServer {
+            // A platform's own show: its next episodes are read from that show's list.
+            if onPlatform {
+                resolver.remember(.picked(anime, episodes: siblings, for: context), for: context, ticket: ticket, picked: true)
+                continue
+            }
             // The official server: saved as Dandanplay's, which is where automatic matching looks for (and first asks)
             // a title already matched there. Saved under the platform instead, the next episode searched again.
             resolver.remember(DanmakuMapping(provider: "dandan", title: context.videoName, year: context.year,
@@ -331,6 +341,19 @@ import UniformTypeIdentifiers
             for other in settings.chain().resolvers where other.dandanServer != resolver.dandanServer { other.forgetPick(context) }
         }
         offset = 0; revision = UUID(); automaticState = "loaded"; enabled = true
+    }
+
+    /// What is loaded or why nothing is, for the sheet, the Apple TV's tab and the player panel's row.
+    var status: String {
+        if showsSourceComments { return L10n.text("Loaded %lld comments", sourceCommentCount) }
+        if sourceFeedSelected && automaticState != "searching" { return L10n.text("Automatic matching is idle.") }
+        return switch automaticState {
+        case "searching": L10n.text("Finding matching danmaku…")
+        case "loaded": L10n.text("Loaded %lld comments", comments.count)
+        case "unmatched": L10n.text("No matching episode has comments.")
+        case "unavailable": L10n.text("Danmaku services are temporarily unavailable. Video playback is unaffected.")
+        default: L10n.text("Automatic matching is idle.")
+        }
     }
 
     /// Comments for an episode page the viewer pasted, from `server` (#1089).
@@ -388,6 +411,37 @@ import UniformTypeIdentifiers
     }
 }
 
+#if !os(tvOS)
+/// The way to the danmaku sheet from the player: what is loaded now, then finding another. A live room has nothing to
+/// find, so its row leads to the settings alone. A view of its own, so a match coming in redraws only the row.
+struct DanmakuFindButton: View {
+    let session: PlaybackSession
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            if session.isLive {
+                Label(L10n.text("Danmaku Settings…"), menuIcon: "slider.horizontal.3")
+            } else {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.text("Find Danmaku…"))
+                        Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            .accessibilityIdentifier("player.panel.danmakuStatus")
+                    }
+                } icon: { MenuIcon.image("magnifyingglass") }
+            }
+        }
+        .accessibilityIdentifier("player.panel.findDanmaku")
+    }
+    private var detail: String {
+        let model = session.catalogDanmaku
+        guard !model.sourceFeedSelected, !model.track.isEmpty else { return model.status }
+        return [model.status, model.source].filter { !$0.isEmpty }.joined(separator: " · ") + "\n" + model.track
+    }
+}
+#endif
+
 /// Finding comments by hand over the playing video. On Apple TV it opens from the player's Danmaku menu (#1089).
 struct CatalogDanmakuSettingsView: View {
     let model: CatalogDanmakuModel
@@ -401,6 +455,9 @@ struct CatalogDanmakuSettingsView: View {
     @State private var selectedAnime: CatalogDanmakuAnime?
     @State private var busy = false
     @State private var searched = false
+    /// The episodes a platform's search already listed, by the work's id.
+    @State private var listed: [String: [CatalogDanmakuEpisode]] = [:]
+    @AppStorage(DanmakuService.officialLookupKey) private var officialLookup = true
     @State private var error: String?
     @State private var work: Task<Void, Never>?
     @State private var workGeneration = UUID()
@@ -431,7 +488,7 @@ struct CatalogDanmakuSettingsView: View {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.sourceFeedSelected || model.track.isEmpty ? L10n.text("Danmaku") : model.track).font(.system(size: 29, weight: .semibold))
-                    Text(status).font(.system(size: 23)).foregroundStyle(.white.opacity(0.8)).accessibilityIdentifier("danmaku.status")
+                    Text(model.status).font(.system(size: 23)).foregroundStyle(.white.opacity(0.8)).accessibilityIdentifier("danmaku.status")
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -509,7 +566,7 @@ struct CatalogDanmakuSettingsView: View {
                 capsule(L10n.text("Retry automatic matching")) { cancelWork(); model.retryAutomatic() }.disabled(!model.canRetry)
                 Text(usesLink
                      ? L10n.text("Paste the episode's page from iQIYI, Tencent Video, Youku, Mango TV or Bilibili. The link is sent to the selected danmaku service to fetch its comments.")
-                     : L10n.text("Search sends only the title to the selected danmaku service. Choose the correct season and episode; some videos have no comments."))
+                     : searchNote)
                     .font(.system(size: 23)).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
             }
             .padding(.horizontal, 40)
@@ -549,9 +606,7 @@ struct CatalogDanmakuSettingsView: View {
         }
     }
     private var tvTarget: String? {
-        guard selectedAnime != nil, let name = channelName.components(separatedBy: " · ").dropFirst().last,
-              let number = CatalogDanmakuMatcher.episodeNumber(name) else { return nil }
-        return episodes.first { ($0.episodeNumber ?? CatalogDanmakuMatcher.episodeNumber($0.title)) == number }.map { "danmaku.episode." + $0.id }
+        playing.map { "danmaku.episode." + $0.id }
     }
     private func tvNote(_ text: String) -> some View {
         HStack(spacing: 28) {
@@ -569,9 +624,8 @@ struct CatalogDanmakuSettingsView: View {
         return NavigationStack {
             ScrollViewReader { proxy in
                 Form {
-                    DanmakuServiceSettings()
                     Section {
-                        Text(status).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("danmaku.status")
+                        Text(model.status).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("danmaku.status")
                         Button(L10n.text("Retry automatic matching")) { cancelWork(); model.retryAutomatic() }.disabled(!model.canRetry)
                         if model.showsSourceComments {
                             Button(L10n.text("Clear Danmaku"), role: .destructive) { cancelWork(); model.clearSourceComments() }
@@ -626,7 +680,8 @@ struct CatalogDanmakuSettingsView: View {
                             ForEach(episodes, id: \.self) { episode in
                                 Button { load(episode, anime: anime) } label: {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(episode.title)
+                                        Text(episode.title).fontWeight(episode == playing ? .semibold : nil)
+                                        if episode == playing { Text(L10n.text("Now Playing")).font(.caption).foregroundStyle(.tint) }
                                         if !episode.source.isEmpty { Text(episode.sourceTitle).font(.caption).foregroundStyle(.secondary) }
                                     }
                                 }
@@ -646,7 +701,7 @@ struct CatalogDanmakuSettingsView: View {
                             }
                         }
                     } header: { Text(L10n.text("Find Danmaku")) }
-                      footer: { Text(L10n.text("Search sends only the title to the selected danmaku service. Choose the correct season and episode; some videos have no comments.")) }
+                      footer: { Text(searchNote) }
                     Section {
                         TextField(L10n.text("Episode page address"), text: $link)
                             .autocorrectionDisabled()
@@ -663,6 +718,19 @@ struct CatalogDanmakuSettingsView: View {
                     Section {
                         Button(L10n.text("Import Danmaku File")) { showsImporter = true }.disabled(busy)
                     } footer: { Text(L10n.text("Import Bilibili XML or Dandanplay JSON from Files. Imported comments do not require a network connection.")) }
+                    Section {
+                        NavigationLink {
+                            Form { DanmakuServiceSettings() }.formStyle(.grouped).navigationTitle(L10n.text("Danmaku Settings"))
+                        } label: { Label(L10n.text("Danmaku Settings"), menuIcon: "slider.horizontal.3") }
+                        .accessibilityIdentifier("danmaku.settings")
+                    }
+                }
+                // A long show opens at the episode playing.
+                .task(id: selectedAnime) {
+                    guard let playing, episodes.count > 8 else { return }
+                    try? await Task.sleep(for: .milliseconds(80))
+                    guard !Task.isCancelled else { return }
+                    withAnimation { proxy.scrollTo(playing.id, anchor: .center) }
                 }
                 // Grouped forms scroll on Mac, including a show with thousands of episodes.
                 .formStyle(.grouped)
@@ -678,7 +746,7 @@ struct CatalogDanmakuSettingsView: View {
                     guard animes.indices.contains(pick - 1) else { return }
                     select(animes[pick - 1]); await work?.value
                     try? await Task.sleep(for: .seconds(1))
-                    if let last = episodes.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+                    if playing == nil, let last = episodes.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
                 #endif
             }
@@ -691,7 +759,7 @@ struct CatalogDanmakuSettingsView: View {
         #if os(macOS)
         .frame(minWidth: 520, idealWidth: 560, minHeight: 500, idealHeight: 640)
         #endif
-        .onAppear { keyword = CatalogDanmakuMatcher.withoutReleaseNotes(channelName.components(separatedBy: " · ").first ?? channelName) }
+        .onAppear { keyword = CatalogDanmakuMatcher.searchTitle(channelName.components(separatedBy: " · ").first ?? channelName, year: model.context?.year) }
         .onDisappear { cancelWork() }
         .onChange(of: server) { _, _ in resetSearch() }
         .onChange(of: preferredSource) { _, _ in resetSearch() }
@@ -709,23 +777,25 @@ struct CatalogDanmakuSettingsView: View {
         #endif
     }
 
-    private var status: String {
-        if model.showsSourceComments { return L10n.text("Loaded %lld comments", model.sourceCommentCount) }
-        if model.sourceFeedSelected && model.automaticState != "searching" {
-            return L10n.text("Automatic matching is idle.")
-        }
-        return switch model.automaticState {
-        case "searching": L10n.text("Finding matching danmaku…")
-        case "loaded": L10n.text("Loaded %lld comments", model.comments.count)
-        case "unmatched": L10n.text("No matching episode has comments.")
-        case "unavailable": L10n.text("Danmaku services are temporarily unavailable. Video playback is unaffected.")
-        default: L10n.text("Automatic matching is idle.")
-        }
-    }
     private var source: DanmakuProvider { DanmakuProvider(rawValue: preferredSource) ?? .automatic }
     private func animeDetails(_ anime: CatalogDanmakuAnime) -> String {
         let platform = anime.source.isEmpty ? L10n.text("Unknown Source") : anime.sourceTitle
         return ([platform, anime.year ?? L10n.text("Unknown Year"), anime.type]).filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+    /// The built-in service searches iQIYI and Tencent Video too, unless looking episodes up there is turned off.
+    private var searchesPlatforms: Bool { searchServer == CatalogDanmakuClient.defaultServer && officialLookup }
+    private var searchNote: String {
+        searchesPlatforms
+            ? L10n.text("Search sends only the title to Dandanplay, iQIYI and Tencent Video. Choose the correct season and episode; some videos have no comments.")
+            : L10n.text("Search sends only the title to the selected danmaku service. Choose the correct season and episode; some videos have no comments.")
+    }
+    /// The episode playing, among those of the show picked.
+    private var playing: CatalogDanmakuEpisode? {
+        guard let anime = selectedAnime else { return nil }
+        if let context = model.context, let episode = DanmakuMapping.playing(anime, episodes: episodes, for: context) { return episode }
+        guard let name = channelName.components(separatedBy: " · ").dropFirst().last,
+              let number = CatalogDanmakuMatcher.explicitEpisodeNumber(name) ?? CatalogDanmakuMatcher.episodeNumber(name) else { return nil }
+        return episodes.first { ($0.episodeNumber ?? CatalogDanmakuMatcher.episodeNumber($0.title)) == number }
     }
     private func shift(by seconds: Double) { model.offset = min(300, max(-300, model.offset + seconds)) }
     private func cancelWork() { workGeneration = UUID(); work?.cancel(); work = nil; busy = false }
@@ -755,14 +825,27 @@ struct CatalogDanmakuSettingsView: View {
         selectedAnime = nil; episodes = []; animes = []; searched = true
         let address = searchServer, source = source
         perform {
-            let results = try await CatalogDanmakuClient(address: address).search(typed: query, source: source)
-            try Task.checkCancellation(); animes = results
+            let onPlatforms = searchesPlatforms
+            // The platforms' own shows go first: Dandanplay lists little besides anime (#8962). One of the two failing
+            // or finding nothing leaves the other's results.
+            async let platforms = onPlatforms ? OfficialDanmakuCatalog().search(typed: query, source: source) : []
+            async let server = CatalogDanmakuClient(address: address).search(typed: query, source: source)
+            var failure: (any Error)?, works: [OfficialDanmakuCatalog.Work] = [], others: [CatalogDanmakuAnime] = []
+            do { works = try await platforms } catch { failure = error }
+            do { others = try await server } catch { failure = error }
+            try Task.checkCancellation()
+            if works.isEmpty, others.isEmpty, let failure { throw failure }
+            listed = Dictionary(works.compactMap { work in work.episodes.map { (work.anime.id, $0) } }, uniquingKeysWith: { first, _ in first })
+            animes = works.map(\.anime) + others
         }
     }
     private func select(_ anime: CatalogDanmakuAnime) {
         let address = searchServer
         perform {
-            let results = try await CatalogDanmakuClient(address: address).episodes(anime)
+            let results: [CatalogDanmakuEpisode]
+            if let known = listed[anime.id] { results = known }
+            else if OfficialDanmakuCatalog.isPlatformWork(anime) { results = try await OfficialDanmakuCatalog().episodes(of: anime) }
+            else { results = try await CatalogDanmakuClient(address: address).episodes(anime) }
             try Task.checkCancellation(); episodes = results; selectedAnime = anime
             if results.isEmpty { error = L10n.text("No danmaku found. Try another title or server.") }
         }
