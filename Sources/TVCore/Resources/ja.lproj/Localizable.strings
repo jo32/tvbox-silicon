@@ -5322,3 +5322,6 @@
 
 "Data Saver" = "データセーバー";
 "On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality." = "モバイルデータなど料金のかかるネットワークでは、アートワークを小さいサイズで読み込みます。Wi-Fiではフル品質のままです。";
+"Minimal" = "最小限";
+"Full" = "フル";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "プリセットで範囲、サイズ、不透明度、速度、行間、密度、コメントの種類をまとめて設定します。どれかを変更するとカスタムになります。";
