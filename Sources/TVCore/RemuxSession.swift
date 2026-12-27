@@ -574,6 +574,24 @@ final class RemuxSession: @unchecked Sendable {
     /// again. A subtitle or a sound asked for long after its picture was played doesn't bring back the picture.
     static func makesWhole(_ index: Int, pictured: Set<Int>, asked: Bool) -> Bool { asked || !pictured.contains(index) }
 
+    /// Seconds of picture made past `end`, where what AVPlayer loaded stops on the item's clock: segments ready to play
+    /// that it hasn't asked for yet. The seek bar left them out, and jumped once a seek had them read (#10249).
+    func madeAhead(after end: Double) -> Double {
+        condition.withLock {
+            guard !closed, let plan, end.isFinite, abs(end) < 1e9, let picture = plan.tracks.firstIndex(where: { $0.kind == .video }) else { return 0 }
+            return Double(Self.made(after: Int64(end * 1_000_000) &+ startTime, bounds: plan.bounds) { segments[Key(track: picture, segment: $0)]?.state == .done }) / 1_000_000
+        }
+    }
+
+    /// How far the unbroken run of finished segments from `end` on reaches past it. AVPlayer's loaded range stops about
+    /// where a segment does, not exactly there.
+    static func made(after end: Int64, bounds: [Int64], done: (Int) -> Bool) -> Int64 {
+        guard bounds.count > 1, var index = bounds.dropLast().lastIndex(where: { $0 <= end + 500_000 }) else { return 0 }
+        var reached = end
+        while index < bounds.count - 1, done(index) { reached = max(reached, bounds[index + 1]); index += 1 }
+        return reached - end
+    }
+
     /// The tracks a segment is made for: those asked for, the picture, the audio AVPlayer plays, the subtitles
     /// (which cost nothing). Tracks it already has are left out.
     private func job(_ index: Int) -> Job? {
