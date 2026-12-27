@@ -2591,7 +2591,7 @@ struct NovelReaderView: View {
             }
             TVSettingsSection(title: L10n.text("Voice")) {
                 let voices = (Kokoro.isAvailable ? NovelVoice.kokoroWomen + NovelVoice.kokoroMen + NovelVoice.kokoroEnglish : [])
-                    + [NovelVoice.system] + (NovelAISpeechSettings.stored != nil ? [NovelVoice.ai] : [])
+                    + [NovelVoice.system] + NovelVoice.systemVoices + (NovelAISpeechSettings.stored != nil ? [NovelVoice.ai] : [])
                 ForEach(voices, id: \.self) { voice in
                     TVSettingsAction(title: voice.title, value: voice == reading.voice ? "✓" : nil) { reading.voice = voice }
                         .accessibilityAddTraits(voice == reading.voice ? .isSelected : [])
