@@ -2311,7 +2311,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         WatchNowHeroTitle.key: .string, BaiduQuality.key: .string,
         // The Music page's Edit Layout (#9128)
         MusicHomeSection.orderKey: .string, MusicHomeSection.hiddenKey: .string, MusicBrowse.hiddenShelvesKey: .string,
-        MusicBrowse.shelfOrderKey: .string, MusicBrowse.shelfStyleKey: .string,
+        MusicBrowse.shelfOrderKey: .string, MusicBrowse.shelfStyleKey: .string, MusicEnhancer.key: .bool,
         // Discover's Edit Layout (#6890)
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
         "discover.doubanMoviesShown": .bool, "discover.doubanSeriesShown": .bool, "discover.doubanVarietyShown": .bool,

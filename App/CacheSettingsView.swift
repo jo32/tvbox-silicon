@@ -21,6 +21,7 @@ struct CacheSettingsView: View {
     @State private var confirmsBooks = false
     @State private var books = (chapters: 0, bytes: Int64(0))
     #endif
+    @AppStorage(MusicEnhancer.key) private var enhances = false
     var body: some View {
         SettingsPage(title: L10n.text("Local Cache"), symbol: "internaldrive", glassCards: true) {
             SettingsGroup(title: L10n.text("Storage Cleanup"), footer: L10n.text("Choose what to remove. Only the items you check are cleared; everything else stays on this device.")) {
@@ -49,6 +50,7 @@ struct CacheSettingsView: View {
                     .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
             }
             songCache
+            if MusicEnhancer.isAvailable { songEnhancement }
             pluginCache
             #if !os(tvOS)
             comics
@@ -99,6 +101,46 @@ struct CacheSettingsView: View {
             }
             .disabled(songs.count == 0).accessibilityIdentifier("cache.clearSongs")
         }
+    }
+
+    /// Low-bitrate kept songs get an enhanced copy (#10307, `MusicEnhancer`).
+    private var songEnhancement: some View {
+        SettingsGroup(footer: L10n.text("Enhancing estimates the sound MP3 compression removed; it doesn't bring back the original. It is for kept songs of 128 kbps or less, runs in the background, and pauses when this device is hot, in Low Power Mode or short of memory. The original files aren't changed, and switching this off deletes the enhanced copies.")) {
+            #if os(tvOS)
+            TVSettingsToggle(title: L10n.text("Enhance Low-Bitrate Songs"), detail: enhancementStatus.text, isOn: enhancesSongs)
+                .accessibilityIdentifier("cache.enhanceSongs")
+            #else
+            Toggle(isOn: enhancesSongs) {
+                FormLabel(symbol: "waveform", tint: .pink, title: L10n.text("Enhance Low-Bitrate Songs"), subtitle: enhancementStatus.text, warning: enhancementStatus.problem)
+            }
+            .settingsSwitch()
+            .accessibilityIdentifier("cache.enhanceSongs")
+            .settingsAnchor(.enhanceSongs)
+            #endif
+        }
+    }
+
+    private var enhancesSongs: Binding<Bool> {
+        Binding(get: { enhances }, set: { on in
+            enhances = on
+            MusicEnhancer.shared.settingChanged()
+            songs = SongCacheSummary()
+        })
+    }
+
+    /// What it is doing now, or why it can't.
+    private var enhancementStatus: (text: String?, problem: Bool) {
+        guard enhances else { return (nil, false) }
+        let enhancer = MusicEnhancer.shared
+        if enhancer.isTooSlow { return (L10n.text("This device is too slow for it."), true) }
+        switch AIUpscaleModels.shared.state(MusicEnhanceModel.modelID) {
+        case .downloading(let done): return (L10n.text("Downloading the model… %@", done.formatted(.percent.precision(.fractionLength(0)))), false)
+        case .failed(let message): return (message, true)
+        case .missing, .ready: break
+        }
+        _ = enhancer.changes
+        let songs = MusicSongCache.shared.enhancement
+        return (L10n.text("%1$lld of %2$lld low-bitrate songs enhanced", songs.done, songs.of), false)
     }
 
     private func setSongLimit(_ megabytes: Int) {

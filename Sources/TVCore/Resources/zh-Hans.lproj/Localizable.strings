@@ -5361,3 +5361,14 @@
 "Stations and radio playlists, played live in Music." = "电台和电台列表，在音乐中直播收听。";
 "Unsubscribe from “%@”" = "取消订阅“%@”";
 "Radio Sources" = "电台源";
+
+/* Settings › Local Cache › Enhance Low-Bitrate Songs */
+"Enhance Low-Bitrate Songs" = "低音质歌曲增强";
+"Enhancing estimates the sound MP3 compression removed; it doesn't bring back the original. It is for kept songs of 128 kbps or less, runs in the background, and pauses when this device is hot, in Low Power Mode or short of memory. The original files aren't changed, and switching this off deletes the enhanced copies." = "增强是估算 MP3 压缩时丢掉的声音，并不能还原原音。只处理已缓存的 128 kbps 及以下的歌曲，在后台进行；设备发热、开启低电量模式或内存不足时会暂停。原文件不会改动，关闭后会删除增强版本。";
+"%1$lld of %2$lld low-bitrate songs enhanced" = "低音质歌曲共 %2$lld 首，已增强 %1$lld 首";
+"This device is too slow for it." = "这台设备速度不够，无法使用。";
+"Downloading the model… %@" = "正在下载模型… %@";
+"Music Enhancement" = "音乐增强";
+"Estimates the detail low-bitrate songs lost" = "估算低音质歌曲丢失的细节";
+"This also turns off Enhance Low-Bitrate Songs and deletes the enhanced copies." = "同时会关闭「低音质歌曲增强」并删除增强版本。";
+"Enhanced" = "已增强";
