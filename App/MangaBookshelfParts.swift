@@ -266,7 +266,7 @@ struct MangaShelfBook: View {
         #if os(tvOS)
         VStack(spacing: 0) {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
-                .overlay { ShelfCover(cover: entry.cover) }
+                .overlay { ShelfCover(entry: entry) }
                 .coverOverlay(alignment: .topLeading) { if entry.newChapters > 0 { MangaRibbon() } }
             VStack(spacing: 6) {
                 TVCoverCaption(title: ContentText.display(entry.title), detail: ContentText.display(entry.detail), quiet: ink.opacity(0.65))
@@ -279,7 +279,7 @@ struct MangaShelfBook: View {
         let shape = RoundedRectangle(cornerRadius: standing ? 3 : 10, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)
-                .overlay { ShelfCover(cover: entry.cover) }
+                .overlay { ShelfCover(entry: entry) }
                 .overlay(alignment: .topLeading) { if entry.newChapters > 0 { MangaRibbon() } }
                 .overlay {
                     // The crease where a standing book's cover folds.
@@ -333,23 +333,18 @@ struct MangaShelfMenu: View {
     private static let cache: NSCache<NSString, Box> = { let cache = NSCache<NSString, Box>(); cache.countLimit = 1000; return cache }()
     private final class Box { let tint: MangaTint; init(_ tint: MangaTint) { self.tint = tint } }
     static func kept(_ cover: ShelfVolume.Cover) -> MangaTint? {
+        if cover.bare { return nil }
         if let box = cache.object(forKey: cover.key as NSString) { return box.tint }
         return cover.kept.map { keep($0, cover.key) }
     }
     static func tint(_ cover: ShelfVolume.Cover) async -> MangaTint? {
         if let kept = kept(cover) { return kept }
-        guard let image = await cover.image() else { return nil }
+        guard !cover.bare, let image = await cover.image() else { return nil }
         return keep(image, cover.key)
     }
     private static func keep(_ image: CGImage, _ key: String) -> MangaTint {
         let tint = MangaTint(image)
         cache.setObject(Box(tint), forKey: key as NSString)
         return tint
-    }
-    /// A book whose cover isn't in yet: one of the cloth colours, always the same for one comic.
-    static func cloth(_ id: String) -> MangaTint {
-        let cloths: [(Double, Double, Double)] = [(0.16, 0.27, 0.46), (0.55, 0.16, 0.18), (0.15, 0.36, 0.3), (0.83, 0.8, 0.72), (0.32, 0.25, 0.45), (0.76, 0.55, 0.2), (0.25, 0.42, 0.56)]
-        let cloth = cloths[Int(MangaBookshelf.build(id, salt: 3) * Double(cloths.count - 1))]
-        return MangaTint(red: cloth.0, green: cloth.1, blue: cloth.2)
     }
 }

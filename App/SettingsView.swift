@@ -1409,6 +1409,7 @@ struct FormSettingsView: View {
     #if os(iOS)
     /// Whether Trakt has a sign-in, for its tile; read again whenever Settings shows.
     @State private var traktSignedIn = false
+    @State private var bangumiSignedIn = false
     #endif
     @State private var searchQuery = ""
     @State private var searching = false
@@ -1551,8 +1552,8 @@ struct FormSettingsView: View {
         .pageSearchable(text: $searchQuery, isPresented: $searching, placement: searchPlacement, prompt: L10n.text("Search settings"))
         // Refreshed whenever Settings reappears, so a sign-in on the account page shows here.
         #if os(iOS)
-        .task(id: store.profile.id) { traktSignedIn = await TraktAccount.shared.tokens != nil }
-        .onAppear { Task { traktSignedIn = await TraktAccount.shared.tokens != nil } }
+        .task(id: store.profile.id) { traktSignedIn = await TraktAccount.shared.tokens != nil; bangumiSignedIn = await BangumiClient.shared.user != nil }
+        .onAppear { Task { traktSignedIn = await TraktAccount.shared.tokens != nil; bangumiSignedIn = await BangumiClient.shared.user != nil } }
         #endif
         .onAppear { bilibiliSummary = BilibiliAccount.load().summary; douyinSummary = DouyinAccount.load().summary; sourceSignIns = SourceSignIn.all.map { ($0, SourceAccount.load($0.id).summary) }; cloudSummary = CloudProvider.summary() }
         .task(id: store.extrasUnlocked) {
@@ -1701,6 +1702,12 @@ struct FormSettingsView: View {
                     .accessibilityIdentifier("settings.trakt")
                 } footer: {
                     if !Trakt.isAvailable { Text(L10n.text("This build has no Trakt key, so Trakt sign-in is unavailable.")) }
+                }
+                // Comics and novels: their scores, and what was read.
+                Section {
+                    FormLink(symbol: "books.vertical", tint: .pink, title: L10n.text("Bangumi")) { BangumiAccountView() }
+                        .settingsAnchor(.bangumi)
+                        .accessibilityIdentifier("settings.bangumi")
                 }
             }
 
@@ -2353,6 +2360,11 @@ struct FormSettingsView: View {
                     .disabled(!Trakt.isAvailable)
                     .accessibilityIdentifier("settings.trakt")
                     .settingsAnchor(.trakt)
+                    Button { openRoute?(Route { AnyView(BangumiAccountView()) }) } label: {
+                        StatusTile(artwork: "k-library-orange", title: L10n.text("Bangumi"), status: L10n.text(bangumiSignedIn ? "Signed In" : "Not Signed In"), on: bangumiSignedIn)
+                    }
+                    .accessibilityIdentifier("settings.bangumi")
+                    .settingsAnchor(.bangumi)
                 }
                 .buttonStyle(SettingsCardButtonStyle())
                 .settingsCardRow()
@@ -2461,6 +2473,7 @@ enum SettingsSearchTarget: Hashable, Sendable {
     case backup
     case iCloudSync
     case trakt
+    case bangumi
     case watchNow
     /// New Episode Alerts, on the Watch Now page (#3875).
     case followAlerts
@@ -2605,7 +2618,7 @@ enum SettingsRowAnchor {
     private static var targets: [SettingsSearchTarget] {
         [
             .account, .store, .appLock, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .bangumi, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .keepSourceIntro, .metadataProxy, .holdToQuit,
@@ -2941,6 +2954,8 @@ private extension FormSettingsView {
                 add(.trakt, title: L10n.text("Trakt"), section: secGeneral,
                     keywords: ["trakt", "scrobble", "watched", "sync", "同步", "观看记录", "看过"])
             }
+            add(.bangumi, title: L10n.text("Bangumi"), section: secGeneral,
+                keywords: ["bangumi", "bgm.tv", "番组计划", "班古米", "评分", "漫画", "小说", "同步", "rating", "manga", "novel", "sync"])
         }
 
         add(.watchNow, title: L10n.text("Watch Now"), section: secGeneral,
@@ -5489,6 +5504,7 @@ struct TVSettingsView: View {
                 if Trakt.isAvailable {
                     TVSettingsSection { TVSettingsLink(title: L10n.text("Trakt")) { TraktAccountView() } }
                 }
+                TVSettingsSection { TVSettingsLink(title: L10n.text("Bangumi")) { BangumiAccountView() } }
             }
             TVSettingsSection {
                 TVSettingsLink(title: L10n.text("Launch Page"), value: store.openingSection.title) { LaunchPageSettingsView() }
