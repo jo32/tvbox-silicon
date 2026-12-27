@@ -1315,6 +1315,8 @@ private struct DiscoverSeasonPicker: View {
     @ObservationIgnored private var otherNames: [String] = []
     @ObservationIgnored private let year: Int?
     @ObservationIgnored private let numberedSeasons: Bool
+    /// The title's kind, so a film and a series of one name don't mix their copies (#4770).
+    @ObservationIgnored private let kind: SourceTitleMatch.Kind
     /// The keyword and source the running search asks with, so a change to either searches again.
     @ObservationIgnored private var searchedWith: String?
     /// A private reset (nil choice) also overrides the saved value for this session.
@@ -1383,7 +1385,8 @@ private struct DiscoverSeasonPicker: View {
         ownNames = [search, item.name, item.originalName]
         year = item.year
         numberedSeasons = item.mediaType == .tv
-        wanted = SourceTitleMatch.Wanted(names: ownNames, year: year, numberedSeasons: numberedSeasons)
+        kind = item.mediaType == .tv ? .series : .movie
+        wanted = SourceTitleMatch.Wanted(names: ownNames, year: year, numberedSeasons: numberedSeasons, kind: kind)
     }
 
     /// The sources the page may ask: the shown ones that take a search, without the listening sources it never asks (#2293).
@@ -1445,7 +1448,7 @@ private struct DiscoverSeasonPicker: View {
             grace?.cancel(); grace = nil
             found = []; matches = []; chosen = nil; pickedByViewer = false; finished = false; userStopped = false
             wanted = SourceTitleMatch.Wanted(names: TitleSearchOverride.names(ownNames + otherNames, choice: current),
-                                             year: year, numberedSeasons: numberedSeasons)
+                                             year: year, numberedSeasons: numberedSeasons, kind: kind)
             search.reset()
         }
         if keyword != current?.keyword { keyword = current?.keyword }
@@ -1522,7 +1525,10 @@ private struct DiscoverSeasonPicker: View {
         if byViewer { pickedByViewer = true }
         // The source the page played from is the one it opens on next time (#4726).
         rememberedSource = candidate.id
-        if isCurrent, context.session == nil { TitleChoice.remember(source: candidate.id, for: titleKey) }
+        if isCurrent, context.session == nil, let config = subscribed,
+           Incognito.remembers(.video, origin: candidate.site.origin(or: config.origin), sourceKey: candidate.site.sourceKey) {
+            TitleChoice.remember(source: candidate.id, for: titleKey)
+        }
     }
 
     /// The chosen match's details failed to load, or loaded with no episodes: drop it and let `settle()` pick
