@@ -618,7 +618,8 @@ struct WatchNowTVCategoryRail: View {
                 WatchNowTVRail(title: title, seeAll: row == nil ? nil : WatchNowTVSeeAll(height: WatchNowTVCover.height, route: seeAll)) {
                     if let row {
                         ForEach(row.videos.prefix(20)) { video in
-                            let cover = WatchNowTVCover(title: video.displayName, detail: video.displayRemarks, poster: video.poster, headers: video.posterHeaders)
+                            let cover = WatchNowTVCover(title: video.displayName, detail: video.displayRemarks, poster: video.poster, headers: video.posterHeaders,
+                                                    landscape: client.site.watchNowLandscapeCovers(firstVideoID: row.videos.first?.id))
                             if isIndex && video.namesTitle {
                                 Button { store.searchVideos(video.name) } label: { cover }.cardButton()
                             } else {
