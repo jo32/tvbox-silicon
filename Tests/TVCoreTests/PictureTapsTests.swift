@@ -330,3 +330,16 @@ import Testing
     #expect(PictureShift.zoom(-0.1, picture: wide, in: CGSize(width: 402, height: 874)) == nil)
     #expect(PictureShift.zoom(-0.1, picture: .zero, in: phone) == nil)
 }
+
+@Test func videoTagsCornerReadsTheOldBottomLeftSwitchUntilChosen() throws {
+    let suite = "playback-tags-tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(PlaybackTags.corner(defaults) == .bottomRight)
+    defaults.set(true, forKey: PlaybackTags.bottomLeftKey)
+    #expect(PlaybackTags.corner(defaults) == .bottomLeft)
+    defaults.set(PlaybackTags.Corner.topLeft.rawValue, forKey: PlaybackTags.cornerKey)
+    #expect(PlaybackTags.corner(defaults) == .topLeft)
+    defaults.set("nowhere", forKey: PlaybackTags.cornerKey)
+    #expect(PlaybackTags.corner(defaults) == .bottomLeft)
+}

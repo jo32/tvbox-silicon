@@ -254,6 +254,10 @@ struct MobilePlayerView: View {
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
     @StoredSetting(PlaybackTags.bottomLeftKey) private var tagsOnBottomLeft = false
+    @StoredSetting(PlaybackTags.cornerKey) private var tagsCornerChoice = ""
+    private var tagsCorner: PlaybackTags.Corner {
+        PlaybackTags.Corner(rawValue: tagsCornerChoice) ?? (tagsOnBottomLeft ? .bottomLeft : .bottomRight)
+    }
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     /// Locking the device pauses the video even with either of those on (#8520). Off unless turned on.
     @StoredSetting(LockPause.key) private var pausesOnLock = false
@@ -420,7 +424,7 @@ struct MobilePlayerView: View {
             }
             boostLabel
             statusCorner
-            tagsCorner
+            tagsCornerView
             skippedLabel
             swipeLabel
             levelLabel
@@ -1549,16 +1553,20 @@ struct MobilePlayerView: View {
         }
     }
 
-    /// With Always Show Video Tags on, the tags stay in the bottom corner while the controls are hidden (#6850). While
-    /// the controls show, their own row over the seek bar has them, so there are never two. On a phone held sideways
-    /// they sit low, just over the mini progress bar at the screen's foot rather than above the home indicator, so they
-    /// cover less of the picture and its subtitles (#9546); upright, the screen's round corner would cut them.
-    @ViewBuilder private var tagsCorner: some View {
+    /// With Always Show Video Tags on, the tags stay in their corner while the controls are hidden (#6850, #10248).
+    /// While the controls show, their own row over the seek bar has them, so there are never two. At the bottom on a
+    /// phone held sideways they sit low, just over the mini progress bar at the screen's foot rather than above the
+    /// home indicator, so they cover less of the picture and its subtitles (#9546); upright, the screen's round
+    /// corner would cut them.
+    @ViewBuilder private var tagsCornerView: some View {
         if showsTags && alwaysShowsTags && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
             PlaybackBadges(session: session, active: true)
-                .padding(.horizontal, 20).padding(.bottom, phoneSideways ? 8 : 16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: tagsOnBottomLeft ? .bottomLeading : .bottomTrailing)
-                .playerBleed(phoneSideways, edges: .bottom)
+                .padding(.horizontal, 20)
+                .padding(tagsCorner.isTop ? .top : .bottom, tagsCorner.isTop ? 16 : phoneSideways ? 8 : 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity,
+                       alignment: tagsCorner.isTop ? (tagsCorner.isLeft ? .topLeading : .topTrailing)
+                                                   : (tagsCorner.isLeft ? .bottomLeading : .bottomTrailing))
+                .playerBleed(phoneSideways && !tagsCorner.isTop, edges: .bottom)
                 .allowsHitTesting(false)
                 .transition(.opacity)
         }
