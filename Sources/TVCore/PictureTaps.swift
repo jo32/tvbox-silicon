@@ -352,13 +352,18 @@ public enum PictureSeek {
 /// What sliding up or down the picture does: the brightness and the volume (`PictureLevel`), or, as short-video apps
 /// have it, the next and the previous episode (#7095, #8722). A video with neither keeps the brightness and the volume.
 public enum PictureSlide: String, CaseIterable, Sendable {
-    case levels, episodes, off
+    case levels, episodes, rightEpisodes, off
     public static let episodesKey = "player.slidesEpisodes"
+    public static let rightEpisodesKey = "player.slideRightEpisodes"
 
-    public init(levels: Bool, episodes: Bool) { self = episodes ? .episodes : levels ? .levels : .off }
-    /// What the two settings hold for this choice.
+    public init(levels: Bool, episodes: Bool, rightEpisodes: Bool = false) {
+        self = episodes ? .episodes : rightEpisodes ? .rightEpisodes : levels ? .levels : .off
+    }
+    /// What the settings hold for this choice. `rightEpisodes` keeps the left side's brightness and
+    /// gives the right side to episodes instead of volume (#9109, short dramas).
     public var setsLevels: Bool { self != .off }
     public var switchesEpisodes: Bool { self == .episodes }
+    public var switchesRightEpisodes: Bool { self == .rightEpisodes }
 
     /// The episode a slide `y` points down (negative: up) goes to if it ends now, at `velocity` points per second: up is
     /// the next one (false), down the one before (true). Nil when it is too short, or on its way back.
