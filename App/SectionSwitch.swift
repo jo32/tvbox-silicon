@@ -1,8 +1,9 @@
 import SwiftUI
 import TVCore
 
-/// A page's parts as one switch in the middle of its bar. Apple TV has no bar, so there it is a row of chips, with the
-/// part's own menus after them.
+/// A page's parts as one native segmented switch in the middle of its bar. Apple TV has no bar, so there it is a row of chips, with the
+/// part's own menus after them. A second tab bar cannot stand here: the page already sits in the app's main tab bar, so the
+/// segmented picker is the native control for the parts of one page.
 struct SectionSwitch<Value: Hashable & RawRepresentable, More: View>: View where Value.RawValue == String {
     struct Item: Identifiable {
         let value: Value
@@ -15,14 +16,6 @@ struct SectionSwitch<Value: Hashable & RawRepresentable, More: View>: View where
     let name: String
     /// What stands after the parts on Apple TV.
     @ViewBuilder let more: () -> More
-    #if !os(tvOS)
-    @Namespace private var highlight
-    #if os(macOS)
-    private let height: CGFloat = 34
-    #else
-    private let height: CGFloat = 44
-    #endif
-    #endif
     var body: some View {
         #if os(tvOS)
         HStack(spacing: 20) {
@@ -37,31 +30,14 @@ struct SectionSwitch<Value: Hashable & RawRepresentable, More: View>: View where
         .padding(.horizontal, Layout.gutter)
         .tvFocusSection()
         #else
-        // Every part by its icon, the one on show by name too.
-        HStack(spacing: 2) {
+        Picker("", selection: $chosen) {
             ForEach(items) { item in
-                let on = item.value == chosen
-                Button { withAnimation(ContinuousMotion.highlight) { chosen = item.value } } label: {
-                    HStack(spacing: 6) {
-                        MenuIcon.toolbarImage(item.symbol)
-                        if on { Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize().transition(.opacity) }
-                    }
-                    .foregroundStyle(on ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                    .padding(.horizontal, on ? 14 : 12).frame(height: height - 8)
-                    .background { if on { Capsule().fill(.primary.opacity(0.12)).matchedGeometryEffect(id: "on", in: highlight) } }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .help(item.title)
-                .accessibilityLabel(item.title)
-                .accessibilityAddTraits(on ? .isSelected : [])
-                .accessibilityIdentifier(name + ".section." + item.value.rawValue)
+                Label(item.title, systemImage: item.symbol).tag(item.value)
+                    .accessibilityIdentifier(name + ".section." + item.value.rawValue)
             }
         }
-        .padding(4)
-        #if os(iOS)
-        .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
-        #endif
+        .pickerStyle(.segmented)
+        .labelsHidden()
         .fixedSize()
         #endif
     }
