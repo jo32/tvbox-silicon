@@ -299,6 +299,10 @@ public enum CloudFiles {
     /// (#8779), so those subfolders are listed too, one level down. A subfolder that won't list is skipped, never
     /// the folder's own files with it. Empty for any other channel.
     public static func subtitles(beside channel: Channel) async -> [ExternalSubtitle] {
+        // An Emby or Jellyfin server names them with the video, not in its folder.
+        if let item = MediaServerPlayback.item(for: channel.url), item.server.isEmby {
+            return (try? await Emby.shared.subtitles(item.server, id: item.id)) ?? []
+        }
         if let context = channel.historyContext, let drive = CloudFilesSource.drive(sourceKey: context.sourceKey) {
             return await subtitles(besideSource: context, in: drive) { try await list(drive, folder: $0) }
         }
@@ -323,7 +327,7 @@ public enum CloudFiles {
     /// The subtitle files beside a video played from a drive's own source (`CloudFilesSource`: Watch Now, Sources, Global
     /// Search), which only names the folder its page is about: none were looked for there (#10164). The line playing is
     /// that folder's own files or one of its subfolders'. A video opened by itself has its folder in its path on a
-    /// server; on the other drives it is not known. Media servers send their own subtitles.
+    /// server; on the other drives it is not known. A media server's folders hold no subtitle files.
     static func subtitles(besideSource context: PlaybackHistoryContext, in drive: CloudFilesDrive,
                           list: (String) async throws -> [CloudFile]) async -> [ExternalSubtitle] {
         guard let entry = CloudFilesSource.Entry(context.videoID) else { return [] }

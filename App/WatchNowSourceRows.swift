@@ -158,6 +158,12 @@ struct WatchNowTVSourceRail: View {
     let site: Site
     let config: Subscription
 
+    /// The row's cards are landscape: its first title decides for a source of both (#10365).
+    private func landscape(_ home: WatchNowHomes.Home) -> Bool {
+        let first = home.items.first.flatMap { if case .detail(let video) = $0.destination { video.id } else { nil } }
+        return site.watchNowLandscapeCovers(firstVideoID: first)
+    }
+
     var body: some View {
         let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
         let home = store.watchNowHomes.homes[WatchNowHomes.key(client, profile: store.profile.id)]
@@ -172,11 +178,11 @@ struct WatchNowTVSourceRail: View {
                         .padding(.horizontal, DiscoverLayout.gutter)
                 }
             } else {
-                WatchNowTVRail(title: site.name, seeAll: home == nil ? nil : WatchNowTVSeeAll(height: WatchNowTVCover.height, route: page)) {
+                WatchNowTVRail(title: site.name, seeAll: home == nil ? nil : WatchNowTVSeeAll(height: home.map(landscape) == true ? WatchNowTVCover.landscapeHeight : WatchNowTVCover.height, route: page)) {
                     if let home {
                         ForEach(home.items.prefix(20)) { item in
                             let cover = WatchNowTVCover(title: item.name, detail: item.remarks, poster: item.poster?.url, headers: item.poster?.headers ?? [:],
-                                                        landscape: site.landscapeCovers)
+                                                        landscape: landscape(home))
                             switch item.destination {
                             case .search(let keyword):
                                 Button { store.searchVideos(keyword) } label: { cover }.cardButton()
@@ -204,6 +210,12 @@ struct WatchNowPhoneSourceRail: View {
     let site: Site
     let config: Subscription
 
+    /// The row's cards are landscape: its first title decides for a source of both (#10365).
+    private func landscape(_ home: WatchNowHomes.Home) -> Bool {
+        let first = home.items.first.flatMap { if case .detail(let video) = $0.destination { video.id } else { nil } }
+        return site.watchNowLandscapeCovers(firstVideoID: first)
+    }
+
     var body: some View {
         let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
         let home = store.watchNowHomes.homes[WatchNowHomes.key(client, profile: store.profile.id)]
@@ -219,7 +231,7 @@ struct WatchNowPhoneSourceRail: View {
                             ForEach(home.items.prefix(20)) { item in
                                 WatchNowRecommendationLink(item: item, client: client) {
                                     WatchNowPhoneCover(title: item.name, detail: item.remarks, poster: item.poster?.url, headers: item.poster?.headers ?? [:],
-                                                       landscape: site.landscapeCovers)
+                                                       landscape: landscape(home))
                                 }
                                 .tmdbCardButton()
                             }

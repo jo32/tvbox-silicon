@@ -9,6 +9,19 @@ import Testing
     #expect(LiveChats.make(nil, room: "9999") == nil)
     #expect(LiveChats.make("douyin", room: "9999") == nil)
     #expect(LiveChats.make("douyu", room: "lpl") == nil)
+    // Rooms a playlist reaches through a relay (#10194).
+    for (address, kind, id) in [("http://relay.example/cdn/huya/11342424.flv", "huya", "11342424"), ("https://relay.example/douyu.php?id=9999", "douyu", "9999"),
+                                ("https://relay.example/live?platform=bilibili&rid=6", "bilibili", "6"), ("https://live.douyin.com/80017709309", "douyin", "80017709309"),
+                                ("https://relay.example/bili/21452505.m3u8?token=a", "bilibili", "21452505")] {
+        let room = LiveChats.relayedRoom(URL(string: address)!)
+        #expect(room?.kind == kind && room?.id == id, Comment(rawValue: address))
+    }
+    for address in ["https://tx.hls.huya.com/src/1394575547-1394575547-0-0-10057-A-0-1.m3u8", "https://openhls-hw.douyucdn2.cn/live/100r_2000.m3u8", "https://relay.example/huya/list.m3u8",
+                    "https://relay.example/cctv/1.m3u8", "https://www.douyu.com/member/login", "https://example.com/live?id=5"] {
+        #expect(LiveChats.relayedRoom(URL(string: address)!) == nil, Comment(rawValue: address))
+    }
+    #expect(LiveChats.make(relayed: URL(string: "https://relay.example/huya/3.m3u8")!, plugins: []) is HuyaLiveChat)
+    #expect(LiveChats.make(relayed: URL(string: "https://relay.example/douyin/3.m3u8")!, plugins: []) == nil)
 }
 
 @Test func douyuPacketsFrameSTTMessages() {

@@ -35,6 +35,8 @@ import TVCore
         // First: an Apple TV whose preferences a live plugin's channel list made too big stopped at every launch, at the
         // first save of anything (#8059, #8064).
         LivePluginStorage.moveLongValuesAtLaunch()
+        // Then the lists of hidden and arranged sources, which grow with them.
+        UserDefaults.packLongListsAtLaunch()
         #if os(tvOS)
         Task.detached(priority: .utility) { LivePluginStorage.recordLargePreferences() }
         #endif
@@ -62,6 +64,8 @@ import TVCore
         Task.detached(priority: .utility) { SecretMigration.run() }
         // Prepared plugins cleared while they were running go now, before one starts.
         Task.detached(priority: .utility) { PluginCache.finishClearing() }
+        // Comic pages coloured days ago and not read since.
+        Task.detached(priority: .utility) { MangaColoredPages.device.trim() }
         // The badge pack in Settings, fetched and saved for the player (BadgePacks).
         BadgePacks.refreshAtLaunch()
     }
@@ -256,6 +260,7 @@ import TVCore
                 }
                 #if os(iOS) || os(macOS)
                 .onChange(of: store.followedShows.shows.map(\.id)) { _, _ in Task { await FollowNotifications.planAhead(store: store) } }
+                .onChange(of: store.followedTitles.titles.map(\.id)) { _, _ in Task { await FollowNotifications.planAhead(store: store) } }
                 .onChange(of: followAlerts) { _, _ in Task { await FollowNotifications.planAhead(store: store) } }
                 #endif
                 .onChange(of: scenePhase) { _, phase in
