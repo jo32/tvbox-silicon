@@ -1,8 +1,10 @@
 // Shared UI and user-facing errors. English is the source language.
-"Incognito for This Source" = "이 소스만 시크릿 모드";
-"Incognito for This Subscription" = "이 구독만 시크릿 모드";
-"Remember This Source" = "이 소스 기록하기";
-"Remember This Subscription" = "이 구독 기록하기";
+"Save and Show" = "저장하고 표시";
+"Save, but Hide" = "저장하되 숨기기";
+"Don't Save (Incognito)" = "저장 안 함(시크릿)";
+"Set for the whole subscription" = "구독 전체에 설정됨";
+"Varies by Source" = "소스마다 다름";
+"Playback History: %@" = "재생 기록: %@";
 "Select Single-Source Subscriptions" = "소스가 하나인 구독 선택";
 "Add Sources…" = "소스 추가…";
 "Add Sources to %@" = "%@에 소스 추가";
@@ -4815,8 +4817,6 @@
 "Hide %lld Playlists?" = "재생 목록 %lld개를 숨길까요?";
 "They stay in Hide or Show Live TV, where they can be shown again." = "숨긴 항목은 '라이브 숨기기/표시'에 남아 있으며 거기서 다시 표시할 수 있습니다.";
 "%lld not checked" = "%lld개 미확인";
-"Hide from Playback History" = "재생 기록에서 숨기기";
-"Show in Playback History" = "재생 기록에 표시";
 "Sources in History" = "재생 기록의 소스";
 "Detail Description Follows the App's Language" = "상세 페이지 설명을 앱 언어에 맞추기";
 "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "상세 페이지의 작품 설명을 앱 언어에 맞춰 간체자와 번체자 사이에서 변환합니다.";

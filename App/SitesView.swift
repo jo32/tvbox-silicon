@@ -774,8 +774,7 @@ struct SitesView: View {
                     if group.kind == .pinned { MovePinnedSourceButton(site: site, origin: config.origin) }
                     WatchNowRowButton(site: site, origin: config.origin)
                     HideSourceButton(site: site, origin: config.origin) { offerRemoval() }
-                    HideHistorySourceButton(site: site, origin: config.origin)
-                    IncognitoSourceButton(site: site, origin: config.origin)
+                    SourceHistoryMenu(site: site, origin: config.origin)
                     #if !os(tvOS)
                     SourceAliasButton(site: site) { naming = $0 }
                     #endif
@@ -1355,8 +1354,7 @@ struct SourceSearchMatches: View {
             MovePinnedSourceButton(site: site, origin: config.origin)
             WatchNowRowButton(site: site, origin: config.origin)
             HideSourceButton(site: site, origin: config.origin)
-            HideHistorySourceButton(site: site, origin: config.origin)
-            IncognitoSourceButton(site: site, origin: config.origin)
+            SourceHistoryMenu(site: site, origin: config.origin)
             SourceAliasButton(site: site) { naming = $0 }
             SourceMediaKindMenu(site: site, origin: config.origin)
         }
@@ -1780,6 +1778,9 @@ struct SiteCard: View {
                     Text(label.parts[0]).font(.headline).lineLimit(1)
                         .foregroundStyle(focused ? Color.black : runs ? Color.primary : Color.secondary)
                     if runs { SourceHealthDot(status: store.health(of: site)) }
+                    if let origin = store.subscription?.origin, Incognito.shared.coversSource(origin: site.origin(or: origin), sourceKey: site.sourceKey) {
+                        UnsavedHistoryMark(color: focused ? Color.black.opacity(0.6) : Color.secondary)
+                    }
                     if dimmed { Text(L10n.text("Hidden")).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                     else if selection != nil, let origin = store.subscription?.origin, !store.searchSources.includes(site, origin: origin) {
                         Text(L10n.text("Not Searched")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -1928,42 +1929,6 @@ struct HideSourceButton: View {
         } label: {
             Label(L10n.text(hidden ? "Unhide Source" : "Hide Source"), systemImage: hidden ? "eye" : "eye.slash")
         }.accessibilityIdentifier("source.hide." + site.key)
-    }
-}
-
-/// Keeps a source's titles out of Playback History and Continue Watching while the source stays in Watch Now, search
-/// and the Sources page (#4497, with #4915, #2538 and #8288).
-struct HideHistorySourceButton: View {
-    @Environment(Store.self) private var store
-    let site: Site
-    let origin: URL
-    var body: some View {
-        let hidden = store.hiddenHistorySources.contains(site, origin: origin)
-        Button { store.hiddenHistorySources.toggle(site, origin: origin) } label: {
-            Label(L10n.text(hidden ? "Show in Playback History" : "Hide from Playback History"),
-                  menuIcon: hidden ? "clock.arrow.circlepath" : "eye.slash")
-        }.accessibilityIdentifier("source.hideHistory." + site.key)
-    }
-}
-
-/// Covers this source alone with Incognito: what is watched or searched on it is not remembered, while every
-/// other source still is. A subscription covered whole covers it too, and says so instead of offering the toggle.
-struct IncognitoSourceButton: View {
-    let site: Site
-    let origin: URL
-    var body: some View {
-        let sourceOrigin = site.origin(or: origin)
-        if Incognito.shared.coversSubscription(origin: sourceOrigin) {
-            Label(L10n.text("Incognito for This Subscription"), menuIcon: "eye.slash")
-        } else {
-            let covered = Incognito.shared.coversSourceAlone(origin: sourceOrigin, sourceKey: site.sourceKey)
-            Button {
-                Incognito.shared.setSource(origin: sourceOrigin, sourceKey: site.sourceKey, covered: !covered)
-            } label: {
-                Label(L10n.text(covered ? "Remember This Source" : "Incognito for This Source"),
-                      menuIcon: covered ? "eye" : "eye.slash")
-            }.accessibilityIdentifier("source.incognito." + site.key)
-        }
     }
 }
 
@@ -3119,6 +3084,7 @@ private struct SiteContentView: View {
                         // Its own name and note (#7202), with the subscription's name beside them.
                         Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), menuIcon: "pencil") }
                             .accessibilityIdentifier("source.alias." + site.key)
+                        SourceHistoryMenu(site: site, origin: origin)
                     } label: {
                         Label(L10n.text("More"), toolbarIcon: "ellipsis")
                     }

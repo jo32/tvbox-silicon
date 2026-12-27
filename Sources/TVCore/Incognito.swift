@@ -111,7 +111,9 @@ import Observation
     public func coversSource(origin: URL, sourceKey: String) -> Bool {
         access(keyPath: \.isOn)
         return lock.withLock {
-            privateSubscriptions.contains(origin.absoluteString)
+            // Asked for every card and every write: nothing covered costs nothing.
+            if privateSubscriptions.isEmpty, privateSources.isEmpty { return false }
+            return privateSubscriptions.contains(origin.absoluteString)
                 || privateSources.contains(Self.sourceKey(origin: origin, sourceKey: sourceKey))
         }
     }
@@ -119,7 +121,22 @@ import Observation
     /// Whether this source is covered on its own (not only through its subscription).
     public func coversSourceAlone(origin: URL, sourceKey: String) -> Bool {
         access(keyPath: \.isOn)
-        return lock.withLock { privateSources.contains(Self.sourceKey(origin: origin, sourceKey: sourceKey)) }
+        return lock.withLock { !privateSources.isEmpty && privateSources.contains(Self.sourceKey(origin: origin, sourceKey: sourceKey)) }
+    }
+
+    /// Whether the source of what plays is covered. A Cloud Files entry has one source key for every drive, and its line
+    /// names the drive, which is what the drive's own source page is saved under (as in `HiddenHistorySources`).
+    public func coversSource(of context: PlaybackHistoryContext) -> Bool {
+        if coversSource(origin: context.origin, sourceKey: context.sourceKey) { return true }
+        guard context.sourceKey == CloudFiles.sourceKey else { return false }
+        let drive = CloudFilesSource.keyPrefix + context.episodeFlag
+        return lock.withLock { privateSources.contains { Self.parts($0)?[1] == drive } }
+    }
+
+    /// `[origin, source, video]` of a saved scope (`EpisodeSkipSettings.scope`).
+    private static func parts(_ scope: String) -> [String]? {
+        guard let parts = try? JSONDecoder().decode([String].self, from: Data(scope.utf8)), parts.count == 3 else { return nil }
+        return parts
     }
 
     /// Covers or uncovers one source, leaving its subscription and every other source as they are.
@@ -130,6 +147,17 @@ import Observation
                 if covered { privateSources.insert(key) } else { privateSources.remove(key) }
             }
             defaults.set(lock.withLock { privateSources.sorted() }, forKey: Self.privateSourcesKey)
+        }
+    }
+
+    /// Uncovers each source of a subscription that was covered on its own: a choice for the whole subscription replaces them.
+    public func uncoverSources(of origin: URL) {
+        withMutation(keyPath: \.isOn) {
+            let left = lock.withLock {
+                privateSources = privateSources.filter { Self.parts($0)?[0] != origin.absoluteString }
+                return privateSources.sorted()
+            }
+            defaults.set(left, forKey: Self.privateSourcesKey)
         }
     }
 
@@ -179,9 +207,25 @@ import Observation
         remembers(scope) && !coversSource(origin: origin, sourceKey: sourceKey)
     }
 
+    /// Whether anything about what plays may be written or reported: its history and place, and what the viewer's own
+    /// Trakt, media server, Bilibili account and audience hear. nil (a file or address of no source) asks the kind alone.
+    public func remembers(playing context: PlaybackHistoryContext?) -> Bool {
+        remembers(.of(context)) && context.map { !coversSource(of: $0) } ?? true
+    }
+
+    /// Whether a choice made for one title (its speed, tracks, picture) may be kept. `scope` is the title's own key
+    /// (`EpisodeSkipSettings.scope`), which names its source; any other key asks the kind alone.
+    func remembers(title scope: String?) -> Bool {
+        guard remembers else { return false }
+        guard lock.withLock({ !privateSources.isEmpty || !privateSubscriptions.isEmpty }), let scope, let parts = Self.parts(scope),
+              let origin = URL(string: parts[0]) else { return true }
+        return !coversSource(origin: origin, sourceKey: parts[1])
+    }
+
     /// `shared.remembers`, for writers that have no instance of their own to ask.
     public static var remembers: Bool { shared.remembers }
     public static func remembers(_ scope: Scope) -> Bool { shared.remembers(scope) }
+    public static func remembers(playing context: PlaybackHistoryContext?) -> Bool { shared.remembers(playing: context) }
     public static func remembers(_ scope: Scope, origin: URL, sourceKey: String) -> Bool {
         shared.remembers(scope, origin: origin, sourceKey: sourceKey)
     }

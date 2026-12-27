@@ -1,8 +1,10 @@
 // Shared UI and user-facing errors. English is the source language.
-"Incognito for This Source" = "Incognito for This Source";
-"Incognito for This Subscription" = "Incognito for This Subscription";
-"Remember This Source" = "Remember This Source";
-"Remember This Subscription" = "Remember This Subscription";
+"Save and Show" = "Save and Show";
+"Save, but Hide" = "Save, but Hide";
+"Don't Save (Incognito)" = "Don't Save (Incognito)";
+"Set for the whole subscription" = "Set for the whole subscription";
+"Varies by Source" = "Varies by Source";
+"Playback History: %@" = "Playback History: %@";
 "Select Single-Source Subscriptions" = "Select Single-Source Subscriptions";
 "Add Sources…" = "Add Sources…";
 "Add Sources to %@" = "Add Sources to %@";
@@ -4815,8 +4817,6 @@
 "Hide %lld Playlists?" = "Hide %lld Playlists?";
 "They stay in Hide or Show Live TV, where they can be shown again." = "They stay in Hide or Show Live TV, where they can be shown again.";
 "%lld not checked" = "%lld not checked";
-"Hide from Playback History" = "Hide from Playback History";
-"Show in Playback History" = "Show in Playback History";
 "Sources in History" = "Sources in History";
 "Detail Description Follows the App's Language" = "Detail Description Follows the App's Language";
 "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language.";
