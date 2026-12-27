@@ -3612,7 +3612,7 @@
 "High" = "High";
 "HDR Strength" = "HDR Strength";
 "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are.";
-"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch.";
+"Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch." = "Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch.";
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu.";
 "Check All" = "Check All";
 "Checking %@ of %@" = "Checking %@ of %@";
@@ -5337,3 +5337,10 @@
 "Lyrics Medium" = "Medium";
 "Watching Now" = "Watching Now";
 "%lld episodes watched" = "%lld episodes watched";
+
+/* Coming Soon (#9110) */
+"Added to Favorites" = "Added to Favorites";
+"We'll remind you the day it opens" = "We'll remind you the day it opens";
+"Remind Me" = "Remind Me";
+"Turn Off Reminder" = "Turn Off Reminder";
+"In theaters today" = "In theaters today";

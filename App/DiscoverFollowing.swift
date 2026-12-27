@@ -1,5 +1,6 @@
 import SwiftUI
 import TVCore
+import UserNotifications
 
 /// Following series from Discover (追剧, #1186): a Follow button on a series' page, its season's air calendar, and
 /// the Following Calendar shelf and page listing when the followed series' next episodes air.
@@ -145,12 +146,27 @@ extension DiscoverFollowing {
         withAnimation(.snappy(duration: 0.2)) { store.followedShows.toggle(item) }
         // Following a series is the moment to ask about new-episode alerts (#1186): the intent is plainest here.
         if following { FollowNotifications.requestAuthorizationIfNeeded() }
-        DiscoverToast.shared.show(following: following)
+        DiscoverToast.shared.show(following ? .followed : .unfollowed)
     }
 
     /// Favorites or unfavorites a movie: the title page's button on the phone and on the TV (#2782).
+    /// One still to come is remembered with its day, and announced then (#9110).
     @MainActor static func toggleFavorite(_ item: TMDBCatalog.Item, in store: Store) {
         withAnimation(.snappy(duration: 0.2)) { store.followedTitles.toggle(item) }
+        guard store.followedTitles.contains(item.id), TMDBUpcoming.isComing(item, today: today) else { return }
+        #if os(tvOS)
+        DiscoverToast.shared.show(.film(reminds: false))
+        #else
+        FollowNotifications.noteFilmDates([item], replacing: false, store: store)
+        FollowNotifications.requestAuthorizationIfNeeded()
+        Task {
+            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            DiscoverToast.shared.show(.film(reminds: FollowNotifications.alertsEnabled && status != .denied))
+            // The day in the viewer's own country, when Coming Soon has it.
+            await FollowNotifications.refreshFilmDates(store: store)
+            await FollowNotifications.planAhead(store: store)
+        }
+        #endif
     }
 
     @MainActor static func unfavorite(_ id: Int, in store: Store) {
@@ -160,7 +176,7 @@ extension DiscoverFollowing {
     @MainActor static func unfollow(_ id: Int, in store: Store) {
         withAnimation(.snappy(duration: 0.25)) { store.followedShows.unfollow(id) }
         FollowingReferenceTimes.shared.set(nil, for: id, in: store)
-        DiscoverToast.shared.show(following: false)
+        DiscoverToast.shared.show(.unfollowed)
     }
 
     /// Opens or closes the air calendar card without the cover's slide: the card fades and springs by itself.
@@ -180,18 +196,37 @@ extension DiscoverFollowing {
 @MainActor @Observable final class DiscoverToast {
     static let shared = DiscoverToast()
 
+    enum Kind: Equatable {
+        case followed, unfollowed
+        /// A movie still to come, favorited; `reminds` where the app can say so on the day.
+        case film(reminds: Bool)
+
+        var title: String {
+            switch self {
+            case .followed: L10n.text("Following Show")
+            case .unfollowed: L10n.text("Unfollowed Show")
+            case .film: L10n.text("Added to Favorites")
+            }
+        }
+        var hint: String? {
+            switch self {
+            case .followed: L10n.text("New episodes show up in Following Calendar")
+            case .film(reminds: true): L10n.text("We'll remind you the day it opens")
+            case .unfollowed, .film: nil
+            }
+        }
+    }
+
     struct Note: Equatable {
         let id = UUID()
-        let following: Bool
+        let kind: Kind
     }
 
     private(set) var note: Note?
 
-    func show(following: Bool) {
-        note = Note(following: following)
-        var text = L10n.text(following ? "Following Show" : "Unfollowed Show")
-        if following { text += ". " + L10n.text("New episodes show up in Following Calendar") }
-        AccessibilityNotification.Announcement(text).post()
+    func show(_ kind: Kind) {
+        note = Note(kind: kind)
+        AccessibilityNotification.Announcement([kind.title, kind.hint].compactMap { $0 }.joined(separator: ". ")).post()
     }
 
     func clear(_ value: Note) { if note == value { note = nil } }
@@ -214,7 +249,7 @@ struct DiscoverToastHost: ViewModifier {
         content.overlay(alignment: .bottom) {
             ZStack {
                 if active, let note = toast.note {
-                    DiscoverToastLabel(following: note.following)
+                    DiscoverToastLabel(kind: note.kind)
                         .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.85, anchor: .bottom)),
                                                 removal: .opacity.combined(with: .scale(scale: 0.92, anchor: .bottom))))
                         .task(id: note.id) {
@@ -232,7 +267,8 @@ struct DiscoverToastHost: ViewModifier {
 }
 
 private struct DiscoverToastLabel: View {
-    let following: Bool
+    let kind: DiscoverToast.Kind
+    private var following: Bool { kind != .unfollowed }
 
     #if os(tvOS)
     private static let icon: CGFloat = 40, title: CGFloat = 28, hint: CGFloat = 24, height: CGFloat = 76, spacing: CGFloat = 14
@@ -246,9 +282,9 @@ private struct DiscoverToastLabel: View {
                 .font(.system(size: Self.icon * 0.5, weight: .heavy))
                 .frame(width: Self.icon, height: Self.icon)
                 .background(Circle().fill(following ? Color.green : Color.white.opacity(0.3)))
-            Text(L10n.text(following ? "Following Show" : "Unfollowed Show")).font(.system(size: Self.title, weight: .semibold))
-            if following {
-                Text(L10n.text("New episodes show up in Following Calendar")).font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.65))
+            Text(kind.title).font(.system(size: Self.title, weight: .semibold))
+            if let hint = kind.hint {
+                Text(hint).font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.65))
             }
         }
         .lineLimit(1).minimumScaleFactor(0.8)

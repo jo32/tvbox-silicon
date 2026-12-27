@@ -3612,7 +3612,7 @@
 "High" = "高";
 "HDR Strength" = "HDR 强度";
 "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "“HDR 强度”决定高光提亮多少；人脸等中间调保持不变。";
-"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "关注的剧集播出新集时收到通知。“追剧日历”的菜单里也有同一个开关。";
+"Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch." = "关注的剧集播出新集，或上映前收藏的电影上映时收到通知。“追剧日历”的菜单里也有同一个开关。";
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "它还能边看边翻译字幕：在播放器的“字幕”菜单里打开“用助手翻译”。";
 "Check All" = "全部检测";
 "Checking %@ of %@" = "正在检测 %@/%@";
@@ -5335,3 +5335,10 @@
 "Lyrics Medium" = "中等";
 "Watching Now" = "在看";
 "%lld episodes watched" = "看过 %lld 集";
+
+/* Coming Soon (#9110) */
+"Added to Favorites" = "已加入收藏";
+"We'll remind you the day it opens" = "上映当天会提醒你";
+"Remind Me" = "提醒我";
+"Turn Off Reminder" = "取消提醒";
+"In theaters today" = "今天上映";
