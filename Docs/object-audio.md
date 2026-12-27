@@ -17,8 +17,11 @@ Settings › Playback › **Lossless Atmos & DTS:X** (`ObjectAudio`, key `player
   headphones the system plays no Spatial Audio on (wired, a USB DAC, most Bluetooth ones). It follows the output while a
   video plays (`MPVPlayback.followHeadphones`): speakers, receivers, AirPlay and AirPods with Spatial Audio get the
   sound as before. It doesn't change which engine plays. Without the switch above, TrueHD Atmos and DTS:X have no
-  heights in it, and E-AC-3 Atmos plays its 5.1. A Bluetooth speaker can't be told from headphones, nor, on a Mac,
-  AirPods from others: both get binaural sound. **Not tried**: how it sounds on a device.
+  heights in it, and E-AC-3 Atmos plays its 5.1. It also follows Spatial Audio being switched in
+  Control Center. A Mac doesn't say where it plays Spatial Audio, so there every Apple Bluetooth headphone (by CoreAudio's
+  model UID, format not checked with real AirPods) is left alone. Binaural sound is never spatialized again: the bridge
+  takes stereo out of the AVPlayer item's `allowedAudioSpatializationFormats`. A Bluetooth speaker can't be told from
+  headphones and gets binaural sound. **Not tried**: how it sounds on a device.
 - **Full Dolby Vision (FEL)** files already play in AetherEngine; with the switch on they get their objects too.
 - **Patents.** AetherEngine flags both traits as possibly patent-encumbered (`Vendor/Aether/UPSTREAM.md`).
 - **Checked.** FFmpeg's own samples (FATE `truehd/atmos.thd`, `dts/dtsx_7.1.4_24bit.dts`, muxed into MKV) are detected:

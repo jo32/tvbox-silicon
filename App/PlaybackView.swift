@@ -5250,6 +5250,16 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
         return device
     }
 
+    /// The default output's model (`HeadphoneSurround.isAppleBluetooth`).
+    static func modelUID() -> String? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyModelUID, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var model: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(defaultDevice(), &address, 0, nil, &size, &model) == noErr else { return nil }
+        return model?.takeRetainedValue() as String?
+    }
+
     /// Whether the Mac's sound goes to headphones: its own jack, USB with a headphone terminal, or anything Bluetooth.
     static func isHeadphones() -> Bool {
         let device = defaultDevice()
@@ -5328,7 +5338,8 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
         listenOnDefaultDevice()
         let headphones = Self.isHeadphones()
         defer { wasHeadphones = headphones }
-        if headphones != wasHeadphones { NotificationCenter.default.post(name: AudioOutput.changed, object: nil) }
+        // Every change: from AirPods to other headphones both are headphones, but only one gets binaural sound.
+        NotificationCenter.default.post(name: AudioOutput.changed, object: nil)
         guard wasHeadphones, !headphones else { return }
         onUnplug?()
     }
@@ -5338,12 +5349,16 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
 /// Where the sound goes, for Surround on Headphones (`HeadphoneSurround`).
 enum AudioOutput {
     #if os(macOS)
-    /// Posted by the player's CoreAudio watch (`HeadphoneUnplugPause`) when headphones come or go.
+    /// Posted by the player's CoreAudio watch (`HeadphoneUnplugPause`) when the output changes.
     static let changed = Notification.Name("AudioOutput.changed")
-    /// macOS doesn't say which headphones it plays Spatial Audio on.
-    static var isPlainHeadphones: Bool { HeadphoneUnplugPause.isHeadphones() }
+    static let changes = [changed]
+    /// macOS doesn't say which headphones it plays Spatial Audio on: Apple's own Bluetooth ones count as those.
+    static var isPlainHeadphones: Bool {
+        HeadphoneUnplugPause.isHeadphones() && !HeadphoneSurround.isAppleBluetooth(modelUID: HeadphoneUnplugPause.modelUID())
+    }
     #else
-    static let changed = AVAudioSession.routeChangeNotification
+    /// Spatial Audio turned on or off in Control Center changes no route: it has its own notification.
+    static let changes = [AVAudioSession.routeChangeNotification, AVAudioSession.spatialPlaybackCapabilitiesChangedNotification]
     static var isPlainHeadphones: Bool {
         HeadphoneSurround.fits(AVAudioSession.sharedInstance().currentRoute.outputs.map {
             .init(port: $0.portType.rawValue, spatial: $0.isSpatialAudioEnabled)

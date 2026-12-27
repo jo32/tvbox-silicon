@@ -209,14 +209,17 @@ public enum HeadphoneSurround {
         !outputs.isEmpty && outputs.allSatisfy { ports.contains($0.port) && !$0.spatial }
     }
 
+    /// Whether a Mac's output is Apple's own Bluetooth headphones (AirPods, Beats), by CoreAudio's model: the Bluetooth
+    /// product and vendor in hexadecimal, "2014 4c", where 4c is Apple. Other outputs have names there ("Speaker").
+    public static func isAppleBluetooth(modelUID: String?) -> Bool {
+        guard let parts = modelUID?.split(separator: " "), parts.count == 2 else { return false }
+        return UInt32(parts[0], radix: 16) != nil && UInt32(parts[1], radix: 16) == 0x4c
+    }
+
     /// Under the switch in Settings.
     public static var note: String {
-        let note = L10n.text("On ordinary wired or Bluetooth headphones, surround sound played in AetherEngine comes from around and above you (binaural rendering). Turn on Lossless Atmos & DTS:X to include their height channels. Other surround videos need AetherEngine as the Player Engine.")
-        #if os(macOS)
-        return note
-        #else
-        return note + L10n.text(" Headphones the system plays Spatial Audio on, such as AirPods, keep it.")
-        #endif
+        L10n.text("On ordinary wired or Bluetooth headphones, surround sound played in AetherEngine comes from around and above you (binaural rendering). Turn on Lossless Atmos & DTS:X to include their height channels. Other surround videos need AetherEngine as the Player Engine.")
+            + L10n.text(" Headphones the system plays Spatial Audio on, such as AirPods, keep it.")
     }
 }
 

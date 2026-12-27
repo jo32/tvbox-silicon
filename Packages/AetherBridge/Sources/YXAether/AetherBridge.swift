@@ -24,6 +24,8 @@ public final class YXAetherBridge: NSObject, AetherBridging {
     private var failed = false
     private var ended = false
     private var subtitleDelay = 0.0
+    /// The sound is binaural stereo already (`setBinaural`).
+    private var binaural = false
     /// What the load read from the file (its video codec).
     private var probe: SourceProbe?
     /// Dolby Vision 7 with a full enhancement layer: whether the load took the dual-layer route (both layers decoded
@@ -98,7 +100,8 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         // and macOS 26 or later; the engine keeps its channel bridge where it can't.
         if options["objectAudio"] as? Bool == true { load.objectAudioRendering = .render(.l714) }
         // Headphones without the system's Spatial Audio: surround, or the bed rendered above, as binaural stereo.
-        load.audioShaping = AudioShaping(binaural: options["binaural"] as? Bool ?? false)
+        binaural = options["binaural"] as? Bool ?? false
+        load.audioShaping = AudioShaping(binaural: binaural)
         dualLayer = nil
         observe()
         loading = Task { [weak self] in
@@ -268,7 +271,7 @@ public final class YXAetherBridge: NSObject, AetherBridging {
     /// AE#464: the engine moves the sound on the routes whose timestamps it holds.
     public var canDelayAudio: Bool { engine.videoRoute == .software || engine.videoRoute == .loopback }
     public func setAudioDelay(_ seconds: Double) { engine.setAudioDelay(seconds) }
-    public func setBinaural(_ on: Bool) { engine.setAudioShaping(AudioShaping(binaural: on)) }
+    public func setBinaural(_ on: Bool) { binaural = on; engine.setAudioShaping(AudioShaping(binaural: on)) }
 
     public func subtitleLines(from start: Double, to end: Double) -> [[String: Any]] {
         engine.subtitleCues.compactMap { cue -> [String: Any]? in
@@ -310,6 +313,11 @@ public final class YXAetherBridge: NSObject, AetherBridging {
             .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.send("pictureInPicture") }
             .store(in: &subscriptions)
+        // For a video AVPlayer lets the system spatialize stereo too (Spatialize Stereo), which would place binaural sound
+        // around the listener a second time. Every rebuild brings a new item; the engine's other route never allows stereo.
+        engine.$currentAVPlayerItem.sink { [weak self] item in
+            if self?.binaural == true { item?.allowedAudioSpatializationFormats = .multichannel }
+        }.store(in: &subscriptions)
         engine.$subtitleCues.sink { [weak self] cues in self?.container.subtitles.cues = cues }.store(in: &subscriptions)
         engine.clock.$sourceTime.sink { [weak self] time in self?.container.subtitles.time = time }.store(in: &subscriptions)
         Publishers.CombineLatest3(engine.$sourceVideoWidth, engine.$sourceVideoHeight, engine.$activeSubtitleTrackIndex)

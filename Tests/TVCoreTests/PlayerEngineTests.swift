@@ -86,6 +86,8 @@ struct PlayerEngineTests {
         #expect(!fits(("BluetoothA2DPOutput", true)) && !fits())
         for port in ["Speaker", "HDMIOutput", "AirPlay", "CarAudio"] { #expect(!fits((port, false))) }
         #expect(!fits(("Headphones", false), ("AirPlay", false)))
+        #expect(HeadphoneSurround.isAppleBluetooth(modelUID: "2014 4c") && HeadphoneSurround.isAppleBluetooth(modelUID: "200E 004C"))
+        for model in [nil, "", "Speaker", "iPhone Mic", "ce6 54c", "4c"] { #expect(!HeadphoneSurround.isAppleBluetooth(modelUID: model)) }
         let defaults = UserDefaults(suiteName: "headphone-surround-\(UUID().uuidString)")!
         #expect(!HeadphoneSurround.isOn(defaults))
         defaults.set(true, forKey: HeadphoneSurround.key)

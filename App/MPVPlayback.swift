@@ -98,7 +98,7 @@ final class MPVPlayback {
     @ObservationIgnored private var styleObserver: NSObjectProtocol?
     @ObservationIgnored private var aether: AetherBridging?
     /// Headphones coming and going while AetherEngine plays (`followHeadphones`), and the wait for the output to settle.
-    @ObservationIgnored private var routeObserver: NSObjectProtocol?
+    @ObservationIgnored private var routeObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var routeSettling: Task<Void, Never>?
     @ObservationIgnored private var binaural = false
     @ObservationIgnored private var aetherSource: AetherRemuxSource?
@@ -239,7 +239,7 @@ final class MPVPlayback {
         bufferedRanges = []
         if let styleObserver { NotificationCenter.default.removeObserver(styleObserver); self.styleObserver = nil }
         gravityObservation = nil
-        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver); self.routeObserver = nil }
+        routeObservers.forEach(NotificationCenter.default.removeObserver); routeObservers = []
         routeSettling?.cancel(); routeSettling = nil
         if let aether {
             Diagnostics.shared.record(.info, "aether", "stop at=\(Int(position))s")
@@ -538,21 +538,24 @@ final class MPVPlayback {
         }
     }
 
-    /// Turns binaural sound on and off as headphones come and go. A second after the change: unplugging also pauses the
-    /// video, and the engine rebuilds in the state it is in, so a rebuild before that pause would play on out loud. Paused,
-    /// it waits for the video to play again: until then a rebuilt engine says it is at 0, which would move the progress bar.
+    /// Turns binaural sound on and off as headphones come and go, or as Spatial Audio is switched on them. A second after
+    /// the change: unplugging also pauses the video, and the engine rebuilds in the state it is in, so a rebuild before
+    /// that pause would play on out loud. Paused, it waits for the video to play again: until then a rebuilt engine says it
+    /// is at 0, which would move the progress bar.
     private func followHeadphones() {
-        routeObserver = NotificationCenter.default.addObserver(forName: AudioOutput.changed, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.routeSettling?.cancel()
-                self?.routeSettling = Task { [weak self] in
-                    repeat { try? await Task.sleep(for: .seconds(1)) } while !Task.isCancelled && self?.aether?.isPaused == true
-                    guard !Task.isCancelled, let self, let aether = self.aether else { return }
-                    let binaural = AudioOutput.isPlainHeadphones
-                    guard binaural != self.binaural else { return }
-                    self.binaural = binaural
-                    aether.setBinaural?(binaural)
-                    Diagnostics.shared.record(.info, "aether", "headphone surround binaural=\(binaural)")
+        routeObservers = AudioOutput.changes.map {
+            NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.routeSettling?.cancel()
+                    self?.routeSettling = Task { [weak self] in
+                        repeat { try? await Task.sleep(for: .seconds(1)) } while !Task.isCancelled && self?.aether?.isPaused == true
+                        guard !Task.isCancelled, let self, let aether = self.aether else { return }
+                        let binaural = AudioOutput.isPlainHeadphones
+                        guard binaural != self.binaural else { return }
+                        self.binaural = binaural
+                        aether.setBinaural?(binaural)
+                        Diagnostics.shared.record(.info, "aether", "headphone surround binaural=\(binaural)")
+                    }
                 }
             }
         }
