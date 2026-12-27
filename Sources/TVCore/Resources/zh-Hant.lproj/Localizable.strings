@@ -2337,6 +2337,12 @@
 "Font Size" = "字級";
 "Line Spacing" = "行距";
 "Lyrics Blur" = "歌詞模糊";
+"Font Weight" = "字體粗細";
+"Lyrics Light" = "細體";
+"Regular" = "常規";
+"Semibold" = "半粗";
+"Text Alignment" = "文字對齊";
+"Center" = "置中";
 "Margins" = "頁邊距";
 "Appearance" = "外觀";
 "Light" = "淺色";
@@ -3485,6 +3491,7 @@
 "Page Adjustments" = "頁面調節";
 "Split Wide Pages" = "拆分跨頁";
 "Trim Margins" = "裁切白邊";
+"Scroll Scrubber" = "滑動條";
 "Two Pages in Landscape" = "橫向雙頁";
 "First Page Alone" = "首頁單獨顯示";
 "Mark as Read Up to Here" = "標為已讀到此處";
@@ -3627,6 +3634,9 @@
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "點一下「編輯」後拖移欄目調整順序。關閉的欄目只是不在「立即觀看」中顯示。";
 "Press and hold a shelf to move it." = "按住欄目可以移動它。";
 "Drag a shelf to move it." = "拖移欄目可調整順序。";
+"Music Shelves" = "音樂榜單";
+"Shelf Display" = "榜單顯示樣式";
+"Thumbnails" = "縮圖";
 "Play Music Video" = "播放 MV";
 "Music Videos" = "MV";
 "Latest Music Videos" = "最新 MV";
@@ -3905,6 +3915,7 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "這個歌單建在另一台裝置上，歌曲多到 iCloud 放不下，所以只同步了名稱。在這裡加入的歌曲只保存在這台裝置上。";
 "Date Added" = "加入日期";
 "Custom Order" = "自訂順序";
+"Import Time" = "匯入時間";
 "Arrange Songs" = "調整歌曲順序";
 "Drag songs to reorder them. Songs you add go on top." = "拖曳歌曲即可調整順序。新加入的歌曲會排在最前面。";
 "Unknown Artist" = "未知藝人";
@@ -4928,6 +4939,7 @@
 "Show Page Count" = "顯示頁碼";
 "Look Up" = "查詞";
 "Press and Hold" = "長按";
+"Press and Hold to Read Aloud" = "長按開始朗讀";
 "Search the Other %lld Sources" = "搜尋其餘 %lld 個來源";
 "Video Playlist" = "播放清單";
 "Add to Video Playlist" = "加入播放清單";
@@ -4968,6 +4980,8 @@
 "Leave the name empty to show the server's address again." = "名稱留空則重新顯示伺服器位址。";
 "Pause When Locked" = "鎖定時暫停";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打開「鎖定時暫停」後，鎖定裝置會暫停影片，即使打開了「背景播放聲音」或「子母畫面」也一樣。裝置需要設定密碼，暫停可能在螢幕變黑後幾秒才生效。";
+"Respect Silent Switch" = "尊重靜音開關";
+"With Respect Silent Switch on, video and music are silent while the iPhone's silent switch is on. Sound then stops in the background and with the screen off, even with Play Sound in Background or Picture in Picture on." = "打開「尊重靜音開關」後，iPhone 靜音開關打開時影片和音樂都會靜音。此時切到背景或熄屏後聲音會停止，即使打開了「背景播放聲音」或「子母畫面」也一樣。";
 
 "Jump to Bottom" = "跳到底部";
 "Jump to the End" = "跳到來源末尾";
@@ -4997,6 +5011,7 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "封面沉浸色";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "讓精選封面為探索和立即觀看頁面染色。關閉後使用 App 的色彩主題。";
+"Show Home Hero Poster" = "顯示首頁大海報";
 
 /* Merge round 48: source switching, air times */
 "Set Air Time" = "設定更新時間";
@@ -5134,6 +5149,10 @@
 "What It Shows" = "顯示內容";
 "Numbers" = "數字統計";
 "Most Watched" = "看得最多";
+"Search Cached Songs" = "搜尋已快取歌曲";
+"Recently Saved" = "最近快取";
+"No Cached Songs Match" = "沒有相符的已快取歌曲";
+"No cached song's title, artist or album matches the search." = "沒有已快取歌曲的歌名、藝人或專輯與搜尋相符。";
 "Recommended by Me" = "我的推薦";
 "Poster Wall" = "海報牆";
 "Month by Month" = "每月統計";
@@ -5299,13 +5318,24 @@
 "2. Paste It Here" = "2. 貼到這裡";
 "Sign in on Bangumi's page, create an access token and copy it. It works for up to a year." = "在 Bangumi 網頁上登入，建立一個存取權杖並拷貝。權杖最長一年有效。";
 "The token stays in this device's Keychain. Scores show without signing in." = "權杖只儲存在本裝置的鑰匙圈中。不登入也會顯示評分。";
-"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished. Progress there never goes backward. Imported books, your own servers and Incognito are left out." = "你讀的漫畫和小說會在 Bangumi 上標為「在讀」，並記錄讀完的最後一章。那裡的進度不會倒退。匯入的書、你自己的伺服器和無痕模式不會同步。";
+"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out." = "你讀的漫畫和小說會在 Bangumi 上標為「在讀」，並記錄讀完的最後一章；看過的動畫劇集會標為「看過」。那裡的進度不會倒退。匯入的書、你自己的書籍伺服器和無痕模式不會同步。";
 "Connect to Bangumi" = "連接 Bangumi";
-"Sync your reading progress and rate what you read." = "同步閱讀進度，為讀過的作品評分。";
+"Sync the anime you watch and the books you read, and rate your books." = "同步看過的動畫和閱讀進度，為讀過的作品評分。";
 "Get a Token on Bangumi" = "前往 Bangumi 取得權杖";
 "Paste the token here" = "在這裡貼上權杖";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "在網頁上登入後建立權杖並拷貝。權杖只儲存在本裝置的鑰匙圈中。";
-"Search Cached Songs" = "搜尋已快取歌曲";
-"Recently Saved" = "最近快取";
-"No Cached Songs Match" = "沒有相符的已快取歌曲";
-"No cached song's title, artist or album matches the search." = "沒有已快取歌曲的歌名、藝人或專輯與搜尋相符。";
+
+"Data Saver" = "省流模式";
+"On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality." = "在行動數據等計費網路下，TMDB 圖片以較小尺寸載入；Wi-Fi 下保持高清。";
+"Minimal" = "簡潔";
+"Full" = "滿屏";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "預設會同時設定區域、字號、不透明度、速度、行距、密度和彈幕類型。改動其中任何一項後即為自訂。";
+"Show Time on the Hour" = "整點顯示時間";
+"Precache Limit" = "預取上限";
+"No Limit" = "無上限";
+"%lld MB" = "%lld MB";
+"Back to Reading" = "回到正在朗讀";
+"Brightness Left, Episodes Right" = "左側亮度，右側切換集數";
+"Lyrics Medium" = "中等";
+"Watching Now" = "在看";
+"%lld episodes watched" = "看過 %lld 集";
