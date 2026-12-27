@@ -3087,6 +3087,8 @@ private extension FormSettingsView {
             keywords: ["lock", "locked", "screen", "pause", "sleep", "锁屏", "锁定", "暂停", "鎖定", "ロック", "잠금"])
         add(.playbackRow("pauseOnSettings"), title: L10n.text("Pause While Settings Open"), section: secPlayback,
             keywords: ["settings", "panel", "pause", "设置", "暂停", "設定", "설정"])
+        add(.playbackRow("silentSwitch"), title: L10n.text("Respect Silent Switch"), section: secPlayback,
+            keywords: ["silent", "switch", "ring", "mute", "quiet", "静音", "靜音", "サイレント", "무음"])
         add(.playbackRow("buttonSource"), title: L10n.text("Change Source"), section: secPlayback,
             keywords: ["source", "line", "switch", "button", "换源", "线路", "按钮"])
         add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
@@ -3441,6 +3443,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     @StoredSetting(LockPause.key) private var pausesOnLock = false
+    @StoredSetting(SilentSwitch.key) private var respectsSilentSwitch = false
     @StoredSetting("player.pauseOnSettings") private var pausesOnSettings = false
     @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
@@ -3795,6 +3798,15 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.pauseOnSettings")
                 .settingsAnchor(.playbackRow("pauseOnSettings"))
+                // The Ring/Silent switch silences video and music (#7707). Off unless turned on: the
+                // ambient categories that obey it don't play in the background, as the note says.
+                Toggle(isOn: $respectsSilentSwitch) {
+                    FormLabel(symbol: "bell.slash.fill", tint: .red, title: L10n.text("Respect Silent Switch"),
+                              subtitle: SilentSwitch.note)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.silentSwitch")
+                .settingsAnchor(.playbackRow("silentSwitch"))
                 #endif
                 Toggle(isOn: $keepsControlsVisible) {
                     FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))

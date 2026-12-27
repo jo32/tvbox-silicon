@@ -2426,8 +2426,8 @@ typealias MusicTrack = TVCore.MusicTrack
     private func activateAudioSession() {
         #if !os(macOS)
         // Play Alongside Other Apps (#8266): mix instead of interrupting, when the listener asked for it.
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default,
-                                                         options: sound.settings.mixWithOthers ? [.mixWithOthers] : [])
+        // Respect Silent Switch (#7707) picks the category that obeys the switch, mixing still if asked.
+        try? SilentSwitch.session(movie: false, mixesWithOthers: sound.settings.mixWithOthers).apply()
         try? AVAudioSession.sharedInstance().setActive(true)
         // Beside the video player's line, for reports of video far louder than music (#5314, #5768).
         Diagnostics.shared.record(.info, "music", "audio start player=\(player.volume) route=\(PlaybackSession.audioRoute())\(PlaybackSession.audioLevels())")

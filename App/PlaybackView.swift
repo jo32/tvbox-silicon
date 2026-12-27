@@ -938,8 +938,10 @@ import CoreAudio
     private func reactivateAudioSession() {
         #if !os(macOS)
         let session = AVAudioSession.sharedInstance()
-        if session.category != .playback {
-            try? session.setCategory(.playback, mode: .moviePlayback)
+        // Respect Silent Switch (#7707) picks the category; off, this is playback in movie mode as before.
+        let choice = SilentSwitch.session(movie: true)
+        if session.category != choice.avCategory || session.mode != choice.avMode {
+            try? choice.apply()
         }
         try? session.setActive(true)
         // Reports of video far louder than music on iPad + wired EarPods (#5314, #5768): record what
@@ -2835,7 +2837,7 @@ import CoreAudio
         #if !os(macOS)
         if !recoveryPause.stayPaused {
             do {
-                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+                try SilentSwitch.session(movie: true).apply()
                 try AVAudioSession.sharedInstance().setActive(true)
             } catch {
                 // Not a reason to stop: the item plays on, its sound once the session can start (AVAudioSession '!pla'

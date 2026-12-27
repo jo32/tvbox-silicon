@@ -4980,6 +4980,8 @@
 "Leave the name empty to show the server's address again." = "名称留空则重新显示服务器地址。";
 "Pause When Locked" = "锁屏时暂停";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打开“锁屏时暂停”后，锁定设备会暂停视频，即使打开了“后台播放声音”或“画中画”也一样。设备需要设置密码，暂停可能在屏幕变黑后几秒才生效。";
+"Respect Silent Switch" = "尊重静音开关";
+"With Respect Silent Switch on, video and music are silent while the iPhone's silent switch is on. Sound then stops in the background and with the screen off, even with Play Sound in Background or Picture in Picture on." = "打开“尊重静音开关”后，iPhone 静音开关打开时视频和音乐都会静音。此时切到后台或熄屏后声音会停止，即使打开了“后台播放声音”或“画中画”也一样。";
 
 "Jump to Bottom" = "跳到底部";
 "Jump to the End" = "跳到来源末尾";

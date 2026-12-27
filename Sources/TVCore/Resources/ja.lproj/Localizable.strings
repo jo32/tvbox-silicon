@@ -4982,6 +4982,8 @@
 "Leave the name empty to show the server's address again." = "名前を空にするとサーバーのアドレスが表示されます。";
 "Pause When Locked" = "ロック時に一時停止";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "「ロック時に一時停止」がオンの場合、デバイスをロックするとビデオが一時停止します。「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも同じです。デバイスにパスコードが必要で、画面が暗くなってから数秒かかることがあります。";
+"Respect Silent Switch" = "サイレントスイッチを尊重";
+"With Respect Silent Switch on, video and music are silent while the iPhone's silent switch is on. Sound then stops in the background and with the screen off, even with Play Sound in Background or Picture in Picture on." = "「サイレントスイッチを尊重」がオンの場合、iPhoneのサイレントスイッチがオンの間、ビデオと音楽は無音になります。その場合、バックグラウンドや画面オフでは、「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも音が止まります。";
 
 "Jump to Bottom" = "一番下へ移動";
 "Jump to the End" = "ソースの末尾へ移動";
