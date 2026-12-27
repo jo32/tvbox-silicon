@@ -209,3 +209,47 @@ private func context(_ episode: String = "1") -> PlaybackHistoryContext {
     incognito.set(.manga, covered: true)
     #expect(incognito.sessionID == session)
 }
+
+/// A source, or a whole subscription, covered on its own: only its history stops, and the plain switch is untouched.
+@Test @MainActor func incognitoCanCoverOneSourceOrSubscriptionAlone() throws {
+    let defaults = try #require(UserDefaults(suiteName: "incognito-\(UUID().uuidString)"))
+    let incognito = Incognito(defaults: defaults)
+    let origin = URL(string: "https://example.com/sub.json")!
+    let other = URL(string: "https://example.org/sub.json")!
+
+    incognito.setSource(origin: origin, sourceKey: "source", covered: true)
+    #expect(!incognito.isOn)
+    #expect(!incognito.remembers(.video, origin: origin, sourceKey: "source"))
+    #expect(incognito.remembers(.video, origin: origin, sourceKey: "neighbour"))
+    // The same source key under another subscription is a different source.
+    #expect(incognito.remembers(.video, origin: other, sourceKey: "source"))
+    // Saved: a relaunch still covers it, and only it.
+    #expect(!Incognito(defaults: defaults).remembers(.video, origin: origin, sourceKey: "source"))
+
+    // Its playback leaves no history, resume or sync; a neighbour's still does.
+    let file = FileManager.default.temporaryDirectory.appending(path: "history-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let history = PlaybackHistory(file: file)
+    history.incognito = incognito
+    var syncs = 0
+    history.onChange = { syncs += 1 }
+    history.record(context(), position: 120, duration: 1800)
+    #expect(history.entries.isEmpty && syncs == 0)
+    incognito.setSource(origin: origin, sourceKey: "source", covered: false)
+    history.record(context(), position: 120, duration: 1800)
+    #expect(history.entries.count == 1 && syncs == 1)
+
+    // A whole subscription covers every source of it, and no other subscription's.
+    incognito.setSubscription(origin: origin, covered: true)
+    #expect(incognito.coversSubscription(origin: origin))
+    #expect(!incognito.remembers(.video, origin: origin, sourceKey: "anything"))
+    #expect(incognito.remembers(.video, origin: other, sourceKey: "anything"))
+    #expect(!Incognito(defaults: defaults).remembers(.video, origin: origin, sourceKey: "anything"))
+
+    // The covers follow the subscription to its new address.
+    let moved = URL(string: "https://example.com/moved.json")!
+    incognito.moveOrigin(from: origin, to: moved)
+    #expect(!incognito.coversSubscription(origin: origin) && incognito.coversSubscription(origin: moved))
+    incognito.setSubscription(origin: moved, covered: false)
+    #expect(incognito.remembers(.video, origin: moved, sourceKey: "anything"))
+}

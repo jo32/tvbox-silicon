@@ -1,4 +1,8 @@
 // Shared UI and user-facing errors. English is the source language.
+"Incognito for This Source" = "此來源無痕";
+"Incognito for This Subscription" = "此訂閱無痕";
+"Remember This Source" = "記住此來源";
+"Remember This Subscription" = "記住此訂閱";
 "Select Single-Source Subscriptions" = "選取單一來源訂閱";
 "Add Sources…" = "加入來源⋯";
 "Add Sources to %@" = "加入來源至%@";

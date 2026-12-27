@@ -1131,6 +1131,18 @@ struct SourcesLibraryView: View {
                 }
                 .accessibilityIdentifier("sources.subscription.hideHistory." + entry.title)
             }
+            // Incognito for the whole subscription: nothing watched or searched on any of its sources is
+            // remembered, present or future, while other subscriptions still are.
+            if let document = store.documents[entry.address] {
+                let covered = Incognito.shared.coversSubscription(origin: document.origin)
+                Button {
+                    Incognito.shared.setSubscription(origin: document.origin, covered: !covered)
+                } label: {
+                    Label(L10n.text(covered ? "Remember This Subscription" : "Incognito for This Subscription"),
+                          menuIcon: covered ? "eye" : "eye.slash")
+                }
+                .accessibilityIdentifier("sources.subscription.incognito." + entry.title)
+            }
             // tvOS has no pasteboard.
             #if !os(tvOS)
             Button {

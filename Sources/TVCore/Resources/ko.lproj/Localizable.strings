@@ -1,4 +1,8 @@
 // Shared UI and user-facing errors. English is the source language.
+"Incognito for This Source" = "이 소스만 시크릿 모드";
+"Incognito for This Subscription" = "이 구독만 시크릿 모드";
+"Remember This Source" = "이 소스 기록하기";
+"Remember This Subscription" = "이 구독 기록하기";
 "Select Single-Source Subscriptions" = "소스가 하나인 구독 선택";
 "Add Sources…" = "소스 추가…";
 "Add Sources to %@" = "%@에 소스 추가";

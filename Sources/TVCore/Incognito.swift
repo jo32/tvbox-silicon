@@ -11,6 +11,11 @@ import Observation
 /// doesn't also stop a film's place being kept. The plain switch still covers everything, as it always has, and a
 /// saved plain switch from an older build reads as all three.
 ///
+/// A source, or a whole subscription, can also be covered on its own: what is watched on it is never remembered,
+/// while every other source still is. That is a standing choice about the source, like hiding it from Playback
+/// History, not the switch about who is holding the device — so it is not part of `isOn`, and turning the switch
+/// off leaves it in place. Any one cover — the switch, a kind, the source or its subscription — is enough.
+///
 /// Every such write asks `remembers` first, so the rule lives in one place instead of in a check per store.
 /// Thread-safe: some writers (the Bilibili heartbeat) are off the main actor.
 @Observable public final class Incognito: @unchecked Sendable {
@@ -18,6 +23,8 @@ import Observation
     /// The device's standard defaults, not a profile's: the switch is about who is holding the device right now.
     public static let defaultsKey = "incognitoMode"
     static let scopesKey = "incognitoScopes"
+    static let privateSourcesKey = "incognitoPrivateSources"
+    static let privateSubscriptionsKey = "incognitoPrivateSubscriptions"
 
     /// One kind of content incognito can cover on its own (#4749).
     public enum Scope: String, CaseIterable, Sendable {
@@ -33,6 +40,10 @@ import Observation
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let lock = NSLock()
     @ObservationIgnored private var covered: Set<Scope>
+    /// Sources covered on their own, by the subscription-qualified key `PinnedSources` and `HiddenSources` use.
+    @ObservationIgnored private var privateSources: Set<String>
+    /// Subscriptions covered whole, by their origin: every source of one is covered.
+    @ObservationIgnored private var privateSubscriptions: Set<String>
     @ObservationIgnored private var session = UUID()
 
     /// Set while video and searches are covered. Private in-memory results must not survive leaving and re-entering Incognito.
@@ -48,6 +59,8 @@ import Observation
         } else {
             covered = defaults.bool(forKey: Self.defaultsKey) ? Set(Scope.allCases) : []
         }
+        privateSources = Set(defaults.stringArray(forKey: Self.privateSourcesKey) ?? [])
+        privateSubscriptions = Set(defaults.stringArray(forKey: Self.privateSubscriptionsKey) ?? [])
     }
 
     /// The kinds covered now; empty is off. Saved as it changes so it stays until changed.
@@ -88,6 +101,69 @@ import Observation
 
     public func toggle() { isOn.toggle() }
 
+    /// A source's covered key: the subscription-qualified scope `PinnedSources` saves, so an unrelated
+    /// subscription reusing the same source key is never covered by mistake.
+    private static func sourceKey(origin: URL, sourceKey: String) -> String {
+        EpisodeSkipSettings.scope(origin: origin, source: sourceKey, video: "")
+    }
+
+    /// Whether this source is covered on its own, or by its subscription being covered whole.
+    public func coversSource(origin: URL, sourceKey: String) -> Bool {
+        access(keyPath: \.isOn)
+        return lock.withLock {
+            privateSubscriptions.contains(origin.absoluteString)
+                || privateSources.contains(Self.sourceKey(origin: origin, sourceKey: sourceKey))
+        }
+    }
+
+    /// Whether this source is covered on its own (not only through its subscription).
+    public func coversSourceAlone(origin: URL, sourceKey: String) -> Bool {
+        access(keyPath: \.isOn)
+        return lock.withLock { privateSources.contains(Self.sourceKey(origin: origin, sourceKey: sourceKey)) }
+    }
+
+    /// Covers or uncovers one source, leaving its subscription and every other source as they are.
+    public func setSource(origin: URL, sourceKey: String, covered: Bool) {
+        let key = Self.sourceKey(origin: origin, sourceKey: sourceKey)
+        withMutation(keyPath: \.isOn) {
+            lock.withLock {
+                if covered { privateSources.insert(key) } else { privateSources.remove(key) }
+            }
+            defaults.set(lock.withLock { privateSources.sorted() }, forKey: Self.privateSourcesKey)
+        }
+    }
+
+    /// Whether every source of this subscription is covered.
+    public func coversSubscription(origin: URL) -> Bool {
+        access(keyPath: \.isOn)
+        return lock.withLock { privateSubscriptions.contains(origin.absoluteString) }
+    }
+
+    /// Covers or uncovers a whole subscription: every source of it, present and future.
+    public func setSubscription(origin: URL, covered: Bool) {
+        withMutation(keyPath: \.isOn) {
+            lock.withLock {
+                if covered { privateSubscriptions.insert(origin.absoluteString) }
+                else { privateSubscriptions.remove(origin.absoluteString) }
+            }
+            defaults.set(lock.withLock { privateSubscriptions.sorted() }, forKey: Self.privateSubscriptionsKey)
+        }
+    }
+
+    /// Covers saved under a subscription's old address, moved to its new one (#982).
+    public func moveOrigin(from old: URL, to new: URL) {
+        withMutation(keyPath: \.isOn) {
+            lock.withLock {
+                privateSources = Set(EpisodeSkipSettings.rescope(Array(privateSources), from: old, to: new))
+                if privateSubscriptions.remove(old.absoluteString) != nil {
+                    privateSubscriptions.insert(new.absoluteString)
+                }
+            }
+            defaults.set(lock.withLock { privateSources.sorted() }, forKey: Self.privateSourcesKey)
+            defaults.set(lock.withLock { privateSubscriptions.sorted() }, forKey: Self.privateSubscriptionsKey)
+        }
+    }
+
     /// The one check before history, a resume position, search history or reading progress is written.
     /// Not observed: writers ask at the moment they write, and views use `isOn`.
     /// Unscoped writers are the video, music and search ones, so they answer for `.video`;
@@ -97,7 +173,16 @@ import Observation
     /// Whether new history of `scope` may be written.
     public func remembers(_ scope: Scope) -> Bool { !lock.withLock { covered.contains(scope) } }
 
+    /// Whether new history of `scope` from this source may be written: the kind, the source on its own, or its
+    /// whole subscription being covered each stop it. A writer that knows no source asks `remembers(_:)` instead.
+    public func remembers(_ scope: Scope, origin: URL, sourceKey: String) -> Bool {
+        remembers(scope) && !coversSource(origin: origin, sourceKey: sourceKey)
+    }
+
     /// `shared.remembers`, for writers that have no instance of their own to ask.
     public static var remembers: Bool { shared.remembers }
     public static func remembers(_ scope: Scope) -> Bool { shared.remembers(scope) }
+    public static func remembers(_ scope: Scope, origin: URL, sourceKey: String) -> Bool {
+        shared.remembers(scope, origin: origin, sourceKey: sourceKey)
+    }
 }

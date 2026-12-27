@@ -1,4 +1,8 @@
 // Shared UI and user-facing errors. English is the source language.
+"Incognito for This Source" = "このソースだけシークレットモード";
+"Incognito for This Subscription" = "この購読だけシークレットモード";
+"Remember This Source" = "このソースを記録する";
+"Remember This Subscription" = "この購読を記録する";
 "Select Single-Source Subscriptions" = "ソースが1つのサブスクリプションを選択";
 "Add Sources…" = "ソースを追加…";
 "Add Sources to %@" = "%@にソースを追加";

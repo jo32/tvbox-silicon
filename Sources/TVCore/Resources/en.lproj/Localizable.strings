@@ -1,4 +1,8 @@
 // Shared UI and user-facing errors. English is the source language.
+"Incognito for This Source" = "Incognito for This Source";
+"Incognito for This Subscription" = "Incognito for This Subscription";
+"Remember This Source" = "Remember This Source";
+"Remember This Subscription" = "Remember This Subscription";
 "Select Single-Source Subscriptions" = "Select Single-Source Subscriptions";
 "Add Sources…" = "Add Sources…";
 "Add Sources to %@" = "Add Sources to %@";

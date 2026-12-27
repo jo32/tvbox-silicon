@@ -775,6 +775,7 @@ struct SitesView: View {
                     WatchNowRowButton(site: site, origin: config.origin)
                     HideSourceButton(site: site, origin: config.origin) { offerRemoval() }
                     HideHistorySourceButton(site: site, origin: config.origin)
+                    IncognitoSourceButton(site: site, origin: config.origin)
                     #if !os(tvOS)
                     SourceAliasButton(site: site) { naming = $0 }
                     #endif
@@ -1355,6 +1356,7 @@ struct SourceSearchMatches: View {
             WatchNowRowButton(site: site, origin: config.origin)
             HideSourceButton(site: site, origin: config.origin)
             HideHistorySourceButton(site: site, origin: config.origin)
+            IncognitoSourceButton(site: site, origin: config.origin)
             SourceAliasButton(site: site) { naming = $0 }
             SourceMediaKindMenu(site: site, origin: config.origin)
         }
@@ -1941,6 +1943,27 @@ struct HideHistorySourceButton: View {
             Label(L10n.text(hidden ? "Show in Playback History" : "Hide from Playback History"),
                   menuIcon: hidden ? "clock.arrow.circlepath" : "eye.slash")
         }.accessibilityIdentifier("source.hideHistory." + site.key)
+    }
+}
+
+/// Covers this source alone with Incognito: what is watched or searched on it is not remembered, while every
+/// other source still is. A subscription covered whole covers it too, and says so instead of offering the toggle.
+struct IncognitoSourceButton: View {
+    let site: Site
+    let origin: URL
+    var body: some View {
+        let sourceOrigin = site.origin(or: origin)
+        if Incognito.shared.coversSubscription(origin: sourceOrigin) {
+            Label(L10n.text("Incognito for This Subscription"), menuIcon: "eye.slash")
+        } else {
+            let covered = Incognito.shared.coversSourceAlone(origin: sourceOrigin, sourceKey: site.sourceKey)
+            Button {
+                Incognito.shared.setSource(origin: sourceOrigin, sourceKey: site.sourceKey, covered: !covered)
+            } label: {
+                Label(L10n.text(covered ? "Remember This Source" : "Incognito for This Source"),
+                      menuIcon: covered ? "eye" : "eye.slash")
+            }.accessibilityIdentifier("source.incognito." + site.key)
+        }
     }
 }
 
