@@ -5381,3 +5381,5 @@
 "Estimates the detail low-bitrate songs lost" = "低ビットレートの曲で失われた細部を推定します";
 "This also turns off Enhance Low-Bitrate Songs and deletes the enhanced copies." = "「低ビットレートの曲を補正」もオフになり、補正版は削除されます。";
 "Enhanced" = "補正済み";
+"Close Book and Keep Listening" = "本を閉じて聴き続ける";
+"Opens the book" = "本を開きます";

@@ -5381,3 +5381,5 @@
 "Estimates the detail low-bitrate songs lost" = "저음질 노래가 잃은 세부를 추정합니다";
 "This also turns off Enhance Low-Bitrate Songs and deletes the enhanced copies." = "‘저음질 노래 향상’도 꺼지고 향상된 사본이 삭제됩니다.";
 "Enhanced" = "향상됨";
+"Close Book and Keep Listening" = "책을 닫고 계속 듣기";
+"Opens the book" = "책 열기";

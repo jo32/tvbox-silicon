@@ -323,6 +323,7 @@ struct RootView: View {
         // doesn't stay over the video and every page after it (#289); where it was stays saved, and
         // Music's Continue Playing picks it up.
         .onChange(of: store.playing) { _, channel in if channel != nil { store.music.stop() } }
+        .modifier(NovelListeningHost(covers: covers))
         .modifier(PlayerPresentation(playing: $store.playing))
         #if os(tvOS) || os(macOS)
         // What another device sent, while it opens.
@@ -446,7 +447,7 @@ struct RootView: View {
                 if now.horizontal == .regular && now.vertical == .regular && previous != now { PlayerOrientation.refresh() }
             }
             .environment(\.sectionsInMore, phoneTabs ? inMore : [])
-            .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && !store.music.stripGivesWay && phoneTabs)
+            .musicAccessory(enabled: ListeningStrip.shown(store) != nil && !store.music.stripGivesWay && phoneTabs)
             // Opened from the mini player; swiping down closes it, as in Music.
             .environment(\.coverZoomSpace, covers)
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom, store: store)
