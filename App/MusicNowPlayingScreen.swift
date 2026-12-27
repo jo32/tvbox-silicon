@@ -503,6 +503,12 @@ struct MusicNowPlayingScreen: View {
                     Label(L10n.text("Lyrics Settings…"), menuIcon: "paintpalette")
                 }
                 .accessibilityIdentifier("music.lyricsLook.open")
+                // The controls leave the lyrics by themselves, a tap brings them back (#8165): also here,
+                // where the lyrics are being read, not only in Music Settings (#10389).
+                Toggle(isOn: $lyricsAutoHide) {
+                    Label(L10n.text("Auto-Hide Controls in Lyrics"), menuIcon: "eye.slash")
+                }
+                .accessibilityIdentifier("music.lyricsAutoHide")
                 Divider()
             }
             if music.sourceStream != nil {
