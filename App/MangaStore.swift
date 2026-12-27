@@ -266,6 +266,8 @@ import TVCore
         }
         NotificationCenter.default.post(name: Self.historyChanged, object: nil)
         ReadingReporter.shared.read(.init(progress.comic), part: progress.chapterID ?? "", chapter: progress.chapterIndex, of: progress.chapterCount)
+        let finished = progress.pageCount > 0 && progress.page >= progress.pageCount - 1
+        BangumiSync.shared.read(.init(progress.comic), part: progress.chapterID ?? "", finished: finished) { .init(title: progress.chapterTitle, finished: finished) }
         // The reader lists the chapters: what came out is seen.
         saw(progress.chapterCount, of: progress.comic)
     }
@@ -541,22 +543,38 @@ enum MangaReaderMode: String, CaseIterable, Identifiable {
 struct MangaCover: View {
     let source: String
     let url: String
-    @State private var image: CGImage?
-    @State private var failed = false
+    /// For the cover drawn when there is no picture.
+    let title: String
+    var author = ""
+    /// On a spine: no words in the drawn cover.
+    var small = false
+    /// The drawn cover while the picture loads too: on a shelf, where every book has its look.
+    var atOnce = false
+    @State private var loaded: CGImage?
+    @State private var missing: String?
+    /// Covers that didn't come, and when: a book turned out on its shelf is another view of one just asked for, and
+    /// neither waits for it again nor asks again within a minute.
+    @MainActor private static var misses: [String: Date] = [:]
     private var key: String { source + "\n" + url }
+    private var draws: Bool { atOnce || url.isEmpty || missing == key || Self.misses[key] != nil }
+    /// At hand already: in the first frame, not after one of the stand-in.
+    private var image: CGImage? { loaded ?? MangaCoverCache.shared.image(key) }
     var body: some View {
         #if os(tvOS)
         // One image cropped to the frame and never clipped, as PosterImage draws Watch Now's and Discover's covers: the
         // card button lifts the first image in its label and draws the glass rim around it. A clipped stack never grew.
-        TVCoverImage(image: image, symbol: failed ? "photo" : "book.closed")
+        TVCoverImage(image: image ?? (draws ? DrawnCover.picture(title: title, author: small ? "" : author, wordless: small) : nil), symbol: "book.closed")
         .task(id: key) { await load() }
         #else
         ZStack {
-            Rectangle().fill(Color(white: 0.2))
             if let image {
+                Rectangle().fill(Color(white: 0.2))
                 Image(decorative: image, scale: 1).resizable().scaledToFill()
+            } else if draws {
+                DrawnCover(title: title, author: author, wordless: small)
             } else {
-                Image(systemName: failed ? "photo" : "book.closed").font(.title2).foregroundStyle(.white.opacity(0.5))
+                Rectangle().fill(Color(white: 0.2))
+                Image(systemName: "book.closed").font(.title2).foregroundStyle(.white.opacity(0.5))
             }
         }
         .clipped()
@@ -565,18 +583,26 @@ struct MangaCover: View {
     }
 
     private func load() async {
-            if let cached = MangaCoverCache.shared.image(key) { image = cached; return }
-            image = nil; failed = false
-            guard !url.isEmpty else { failed = true; return }
-            do {
-                // Titles show before cover headers are ready, but this cover's first uncached request
-                // waits for its source's preparation, so no placeholder is fetched or cached ahead of
-                // the address the source rewrites it to.
-                let data = try await MangaImages.shared.data(source: source, url: url, kind: .cover)
-                let decoded = await Task.detached(priority: .userInitiated) { MangaImages.bitmap(data, width: 480) }.value
-                guard !Task.isCancelled else { return }
-                if let decoded { MangaCoverCache.shared.store(decoded, key); image = decoded } else { failed = true }
-            } catch { if !Task.isCancelled { failed = true } }
+        if let cached = MangaCoverCache.shared.image(key) { loaded = cached; return }
+        loaded = nil
+        guard !url.isEmpty else { return }
+        if let at = Self.misses[key], Date().timeIntervalSince(at) < 60 { missing = key; return }
+        // Once more a little later: at launch a source may still be starting.
+        for wait in [0.0, 4] {
+            if wait > 0 { do { try await Task.sleep(for: .seconds(wait)) } catch { return } }
+            // Titles show before cover headers are ready, but this cover's first uncached request
+            // waits for its source's preparation, so no placeholder is fetched or cached ahead of
+            // the address the source rewrites it to.
+            let found = await Self.image(source: source, url: url)
+            guard !Task.isCancelled else { return }
+            if let found {
+                Self.misses[key] = nil
+                if draws { withAnimation(.easeOut(duration: 0.25)) { loaded = found; missing = nil } } else { loaded = found }
+                return
+            }
+            missing = key
+            if wait > 0 { Self.misses[key] = Date() }
+        }
     }
 }
 
@@ -617,9 +643,10 @@ struct MangaCard: View {
         let detail = caption ?? (showsSource ? MangaStore.shared.name(of: comic.sourceKey) : comic.subtitle)
         VStack(spacing: 5) {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
-                .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
+                .overlay { MangaCover(source: comic.sourceKey, url: comic.cover, title: comic.title, author: comic.subtitle) }
                 .coverOverlay(alignment: .topTrailing) { trailingBadge }
                 .coverOverlay(alignment: .topLeading) { if newChapters > 0 { MangaRibbon() } }
+                .bangumiScore(.init(comic))
             TVCoverCaption(title: comic.title, detail: detail)
         }
         .accessibilityElement(children: .combine)
@@ -630,10 +657,11 @@ struct MangaCard: View {
         #else
         VStack(alignment: .leading, spacing: 8) {
             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)
-                .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
+                .overlay { MangaCover(source: comic.sourceKey, url: comic.cover, title: comic.title, author: comic.subtitle) }
                 .overlay(alignment: .topLeading) { if newChapters > 0 { MangaRibbon() } }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(alignment: .topTrailing) { trailingBadge }
+                .bangumiScore(.init(comic))
                 .zoomCover(cornerRadius: 10)
             VStack(alignment: .leading, spacing: 2) {
                 Text(comic.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
@@ -733,9 +761,9 @@ struct MangaShelfRow<Content: View>: View {
     @Environment(\.openRoute) private var openRoute
 
     #if os(tvOS)
-    private let gutter = Layout.gutter
+    var gutter = Layout.gutter
     #else
-    private let gutter = DiscoverLayout.gutter
+    var gutter = DiscoverLayout.gutter
     #endif
 
     var body: some View {
@@ -749,7 +777,7 @@ struct MangaShelfRow<Content: View>: View {
         }
         #else
         VStack(alignment: .leading, spacing: 0) {
-            WatchNowPhoneHeading(title: title, route: route)
+            WatchNowPhoneHeading(title: title, route: route, gutter: gutter)
             row
         }
         #endif
@@ -775,7 +803,7 @@ struct MangaShelfRow<Content: View>: View {
 /// Shelves that only open comics keep the default link; others can add their own content (a removal menu, say).
 extension MangaShelfRow where Content == MangaComicLink {
     init(title: String, comics: [MangaComic], captions: [String: String] = [:], showsSource: Bool = false,
-         newChapters: [String: Int] = [:], remainingChapters: [String: Int] = [:], route: Route? = nil) {
+         newChapters: [String: Int] = [:], remainingChapters: [String: Int] = [:], route: Route? = nil, gutter: CGFloat? = nil) {
         self.title = title
         self.comics = comics
         self.captions = captions
@@ -783,6 +811,7 @@ extension MangaShelfRow where Content == MangaComicLink {
         self.newChapters = newChapters
         self.remainingChapters = remainingChapters
         self.route = route
+        if let gutter { self.gutter = gutter }
         self.link = { comic in MangaComicLink(comic: comic, caption: captions[comic.identity], showsSource: showsSource,
                                                newChapters: newChapters[comic.identity] ?? 0,
                                                remainingChapters: remainingChapters[comic.identity] ?? 0) }

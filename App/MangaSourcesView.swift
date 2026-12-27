@@ -142,6 +142,7 @@ struct MangaSourcesView: View {
                            + (MangaPageUpscaling.available ? " " + L10n.text("Upscale Pages sharpens pages smaller than the screen with Anime4K or Waifu2x.") : "")) {
                 TVSettingsToggle(title: L10n.text("Trim Margins"), isOn: $store.trimsMargins)
                 TVMangaUpscalingRow()
+                TVMangaColoringRow()
             }
         }
         .onAppear { store.reloadSources() }
