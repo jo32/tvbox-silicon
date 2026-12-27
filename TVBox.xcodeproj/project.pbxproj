@@ -403,6 +403,7 @@
 		57AD4A892698CD195F736933 /* PlayerChannels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4764F84335D39C05AED00CE9 /* PlayerChannels.swift */; };
 		58184E994A1229911DDBE655 /* TraktAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99D353DE6936BBA25B42F575 /* TraktAccountView.swift */; };
 		58345E4F9A5FDF757CFB320A /* WatchNowPhone.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70E10B1B4ED09D544D6F679 /* WatchNowPhone.swift */; };
+		584369B6B14D0BB9F9854418 /* ViewerDanmakuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED50BB6F58B03EE07A3F21F6 /* ViewerDanmakuView.swift */; };
 		58651FDAD9A850727FE2F3EF /* NovelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A74141D324E35BE13394BC0C /* NovelView.swift */; };
 		588B8581E91D4617E0AB0045 /* MusicSourcePages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29DD1CA1CEF439500A8B5976 /* MusicSourcePages.swift */; };
 		589C1E87D33D0BF68D2ED5B5 /* SectionSwitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64F2F65C740E89F8104A26FC /* SectionSwitch.swift */; };
@@ -757,6 +758,7 @@
 		A75B0856702D95FF6946E1A3 /* SearchWorkViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 353B70203CD2C927921F44D0 /* SearchWorkViews.swift */; };
 		A75BCD1DBB7A45ED27CEBA63 /* DiscoverBrowseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 846F0B59129DEB3329D2C5DD /* DiscoverBrowseView.swift */; };
 		A764B2DD6F72E5316786F301 /* CloudflareSolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23087C7F29C184C099A7313 /* CloudflareSolver.swift */; };
+		A774C979F3F874695EECE21B /* ViewerDanmakuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED50BB6F58B03EE07A3F21F6 /* ViewerDanmakuView.swift */; };
 		A7B0C823271512CAEEAC4433 /* SourceVariablesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 181339ADD649EDEED644E9F7 /* SourceVariablesView.swift */; };
 		A9198AFD0F283D907F485E7F /* LivePluginsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 901EDEF85B9BA1B92932FEC1 /* LivePluginsView.swift */; };
 		A9D9BC4D67B9E21E4D896119 /* Festivals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8322DB0A396FBF9608626864 /* Festivals.swift */; };
@@ -903,6 +905,7 @@
 		CA31C0421630E2AD63674573 /* NovelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A74141D324E35BE13394BC0C /* NovelView.swift */; };
 		CAA8462079A5E90B5AF54480 /* TMDBViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F714C204B589F33E2806EDF8 /* TMDBViews.swift */; };
 		CAC70B457448C55123DF309F /* AudienceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEDD543123EC4CA60846E61E /* AudienceViews.swift */; };
+		CAF89934839B18DB5DE3409F /* ViewerDanmakuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED50BB6F58B03EE07A3F21F6 /* ViewerDanmakuView.swift */; };
 		CB40EB8463342F91C50AF39E /* libffi.txt in Resources */ = {isa = PBXBuildFile; fileRef = 06D9469858E5C5A118DED875 /* libffi.txt */; };
 		CB6FE891BF55F0F16C9FF101 /* MangaSourceCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E764A980B61B5AC3720886F /* MangaSourceCheckView.swift */; };
 		CB7B213A62876D06B4A452A1 /* MediaTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2475103E66CAADAC4AE2C78D /* MediaTools.swift */; };
@@ -1609,6 +1612,7 @@
 		EBE6334B7CAF1F9B12DD4545 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		EC43421CD9C5C23AE1C44EF3 /* MusicSongPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicSongPicker.swift; sourceTree = "<group>"; };
 		ED1B3D1CF77113CD708A6A19 /* DriveAccessViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveAccessViews.swift; sourceTree = "<group>"; };
+		ED50BB6F58B03EE07A3F21F6 /* ViewerDanmakuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerDanmakuView.swift; sourceTree = "<group>"; };
 		EDA3D261D268813DF5C90B82 /* DiscoverTVLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverTVLayout.swift; sourceTree = "<group>"; };
 		EE3D13A2C7819B031BAA7479 /* StoreStage.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = StoreStage.html; sourceTree = "<group>"; };
 		EEDD543123EC4CA60846E61E /* AudienceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudienceViews.swift; sourceTree = "<group>"; };
@@ -2024,6 +2028,7 @@
 				5B482395E1DB3E0C2FF8CDC6 /* TVPlayerEpisodes.swift */,
 				90D706229ED242AE96AE52F8 /* Updates.swift */,
 				FAA3BD557773609F9C5109CA /* VideoEnhancement.swift */,
+				ED50BB6F58B03EE07A3F21F6 /* ViewerDanmakuView.swift */,
 				97516C250FF8950483AC0830 /* WatchAudience.swift */,
 				349933DAF2CD46BA7B310B3C /* WatchNowEditor.swift */,
 				B70E10B1B4ED09D544D6F679 /* WatchNowPhone.swift */,
@@ -3165,6 +3170,7 @@
 				3917D120CB9602531FA0D44E /* Updates.swift in Sources */,
 				34679295741063A247FA3E48 /* VideoEnhancement.swift in Sources */,
 				80DAD72F097B33A812A6F847 /* VideoTools.swift in Sources */,
+				CAF89934839B18DB5DE3409F /* ViewerDanmakuView.swift in Sources */,
 				7FAA472DB297A9ABBA840BCC /* WatchAudience.swift in Sources */,
 				61B59952E27D816EFEBBE3BC /* WatchNowEditor.swift in Sources */,
 				6BF1C12F7ABFECC33919BFE7 /* WatchNowPhone.swift in Sources */,
@@ -3528,6 +3534,7 @@
 				13A266A0565733CC2C7A66E6 /* Updates.swift in Sources */,
 				D0C9F46261DDBE305F183413 /* VideoEnhancement.swift in Sources */,
 				F4C6D6FEC3FA7757629E5EEE /* VideoTools.swift in Sources */,
+				A774C979F3F874695EECE21B /* ViewerDanmakuView.swift in Sources */,
 				2B1F6DA577739AB6E6CF5929 /* WatchAudience.swift in Sources */,
 				885DF2D60307D7B9AC3A3F08 /* WatchNowEditor.swift in Sources */,
 				DCDBDF4DC20083178A7B5778 /* WatchNowPhone.swift in Sources */,
@@ -3854,6 +3861,7 @@
 				090916F463B64788E8F69468 /* Updates.swift in Sources */,
 				C093CB1C1E82F6648ADBC51C /* VideoEnhancement.swift in Sources */,
 				4AD33BC511A505CF68F16EA0 /* VideoTools.swift in Sources */,
+				584369B6B14D0BB9F9854418 /* ViewerDanmakuView.swift in Sources */,
 				205A504161C475756FE63A91 /* WatchAudience.swift in Sources */,
 				002B36E25D4C445FDC72CB25 /* WatchNowEditor.swift in Sources */,
 				58345E4F9A5FDF757CFB320A /* WatchNowPhone.swift in Sources */,

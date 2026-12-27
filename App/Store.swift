@@ -2344,7 +2344,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         "danmakuArea": .int, "danmakuFontSize": .double, "danmakuOpacity": .double, "danmakuSpeed": .double,
         "danmakuLineSpacing": .double, "danmakuDensity": .int, "danmakuScroll": .bool, "danmakuTop": .bool,
         "danmakuBottom": .bool, "danmakuShowsColors": .bool, "danmakuBlockedWords": .string, "danmakuAutoMatch": .bool,
-        "danmakuOfficialLookup": .bool,
+        "danmakuOfficialLookup": .bool, ViewerDanmaku.enabledKey: .bool,
         // Live TV: a channel's lines quickest first (#5516)
         LiveLineRanking.sortsKey: .bool,
     ]

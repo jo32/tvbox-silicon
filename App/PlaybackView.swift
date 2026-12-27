@@ -79,6 +79,8 @@ import CoreAudio
     /// Upscaling and 60 fps smoothing, drawn over AVKit's picture when switched on in Settings.
     let enhancer: VideoEnhancer
     let catalogDanmaku = CatalogDanmakuModel()
+    /// What Yingxia's viewers sent, over whatever other comments the video has.
+    let viewerDanmaku = ViewerDanmakuModel()
     #if os(macOS)
     /// Keeps the Mac from dimming, starting the screen saver and locking while a video plays (#565).
     private let displayAwake = DisplayAwake()
@@ -564,12 +566,24 @@ import CoreAudio
         didSet { catalogDanmaku.updateSourceCommentCount(sourceDanmaku.count) }
     }
     private var usesCatalogDanmaku: Bool { sourceDanmaku.isEmpty || catalogDanmaku.overridesSourceComments }
+    @ObservationIgnored private var joinedDanmaku: (key: String, comments: [Danmaku]) = ("", [])
     var danmaku: [Danmaku] {
+        let viewers = viewerDanmaku.rendered
+        guard !viewers.isEmpty else { return ownDanmaku }
+        let own = ownDanmaku, key = "\(danmakuRevision)|\(own.count)"
+        if joinedDanmaku.key != key { joinedDanmaku = (key, ViewerDanmaku.merge(own, viewers)) }
+        return joinedDanmaku.comments
+    }
+    private var ownDanmaku: [Danmaku] {
         if usesCatalogDanmaku { return catalogDanmaku.renderedComments }
         return catalogDanmaku.sourceCommentsCleared ? [] : sourceDanmaku
     }
     var danmakuOpacity: Double { catalogDanmaku.opacity }
-    var danmakuRevision: String { usesCatalogDanmaku ? catalogDanmaku.renderedRevision : catalogDanmaku.sourceRevision.uuidString }
+    var danmakuRevision: String {
+        let own = usesCatalogDanmaku ? catalogDanmaku.renderedRevision : catalogDanmaku.sourceRevision.uuidString
+        // First: Apple TV reads the track from what is before the colon.
+        return viewerDanmaku.rendered.isEmpty ? own : own + ":\(viewerDanmaku.revision)"
+    }
     var onPlaybackEnded: (() -> Void)?
     /// Plays another line of the same episode when this file can't play here (an MKV original);
     /// returns that line's name, or nil when there is none.
@@ -4128,7 +4142,7 @@ import CoreAudio
         if playing != nil { ErrorReports.shared.stoppedPlaying() }
         PluginConversionAhead.playbackChanged(false)
         playing = nil
-        catalogDanmaku.clear(); sourceDanmaku = []
+        catalogDanmaku.clear(); viewerDanmaku.stop(); sourceDanmaku = []
         externalSubtitles.stop()
         subtitles.follow(nil)
         mediaTracks.follow(nil)
@@ -4345,6 +4359,7 @@ import CoreAudio
         catalogDanmaku.startAutomatic(channel.historyContext,
             usesSourceComments: DanmakuSource.has(channel.url) || source == Bilibili.siteKey,
             hint: { await DanmakuQuery.Hint.lookUp(matchKey) })
+        viewerDanmaku.start(live ? nil : channel.historyContext, matchKey: matchKey)
     }
 
     private func restorePositionIfNeeded(_ item: AVPlayerItem) {
@@ -4983,7 +4998,7 @@ extension PlaybackSession {
         lineReadyAt = nil; rung = nil; rungTried = false
         adoptHLSAdapter(upcoming.prepared, channel: channel, generation: activeGeneration)
         transfer = Transfer(); steps = []
-        catalogDanmaku.clear(); sourceDanmaku = []
+        catalogDanmaku.clear(); viewerDanmaku.stop(); sourceDanmaku = []
         error = nil; errorDetails = nil; errorSymbol = "play.slash.fill"; switchNotice = nil; quality = nil
         // A queued next episode is a point video, never live. It is a play of its own, counted here: it never opens.
         begin(channel, live: false)

@@ -339,6 +339,8 @@ private struct TVDanmakuSettingsPage: View {
     @AppStorage(DanmakuService.preferredSourceKey) private var preferredSource = ""
     @AppStorage(DanmakuService.serverKey) private var server = CatalogDanmakuClient.defaultServer
     @AppStorage(DanmakuService.officialLookupKey) private var officialLookup = true
+    @AppStorage(ViewerDanmaku.enabledKey) private var viewers = true
+    @AppStorage(ViewerDanmaku.openKey) private var viewersOpen = false
     @State private var failure: String?
     @State private var servers = DanmakuService.servers()
     /// Read again with the list: renaming a server (#5546) leaves the list as it was.
@@ -398,6 +400,11 @@ private struct TVDanmakuSettingsPage: View {
                         }
                         TVSettingsLink(title: L10n.text("Danmaku Servers"), value: servers.count == 1 ? (names[servers[0]] ?? DanmakuService.host(for: servers[0])) : servers.count.formatted()) {
                             TVDanmakuServersPage()
+                        }
+                    }
+                    if viewersOpen {
+                        TVSettingsSection(footer: ViewerDanmaku.note) {
+                            TVSettingsToggle(title: L10n.text("Comments from Yingxia Viewers"), isOn: $viewers)
                         }
                     }
                     if servers.contains(CatalogDanmakuClient.defaultServer) {

@@ -10,8 +10,15 @@ public struct Danmaku: Sendable, Hashable {
     /// Relative to the standard size (Bilibili's 25 is 1).
     public let scale: Double
     public let text: String
-    public init(time: Double, position: Position, color: UInt32 = 0xFFFFFF, scale: Double = 1, text: String) {
-        self.time = time; self.position = position; self.color = color; self.scale = scale; self.text = text
+    /// Sent by a Yingxia viewer (`ViewerDanmaku`): which comment, whose, and whether it is this device's own.
+    public struct Viewer: Sendable, Hashable {
+        public let id: String, by: String
+        public let mine: Bool
+        public init(id: String, by: String, mine: Bool) { self.id = id; self.by = by; self.mine = mine }
+    }
+    public let viewer: Viewer?
+    public init(time: Double, position: Position, color: UInt32 = 0xFFFFFF, scale: Double = 1, text: String, viewer: Viewer? = nil) {
+        self.time = time; self.position = position; self.color = color; self.scale = scale; self.text = text; self.viewer = viewer
     }
 }
 
@@ -426,6 +433,8 @@ public enum DanmakuDensity: Int, CaseIterable, Sendable {
         var kept: [Danmaku] = []
         kept.reserveCapacity(comments.count)
         for comment in comments {
+            // What the viewer just sent always shows.
+            if comment.viewer?.mine == true { kept.append(comment); continue }
             // The same words in other case, width or spacing are a repeat too.
             let words = comment.text.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -538,7 +547,7 @@ public struct DanmakuFilter: Hashable, Sendable {
         let shown: [Danmaku] = colors && blocked.isEmpty ? comments : comments.compactMap { comment -> Danmaku? in
             guard !blocked.contains(where: { $0(comment.text) }) else { return nil }
             guard !colors, comment.color != 0xFFFFFF else { return comment }
-            return Danmaku(time: comment.time, position: comment.position, color: 0xFFFFFF, scale: comment.scale, text: comment.text)
+            return Danmaku(time: comment.time, position: comment.position, color: 0xFFFFFF, scale: comment.scale, text: comment.text, viewer: comment.viewer)
         }
         return density.thin(shown)
     }

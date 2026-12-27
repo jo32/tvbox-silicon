@@ -150,6 +150,7 @@ struct PlaybackView: View {
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
     @State private var showsDanmakuList = false
     @State private var showsDanmakuSettings = false
+    @State private var writesDanmaku = false
     @State private var showsSubtitleSettings = false
     @State private var showsEpisodes = false
     @State private var showsChannels = false
@@ -257,7 +258,7 @@ struct PlaybackView: View {
                                  replaySeekSession: session.canSeekReplay ? session : nil,
                                  syncSession: session.isLive ? nil : session, syncOffered: SyncPanel.offered(session),
                                  titleRow: AnyView(TVPlayerTitleRow(channel: channel, session: session, transportBar: transportBar).environment(store)),
-                                 findDanmaku: danmakuFinder,
+                                 findDanmaku: danmakuFinder, viewers: session.viewerDanmaku, sendsDanmaku: session.viewerDanmaku.available, position: { session.currentSeconds },
                                  onReadyForDisplay: { session.setDisplayReady($0) },
                                  mpvLayer: session.mpv?.layer, mpvEngineView: session.mpv?.engineView, mpvAudio: session.mpv?.audioTracks ?? [],
                                  mpvSubtitles: session.mpv?.subtitleTracks ?? [],
@@ -702,12 +703,13 @@ struct PlaybackView: View {
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
         .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
         .sheet(isPresented: $showsDanmakuList) {
-            DanmakuListView(player: session.player, comments: session.danmaku) { showsDanmakuList = false }
+            DanmakuListView(player: session.player, comments: session.danmaku, viewers: session.viewerDanmaku) { showsDanmakuList = false }
                 .danmakuListPresentation()
         }
         .sheet(isPresented: $showsDanmakuSettings) {
             CatalogDanmakuSettingsView(model: session.catalogDanmaku, channelName: channel.name).playerSheet()
         }
+        .sheet(isPresented: $writesDanmaku) { DanmakuComposer(model: session.viewerDanmaku, position: { session.currentSeconds }) { writesDanmaku = false } }
         .sheet(isPresented: $showsSubtitleSettings) { SubtitleSettingsSheet() }
     }
 
@@ -794,6 +796,7 @@ struct PlaybackView: View {
             // Settings stay reachable before comments load, including when automatic matching found none.
             Menu {
                 Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
+                SendDanmakuButton(model: session.viewerDanmaku) { writesDanmaku = true }
                 DanmakuFindButton(session: session) { showsDanmakuSettings = true }
                 Picker(selection: $danmakuArea) {
                     ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -1674,6 +1677,10 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var titleRow: AnyView? = nil
     /// The danmaku picker (#1089): a tab in the player's info panel, so it is there even before any comments load.
     var findDanmaku: (() -> AnyView)? = nil
+    var viewers: ViewerDanmakuModel? = nil
+    /// The Send Danmaku tab is there: the server takes comments for this video.
+    var sendsDanmaku = false
+    var position: () -> Double = { 0 }
     var onReadyForDisplay: @MainActor (Bool) -> Void = { _ in }
     /// While mpv plays the file (`PlaybackSession.mpv`): its picture, under AVKit's controls, and its subtitle and
     /// audio tracks for the bar's menus (the AVPlayer item is only a stand-in, with none of its own).
@@ -2025,7 +2032,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         // rebuilt the tabs and put the remote back on the first one.
         let track = revision.split(separator: ":").first ?? ""
         let danmakuListed = "\(revision):\(comments.count)"
-        let listed = "\(track):\(!comments.isEmpty):\(chapters.map(\.start)):\(episodes?.key ?? ""):\(channels?.key ?? ""):\(findDanmaku != nil && !live)"
+        let listed = "\(track):\(!comments.isEmpty):\(chapters.map(\.start)):\(episodes?.key ?? ""):\(channels?.key ?? ""):\(findDanmaku != nil && !live):\(sendsDanmaku)"
         if context.coordinator.listed != listed {
             context.coordinator.listed = listed
             context.coordinator.danmakuList = nil
@@ -2060,7 +2067,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 // Capped in the view as well: AVKit can size a tab by its content, and a scroll view's content is all of its
                 // rows, so the panel ran thousands of points past the top of the screen, its tabs and the focused row out of
                 // sight, and the remote seemed to do nothing (#1836).
-                let list = UIHostingController(rootView: AnyView(DanmakuListView(player: player, comments: comments).frame(maxHeight: 480)))
+                let list = UIHostingController(rootView: AnyView(DanmakuListView(player: player, comments: comments, viewers: viewers).frame(maxHeight: 480)))
                 list.title = L10n.text("Danmaku")
                 list.preferredContentSize = CGSize(width: 0, height: 480)
                 tabs.append(list)
@@ -2077,10 +2084,17 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 finder.safeAreaRegions = []
                 tabs.append(finder)
             }
+            if sendsDanmaku, let viewers, !live {
+                let composer = UIHostingController(rootView: DanmakuComposer(model: viewers, position: position))
+                composer.title = L10n.text("Send Danmaku")
+                composer.sizingOptions = .preferredContentSize
+                composer.safeAreaRegions = []
+                tabs.append(composer)
+            }
             controller.customInfoViewControllers = tabs
         } else if let list = context.coordinator.danmakuList, context.coordinator.danmakuListed != danmakuListed {
             // Same tabs, more comments or other times: a new root view of the same type keeps the list's state and focus.
-            list.rootView = AnyView(DanmakuListView(player: player, comments: comments).frame(maxHeight: 480))
+            list.rootView = AnyView(DanmakuListView(player: player, comments: comments, viewers: viewers).frame(maxHeight: 480))
             context.coordinator.danmakuListed = danmakuListed
         }
         let binding = $showsDanmaku
@@ -3446,6 +3460,7 @@ private struct DesktopPlaybackView: View {
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
     @State private var showsDanmakuList = false
     @State private var showsDanmakuSettings = false
+    @State private var writesDanmaku = false
     @State private var showsSubtitleSettings = false
     @State private var showsSkip = false
     /// The TV sign-in that plays this Quark or UC file's original instead of the drive's compressed copy.
@@ -3690,12 +3705,13 @@ private struct DesktopPlaybackView: View {
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
         .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
         .sheet(isPresented: $showsDanmakuList) {
-            DanmakuListView(player: session.player, comments: session.danmaku) { showsDanmakuList = false }
+            DanmakuListView(player: session.player, comments: session.danmaku, viewers: session.viewerDanmaku) { showsDanmakuList = false }
                 .danmakuListPresentation()
         }
         .sheet(isPresented: $showsDanmakuSettings) {
             CatalogDanmakuSettingsView(model: session.catalogDanmaku, channelName: channel.name).playerSheet()
         }
+        .sheet(isPresented: $writesDanmaku) { DanmakuComposer(model: session.viewerDanmaku, position: { session.currentSeconds }) { writesDanmaku = false } }
         .sheet(isPresented: $showsSubtitleSettings) { SubtitleSettingsSheet() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: session).environment(store) }
         .driveTVSignIn($tvSignIn) {}
@@ -3778,7 +3794,7 @@ private struct DesktopPlaybackView: View {
                 }
                 CatalogPlaybackActions(channel: channel, session: session)
                 DesktopDanmakuMenu(session: session, hasDanmaku: !session.danmaku.isEmpty, showsDanmakuList: $showsDanmakuList,
-                                   showsDanmakuSettings: $showsDanmakuSettings)
+                                   showsDanmakuSettings: $showsDanmakuSettings, writesDanmaku: $writesDanmaku)
                     .equatable()
                 if PlayerButtons.offersSkipSettings(enabled: showsSkipButton, canSkip: session.canSkip, isLive: session.isLive) {
                     barButton("arrow.right.to.line", L10n.text("Skip intro / outro")) { showsSkip = true }
@@ -4027,6 +4043,7 @@ private struct DesktopDanmakuMenu: View, Equatable {
     let hasDanmaku: Bool
     @Binding var showsDanmakuList: Bool
     @Binding var showsDanmakuSettings: Bool
+    @Binding var writesDanmaku: Bool
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
 
@@ -4035,6 +4052,7 @@ private struct DesktopDanmakuMenu: View, Equatable {
     var body: some View {
         Menu {
             Toggle(L10n.text("Show Danmaku"), isOn: $showsDanmaku)
+            SendDanmakuButton(model: session.viewerDanmaku) { writesDanmaku = true }
             DanmakuFindButton(session: session) { showsDanmakuSettings = true }
             Picker(L10n.text("Danmaku Area"), selection: $danmakuArea) {
                 ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
