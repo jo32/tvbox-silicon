@@ -3389,6 +3389,9 @@ private struct DesktopPlaybackRoot: View {
     let remote: MacNowPlaying
     var body: some View {
         DesktopPlaybackView(channel: channel, session: session, pip: pip, window: window).environment(store)
+            // Translated subtitles are translated here, where Translation can ask to download a language:
+            // this window is not `PlaybackView`, which hosts the session on the other platforms (#10344).
+            .subtitleTranslation()
             // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
             .playerControlsStyle()
             .onChange(of: session.paused) { _, _ in remote.refresh(session, title: nil) }
