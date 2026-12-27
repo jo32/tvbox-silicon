@@ -760,9 +760,8 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
     /// the ones before it fold away above and the ones after it below, edge on, so their covers show as thin strips.
     private func layoutShelf(_ dt: Float, scroll: Float, inputs: TurntableInputs, covers: [String: CGImage], coversVersion: Int) {
         let count = inputs.records.count
-        let window = 7
-        let center = Int(scroll.rounded())
-        let visible = count == 0 ? [] : Array(max(0, center - window)...min(count - 1, center + window))
+        let window = TurntableShelf.window
+        let visible = TurntableShelf.visible(scroll: scroll, count: count)
         // Sleeves out of the window go back to the pool; the pool is reused for the ones coming in.
         var spare: [SCNNode] = []
         for (index, node) in sleeves where !visible.contains(index) {

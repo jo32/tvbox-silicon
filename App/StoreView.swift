@@ -128,8 +128,10 @@ struct StoreView: View {
                 StorePictures(item: item)
             }
             #endif
-            words
         }
+        // Over the page, not in it: the split view measures its pages at no width too, where the note is a letter wide and
+        // taller than the screen, and that height pushed the whole window's content past its top and bottom (#10255).
+        .overlay { words }
         .animation(still ? nil : .easeInOut(duration: 0.45), value: item)
         .environment(\.colorScheme, item == .shirt ? .light : .dark)
         // Anything that happens starts the wait again; held or seen up close, it stays as it is.
