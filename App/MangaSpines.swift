@@ -198,7 +198,7 @@ struct MangaSpineRow<Link: View, Items: View>: View {
 /// Equatable on what it is handed, so turning one book out does not redraw every other shelf's books:
 /// the hand is read by every row, and only the row it moves in changes.
 private struct MangaSpineBook: View, Equatable {
-    static func == (a: Self, b: Self) -> Bool { a.entry == b.entry && a.own == b.own && a.out == b.out && a.squeeze == b.squeeze }
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.entry == b.entry && a.own == b.own && a.out == b.out && a.squeeze == b.squeeze }
     let entry: ShelfVolume
     let own: CGSize
     let out: Bool
