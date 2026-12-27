@@ -1,17 +1,21 @@
 import SwiftUI
 import TVCore
 
-/// Tells Bangumi how far comics and novels were read, for someone signed in there. A book counts once it has been open a
-/// minute; what couldn't be sent waits on the device. Never in Incognito, only from the main profile, and never an imported
+/// Tells Bangumi how far comics and novels were read and which anime was watched, for someone signed in there. A book counts once
+/// it has been open a minute, an episode once most of it was seen; what couldn't be sent waits on the device. Never in Incognito, only from the main profile, and never an imported
 /// file or a book from the reader's own server.
 @MainActor final class BangumiSync {
     static let shared = BangumiSync()
-    private static let key = "bangumi.pending"
+    private static let key = "bangumi.pending", watchedKey = "bangumi.pendingWatched"
+    /// How much of an episode, in percent, counts as watched: its credits may be skipped.
+    static let watchedFrom = 80.0
     /// Pages turn every few seconds; one message a while is enough.
     static let pause: Duration = .seconds(8)
 
     private struct Waiting: Codable { var title: String; var author: String?; var isNovel: Bool; var place: Bangumi.Place }
     private var waiting: [String: Waiting]
+    private var watched: [TraktScrobble.Item]
+    private var seen: Set<TraktPlayback> = []
     private var told: [String: String] = [:]
     private var opened: [String: Date] = [:]
     private var timer: Task<Void, Never>?
@@ -19,6 +23,7 @@ import TVCore
 
     init() {
         waiting = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([String: Waiting].self, from: $0) } ?? [:]
+        watched = UserDefaults.standard.data(forKey: Self.watchedKey).flatMap { try? JSONDecoder().decode([TraktScrobble.Item].self, from: $0) } ?? []
     }
 
     static func covers(_ book: ReadingCommunity.Book) -> Bool {
@@ -42,12 +47,53 @@ import TVCore
         timer = Task { try? await Task.sleep(for: Self.pause); if !Task.isCancelled { flush() } }
     }
 
+    /// From the player, when a video of the main profile is paused, ends or closes.
+    func watched(_ playback: TraktPlayback, progress: Double) {
+        guard progress >= Self.watchedFrom, Incognito.shared.remembers, seen.insert(playback).inserted else { return }
+        Task {
+            guard await BangumiClient.shared.user != nil else { seen.remove(playback); return }
+            var item = playback.item
+            if item == nil { item = await TraktScrobbler.lookUp(playback) }
+            // Not matched yet: the next pause, or its end, may know.
+            guard let item else { seen.remove(playback); return }
+            guard !watched.contains(item) else { return }
+            watched = Array((watched + [item]).suffix(200))
+            save()
+            flush()
+        }
+    }
+
+    /// One episode or film; false when it has to wait.
+    private func send(_ item: TraktScrobble.Item) async -> Bool {
+        do {
+            let details = switch item {
+            case .movie(let id): try await TMDBMatch.details(.movie, id: id, season: nil)
+            case .episode(let show, let season, _): try await TMDBMatch.details(.tv, id: show, season: season)
+            }
+            guard let viewing = Bangumi.Viewing(item, details: details) else { return true }
+            return try await BangumiClient.shared.watched(viewing)
+        } catch BangumiClient.Failure.server(let status) where (400..<500).contains(status) && status != 429 {
+            // Bangumi won't take this one, however often it is asked.
+            Diagnostics.shared.record(.warning, "bangumi", "episode refused status=\(status)")
+            return true
+        } catch {
+            Diagnostics.shared.record(.debug, "bangumi", "episode not sent: \(Diagnostics.describe(error))")
+            return false
+        }
+    }
+
     func flush() {
-        guard !sending, !waiting.isEmpty else { return }
+        guard !sending, !(waiting.isEmpty && watched.isEmpty) else { return }
         sending = true
         Task {
             defer { sending = false }
-            guard await BangumiClient.shared.user != nil else { waiting = [:]; save(); return }
+            guard await BangumiClient.shared.user != nil else { waiting = [:]; watched = []; save(); return }
+            // An episode may join while another is on its way.
+            while let item = watched.first {
+                guard await send(item) else { break }
+                watched.removeAll { $0 == item }
+                save()
+            }
             for (key, item) in waiting {
                 do {
                     let done = try await BangumiClient.shared.read(.init(title: item.title, author: item.author, isNovel: item.isNovel), place: item.place)
@@ -64,6 +110,8 @@ import TVCore
     private func save() {
         if waiting.isEmpty { UserDefaults.standard.removeObject(forKey: Self.key) }
         else { UserDefaults.standard.set(try? JSONEncoder().encode(waiting), forKey: Self.key) }
+        if watched.isEmpty { UserDefaults.standard.removeObject(forKey: Self.watchedKey) }
+        else { UserDefaults.standard.set(try? JSONEncoder().encode(watched), forKey: Self.watchedKey) }
     }
 }
 
@@ -337,7 +385,7 @@ struct BangumiAccountView: View {
         }
     }
 
-    private static var note: String { L10n.text("Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished. Progress there never goes backward. Imported books, your own servers and Incognito are left out.") }
+    private static var note: String { L10n.text("Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out.") }
 
     #if os(tvOS)
     private var page: some View {
@@ -410,7 +458,7 @@ struct BangumiAccountView: View {
                 .accessibilityHidden(true)
             Text(L10n.text("Connect to Bangumi")).font(.system(size: 28, weight: .bold)).padding(.top, 28)
                 .accessibilityAddTraits(.isHeader)
-            Text(L10n.text("Sync your reading progress and rate what you read."))
+            Text(L10n.text("Sync the anime you watch and the books you read, and rate your books."))
                 .font(.body).foregroundStyle(.secondary).padding(.top, 8)
             Button { openURL(Bangumi.tokenPage) } label: {
                 HStack(spacing: 7) {
@@ -489,7 +537,8 @@ struct BangumiAccountView: View {
             numbers.padding(.vertical, 18)
                 .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .padding(.top, 26).padding(.horizontal, 20)
-            if let reading = overview?.reading, !reading.isEmpty { shelf(reading).padding(.top, 28).transition(.opacity) }
+            if let watching = overview?.watching, !watching.isEmpty { shelf(watching, title: L10n.text("Watching Now"), anime: true).padding(.top, 28).transition(.opacity) }
+            if let reading = overview?.reading, !reading.isEmpty { shelf(reading, title: Bangumi.Status.reading.title).padding(.top, 28).transition(.opacity) }
             Text(Self.note).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .frame(maxWidth: 460).padding(.horizontal, 28).padding(.top, 28)
             Button(role: .destructive, action: signOut) {
@@ -503,9 +552,9 @@ struct BangumiAccountView: View {
         .padding(.vertical, 28)
     }
 
-    private func shelf(_ books: [BangumiOverview.Entry]) -> some View {
+    private func shelf(_ books: [BangumiOverview.Entry], title: String, anime: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(Bangumi.Status.reading.title).font(.headline).padding(.horizontal, 20)
+            Text(title).font(.headline).padding(.horizontal, 20)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(books) { book in
@@ -516,7 +565,7 @@ struct BangumiAccountView: View {
                                 }
                                 .frame(width: 104, height: 146).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 Text(book.title).font(.footnote.weight(.semibold)).lineLimit(1).padding(.top, 5)
-                                Text(place(book.collection)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                Text(place(book.collection, anime: anime)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                             .frame(width: 104, alignment: .leading).contentShape(Rectangle())
                         }
@@ -536,7 +585,8 @@ struct BangumiAccountView: View {
             }
         }
     }
-    private func place(_ at: Bangumi.Collection) -> String {
+    private func place(_ at: Bangumi.Collection, anime: Bool) -> String {
+        if anime { return at.chapter > 0 ? L10n.text("%lld episodes watched", at.chapter) : " " }
         if at.chapter > 0 { return L10n.text("Chapter %lld", at.chapter) }
         return at.volume > 0 ? L10n.text("Volume %lld", at.volume) : " "
     }

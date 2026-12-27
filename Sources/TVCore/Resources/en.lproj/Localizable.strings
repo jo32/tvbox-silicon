@@ -5316,9 +5316,9 @@
 "2. Paste It Here" = "2. Paste It Here";
 "Sign in on Bangumi's page, create an access token and copy it. It works for up to a year." = "Sign in on Bangumi's page, create an access token and copy it. It works for up to a year.";
 "The token stays in this device's Keychain. Scores show without signing in." = "The token stays in this device's Keychain. Scores show without signing in.";
-"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished. Progress there never goes backward. Imported books, your own servers and Incognito are left out." = "Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished. Progress there never goes backward. Imported books, your own servers and Incognito are left out.";
+"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out." = "Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out.";
 "Connect to Bangumi" = "Connect to Bangumi";
-"Sync your reading progress and rate what you read." = "Sync your reading progress and rate what you read.";
+"Sync the anime you watch and the books you read, and rate your books." = "Sync the anime you watch and the books you read, and rate your books.";
 "Get a Token on Bangumi" = "Get a Token on Bangumi";
 "Paste the token here" = "Paste the token here";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain.";
@@ -5335,3 +5335,5 @@
 "Back to Reading" = "Back to Reading";
 "Brightness Left, Episodes Right" = "Brightness Left, Episodes Right";
 "Lyrics Medium" = "Medium";
+"Watching Now" = "Watching Now";
+"%lld episodes watched" = "%lld episodes watched";

@@ -2985,7 +2985,7 @@ private extension FormSettingsView {
                     keywords: ["trakt", "scrobble", "watched", "sync", "同步", "观看记录", "看过"])
             }
             add(.bangumi, title: L10n.text("Bangumi"), section: secGeneral,
-                keywords: ["bangumi", "bgm.tv", "番组计划", "班古米", "评分", "漫画", "小说", "同步", "rating", "manga", "novel", "sync"])
+                keywords: ["bangumi", "bgm.tv", "番组计划", "班古米", "评分", "漫画", "小说", "动画", "动漫", "番剧", "同步", "rating", "manga", "novel", "anime", "sync"])
         }
 
         add(.watchNow, title: L10n.text("Watch Now"), section: secGeneral,

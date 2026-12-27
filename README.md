@@ -117,7 +117,7 @@ When you connect an account in Settings → Trakt, Yingxia sends the matched tit
 
 ## Privacy when using Bangumi
 
-The comics and novels whose covers you see, and those you open, are looked up by title on [Bangumi](https://bgm.tv) to show their scores. Turn Bangumi off in Settings → Appearance → Rating Sources to stop that while you are signed out. When you sign in under Settings → Bangumi, Yingxia also marks what you read as being read there, with the last chapter you finished. Imported books, books on your own servers and anything read in Incognito are never looked up or sent. Your access token stays in the Keychain on your device until you sign out.
+The comics and novels whose covers you see, and those you open, are looked up by title on [Bangumi](https://bgm.tv) to show their scores. Turn Bangumi off in Settings → Appearance → Rating Sources to stop that while you are signed out. When you sign in under Settings → Bangumi, Yingxia also marks what you read as being read there, with the last chapter you finished. Animation you watch to at least 80% is looked up there by title and air date and marked as watched; that works for videos matched to TMDB, only in the main profile and never in Incognito. Imported books, books on your own servers and anything read in Incognito are never looked up or sent. Your access token stays in the Keychain on your device until you sign out.
 
 ## 🙏 Acknowledgements
 
