@@ -984,7 +984,9 @@ struct MangaVerticalReader: View {
         #if os(iOS)
         // The scrubber sits outside the pages' pinch zoom, in the quiet right margin (#8586).
         .overlay(alignment: .trailing) {
-            MangaScrollScrubber(controller: scrubber)
+            if MangaStore.shared.showsScrollScrubber {
+                MangaScrollScrubber(controller: scrubber)
+            }
         }
         #endif
         }
@@ -2296,6 +2298,9 @@ private struct MangaPageOptions: View {
             ))
         }
         #endif
+        // The vertical reader's right-edge scrubber (#10192): only that mode has one to hide.
+        Toggle(L10n.text("Scroll Scrubber"), menuIcon: "arrow.up.and.down", isOn: $store.showsScrollScrubber)
+            .disabled(model.mode != .vertical)
         Button(L10n.text("Page Adjustments"), menuIcon: "sun.max") { adjust() }
     }
 }
