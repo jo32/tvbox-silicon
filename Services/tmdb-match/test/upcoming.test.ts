@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { upcoming, upcomingHome, upcomingItems, upcomingWindow } from "../src/catalog.ts";
+import { LANGUAGES, upcoming, upcomingHome, upcomingItems, upcomingWindow } from "../src/catalog.ts";
 import { TMDB } from "../src/tmdb.ts";
 
 const now = new Date("2026-12-25T04:00:00Z");
@@ -51,4 +51,8 @@ test("asks TMDB five times, most awaited first, and answers in order of days", a
 test("a failure is an error, not an empty list", async () => {
   const tmdb = new TMDB("test", async () => new Response(null, { status: 500 }), null);
   await assert.rejects(() => upcoming(tmdb, "zh-CN", now));
+});
+
+test("every app language is accepted, Korean too", () => {
+  assert.deepEqual([...LANGUAGES].sort(), ["en-US", "ja-JP", "ko-KR", "zh-CN", "zh-HK", "zh-TW"]);
 });

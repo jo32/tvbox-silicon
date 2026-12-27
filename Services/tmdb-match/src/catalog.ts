@@ -106,6 +106,9 @@ const HOMES: Record<string, { region: string; series: string }> = {
   "ja-JP": { region: "JP", series: "ja" },
   "ko-KR": { region: "KR", series: "ko" },
 };
+/** Every language the app asks in (`TMDBMatch.language`). One list for every endpoint: Korean once had its own page only. */
+export const LANGUAGES: ReadonlySet<string> = new Set([...Object.keys(HOMES), "en-US"]);
+
 export const upcomingHome = (language: string) => HOMES[language] ?? { region: "US", series: "en" };
 
 /** "yyyy-MM-dd", from the day before (it may still be yesterday where the viewer is; the app drops what has passed). */
