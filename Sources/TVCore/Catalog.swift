@@ -79,6 +79,53 @@ public struct CategoryFilter: Identifiable, Hashable, Sendable, Codable {
         Dictionary(filters.map { ($0.key, $0.initial) }, uniquingKeysWith: { first, _ in first })
     }
 }
+
+/// The last filter choices picked in a category (#10339), kept per source and category so the bar can offer
+/// them back in one tap instead of picking 类型, 地区 and 年份 again every visit. A category still opens on
+/// its initial choices; nothing is applied until the viewer asks. Resetting doesn't erase the memory.
+public enum CategoryFilterMemory {
+    public static let key = "categoryFilters.lastUsed"
+    /// Categories remembered; beyond this the oldest by scope name go, so the store stays small.
+    static let limit = 100
+
+    /// `choices` kept to what `filters` still offer, over their initial values.
+    public static func validated(_ choices: [String: String], for filters: [CategoryFilter]) -> [String: String] {
+        var result = CategoryFilter.initialChoices(filters)
+        for filter in filters {
+            if let value = choices[filter.key], filter.options.contains(where: { $0.value == value }) {
+                result[filter.key] = value
+            }
+        }
+        return result
+    }
+
+    /// Remembers a picked set, unless it is the initial one.
+    public static func save(_ choices: [String: String], for filters: [CategoryFilter], scope: String,
+                            defaults: UserDefaults = .standard) {
+        let kept = validated(choices, for: filters)
+        guard kept != CategoryFilter.initialChoices(filters) else { return }
+        var all = load(defaults)
+        all[scope] = kept
+        while all.count > limit {
+            guard let oldest = all.keys.sorted().first, oldest != scope else { break }
+            all.removeValue(forKey: oldest)
+        }
+        if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: key) }
+    }
+
+    /// The remembered set for a category, validated against what it offers now; nil when there is none or
+    /// it no longer differs from the initial choices.
+    public static func last(for filters: [CategoryFilter], scope: String,
+                            defaults: UserDefaults = .standard) -> [String: String]? {
+        guard let saved = load(defaults)[scope] else { return nil }
+        let kept = validated(saved, for: filters)
+        return kept == CategoryFilter.initialChoices(filters) ? nil : kept
+    }
+
+    private static func load(_ defaults: UserDefaults) -> [String: [String: String]] {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([String: [String: String]].self, from: $0) } ?? [:]
+    }
+}
 public struct Episode: Identifiable, Hashable, Sendable, Codable {
     public let id: String
     public let name: String
