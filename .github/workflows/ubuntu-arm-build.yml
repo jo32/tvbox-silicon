@@ -1,0 +1,16 @@
+name: Ubuntu ARM Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: owngoal-dev/xcodebuild-linux-action-arm64@77bd7c74a290c1eebfb6f4f64ed63a7158b561f1
+        with:
+          command: xcodebuild -scheme TVBox-iOS build CODE_SIGNING_ALLOWED=NO
