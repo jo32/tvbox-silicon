@@ -8,6 +8,8 @@ struct NovelReadAloudPanel: View {
     let text: Color
     /// Starts reading from the page on screen.
     let start: () -> Void
+    /// Closes the book and reads on (#10124).
+    let keepListening: () -> Void
     @State private var reading = NovelReadAloud.shared
     @State private var kokoro = KokoroModel.shared
     @State private var store = NovelStore.shared
@@ -27,6 +29,14 @@ struct NovelReadAloudPanel: View {
                 sleepMenu
             }
             transport
+            if active {
+                capsuleButton(L10n.text("Close Book and Keep Listening"), systemImage: "headphones", action: keepListening)
+                    #if !os(tvOS)
+                    .buttonStyle(.plain)
+                    #endif
+                    .accessibilityIdentifier("novel.readAloud.keep")
+                    .transition(.opacity)
+            }
             rates
             #if !os(tvOS)
             fineRate
@@ -55,6 +65,7 @@ struct NovelReadAloudPanel: View {
             #endif
         }
         .animation(.smooth, value: kokoro.isReady)
+        .animation(.smooth, value: active)
         .task { await kokoro.loadSize() }
         // This book's own voice and speed (#6825).
         .onAppear { reading.showSettings(for: model.book.id) }
