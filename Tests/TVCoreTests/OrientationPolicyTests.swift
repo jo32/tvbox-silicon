@@ -110,4 +110,20 @@ struct OrientationPolicyTests {
         #expect(released == .portrait)
         #expect(policy.allowed == .allButUpsideDown)
     }
+
+    @Test func lockedControlsKeepTheScreenAsItIs() {
+        var policy = OrientationPolicy()
+        _ = policy.holdPortrait(true)
+        _ = policy.set(landscape: true)
+        #expect(policy.hold(.landscape) == nil)
+        // Whatever turns the player meanwhile, it stays sideways until unlocked.
+        _ = policy.set(landscape: false)
+        #expect(policy.allowed == .landscape)
+        #expect(policy.hold(nil) == .refresh)
+        #expect(policy.allowed == .portrait)
+
+        var free = OrientationPolicy()
+        #expect(free.hold(.portrait) == .refresh)
+        #expect(free.allowed == .portrait)
+    }
 }

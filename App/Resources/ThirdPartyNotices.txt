@@ -1176,6 +1176,16 @@ Silero VAD
 https://github.com/snakers4/silero-vad
 MIT License. Copyright (c) 2020-present Silero Team.
 
+Enhance Low-Bitrate Songs (music enhancement, downloaded when switched on)
+
+Apollo: Band-sequence Modeling for High-Quality Audio Restoration
+https://github.com/JusperLee/Apollo and https://huggingface.co/JusperLee/Apollo
+Kai Li and Yi Luo. Creative Commons Attribution-ShareAlike 4.0 International:
+https://creativecommons.org/licenses/by-sa/4.0/
+Changes: converted to Core ML at half precision, with the Fourier transform and the
+level of each band moved outside the network (Scripts/music-enhance/convert.py). The
+converted model is offered under the same licence. Its authors don't endorse this app.
+
 Exact source revisions, source URLs, build inputs and platform modifications
 are recorded in Scripts/build-apple-*.sh and Runtime/AppleRuntime/patches.
 These notices do not replace the accompanying upstream licence texts.

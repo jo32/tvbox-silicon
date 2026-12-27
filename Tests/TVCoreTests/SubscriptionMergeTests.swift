@@ -82,8 +82,9 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
 
 @Test func directoriesListTheirSubscriptions() throws {
     let urls = try JSONSerialization.data(withJSONObject: ["urls": [["name": "One", "url": "./one.json"], ["name": "Again", "url": "https://one.example/tv/one.json"]]])
-    let entries = try #require(Subscription.directory(urls, origin: first))
-    #expect(entries == [SubscriptionEntry(address: "https://one.example/tv/one.json", name: "One", enabled: false)])
+    let addedAt = Date(timeIntervalSince1970: 1234)
+    let entries = try #require(Subscription.directory(urls, origin: first, addedAt: addedAt))
+    #expect(entries == [SubscriptionEntry(address: "https://one.example/tv/one.json", name: "One", enabled: false, addedAt: addedAt)])
 
     let house = try JSONSerialization.data(withJSONObject: ["storeHouse": [["sourceName": "Repo", "sourceUrl": "https://repo.example/dc"]]])
     #expect(Subscription.directory(house, origin: first)?.map { $0.title } == ["Repo"])
@@ -99,11 +100,27 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
     // Saved before notes existed: no note key, and the entry must still load.
     let old = Data(#"{"address":"https://one.example/tv/a.json","name":"One","enabled":false}"#.utf8)
     let entry = try JSONDecoder().decode(SubscriptionEntry.self, from: old)
-    #expect(entry.note.isEmpty && !entry.enabled && entry.title == "One")
-    let noted = SubscriptionEntry(address: entry.address, name: "One", note: "main")
+    #expect(entry.note.isEmpty && !entry.enabled && entry.title == "One" && entry.addedAt == nil)
+    let addedAt = Date(timeIntervalSince1970: 5678)
+    let noted = SubscriptionEntry(address: entry.address, name: "One", note: "main", addedAt: addedAt)
     let roundTrip = try JSONDecoder().decode(SubscriptionEntry.self,
                                              from: JSONEncoder().encode(noted))
     #expect(roundTrip == noted)
+    #expect(roundTrip.addedAt == addedAt)
+}
+
+@Test func newAndRefreshedSubscriptionEntriesKeepTheirAddedAt() throws {
+    let addedAt = Date(timeIntervalSince1970: 1234)
+    let entry = SubscriptionEntry.newlyAdded(address: first.absoluteString, name: "One", at: addedAt)
+    #expect(entry.addedAt == addedAt)
+
+    let original = Subscription(origin: first, importedAt: addedAt, sites: [], lives: [], raw: [:])
+    let refreshedAt = Date(timeIntervalSince1970: 2345)
+    let refreshed = Subscription(origin: first, importedAt: refreshedAt, sites: [], lives: [], raw: [:])
+    var documents = [entry.address: original]
+    _ = entry.replaceCopy(with: refreshed, in: &documents)
+    #expect(documents[entry.address]?.importedAt == refreshedAt)
+    #expect(entry.addedAt == addedAt)
 }
 
 @Test func aSubscriptionNameReplacesItsAddressAndBlankFallsBack() {

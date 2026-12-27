@@ -244,6 +244,23 @@ private struct HeroTintSettingRow: View {
 }
 #endif
 
+private struct HomeHeroPosterSettingRow: View {
+    @StoredSetting(HomeHeroPosterPreference.key) private var showsHomeHeroPoster = HomeHeroPosterPreference.standard
+    var body: some View {
+        #if os(tvOS)
+        TVSettingsToggle(title: L10n.text("Show Home Hero Poster"), isOn: $showsHomeHeroPoster)
+            .accessibilityIdentifier("settings.homeHeroPoster")
+        #else
+        Toggle(isOn: $showsHomeHeroPoster) {
+            FormLabel(symbol: "rectangle.portrait.fill", tint: .orange, title: L10n.text("Show Home Hero Poster"))
+        }
+        .settingsSwitch()
+        .accessibilityIdentifier("settings.homeHeroPoster")
+        .settingsAnchor(.homeHeroPoster)
+        #endif
+    }
+}
+
 /// A row that does something in place, such as clearing the cache: the whole row is the button, led by its icon like
 /// every other row.
 struct SettingsActionRow: View {
@@ -455,7 +472,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
         case .feedback, .telegram, .softwareUpdate, .autoInstallUpdates, .releaseNotes, .website, .shareApp, .licenses:
             .about
         case .watchNow, .assistant, .followAlerts, .subtitleTranslation, .appIcon, .colorTheme,
-             .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle,
+             .appearance, .heroTint, .homeHeroPoster, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle,
              .ratingSources, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
              .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .holdToQuit:
             .appearance
@@ -471,13 +488,13 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
         case .playbackRow(let key):
             switch key {
             case "liveLastChannel", "liveOnAirBadges", "liveSortLines", "liveMergePlaylists", "liveLogoAddress": .liveTV
-            case "videoInfo", "infoHideAfter", "networkSpeed", "networkSpeedAlways", "tagStyle",
+            case "videoInfo", "infoHideAfter", "networkSpeed", "networkSpeedAlways", "dataSaver", "tagStyle",
                  "controlsStyle", "keepControls", "controlsHideDelay": .player
             case "dolbyVisionFEL", "objectAudio": .picture
             case "subtitleStyle", "subtitleSources", "subtitleLanguages", "subtitlePriority", "translationEngine": .subtitles
             default: .playback
             }
-        case .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
+        case .localCache, .aiModels, .enhanceSongs, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
              .metadataProxy, .keepSourceIntro:
             .advanced
         default:
@@ -785,6 +802,8 @@ enum KubaiSymbols {
         "aspectratio.fill": "k-shrink-indigo",
         "bell.badge.fill": "k-bell-alert-red",
         "bell.fill": "k-bell-red",
+        "bell.slash.fill": "k-bell-red",
+        "rectangle.portrait.fill": "k-image-blue",
         "bold": "k-bold-pink",
         "bold.italic.underline": "k-bold-pink",
         "bolt.fill": "k-zap-yellow",
@@ -1263,8 +1282,11 @@ extension View {
             // under the title, and a grouped form takes no scroll edge style. In a window narrow enough that the rows
             // pass under the title, the toolbar leaves the title out (the window keeps it, and the sidebar or the
             // back button says where you are), so rows never run through it (#7403).
+            // Only Settings itself (`glow`), whose toolbar draws no backing. On a page pushed from it the title keeps the
+            // backing there: without one macOS 26 drew it only while the pointer was up there, and rows ran sharp under
+            // the Back button (#9194, #9308).
             Group { if extra > 0 { form.contentMargins(.horizontal, extra, for: .scrollContent) } else { form } }
-                .toolbarTitleLeftOut(extra < Self.titleRoom(title))
+                .toolbarTitleLeftOut(glow && extra < Self.titleRoom(title))
             #else
             if extra > 0 { form.contentMargins(.horizontal, extra, for: .scrollContent) } else { form }
             #endif
@@ -1380,6 +1402,7 @@ struct FormSettingsView: View {
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
+    @StoredSetting(DataSaver.key) private var dataSaver = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -1409,6 +1432,7 @@ struct FormSettingsView: View {
     #if os(iOS)
     /// Whether Trakt has a sign-in, for its tile; read again whenever Settings shows.
     @State private var traktSignedIn = false
+    @State private var bangumiSignedIn = false
     #endif
     @State private var searchQuery = ""
     @State private var searching = false
@@ -1551,8 +1575,8 @@ struct FormSettingsView: View {
         .pageSearchable(text: $searchQuery, isPresented: $searching, placement: searchPlacement, prompt: L10n.text("Search settings"))
         // Refreshed whenever Settings reappears, so a sign-in on the account page shows here.
         #if os(iOS)
-        .task(id: store.profile.id) { traktSignedIn = await TraktAccount.shared.tokens != nil }
-        .onAppear { Task { traktSignedIn = await TraktAccount.shared.tokens != nil } }
+        .task(id: store.profile.id) { traktSignedIn = await TraktAccount.shared.tokens != nil; bangumiSignedIn = await BangumiClient.shared.user != nil }
+        .onAppear { Task { traktSignedIn = await TraktAccount.shared.tokens != nil; bangumiSignedIn = await BangumiClient.shared.user != nil } }
         #endif
         .onAppear { bilibiliSummary = BilibiliAccount.load().summary; douyinSummary = DouyinAccount.load().summary; sourceSignIns = SourceSignIn.all.map { ($0, SourceAccount.load($0.id).summary) }; cloudSummary = CloudProvider.summary() }
         .task(id: store.extrasUnlocked) {
@@ -1702,6 +1726,12 @@ struct FormSettingsView: View {
                 } footer: {
                     if !Trakt.isAvailable { Text(L10n.text("This build has no Trakt key, so Trakt sign-in is unavailable.")) }
                 }
+                // Comics and novels: their scores, and what was read.
+                Section {
+                    FormLink(symbol: "books.vertical", tint: .pink, title: L10n.text("Bangumi")) { BangumiAccountView() }
+                        .settingsAnchor(.bangumi)
+                        .accessibilityIdentifier("settings.bangumi")
+                }
             }
 
         }
@@ -1734,6 +1764,7 @@ struct FormSettingsView: View {
                 .accessibilityIdentifier("settings.appearance")
                 .settingsAnchor(.appearance)
                 HeroTintSettingRow()
+                HomeHeroPosterSettingRow()
                 IconStylePicker()
                 // Which sites' scores a title shows (#5393): all of them until some are turned off.
                 FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }
@@ -1957,6 +1988,14 @@ struct FormSettingsView: View {
                     .settingsSwitch()
                     .settingsAnchor(.playbackRow("networkSpeedAlways"))
                 }
+                // Smaller artwork on cellular data (#5855); Wi-Fi keeps the full size.
+                Toggle(isOn: $dataSaver) {
+                    FormLabel(symbol: "antenna.radiowaves.left.and.right", tint: .green, title: L10n.text("Data Saver"),
+                              subtitle: L10n.text("On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.dataSaver")
+                .settingsAnchor(.playbackRow("dataSaver"))
                 // How the tags over the seek bar look, and which show (#3935); the player's menu turns them off.
                 FormLink(symbol: "tag.fill", tint: .blue, title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
                 .settingsAnchor(.playbackRow("tagStyle"))
@@ -2353,6 +2392,11 @@ struct FormSettingsView: View {
                     .disabled(!Trakt.isAvailable)
                     .accessibilityIdentifier("settings.trakt")
                     .settingsAnchor(.trakt)
+                    Button { openRoute?(Route { AnyView(BangumiAccountView()) }) } label: {
+                        StatusTile(artwork: "k-library-orange", title: L10n.text("Bangumi"), status: L10n.text(bangumiSignedIn ? "Signed In" : "Not Signed In"), on: bangumiSignedIn)
+                    }
+                    .accessibilityIdentifier("settings.bangumi")
+                    .settingsAnchor(.bangumi)
                 }
                 .buttonStyle(SettingsCardButtonStyle())
                 .settingsCardRow()
@@ -2461,6 +2505,7 @@ enum SettingsSearchTarget: Hashable, Sendable {
     case backup
     case iCloudSync
     case trakt
+    case bangumi
     case watchNow
     /// New Episode Alerts, on the Watch Now page (#3875).
     case followAlerts
@@ -2471,6 +2516,7 @@ enum SettingsSearchTarget: Hashable, Sendable {
     case colorTheme
     case appearance
     case heroTint
+    case homeHeroPoster
     case iconStyle
     case mediaBadges
     /// Expand Category Filters, on the Appearance page (#2113).
@@ -2512,6 +2558,8 @@ enum SettingsSearchTarget: Hashable, Sendable {
     case smoothMotion
     case sdrToHDR
     case localCache
+    case aiModels
+    case enhanceSongs
     case jarRuntime
     case diagnostics
     case privacy
@@ -2547,6 +2595,7 @@ enum SettingsSearchTarget: Hashable, Sendable {
         // Rows of pages the Mac's search can't open: their page's row instead.
         case .followAlerts: return Self.watchNow.anchor
         case .subtitleTranslation: return Self.assistant.anchor
+        case .aiModels, .enhanceSongs: return Self.localCache.anchor
         #endif
         case .playbackRow(let key): return "settings.search playback." + key
         default: return "settings.search \(self)"
@@ -2562,6 +2611,7 @@ private enum SettingsSubpage {
     case appearanceTabs
     case watchNow
     case assistant
+    case localCache
 
     @MainActor @ViewBuilder var page: some View {
         switch self {
@@ -2569,6 +2619,7 @@ private enum SettingsSubpage {
         case .appearanceTabs: AppearanceSettingsView()
         case .watchNow: WatchNowSettingsView()
         case .assistant: AssistantSettingsView()
+        case .localCache: CacheSettingsView()
         }
     }
 }
@@ -2578,9 +2629,10 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
+        case .aiModels, .enhanceSongs: return .localCache
         case .watchNowHeroTitle: return .appearanceTabs
         default: return nil
         }
@@ -2605,10 +2657,10 @@ enum SettingsRowAnchor {
     private static var targets: [SettingsSearchTarget] {
         [
             .account, .store, .appLock, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .bangumi, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
-            .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .keepSourceIntro, .metadataProxy, .holdToQuit,
+            .smoothMotion, .sdrToHDR, .localCache, .aiModels, .enhanceSongs, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .keepSourceIntro, .metadataProxy, .holdToQuit,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .website, .shareApp, .licenses,
         ]
     }
@@ -2941,6 +2993,8 @@ private extension FormSettingsView {
                 add(.trakt, title: L10n.text("Trakt"), section: secGeneral,
                     keywords: ["trakt", "scrobble", "watched", "sync", "同步", "观看记录", "看过"])
             }
+            add(.bangumi, title: L10n.text("Bangumi"), section: secGeneral,
+                keywords: ["bangumi", "bgm.tv", "番组计划", "班古米", "评分", "漫画", "小说", "动画", "动漫", "番剧", "同步", "rating", "manga", "novel", "anime", "sync"])
         }
 
         add(.watchNow, title: L10n.text("Watch Now"), section: secGeneral,
@@ -2963,6 +3017,9 @@ private extension FormSettingsView {
             keywords: ["color", "theme", "appearance", "dark", "主题", "配色", "外观"])
         add(.appearance, title: L10n.text("Appearance"), section: secGeneral,
             keywords: ["appearance", "light", "dark", "mode", "外观", "深色", "浅色", "夜间"])
+        add(.homeHeroPoster, title: L10n.text("Show Home Hero Poster"), section: secGeneral,
+            subtitle: L10n.text(HomeHeroPosterPreference.current() ? "On" : "Off"),
+            keywords: ["home", "hero", "poster", "hide", "watch now", "主页", "大海报", "首页", "现在观看"])
         #if !os(tvOS)
         add(.heroTint, title: L10n.text("Cover-Tinted Backgrounds"), section: secGeneral,
             keywords: ["cover", "poster", "background", "tint", "discover", "watch now", "appearance", "沉浸色", "封面", "背景", "发现", "现在观看"])
@@ -3063,6 +3120,8 @@ private extension FormSettingsView {
             keywords: ["lock", "locked", "screen", "pause", "sleep", "锁屏", "锁定", "暂停", "鎖定", "ロック", "잠금"])
         add(.playbackRow("pauseOnSettings"), title: L10n.text("Pause While Settings Open"), section: secPlayback,
             keywords: ["settings", "panel", "pause", "设置", "暂停", "設定", "설정"])
+        add(.playbackRow("silentSwitch"), title: L10n.text("Respect Silent Switch"), section: secPlayback,
+            keywords: ["silent", "switch", "ring", "mute", "quiet", "静音", "靜音", "サイレント", "무음"])
         add(.playbackRow("buttonSource"), title: L10n.text("Change Source"), section: secPlayback,
             keywords: ["source", "line", "switch", "button", "换源", "线路", "按钮"])
         add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
@@ -3099,6 +3158,8 @@ private extension FormSettingsView {
             keywords: ["info", "bitrate", "fps", "视频信息", "码率", "帧率"])
         add(.playbackRow("infoHideAfter"), title: L10n.text("Hide Video Info After"), section: secPlayback,
             keywords: ["info", "hide", "timer", "视频信息", "隐藏", "自动"])
+        add(.playbackRow("dataSaver"), title: L10n.text("Data Saver"), section: secPlayback,
+            keywords: ["data", "cellular", "traffic", "picture", "poster", "省流量", "流量", "蜂窝", "海报"])
         add(.playbackRow("networkSpeed"), title: L10n.text("Show Network Speed"), section: secPlayback,
             subtitle: L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player."),
             keywords: ["network", "speed", "bitrate", "download", "网速", "速度", "码率", "下载"])
@@ -3190,6 +3251,8 @@ private extension FormSettingsView {
         add(.showVideoInfo, title: L10n.text("Show Video Info"), section: secPlayback, subtitle: SettingsNote.playbackInfo,
             keywords: ["info", "fps", "bitrate", "codec", "resolution", "信息", "码率", "帧率", "分辨率"])
         // Rows that only show under another one (Always Show, Hide Video Info After) are left out: they may not be there.
+        add(.playbackRow("dataSaver"), title: L10n.text("Data Saver"), section: secPlayback,
+            keywords: ["data", "cellular", "traffic", "picture", "poster", "省流量", "流量", "蜂窝", "海报"])
         add(.playbackRow("networkSpeed"), title: L10n.text("Show Network Speed"), section: secPlayback,
             keywords: ["network", "speed", "bitrate", "download", "网速", "速度", "码率", "下载"])
         add(.playbackRow("bufferAhead"), title: L10n.text("Buffer Ahead"), section: secPlayback, subtitle: BufferAhead.note(),
@@ -3287,6 +3350,12 @@ private extension FormSettingsView {
 
         add(.localCache, title: L10n.text("Local Cache"), section: secAdvanced,
             keywords: ["cache", "storage", "clear", "clean", "disk", "缓存", "清理", "空间"])
+        add(.aiModels, title: L10n.text("AI Models"), section: secAdvanced,
+            keywords: ["ai", "model", "download", "delete", "anime4k", "waifu2x", "模型", "下载", "上色", "语音"])
+        if MusicEnhancer.isAvailable {
+            add(.enhanceSongs, title: L10n.text("Enhance Low-Bitrate Songs"), section: secAdvanced,
+                keywords: ["music", "song", "mp3", "enhance", "quality", "音乐", "歌曲", "音质", "增强"])
+        }
         if store.extrasUnlocked {
             add(.jarRuntime, title: L10n.text("JAR Runtime and Compatibility"), section: secAdvanced,
                 keywords: ["jar", "java", "jvm", "python", "node", "js", "runtime", "运行时", "兼容"])
@@ -3409,6 +3478,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
+    @StoredSetting(PictureSlide.rightEpisodesKey) private var slidesRightEpisodes = false
     @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     #if os(iOS)
@@ -3417,6 +3487,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     @StoredSetting(LockPause.key) private var pausesOnLock = false
+    @StoredSetting(SilentSwitch.key) private var respectsSilentSwitch = false
     @StoredSetting("player.pauseOnSettings") private var pausesOnSettings = false
     @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
@@ -3458,6 +3529,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
+    @StoredSetting(DataSaver.key) private var dataSaver = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
@@ -3593,10 +3665,11 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.doubleTap")
                 .settingsAnchor(.playbackRow("doubleTap"))
-                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes) },
-                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes })) {
+                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes, rightEpisodes: slidesRightEpisodes) },
+                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes; slidesRightEpisodes = $0.switchesRightEpisodes })) {
                     Text(L10n.text("Brightness and Volume")).tag(PictureSlide.levels)
                     Text(L10n.text("Switch Episodes")).tag(PictureSlide.episodes)
+                    Text(L10n.text("Brightness Left, Episodes Right")).tag(PictureSlide.rightEpisodes)
                     Text(L10n.text("Off")).tag(PictureSlide.off)
                 } label: {
                     FormLabel(symbol: "arrow.up.and.down", tint: .orange, title: L10n.text("Slide Up or Down"))
@@ -3770,6 +3843,15 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.pauseOnSettings")
                 .settingsAnchor(.playbackRow("pauseOnSettings"))
+                // The Ring/Silent switch silences video and music (#7707). Off unless turned on: the
+                // ambient categories that obey it don't play in the background, as the note says.
+                Toggle(isOn: $respectsSilentSwitch) {
+                    FormLabel(symbol: "bell.slash.fill", tint: .red, title: L10n.text("Respect Silent Switch"),
+                              subtitle: SilentSwitch.note)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.silentSwitch")
+                .settingsAnchor(.playbackRow("silentSwitch"))
                 #endif
                 Toggle(isOn: $keepsControlsVisible) {
                     FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
@@ -3983,6 +4065,14 @@ struct PlaybackSettingsView: View {
                     .accessibilityIdentifier("settings.networkSpeedAlways")
                     .settingsAnchor(.playbackRow("networkSpeedAlways"))
                 }
+                // Smaller artwork on cellular data (#5855); Wi-Fi keeps the full size.
+                Toggle(isOn: $dataSaver) {
+                    FormLabel(symbol: "antenna.radiowaves.left.and.right", tint: .green, title: L10n.text("Data Saver"),
+                              subtitle: L10n.text("On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.dataSaver")
+                .settingsAnchor(.playbackRow("dataSaver"))
                 // On unless turned off (#1534): the tags were always there, and some find them clutter.
                 Toggle(isOn: $showsTags) {
                     FormLabel(symbol: "tag.fill", tint: .blue, title: L10n.text("Show Video Tags"))
@@ -4132,6 +4222,7 @@ struct AppearanceSettingsView: View {
                 .accessibilityIdentifier("settings.appearance")
                 .settingsAnchor(.appearance)
                 HeroTintSettingRow()
+                HomeHeroPosterSettingRow()
                 IconStylePicker()
                 // Which sites' scores a title shows (#5393): all of them until some are turned off.
                 FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }
@@ -5416,6 +5507,8 @@ struct TVSettingsView: View {
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
+    @StoredSetting(TVPlayerClock.Corner.key) private var clockCorner = TVPlayerClock.Corner.topRight.rawValue
+    @StoredSetting(PlayerHourlyClock.key) private var hourlyShowsClock = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveChannelZap.selectKey) private var selectOpensChannels = true
@@ -5489,6 +5582,7 @@ struct TVSettingsView: View {
                 if Trakt.isAvailable {
                     TVSettingsSection { TVSettingsLink(title: L10n.text("Trakt")) { TraktAccountView() } }
                 }
+                TVSettingsSection { TVSettingsLink(title: L10n.text("Bangumi")) { BangumiAccountView() } }
             }
             TVSettingsSection {
                 TVSettingsLink(title: L10n.text("Launch Page"), value: store.openingSection.title) { LaunchPageSettingsView() }
@@ -5496,6 +5590,7 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Sidebar")) { TVSidebarSettingsView() }
                     .accessibilityIdentifier("settings.sidebar")
                 TVSettingsLink(title: L10n.text("Watch Now")) { WatchNowSettingsView() }
+                HomeHeroPosterSettingRow()
                 TVSettingsLink(title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) { AssistantSettingsView() }
                 TVSettingsLink(title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
                 TVSettingsLink(title: L10n.text("Color Theme"), value: ColorThemes.shared.current.title) { ColorThemeSettingsView() }
@@ -5633,6 +5728,14 @@ struct TVSettingsView: View {
                 }
                 TVSettingsToggle(title: L10n.text("Always Show Clock"), isOn: $alwaysShowsClock)
                     .accessibilityIdentifier("settings.tvClockAlways")
+                // Which top corner it sits in (#7942). Selecting the row moves to the other one.
+                TVSettingsAction(title: L10n.text("Clock Position"),
+                                 value: TVPlayerClock.Corner(stored: clockCorner).title()) {
+                    clockCorner = TVPlayerClock.Corner(stored: clockCorner).next.rawValue
+                }
+                .accessibilityIdentifier("settings.tvClockCorner")
+                TVSettingsToggle(title: L10n.text("Show Time on the Hour"), isOn: $hourlyShowsClock)
+                    .accessibilityIdentifier("settings.timeOnHour")
                 TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
                     .accessibilityIdentifier("settings.videoTags")
                 if showsTags {
@@ -5946,6 +6049,14 @@ struct TVSidebarSettingsView: View {
             TVSettingsSection(footer: L10n.text("Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays.")) {
                 ForEach(listed) { section in
                     row(section, layout: layout, listed: listed)
+                }
+                // The website's tabs on now (a yearly review, an activity): the same switch Hide or Show
+                // Sections gives them on iPhone and iPad, which Apple TV had no way to reach (#10394).
+                // Hiding one is remembered for that tab, not for the next one.
+                ForEach(Array(zip(AppSection.activities, Festivals.shared.activities)), id: \.1.id) { section, activity in
+                    TVSettingsToggle(title: section.title, isOn: Binding(get: { Festivals.shared.isShown(activity) },
+                                                                         set: { Festivals.shared.show(activity, $0) }))
+                        .accessibilityIdentifier("settings.sidebar." + section.rawValue)
                 }
             }
             TVSettingsSection {
@@ -6822,7 +6933,7 @@ struct FollowAlertsSettingsGroup: View {
     @AppStorage(ShelfNotifications.alertsEnabledKey) private var chapterAlerts = false
     var body: some View {
         SettingsGroup(title: L10n.text("Following"),
-                      footer: L10n.text("Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch.")) {
+                      footer: L10n.text("Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch.")) {
             Toggle(isOn: $alerts) {
                 FormLabel(symbol: "bell.badge.fill", tint: .red, title: L10n.text("New Episode Alerts"))
             }

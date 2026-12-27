@@ -208,7 +208,11 @@ struct AssistantSettingsView: View {
     var body: some View {
         page
             .task { await model.loadModels() }
-            .onDisappear { assistant.prepare() }
+            .onDisappear {
+                // A key typed and left without Return or Test Connection is kept too (#10396).
+                if model.kind == .apiKey, !model.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { model.saveAPIKey() }
+                assistant.prepare()
+            }
             #if !os(tvOS)
             .confirmationDialog(L10n.text("Clear the conversation?"), isPresented: $confirmsClear) {
                 Button(L10n.text("Clear Conversation"), role: .destructive) { assistant.clear() }
@@ -230,7 +234,7 @@ struct AssistantSettingsView: View {
                     model.setWire(model.wire == .responses ? .chatCompletions : .responses)
                 }
                 TVSettingsField(title: L10n.text("API Key"), text: Binding(get: { model.key }, set: { model.key = $0; model.saveAPIKey() }),
-                                secret: true, emptyValue: model.hasKey ? L10n.text("Saved") : L10n.text("Not set"))
+                                secret: true, emptyValue: model.hasKey ? L10n.text("Key Saved") : L10n.text("Not set"))
                 TVSettingsAction(title: L10n.text("Test Connection"), busy: model.testing) { Task { await model.test() } }
                     .disabled(model.testing || model.parsedURL == nil)
             }
@@ -394,7 +398,7 @@ struct AssistantSettingsView: View {
             FormLabel(symbol: "arrow.left.arrow.right", tint: .gray, title: L10n.text("API"))
         }
         LabeledContent {
-            SecureField(L10n.text("API Key"), text: $model.key, prompt: Text(model.hasKey ? L10n.text("Saved") : model.provider.keyPlaceholder))
+            SecureField(L10n.text("API Key"), text: $model.key, prompt: Text(model.hasKey ? L10n.text("Key Saved") : model.provider.keyPlaceholder))
                 .multilineTextAlignment(.trailing)
                 .autocorrectionDisabled()
                 #if os(iOS)

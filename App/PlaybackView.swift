@@ -938,8 +938,10 @@ import CoreAudio
     private func reactivateAudioSession() {
         #if !os(macOS)
         let session = AVAudioSession.sharedInstance()
-        if session.category != .playback {
-            try? session.setCategory(.playback, mode: .moviePlayback)
+        // Respect Silent Switch (#7707) picks the category; off, this is playback in movie mode as before.
+        let choice = SilentSwitch.session(movie: true)
+        if session.category != choice.avCategory || session.mode != choice.avMode {
+            try? choice.apply()
         }
         try? session.setActive(true)
         // Reports of video far louder than music on iPad + wired EarPods (#5314, #5768): record what
@@ -1556,6 +1558,21 @@ import CoreAudio
             self.configure(channel, url: url, generation: active)
         }
         return true
+    }
+
+    /// AVPlayer can go on waiting in the middle of an episode with ten seconds and more loaded, on a link that only just
+    /// keeps up: pausing and playing again was the way on (#10328). Asked to play after a few seconds of that, as after a jump.
+    private func resumeIfReady(_ item: AVPlayerItem) {
+        let reason = player.reasonForWaitingToPlay
+        guard !isLive, showsPicture, item.status == .readyToPlay, player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+              reason == .toMinimizeStalls || reason == .evaluatingBufferingRate,
+              case let now = player.currentTime(),
+              let loaded = item.loadedTimeRanges.lazy.map(\.timeRangeValue).first(where: { CMTimeRangeContainsTime($0, time: now) }),
+              CMTimeRangeGetEnd(loaded).seconds - now.seconds >= 10 else { readyWaits = 0; return }
+        readyWaits += 1
+        guard readyWaits >= 4 else { return }
+        readyWaits = 0
+        resumeAfterJump()
     }
 
     /// An episode that waits at one position for a minute while more than a minute of its video came in (`StuckPlayback`,
@@ -2273,6 +2290,8 @@ import CoreAudio
     @ObservationIgnored private var jumpResume: Task<Void, Never>?
     /// Where the clock was at the last jump notice or once-a-second sample: none before the first sample, so the
     /// seek that restores a saved place (which has its own start, `restorePositionIfNeeded`) isn't taken for one.
+    /// Seconds spent waiting with enough loaded (`resumeIfReady`).
+    @ObservationIgnored private var readyWaits = 0
     @ObservationIgnored private var clockMark: SeekResume.Clock?
     private func markClock() {
         let seconds = player.currentTime().seconds
@@ -2818,7 +2837,7 @@ import CoreAudio
         #if !os(macOS)
         if !recoveryPause.stayPaused {
             do {
-                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+                try SilentSwitch.session(movie: true).apply()
                 try AVAudioSession.sharedInstance().setActive(true)
             } catch {
                 // Not a reason to stop: the item plays on, its sound once the session can start (AVAudioSession '!pla'
@@ -3996,6 +4015,7 @@ import CoreAudio
         playCopyIfSlow(channel, waiting: item.status == .unknown || item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
                            && player.reasonForWaitingToPlay != .waitingForCoordinatedPlayback, generation: activeGeneration)
         if reopenIfSilent(item, received: next.received, channel: channel, url: url, generation: activeGeneration) { return false }
+        resumeIfReady(item)
         if leaveIfStuck(item, received: next.received, required: next.required, channel: channel) { return false }
         if !showsPicture || next.received == 0 { next.loaded = startEarlyIfKeepingUp(item, streamed: cloud != nil && liveTransfer == nil) }
         if transfer.received == 0, transfer.loaded == 0, next.received > 0 || next.loaded > 0 { note(L10n.text("Receiving video from %@", Self.server(next.host))) }
@@ -4218,6 +4238,7 @@ import CoreAudio
         guard event != .playing, let playback = audiencePlayback, let place = reportedPlace(ended: event == .ended, item: item),
               let progress = TraktScrobble.progress(position: place.time, duration: place.length) else { return }
         WatchAudienceReporter.shared.report(playback, progress: progress, final: event != .paused)
+        BangumiSync.shared.watched(playback, progress: progress)
     }
 
     /// The video's TMDB match key, as the online intro and outro lookup uses it. Debug builds: `-qaTraktItem movie:603`

@@ -503,6 +503,12 @@ struct MusicNowPlayingScreen: View {
                     Label(L10n.text("Lyrics Settings…"), menuIcon: "paintpalette")
                 }
                 .accessibilityIdentifier("music.lyricsLook.open")
+                // The controls leave the lyrics by themselves, a tap brings them back (#8165): also here,
+                // where the lyrics are being read, not only in Music Settings (#10389).
+                Toggle(isOn: $lyricsAutoHide) {
+                    Label(L10n.text("Auto-Hide Controls in Lyrics"), menuIcon: "eye.slash")
+                }
+                .accessibilityIdentifier("music.lyricsAutoHide")
                 Divider()
             }
             if music.sourceStream != nil {
@@ -802,7 +808,7 @@ private struct MusicBarStepAside: ViewModifier {
 }
 
 /// The play order, at the start of the bottom row (#5783, #7890): a tap moves In Order to Shuffle to Repeat One and back.
-/// In Order is the shuffle arrows unlit; Shuffle and Repeat One are lit (#6253; a pale disc first, from #6313). An
+/// In Order is the numbered list; Shuffle and Repeat One are lit on their disc (#6253, #10314; a pale disc first, from #6313). An
 /// audiobook keeps its chapters in order as it keeps its repeat (#3907), and one song has nothing to shuffle.
 private struct MusicShuffleButton: View {
     let music: MusicPlaybackSession
@@ -1272,7 +1278,7 @@ struct MusicCoverLyrics: View {
                             .font(look.font(size: size, weight: index == current ? .semibold : .regular))
                             .foregroundStyle(index == current ? look.sung(.white) : look.upcoming(.white.opacity(0.55)))
                             .lineLimit(1)
-                            .frame(maxWidth: .infinity, minHeight: size * 1.3, maxHeight: size * 1.3, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: size * 1.3, maxHeight: size * 1.3, alignment: (look.pickedAlignment ?? .leading).frame)
                     }
                 }
                 // As high for a last line or two as for all of them, so the controls don't move.

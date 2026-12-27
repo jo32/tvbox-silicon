@@ -55,6 +55,7 @@ struct FloatingTabBar: UIViewRepresentable {
                 // An iPhone with a Home button has no room under its bar for the capsule to float over.
                 let room: CGFloat = window.safeAreaInsets.bottom == 0 ? 22 : 0
                 if tabs.additionalSafeAreaInsets.bottom != room { tabs.additionalSafeAreaInsets.bottom = room }
+                FloatingBarLook.shared.tabs = tabs
                 let bar = tabs.tabBar
                 if self.plate.superview !== bar {
                     self.plate.frame = bar.bounds
@@ -107,7 +108,11 @@ struct FloatingTabBar: UIViewRepresentable {
             // SwiftUI clears the page's choice of light or dark whenever it updates the bar.
             watches.append(bar.observe(\.overrideUserInterfaceStyle) { _, _ in MainActor.assumeIsolated { FloatingBarLook.shared.turn() } })
             // The highlight sets off with the tap, before the page it opens is built.
-            watches.append(bar.observe(\.selectedItem) { [weak self] _, _ in MainActor.assumeIsolated { self?.place() } })
+            watches.append(bar.observe(\.selectedItem) { [weak self] _, _ in MainActor.assumeIsolated {
+                self?.place()
+                // Once the tab is open: the bar takes its look then, not when the tab left has faded out.
+                DispatchQueue.main.async { FloatingBarLook.shared.turn() }
+            } })
             for item in watched {
                 watches.append(item.observe(\.standardAppearance) { [weak self] item, _ in MainActor.assumeIsolated { self?.fit(item) } })
                 watches.append(item.observe(\.scrollEdgeAppearance) { [weak self] item, _ in MainActor.assumeIsolated { self?.fit(item) } })
@@ -165,6 +170,8 @@ struct FloatingTabBar: UIViewRepresentable {
         private static let inner: CGFloat = 4
         /// iOS 26's height, and how far down its tabs sit in it.
         private static let tall: CGFloat = 62, drop: CGFloat = 6
+        /// How much further down icons without names sit, to stand in the middle.
+        private static let namelessDrop: CGFloat = 7
 
         private static func nameWidth(_ item: UITabBarItem) -> CGFloat {
             max(28, ((item.title ?? "") as NSString).size(withAttributes: [.font: font]).width.rounded(.up))
@@ -229,10 +236,13 @@ struct FloatingTabBar: UIViewRepresentable {
                 capsule = CGRect(x: margin, y: 0, width: bar.bounds.width - 2 * margin, height: height)
                 seat(buttons)
                 var x = margin + inner
+                // With the names off the system still leaves their room under the icons, which then sat high (#10318).
+                let nameless = items.allSatisfy { ($0.title ?? "").isEmpty }
+                let top = Self.drop + (nameless ? Self.namelessDrop : 0)
                 seatedWidth = bar.bounds.width
                 seats = zip(buttons, Self.widths(items, in: room)).map { button, width in
                     defer { x += width }
-                    return (button, CGRect(x: x, y: Self.drop, width: width, height: 48))
+                    return (button, CGRect(x: x, y: top, width: width, height: 48))
                 }
                 buttons.forEach(settle)
             } else {
@@ -402,6 +412,7 @@ private struct GlassPlate: UIViewRepresentable {
     /// What the page on screen paints itself in; nil for one that follows the app.
     private(set) var page: ColorScheme?
     @ObservationIgnored fileprivate weak var bar: UITabBar? { didSet { if bar !== oldValue { turn() } } }
+    @ObservationIgnored fileprivate weak var tabs: UITabBarController?
     /// The pages on screen that have a say, the latest to appear last. A page under another, or in another tab, has left the window.
     @ObservationIgnored private var pages: [Weak] = []
     private struct Weak { weak var page: FloatingBarInk.Marker? }
@@ -417,8 +428,15 @@ private struct GlassPlate: UIViewRepresentable {
         turn()
     }
 
+    /// iOS 18 fades from one tab to the next, and the one left stays in the window until then: the bar kept its dark look
+    /// over a light page for over half a second, then snapped (#10297).
+    private func isLeaving(_ page: UIView) -> Bool {
+        guard let tabs, let all = tabs.viewIfLoaded, let open = tabs.selectedViewController?.viewIfLoaded else { return false }
+        return page.isDescendant(of: all) && !page.isDescendant(of: open)
+    }
+
     fileprivate func turn() {
-        let style = pages.last?.page?.style ?? .unspecified
+        let style = pages.last { $0.page.map { !isLeaving($0) } ?? false }?.page?.style ?? .unspecified
         let scheme: ColorScheme? = style == .unspecified ? nil : style == .dark ? .dark : .light
         if page != scheme { page = scheme }
         guard let bar, bar.overrideUserInterfaceStyle != style else { return }

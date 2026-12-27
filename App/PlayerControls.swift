@@ -212,6 +212,9 @@ private final class PlayerButton: UIButton {
         measure()
     }
 
+    /// The glyph's colour: white, or orange while what it stands for is on (#10220).
+    func set(tint: UIColor) { glyph.tintColor = tint }
+
     func set(words text: NSAttributedString?) {
         guard text != words.attributedText else { return }
         words.attributedText = text
@@ -724,7 +727,12 @@ final class PlayerControlsController: UIViewController {
         if s.backToLive { name(backToLive, "dot.radiowaves.left.and.right", L10n.text("Back to Live")); list.append(backToLive) }
         if s.muted { choice.append(mute) }
         if let on = s.danmaku { danmaku.set(crossed: !on); danmaku.accessibilityValue = L10n.text(on ? "On" : "Off"); choice.append(danmaku) }
-        if let on = s.subtitles { subtitles.set(symbol: on ? "captions.bubble.fill" : "captions.bubble"); choice.append(subtitles) }
+        if let on = s.subtitles {
+            subtitles.set(symbol: on ? "captions.bubble.fill" : "captions.bubble")
+            subtitles.set(tint: on ? .systemOrange : .white)
+            subtitles.accessibilityValue = L10n.text(on ? "On" : "Off")
+            choice.append(subtitles)
+        }
         if let value = s.speed { setSpeed(value); choice.append(speed) }
         if let turned = s.rotated {
             rotate.set(symbol: turned ? "rectangle.portrait.rotate" : "rectangle.landscape.rotate")
