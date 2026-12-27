@@ -2488,6 +2488,11 @@ private struct DiscoverListView: View {
         }
         .background { DiscoverCanvas(poster: items.first?.poster) }
         .foregroundStyle(.white).preferredColorScheme(.dark)
+        #if os(macOS)
+        // `preferredColorScheme` doesn't reach the page in a light window, as the Calendar page found (#9904):
+        // without this the toolbar title stayed black on the dark canvas after darkToolbarTitle() (#10230).
+        .environment(\.colorScheme, .dark)
+        #endif
         .navigationTitle(feed.title)
         #if os(macOS)
         .darkToolbarTitle()
