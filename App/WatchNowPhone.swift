@@ -297,10 +297,7 @@ private struct WatchNowPhoneBackdrop: View {
                 // Mid-swipe the two covers mix by the finger's progress, as Discover's hero does (#6577): flipping
                 // with the selection ran a timed crossfade over the page background while the page was still
                 // half-swiped, the colour out of step with the cover and white showing through (#7840).
-                let position = min(max(state.pageProgress, 0), CGFloat(entries.count - 1))
-                let first = Int(position.rounded(.down))
-                let next = min(first + 1, entries.count - 1)
-                let mix = position - CGFloat(first)
+                let (first, next, mix) = HeroLoop.blend(at: Double(state.pageProgress), count: entries.count)
                 ZStack(alignment: .top) {
                     DiscoverBackdrop(paint: state.paints[entries[first].id] ?? state.paint, width: width, heroHeight: height,
                                      scrollY: state.scrollY, trailer: nil, playsTrailer: false, usesPosterTint: usesPosterTint, fitsWidth: height > width, shadesLeading: leads)
@@ -330,31 +327,22 @@ private struct WatchNowPhoneBackdrop: View {
 }
 
 /// Feeds the hero pager's fractional page and whether a swipe is moving it to the backdrop's blend (#7840), on
-/// systems with scroll geometry and phase. Before them the backdrop keeps its selection crossfade. There too, a pull on
-/// past the last page goes on to the first, and a pull on past the first page goes back to the last (`HeroLoop`), once
-/// the pages are back in place.
+/// systems with scroll geometry and phase. Before them the backdrop keeps its selection crossfade. `lead`: the pages before
+/// the first title (`HeroLoop`); `rested` runs once the pages stand still.
 private struct WatchNowHeroScrollFeed: ViewModifier {
     let width: CGFloat
     let state: WatchNowHeroState
-    let wrap: (HeroLoop.Wrap) -> Void
-    @State private var dragStart = 0.0
-    @State private var pending: HeroLoop.Wrap?
+    let lead: Int
+    let rested: () -> Void
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 18, macOS 15, *) {
             content
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                    width > 0 ? (geometry.contentOffset.x + geometry.contentInsets.leading) / width : 0
+                    width > 0 ? (geometry.contentOffset.x + geometry.contentInsets.leading) / width - CGFloat(lead) : 0
                 } action: { _, value in state.pageProgress = value }
-                .onScrollPhaseChange { old, phase, context in
+                .onScrollPhaseChange { _, phase in
                     state.dragging = phase == .interacting || phase == .decelerating
-                    let offset = Double(context.geometry.contentOffset.x + context.geometry.contentInsets.leading)
-                    if phase == .interacting {
-                        dragStart = offset; pending = nil
-                    } else if old == .interacting {
-                        pending = HeroLoop.wrap(from: dragStart, released: offset,
-                                                end: Double(context.geometry.contentSize.width - width))
-                    }
-                    if phase == .idle, let pending { self.pending = nil; wrap(pending) }
+                    if phase == .idle { rested() }
                 }
         } else {
             content
@@ -373,8 +361,13 @@ private struct WatchNowPhoneHero: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var cover = CoverZoom()
-    /// The loop to the other end is landing: the pager's own reports are not a swipe (#9995).
-    @State private var wrapping = false
+    /// The copy at an end the pager is on, until it rests and moves to the page itself (`HeroLoop`).
+    @State private var copy: String?
+    private static let before = "\u{1F}before", after = "\u{1F}after"
+    /// Going round needs the scroll phase, to know when the pages rest.
+    private var loops: Bool { if #available(iOS 18, *) { entries.count > 1 } else { false } }
+    /// The title a page's id stands for.
+    private func title(_ id: String) -> String? { id == Self.before ? entries.last?.id : id == Self.after ? entries.first?.id : id }
     #else
     @State private var hovering = false
     #endif
@@ -415,44 +408,35 @@ private struct WatchNowPhoneHero: View {
             #else
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
+                    if loops, let last = entries.last { page(last).frame(width: width, height: height).accessibilityHidden(true).id(Self.before) }
                     ForEach(entries) { entry in
                         page(entry).frame(width: width, height: height).id(entry.id)
                     }
+                    if loops, let first = entries.first { page(first).frame(width: width, height: height).accessibilityHidden(true).id(Self.after) }
                 }
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.paging)
-            .scrollPosition(id: Binding(get: { selectedID }, set: { id in
-                // While the loop to the other end lands, the pager reporting a page on the way
-                // must not flip the selection back and fight the jump (#9995).
-                if wrapping {
-                    if id == state.selected { wrapping = false }
-                    return
-                }
-                guard let id, id != state.selected else { return }
+            .scrollPosition(id: Binding(get: {
+                if let copy, title(copy) == selectedID { copy } else { selectedID }
+            }, set: { id in
+                guard let id, let shown = title(id) else { return }
+                // Reported once the pages rest already: straight to the page itself.
+                let next = id != shown && state.dragging ? id : nil
+                if copy != next { copy = next }
+                guard shown != state.selected else { return }
                 // Mid-swipe the backdrop follows the finger (`pageProgress`), so the selection flipping needs no
                 // timed crossfade of its own (#7840).
-                if state.dragging { state.selected = id }
-                else { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = id } }
+                if state.dragging { state.selected = shown }
+                else { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = shown } }
             }))
             .scrollIndicators(.hidden)
-            .modifier(WatchNowHeroScrollFeed(width: width, state: state) { wrap in
-                let target: String?
-                switch wrap {
-                case .first: target = entries.first?.id
-                case .last: target = entries.last?.id
-                }
-                guard let target, state.selected != target else { return }
-                // No timed animation on the selection here: with one, the pager scrolls back through
-                // every page to reach the other end, the backdrop and title out of step on the way, and
-                // the next swipe judders (#9995). Without it the pages jump straight there, and the
-                // backdrop still crossfades on its own `.animation(value: state.selected)`.
-                wrapping = true
-                state.selected = target
+            // No animation from the copy to its page: with one the pager would scroll back through every title (#9995).
+            .modifier(WatchNowHeroScrollFeed(width: width, state: state, lead: loops ? 1 : 0) {
+                guard copy != nil else { return }
+                var still = Transaction(); still.disablesAnimations = true
+                withTransaction(still) { copy = nil }
             })
-            // The pager may never report the wrapped page back (it is already the selection), so the
-            // guard in the setter cannot be the only way out: the next swipe ends the landing.
-            .onChange(of: state.dragging) { _, dragging in if dragging { wrapping = false } }
             // The whole banner, as Discover's: its picture is the page's backdrop.
             .zoomCover(cornerRadius: 0).environment(\.coverZoom, cover)
             #endif
