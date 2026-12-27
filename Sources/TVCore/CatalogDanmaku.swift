@@ -230,6 +230,16 @@ public enum CatalogDanmakuMatcher {
         return (base, String(text[range].filter { $0.isASCII && $0.isNumber }))
     }
 
+    /// What the search field starts with: the title without the year its source put after it ("新聊斋2026"), which the
+    /// services' own search finds nothing for (#10416). A year that isn't the work's ("请回答1988") is part of the title.
+    public static func searchTitle(_ title: String, year: String?, now: Date = Date()) -> String {
+        let text = withoutReleaseNotes(title)
+        guard let split = trailingYear(text), let number = Int(split.year) else { return text }
+        if let year, !year.isEmpty { return year.contains(split.year) ? split.title : text }
+        let current = Calendar(identifier: .gregorian).component(.year, from: now)
+        return (current - 1...current + 1).contains(number) ? split.title : text
+    }
+
     private static func candidatesAsNamed(title: String, year: String?, source: DanmakuProvider, matchingMode: DanmakuTitleMatchingMode,
                                           in results: [CatalogDanmakuAnime]) -> [CatalogDanmakuAnime] {
         let metadata = titleMetadata(title), key = canonicalTitle(metadata.title) , requestedSeason = SeasonTitles.parse(metadata.title).season, work = workKey(metadata.title)

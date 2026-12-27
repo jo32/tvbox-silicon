@@ -2340,6 +2340,12 @@
 "Font Size" = "字号";
 "Line Spacing" = "行距";
 "Lyrics Blur" = "歌词模糊";
+"Font Weight" = "字体粗细";
+"Lyrics Light" = "细体";
+"Regular" = "常规";
+"Semibold" = "半粗";
+"Text Alignment" = "文字对齐";
+"Center" = "居中";
 "Margins" = "页边距";
 "Appearance" = "外观";
 "Light" = "浅色";
@@ -3485,6 +3491,7 @@
 "Page Adjustments" = "页面调节";
 "Split Wide Pages" = "拆分跨页";
 "Trim Margins" = "裁剪白边";
+"Scroll Scrubber" = "滑动条";
 "Two Pages in Landscape" = "横屏双页";
 "First Page Alone" = "首页单独显示";
 "Mark as Read Up to Here" = "标为已读到此处";
@@ -3605,7 +3612,7 @@
 "High" = "高";
 "HDR Strength" = "HDR 强度";
 "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "“HDR 强度”决定高光提亮多少；人脸等中间调保持不变。";
-"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "关注的剧集播出新集时收到通知。“追剧日历”的菜单里也有同一个开关。";
+"Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch." = "关注的剧集播出新集，或上映前收藏的电影上映时收到通知。“追剧日历”的菜单里也有同一个开关。";
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "它还能边看边翻译字幕：在播放器的“字幕”菜单里打开“用助手翻译”。";
 "Check All" = "全部检测";
 "Checking %@ of %@" = "正在检测 %@/%@";
@@ -3627,6 +3634,9 @@
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "轻点“编辑”后拖动栏目调整顺序。关闭的栏目只是不在“现在观看”中显示。";
 "Press and hold a shelf to move it." = "按住栏目可以移动它。";
 "Drag a shelf to move it." = "拖动栏目可调整顺序。";
+"Music Shelves" = "音乐榜单";
+"Shelf Display" = "榜单展示样式";
+"Thumbnails" = "缩略图";
 "Play Music Video" = "播放 MV";
 "Music Videos" = "MV";
 "Latest Music Videos" = "最新 MV";
@@ -3905,6 +3915,7 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "这个歌单建在另一台设备上，歌曲多到 iCloud 放不下，所以只同步了名称。在这里加入的歌曲只保存在这台设备上。";
 "Date Added" = "添加日期";
 "Custom Order" = "自定顺序";
+"Import Time" = "导入时间";
 "Arrange Songs" = "调整歌曲顺序";
 "Drag songs to reorder them. Songs you add go on top." = "拖动歌曲即可调整顺序。新添加的歌曲会排在最前面。";
 "Unknown Artist" = "未知艺人";
@@ -4253,6 +4264,7 @@
 "Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "只有脚本文件本身会被加密，它导入的模块仍以普通文件加载。CatPaw 包、JAR 爬虫和由多个文件组成的插件无法做成私有脚本。";
 "Save to Files…" = "存储到“文件”…";
 "Save…" = "存储…";
+"Key Saved" = "密钥已保存";
 "Saved." = "已存储。";
 "Keep the original file: a private script can't be turned back into it." = "请保留原文件：私有脚本无法再变回原文件。";
 "This file is already a private script." = "这个文件已经是私有脚本。";
@@ -4928,6 +4940,7 @@
 "Show Page Count" = "显示页码";
 "Look Up" = "查词";
 "Press and Hold" = "长按";
+"Press and Hold to Read Aloud" = "长按开始朗读";
 "Search the Other %lld Sources" = "搜索其余 %lld 个源";
 "Video Playlist" = "播放列表";
 "Add to Video Playlist" = "添加到播放列表";
@@ -4960,7 +4973,6 @@
 "Importing %lld songs." = "正在导入 %lld 首歌曲。";
 "Use This File" = "使用此文件";
 "Don't Use" = "不使用";
-"The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 条会显示处理进度，较早的打开后再查看。";
 "Cover Shape" = "封面形状";
 "Landscape Covers" = "横版";
 "Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "选「横版」时，片源列表里的封面都横着显示，适合封面是视频截图的片源。「自动」按片源的设置或最先加载的几张封面决定。";
@@ -4969,6 +4981,8 @@
 "Leave the name empty to show the server's address again." = "名称留空则重新显示服务器地址。";
 "Pause When Locked" = "锁屏时暂停";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打开“锁屏时暂停”后，锁定设备会暂停视频，即使打开了“后台播放声音”或“画中画”也一样。设备需要设置密码，暂停可能在屏幕变黑后几秒才生效。";
+"Respect Silent Switch" = "尊重静音开关";
+"With Respect Silent Switch on, video and music are silent while the iPhone's silent switch is on. Sound then stops in the background and with the screen off, even with Play Sound in Background or Picture in Picture on." = "打开“尊重静音开关”后，iPhone 静音开关打开时视频和音乐都会静音。此时切到后台或熄屏后声音会停止，即使打开了“后台播放声音”或“画中画”也一样。";
 
 "Jump to Bottom" = "跳到底部";
 "Jump to the End" = "跳到来源末尾";
@@ -4998,6 +5012,7 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "封面沉浸色";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "让精选封面为发现和现在观看页面染色。关闭后使用应用的颜色主题。";
+"Show Home Hero Poster" = "显示主页大海报";
 
 /* Merge round 48: source switching, air times */
 "Set Air Time" = "设置更新时间";
@@ -5123,6 +5138,10 @@
 "Nothing to Show Yet" = "暂时没有内容";
 "Watch, listen or read something, and it appears here." = "看过、听过或读过的内容会出现在这里。";
 "Looking back…" = "正在回顾…";
+"A year on Yingxia" = "在映匣的一年";
+"%lld plays" = "播放 %lld 次";
+"Happy New Year" = "新年快乐";
+"May %@ bring you good films, good songs and good books" = "愿 %@ 年有好片、好歌和好书相伴";
 "In Your Words" = "你想说的话";
 "Opening Words" = "开场文字";
 "Closing Words" = "结尾文字";
@@ -5172,12 +5191,8 @@
 "Unstar" = "取消星标";
 "New Chapters First" = "新章节优先";
 "Radio" = "电台";
-"Add a station by its stream address" = "按流地址添加电台";
 "No Radio Stations Yet" = "还没有电台";
-"Add a station by its stream address, and it plays live here." = "按流地址添加电台，即可在这里直播收听。";
 "Add Station" = "添加电台";
-"Station Name" = "电台名称";
-"Stream Address" = "流地址";
 "That isn't a web stream address." = "这不是一个网络流地址。";
 "Remove Station" = "删除电台";
 "Refresh Subscriptions" = "刷新订阅";
@@ -5261,6 +5276,8 @@
 "Featured Comics" = "精选漫画";
 "This page is too long to color." = "这一页太长，无法上色。";
 "With My API Key" = "用我的 API 密钥";
+"Text Recognition" = "文字识别";
+"Reading pages on this device" = "正在本机识别页面文字";
 "Coloring pages on this device" = "正在本机为页面上色";
 "This page couldn't be colored on this device." = "本机无法给这一页上色。";
 "Picture Models" = "图片模型";
@@ -5271,3 +5288,112 @@
 "Imported Books" = "导入的图书";
 "Books you add stand on this shelf." = "加入的图书会放在这个书架上。";
 "No books in “%@”." = "“%@”里没有图书。";
+"I Want One" = "我想要";
+"You Want This" = "已想要";
+"Updated" = "更新";
+"Word Count" = "字数";
+"Add to Bangumi" = "添加到 Bangumi";
+"Plan to Read" = "想读";
+"Reading Now" = "在读";
+"Finished Reading" = "读过";
+"On Hold" = "搁置";
+"Dropped" = "抛弃";
+"My Rating" = "我的评分";
+"Remove Rating" = "删除评分";
+"Not saved. Try again." = "没有保存，请重试。";
+"%lld votes" = "%lld 人评分";
+"Volume %lld" = "第 %lld 卷";
+"Signed in to Bangumi" = "已登录 Bangumi";
+"Not signed in to Bangumi." = "未登录 Bangumi。";
+"Bangumi didn't accept this token. It may be mistyped or expired." = "Bangumi 不接受这个令牌，可能输入有误或已过期。";
+"Bangumi didn't answer (%lld). Try again later." = "Bangumi 没有响应（%lld），请稍后再试。";
+"1. Get a Token" = "1. 获取令牌";
+"2. Paste It Here" = "2. 粘贴到这里";
+"Sign in on Bangumi's page, create an access token and copy it. It works for up to a year." = "在 Bangumi 网页上登录，创建一个访问令牌并复制。令牌最长一年有效。";
+"The token stays in this device's Keychain. Scores show without signing in." = "令牌只保存在本设备的钥匙串中。不登录也会显示评分。";
+"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out." = "你读的漫画和小说会在 Bangumi 上标为“在读”，并记录读完的最后一章；看过的动画剧集会标为“看过”。那里的进度不会倒退。导入的书、你自己的书籍服务器和无痕模式不会同步。";
+"Connect to Bangumi" = "连接 Bangumi";
+"Sync the anime you watch and the books you read, and rate your books." = "同步看过的动画和阅读进度，为读过的作品打分。";
+"Get a Token on Bangumi" = "去 Bangumi 获取令牌";
+"Paste the token here" = "在这里粘贴令牌";
+"Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "在网页上登录后创建令牌并复制。令牌只保存在本设备的钥匙串中。";
+
+"Data Saver" = "省流模式";
+"On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality." = "在蜂窝数据等计费网络下，TMDB 图片以较小尺寸加载；Wi-Fi 下保持高清。";
+"Minimal" = "简洁";
+"Full" = "满屏";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "预设会同时设置区域、字号、不透明度、速度、行距、密度和弹幕类型。改动其中任何一项后即为自定。";
+"Show Time on the Hour" = "整点显示时间";
+"Precache Limit" = "预取上限";
+"No Limit" = "无上限";
+"%lld MB" = "%lld MB";
+"Back to Reading" = "回到正在朗读";
+"Brightness Left, Episodes Right" = "左侧亮度，右侧切换集数";
+"Lyrics Medium" = "中等";
+"Watching Now" = "在看";
+"%lld episodes watched" = "看过 %lld 集";
+
+/* Coming Soon (#9110) */
+"Added to Favorites" = "已加入收藏";
+"We'll remind you the day it opens" = "上映当天会提醒你";
+"Remind Me" = "提醒我";
+"Turn Off Reminder" = "取消提醒";
+"In theaters today" = "今天上映";
+/* Settings › Local Cache › AI Models */
+"AI Models" = "AI 模型";
+"Colors black-and-white comic pages" = "为黑白漫画上色";
+"Reads comic pages for Translate Page" = "识别漫画里的文字，供“翻译本页”使用";
+"Sharpens anime and comic pages quickly" = "让动画和漫画更清晰，速度快";
+"Sharpens the most and removes compression noise" = "最清晰，并去除压缩噪点";
+"Reads novels aloud" = "朗读小说";
+"Turns speech in videos into subtitles" = "把视频里的语音变成字幕";
+"Speech" = "语音";
+"These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time." = "这些模型在本机运行，不包含在 App 里。首次用到时会自动下载，也可以在这里提前下载。";
+"Delete %@?" = "删除“%@”？";
+"It downloads again the next time it's needed." = "下次用到时会重新下载。";
+"Download" = "下载";
+
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "已添加电台列表（%lld 个电台），可在“音乐 › 电台”中收听。";
+"“%@” couldn't be refreshed. Its stations stay as they were." = "“%@”刷新失败，原有电台保持不变。";
+"Add one station, or a whole radio playlist, and it plays live here." = "添加单个电台或整份电台列表，即可在这里直播收听。";
+"Add stations and radio playlists" = "添加电台和电台列表";
+"Paste one station's stream, or a playlist (M3U or TXT) of many. A playlist's stations are refreshed every day." = "粘贴单个电台的流地址，或包含多个电台的列表（M3U 或 TXT）。列表里的电台每天刷新。";
+"Station or Playlist Address" = "电台或列表地址";
+"My Stations" = "我的电台";
+"Radio Playlists" = "电台列表";
+"Search Stations" = "搜索电台";
+"%lld stations" = "%lld 个电台";
+"Add in Sources" = "前往点播源添加";
+"Couldn't Refresh" = "刷新失败";
+"Stations and radio playlists, played live in Music." = "电台和电台列表，在音乐中直播收听。";
+"Unsubscribe from “%@”" = "取消订阅“%@”";
+"Radio Sources" = "电台源";
+
+/* Settings › Local Cache › Enhance Low-Bitrate Songs */
+"Enhance Low-Bitrate Songs" = "低音质歌曲增强";
+"Enhancing estimates the sound MP3 compression removed; it doesn't bring back the original. It is for kept songs of 128 kbps or less, runs in the background, and pauses when this device is hot, in Low Power Mode or short of memory. The original files aren't changed, and switching this off deletes the enhanced copies." = "增强是估算 MP3 压缩时丢掉的声音，并不能还原原音。只处理已缓存的 128 kbps 及以下的歌曲，在后台进行；设备发热、开启低电量模式或内存不足时会暂停。原文件不会改动，关闭后会删除增强版本。";
+"%1$lld of %2$lld low-bitrate songs enhanced" = "低音质歌曲共 %2$lld 首，已增强 %1$lld 首";
+"This device is too slow for it." = "这台设备速度不够，无法使用。";
+"Downloading the model… %@" = "正在下载模型… %@";
+"Music Enhancement" = "音乐增强";
+"Estimates the detail low-bitrate songs lost" = "估算低音质歌曲丢失的细节";
+"This also turns off Enhance Low-Bitrate Songs and deletes the enhanced copies." = "同时会关闭「低音质歌曲增强」并删除增强版本。";
+"Enhanced" = "已增强";
+"Close Book and Keep Listening" = "关闭书本，继续听";
+"Opens the book" = "打开这本书";
+"Video Tags Corner" = "视频标签位置";
+"Top Left" = "左上角";
+"Top Right" = "右上角";
+"Bottom Left" = "左下角";
+"Bottom Right" = "右下角";
+"Follow Primary Subtitles" = "紧跟主字幕";
+"Last Filters" = "上次筛选";
+"Show Book Title" = "显示书名";
+"Show Reading Progress" = "显示阅读进度";
+"Search Cached Songs" = "搜索已缓存歌曲";
+"Recently Saved" = "最近缓存";
+"No Cached Songs Match" = "没有匹配的已缓存歌曲";
+"No cached song's title, artist or album matches the search." = "没有已缓存歌曲的歌名、艺人或专辑与搜索匹配。";
+"System Voices" = "系统语音";
+"Continue Listening" = "继续听书";
+"Clock Position" = "时钟位置";

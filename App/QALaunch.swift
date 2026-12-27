@@ -262,11 +262,13 @@ enum QALaunch {
         }
         // `-qaFakeHistory 1` records three made-up titles at the end, two thirds and a quarter, without a source, for
         // Continue Watching's covers.
-        if UserDefaults.standard.bool(forKey: "qaFakeHistory") {
+        if UserDefaults.standard.integer(forKey: "qaFakeHistory") > 0 {
             let origin = URL(string: "https://qa.invalid/sub.json")!
-            for (index, fraction) in [1.0, 0.64, 0.27].enumerated() {
+            // More than 3 fills the History page, for scrolling it.
+            for index in 0..<max(3, UserDefaults.standard.integer(forKey: "qaFakeHistory")) {
+                let fraction = [1.0, 0.64, 0.27][index % 3]
                 let context = PlaybackHistoryContext(origin: origin, sourceKey: "qa", sourceName: "QA", videoID: "qa\(index)",
-                                                     videoName: ["Northern Lights", "Harbor Days", "The Long Road"][index],
+                                                     videoName: ["Northern Lights", "Harbor Days", "The Long Road"][index % 3] + (index < 3 ? "" : " of " + String(UnicodeScalar(UInt8(65 + index % 26))) + String(UnicodeScalar(UInt8(97 + index / 26 % 26)))),
                                                      poster: URL(string: "https://picsum.photos/seed/yingxia\(index)/800/450"),
                                                      episodeID: "e1", episodeName: "Episode 1", episodeFlag: "qa")
                 store.playbackHistory.record(context, position: 1200 * fraction, duration: 1200, now: Date().addingTimeInterval(Double(-index * 60)))
@@ -575,7 +577,10 @@ enum QALaunch {
     /// The pushed page to show as the section's root, so detail screens can be captured without taps.
     @MainActor @ViewBuilder static func page(for section: AppSection, store: Store) -> some View {
         // Pages that need no subscription, so an App Store build (`-qaAppStore 1`) can show them before one is added.
-        if section == self.section, store.subscription == nil, page == "cloud-accounts" {
+        if section == self.section, page == "bangumi" {
+            // `-qaPage bangumi`: Settings › Bangumi, against `-qaBangumi http://127.0.0.1:<port>`; `-qaBangumiUser <name>` signs in.
+            BangumiAccountView()
+        } else if section == self.section, store.subscription == nil, page == "cloud-accounts" {
             CloudDriveView()
         } else if section == self.section, store.subscription == nil, let page, page.hasPrefix("cloud-login:"),
                   let drive = CloudDriveQRLogin.Drive(rawValue: String(page.dropFirst("cloud-login:".count))) {
@@ -605,6 +610,14 @@ enum QALaunch {
             #else
             MusicSoundView()
             #endif
+        } else if section == self.section, page == "radio" {
+            // Music › Radio: `-qaSection live -qaPage radio [-qaRadio <playlist address>] [-qaRadioPlay 1]`.
+            RadioView().task {
+                if let list = UserDefaults.standard.string(forKey: "qaRadio") { _ = try? await RadioStations.shared.add(name: "", address: list) }
+                if UserDefaults.standard.bool(forKey: "qaRadioPlay"), let station = RadioStations.shared.all.first {
+                    store.music.play(MusicQueue(tracks: [station.track], start: 0, source: L10n.text("Radio")))
+                }
+            }
         } else if section == self.section, page == "loading-animation" {
             // Settings › Playback › Loading Animation.
             LoadingAnimationSettingsView()
@@ -636,6 +649,12 @@ enum QALaunch {
         } else if section == self.section, page == "cache" {
             // `-qaPage cache`: Settings › Local Cache (cached comics among it), with or without a subscription.
             CacheSettingsView()
+        } else if section == self.section, page == "ai-models" {
+            // `-qaPage ai-models`: Settings › Local Cache › AI Models.
+            AIModelsView()
+        } else if section == self.section, page == "store" {
+            // `-qaPage store`: Settings › Store as the Mac and Apple TV open it; `-qaWishes <url>` for a local server.
+            StoreView()
         } else if section == self.section, page == "app-lock" {
             // `-qaPage app-lock`: App Lock's settings on a page of their own (#2978), with or without a subscription.
             SettingsPage(title: L10n.text("App Lock"), symbol: "lock.fill", glassCards: true) { AppLockSettingsSection() }
@@ -829,7 +848,7 @@ enum QALaunch {
             // `-qaPage live-plugin-qr:<pluginId>`: the plugin's QR sign-in, in the page itself.
             case "live-plugin-qr":
                 if let plugin = parts.dropFirst().first.flatMap({ LivePlugins.shared.installed($0) }) { QALivePluginQR(plugin: plugin) }
-            // `-qaPage music-sources:<channels|lx|extensions|spiders|servers|local>`: a kind of music source's page, from Sources › Music.
+            // `-qaPage music-sources:<channels|lx|extensions|spiders|radio|servers|local>`: a kind of music source's page, from Sources › Music.
             case "music-sources":
                 if let kind = parts.dropFirst().first.flatMap(MusicSourceKind.init(rawValue:)) { MusicSourcesPage(kind: kind) }
             #if !os(tvOS)
@@ -890,7 +909,7 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page.hasPrefix("downloads-show:") { return true }
-        return ["site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "tv-sidebar", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "trakt", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["store", "site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "tv-sidebar", "cache", "playback", "loading-animation", "music-sound", "radio", "privacy", "app-lock", "licenses", "app-icon", "ai-models", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "trakt", "bangumi", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

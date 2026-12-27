@@ -182,10 +182,7 @@ public actor BadgePacks {
         if let task = fetching[address] { return await task.value }
         tried.insert(address)
         let task = Task.detached(priority: .utility) { () -> Bool in
-            var request = URLRequest(url: address, timeoutInterval: 20)
-            request.cachePolicy = .reloadIgnoringLocalCacheData
-            guard let (data, response) = try? await MetadataProxy.data(for: request),
-                  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+            guard let data = await BadgeDownload.data(address),
                   let pack = try? BadgePack(data: data), pack.count > 0 else { return false }
             let saved = BadgePacks.file(for: address)
             try? FileManager.default.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -236,6 +233,31 @@ public actor BadgePacks {
     }
 }
 
+/// A pack or one of its pictures from the metadata relay, and from its own host once the relay fails, refuses or takes
+/// too long, as covers load (`MetadataProxy.first`). A relay that stalled held each picture back for its whole 20 s, and
+/// one that refused left it out for good: the row stayed on the plain tags however often it was refreshed (#10219).
+enum BadgeDownload {
+    private static let pace = MetadataProxy.Pace()
+
+    static func data(_ url: URL, session: URLSession = .shared) async -> Data? {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let direct = request, relayed = MetadataProxy.route(request)
+        guard relayed.url != direct.url else { return try? await load(direct, session: session, relay: false) }
+        return try? await MetadataProxy.first(pace: pace) { try await load(relayed, session: session, relay: true) }
+            host: { try await load(direct, session: session, relay: false) }
+    }
+
+    private static func load(_ request: URLRequest, session: URLSession, relay: Bool) async throws -> Data {
+        let (data, response) = try await session.data(for: request)
+        if let http = response as? HTTPURLResponse {
+            guard (200..<300).contains(http.statusCode), !relay || http.value(forHTTPHeaderField: MetadataProxy.mark) != nil
+            else { throw URLError(.badServerResponse) }
+        }
+        return data
+    }
+}
+
 /// Badge pictures saved under Caches, by their exact address (#10032, #8079). The pack itself was already saved,
 /// but its pictures lived only in memory caches shared with artwork: every launch downloaded them again, and they
 /// arrived one by one over the seek bar, changing the row's width as each landed. A saved picture is read back
@@ -260,11 +282,7 @@ public enum BadgePictures {
 
     static func data(for url: URL, in directory: URL) async -> Data? {
         if let saved = saved(for: url, in: directory) { return saved }
-        var request = URLRequest(url: url, timeoutInterval: 20)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        guard let (data, response) = try? await MetadataProxy.data(for: request),
-              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-              !data.isEmpty else { return nil }
+        guard let data = await BadgeDownload.data(url), !data.isEmpty else { return nil }
         save(data, for: url, in: directory)
         return data
     }

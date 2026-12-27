@@ -425,3 +425,22 @@ private actor MangaPluginGate {
     #expect(info.categoryParts.first?.categories == ["全部"])
     #expect(await gate.requests.count == 2)  // answered from the kept home, not the failing spider
 }
+
+/// A pull to refresh forgets the kept explore answer and nothing else: the same explore page is
+/// asked again instead of serving the ten-minute copy, as the Manga page's refresh relies on.
+@Test func mangaForgetExploreAsksTheExplorePageAgain() async throws {
+    let key = UUID().uuidString
+    let sources = MangaSources(root: FileManager.default.temporaryDirectory.appendingPathComponent(key))
+    sources.list = [MangaInstalledSource(key: key, name: key, version: "1", installed: Date(), revision: "a", kind: "py")]
+    let gate = MangaPluginGate(hold: 0)
+    let runtime = MangaRuntime(sources: sources) { params in
+        _ = await gate.request(params)
+        return ["list": [["vod_id": "comic", "vod_name": "First"]]]
+    }
+    _ = try await runtime.explore(key, page: 0, cursor: nil)
+    _ = try await runtime.explore(key, page: 0, cursor: nil)
+    #expect(await gate.requests.count == 1)  // the kept home answers the second ask
+    await runtime.forgetExplore(key)
+    _ = try await runtime.explore(key, page: 0, cursor: nil)
+    #expect(await gate.requests.count == 2)
+}

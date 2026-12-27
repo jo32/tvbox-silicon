@@ -532,6 +532,8 @@ final class DanmakuEngine: @unchecked Sendable {
     private var speed = DanmakuStyle.standardSpeed
     private var scroll = true, top = true, bottom = true
     private var fontSize: CGFloat = 24
+    private let outline: CGFloat
+    init(outline: CGFloat = 6) { self.outline = outline }
     private var next = 0
     private var active: [Active] = []
     private var serial = 0
@@ -679,7 +681,7 @@ final class DanmakuEngine: @unchecked Sendable {
     private func image(_ comment: Danmaku, size: CGFloat, scale: CGFloat) -> CGImage? {
         let key = "\(comment.color):\(size):\(scale):\(comment.text)"
         if let image = images[key] { return image }
-        guard let image = DanmakuText.image(comment.text, color: comment.color, size: size, scale: scale) else { return nil }
+        guard let image = DanmakuText.image(comment.text, color: comment.color, size: size, scale: scale, outline: outline) else { return nil }
         if images.count >= 400 { images.removeAll(keepingCapacity: true) }
         images[key] = image
         return image
@@ -720,13 +722,14 @@ enum DanmakuText {
         Double(CTLineGetTypographicBounds(line(text, [.init(kCTFontAttributeName as String): font(size)]), nil, nil, nil)) + Double(padding * 2)
     }
 
-    static func image(_ text: String, color: UInt32, size: CGFloat, scale: CGFloat) -> CGImage? {
+    /// `outline` is the edge's width, in percent of the text size.
+    static func image(_ text: String, color: UInt32, size: CGFloat, scale: CGFloat, outline edge: CGFloat = 6) -> CGImage? {
         let font = font(size)
         let red = CGFloat(color >> 16 & 0xFF) / 255, green = CGFloat(color >> 8 & 0xFF) / 255, blue = CGFloat(color & 0xFF) / 255
         // Dark comments get a light outline so they stay readable.
         let dark = 0.299 * red + 0.587 * green + 0.114 * blue < 0.25
         let fill = line(text, [.init(kCTFontAttributeName as String): font, .init(kCTForegroundColorAttributeName as String): CGColor(srgbRed: red, green: green, blue: blue, alpha: 1)])
-        let outline = line(text, [.init(kCTFontAttributeName as String): font, .init(kCTStrokeWidthAttributeName as String): 6,
+        let outline = line(text, [.init(kCTFontAttributeName as String): font, .init(kCTStrokeWidthAttributeName as String): edge,
                                   .init(kCTStrokeColorAttributeName as String): CGColor(gray: dark ? 1 : 0, alpha: dark ? 0.8 : 0.7)])
         var ascent: CGFloat = 0, descent: CGFloat = 0
         let width = CTLineGetTypographicBounds(fill, &ascent, &descent, nil)
