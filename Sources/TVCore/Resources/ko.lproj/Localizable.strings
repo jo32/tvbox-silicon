@@ -641,6 +641,7 @@
 "No danmaku found. Try another title or server." = "탄막을 찾을 수 없습니다. 다른 제목이나 서버를 사용해 보세요.";
 "Find Danmaku" = "탄막 찾기";
 "Search sends only the title to the selected danmaku service. Choose the correct season and episode; some videos have no comments." = "검색 시 선택한 탄막 서비스에 제목만 전송합니다. 올바른 시즌과 회차를 선택하세요. 일부 동영상에는 탄막이 없습니다.";
+"Search sends only the title to Dandanplay, iQIYI and Tencent Video. Choose the correct season and episode; some videos have no comments." = "검색 시 제목만 Dandanplay, iQIYI, Tencent Video로 전송합니다. 올바른 시즌과 회차를 선택하세요. 댓글이 없는 영상도 있습니다.";
 "Danmaku server URL" = "탄막 서버 URL";
 "Danmaku Service" = "탄막 서비스";
 "Uses a public Dandanplay-compatible service. You can enter your own danmu_api server. Availability depends on the service." = "Dandanplay 호환 공개 서비스를 사용합니다. 직접 운영하는 danmu_api 서버를 입력할 수도 있습니다. 사용 가능 여부는 서비스에 따라 다릅니다.";
@@ -1611,7 +1612,7 @@
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "Dandanplay 공식 서비스를 사용합니다. 호환되는 자체 서버를 입력할 수도 있습니다.";
 "This build is missing its Dandanplay API configuration." = "이 빌드에는 Dandanplay API 구성이 없습니다.";
-"Uses Dandanplay first, then tries iQIYI and Tencent Video if no comments are found or the service is unavailable. Official public episode pages are sent to dmku, or to danmu.zxz.ee when dmku has none; stream URLs and playback headers are never sent." = "Dandanplay를 먼저 사용하고, 탄막을 찾지 못하거나 서비스를 사용할 수 없으면 iQIYI와 Tencent Video를 시도합니다. 공식 공개 회차 페이지만 dmku로 전송하며(dmku에 없으면 danmu.zxz.ee로 전송), 스트림 URL과 재생 헤더는 전송하지 않습니다.";
+"Finds the episode on iQIYI and Tencent Video by its title and reads its comments from the platform itself. Only when that has none is the public episode page sent to dmku or danmu.zxz.ee, and the title to Dandanplay last. Stream URLs and playback headers are never sent." = "제목으로 iQIYI와 Tencent Video에서 해당 회차를 찾아 플랫폼의 탄막을 직접 읽습니다. 거기에 없을 때만 공개 회차 페이지를 dmku 또는 danmu.zxz.ee로 보내고, 마지막으로 제목으로 Dandanplay를 검색합니다. 스트림 URL과 재생 헤더는 전송하지 않습니다.";
 "Dandanplay has reached its request limit for now. Try again later, or choose another danmaku server." = "Dandanplay의 요청 한도에 도달했습니다. 나중에 다시 시도하거나 다른 탄막 서버를 선택하세요.";
 "Open Config Center" = "구성 센터 열기";
 "Config Center" = "구성 센터";

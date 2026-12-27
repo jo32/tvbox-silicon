@@ -416,7 +416,7 @@ public enum CatalogDanmakuMatcher {
             || title.range(of: #"(?i)(?:^|[\s【\[])SP\s*\d"#, options: .regularExpression) != nil
     }
 
-    static func explicitEpisodeNumber(_ title: String) -> Int? {
+    public static func explicitEpisodeNumber(_ title: String) -> Int? {
         guard !isExtra(title) else { return nil }
         // Service titles often prefix the platform and work name: 【qq】 三体 第1集 …
         let pattern = #"第\s*([0-9]{1,4}|[零〇一二两三四五六七八九十百]+)\s*[集话話回期]"#

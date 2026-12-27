@@ -433,6 +433,8 @@ struct PlayerPanel: View {
                 Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
                     .settingsSwitch()
                     .accessibilityIdentifier("player.panel.showDanmaku")
+                // What is loaded, one tap from finding another (#8962).
+                DanmakuFindButton(session: session) { perform(.danmakuSettings) }
             }
             Section {
                 Picker(selection: $danmakuArea) {
@@ -442,7 +444,6 @@ struct PlayerPanel: View {
                 DanmakuStylePickers(model: session.catalogDanmaku)
             }
             Section {
-                Button { perform(.danmakuSettings) } label: { Label(L10n.text("Danmaku Settings…"), menuIcon: "slider.horizontal.3") }
                 // Reads the comments in a view of its own: a live room's chat doesn't redraw the page.
                 PlayerDanmakuListButton(session: session, frozenEmpty: nil) { perform(.danmakuList) }
             }

@@ -1104,17 +1104,19 @@ enum QASweep {
 private extension Int { var nonZero: Int? { self == 0 ? nil : self } }
 
 /// `-qaPage danmaku-settings`: the player's Danmaku sheet over a page's player, which makes only its own views dark.
-/// On Apple TV it covers the screen, as the player's Danmaku menu presents it (#1089).
+/// On Apple TV it covers the screen, as the player's Danmaku menu presents it (#1089). `-qaDanmakuName <title · episode>`
+/// is the video it stands over.
 private struct QADanmakuSettings: View {
+    static var name: String { UserDefaults.standard.string(forKey: "qaDanmakuName") ?? "仙逆 · 第01集" }
     @State private var model = CatalogDanmakuModel()
     var body: some View {
         #if os(tvOS)
         Color.black.ignoresSafeArea()
-            .fullScreenCover(isPresented: .constant(true)) { CatalogDanmakuSettingsView(model: model, channelName: "仙逆 · 第01集") }
+            .fullScreenCover(isPresented: .constant(true)) { CatalogDanmakuSettingsView(model: model, channelName: QADanmakuSettings.name) }
         #else
         Color.black.ignoresSafeArea()
             .sheet(isPresented: .constant(true)) {
-                CatalogDanmakuSettingsView(model: model, channelName: "仙逆 · 第01集").playerSheet()
+                CatalogDanmakuSettingsView(model: model, channelName: QADanmakuSettings.name).playerSheet()
             }
             .environment(\.colorScheme, .dark)
         #endif
@@ -1127,7 +1129,7 @@ private struct QADanmakuPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
-            CatalogDanmakuSettingsView(model: model, channelName: "仙逆 · 第01集")
+            CatalogDanmakuSettingsView(model: model, channelName: QADanmakuSettings.name)
         }
         .background(Color.black.ignoresSafeArea())
     }

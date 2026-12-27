@@ -794,12 +794,12 @@ struct PlaybackView: View {
             // Settings stay reachable before comments load, including when automatic matching found none.
             Menu {
                 Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
+                DanmakuFindButton(session: session) { showsDanmakuSettings = true }
                 Picker(selection: $danmakuArea) {
                     ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
                 } label: { Label(L10n.text("Danmaku Area"), menuIcon: "rectangle.tophalf.inset.filled") }
                 .pickerStyle(.menu)
                 DanmakuStylePickers(model: session.catalogDanmaku)
-                Button(L10n.text("Danmaku Settings…")) { showsDanmakuSettings = true }
                 Button { showsDanmakuList = true } label: { Label(L10n.text("Danmaku List"), menuIcon: "list.bullet.rectangle") }
                     .disabled(session.danmaku.isEmpty)
             } label: {
@@ -4035,12 +4035,11 @@ private struct DesktopDanmakuMenu: View, Equatable {
     var body: some View {
         Menu {
             Toggle(L10n.text("Show Danmaku"), isOn: $showsDanmaku)
+            DanmakuFindButton(session: session) { showsDanmakuSettings = true }
             Picker(L10n.text("Danmaku Area"), selection: $danmakuArea) {
                 ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             DanmakuStylePickers(model: session.catalogDanmaku)
-            Button(L10n.text("Danmaku Settings…")) { showsDanmakuSettings = true }
-                .accessibilityIdentifier("player.danmakuSettings")
             Button(L10n.text("Danmaku List…")) { showsDanmakuList = true }.disabled(!hasDanmaku)
         } label: {
             Image(systemName: DanmakuPreference.symbol).font(.system(size: 15, weight: .semibold))

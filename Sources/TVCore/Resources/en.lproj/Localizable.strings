@@ -641,6 +641,7 @@
 "No danmaku found. Try another title or server." = "No danmaku found. Try another title or server.";
 "Find Danmaku" = "Find Danmaku";
 "Search sends only the title to the selected danmaku service. Choose the correct season and episode; some videos have no comments." = "Search sends only the title to the selected danmaku service. Choose the correct season and episode; some videos have no comments.";
+"Search sends only the title to Dandanplay, iQIYI and Tencent Video. Choose the correct season and episode; some videos have no comments." = "Search sends only the title to Dandanplay, iQIYI and Tencent Video. Choose the correct season and episode; some videos have no comments.";
 "Danmaku server URL" = "Danmaku server URL";
 "Danmaku Service" = "Danmaku Service";
 "Uses a public Dandanplay-compatible service. You can enter your own danmu_api server. Availability depends on the service." = "Uses a public Dandanplay-compatible service. You can enter your own danmu_api server. Availability depends on the service.";
@@ -1614,7 +1615,7 @@
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "Uses the official Dandanplay service. You can also enter your own compatible server.";
 "This build is missing its Dandanplay API configuration." = "This build is missing its Dandanplay API configuration.";
-"Uses Dandanplay first, then tries iQIYI and Tencent Video if no comments are found or the service is unavailable. Official public episode pages are sent to dmku, or to danmu.zxz.ee when dmku has none; stream URLs and playback headers are never sent." = "Uses Dandanplay first, then tries iQIYI and Tencent Video if no comments are found or the service is unavailable. Official public episode pages are sent to dmku, or to danmu.zxz.ee when dmku has none; stream URLs and playback headers are never sent.";
+"Finds the episode on iQIYI and Tencent Video by its title and reads its comments from the platform itself. Only when that has none is the public episode page sent to dmku or danmu.zxz.ee, and the title to Dandanplay last. Stream URLs and playback headers are never sent." = "Finds the episode on iQIYI and Tencent Video by its title and reads its comments from the platform itself. Only when that has none is the public episode page sent to dmku or danmu.zxz.ee, and the title to Dandanplay last. Stream URLs and playback headers are never sent.";
 "Dandanplay has reached its request limit for now. Try again later, or choose another danmaku server." = "Dandanplay has reached its request limit for now. Try again later, or choose another danmaku server.";
 "Open Config Center" = "Open Config Center";
 "Config Center" = "Config Center";
