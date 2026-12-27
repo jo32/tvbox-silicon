@@ -4500,6 +4500,9 @@
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays.";
 "Lossless Atmos & DTS:X" = "Lossless Atmos & DTS:X";
 "TrueHD Atmos and DTS:X play in AetherEngine with their height channels, as spatial audio on headphones or as Dolby Atmos on a receiver. Off, they play as lossless 7.1. The sound is rendered on this device, not passed through." = "TrueHD Atmos and DTS:X play in AetherEngine with their height channels, as spatial audio on headphones or as Dolby Atmos on a receiver. Off, they play as lossless 7.1. The sound is rendered on this device, not passed through.";
+"Surround on Headphones" = "Surround on Headphones";
+"On ordinary wired or Bluetooth headphones, surround sound played in AetherEngine comes from around and above you (binaural rendering). Turn on Lossless Atmos & DTS:X to include their height channels. Other surround videos need AetherEngine as the Player Engine." = "On ordinary wired or Bluetooth headphones, surround sound played in AetherEngine comes from around and above you (binaural rendering). Turn on Lossless Atmos & DTS:X to include their height channels. Other surround videos need AetherEngine as the Player Engine.";
+" Headphones the system plays Spatial Audio on, such as AirPods, keep it." = " Headphones the system plays Spatial Audio on, such as AirPods, keep it.";
 
 /* Music extension access (MusicExtensionAccess) */
 "Allow “%@” to Use Your Source Variables and Cookies?" = "Allow “%@” to Use Your Source Variables and Cookies?";
