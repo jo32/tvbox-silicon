@@ -1085,7 +1085,14 @@ struct MangaSearchView: View {
                         .padding(.horizontal, Layout.gutter)
                         .accessibilityIdentifier("manga.search.results")
                         if loading {
-                            ProgressView().frame(maxWidth: .infinity).padding(24)
+                            // The progress the empty page already shows (#10304): once results land, a bare
+                            // spinner says nothing about how many sources are still to answer.
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                Text(L10n.text("Searching %@ of %@ sources", "\(searched)", "\(total)"))
+                                    .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                            .frame(maxWidth: .infinity).padding(24)
                         }
                     }
                 }
