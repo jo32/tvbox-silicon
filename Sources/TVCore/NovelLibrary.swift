@@ -551,6 +551,13 @@ public struct NovelSearchMatcher: Sendable {
         self.receive = receive
     }
 
+    /// Check one book behind an opening that did not wait for it, unless already checked or queued.
+    public func start(_ book: NovelBook) {
+        guard !NovelLibrary.isLocal(book) else { return }
+        if let index = pending.firstIndex(where: { $0.id == book.id }) { pending.remove(at: index) }
+        check(book)
+    }
+
     public func start(_ shelf: [NovelLibrary.ShelfBook]) {
         // Re-entering while a slow source is running may bring new books or sources.
         if running.isEmpty { started.removeAll() }

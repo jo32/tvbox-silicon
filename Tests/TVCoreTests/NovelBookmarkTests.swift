@@ -189,6 +189,18 @@ private func toc(_ titles: [String], volumes: Set<Int> = []) -> [NovelChapter] {
     #expect(received.sorted() == ["u0", "u2", "u3", "u4"])
 }
 
+@MainActor @Test func novelShelfCheckOneBookRunsOnceBehindAnOpening() async {
+    let book = NovelBook(sourceKey: "s", url: "u", name: "书")
+    var asked = 0, received = 0
+    let list = toc(["一", "二"])
+    let checks = NovelShelfChecks(fetch: { _ in asked += 1; return list }) { _, _ in received += 1 }
+    checks.start(book)
+    checks.start(book)
+    #expect(await checks.result(for: book) == list)
+    checks.start(book)
+    #expect(asked == 1 && received == 1)
+}
+
 @Test func novelShelfKeepsUpdatesWhenSavingAnOlderReader() throws {
     let book = NovelBook(sourceKey: "s", url: "https://s/book", name: "书")
     let old = toc(["一", "二", "三"])
