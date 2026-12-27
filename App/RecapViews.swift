@@ -378,7 +378,7 @@ struct RecapEditor: View {
                 Spacer(minLength: 0)
             }
         }
-        .toggleStyle(.switch)
+        .toggleStyle(.switch).settingsSwitch()
         .accessibilityIdentifier("recap.show.\(section.rawValue)")
     }
 
@@ -453,7 +453,7 @@ struct RecapEditor: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .prominentButton().controlSize(.large)
                 .disabled(working || empty)
                 .accessibilityIdentifier("recap.make")
                 if let page {

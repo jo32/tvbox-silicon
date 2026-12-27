@@ -189,6 +189,7 @@ public struct BangumiOverview: Sendable, Equatable {
     }
     public var avatar: URL?
     public var counts: [Bangumi.Status: Int] = [:]
+    public var animeCounts: [Bangumi.Status: Int] = [:]
     public var reading: [Entry] = []
     /// Anime they are watching.
     public var watching: [Entry] = []
@@ -398,6 +399,8 @@ public actor BangumiClient {
         async let watching = shelf(home, .reading, limit: 20, anime: true, token: user.token)
         async let finished = shelf(home, .finished, limit: 1, token: user.token)
         async let planned = shelf(home, .planned, limit: 1, token: user.token)
+        async let watched = shelf(home, .finished, limit: 1, anime: true, token: user.token)
+        async let toWatch = shelf(home, .planned, limit: 1, anime: true, token: user.token)
         var overview = BangumiOverview()
         if let (data, status) = try? await person, status == 200, let images = Self.object(data)?["avatar"] as? [String: Any] {
             overview.avatar = (images["large"] as? String).flatMap(URL.init)
@@ -405,7 +408,9 @@ public actor BangumiClient {
         let now = try await reading
         overview.reading = now.entries
         overview.counts[.reading] = now.total
-        overview.watching = (try? await watching.entries) ?? []
+        if let watching = try? await watching { overview.watching = watching.entries; overview.animeCounts[.reading] = watching.total }
+        overview.animeCounts[.finished] = try? await watched.total
+        overview.animeCounts[.planned] = try? await toWatch.total
         overview.counts[.finished] = try? await finished.total
         overview.counts[.planned] = try? await planned.total
         return overview

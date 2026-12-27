@@ -5434,3 +5434,9 @@
 "The name is too long. Keep it under %lld characters." = "名前が長すぎます。%lld文字以内にしてください。";
 "This name isn't allowed. Choose another." = "この名前は使えません。別の名前にしてください。";
 "Enter a name with letters or numbers." = "文字または数字を含む名前を入力してください。";
+"Plan to Watch" = "観たい";
+"Finished Watching" = "観た";
+"Connect to Trakt" = "Trakt に接続";
+"Keep what you watch on Trakt, and see your watch history here." = "観た作品を Trakt に記録し、視聴履歴をここで確認できます。";
+"Nothing watched yet. Movies and episodes show up here once you have seen most of one." = "まだ何も観ていません。映画やエピソードは、大部分を観るとここに表示されます。";
+"Trakt didn't answer. Your history will show when it does." = "Trakt から応答がありません。応答があり次第、履歴を表示します。";

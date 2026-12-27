@@ -5432,3 +5432,9 @@
 "The name is too long. Keep it under %lld characters." = "暱稱太長了，請不要超過 %lld 個字。";
 "This name isn't allowed. Choose another." = "不能使用這個暱稱，請換一個。";
 "Enter a name with letters or numbers." = "請輸入包含文字或數字的暱稱。";
+"Plan to Watch" = "想看";
+"Finished Watching" = "看過";
+"Connect to Trakt" = "連接 Trakt";
+"Keep what you watch on Trakt, and see your watch history here." = "把看過的內容記錄到 Trakt，並在這裡查看觀看記錄。";
+"Nothing watched yet. Movies and episodes show up here once you have seen most of one." = "還沒有觀看記錄。電影或劇集看完大部分後會出現在這裡。";
+"Trakt didn't answer. Your history will show when it does." = "Trakt 暫時沒有回應，恢復後會顯示你的觀看記錄。";

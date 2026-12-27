@@ -260,3 +260,15 @@ private func weekly(_ id: Int, from day: Int, count: Int = 4, sort: Int = 1) -> 
     try await server.client.watched(.init(names: ["ワンピース", "One Piece"], date: "2020-04-12", number: 2))
     #expect(server.writes.last == #"PATCH 1/episodes {"episode_id":[11],"type":2}"#)
 }
+
+@Test func bangumiCountsAnimeApartFromBooks() async throws {
+    let transport: BangumiClient.Transport = { request in
+        let query = request.url!.query() ?? ""
+        let total = (query.contains("subject_type=2") ? 100 : 0) + (query.contains("&type=2") ? 2 : query.contains("&type=3") ? 3 : 1)
+        return (try JSONSerialization.data(withJSONObject: ["total": total, "data": []] as [String: Any]),
+                HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+    let overview = try await BangumiClient(store: MemoryBangumiUserStore(user), transport: transport).overview()
+    #expect(overview.counts == [.planned: 1, .finished: 2, .reading: 3])
+    #expect(overview.animeCounts == [.planned: 101, .finished: 102, .reading: 103])
+}

@@ -113,7 +113,7 @@ Physical iPhone, iPad and Apple TV builds need your own signing team in Xcode. T
 
 Yingxia uses Trakt but is not endorsed or certified by Trakt.
 
-When you connect an account in Settings → Trakt, Yingxia sends the matched title's TMDB ID, episode number when applicable, and playback progress to Trakt so it can record your watch history. Trakt sign-in tokens stay in the Keychain on your device until you sign out. Choose **Sign Out** in Trakt settings to disconnect and remove those tokens. You can manage or delete activity already sent from your Trakt account. See [Yingxia's Privacy Policy](https://yingxia.getmegaportal.com/privacy/) for the rest of the app.
+When you connect an account in Settings → Trakt, Yingxia sends the matched title's TMDB ID, episode number when applicable, and playback progress to Trakt so it can record your watch history. Settings → Trakt shows your picture, totals and watch history, read from Trakt. Trakt sign-in tokens stay in the Keychain on your device until you sign out. Choose **Sign Out** in Trakt settings to disconnect and remove those tokens. You can manage or delete activity already sent from your Trakt account. See [Yingxia's Privacy Policy](https://yingxia.getmegaportal.com/privacy/) for the rest of the app.
 
 ## Privacy when using Bangumi
 

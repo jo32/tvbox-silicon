@@ -168,7 +168,7 @@ struct MusicSpiderSourcesSection: View {
             Button { withAnimation(.smooth) { store.setMediaKind(.music, for: row.site, origin: row.origin) } } label: {
                 Text(L10n.text("Add")).font(.subheadline.weight(.semibold))
             }
-            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.small)
+            .prominentButton().buttonBorderShape(.capsule).controlSize(.small)
             .accessibilityIdentifier("music.spiders.add." + row.site.key)
         }
         .padding(.vertical, 2)

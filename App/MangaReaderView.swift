@@ -2380,7 +2380,7 @@ private struct MangaPageAdjustments: View {
                         LabeledContent(L10n.text("Preload Pages"),
                                        value: store.prefetchAhead == 0 ? L10n.text("Automatic") : "\(store.prefetchAhead)")
                     }
-                    Toggle(L10n.text("Pre-cache Next Chapter"), isOn: $store.precacheNextChapter)
+                    Toggle(L10n.text("Pre-cache Next Chapter"), isOn: $store.precacheNextChapter).settingsSwitch()
                 }
                 Section {
                     Button(L10n.text("Reset")) { store.resetPageAdjustments() }
