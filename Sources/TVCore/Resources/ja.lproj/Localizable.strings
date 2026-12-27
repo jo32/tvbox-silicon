@@ -5192,12 +5192,8 @@
 "Unstar" = "スターを外す";
 "New Chapters First" = "新着順";
 "Radio" = "ラジオ";
-"Add a station by its stream address" = "ストリームアドレスで局を追加";
 "No Radio Stations Yet" = "ラジオ局はまだありません";
-"Add a station by its stream address, and it plays live here." = "ストリームアドレスで局を追加すると、ここでライブ再生できます。";
 "Add Station" = "局を追加";
-"Station Name" = "局名";
-"Stream Address" = "ストリームアドレス";
 "That isn't a web stream address." = "ウェブストリームのアドレスではありません。";
 "Remove Station" = "局を削除";
 "Refresh Subscriptions" = "サブスクリプションを更新";
@@ -5351,3 +5347,19 @@
 "Delete %@?" = "「%@」を削除しますか？";
 "It downloads again the next time it's needed." = "次に必要になったときに再度ダウンロードされます。";
 "Download" = "ダウンロード";
+
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "ラジオプレイリスト（%lld局）を追加しました。ミュージック › ラジオで聴けます。";
+"“%@” couldn't be refreshed. Its stations stay as they were." = "「%@」を更新できませんでした。局はそのまま残ります。";
+"Add one station, or a whole radio playlist, and it plays live here." = "局を一つ、またはラジオプレイリストを丸ごと追加すると、ここでライブ再生できます。";
+"Add stations and radio playlists" = "局やラジオプレイリストを追加";
+"Paste one station's stream, or a playlist (M3U or TXT) of many. A playlist's stations are refreshed every day." = "局のストリーム、または多数の局を含むプレイリスト（M3Uか TXT）のアドレスを貼り付けます。プレイリストの局は毎日更新されます。";
+"Station or Playlist Address" = "局またはプレイリストのアドレス";
+"My Stations" = "マイ局";
+"Radio Playlists" = "ラジオプレイリスト";
+"Search Stations" = "局を検索";
+"%lld stations" = "%lld局";
+"Add in Sources" = "配信ソースで追加";
+"Couldn't Refresh" = "更新できませんでした";
+"Stations and radio playlists, played live in Music." = "局とラジオプレイリスト。ミュージックでライブ再生します。";
+"Unsubscribe from “%@”" = "「%@」の登録を解除";
+"Radio Sources" = "ラジオソース";

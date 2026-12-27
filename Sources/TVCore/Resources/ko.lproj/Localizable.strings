@@ -5192,12 +5192,8 @@
 "Unstar" = "별표 해제";
 "New Chapters First" = "새 챕터 먼저";
 "Radio" = "라디오";
-"Add a station by its stream address" = "스트림 주소로 방송국 추가";
 "No Radio Stations Yet" = "아직 라디오 방송국이 없습니다";
-"Add a station by its stream address, and it plays live here." = "스트림 주소로 방송국을 추가하면 여기서 라이브로 재생됩니다.";
 "Add Station" = "방송국 추가";
-"Station Name" = "방송국 이름";
-"Stream Address" = "스트림 주소";
 "That isn't a web stream address." = "웹 스트림 주소가 아닙니다.";
 "Remove Station" = "방송국 삭제";
 "Refresh Subscriptions" = "구독 새로고침";
@@ -5351,3 +5347,19 @@
 "Delete %@?" = "‘%@’을(를) 삭제할까요?";
 "It downloads again the next time it's needed." = "다음에 필요할 때 다시 다운로드됩니다.";
 "Download" = "다운로드";
+
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "라디오 재생목록(방송국 %lld개)을 추가했습니다. 음악 › 라디오에서 들을 수 있습니다.";
+"“%@” couldn't be refreshed. Its stations stay as they were." = "“%@”을(를) 새로 고치지 못했습니다. 기존 방송국은 그대로 유지됩니다.";
+"Add one station, or a whole radio playlist, and it plays live here." = "방송국 하나 또는 라디오 재생목록 전체를 추가하면 여기서 실시간으로 들을 수 있습니다.";
+"Add stations and radio playlists" = "방송국과 라디오 재생목록 추가";
+"Paste one station's stream, or a playlist (M3U or TXT) of many. A playlist's stations are refreshed every day." = "방송국 하나의 스트림 주소나 여러 방송국이 든 재생목록(M3U 또는 TXT) 주소를 붙여넣으세요. 재생목록의 방송국은 매일 새로 고쳐집니다.";
+"Station or Playlist Address" = "방송국 또는 재생목록 주소";
+"My Stations" = "내 방송국";
+"Radio Playlists" = "라디오 재생목록";
+"Search Stations" = "방송국 검색";
+"%lld stations" = "방송국 %lld개";
+"Add in Sources" = "소스에서 추가";
+"Couldn't Refresh" = "새로 고치지 못함";
+"Stations and radio playlists, played live in Music." = "음악에서 실시간으로 듣는 방송국과 라디오 재생목록.";
+"Unsubscribe from “%@”" = "“%@” 구독 취소";
+"Radio Sources" = "라디오 소스";
