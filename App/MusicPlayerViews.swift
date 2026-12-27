@@ -272,6 +272,7 @@ struct MusicNowPlaying: View {
                     if let selection = music.selection {
                         HStack(spacing: 6) {
                             Text(selection.probe.format.codec == .unknown ? L10n.text("Quality to be confirmed") : selection.probe.format.label)
+                            if selection.isEnhanced { Text("· " + L10n.text("Enhanced")) }
                             if selection.degraded { Text("· " + L10n.text("Lossy quality")).foregroundStyle(Brand.amber) }
                             if selection.probe.completeness == .unknown { Text("· " + L10n.text("Length unconfirmed")) }
                         }

@@ -582,6 +582,11 @@ import TVCore
         list.append(flag("keep_source_intro", TMDBMatch.introKey, "Keep the Source's Own Intro", page: privacy, standard: false,
                          anchor: "tmdbLookup", keywords: ["tmdb", "intro", "description", "简介"]))
 
+        // Local Cache
+        list.append(flag("enhance_low_bitrate_songs", MusicEnhancer.key, "Enhance Low-Bitrate Songs", page: { L10n.text("Local Cache") }, standard: false,
+                         anchor: "enhanceSongs", keywords: ["music", "song", "mp3", "enhance", "音质", "增强"],
+                         available: { _ in MusicEnhancer.isAvailable }, changed: { _, _ in MusicEnhancer.shared.settingChanged() }))
+
         // Loading Animation page (Settings › Playback › Loading Animation, in App/DotPatterns.swift): the style,
         // the dot pattern and how the video comes in. Each pattern's tuning numbers stay the page's own.
         var loadingSettings: [AgentSetting] = [
@@ -704,6 +709,7 @@ import TVCore
         for index in list.indices {
             if playbackPage.contains(list[index].id) { list[index].subpage = { AnyView(PlaybackSettingsView()) } }
             if privacyPage.contains(list[index].id) { list[index].subpage = { AnyView(PrivacySettingsView()) } }
+            if list[index].id == "enhance_low_bitrate_songs" { list[index].subpage = { AnyView(CacheSettingsView()) } }
         }
         #endif
         for var setting in danmakuSettings {

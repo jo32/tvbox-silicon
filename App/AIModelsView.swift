@@ -4,7 +4,7 @@ import TVCore
 /// Something the app does with a downloaded model, as the viewer knows it: one row of Settings › Local Cache › AI Models.
 /// Anime4K is several small files and Waifu2x one per denoise level, so a row stands for all of a feature's files.
 enum AIModelFeature: String, CaseIterable, Identifiable {
-    case coloring, pageText, anime4k, waifu2x, voice, speech
+    case coloring, pageText, anime4k, waifu2x, voice, speech, music
 
     var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum AIModelFeature: String, CaseIterable, Identifiable {
         case .waifu2x: AIUpscaler.waifu2x.title
         case .voice: L10n.text("Natural Voice")
         case .speech: L10n.text("Generate Subtitles")
+        case .music: L10n.text("Music Enhancement")
         }
     }
 
@@ -27,6 +28,7 @@ enum AIModelFeature: String, CaseIterable, Identifiable {
         case .waifu2x: L10n.text("Sharpens the most and removes compression noise")
         case .voice: L10n.text("Reads novels aloud")
         case .speech: L10n.text("Turns speech in videos into subtitles")
+        case .music: L10n.text("Estimates the detail low-bitrate songs lost")
         }
     }
 
@@ -38,6 +40,7 @@ enum AIModelFeature: String, CaseIterable, Identifiable {
         case .waifu2x: "wand.and.sparkles"
         case .voice: "waveform"
         case .speech: "captions.bubble.fill"
+        case .music: "music.note"
         }
     }
 
@@ -45,7 +48,7 @@ enum AIModelFeature: String, CaseIterable, Identifiable {
         switch self {
         case .coloring, .anime4k, .waifu2x: .purple
         case .pageText: .blue
-        case .voice: .pink
+        case .voice, .music: .pink
         case .speech: .orange
         }
     }
@@ -57,6 +60,7 @@ enum AIModelFeature: String, CaseIterable, Identifiable {
         case .pageText: [MangaTextModel.modelID]
         case .anime4k: (VideoEnhancement.canUpscaleWithAI ? VideoUpscaler.anime4k.modelIDs : []) + AIUpscaler.anime4k.models(for: .pages)
         case .waifu2x: AIUpscaler.waifu2x.chosenModels(for: .pages)
+        case .music: [MusicEnhanceModel.modelID]
         case .voice, .speech: []
         }
     }
@@ -68,6 +72,7 @@ enum AIModelFeature: String, CaseIterable, Identifiable {
         case .pageText: MangaTextModel.modelID
         case .anime4k: "anime4k-"
         case .waifu2x: "waifu2x-"
+        case .music: MusicEnhanceModel.modelID
         case .voice, .speech: ""
         }
     }
@@ -75,6 +80,7 @@ enum AIModelFeature: String, CaseIterable, Identifiable {
     @MainActor var isOffered: Bool {
         switch self {
         case .coloring, .pageText: true
+        case .music: MusicEnhancer.isAvailable
         case .anime4k, .waifu2x: VideoEnhancement.canUpscaleWithAI || MangaPageUpscaling.available
         #if os(tvOS)
         case .voice, .speech: false
@@ -123,6 +129,7 @@ enum AIModelFeature: String, CaseIterable, Identifiable {
         case .pageText: AIUpscaleModels.size(family: MangaTextModel.modelID)
         case .anime4k: AIUpscaleModels.size(family: "anime4k-")
         case .waifu2x: AIUpscaleModels.size(family: "waifu2x-")
+        case .music: AIUpscaleModels.size(family: MusicEnhanceModel.modelID)
         }
     }
 
@@ -157,6 +164,12 @@ enum AIModelFeature: String, CaseIterable, Identifiable {
         case .pageText:
             await MangaTextModel.shared.close()
             AIUpscaleModels.shared.remove(family: family)
+        case .music:
+            // Off with it: left on, the next song would download it again.
+            UserDefaults.standard.set(false, forKey: MusicEnhancer.key)
+            MusicEnhancer.shared.settingChanged()
+            await MusicEnhanceModel.shared.close()
+            AIUpscaleModels.shared.remove(family: family)
         case .anime4k, .waifu2x: AIUpscaleModels.shared.remove(family: family)
         }
     }
@@ -177,7 +190,8 @@ struct AIModelsView: View {
     private var shelves: [Shelf] {
         [Shelf(title: L10n.text("Comics"), features: [.coloring, .pageText]),
          Shelf(title: L10n.text("Sharper Picture"), features: [.anime4k, .waifu2x]),
-         Shelf(title: L10n.text("Speech"), features: [.voice, .speech])]
+         Shelf(title: L10n.text("Speech"), features: [.voice, .speech]),
+         Shelf(title: L10n.text("Music"), features: [.music])]
             .map { Shelf(title: $0.title, features: $0.features.filter(\.isOffered)) }
             .filter { !$0.features.isEmpty }
     }
@@ -346,8 +360,9 @@ private extension View {
             Button(L10n.text("Delete"), role: .destructive) { perform(feature) }
                 .accessibilityIdentifier("aiModels.confirmDelete")
             Button(L10n.text("Cancel"), role: .cancel) {}
-        } message: { _ in
-            Text(L10n.text("It downloads again the next time it's needed."))
+        } message: { feature in
+            Text(feature == .music ? L10n.text("This also turns off Enhance Low-Bitrate Songs and deletes the enhanced copies.")
+                : L10n.text("It downloads again the next time it's needed."))
         }
     }
 }
