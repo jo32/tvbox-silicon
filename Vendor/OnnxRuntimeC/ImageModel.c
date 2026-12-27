@@ -43,6 +43,20 @@ YXImageModel *YXImageModelOpen(const char *path, int threads, char *error, size_
     return model;
 }
 
+int YXAudioModelRun(YXImageModel *model, const char *inputName, const float *input, const char *outputName, float *output,
+                    int64_t channels, int64_t samples, char *error, size_t errorSize) {
+    const OrtApi *api = model->api;
+    int64_t shape[3] = {1, channels, samples};
+    size_t bytes = (size_t)(channels * samples) * sizeof(float);
+    OrtValue *in = NULL, *out = NULL;
+    int bad = failed(api, api->CreateTensorWithDataAsOrtValue(model->memory, (void *)input, bytes, shape, 3, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &in), error, errorSize)
+        || failed(api, api->CreateTensorWithDataAsOrtValue(model->memory, output, bytes, shape, 3, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &out), error, errorSize)
+        || failed(api, api->Run(model->session, NULL, &inputName, (const OrtValue *const *)&in, 1, &outputName, 1, &out), error, errorSize);
+    if (in) api->ReleaseValue(in);
+    if (out) api->ReleaseValue(out);
+    return bad;
+}
+
 int YXImageModelRun(YXImageModel *model, const char *inputName, const float *input, int64_t inputChannels, const char *outputName, float *output,
                     int64_t outputChannels, int64_t height, int64_t width, char *error, size_t errorSize) {
     const OrtApi *api = model->api;
@@ -58,17 +72,47 @@ int YXImageModelRun(YXImageModel *model, const char *inputName, const float *inp
     return bad;
 }
 
-int YXAudioModelRun(YXImageModel *model, const char *inputName, const float *input, const char *outputName, float *output,
-                    int64_t channels, int64_t samples, char *error, size_t errorSize) {
+/// `value` as floats in `output`.
+static int taken(const OrtApi *api, OrtValue *value, YXOutput *output, char *error, size_t errorSize) {
+    OrtTensorTypeAndShapeInfo *info = NULL;
+    ONNXTensorElementDataType type = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+    size_t count = 0;
+    void *data = NULL;
+    int bad = failed(api, api->GetTensorTypeAndShape(value, &info), error, errorSize)
+        || failed(api, api->GetTensorElementType(info, &type), error, errorSize)
+        || failed(api, api->GetTensorShapeElementCount(info, &count), error, errorSize)
+        || failed(api, api->GetDimensionsCount(info, &output->rank), error, errorSize);
+    if (!bad && output->rank > 4) { snprintf(error, errorSize, "an answer of %zu dimensions", output->rank); bad = 1; }
+    bad = bad || failed(api, api->GetDimensions(info, output->shape, output->rank), error, errorSize)
+        || failed(api, api->GetTensorMutableData(value, &data), error, errorSize);
+    if (info) api->ReleaseTensorTypeAndShapeInfo(info);
+    if (bad) return 1;
+    output->data = malloc((count ? count : 1) * sizeof(float));
+    if (!output->data) { snprintf(error, errorSize, "out of memory"); return 1; }
+    switch (type) {
+    case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT: memcpy(output->data, data, count * sizeof(float)); return 0;
+    case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8: for (size_t at = 0; at < count; at++) output->data[at] = ((const uint8_t *)data)[at]; return 0;
+    case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64: for (size_t at = 0; at < count; at++) output->data[at] = (float)((const int64_t *)data)[at]; return 0;
+    default: snprintf(error, errorSize, "an answer of type %d", (int)type); return 1;
+    }
+}
+
+int YXImageModelRead(YXImageModel *model, const char *inputName, const float *input, int64_t inputChannels, int64_t height, int64_t width, YXOutput *outputs,
+                     size_t outputCount, char *error, size_t errorSize) {
     const OrtApi *api = model->api;
-    int64_t shape[3] = {1, channels, samples};
-    size_t bytes = (size_t)(channels * samples) * sizeof(float);
-    OrtValue *in = NULL, *out = NULL;
-    int bad = failed(api, api->CreateTensorWithDataAsOrtValue(model->memory, (void *)input, bytes, shape, 3, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &in), error, errorSize)
-        || failed(api, api->CreateTensorWithDataAsOrtValue(model->memory, output, bytes, shape, 3, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &out), error, errorSize)
-        || failed(api, api->Run(model->session, NULL, &inputName, (const OrtValue *const *)&in, 1, &outputName, 1, &out), error, errorSize);
+    if (outputCount > YX_OUTPUTS_MAX) { snprintf(error, errorSize, "too many answers"); return 1; }
+    int64_t shape[4] = {1, inputChannels, height, width};
+    const char *names[YX_OUTPUTS_MAX] = {NULL};
+    OrtValue *in = NULL, *values[YX_OUTPUTS_MAX] = {NULL};
+    for (size_t at = 0; at < outputCount; at++) names[at] = outputs[at].name;
+    int bad = failed(api, api->CreateTensorWithDataAsOrtValue(model->memory, (void *)input, (size_t)(inputChannels * height * width) * sizeof(float), shape, 4,
+                                                              ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &in), error, errorSize)
+        || failed(api, api->Run(model->session, NULL, &inputName, (const OrtValue *const *)&in, 1, names, outputCount, values), error, errorSize);
+    for (size_t at = 0; at < outputCount; at++) {
+        bad = bad || taken(api, values[at], &outputs[at], error, errorSize);
+        if (values[at]) api->ReleaseValue(values[at]);
+    }
     if (in) api->ReleaseValue(in);
-    if (out) api->ReleaseValue(out);
     return bad;
 }
 

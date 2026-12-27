@@ -35,6 +35,8 @@ Neither model ships in the app. Each one is downloaded from the CDN the first ti
 - `anime4k/<name>.a4k` is one file per Anime4K model.
 - `waifu2x/<id>/…` holds a Core ML package's files (`Manifest.json`, `Data/com.apple.CoreML/model.mlmodel`, `…/weights/weight.bin`).
 - `manga/manga-colorizer-int8.onnx` is AI Coloring's network, copied unchanged from [lookx2/manga-colorization](https://huggingface.co/lookx2/manga-colorization) (revision `9b421e3e`), as Hugging Face is blocked in mainland China. Its author states no license.
+- `manga/text/` holds what Translate Page reads comic pages with (`Sources/TVCore/MangaTextModel.swift`): PaddleOCR's reader, its text finder and its list of characters, copied unchanged from [lookx2/cbook-manga-ocr](https://huggingface.co/lookx2/cbook-manga-ocr) (revision `f3b843b2`; PaddleOCR is Apache-2.0). A model's first file is its network; the others are kept beside it under their own names.
+- Each other folder has a `LICENSE` file.
 - `audio/audioreconstructor-v2.0.2.onnx` is Music AI Enhance's network (112,608,277 bytes, SHA-256
   `b08db07825ebb164a927e9ef50dc5e566d1c13c0515af039fc2350b7a523c379`), copied unchanged from
   [rohan-prasen/audioreconstruction](https://github.com/rohan-prasen/audioreconstruction) release
@@ -46,7 +48,6 @@ Neither model ships in the app. Each one is downloaded from the CDN the first ti
   It hears stereo 44.1 kHz in 131072-sample segments (`audio` → `audio_out`); `AudioEnhanceModel` enhances a
   kept lossy song whole, off the playback path, into a derived file. Its benchmark does not beat 256 kbps MP3,
   so lossless is never enhanced and the switch is off by default.
-- Each other folder has a `LICENSE` file.
 
 Cloudflare refuses Python's default user agent (403). Check with `curl`.
 

@@ -271,6 +271,12 @@ public enum AIUpscaleUse: Sendable { case pages, video }
         switch model.kind {
         case "onnx":
             guard let file = model.files.first else { throw AIUpscaleError.corrupt(model.id) }
+            // Its other files first, under their own names beside it: the network being here means they are too.
+            for file in model.files.dropFirst() {
+                let target = folder.appending(path: file.name)
+                try? manager.removeItem(at: target)
+                try manager.moveItem(at: staging.appending(path: file.name), to: target)
+            }
             let target = folder.appending(path: model.id + ".onnx")
             try? manager.removeItem(at: target)
             try manager.moveItem(at: staging.appending(path: file.name), to: target)

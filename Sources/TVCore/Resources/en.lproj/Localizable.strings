@@ -2340,6 +2340,12 @@
 "Font Size" = "Font Size";
 "Line Spacing" = "Line Spacing";
 "Lyrics Blur" = "Lyrics Blur";
+"Font Weight" = "Font Weight";
+"Lyrics Light" = "Light";
+"Regular" = "Regular";
+"Semibold" = "Semibold";
+"Text Alignment" = "Text Alignment";
+"Center" = "Center";
 "Margins" = "Margins";
 "Appearance" = "Appearance";
 "Light" = "Light";
@@ -3485,6 +3491,7 @@
 "Page Adjustments" = "Page Adjustments";
 "Split Wide Pages" = "Split Wide Pages";
 "Trim Margins" = "Trim Margins";
+"Scroll Scrubber" = "Scroll Scrubber";
 "Two Pages in Landscape" = "Two Pages in Landscape";
 "First Page Alone" = "First Page Alone";
 "Mark as Read Up to Here" = "Mark as Read Up to Here";
@@ -3627,6 +3634,9 @@
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now.";
 "Press and hold a shelf to move it." = "Press and hold a shelf to move it.";
 "Drag a shelf to move it." = "Drag a shelf to move it.";
+"Music Shelves" = "Music Shelves";
+"Shelf Display" = "Shelf Display";
+"Thumbnails" = "Thumbnails";
 "Play Music Video" = "Play Music Video";
 "No music video was found for this song." = "No music video was found for this song.";
 "Play Similar Songs" = "Play Similar Songs";
@@ -3899,6 +3909,7 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device.";
 "Date Added" = "Date Added";
 "Custom Order" = "Custom Order";
+"Import Time" = "Import Time";
 "Arrange Songs" = "Arrange Songs";
 "Drag songs to reorder them. Songs you add go on top." = "Drag songs to reorder them. Songs you add go on top.";
 "Unknown Artist" = "Unknown Artist";
@@ -4494,6 +4505,19 @@
 "Asks the first time it needs them" = "Asks the first time it needs them";
 "The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them." = "The values and cookies you saved in Source Variables for All Subscriptions. The app sends cookies only to their own sites; the extension can't read them.";
 "Search Off" = "Search Off";
+"AI Models" = "AI Models";
+"Music AI Enhance" = "Music AI Enhance";
+"Not downloaded" = "Not downloaded";
+"Download" = "Download";
+"Downloading Model… %@" = "Downloading Model… %@";
+"Anime4K (comic pages)" = "Anime4K (comic pages)";
+"Anime4K Restore (video)" = "Anime4K Restore (video)";
+"Anime4K (video)" = "Anime4K (video)";
+"Anime4K (video, light)" = "Anime4K (video, light)";
+"Waifu2x" = "Waifu2x";
+"This song couldn't be enhanced on this device." = "This song couldn't be enhanced on this device.";
+"Models aren't part of the app: each downloads the first time it's used, from the app's server or, if that can't be reached, the maker's own page. Delete one to free its space; it downloads again when next needed." = "Models aren't part of the app: each downloads the first time it's used, from the app's server or, if that can't be reached, the maker's own page. Delete one to free its space; it downloads again when next needed.";
+"Kept MP3 and other lossy songs are enhanced on this device (model about 107 MB) and play enhanced next time. Lossless songs are left alone; the estimate can't bring back what compression removed." = "Kept MP3 and other lossy songs are enhanced on this device (model about 107 MB) and play enhanced next time. Lossless songs are left alone; the estimate can't bring back what compression removed.";
 "Name & Note" = "Name & Note";
 "Name in Subscription" = "Name in Subscription";
 "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's." = "Shown instead of the subscription's name everywhere in the app. Leave it empty to keep the subscription's.";
@@ -4930,6 +4954,7 @@
 "Show Page Count" = "Show Page Count";
 "Look Up" = "Look Up";
 "Press and Hold" = "Press and Hold";
+"Press and Hold to Read Aloud" = "Press and Hold to Read Aloud";
 "Search the Other %lld Sources" = "Search the Other %lld Sources";
 "Video Playlist" = "Video Playlist";
 "Add to Video Playlist" = "Add to Video Playlist";
@@ -4962,7 +4987,6 @@
 "Importing %lld songs." = "Importing %lld songs.";
 "Use This File" = "Use This File";
 "Don't Use" = "Don't Use";
-"The newest %lld show how they're doing. Open an older one to check it." = "The newest %lld show how they're doing. Open an older one to check it.";
 "Cover Shape" = "Cover Shape";
 "Landscape Covers" = "Landscape Covers";
 "Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers.";
@@ -4971,6 +4995,8 @@
 "Leave the name empty to show the server's address again." = "Leave the name empty to show the server's address again.";
 "Pause When Locked" = "Pause When Locked";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark.";
+"Respect Silent Switch" = "Respect Silent Switch";
+"With Respect Silent Switch on, video and music are silent while the iPhone's silent switch is on. Sound then stops in the background and with the screen off, even with Play Sound in Background or Picture in Picture on." = "With Respect Silent Switch on, video and music are silent while the iPhone's silent switch is on. Sound then stops in the background and with the screen off, even with Play Sound in Background or Picture in Picture on.";
 
 "Jump to Bottom" = "Jump to Bottom";
 "Jump to the End" = "Jump to the End";
@@ -5000,6 +5026,7 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "Cover-Tinted Backgrounds";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme.";
+"Show Home Hero Poster" = "Show Home Hero Poster";
 
 /* Merge round 48: source switching, air times */
 "Set Air Time" = "Set Air Time";
@@ -5267,6 +5294,8 @@
 "Featured Comics" = "Featured Comics";
 "This page is too long to color." = "This page is too long to color.";
 "With My API Key" = "With My API Key";
+"Text Recognition" = "Text Recognition";
+"Reading pages on this device" = "Reading pages on this device";
 "Coloring pages on this device" = "Coloring pages on this device";
 "This page couldn't be colored on this device." = "This page couldn't be colored on this device.";
 "Picture Models" = "Picture Models";
@@ -5300,22 +5329,24 @@
 "2. Paste It Here" = "2. Paste It Here";
 "Sign in on Bangumi's page, create an access token and copy it. It works for up to a year." = "Sign in on Bangumi's page, create an access token and copy it. It works for up to a year.";
 "The token stays in this device's Keychain. Scores show without signing in." = "The token stays in this device's Keychain. Scores show without signing in.";
-"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished. Progress there never goes backward. Imported books, your own servers and Incognito are left out." = "Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished. Progress there never goes backward. Imported books, your own servers and Incognito are left out.";
+"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out." = "Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out.";
 "Connect to Bangumi" = "Connect to Bangumi";
-"Sync your reading progress and rate what you read." = "Sync your reading progress and rate what you read.";
+"Sync the anime you watch and the books you read, and rate your books." = "Sync the anime you watch and the books you read, and rate your books.";
 "Get a Token on Bangumi" = "Get a Token on Bangumi";
 "Paste the token here" = "Paste the token here";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain.";
-"AI Models" = "AI Models";
-"Music AI Enhance" = "Music AI Enhance";
-"Not downloaded" = "Not downloaded";
-"Download" = "Download";
-"Downloading Model… %@" = "Downloading Model… %@";
-"Anime4K (comic pages)" = "Anime4K (comic pages)";
-"Anime4K Restore (video)" = "Anime4K Restore (video)";
-"Anime4K (video)" = "Anime4K (video)";
-"Anime4K (video, light)" = "Anime4K (video, light)";
-"Waifu2x" = "Waifu2x";
-"This song couldn't be enhanced on this device." = "This song couldn't be enhanced on this device.";
-"Models aren't part of the app: each downloads the first time it's used, from the app's server or, if that can't be reached, the maker's own page. Delete one to free its space; it downloads again when next needed." = "Models aren't part of the app: each downloads the first time it's used, from the app's server or, if that can't be reached, the maker's own page. Delete one to free its space; it downloads again when next needed.";
-"Kept MP3 and other lossy songs are enhanced on this device (model about 107 MB) and play enhanced next time. Lossless songs are left alone; the estimate can't bring back what compression removed." = "Kept MP3 and other lossy songs are enhanced on this device (model about 107 MB) and play enhanced next time. Lossless songs are left alone; the estimate can't bring back what compression removed.";
+
+"Data Saver" = "Data Saver";
+"On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality." = "On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality.";
+"Minimal" = "Minimal";
+"Full" = "Full";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom.";
+"Show Time on the Hour" = "Show Time on the Hour";
+"Precache Limit" = "Precache Limit";
+"No Limit" = "No Limit";
+"%lld MB" = "%lld MB";
+"Back to Reading" = "Back to Reading";
+"Brightness Left, Episodes Right" = "Brightness Left, Episodes Right";
+"Lyrics Medium" = "Medium";
+"Watching Now" = "Watching Now";
+"%lld episodes watched" = "%lld episodes watched";
