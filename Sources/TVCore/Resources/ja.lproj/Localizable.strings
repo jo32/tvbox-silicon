@@ -4258,6 +4258,7 @@
 "Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "暗号化されるのはスクリプトファイル本体だけで、読み込むモジュールは通常のファイルとして読み込まれます。CatPaw バンドル、JAR スパイダー、複数のファイルでできたプラグインは非公開スクリプトにできません。";
 "Save to Files…" = "「ファイル」に保存…";
 "Save…" = "保存…";
+"Key Saved" = "キーを保存済み";
 "Saved." = "保存しました。";
 "Keep the original file: a private script can't be turned back into it." = "元のファイルは残しておいてください。非公開スクリプトを元に戻すことはできません。";
 "This file is already a private script." = "このファイルはすでに非公開スクリプトです。";

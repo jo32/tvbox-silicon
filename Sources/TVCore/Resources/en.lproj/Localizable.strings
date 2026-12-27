@@ -4258,6 +4258,7 @@
 "Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts.";
 "Save to Files…" = "Save to Files…";
 "Save…" = "Save…";
+"Key Saved" = "Key Saved";
 "Saved." = "Saved.";
 "Keep the original file: a private script can't be turned back into it." = "Keep the original file: a private script can't be turned back into it.";
 "This file is already a private script." = "This file is already a private script.";

@@ -430,7 +430,10 @@ private final class OverlayPainter: @unchecked Sendable {
         var danmaku: DanmakuLook?
     }
 
-    let engine = DanmakuEngine()
+    /// The window is a fraction of the screen, and its picture is scaled down to it: text at the player's size, with the player's
+    /// thin edge, was hard to read there (#10415).
+    let engine = DanmakuEngine(outline: 10)
+    private static let danmakuScale = 1.25
     /// The layer's renderer, which takes frames from any thread.
     private let renderer: AVSampleBufferVideoRenderer
     private let queue = DispatchQueue(label: "com.tvbox.yingxia.pip-overlays", qos: .userInitiated)
@@ -642,11 +645,16 @@ private final class OverlayPainter: @unchecked Sendable {
         // Core Graphics counts up from the bottom; the comments and the subtitle picture are placed from the top.
         func flipped(_ rect: CGRect) -> CGRect { CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height) }
         if let look = overlays.danmaku, time.isFinite {
-            let sprites = engine.frame(time: time, size: size, scale: 1, area: look.area, textScale: look.textScale, spacing: look.spacing,
+            let sprites = engine.frame(time: time, size: size, scale: 1, area: look.area, textScale: look.textScale * Self.danmakuScale, spacing: look.spacing,
                                        speed: look.speed, scroll: look.scroll, top: look.top, bottom: look.bottom, rate: rate)
             moving = !sprites.isEmpty
             context.setAlpha(look.opacity)
-            for sprite in sprites { context.draw(sprite.image, in: flipped(sprite.frame)) }
+            for sprite in sprites {
+                // On whole rows of pixels, or each line of text is smeared over two. Sideways it stays exact, for even movement.
+                var frame = sprite.frame
+                frame.origin.y = frame.origin.y.rounded()
+                context.draw(sprite.image, in: flipped(frame))
+            }
             context.setAlpha(1)
         }
         if let styled = overlays.styled, let image = styled.image {
