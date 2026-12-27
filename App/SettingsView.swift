@@ -6913,7 +6913,7 @@ struct FollowAlertsSettingsGroup: View {
     @AppStorage(ShelfNotifications.alertsEnabledKey) private var chapterAlerts = false
     var body: some View {
         SettingsGroup(title: L10n.text("Following"),
-                      footer: L10n.text("Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch.")) {
+                      footer: L10n.text("Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch.")) {
             Toggle(isOn: $alerts) {
                 FormLabel(symbol: "bell.badge.fill", tint: .red, title: L10n.text("New Episode Alerts"))
             }

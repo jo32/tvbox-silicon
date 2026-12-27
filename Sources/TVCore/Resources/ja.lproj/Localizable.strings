@@ -3612,7 +3612,7 @@
 "High" = "強";
 "HDR Strength" = "HDR の強さ";
 "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "「HDR の強さ」でハイライトをどれだけ明るくするかを選べます。顔などの中間調はそのままです。";
-"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "フォロー中のシリーズに新しいエピソードが配信されると通知が届きます。「フォロー中の番組」のメニューにも同じスイッチがあります。";
+"Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch." = "フォロー中のシリーズに新しいエピソードが配信されたときや、公開前にお気に入りに追加した映画が公開されたときに通知が届きます。「フォロー中の番組」のメニューにも同じスイッチがあります。";
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "視聴しながら字幕を翻訳することもできます。プレーヤーの「字幕」メニューで「アシスタントで翻訳」をオンにしてください。";
 "Check All" = "すべて確認";
 "Checking %@ of %@" = "確認中 %@/%@";
@@ -5334,6 +5334,12 @@
 "Watching Now" = "視聴中";
 "%lld episodes watched" = "%lld話まで視聴";
 
+/* Coming Soon (#9110) */
+"Added to Favorites" = "お気に入りに追加しました";
+"We'll remind you the day it opens" = "公開日にお知らせします";
+"Remind Me" = "通知する";
+"Turn Off Reminder" = "通知をオフにする";
+"In theaters today" = "本日公開";
 /* Settings › Local Cache › AI Models */
 "AI Models" = "AIモデル";
 "Colors black-and-white comic pages" = "白黒のコミックに色を付けます";

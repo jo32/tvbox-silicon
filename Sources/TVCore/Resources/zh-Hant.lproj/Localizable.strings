@@ -3612,7 +3612,7 @@
 "High" = "高";
 "HDR Strength" = "HDR 強度";
 "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "「HDR 強度」決定高光提亮多少；人臉等中間調保持不變。";
-"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "關注的劇集播出新集時收到通知。「追劇日曆」的選單裡也有同一個開關。";
+"Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch." = "關注的劇集播出新集，或上映前收藏的電影上映時收到通知。「追劇日曆」的選單裡也有同一個開關。";
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "它還能邊看邊翻譯字幕：在播放器的「字幕」選單裡開啟「用助理翻譯」。";
 "Check All" = "全部檢測";
 "Checking %@ of %@" = "正在檢測 %@/%@";
@@ -5332,6 +5332,12 @@
 "Watching Now" = "在看";
 "%lld episodes watched" = "看過 %lld 集";
 
+/* Coming Soon (#9110) */
+"Added to Favorites" = "已加入收藏";
+"We'll remind you the day it opens" = "上映當天會提醒你";
+"Remind Me" = "提醒我";
+"Turn Off Reminder" = "取消提醒";
+"In theaters today" = "今天上映";
 /* Settings › Local Cache › AI Models */
 "AI Models" = "AI 模型";
 "Colors black-and-white comic pages" = "為黑白漫畫上色";

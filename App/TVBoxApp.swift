@@ -258,6 +258,7 @@ import TVCore
                 }
                 #if os(iOS) || os(macOS)
                 .onChange(of: store.followedShows.shows.map(\.id)) { _, _ in Task { await FollowNotifications.planAhead(store: store) } }
+                .onChange(of: store.followedTitles.titles.map(\.id)) { _, _ in Task { await FollowNotifications.planAhead(store: store) } }
                 .onChange(of: followAlerts) { _, _ in Task { await FollowNotifications.planAhead(store: store) } }
                 #endif
                 .onChange(of: scenePhase) { _, phase in

@@ -3612,7 +3612,7 @@
 "High" = "높음";
 "HDR Strength" = "HDR 강도";
 "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "'HDR 강도'는 하이라이트를 얼마나 밝게 할지 정합니다. 얼굴 같은 중간 톤은 그대로 유지됩니다.";
-"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "팔로우한 시리즈에 새 에피소드가 공개되면 알림을 받습니다. '내 프로그램' 메뉴에도 같은 스위치가 있습니다.";
+"Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch." = "팔로우한 시리즈에 새 에피소드가 공개되거나, 개봉 전에 즐겨찾기에 추가한 영화가 개봉하면 알림을 받습니다. '내 프로그램' 메뉴에도 같은 스위치가 있습니다.";
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "보면서 자막을 번역할 수도 있습니다. 플레이어의 자막 메뉴에서 '어시스턴트로 번역'을 켜세요.";
 "Check All" = "모두 확인";
 "Checking %@ of %@" = "확인 중 %@/%@";
@@ -5334,6 +5334,12 @@
 "Watching Now" = "시청 중";
 "%lld episodes watched" = "%lld화 시청함";
 
+/* Coming Soon (#9110) */
+"Added to Favorites" = "즐겨찾기에 추가됨";
+"We'll remind you the day it opens" = "개봉일에 알려 드립니다";
+"Remind Me" = "알림 받기";
+"Turn Off Reminder" = "알림 끄기";
+"In theaters today" = "오늘 개봉";
 /* Settings › Local Cache › AI Models */
 "AI Models" = "AI 모델";
 "Colors black-and-white comic pages" = "흑백 만화에 색을 입힙니다";
