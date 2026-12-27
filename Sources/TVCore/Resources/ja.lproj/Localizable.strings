@@ -5281,6 +5281,8 @@
 "Featured Comics" = "注目の漫画";
 "This page is too long to color." = "このページは長すぎてカラー化できません。";
 "With My API Key" = "自分の API キーで";
+"Text Recognition" = "文字認識";
+"Reading pages on this device" = "このデバイスでページの文字を読み取ります";
 "Coloring pages on this device" = "このデバイスでページをカラー化します";
 "This page couldn't be colored on this device." = "このデバイスではこのページをカラー化できませんでした。";
 "Picture Models" = "画像モデル";

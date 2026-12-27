@@ -611,7 +611,7 @@ struct MangaReaderView: View {
                 }
             }
             // The models' download, a failure with Try Again, and a moment's word once they're here.
-            MangaUpscaleModelBanner(colors: model.coloring.on)
+            MangaUpscaleModelBanner(colors: model.coloring.on, translates: model.translation.showing)
                 #if os(tvOS)
                 .padding(.bottom, chrome ? 190 : 48)
                 .allowsHitTesting(false)
@@ -716,7 +716,10 @@ struct MangaReaderView: View {
         #endif
         #endif
         #if canImport(UIKit)
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in model.coloring.memoryLow() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            model.coloring.memoryLow()
+            Task { await MangaTextModel.shared.close() }
+        }
         #endif
         #if DEBUG
         .task { await MangaQA.translate(model) }
