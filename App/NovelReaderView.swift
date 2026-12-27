@@ -1365,8 +1365,10 @@ struct NovelReaderView: View {
                 }
                 // Running head: the title stays off a chapter's first page (where it is printed large) and off when
                 // hidden (#9002); time and battery sit at the trailing edge and never move the title (#7956, #8153).
-                if spread > 0, store.showsChapterTitle {
-                    Text(model.title(of: place.chapter))
+                if spread > 0, store.showsChapterTitle || store.showsBookTitle {
+                    Text([store.showsBookTitle ? ContentText.display(model.book.name) : nil,
+                          store.showsChapterTitle ? model.title(of: place.chapter) : nil]
+                        .compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: chromeFont, weight: chromeWeight))
                         .lineLimit(1)
                         .padding(.horizontal, store.showTimeAndBattery ? chromeFont * 7 : 0)
@@ -1382,8 +1384,9 @@ struct NovelReaderView: View {
                         .position(x: frame.midX, y: frame.headY)
                 }
                 // The next chapter's spinner stays with the page count hidden: it is what a turn is waiting for.
-                if store.showsPageCount || model.fetching != nil {
+                if store.showsPageCount || store.showsReadingProgress || model.fetching != nil {
                     HStack(spacing: 12) {
+                        if store.showsReadingProgress { Text(model.progressText) }
                         if store.showsPageCount {
                             Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: model.remainingChapters(after: place.chapter), hasPrevious: model.previous(place.chapter) != nil))
                         }
@@ -2812,6 +2815,16 @@ struct NovelReaderView: View {
                 HStack(spacing: 12) {
                     settingLabel(L10n.text("Show Page Count"))
                     Toggle(L10n.text("Show Page Count"), isOn: $store.showsPageCount).labelsHidden()
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 12) {
+                    settingLabel(L10n.text("Show Book Title"))
+                    Toggle(L10n.text("Show Book Title"), isOn: $store.showsBookTitle).labelsHidden()
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 12) {
+                    settingLabel(L10n.text("Show Reading Progress"))
+                    Toggle(L10n.text("Show Reading Progress"), isOn: $store.showsReadingProgress).labelsHidden()
                     Spacer(minLength: 0)
                 }
             }

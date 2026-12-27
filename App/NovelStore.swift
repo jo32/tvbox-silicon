@@ -121,6 +121,10 @@ import TVCore
     /// count), each the reader's to hide for a bare page (#9002). Both show until turned off.
     var showsChapterTitle: Bool { didSet { UserDefaults.standard.set(showsChapterTitle, forKey: "novel.showsChapterTitle") } }
     var showsPageCount: Bool { didSet { UserDefaults.standard.set(showsPageCount, forKey: "novel.showsPageCount") } }
+    /// The book's name in the running head, before the chapter's (#10341), and how far through the book the
+    /// reader is in the foot. Both off until chosen, so the page reads as it always has.
+    var showsBookTitle: Bool { didSet { UserDefaults.standard.set(showsBookTitle, forKey: "novel.showsBookTitle") } }
+    var showsReadingProgress: Bool { didSet { UserDefaults.standard.set(showsReadingProgress, forKey: "novel.showsReadingProgress") } }
     /// What pressing and holding a sentence does (#7562): read aloud from there, as it always
     /// has, or look the word up. `longPressReadAloud` off turns the press off entirely (`longPress`).
     var longPressAction: NovelLongPressAction { didSet { UserDefaults.standard.set(longPressAction.rawValue, forKey: "novel.longPressAction") } }
@@ -226,6 +230,8 @@ import TVCore
         longPressAction = reader.longPressAction
         showsChapterTitle = reader.showsChapterTitle
         showsPageCount = reader.showsPageCount
+        showsBookTitle = reader.showsBookTitle
+        showsReadingProgress = reader.showsReadingProgress
         removeBackground()
     }
 
@@ -263,6 +269,8 @@ import TVCore
         purifyRules = defaults.stringArray(forKey: "novel.purifyRules") ?? []
         showsChapterTitle = reader.showsChapterTitle
         showsPageCount = reader.showsPageCount
+        showsBookTitle = reader.showsBookTitle
+        showsReadingProgress = reader.showsReadingProgress
         longPressAction = reader.longPressAction
         recompute()
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
@@ -1198,7 +1206,7 @@ private struct NovelReaderSettings {
                        "novel.script", "novel.backgroundOpacity", "novel.textColor", "novel.pageColor",
                        "novel.darkTextColor", "novel.darkPageColor",
                        "novel.swipeBack", "novel.swipeUpBack", "novel.longPressReadAloud", "novel.longPressAction",
-                       "novel.showsChapterTitle", "novel.showsPageCount"]
+                       "novel.showsChapterTitle", "novel.showsPageCount", "novel.showsBookTitle", "novel.showsReadingProgress"]
     var fontSize: Double
     var lineHeight: Double
     var autoAdvancePagesPerMinute: Double
@@ -1227,6 +1235,8 @@ private struct NovelReaderSettings {
     var longPressAction: NovelLongPressAction
     var showsChapterTitle: Bool
     var showsPageCount: Bool
+    var showsBookTitle: Bool
+    var showsReadingProgress: Bool
 
     @MainActor init(_ defaults: UserDefaults) {
         let size = defaults.double(forKey: "novel.fontSize")
@@ -1275,5 +1285,7 @@ private struct NovelReaderSettings {
         longPressAction = NovelLongPressAction(rawValue: defaults.string(forKey: "novel.longPressAction") ?? "") ?? .readAloud
         showsChapterTitle = defaults.object(forKey: "novel.showsChapterTitle") as? Bool ?? true
         showsPageCount = defaults.object(forKey: "novel.showsPageCount") as? Bool ?? true
+        showsBookTitle = defaults.bool(forKey: "novel.showsBookTitle")
+        showsReadingProgress = defaults.bool(forKey: "novel.showsReadingProgress")
     }
 }
