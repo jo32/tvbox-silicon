@@ -941,6 +941,26 @@ struct NovelReaderView: View {
             #else
             if chrome { controls.foregroundStyle(controlColors.text).transition(.opacity) }
             #endif
+            #if !os(tvOS)
+            // Read Aloud went on while the reader browsed elsewhere (#10134): the page no longer follows
+            // (`follow` keeps the reader's page), so offer the way back to the sentence being read.
+            if readingAway {
+                VStack {
+                    Spacer()
+                    Button { returnToReading() } label: {
+                        Label(L10n.text("Back to Reading"), systemImage: "waveform")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16).padding(.vertical, 10)
+                            .glassSurface(.regular, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(controlColors.text)
+                    .accessibilityIdentifier("novel.reader.backToReading")
+                    .padding(.bottom, chrome ? 120 : 28)
+                }
+                .transition(.opacity)
+            }
+            #endif
         }
         .foregroundStyle(colors.text)
         #if os(iOS)
@@ -2108,6 +2128,36 @@ struct NovelReaderView: View {
             askToRemove(model.sentence(chapter: place.chapter, location: location))
         } else {
             beginReading(chapter: place.chapter, location: location, containing: true)
+        }
+    }
+
+    /// The sentence being read is not on the page on screen: the reader browsed away from it (#10134).
+    private var readingAway: Bool {
+        guard readAloud.isReading(model), let current = readAloud.current, let place = model.place else { return false }
+        if store.pageTurn == .pages {
+            guard let key = pageKey, let shown = model.pages(place.chapter, key)?.spread(containing: place.location),
+                  let pages = model.pages(current.chapter, key) else { return current.chapter != place.chapter }
+            return current.chapter != place.chapter
+                || pages.spread(containing: current.range.location) != shown
+                    && pages.spread(containing: max(current.range.location, NSMaxRange(current.range) - 1)) != shown
+        }
+        guard let line = model.lineID(containing: current.range.location, chapter: current.chapter),
+              let offset = model.offset(ofLine: line) else { return current.chapter != place.chapter }
+        return offset < 0 || offset >= viewport * 0.8
+    }
+
+    /// Back to the sentence being read, from wherever the reader browsed to (#10134).
+    private func returnToReading() {
+        guard let current = readAloud.current else { return }
+        if store.pageTurn == .pages, let key = pageKey, let pages = model.pages(current.chapter, key) {
+            model.move(to: NovelPlace(chapter: current.chapter,
+                                      location: pages.location(ofSpread: pages.spread(containing: current.range.location))))
+        } else if store.pageTurn != .pages, let line = model.lineID(containing: current.range.location, chapter: current.chapter),
+                  model.typesetStart(ofLine: line) != nil {
+            model.scroll(to: line, duration: 0.4)
+        } else {
+            // A chapter no longer laid out here is opened at the sentence.
+            Task { await model.open(current.chapter, location: current.range.location) }
         }
     }
 

@@ -10,6 +10,7 @@ struct NovelReadAloudPanel: View {
     let start: () -> Void
     @State private var reading = NovelReadAloud.shared
     @State private var kokoro = KokoroModel.shared
+    @State private var store = NovelStore.shared
     #if !os(tvOS)
     @State private var picksVoice = false
     #endif
@@ -38,8 +39,19 @@ struct NovelReadAloudPanel: View {
                     .accessibilityIdentifier("novel.readAloud.standIn")
             }
             #if !os(tvOS)
-            Text(L10n.text("Press and hold a sentence to read from there."))
-                .font(.caption2).opacity(0.5).multilineTextAlignment(.center)
+            // #8915: the switch #7426 promised was only the Text panel's Press and Hold picker, deep in its
+            // scroll and named for every action, so readers looking for a Press and Hold to Read Aloud switch
+            // found none. It sits here, where the hint said the press reads, under that name; off, the press
+            // stops and this panel still starts Read Aloud.
+            HStack(spacing: 12) {
+                Text(L10n.text("Press and Hold to Read Aloud"))
+                    .font(.footnote).opacity(0.85).lineLimit(1)
+                Spacer(minLength: 0)
+                Toggle(L10n.text("Press and Hold to Read Aloud"), isOn: $store.longPressReadsAloud)
+                    .labelsHidden()
+                    .accessibilityIdentifier("novel.readAloud.longPress")
+            }
+            .padding(.trailing, 4)
             #endif
         }
         .animation(.smooth, value: kokoro.isReady)
