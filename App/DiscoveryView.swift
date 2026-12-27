@@ -538,10 +538,9 @@ struct GlobalSearchView: View {
                 // so its back button can return to where the search came from (#5849).
                 swipeBackTo = (store.section == .more || sectionsInMore.contains(.search)) ? nil : store.sectionBeforeSearch
                 pageVisible = true
-                model.page = pageID
-                if let config = store.subscription { model.resumeSuspended(config: config) }
+                followVisibility()
             }
-            .onDisappear { endVisible = false; pageVisible = false; if model.page == pageID { model.suspend() } }
+            .onDisappear { pageVisible = false; followVisibility() }
             // Leaving the app suspends the search like leaving the page does: while the app stays
             // alive in the background (picture in picture, audio), its plugin calls kept asking
             // sources and draining the battery (#9088). Coming back to this page resumes it; a
@@ -949,6 +948,21 @@ struct GlobalSearchView: View {
     }
 
     #if !os(tvOS)
+    /// Resumes the search once this page is on screen, suspends it once it is covered, after the update that said so.
+    /// Done inside it, on iPad with the sidebar open each redrew the header, which had the page come and go again within
+    /// the same update, for ever: opening a result of a chosen source while the search ran froze the app (#10222, #10224).
+    private func followVisibility() {
+        Task { @MainActor in
+            if pageVisible {
+                model.page = pageID
+                if let config = store.subscription { model.resumeSuspended(config: config) }
+            } else {
+                endVisible = false
+                if model.page == pageID { model.suspend() }
+            }
+        }
+    }
+
     /// Jumping to the end is offered where getting there takes many swipes (#7898).
     private static let manySources = 12, manyResults = 60
 
