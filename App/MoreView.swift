@@ -635,23 +635,31 @@ struct TabBarEditorPage: View {
     /// The Holidays tab is in the editor like any other while a holiday lasts, wherever Holiday Page puts it
     /// (in More when it is on Watch Now or off, so it can be dragged into the bar); where it is dropped sets
     /// Holiday Page. Left where it was in More, a Watch Now row or Off stays as it was.
-    private var phoneArrangement: PhoneTabs {
+    private func phoneArrangement(from stored: String) -> PhoneTabs {
         var initial = Festivals.shared.placing(
-            PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
-        if Festivals.shared.current != nil, !initial.bar.contains(.festival), !initial.more.contains(.festival) {
+            PhoneTabs(stored: stored).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
+        if Festivals.shared.current != nil, !store.hiddenSections.contains(.festival),
+           !initial.bar.contains(.festival), !initial.more.contains(.festival) {
             initial.more.append(.festival)
         }
         return initial
     }
+    private var phoneArrangement: PhoneTabs { phoneArrangement(from: storedTabs) }
     private var sidebarArrangement: [AppSection] {
         Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
+    }
+    /// Reset's target through the editor's own pipeline, from the standard order: a bare standard never
+    /// round-tripped past hidden sections and the holiday/activity tabs, so Reset looked unsaved.
+    private var phoneStandard: PhoneTabs { phoneArrangement(from: PhoneTabs.standard.stored) }
+    private var sidebarStandard: [AppSection] {
+        Festivals.shared.placing(PhoneTabs.sidebar(stored: PhoneTabs(order: PhoneTabs.sidebarStandard).stored, hiding: store.hiddenSections))
     }
 
     var body: some View {
         if PhoneTabs.inUse(horizontal: horizontalSizeClass) {
             var initial = phoneArrangement
             let place = initial.bar.firstIndex(of: .festival)
-            return AnyView(TabBarEditor(tabs: initial, slots: slots) { tabs in
+            return AnyView(TabBarEditor(tabs: initial, slots: slots, standard: phoneStandard) { tabs in
                 // Only a tab that was moved: other drags leave a new holiday's tab to go to More by itself.
                 let index = tabs.bar.firstIndex(of: .festival)
                 if index != place {
@@ -667,7 +675,7 @@ struct TabBarEditorPage: View {
         } else {
             let sidebar = sidebarArrangement
             return AnyView(TabBarEditor(
-                sidebar: sidebar
+                sidebar: sidebar, standard: sidebarStandard
             ) { tabs in
                 if let index = (tabs.bar + tabs.more).firstIndex(of: .festival), index != sidebar.firstIndex(of: .festival) {
                     Festivals.shared.placement = index == 0 ? .first : .last
@@ -699,20 +707,20 @@ private struct TabBarEditor: View {
     private let standard: PhoneTabs
     private let save: (PhoneTabs) -> Void
 
-    init(tabs: PhoneTabs, slots: Int, save: @escaping (PhoneTabs) -> Void) {
+    init(tabs: PhoneTabs, slots: Int, standard: PhoneTabs, save: @escaping (PhoneTabs) -> Void) {
         _tabs = State(initialValue: tabs)
         self.slots = slots
         sidebar = false
-        standard = PhoneTabs.standard.arranged(slots: slots)
+        self.standard = standard
         self.save = save
     }
 
     /// The iPad sidebar's sections in their order.
-    init(sidebar order: [AppSection], save: @escaping (PhoneTabs) -> Void) {
+    init(sidebar order: [AppSection], standard: [AppSection], save: @escaping (PhoneTabs) -> Void) {
         _tabs = State(initialValue: PhoneTabs(order: order))
         slots = PhoneTabs.wideBarSlots
         sidebar = true
-        standard = PhoneTabs(order: PhoneTabs.sidebarStandard.filter(order.contains))
+        self.standard = PhoneTabs(order: standard)
         self.save = save
     }
 
