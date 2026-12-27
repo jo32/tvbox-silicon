@@ -3612,7 +3612,7 @@
 "High" = "高";
 "HDR Strength" = "HDR 强度";
 "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "“HDR 强度”决定高光提亮多少；人脸等中间调保持不变。";
-"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "关注的剧集播出新集时收到通知。“追剧日历”的菜单里也有同一个开关。";
+"Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch." = "关注的剧集播出新集，或上映前收藏的电影上映时收到通知。“追剧日历”的菜单里也有同一个开关。";
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "它还能边看边翻译字幕：在播放器的“字幕”菜单里打开“用助手翻译”。";
 "Check All" = "全部检测";
 "Checking %@ of %@" = "正在检测 %@/%@";
@@ -5194,12 +5194,8 @@
 "Unstar" = "取消星标";
 "New Chapters First" = "新章节优先";
 "Radio" = "电台";
-"Add a station by its stream address" = "按流地址添加电台";
 "No Radio Stations Yet" = "还没有电台";
-"Add a station by its stream address, and it plays live here." = "按流地址添加电台，即可在这里直播收听。";
 "Add Station" = "添加电台";
-"Station Name" = "电台名称";
-"Stream Address" = "流地址";
 "That isn't a web stream address." = "这不是一个网络流地址。";
 "Remove Station" = "删除电台";
 "Refresh Subscriptions" = "刷新订阅";
@@ -5339,3 +5335,39 @@
 "Lyrics Medium" = "中等";
 "Watching Now" = "在看";
 "%lld episodes watched" = "看过 %lld 集";
+
+/* Coming Soon (#9110) */
+"Added to Favorites" = "已加入收藏";
+"We'll remind you the day it opens" = "上映当天会提醒你";
+"Remind Me" = "提醒我";
+"Turn Off Reminder" = "取消提醒";
+"In theaters today" = "今天上映";
+/* Settings › Local Cache › AI Models */
+"AI Models" = "AI 模型";
+"Colors black-and-white comic pages" = "为黑白漫画上色";
+"Reads comic pages for Translate Page" = "识别漫画里的文字，供“翻译本页”使用";
+"Sharpens anime and comic pages quickly" = "让动画和漫画更清晰，速度快";
+"Sharpens the most and removes compression noise" = "最清晰，并去除压缩噪点";
+"Reads novels aloud" = "朗读小说";
+"Turns speech in videos into subtitles" = "把视频里的语音变成字幕";
+"Speech" = "语音";
+"These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time." = "这些模型在本机运行，不包含在 App 里。首次用到时会自动下载，也可以在这里提前下载。";
+"Delete %@?" = "删除“%@”？";
+"It downloads again the next time it's needed." = "下次用到时会重新下载。";
+"Download" = "下载";
+
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "已添加电台列表（%lld 个电台），可在“音乐 › 电台”中收听。";
+"“%@” couldn't be refreshed. Its stations stay as they were." = "“%@”刷新失败，原有电台保持不变。";
+"Add one station, or a whole radio playlist, and it plays live here." = "添加单个电台或整份电台列表，即可在这里直播收听。";
+"Add stations and radio playlists" = "添加电台和电台列表";
+"Paste one station's stream, or a playlist (M3U or TXT) of many. A playlist's stations are refreshed every day." = "粘贴单个电台的流地址，或包含多个电台的列表（M3U 或 TXT）。列表里的电台每天刷新。";
+"Station or Playlist Address" = "电台或列表地址";
+"My Stations" = "我的电台";
+"Radio Playlists" = "电台列表";
+"Search Stations" = "搜索电台";
+"%lld stations" = "%lld 个电台";
+"Add in Sources" = "前往点播源添加";
+"Couldn't Refresh" = "刷新失败";
+"Stations and radio playlists, played live in Music." = "电台和电台列表，在音乐中直播收听。";
+"Unsubscribe from “%@”" = "取消订阅“%@”";
+"Radio Sources" = "电台源";
