@@ -309,6 +309,15 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
+    /// The queue a Recently Played row plays (#10380): the recent songs in the order the page lists them,
+    /// starting at the one tapped, so the next row down follows instead of playback stopping after one song.
+    /// Albums and playlists in the list are entries of their own and stay out of the queue.
+    public func recentQueue(from track: MusicTrack) -> MusicQueue {
+        let tracks = history.compactMap(\.track)
+        guard let start = tracks.firstIndex(where: { $0.id == track.id }) else { return MusicQueue(tracks: [track]) }
+        return MusicQueue(tracks: tracks, start: start, source: L10n.text("Recently Played"))
+    }
+
     /// A song started playing on its own: it moves to the top, once.
     public func recordPlay(_ track: MusicTrack, at date: Date = Date()) {
         record(MusicHistoryEntry(track: track, playedAt: date))

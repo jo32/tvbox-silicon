@@ -520,3 +520,18 @@ private struct PagedSongs: MusicCatalogSource {
     #expect(MusicQueue(tracks: songs.tracks, start: 0).restartsOnPrevious(at: 90, alwaysPrevious: true))
     #expect(!MusicQueue(tracks: songs.tracks, start: 0).restartsOnPrevious(at: 90, repeat: .all, alwaysPrevious: true))
 }
+
+@MainActor @Test func recentRowPlaysOnThroughTheRecentSongs() {
+    // #10380: a Recently Played row used to play its song alone and stop.
+    let library = MusicLibrary(file: nil)
+    let a = song("A", "a"), b = song("B", "b"), c = song("C", "c")
+    library.recordPlay(a, at: Date(timeIntervalSince1970: 1))
+    library.recordPlay(b, at: Date(timeIntervalSince1970: 2))
+    library.recordPlay(MusicCollection(kind: .album, platform: .qq, collectionID: "x", title: "Album"), at: Date(timeIntervalSince1970: 3))
+    library.recordPlay(c, at: Date(timeIntervalSince1970: 4))
+    let queue = library.recentQueue(from: b)
+    #expect(queue.tracks.map(\.title) == ["C", "B", "A"] && queue.current == b)
+    #expect(queue.nextIndex(repeat: .off) == 2)
+    // A song no longer in the list still plays on its own.
+    #expect(library.recentQueue(from: song("Z", "z")).tracks.count == 1)
+}

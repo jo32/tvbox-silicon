@@ -695,7 +695,7 @@ private struct MusicHome: View {
                     if let collection = entry.collection {
                         MusicCollectionRow(collection: collection) { library.remove(entry) }
                     } else if let track = entry.track {
-                        MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
+                        MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(library.recentQueue(from: track)) }
                     }
                 }
                 if library.history.count > 20 {
@@ -2232,7 +2232,7 @@ struct MusicRecentlyPlayedView: View {
                         MusicCollectionRow(collection: collection) { withAnimation(ContinuousMotion.rows) { library.remove(entry) } }
                             .transition(.identity)
                     } else if let track = entry.track {
-                        MusicTrackRow(track: track, removeFromHistory: { withAnimation(ContinuousMotion.rows) { library.remove(entry) } }) { store.music.play(track) }
+                        MusicTrackRow(track: track, removeFromHistory: { withAnimation(ContinuousMotion.rows) { library.remove(entry) } }) { store.music.play(library.recentQueue(from: track)) }
                             .transition(.identity)
                     }
                 }
