@@ -5316,9 +5316,9 @@
 "2. Paste It Here" = "2. 여기에 붙여넣기";
 "Sign in on Bangumi's page, create an access token and copy it. It works for up to a year." = "Bangumi 페이지에서 로그인하고 액세스 토큰을 만들어 복사하세요. 최대 1년간 유효합니다.";
 "The token stays in this device's Keychain. Scores show without signing in." = "토큰은 이 기기의 키체인에만 저장됩니다. 로그인하지 않아도 평점은 표시됩니다.";
-"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished. Progress there never goes backward. Imported books, your own servers and Incognito are left out." = "읽은 만화와 소설은 Bangumi에 ‘읽는 중’으로 표시되고 마지막으로 다 읽은 화가 기록됩니다. 진행 상황은 뒤로 가지 않습니다. 가져온 책, 개인 서버, 시크릿 모드는 제외됩니다.";
+"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out." = "읽은 만화와 소설은 Bangumi에 ‘읽는 중’으로 표시되고 마지막으로 다 읽은 화가 기록되며, 시청한 애니메이션 에피소드는 ‘봤어요’로 표시됩니다. 진행 상황은 뒤로 가지 않습니다. 가져온 책, 개인 도서 서버, 시크릿 모드는 제외됩니다.";
 "Connect to Bangumi" = "Bangumi 연결";
-"Sync your reading progress and rate what you read." = "읽기 진행 상황을 동기화하고 작품을 평가하세요.";
+"Sync the anime you watch and the books you read, and rate your books." = "시청한 애니메이션과 읽기 진행 상황을 동기화하고 읽은 작품을 평가하세요.";
 "Get a Token on Bangumi" = "Bangumi에서 토큰 받기";
 "Paste the token here" = "여기에 토큰 붙여넣기";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "페이지에서 로그인한 뒤 토큰을 만들어 복사하세요. 토큰은 이 기기의 키체인에만 저장됩니다.";
@@ -5335,3 +5335,5 @@
 "Back to Reading" = "읽는 곳으로 돌아가기";
 "Brightness Left, Episodes Right" = "왼쪽 밝기, 오른쪽 에피소드 전환";
 "Lyrics Medium" = "중간 굵기";
+"Watching Now" = "시청 중";
+"%lld episodes watched" = "%lld화 시청함";

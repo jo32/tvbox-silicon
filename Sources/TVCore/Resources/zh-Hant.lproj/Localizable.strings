@@ -5314,9 +5314,9 @@
 "2. Paste It Here" = "2. 貼到這裡";
 "Sign in on Bangumi's page, create an access token and copy it. It works for up to a year." = "在 Bangumi 網頁上登入，建立一個存取權杖並拷貝。權杖最長一年有效。";
 "The token stays in this device's Keychain. Scores show without signing in." = "權杖只儲存在本裝置的鑰匙圈中。不登入也會顯示評分。";
-"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished. Progress there never goes backward. Imported books, your own servers and Incognito are left out." = "你讀的漫畫和小說會在 Bangumi 上標為「在讀」，並記錄讀完的最後一章。那裡的進度不會倒退。匯入的書、你自己的伺服器和無痕模式不會同步。";
+"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out." = "你讀的漫畫和小說會在 Bangumi 上標為「在讀」，並記錄讀完的最後一章；看過的動畫劇集會標為「看過」。那裡的進度不會倒退。匯入的書、你自己的書籍伺服器和無痕模式不會同步。";
 "Connect to Bangumi" = "連接 Bangumi";
-"Sync your reading progress and rate what you read." = "同步閱讀進度，為讀過的作品評分。";
+"Sync the anime you watch and the books you read, and rate your books." = "同步看過的動畫和閱讀進度，為讀過的作品評分。";
 "Get a Token on Bangumi" = "前往 Bangumi 取得權杖";
 "Paste the token here" = "在這裡貼上權杖";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "在網頁上登入後建立權杖並拷貝。權杖只儲存在本裝置的鑰匙圈中。";
@@ -5333,3 +5333,5 @@
 "Back to Reading" = "回到正在朗讀";
 "Brightness Left, Episodes Right" = "左側亮度，右側切換集數";
 "Lyrics Medium" = "中等";
+"Watching Now" = "在看";
+"%lld episodes watched" = "看過 %lld 集";

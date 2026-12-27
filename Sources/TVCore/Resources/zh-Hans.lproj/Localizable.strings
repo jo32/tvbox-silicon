@@ -5314,9 +5314,9 @@
 "2. Paste It Here" = "2. 粘贴到这里";
 "Sign in on Bangumi's page, create an access token and copy it. It works for up to a year." = "在 Bangumi 网页上登录，创建一个访问令牌并复制。令牌最长一年有效。";
 "The token stays in this device's Keychain. Scores show without signing in." = "令牌只保存在本设备的钥匙串中。不登录也会显示评分。";
-"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished. Progress there never goes backward. Imported books, your own servers and Incognito are left out." = "你读的漫画和小说会在 Bangumi 上标为“在读”，并记录读完的最后一章。那里的进度不会倒退。导入的书、你自己的服务器和无痕模式不会同步。";
+"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out." = "你读的漫画和小说会在 Bangumi 上标为“在读”，并记录读完的最后一章；看过的动画剧集会标为“看过”。那里的进度不会倒退。导入的书、你自己的书籍服务器和无痕模式不会同步。";
 "Connect to Bangumi" = "连接 Bangumi";
-"Sync your reading progress and rate what you read." = "同步阅读进度，为读过的作品打分。";
+"Sync the anime you watch and the books you read, and rate your books." = "同步看过的动画和阅读进度，为读过的作品打分。";
 "Get a Token on Bangumi" = "去 Bangumi 获取令牌";
 "Paste the token here" = "在这里粘贴令牌";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "在网页上登录后创建令牌并复制。令牌只保存在本设备的钥匙串中。";
@@ -5333,3 +5333,5 @@
 "Back to Reading" = "回到正在朗读";
 "Brightness Left, Episodes Right" = "左侧亮度，右侧切换集数";
 "Lyrics Medium" = "中等";
+"Watching Now" = "在看";
+"%lld episodes watched" = "看过 %lld 集";

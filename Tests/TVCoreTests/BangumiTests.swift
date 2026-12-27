@@ -159,3 +159,104 @@ private let user = BangumiUser(token: "t", username: "me", nickname: "Me")
     await #expect(throws: BangumiClient.Failure.self) { try await down.score(other) }
     #expect(asked.withLock { $0 } == 5)
 }
+
+// MARK: Anime
+
+/// Bangumi with anime: a search, each entry's episodes, and what its viewer has collected.
+private final class FakeAnime: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seen: [(String, String)] = []
+    let subjects: [[String: Any]], episodes: [Int: [[String: Any]]], collected: [Int: Int]
+    init(_ subjects: [[String: Any]], episodes: [Int: [[String: Any]]], collected: [Int: Int] = [:]) { self.subjects = subjects; self.episodes = episodes; self.collected = collected }
+    /// "METHOD path body" of everything written.
+    var writes: [String] { lock.withLock { seen.map { $0.0 + " " + $0.1 } } }
+    var client: BangumiClient {
+        BangumiClient(store: MemoryBangumiUserStore(BangumiUser(token: "t", username: "me", nickname: "me"))) { request in
+            let path = request.url!.path, items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            func item(_ name: String) -> Int { items.first { $0.name == name }?.value.flatMap(Int.init) ?? 0 }
+            var status = 200, answer: Any = [String: Any]()
+            if path.hasSuffix("/search/subjects") { answer = ["data": self.subjects] }
+            else if path.hasSuffix("/v0/episodes") { answer = ["data": Array((self.episodes[item("subject_id")] ?? []).dropFirst(item("offset")).prefix(item("limit")))] }
+            else if path.contains("/users/-/") {
+                self.lock.withLock { self.seen.append((request.httpMethod! + " " + path.replacingOccurrences(of: "/v0/users/-/collections/", with: ""), String(decoding: try! JSONSerialization.data(withJSONObject: JSONSerialization.jsonObject(with: request.httpBody!), options: .sortedKeys), as: UTF8.self))) }
+                status = 204
+            } else if let type = Int(request.url!.lastPathComponent).flatMap({ self.collected[$0] }) { answer = ["type": type] }
+            else { status = 404 }
+            return (try JSONSerialization.data(withJSONObject: answer), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+        }
+    }
+}
+private func anime(_ id: Int, _ name: String, _ date: String, platform: String = "TV", eps: Int = 12) -> [String: Any] {
+    ["id": id, "name": name, "name_cn": "", "date": date, "platform": platform, "eps": eps]
+}
+/// Weekly from `day` April 2020 on, with ids from `id`.
+private func weekly(_ id: Int, from day: Int, count: Int = 4, sort: Int = 1) -> [[String: Any]] {
+    (0..<count).map { index -> [String: Any] in
+        let date = String(format: "2020-04-%02d", day + index * 7)
+        return ["id": id + index, "ep": index + 1, "sort": sort + index, "airdate": date]
+    }
+}
+
+@Test func bangumiDaysCountRight() {
+    #expect(Bangumi.day("1970-01-01") == 0)
+    #expect(Bangumi.day("2024-3-1").map { $0 - Bangumi.day("2024-02-28")! } == 2)
+    #expect(Bangumi.day("2026-12-26") == Int(Date(timeIntervalSince1970: 1_798_243_200).timeIntervalSince1970 / 86400))
+    #expect(Bangumi.day("") == nil && Bangumi.day("2024") == nil)
+}
+
+@Test func bangumiFindsTheSeasonAnEpisodeAiredIn() async throws {
+    // The second half of a season has its own entry, its episodes counted from 1 there; its shorts air with it.
+    let server = FakeAnime([anime(1, "進撃の巨人", "2013-04-07"), anime(2, "進撃の巨人 Season 3 Part.2", "2020-04-05"), anime(3, "進撃の巨人 ちみキャラ", "2020-04-05", platform: "WEB"), anime(4, "進撃!巨人中学校", "2020-04-05")],
+                           episodes: [2: weekly(20, from: 5, sort: 50), 3: weekly(30, from: 5), 4: weekly(40, from: 5)])
+    try await server.client.watched(.init(names: ["進撃の巨人", "进击的巨人"], date: "2020-04-12", season: 3, number: 14, absolute: 51))
+    #expect(server.writes == [#"POST 2 {"type":3}"#, #"PATCH 2/episodes {"episode_id":[21],"type":2}"#])
+}
+
+@Test func bangumiWatchedLeavesFinishedAndDroppedAlone() async throws {
+    for (status, writes) in [(1, 2), (2, 0), (3, 1), (4, 2), (5, 0)] {
+        let server = FakeAnime([anime(1, "ダンジョン飯", "2020-04-05")], episodes: [1: weekly(10, from: 5)], collected: [1: status])
+        try await server.client.watched(.init(names: ["ダンジョン飯"], date: "2020-04-05"))
+        #expect(server.writes.count == writes)
+        if writes == 2 { #expect(server.writes[0] == #"PATCH 1 {"type":3}"#) }
+    }
+}
+
+@Test func bangumiWatchedTakesNothingItIsntSureOf() async throws {
+    // Another work, the wrong day, and a day when a whole season came out at once under numbers that don't fit.
+    let other = FakeAnime([anime(1, "別の作品", "2020-04-05")], episodes: [1: weekly(10, from: 5)])
+    try await other.client.watched(.init(names: ["ダンジョン飯"], date: "2020-04-05"))
+    #expect(other.writes.isEmpty)
+    let late = FakeAnime([anime(1, "ダンジョン飯", "2020-04-05")], episodes: [1: weekly(10, from: 5)])
+    try await late.client.watched(.init(names: ["ダンジョン飯"], date: "2021-01-05", season: 2))
+    #expect(late.writes.isEmpty)
+    let once = (0..<4).map { index -> [String: Any] in ["id": 10 + index, "ep": index + 1, "sort": index + 1, "airdate": "2020-04-05"] }
+    let dropped = FakeAnime([anime(1, "ダンジョン飯", "2020-04-05")], episodes: [1: once])
+    try await dropped.client.watched(.init(names: ["ダンジョン飯"], date: "2020-04-05", season: 2, number: 30, absolute: 54))
+    #expect(dropped.writes.isEmpty)
+    try await dropped.client.watched(.init(names: ["ダンジョン飯"], date: "2020-04-05", number: 3))
+    #expect(dropped.writes.last == #"PATCH 1/episodes {"episode_id":[12],"type":2}"#)
+}
+
+@Test func bangumiFindsAnEpisodeFarIntoALongSeries() async throws {
+    let start = Bangumi.day("2000-01-02")!
+    let all = (0..<1100).map { index -> [String: Any] in
+        let date = Date(timeIntervalSince1970: Double(start + index * 7) * 86400).formatted(.iso8601.year().month().day())
+        return ["id": 5000 + index, "ep": index + 1, "sort": index + 1, "airdate": date]
+    }
+    let server = FakeAnime([anime(1, "ONE PIECE", "2000-01-02", eps: 1100)], episodes: [1: all])
+    try await server.client.watched(.init(names: ["ONE PIECE"], date: all[1023]["airdate"] as? String, season: 21, number: 132, absolute: 1024))
+    #expect(server.writes.last == #"PATCH 1/episodes {"episode_id":[6023],"type":2}"#)
+}
+
+@Test func bangumiFinishesAFilm() async throws {
+    let server = FakeAnime([anime(1, "すずめの戸締まり", "2022-11-11", platform: "剧场版", eps: 1), anime(2, "すずめの戸締まり 特番", "2022-11-01", platform: "WEB", eps: 1)], episodes: [:])
+    try await server.client.watched(.init(names: ["すずめの戸締まり"], isMovie: true, date: "2022-11-11"))
+    #expect(server.writes == [#"POST 1 {"type":2}"#])
+}
+
+@Test func bangumiFindsAnAnimeByItsTranslatedName() async throws {
+    // The stand-in answers every search alike, as Bangumi does with an alias.
+    let server = FakeAnime([anime(1, "ONE PIECE", "2020-04-05")], episodes: [1: weekly(10, from: 5)])
+    try await server.client.watched(.init(names: ["ワンピース", "One Piece"], date: "2020-04-12", number: 2))
+    #expect(server.writes.last == #"PATCH 1/episodes {"episode_id":[11],"type":2}"#)
+}

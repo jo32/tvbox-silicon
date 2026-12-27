@@ -4238,6 +4238,7 @@ import CoreAudio
         guard event != .playing, let playback = audiencePlayback, let place = reportedPlace(ended: event == .ended, item: item),
               let progress = TraktScrobble.progress(position: place.time, duration: place.length) else { return }
         WatchAudienceReporter.shared.report(playback, progress: progress, final: event != .paused)
+        BangumiSync.shared.watched(playback, progress: progress)
     }
 
     /// The video's TMDB match key, as the online intro and outro lookup uses it. Debug builds: `-qaTraktItem movie:603`

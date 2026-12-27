@@ -1,7 +1,8 @@
 import Foundation
 import Security
 
-/// Bangumi 番组计划 (bgm.tv) for comics and novels: a book's score, and, signed in, where the reader is with it.
+/// Bangumi 番组计划 (bgm.tv) for comics and novels: a book's score, and, signed in, where the reader is with it. Anime watched is in
+/// BangumiAnime.swift.
 public enum Bangumi {
     public static let endpoint: URL = {
         #if DEBUG
@@ -30,10 +31,13 @@ public enum Bangumi {
         public var volumes: Int
         /// Its cover at full size, often larger than a source's.
         public var cover: URL?
+        /// yyyy-MM-dd, when it came out or started airing.
+        public var date: String?
 
         init?(_ object: [String: Any]) {
             guard let id = object["id"] as? Int else { return nil }
             self.id = id
+            date = object["date"] as? String
             var names = [object["name"] as? String, object["name_cn"] as? String].compactMap { $0 }
             var author: String?
             for row in object["infobox"] as? [[String: Any]] ?? [] {
@@ -186,6 +190,8 @@ public struct BangumiOverview: Sendable, Equatable {
     public var avatar: URL?
     public var counts: [Bangumi.Status: Int] = [:]
     public var reading: [Entry] = []
+    /// Anime they are watching.
+    public var watching: [Entry] = []
 }
 
 public protocol BangumiUserStore: Sendable {
@@ -389,6 +395,7 @@ public actor BangumiClient {
         let home = "v0/users/" + (user.username.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? user.username)
         async let person = call(home, token: user.token)
         async let reading = shelf(home, .reading, limit: 20, token: user.token)
+        async let watching = shelf(home, .reading, limit: 20, anime: true, token: user.token)
         async let finished = shelf(home, .finished, limit: 1, token: user.token)
         async let planned = shelf(home, .planned, limit: 1, token: user.token)
         var overview = BangumiOverview()
@@ -398,12 +405,13 @@ public actor BangumiClient {
         let now = try await reading
         overview.reading = now.entries
         overview.counts[.reading] = now.total
+        overview.watching = (try? await watching.entries) ?? []
         overview.counts[.finished] = try? await finished.total
         overview.counts[.planned] = try? await planned.total
         return overview
     }
-    private func shelf(_ home: String, _ status: Bangumi.Status, limit: Int, token: String) async throws -> (total: Int, entries: [BangumiOverview.Entry]) {
-        let (data, answer) = try await call(home + "/collections", query: "subject_type=1&type=\(status.rawValue)&limit=\(limit)", token: token)
+    private func shelf(_ home: String, _ status: Bangumi.Status, limit: Int, anime: Bool = false, token: String) async throws -> (total: Int, entries: [BangumiOverview.Entry]) {
+        let (data, answer) = try await call(home + "/collections", query: "subject_type=\(anime ? 2 : 1)&type=\(status.rawValue)&limit=\(limit)", token: token)
         try check(answer)
         guard let object = Self.object(data) else { throw Failure.server(answer) }
         let entries = (object["data"] as? [[String: Any]] ?? []).compactMap { row -> BangumiOverview.Entry? in
@@ -416,7 +424,7 @@ public actor BangumiClient {
     }
 
     /// Adds it to the collection, or changes only what is named in `fields`.
-    private func write(_ id: Int, _ fields: [String: Int], isNew: Bool) async throws {
+    func write(_ id: Int, _ fields: [String: Int], isNew: Bool) async throws {
         guard let user else { throw Failure.signedOut }
         let body = try JSONSerialization.data(withJSONObject: fields)
         let (_, status) = try await call("v0/users/-/collections/\(id)", method: isNew ? "POST" : "PATCH", json: body, token: user.token)
@@ -440,7 +448,7 @@ public actor BangumiClient {
         return true
     }
 
-    private func check(_ status: Int) throws {
+    func check(_ status: Int) throws {
         if status == 401 {
             // Revoked on Bangumi, or a year old.
             keep(nil)
@@ -450,7 +458,7 @@ public actor BangumiClient {
         guard (200..<300).contains(status) else { throw Failure.server(status) }
     }
 
-    private func call(_ path: String, query: String? = nil, method: String = "GET", json: Data? = nil, token: String?) async throws -> (Data, Int) {
+    func call(_ path: String, query: String? = nil, method: String = "GET", json: Data? = nil, token: String?) async throws -> (Data, Int) {
         var parts = URLComponents(url: Bangumi.endpoint.appending(path: path), resolvingAgainstBaseURL: false)!
         parts.percentEncodedQuery = query
         var request = URLRequest(url: parts.url!, timeoutInterval: 15)
@@ -463,5 +471,5 @@ public actor BangumiClient {
         let (data, response) = try await transport(request)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
-    private static func object(_ data: Data) -> [String: Any]? { try? JSONSerialization.jsonObject(with: data) as? [String: Any] }
+    static func object(_ data: Data) -> [String: Any]? { try? JSONSerialization.jsonObject(with: data) as? [String: Any] }
 }
