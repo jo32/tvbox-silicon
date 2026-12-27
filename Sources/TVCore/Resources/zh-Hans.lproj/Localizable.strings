@@ -5264,6 +5264,8 @@
 "Featured Comics" = "精选漫画";
 "This page is too long to color." = "这一页太长，无法上色。";
 "With My API Key" = "用我的 API 密钥";
+"Text Recognition" = "文字识别";
+"Reading pages on this device" = "正在本机识别页面文字";
 "Coloring pages on this device" = "正在本机为页面上色";
 "This page couldn't be colored on this device." = "本机无法给这一页上色。";
 "Picture Models" = "图片模型";
