@@ -7385,6 +7385,17 @@ private struct PadPlayerHold: UIViewControllerRepresentable {
             super.viewDidAppear(animated)
             apply(playing: playing, fullScreen: fullScreen)
         }
+        /// Back from another app the system opened the sidebar again, over the picture's left side (#10435): the picture
+        /// narrows then, which lays this view out, and the sidebar steps aside again.
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            guard fullScreen else { return }
+            // Not in the middle of the sidebar's own layout.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, fullScreen, viewIfLoaded?.window != nil else { return }
+                UIView.performWithoutAnimation { self.apply(playing: self.playing, fullScreen: true) }
+            }
+        }
         /// The next page gets the system's own swipes and the sidebar back.
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
@@ -7399,7 +7410,7 @@ private struct PadPlayerHold: UIViewControllerRepresentable {
             }
             guard #available(iOS 18.0, *) else { return }
             if fullScreen {
-                guard tabs == nil, let bar = tabBarController, bar.mode != .tabBar else { return }
+                guard let bar = tabs ?? tabBarController, bar.mode != .tabBar else { return }
                 // Still owed from a Full Screen that ended in portrait: this one owes it now.
                 let owed = bar.view.subviews.compactMap { $0 as? SidebarReturn }
                 owed.forEach { $0.removeFromSuperview() }

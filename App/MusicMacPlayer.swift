@@ -146,15 +146,21 @@ extension View {
 
 private struct MusicBarInset: ViewModifier {
     @Environment(Store.self) private var store
-    @State private var shown: Bool??
-    private var shows: Bool? { store.music.showsStrip(videoPlaying: store.playing != nil) ? true : nil }
+    @State private var shown: ListeningStrip??
+    private var shows: ListeningStrip? { ListeningStrip.shown(store) }
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
             // Always there, so the bar's coming and going is heard: it rises in and the page makes room for it.
             VStack(spacing: 0) {
             if (shown ?? shows) != nil {
                 // 閱讀器隱藏控制列時，音樂列也淡出；保留安全區域的高度，頁面文字不會因此重新排版。
-                MusicMacBar()
+                Group {
+                    if (shown ?? shows) == .book {
+                        NovelListeningBar()
+                            .frame(height: 54).glassSurface(.regular, in: Capsule()).shadow(color: .black.opacity(0.12), radius: 16, y: 6)
+                            .frame(maxWidth: 480).padding(.horizontal, Layout.gutter).padding(.bottom, 12)
+                    } else { MusicMacBar() }
+                }
                     .opacity(store.readerChromeVisible ? 1 : 0)
                     .allowsHitTesting(store.readerChromeVisible)
                     .animation(.smooth(duration: 0.2), value: store.readerChromeVisible)

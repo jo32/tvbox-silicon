@@ -46,7 +46,7 @@ struct NovelView: View {
                 NovelWelcome().background { Backdrop() }
             } else {
                 #if os(tvOS)
-                VStack(spacing: 20) { sectionSwitch.zIndex(1); parts }.padding(.top, 20).background { Backdrop() }
+                VStack(spacing: 20) { sectionSwitch.zIndex(1); NovelListeningRow().padding(.horizontal, Layout.gutter).zIndex(1); parts }.padding(.top, 20).background { Backdrop() }
                 #else
                 parts
                 #endif

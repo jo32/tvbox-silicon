@@ -541,6 +541,19 @@ struct NovelPageKey: Equatable {
 
     // MARK: Read Aloud
 
+    /// Moves the place to the sentence being read while no reader shows the book (#10124), so the shelf and Continue
+    /// open it there.
+    func followAloud(_ utterance: NovelUtterance) {
+        if pagesLayout { return move(to: NovelPlace(chapter: utterance.chapter, location: utterance.range.location)) }
+        if loaded.contains(utterance.chapter) {
+            guard let line = lineID(containing: utterance.range.location, chapter: utterance.chapter), lineIndex[line] != nil else { return }
+            anchor = line
+            save()
+        } else {
+            Task { await open(utterance.chapter, location: utterance.range.location) }
+        }
+    }
+
     /// Where each scroll line of a chapter starts in its set text, made once per chapter text.
     @ObservationIgnored private var lineStarts: [Int: [Int]] = [:]
 
@@ -857,7 +870,7 @@ struct NovelReaderView: View {
 
     init(reading: NovelReading) {
         start = reading
-        _model = State(initialValue: NovelReaderModel(reading))
+        _model = State(initialValue: NovelReadAloud.shared.model(for: reading) ?? NovelReaderModel(reading))
     }
 
     private var dark: Bool { store.appearance.isDark(scheme == .dark) }
@@ -1062,7 +1075,13 @@ struct NovelReaderView: View {
         .task { await store.loadBackground() }
         .task {
             fonts.prepare(store.font)
-            await model.open(start.chapter, position: start.position)
+            readAloud.opened(model)
+            if readAloud.isReading(model), let current = readAloud.current, current.chapter == start.chapter {
+                // Read aloud since the reader closed: at the sentence being read.
+                await model.open(current.chapter, location: current.range.location)
+            } else {
+                await model.open(start.chapter, position: start.position)
+            }
             try? await Task.sleep(for: .seconds(1.5))
             #if DEBUG
             // `-qaNovelTurns <n>` turns n pages on; `-qaNovelPanel text|theme` opens that panel.
@@ -1149,8 +1168,8 @@ struct NovelReaderView: View {
         #endif
         .onDisappear {
             model.save(force: true)
-            // Closing the book stops its reading.
-            if readAloud.isReading(model) || readAloud.waitsForModel { readAloud.stop() }
+            // Closing the book stops its reading, unless the reader chose to keep listening.
+            readAloud.closed(model)
         }
     }
 
@@ -1603,6 +1622,12 @@ struct NovelReaderView: View {
         dismiss()
     }
 
+    /// Closes the book and lets it read on (#10124).
+    private func closeAndListen() {
+        readAloud.keep(model)
+        dismiss()
+    }
+
     private func refreshChapter() {
         refreshingChapter = true
         let chapter = model.currentChapter
@@ -1978,7 +2003,7 @@ struct NovelReaderView: View {
                 .scrollIndicators(.hidden)
                 #endif
                 .frame(maxHeight: panelMaxHeight)
-            case .listen: NovelReadAloudPanel(model: model, text: controlColors.text, start: startReading)
+            case .listen: NovelReadAloudPanel(model: model, text: controlColors.text, start: startReading, keepListening: closeAndListen)
             case nil: EmptyView()
             }
             if panel != nil { Divider().opacity(0.5) }
@@ -2542,6 +2567,7 @@ struct NovelReaderView: View {
                 TVSettingsAction(title: L10n.text("Sleep Timer"), value: reading.sleepTimer?.title ?? L10n.text("Off")) {
                     reading.setSleepTimer(timers[(timerIndex + 1) % timers.count])
                 }
+                if active { TVSettingsAction(title: L10n.text("Close Book and Keep Listening")) { closeAndListen() } }
             }
             if reading.voice.isKokoro, !kokoro.isReady {
                 let progress: Double? = if case .downloading(let done) = kokoro.state { done } else { nil }

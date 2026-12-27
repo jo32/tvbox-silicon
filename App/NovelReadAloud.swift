@@ -434,6 +434,15 @@ enum SystemSpeech {
     @ObservationIgnored private var previewRun = 0
 
     @ObservationIgnored private(set) weak var reader: NovelReaderModel?
+    /// The book read on after its reader was closed (#10124), held here as the reader no longer does. Nil while its reader
+    /// is open: a book closed without asking for this stops, as ever.
+    private(set) var kept: NovelReaderModel?
+    /// The kept book on its way back into its reader (`NovelListeningHost`).
+    var reopening: NovelReading?
+    /// Why the kept book stopped by itself.
+    var keptFailure: String?
+    /// The cover in the bar, which the reader grows out of.
+    @ObservationIgnored let barCover = CoverZoom()
     /// The audio engine, made the first time something is read (#6746). Made with the reader at launch, where Now
     /// Playing's state asks `isActive`, its engine's output started the audio session with the app's default category,
     /// which doesn't mix: opening Yingxia stopped the music another app was playing.
@@ -515,6 +524,7 @@ enum SystemSpeech {
         }
         pending = nil; waitsForModel = false
         stopPreview()
+        kept = nil; keptFailure = nil
         if reader !== model {
             chapters = [:]
             let book = model.book.id
@@ -570,6 +580,44 @@ enum SystemSpeech {
 
     func cancelPending() { startGeneration += 1; pending = nil; waitsForModel = false }
 
+    // MARK: Without the reader (#10124)
+
+    /// `model`'s reader is about to close, and its reading goes on.
+    func keep(_ model: NovelReaderModel) {
+        guard isReading(model) else { return }
+        kept = model
+        if let current { model.followAloud(current) }
+    }
+
+    /// The kept book at the sentence being read, to open its reader with.
+    var keptReading: NovelReading? {
+        kept.map { NovelReading(book: $0.book, chapters: $0.chapters, chapter: current?.chapter ?? $0.currentChapter, position: $0.here?.position ?? 0) }
+    }
+
+    /// The model a reader opening `reading` takes over: the kept one for that very book and its chapters.
+    func model(for reading: NovelReading) -> NovelReaderModel? {
+        guard let kept, isActive, kept.book.id == reading.book.id, kept.chapters.count == reading.chapters.count else { return nil }
+        return kept
+    }
+
+    /// A reader opened. With the kept book in it the bar goes; the same book opened anew (its chapter list grew) has no
+    /// hold on the old reading, which stops. Apple TV has no bar inside a reader, so any other book ends it there.
+    func opened(_ model: NovelReaderModel) {
+        guard let kept else { return }
+        if kept === model { self.kept = nil; return }
+        #if os(tvOS)
+        stop()
+        #else
+        if kept.book.id == model.book.id { stop() }
+        #endif
+    }
+
+    /// A reader closed: its reading ends with it, unless it was kept.
+    func closed(_ model: NovelReaderModel) {
+        if isReading(model) { if kept !== model { stop() } }
+        else if waitsForModel { if isActive { cancelPending() } else { stop() } }
+    }
+
     func togglePause() {
         switch phase {
         case .paused: resume()
@@ -615,6 +663,8 @@ enum SystemSpeech {
         madeOutput?.close()
         scheduled = []
         phase = .idle
+        kept?.save(force: true)
+        kept = nil
         kokoroFailed = false
         current = nil
         sleepTimer = nil
@@ -908,6 +958,7 @@ enum SystemSpeech {
         currentDuration = item.seconds
         currentStarted = Date()
         if phase != .paused { phase = .playing }
+        kept?.followAloud(item.utterance)
         updateNowPlaying()
     }
 
@@ -950,8 +1001,9 @@ enum SystemSpeech {
     private func fail(_ error: Error) {
         let message = error.novelMessage
         Diagnostics.shared.record(.warning, "readaloud", "stopped: \(Diagnostics.describe(error))")
+        let wasKept = kept != nil
         stop()
-        failure = message
+        if wasKept { keptFailure = message } else { failure = message }
     }
 
     /// Starts (or resumes) counting the timer's minutes against reading. Called when reading starts and
