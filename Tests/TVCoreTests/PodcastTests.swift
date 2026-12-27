@@ -535,11 +535,12 @@ func liveApplePodcastsLinksAndFallback() async throws {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let station = try #require(RadioStation.make(name: "News", address: "https://radio.example.com/live.mp3"))
-    let stations = RadioStations(defaults: defaults)
+    let file = FileManager.default.temporaryDirectory.appending(path: suite + ".json")
+    let stations = RadioStations(defaults: defaults, file: file)
     stations.add(station); stations.add(station)
-    #expect(RadioStations(defaults: defaults).all == [station])
+    #expect(RadioStations(defaults: defaults, file: file).all == [station])
     stations.remove(station)
-    #expect(RadioStations(defaults: defaults).all.isEmpty)
+    #expect(RadioStations(defaults: defaults, file: file).all.isEmpty)
 }
 
 /// "Play a podcast" (#8377) starts the newest episode not yet played, and nothing when caught up.
@@ -553,4 +554,64 @@ func liveApplePodcastsLinksAndFallback() async throws {
     #expect(library.nextToPlay?.guid == "a")
     library.setPlayed(true, [episodes[1]])
     #expect(library.nextToPlay == nil)
+}
+
+// MARK: Radio playlists (#10356)
+
+private let radioOrigin = URL(string: "https://lists.example/radio/zh.m3u")!
+private let radioList = """
+#EXTM3U
+#EXTINF:-1 group-title="中国" tvg-logo="https://img.example/a.png" radio="true",中国之声
+https://radio.example/a.m3u8
+#EXTINF:-1 group-title="广东" radio="TRUE",广东新闻
+https://radio.example/b.mp3
+"""
+
+/// Added as a subscription, only a list that marks every entry is radio: one TV channel keeps it a live playlist.
+@Test func onlyAFullyMarkedListIsARadioPlaylist() throws {
+    let stations = try #require(RadioStation.marked(in: Data(radioList.utf8), origin: radioOrigin))
+    #expect(stations.map(\.name) == ["中国之声", "广东新闻"])
+    #expect(stations.map(\.group) == ["中国", "广东"])
+    #expect(stations[0].logo?.absoluteString == "https://img.example/a.png")
+    let mixed = radioList + "\n#EXTINF:-1 radio=\"false\",CCTV1\nhttps://tv.example/1.m3u8"
+    #expect(RadioStation.marked(in: Data(mixed.utf8), origin: radioOrigin) == nil)
+    #expect(RadioStation.marked(in: Data("#EXTM3U\n#EXTINF:-1,radio=\"true\"\nhttps://tv.example/1.m3u8".utf8), origin: radioOrigin) == nil)
+    // On the Radio page the marked ones are taken, and all of a list that marks none.
+    #expect(RadioStation.listed(in: Data(mixed.utf8), origin: radioOrigin)?.count == 2)
+    #expect(RadioStation.listed(in: Data("新闻,#genre#\n一台,https://radio.example/1.mp3\n二台,https://radio.example/2.mp3".utf8), origin: radioOrigin)?.count == 2)
+    // A stream's own HLS playlist is one station.
+    #expect(RadioStation.listed(in: Data("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.aac".utf8), origin: radioOrigin) == nil)
+}
+
+@MainActor @Test func radioPlaylistsKeepTheirPlaceAndLeaveOwnStationsAlone() throws {
+    let suite = "radio." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    let file = FileManager.default.temporaryDirectory.appending(path: suite + ".json")
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: file) }
+    let library = RadioStations(defaults: defaults, file: file)
+    let mine = try #require(RadioStation.make(name: "Mine", address: "https://radio.example/a.m3u8"))
+    library.add(mine)
+    let stations = try #require(RadioStation.marked(in: Data(radioList.utf8), origin: radioOrigin))
+    library.keep(stations, from: radioOrigin, name: "中文")
+    let other = URL(string: "https://lists.example/other.m3u")!
+    library.keep([RadioStation(name: "Loose", stream: URL(string: "https://radio.example/c.mp3")!)], from: other)
+    // The stream added by hand shows once, under My Stations; one in no group is under its playlist.
+    #expect(library.all.map(\.name) == ["Mine", "广东新闻", "Loose"])
+    #expect(library.sections().map(\.title) == [L10n.text("My Stations"), "广东", "lists.example"])
+    #expect(library.sections(matching: "广东").flatMap(\.stations).map(\.name) == ["广东新闻"])
+    // A refresh keeps the playlist's name and place.
+    library.keep([RadioStation(name: "New", stream: URL(string: "https://radio.example/d.mp3")!)], from: radioOrigin)
+    #expect(library.playlists.map(\.title) == ["中文", "lists.example"])
+    #expect(library.all.map(\.name) == ["Mine", "New", "Loose"])
+    let again = RadioStations(defaults: defaults, file: file)
+    #expect(again.all == library.all)
+    again.remove(again.playlists[0])
+    #expect(again.all.map(\.name) == ["Mine", "Loose"])
+    #expect(again.isOwn(mine))
+}
+
+/// Stations saved before playlists still read.
+@Test func radioStationsSavedBeforePlaylistsDecode() throws {
+    let old = Data(#"[{"name":"News","stream":"https://radio.example/live.mp3"}]"#.utf8)
+    #expect(try JSONDecoder().decode([RadioStation].self, from: old).first?.group == nil)
 }
