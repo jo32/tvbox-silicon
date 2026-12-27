@@ -5434,3 +5434,9 @@
 "The name is too long. Keep it under %lld characters." = "이름이 너무 깁니다. %lld자 이내로 입력하세요.";
 "This name isn't allowed. Choose another." = "사용할 수 없는 이름입니다. 다른 이름을 선택하세요.";
 "Enter a name with letters or numbers." = "글자나 숫자가 들어간 이름을 입력하세요.";
+"Plan to Watch" = "보고 싶음";
+"Finished Watching" = "다 봄";
+"Connect to Trakt" = "Trakt 연결";
+"Keep what you watch on Trakt, and see your watch history here." = "본 작품을 Trakt에 기록하고 여기에서 시청 기록을 확인하세요.";
+"Nothing watched yet. Movies and episodes show up here once you have seen most of one." = "아직 시청한 작품이 없습니다. 영화나 에피소드를 대부분 보면 여기에 표시됩니다.";
+"Trakt didn't answer. Your history will show when it does." = "Trakt가 응답하지 않습니다. 응답하면 기록이 표시됩니다.";

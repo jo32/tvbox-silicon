@@ -5434,3 +5434,9 @@
 "The name is too long. Keep it under %lld characters." = "The name is too long. Keep it under %lld characters.";
 "This name isn't allowed. Choose another." = "This name isn't allowed. Choose another.";
 "Enter a name with letters or numbers." = "Enter a name with letters or numbers.";
+"Plan to Watch" = "Plan to Watch";
+"Finished Watching" = "Finished Watching";
+"Connect to Trakt" = "Connect to Trakt";
+"Keep what you watch on Trakt, and see your watch history here." = "Keep what you watch on Trakt, and see your watch history here.";
+"Nothing watched yet. Movies and episodes show up here once you have seen most of one." = "Nothing watched yet. Movies and episodes show up here once you have seen most of one.";
+"Trakt didn't answer. Your history will show when it does." = "Trakt didn't answer. Your history will show when it does.";

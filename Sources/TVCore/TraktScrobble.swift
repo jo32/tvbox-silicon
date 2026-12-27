@@ -187,7 +187,9 @@ public actor TraktScrobbler {
             Diagnostics.shared.record(.info, "trakt", "\(action.rawValue) \(Int(progress))% status=\(status)")
             switch status {
             // 409: Trakt already has this one (the same stop again within the hour).
-            case 200..<300, 409: return .done
+            case 200..<300, 409:
+                if action == .stop { NotificationCenter.default.post(name: .traktHistoryChanged, object: self) }
+                return .done
             case 429, 500...: return .retry
             // Trakt doesn't know the title, or turned the request down: sending it again won't change that.
             default: return .drop

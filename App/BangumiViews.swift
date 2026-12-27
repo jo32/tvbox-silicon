@@ -93,12 +93,16 @@ import TVCore
                 guard await send(item) else { break }
                 watched.removeAll { $0 == item }
                 save()
+                NotificationCenter.default.post(name: .bangumiProgressChanged, object: nil)
             }
             for (key, item) in waiting {
                 do {
                     let done = try await BangumiClient.shared.read(.init(title: item.title, author: item.author, isNovel: item.isNovel), place: item.place)
                     // Another page may have been turned meanwhile.
-                    if done, waiting[key]?.place == item.place { waiting[key] = nil; save() }
+                    if done, waiting[key]?.place == item.place {
+                        waiting[key] = nil; save()
+                        NotificationCenter.default.post(name: .bangumiProgressChanged, object: nil)
+                    }
                 } catch {
                     Diagnostics.shared.record(.debug, "bangumi", "progress not sent: \(Diagnostics.describe(error))")
                     return
@@ -132,6 +136,15 @@ extension Bangumi.Status {
         case .finished: "checkmark.circle"
         case .onHold: "clock"
         case .dropped: "eye.slash"
+        }
+    }
+    /// The same places for anime, which is watched.
+    var animeTitle: String {
+        switch self {
+        case .planned: L10n.text("Plan to Watch")
+        case .reading: L10n.text("Watching Now")
+        case .finished: L10n.text("Finished Watching")
+        case .onHold, .dropped: title
         }
     }
     static let listed: [Self] = [.planned, .reading, .finished, .onHold, .dropped]
@@ -318,6 +331,7 @@ extension View {
 struct BangumiAccountView: View {
     @State private var user: BangumiUser?
     @State private var overview: BangumiOverview?
+    @State private var changes = 0
     @State private var loaded = false
     @State private var token = ""
     @State private var working = false
@@ -328,13 +342,17 @@ struct BangumiAccountView: View {
     var body: some View {
         page
             .task { user = await BangumiClient.shared.user; loaded = true }
-            .task(id: user?.username) {
+            // Again after each thing Bangumi was told, so what was just watched or read is there.
+            .onReceive(NotificationCenter.default.publisher(for: .bangumiProgressChanged).receive(on: RunLoop.main)) { _ in changes += 1 }
+            .task(id: "\(user?.username ?? "") \(changes)") {
                 guard user != nil else { overview = nil; return }
+                // What couldn't be sent before has another try.
+                BangumiSync.shared.flush()
                 let found = try? await BangumiClient.shared.overview()
                 // A token Bangumi no longer takes has signed out meanwhile.
                 let still = await BangumiClient.shared.user
                 guard !Task.isCancelled else { return }
-                withAnimation(.smooth) { overview = found; user = still }
+                withAnimation(.smooth) { if let found { overview = found }; user = still }
             }
     }
 
@@ -356,34 +374,8 @@ struct BangumiAccountView: View {
         }
     }
 
-    private func avatar(_ user: BangumiUser, size: CGFloat) -> some View {
-        AsyncImage(url: overview?.avatar, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
-            if let image = phase.image { image.resizable().scaledToFill() }
-            else {
-                Self.pink.overlay { Text(user.nickname.prefix(1)).font(.system(size: size * 0.42, weight: .semibold, design: .rounded)).foregroundStyle(.white) }
-            }
-        }
-        .frame(width: size, height: size).clipShape(Circle())
-        .accessibilityHidden(true)
-    }
-
-    private var numbers: some View {
-        HStack(spacing: 0) {
-            ForEach(Self.counted) { status in
-                VStack(spacing: 3) {
-                    Text(overview?.counts[status].map { $0.formatted() } ?? "–").monospacedDigit().contentTransition(.numericText())
-                        #if os(tvOS)
-                        .font(.system(size: 44, weight: .bold, design: .rounded))
-                        #else
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                        #endif
-                    Text(status.title).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
-                }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .combine)
-            }
-        }
-    }
+    private var animeNumbers: [(label: String, value: Int?)] { Self.counted.map { ($0.animeTitle, overview?.animeCounts[$0]) } }
+    private var bookNumbers: [(label: String, value: Int?)] { Self.counted.map { ($0.title, overview?.counts[$0]) } }
 
     private static var note: String { L10n.text("Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out.") }
 
@@ -395,8 +387,9 @@ struct BangumiAccountView: View {
                     SettingsRow(symbol: "person.crop.circle.fill", tint: .pink, title: user.nickname, subtitle: L10n.text("Signed in to Bangumi")) {
                         Button(L10n.text("Sign Out"), action: signOut).settingsButton().accessibilityIdentifier("bangumi.signOut")
                     }
-                    numbers.padding(.vertical, 24)
                 }
+                SettingsGroup(title: L10n.text("Anime")) { WatchAccountNumbers(items: animeNumbers).padding(.vertical, 24) }
+                SettingsGroup(title: L10n.text("Novels and Comics")) { WatchAccountNumbers(items: bookNumbers).padding(.vertical, 24) }
             } else if loaded {
                 SettingsGroup(title: L10n.text("1. Get a Token"), footer: L10n.text("Sign in on Bangumi's page, create an access token and copy it. It works for up to a year.")) {
                     HStack(spacing: 40) {
@@ -531,58 +524,34 @@ struct BangumiAccountView: View {
 
     private func reader(_ user: BangumiUser) -> some View {
         VStack(spacing: 0) {
-            avatar(user, size: 92).shadow(color: Self.pink.opacity(0.3), radius: 24, y: 10)
+            WatchAccountAvatar(url: overview?.avatar, name: user.nickname, tint: Self.pink).shadow(color: Self.pink.opacity(0.3), radius: 24, y: 10)
             Text(user.nickname).font(.title2.weight(.bold)).lineLimit(1).padding(.top, 16)
             if user.username != user.nickname { Text("@" + user.username).font(.subheadline).foregroundStyle(.secondary).padding(.top, 3) }
-            numbers.padding(.vertical, 18)
-                .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .padding(.top, 26).padding(.horizontal, 20)
-            if let watching = overview?.watching, !watching.isEmpty { shelf(watching, title: L10n.text("Watching Now"), anime: true).padding(.top, 28).transition(.opacity) }
-            if let reading = overview?.reading, !reading.isEmpty { shelf(reading, title: Bangumi.Status.reading.title).padding(.top, 28).transition(.opacity) }
+            section(L10n.text("Anime"), animeNumbers).padding(.top, 26)
+            if let watching = overview?.watching, !watching.isEmpty { shelf(watching, title: Bangumi.Status.reading.animeTitle, anime: true).padding(.top, 20).transition(.opacity) }
+            section(L10n.text("Novels and Comics"), bookNumbers).padding(.top, 34)
+            if let reading = overview?.reading, !reading.isEmpty { shelf(reading, title: Bangumi.Status.reading.title).padding(.top, 20).transition(.opacity) }
             Text(Self.note).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .frame(maxWidth: 460).padding(.horizontal, 28).padding(.top, 28)
-            Button(role: .destructive, action: signOut) {
-                Text(L10n.text("Sign Out")).font(.body.weight(.medium)).foregroundStyle(.red).padding(.horizontal, 26).frame(height: 42)
-                    .background(.primary.opacity(0.06), in: Capsule()).contentShape(Capsule())
-            }
-            .buttonStyle(.plain).padding(.top, 22)
-            .accessibilityIdentifier("bangumi.signOut")
+            WatchAccountSignOut(action: signOut).padding(.top, 22).accessibilityIdentifier("bangumi.signOut")
         }
         .frame(maxWidth: 680)
         .padding(.vertical, 28)
     }
 
-    private func shelf(_ books: [BangumiOverview.Entry], title: String, anime: Bool = false) -> some View {
+    private func section(_ title: String, _ numbers: [(label: String, value: Int?)]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.headline).padding(.horizontal, 20)
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach(books) { book in
-                        Link(destination: Bangumi.page(book.id)) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                AsyncImage(url: book.cover, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
-                                    if let image = phase.image { image.resizable().scaledToFill() } else { Color.primary.opacity(0.08) }
-                                }
-                                .frame(width: 104, height: 146).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                Text(book.title).font(.footnote.weight(.semibold)).lineLimit(1).padding(.top, 5)
-                                Text(place(book.collection, anime: anime)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            .frame(width: 104, alignment: .leading).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 20)
+            Text(title).font(.title3.weight(.bold)).padding(.horizontal, 20).accessibilityAddTraits(.isHeader)
+            WatchAccountCard(items: numbers)
+        }
+    }
+
+    private func shelf(_ entries: [BangumiOverview.Entry], title: String, anime: Bool = false) -> some View {
+        WatchAccountShelf(title: title, items: entries) { entry in
+            Link(destination: Bangumi.page(entry.id)) {
+                WatchAccountCover(cover: entry.cover, title: entry.title, detail: place(entry.collection, anime: anime))
             }
-            .scrollIndicators(.never)
-            // Covers fade out at the edges instead of being cut.
-            .mask {
-                HStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 20)
-                    Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 20)
-                }
-            }
+            .buttonStyle(.plain)
         }
     }
     private func place(_ at: Bangumi.Collection, anime: Bool) -> String {

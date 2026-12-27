@@ -42,3 +42,20 @@ import Testing
     #expect(text.contains(".navigationBarDrawer(displayMode: .always)"), "Settings search no longer uses the catalog drawer")
     #expect(text.contains("placement: searchPlacement"), "Settings search no longer asks for its placement")
 }
+
+/// `.borderedProminent` labels its fill in white, and the app-wide tint is near-white in Dark Mode: such a button reads white
+/// on white (#1097, and again in Year in Review). `prominentButton()` or a tint of its own keeps it readable.
+@Test func filledButtonsNeverTakeTheAppWideTint() throws {
+    let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let app = root.appending(path: "App")
+    let files = try #require(FileManager.default.enumerator(atPath: app.path)).compactMap { $0 as? String }
+    // Shows a test player only.
+    let exempt: Set = ["MPVSpikeView.swift", "SettingsView.swift"]
+    for file in files where file.hasSuffix(".swift") && !exempt.contains((file as NSString).lastPathComponent) {
+        let lines = try String(contentsOf: app.appending(path: file), encoding: .utf8).components(separatedBy: "\n")
+        for (number, line) in lines.enumerated() where line.contains(".buttonStyle(.borderedProminent)") {
+            #expect((line + (number + 1 < lines.count ? lines[number + 1] : "")).contains(".tint("),
+                    "App/\(file):\(number + 1): use .prominentButton(), or this button is white on white in Dark Mode")
+        }
+    }
+}

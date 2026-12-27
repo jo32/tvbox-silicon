@@ -2040,6 +2040,7 @@ struct SourceOrderCard: View {
                 }
                 Spacer(minLength: 8)
                 Toggle(L10n.text("Custom Search Order"), isOn: enabled).labelsHidden().toggleStyle(.switch).settingsSwitch()
+                    .settingsSwitch()
                     .accessibilityIdentifier("sources.order.toggle")
             }
             if store.sourceOrder.enabled {
@@ -2239,6 +2240,7 @@ struct SourceOrderEditor: View {
                             }
                         }
                     }
+                    .settingsSwitch()
                     .accessibilityIdentifier("sources.order.toggle")
                     #if os(iOS)
                     .listRowBackground(Surface())
@@ -4031,7 +4033,7 @@ private struct PluginNodeView: View {
                 .buttonStyle(.bordered).disabled(!node.enabled)
         case .input: field
         case .check, .switch:
-            Toggle(isOn: Binding(get: { node.checked }, set: { context.change(node, .on($0)) })) { label(node) }
+            Toggle(isOn: Binding(get: { node.checked }, set: { context.change(node, .on($0)) })) { label(node) }.settingsSwitch()
                 .disabled(!node.enabled)
         case .radio:
             Button { if !node.checked { context.change(node, .on(true)) } } label: {

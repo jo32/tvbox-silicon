@@ -5432,3 +5432,9 @@
 "The name is too long. Keep it under %lld characters." = "昵称太长了，请不要超过 %lld 个字。";
 "This name isn't allowed. Choose another." = "不能使用这个昵称，请换一个。";
 "Enter a name with letters or numbers." = "请输入包含文字或数字的昵称。";
+"Plan to Watch" = "想看";
+"Finished Watching" = "看过";
+"Connect to Trakt" = "连接 Trakt";
+"Keep what you watch on Trakt, and see your watch history here." = "把看过的内容记录到 Trakt，并在这里查看观看记录。";
+"Nothing watched yet. Movies and episodes show up here once you have seen most of one." = "还没有观看记录。电影或剧集看完大部分后会出现在这里。";
+"Trakt didn't answer. Your history will show when it does." = "Trakt 暂时没有响应，恢复后会显示你的观看记录。";

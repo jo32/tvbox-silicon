@@ -321,6 +321,20 @@ extension View {
 }
 
 extension View {
+    /// Switches in the system's own colour: green on iPhone and iPad, the accent on the Mac. Every switch on
+    /// iPhone and iPad takes it: the neutral accent is near-white in Dark Mode, so a switch tinted with it turned white.
+    @ViewBuilder func settingsSwitch() -> some View {
+        #if os(iOS)
+        tint(.green)
+        #elseif os(macOS)
+        tint(systemAccent)
+        #else
+        self
+        #endif
+    }
+}
+
+extension View {
     /// A filled button outside a settings row, in the system accent. `.borderedProminent` always labels its fill in white,
     /// and the Classic theme's tint is a light grey in Dark Mode, so a button in the app-wide tint read white on grey (#1097).
     @ViewBuilder func prominentButton() -> some View {
@@ -1314,15 +1328,6 @@ extension View {
         } else {
             listRowBackground(SettingsStyle.rowFill)
         }
-        #else
-        self
-        #endif
-    }
-    /// Switches in the system's own colour: green on iPhone and iPad, the accent on the Mac. Every switch on
-    /// iPhone and iPad takes it: the neutral accent is near-white in Dark Mode, so a switch tinted with it turned white.
-    @ViewBuilder func settingsSwitch() -> some View {
-        #if os(iOS)
-        tint(.green)
         #else
         self
         #endif

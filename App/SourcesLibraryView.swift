@@ -4096,6 +4096,7 @@ struct AddSourceSheet: View {
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .disabled(adding || store.importing)
+                .settingsSwitch()
                 .accessibilityIdentifier("sources.add.check")
             }
             Text(L10n.text("Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are."))
@@ -4371,7 +4372,7 @@ struct ImportReviewSheet: View {
                             Text(L10n.text("Import Verified Only (%lld)", pending.report.verifiedCount))
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButton()
                         .disabled(!canImportVerified)
                         .accessibilityIdentifier("importReview.verifiedOnly")
                         if !canImportVerified {

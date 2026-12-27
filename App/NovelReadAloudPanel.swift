@@ -58,7 +58,7 @@ struct NovelReadAloudPanel: View {
                     .font(.footnote).opacity(0.85).lineLimit(1)
                 Spacer(minLength: 0)
                 Toggle(L10n.text("Press and Hold to Read Aloud"), isOn: $store.longPressReadsAloud)
-                    .labelsHidden()
+                    .labelsHidden().settingsSwitch()
                     .accessibilityIdentifier("novel.readAloud.longPress")
             }
             .padding(.trailing, 4)

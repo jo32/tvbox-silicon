@@ -294,3 +294,68 @@ private let playback = TraktPlayback(matchKey: "src|1", episodeName: "正片")
         #expect((outcome == .retry) == queued, "status \(status)")
     }
 }
+
+// MARK: The account's page
+
+private func watch(_ id: Int, _ date: String, movie: Int? = nil, show: Int? = nil, episode: Int = 1) -> [String: Any] {
+    let work: [String: Any] = ["title": "Title \(movie ?? show ?? 0)", "year": 2024, "ids": ["trakt": 9, "tmdb": movie ?? show ?? 0],
+                               "images": ["poster": ["walter-r2.trakt.tv/images/p.jpg.webp"]]]
+    var row: [String: Any] = ["id": id, "watched_at": date, "action": "scrobble", "type": movie == nil ? "episode" : "movie"]
+    row[movie == nil ? "show" : "movie"] = work
+    if movie == nil { row["episode"] = ["season": 2, "number": episode, "title": "E"] }
+    return row
+}
+
+@Test func traktHistoryIsReadPageByPage() async throws {
+    let server = FakeTrakt { _ in (200, json([watch(3, "2026-12-28T01:00:00.000Z", show: 7, episode: 4), watch(2, "2026-12-27T20:00:00Z", movie: 603),
+                                              ["id": 1, "type": "episode"]])) }
+    let (account, _) = makeAccount(server, tokens: TraktTokens(accessToken: "a", refreshToken: "r", expiresAt: .distantFuture))
+    let answer = try await account.history(page: 2)
+    #expect(answer.isLast)
+    #expect(answer.watches.map(\.id) == [3, 2])
+    #expect(answer.watches[0].season == 2 && answer.watches[0].number == 4 && answer.watches[0].tmdb == 7 && !answer.watches[0].isMovie)
+    #expect(answer.watches[1].isMovie && answer.watches[1].poster?.absoluteString == "https://walter-r2.trakt.tv/images/p.jpg.webp")
+    let url = try #require(server.requests.first?.url)
+    #expect(url.path == "/sync/history")
+    #expect(url.query()?.contains("page=2") == true && url.query()?.contains("extended=images") == true)
+}
+
+@Test func traktHistoryIsGroupedByDayAndByTitle() throws {
+    let rows = [watch(4, "2026-12-28T10:00:00Z", show: 7, episode: 2), watch(3, "2026-12-28T09:00:00Z", show: 7), watch(2, "2026-12-27T09:00:00Z", movie: 7)]
+    let history = rows.compactMap(TraktWatch.init)
+    // A movie and a series may share a number.
+    #expect(TraktWatch.latest(history).map(\.id) == [4, 2])
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    #expect(TraktWatch.days(history, calendar: calendar).map { $0.watches.map(\.id) } == [[4, 3], [2]])
+}
+
+@Test func traktTotalsLeaveOutWhatIsntAnswered() async throws {
+    let server = FakeTrakt { request in
+        request.url!.path == "/users/settings"
+            ? (200, json(["user": ["username": "me", "images": ["avatar": ["full": "https://trakt.tv/a.jpg"]]]])) : (500, Data())
+    }
+    let (account, _) = makeAccount(server, tokens: TraktTokens(accessToken: "a", refreshToken: "r", expiresAt: .distantFuture))
+    #expect(try await account.overview() == TraktOverview(avatar: URL(string: "https://trakt.tv/a.jpg")))
+    server.answer { _ in (200, json(["movies": ["watched": 12, "plays": 14], "shows": ["watched": 3], "episodes": ["watched": 40]])) }
+    let overview = try await account.overview()
+    #expect(overview.movies == 12 && overview.shows == 3 && overview.episodes == 40)
+}
+
+/// The page reads the history again only once Trakt took a stop: not at a start, and not when it couldn't be reached.
+@Test func traktTellsThePageOnceSomethingWasWatched() async throws {
+    let server = FakeTrakt { _ in (201, Data()) }
+    let scrobbler = makeScrobbler(server, incognito: try freshIncognito(), queue: FileManager.default.temporaryDirectory.appending(path: "trakt-\(UUID().uuidString).json"))
+    let told = NSLock(), count = Counter()
+    // Other tests stop videos too: only what this scrobbler says counts.
+    let observer = NotificationCenter.default.addObserver(forName: .traktHistoryChanged, object: scrobbler, queue: nil) { _ in told.withLock { count.value += 1 } }
+    defer { NotificationCenter.default.removeObserver(observer) }
+    #expect(await scrobbler.send(.start, .movie(tmdb: 603), progress: 1) == .done)
+    #expect(told.withLock { count.value } == 0)
+    #expect(await scrobbler.send(.stop, .movie(tmdb: 603), progress: 96) == .done)
+    #expect(told.withLock { count.value } == 1)
+    server.answer { _ in (503, Data()) }
+    #expect(await scrobbler.send(.stop, .movie(tmdb: 603), progress: 96) == .retry)
+    #expect(told.withLock { count.value } == 1)
+}
+private final class Counter: @unchecked Sendable { var value = 0 }
