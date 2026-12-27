@@ -176,7 +176,7 @@ struct WatchNowTVSourceRail: View {
                     if let home {
                         ForEach(home.items.prefix(20)) { item in
                             let cover = WatchNowTVCover(title: item.name, detail: item.remarks, poster: item.poster?.url, headers: item.poster?.headers ?? [:],
-                                                        landscape: site.landscapeCovers)
+                                                        landscape: site.watchNowLandscapeCovers(firstVideoID: home?.items.first.flatMap { if case .detail(let video) = $0.destination { video.id } else { nil } }))
                             switch item.destination {
                             case .search(let keyword):
                                 Button { store.searchVideos(keyword) } label: { cover }.cardButton()
@@ -219,7 +219,7 @@ struct WatchNowPhoneSourceRail: View {
                             ForEach(home.items.prefix(20)) { item in
                                 WatchNowRecommendationLink(item: item, client: client) {
                                     WatchNowPhoneCover(title: item.name, detail: item.remarks, poster: item.poster?.url, headers: item.poster?.headers ?? [:],
-                                                       landscape: site.landscapeCovers)
+                                                       landscape: site.watchNowLandscapeCovers(firstVideoID: home.items.first.flatMap { if case .detail(let video) = $0.destination { video.id } else { nil } }))
                                 }
                                 .tmdbCardButton()
                             }
