@@ -554,4 +554,18 @@ private struct PagedSongs: MusicCatalogSource {
     // Clearing Recently Played clears the songs' card and leaves the book's place.
     reopened.clearHistory()
     #expect(reopened.musicResumePoint == nil && reopened.listeningResumePoint == book)
+
+/// Recently Played syncs by entry, newest first and capped (#10359); adopting never touches Continue Playing.
+@MainActor @Test func musicHistorySyncValuesRoundTrip() {
+    let library = MusicLibrary(file: nil)
+    let older = MusicTrack(platform: .qq, songID: "1", title: "Older", artists: ["A"])
+    let newer = MusicTrack(platform: .qq, songID: "2", title: "Newer", artists: ["B"])
+    library.recordPlay(older, at: Date(timeIntervalSince1970: 100))
+    library.recordPlay(newer, at: Date(timeIntervalSince1970: 200))
+    #expect(library.historySyncValues.count == 2)
+    let items = library.historySyncValues.map { CloudSyncItem(id: $0.key, value: $0.value, stamp: Date(timeIntervalSince1970: 300)) }
+    let other = MusicLibrary(file: nil)
+    other.adoptHistory(items)
+    #expect(other.history.map(\.id) == library.history.map(\.id))
+    #expect(other.resumePoint == nil)
 }

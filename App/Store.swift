@@ -2180,6 +2180,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sync.register("musicArtists", current: { favorites.artistSyncValues }, apply: { favorites.adoptArtists($0) })
         // Liked songs of the listener's own servers and folders, apart from "favorites", which older builds read whole.
         sync.register("musicOwnSongs", current: { favorites.ownSongSyncValues }, apply: { favorites.adoptOwnSongs($0) })
+        // Recently Played, as Continue Watching and Continue Reading are: newest change wins (#10359).
+        let musicLibrary = music.library
+        sync.register("musicHistory", delay: .seconds(30), modifiedAt: { $0.playedAt },
+                      current: { musicLibrary.historySyncValues }, apply: { musicLibrary.adoptHistory($0) })
         // The Favorites page's pins and folders (#7190, #1540), apart from "favorites" for the same reason.
         sync.register("favoritePins", current: { favorites.pinSyncValues }, apply: { favorites.adoptPins(CloudSync.ordered($0)) })
         sync.register("favoriteFolders", current: { favorites.folderSyncValues }, apply: { favorites.adoptFolders($0.map(\.value)) })
@@ -2196,6 +2200,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         favorites.onCollectionsChange = { sync.changed("musicCollections") }
         favorites.onArtistsChange = { sync.changed("musicArtists") }
         favorites.onOwnSongsChange = { sync.changed("musicOwnSongs") }
+        music.library.onHistoryChange = { sync.changed("musicHistory") }
         favorites.onChange = { sync.changed("favorites") }
         followed.onChange = { sync.changed("followedShows") }
         titles.onChange = { sync.changed("followedTitles") }
