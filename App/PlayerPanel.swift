@@ -93,6 +93,7 @@ struct PlayerPanel: View {
     // The same two settings as Playback Settings and MobilePlayer, not a separate player preference.
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
+    @StoredSetting(PictureSlide.rightEpisodesKey) private var slidesRightEpisodes = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
@@ -102,6 +103,7 @@ struct PlayerPanel: View {
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @StoredSetting(PlayerStatusBadge.hourlyKey) private var hourlyShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
     @StoredSetting(PlayerStatusBadge.compactKey) private var compactStatus = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
@@ -281,7 +283,7 @@ struct PlayerPanel: View {
         }
         if PlayerAudioPicker.offered(session) { panelRow(symbol: "speaker.wave.2", tint: .pink, page: .audio) }
         panelRow(symbol: "captions.bubble", tint: .orange, page: .subtitles, value: L10n.text(subtitlesShowing ? "On" : "Off"))
-        panelRow(symbol: "text.bubble", tint: .teal, page: .danmaku, value: L10n.text(showsDanmaku ? "On" : "Off"))
+        panelRow(symbol: DanmakuPreference.symbol, tint: .teal, page: .danmaku, value: L10n.text(showsDanmaku ? "On" : "Off"))
         panelRow(symbol: "photo", tint: .blue, page: .picture, value: videoFill.title)
         if session.canSkip && !session.isLive {
             panelRow(symbol: "arrow.right.to.line", tint: .mint, page: .skip, value: session.skipSettings.summary)
@@ -428,7 +430,7 @@ struct PlayerPanel: View {
     private var danmakuPage: some View {
         form {
             Section {
-                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
+                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: DanmakuPreference.symbol) }
                     .settingsSwitch()
                     .accessibilityIdentifier("player.panel.showDanmaku")
             }
@@ -451,10 +453,11 @@ struct PlayerPanel: View {
         form {
             // Change the existing gesture without leaving the player (#9101). Both control styles open this panel.
             Section {
-                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes) },
-                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes })) {
+                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes, rightEpisodes: slidesRightEpisodes) },
+                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes; slidesRightEpisodes = $0.switchesRightEpisodes })) {
                     Text(L10n.text("Brightness and Volume")).tag(PictureSlide.levels)
                     Text(L10n.text("Switch Episodes")).tag(PictureSlide.episodes)
+                    Text(L10n.text("Brightness Left, Episodes Right")).tag(PictureSlide.rightEpisodes)
                     Text(L10n.text("Off")).tag(PictureSlide.off)
                 } label: {
                     Label(L10n.text("Slide Up or Down"), menuIcon: "arrow.up.and.down")
@@ -546,13 +549,16 @@ struct PlayerPanel: View {
                         .settingsSwitch().disabled(!showsStatus)
                     Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsStatus)
+                    // On the hour alone, for viewers who don't want it kept there (#7925).
+                    Toggle(isOn: $hourlyShowsStatus) { Label(L10n.text("Show Time on the Hour"), menuIcon: "clock") }
+                        .settingsSwitch().disabled(!showsStatus)
                     Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
-                        .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
+                        .settingsSwitch().disabled(!showsStatus || (!alwaysShowsStatus && !hourlyShowsStatus))
                     // One dimmed line with the network speed, when both stay on the picture (#7551).
                     Toggle(isOn: $compactStatus) { Label(L10n.text("Compact Corner Readout"), menuIcon: "rectangle.fill") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus || !showsNetworkSpeed || !alwaysShowsNetworkSpeed)
                     Toggle(isOn: $statusOnTopLeft) { Label(L10n.text("Show on Top Left"), menuIcon: "rectangle.tophalf.inset.filled") }
-                        .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
+                        .settingsSwitch().disabled(!showsStatus || (!alwaysShowsStatus && !hourlyShowsStatus))
                 }
             }
         }

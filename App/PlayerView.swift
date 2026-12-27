@@ -789,7 +789,7 @@ struct PlaybackView: View {
             .accessibilityLabel(L10n.text("Subtitles"))
             // Settings stay reachable before comments load, including when automatic matching found none.
             Menu {
-                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
+                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: DanmakuPreference.symbol) }
                 Picker(selection: $danmakuArea) {
                     ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
                 } label: { Label(L10n.text("Danmaku Area"), menuIcon: "rectangle.tophalf.inset.filled") }
@@ -1308,6 +1308,16 @@ private struct PlayerSurface: NSViewRepresentable {
     static func set(landscape: Bool) {
         apply(policy.set(landscape: landscape))
     }
+
+    /// While the controls are locked, the screen stays the way it is (#10368).
+    static func hold(_ hold: Bool) {
+        guard available, holding != hold else { return }
+        holding = hold
+        let landscape = UIApplication.shared.appWindowScene?.effectiveGeometry.interfaceOrientation.isLandscape == true
+        if let request = policy.hold(hold ? landscape ? .landscape : .portrait : nil) { apply(request) }
+    }
+    /// Locked controls: a phone turned upright doesn't leave Full Screen.
+    private(set) static var holding = false
 
     /// Back to portrait (or unlocked on a large display) when the player closes, if landscape was held.
     static func release(forcePortrait: Bool = true) {
@@ -3391,6 +3401,9 @@ private struct DesktopPlaybackRoot: View {
         DesktopPlaybackView(channel: channel, session: session, pip: pip, window: window).environment(store)
             // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
             .playerControlsStyle()
+            // This window has its own root, so it hosts the device's translation too: without it the translated lines were
+            // asked for and never answered (#10344).
+            .subtitleTranslation()
             .onChange(of: session.paused) { _, _ in remote.refresh(session, title: nil) }
             .onChange(of: session.chosenSpeed) { _, _ in remote.refresh(session, title: nil) }
             .onChange(of: session.boost) { _, _ in remote.refresh(session, title: nil) }
@@ -5192,6 +5205,7 @@ struct TVPlayerTitleRow: View {
     let session: PlaybackSession
     let transportBar: TransportBarVisibility
     @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
+    @StoredSetting(PlayerHourlyClock.key) private var hourlyShowsClock = false
 
     var body: some View {
         let shows = transportBar.visible && session.showsPicture && session.error == nil
@@ -5212,16 +5226,17 @@ struct TVPlayerTitleRow: View {
             TimelineView(.everyMinute) { context in
                 // As the status bar shows it: no AM or PM.
                 Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+                    .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
+                    .shadow(color: .black.opacity(0.6), radius: 3)
+                    .padding(.top, Metrics.clockTop)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    // Kept on the picture while the controls are hidden, when chosen (#7942), or on the hour
+                    // alone (#7925); the rest of the row still comes and goes with the transport bar.
+                    .opacity(session.showsPicture && session.error == nil
+                             && (TVPlayerClock.shows(always: alwaysShowsClock, controls: transportBar.visible)
+                                 || PlayerHourlyClock.shows(enabled: hourlyShowsClock, at: context.date)) ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
             }
-            .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
-            .shadow(color: .black.opacity(0.6), radius: 3)
-            .padding(.top, Metrics.clockTop)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            // Kept on the picture while the controls are hidden, when chosen (#7942); the rest of the row
-            // still comes and goes with the transport bar.
-            .opacity(session.showsPicture && session.error == nil
-                     && TVPlayerClock.shows(always: alwaysShowsClock, controls: transportBar.visible) ? 1 : 0)
-            .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 80)
