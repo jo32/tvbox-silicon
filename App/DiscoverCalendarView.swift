@@ -288,9 +288,11 @@ struct DiscoverCalendarView: View {
             return
         }
         do { weeks[key] = try await TMDBCalendar.week(kind, region: region) } catch {
-            guard !(error is CancellationError) else { return }
+            guard !Task.isCancelled, !(error is CancellationError) else { return }
             Diagnostics.shared.record(.warning, "calendar", "calendar=\(key) failed=\(String(reflecting: error))")
-            failed.insert(key)
+            // The copy Discover kept, while it still covers today, rather than an empty page (#10230).
+            let list = AnswerCache.discoverKey("calendar.anime", language: TMDBMatch.language)
+            if let kept = AnswerCache.shared.kept(TMDBCalendar.Week.self, for: list)?.value, kept.current() { weeks[key] = kept } else { failed.insert(key) }
         }
     }
 }

@@ -365,9 +365,6 @@ struct SettingsPage<Content: View>: View {
         #else
         ScrollViewReader { proxy in
             Form { Group { content }.settingsRows(glass: glassCards) }.settingsForm(title)
-                #if os(macOS)
-                .settingsToolbarEdge()
-                #endif
                 .environment(\.settingsHighlight, highlight)
                 .onChange(of: jumpRequest, initial: true) { _, request in
                     guard let request else { return }
@@ -1285,8 +1282,11 @@ extension View {
             // under the title, and a grouped form takes no scroll edge style. In a window narrow enough that the rows
             // pass under the title, the toolbar leaves the title out (the window keeps it, and the sidebar or the
             // back button says where you are), so rows never run through it (#7403).
+            // Only Settings itself (`glow`), whose toolbar draws no backing. On a page pushed from it the title keeps the
+            // backing there: without one macOS 26 drew it only while the pointer was up there, and rows ran sharp under
+            // the Back button (#9194, #9308).
             Group { if extra > 0 { form.contentMargins(.horizontal, extra, for: .scrollContent) } else { form } }
-                .toolbarTitleLeftOut(extra < Self.titleRoom(title))
+                .toolbarTitleLeftOut(glow && extra < Self.titleRoom(title))
             #else
             if extra > 0 { form.contentMargins(.horizontal, extra, for: .scrollContent) } else { form }
             #endif

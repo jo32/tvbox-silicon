@@ -1,15 +1,12 @@
 import Foundation
 import Testing
 
-/// Pages pushed from Settings on the Mac keep the toolbar's backing and fade under it (#9194, #9308): the
-/// section root's bandless toolbar doesn't reach them, and a grouped form takes no scroll edge style, so only
-/// the source shows whether each pushed page asks for the edge itself.
-@Test func settingsPagesAskForTheirToolbarEdge() throws {
+/// A page pushed from Settings on the Mac keeps its toolbar title in a narrow window: without one macOS 26 draws the
+/// toolbar's backing only under the pointer (#9194, #9308). Only the source shows it.
+@Test func onlySettingsItselfLeavesItsToolbarTitleOut() throws {
     let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    for file in ["App/SettingsView.swift", "App/FeedbackView.swift", "App/GlassKit.swift"] {
-        let text = try String(contentsOf: root.appending(path: file), encoding: .utf8)
-        #expect(text.contains("settingsToolbarEdge"), "\(file) no longer asks for the settings toolbar edge")
-    }
+    let text = try String(contentsOf: root.appending(path: "App/SettingsView.swift"), encoding: .utf8)
+    #expect(text.contains(".toolbarTitleLeftOut(glow && "))
 }
 
 /// On the Mac a `Form` without a style is laid out in two columns: rows start in the middle, run off the right edge and
