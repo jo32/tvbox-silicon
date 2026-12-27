@@ -5438,3 +5438,8 @@
 "Keep what you watch on Trakt, and see your watch history here." = "把看过的内容记录到 Trakt，并在这里查看观看记录。";
 "Nothing watched yet. Movies and episodes show up here once you have seen most of one." = "还没有观看记录。电影或剧集看完大部分后会出现在这里。";
 "Trakt didn't answer. Your history will show when it does." = "Trakt 暂时没有响应，恢复后会显示你的观看记录。";
+"Also send to Bilibili" = "同时发到哔哩哔哩";
+"Also send to Bilibili as %@" = "同时以“%@”发到哔哩哔哩";
+"Sends to Bilibili as %@" = "以“%@”发到哔哩哔哩";
+"Sign in to Bilibili in Settings to send it there too." = "在设置中登录哔哩哔哩，即可同时发到那里。";
+"Sent to Yingxia, but not to Bilibili: %@" = "已发到映匣，但没能发到哔哩哔哩：%@";

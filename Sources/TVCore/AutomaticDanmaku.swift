@@ -79,8 +79,10 @@ public struct AutomaticDanmakuResult: Codable, Sendable {
     public let source: String
     public var cached = false
     public var state: String
-    public init(comments: [CatalogDanmakuComment], track: String, source: String, cached: Bool = false, state: String) {
-        self.comments = comments; self.track = track; self.source = source; self.cached = cached; self.state = state
+    /// The platform's page the comments are of, when known: a comment can be sent back there (`BilibiliDanmakuTarget`).
+    public var page: URL?
+    public init(comments: [CatalogDanmakuComment], track: String, source: String, cached: Bool = false, state: String, page: URL? = nil) {
+        self.comments = comments; self.track = track; self.source = source; self.cached = cached; self.state = state; self.page = page
     }
 }
 

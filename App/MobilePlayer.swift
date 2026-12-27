@@ -729,7 +729,7 @@ struct MobilePlayerView: View {
                 .danmakuListPresentation().environment(store)
         }
         #if DEBUG
-        .onChange(of: session.viewerDanmaku.available) { _, open in
+        .onChange(of: session.viewerDanmaku.sends) { _, open in
             if open, UserDefaults.standard.string(forKey: "qaDanmakuSend") != nil { writesDanmaku = true }
         }
         #endif

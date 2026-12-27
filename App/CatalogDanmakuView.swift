@@ -45,6 +45,8 @@ import UniformTypeIdentifiers
     @ObservationIgnored private var retriesSavedPreferences = false
     private(set) var automaticState = "idle"
     private(set) var source = ""
+    /// The platform's page the comments are of, when known (`BilibiliDanmakuTarget`).
+    private(set) var page: URL?
     private(set) var fromCache = false
     var context: PlaybackHistoryContext? { automaticContext }
     private(set) var sourceCommentCount = 0
@@ -226,7 +228,7 @@ import UniformTypeIdentifiers
                 try Task.checkCancellation()
                 guard let self, self.generation == active, self.enabled, self.automatic || !searches, Preferences.load() == settings else { return }
                 self.comments = result.comments
-                self.track = result.track; self.source = result.source; self.fromCache = result.cached
+                self.track = result.track; self.source = result.source; self.page = result.page; self.fromCache = result.cached
                 self.manuallySelected = !searches; self.selectedOverridesSource = settings.overridesSource
                 self.offset = 0; self.revision = UUID(); self.automaticState = result.state
                 self.automaticTask = nil
@@ -299,7 +301,7 @@ import UniformTypeIdentifiers
         guard !comments.isEmpty else { throw TVError.unsupported(L10n.text("No danmaku found. Try another title or server.")) }
         cancelAutomatic()
         let ticket = automaticContext.map { resolver.invalidateEpisodes(for: $0) } ?? MediaCache.shared.ticket()
-        self.comments = comments; track = anime.title + " · " + episode.title
+        self.comments = comments; track = anime.title + " · " + episode.title; page = episode.url
         let platform = episode.source.isEmpty ? anime.source : episode.source
         source = platform.isEmpty ? L10n.text("Danmaku Service") : episode.source.isEmpty ? anime.sourceTitle : episode.sourceTitle
         fromCache = false; manuallySelected = true; selectedOverridesSource = true; currentResolver = resolver
@@ -366,7 +368,7 @@ import UniformTypeIdentifiers
         guard !result.comments.isEmpty else { throw TVError.unsupported(L10n.text("No comments were found for this link.")) }
         cancelAutomatic()
         let ticket = automaticContext.map { resolver.invalidateEpisodes(for: $0) } ?? MediaCache.shared.ticket()
-        comments = result.comments; track = result.track; source = result.source
+        comments = result.comments; track = result.track; source = result.source; self.page = result.page
         fromCache = false; manuallySelected = true; selectedOverridesSource = true; currentResolver = resolver
         cacheCurrent(resolver: resolver, ticket: ticket)
         offset = 0; revision = UUID(); automaticState = "loaded"; enabled = true
@@ -387,7 +389,7 @@ import UniformTypeIdentifiers
         resetComments()
     }
     private func resetComments() {
-        comments = []; track = ""; source = ""; fromCache = false; offset = 0; revision = UUID()
+        comments = []; track = ""; source = ""; page = nil; fromCache = false; offset = 0; revision = UUID()
         manuallySelected = false; selectedOverridesSource = false; currentResolver = nil
     }
 
@@ -400,13 +402,13 @@ import UniformTypeIdentifiers
         guard !parsed.isEmpty else { throw TVError.unsupported(L10n.text("No matching episode has comments.")) }
         cancelAutomatic()
         comments = parsed; track = url.deletingPathExtension().lastPathComponent
-        source = L10n.text("Imported file"); fromCache = false; manuallySelected = true; selectedOverridesSource = true
+        source = L10n.text("Imported file"); page = nil; fromCache = false; manuallySelected = true; selectedOverridesSource = true
         let resolver = Preferences.load().resolver(); currentResolver = resolver; cacheCurrent(resolver: resolver)
         offset = 0; revision = UUID(); automaticState = "loaded"; enabled = true
     }
     private func cacheCurrent(resolver: DanmakuResolver, ticket: MediaCache.Ticket? = nil) {
         guard let context = automaticContext, !comments.isEmpty else { return }
-        resolver.cache(AutomaticDanmakuResult(comments: comments, track: track, source: source, state: "loaded"),
+        resolver.cache(AutomaticDanmakuResult(comments: comments, track: track, source: source, state: "loaded", page: page),
                        for: context, ticket: ticket ?? MediaCache.shared.ticket())
     }
 }

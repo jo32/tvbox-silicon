@@ -5440,3 +5440,8 @@
 "Keep what you watch on Trakt, and see your watch history here." = "본 작품을 Trakt에 기록하고 여기에서 시청 기록을 확인하세요.";
 "Nothing watched yet. Movies and episodes show up here once you have seen most of one." = "아직 시청한 작품이 없습니다. 영화나 에피소드를 대부분 보면 여기에 표시됩니다.";
 "Trakt didn't answer. Your history will show when it does." = "Trakt가 응답하지 않습니다. 응답하면 기록이 표시됩니다.";
+"Also send to Bilibili" = "Bilibili에도 보내기";
+"Also send to Bilibili as %@" = "%@(으)로 Bilibili에도 보내기";
+"Sends to Bilibili as %@" = "%@(으)로 Bilibili에 보내기";
+"Sign in to Bilibili in Settings to send it there too." = "설정에서 Bilibili에 로그인하면 거기에도 보낼 수 있습니다.";
+"Sent to Yingxia, but not to Bilibili: %@" = "Yingxia에는 보냈지만 Bilibili에는 보내지 못했습니다: %@";
