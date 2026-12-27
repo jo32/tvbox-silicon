@@ -738,7 +738,7 @@ struct RootView: View {
         #if os(tvOS)
         // tvOS tab labels have no badges: Incognito says whether it is on in its name.
         if item == .nowPlaying { MusicTabLabel() }
-        else if item == .incognito { Label(Incognito.shared.isOn ? L10n.text("Incognito: On") : L10n.text("Incognito: Off"), systemImage: item.icon) }
+        else if item == .incognito { Label(Incognito.shared.isOn ? L10n.text("Incognito: On") : L10n.text("Incognito: Off"), systemImage: Incognito.shared.isOn ? item.icon : "eye.fill") }
         else { Label(item.title, systemImage: item.icon) }
         #else
         // Only the title changes, so the tab bar updates in place; VoiceOver still reads the name. The icon is the one
