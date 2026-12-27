@@ -1249,7 +1249,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if source.isRadio {
             guard let url = URL(string: source.address) else { throw TVError.invalidConfiguration }
             // No history context: nothing is written to Continue Watching, wherever it plays.
-            return Channel(name: context.videoName, group: L10n.text("Radio"), url: url)
+            let station = RadioStations.shared.station(url)
+            return Channel(name: context.videoName, group: L10n.text("Radio"), url: url, logo: station?.logo, headers: station?.headers ?? [:])
         }
         // A podcast episode plays its file, from where listening stopped (#7406).
         if let key = source.podcastKey {
@@ -1461,6 +1462,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 let added = entries.filter { entry in !subscriptions.contains { $0.address == entry.address } }
                 subscriptions += added
                 notice = L10n.text("This address lists %lld subscriptions. They were added switched off; turn on the ones you want.", added.count)
+            case .radioPlaylist(let stations):
+                // Kept with Music › Radio, which refreshes it; the address as typed, since a redirect may move.
+                let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
+                RadioStations.shared.keep(stations, from: url, name: title)
+                notice = L10n.text("Added a radio playlist (%lld stations). Listen in Music › Radio.", stations.count)
             case .comicSources(let count):
                 // Comic source lists feed Manga (and show it); they are listed under Subscriptions too.
                 // The name typed for it is kept, as a book source list's is (#3501).
@@ -1809,7 +1815,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             guard !subscriptions.contains(where: { $0.address == url.absoluteString }) else {
                 return L10n.text("Another subscription already uses this address.")
             }
-            guard case .subscription(let fetched) = try await http.subscriptionImport(url, fresh: true) else {
+            guard case .subscription(let fetched) = try await http.subscriptionImport(url, fresh: true, radio: false) else {
                 return L10n.text("This address doesn't hold a subscription. Add it as a new one instead.")
             }
             value = fetched
@@ -1992,11 +1998,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let http = http
         let results = await withTaskGroup(of: (SubscriptionEntry, Result<SubscriptionImport, any Error>).self) { group in
             for entry in entries {
+                // A live list already kept stays one, even when all its entries are marked as radio.
+                let radio = documents[entry.address] == nil
                 group.addTask {
                     do {
                         let url = try WebAddress.resolve(entry.address)
-                        guard let limit else { return (entry, .success(try await http.subscriptionImport(url, fresh: true))) }
-                        return (entry, .success(try await AgentToolKit.withTimeout(limit) { try await http.subscriptionImport(url, fresh: true) }))
+                        guard let limit else { return (entry, .success(try await http.subscriptionImport(url, fresh: true, radio: radio))) }
+                        return (entry, .success(try await AgentToolKit.withTimeout(limit) { try await http.subscriptionImport(url, fresh: true, radio: radio) }))
                     } catch is AgentToolError { return (entry, .failure(URLError(.timedOut))) }
                     catch { return (entry, .failure(error)) }
                 }
@@ -2036,6 +2044,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     try NovelStore.shared.addList(url, data: data, name: name)
                     routed.insert(entry.address)
                 } catch { fail(entry, error) }
+            case .success(.radioPlaylist(let stations)):
+                guard let url else { continue }
+                RadioStations.shared.keep(stations, from: url, name: name)
+                routed.insert(entry.address)
             case .success(.novelIndex(let offers)):
                 NovelStore.shared.offer(offers)
                 routed.insert(entry.address)

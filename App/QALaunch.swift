@@ -610,6 +610,14 @@ enum QALaunch {
             #else
             MusicSoundView()
             #endif
+        } else if section == self.section, page == "radio" {
+            // Music › Radio: `-qaSection live -qaPage radio [-qaRadio <playlist address>] [-qaRadioPlay 1]`.
+            RadioView().task {
+                if let list = UserDefaults.standard.string(forKey: "qaRadio") { _ = try? await RadioStations.shared.add(name: "", address: list) }
+                if UserDefaults.standard.bool(forKey: "qaRadioPlay"), let station = RadioStations.shared.all.first {
+                    store.music.play(MusicQueue(tracks: [station.track], start: 0, source: L10n.text("Radio")))
+                }
+            }
         } else if section == self.section, page == "loading-animation" {
             // Settings › Playback › Loading Animation.
             LoadingAnimationSettingsView()
@@ -837,7 +845,7 @@ enum QALaunch {
             // `-qaPage live-plugin-qr:<pluginId>`: the plugin's QR sign-in, in the page itself.
             case "live-plugin-qr":
                 if let plugin = parts.dropFirst().first.flatMap({ LivePlugins.shared.installed($0) }) { QALivePluginQR(plugin: plugin) }
-            // `-qaPage music-sources:<channels|lx|extensions|spiders|servers|local>`: a kind of music source's page, from Sources › Music.
+            // `-qaPage music-sources:<channels|lx|extensions|spiders|radio|servers|local>`: a kind of music source's page, from Sources › Music.
             case "music-sources":
                 if let kind = parts.dropFirst().first.flatMap(MusicSourceKind.init(rawValue:)) { MusicSourcesPage(kind: kind) }
             #if !os(tvOS)
@@ -898,7 +906,7 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page.hasPrefix("downloads-show:") { return true }
-        return ["store", "site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "tv-sidebar", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "trakt", "bangumi", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["store", "site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "tv-sidebar", "cache", "playback", "loading-animation", "music-sound", "radio", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "trakt", "bangumi", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

@@ -1578,6 +1578,9 @@ struct SourcesLibraryView: View {
             let count = preferences.enabled(.spider)
                 ? MusicSpiders.shared.all.filter { preferences.enabled(.spiderSource($0.id)) }.count : 0
             return MusicSpiders.shared.all.isEmpty ? nil : L10n.text("%lld on", count)
+        case .radio:
+            let stations = RadioStations.shared.all.count
+            return stations == 0 ? nil : L10n.text("%lld stations", stations)
         case .servers: return own.servers.isEmpty ? nil : L10n.text("%lld servers", own.servers.count)
         case .local: return own.localSongs > 0 ? MusicCount.songs(own.localSongs) : nil
         }

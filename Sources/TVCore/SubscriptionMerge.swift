@@ -241,6 +241,8 @@ public enum SubscriptionImport: Sendable {
     case feed(URL, FeedDocument)
     /// An OPML list of feeds (#6035): every feed it names, for the RSS section to add at once.
     case feedList([FeedOutline])
+    /// An M3U whose every entry is marked `radio="true"`: it goes to Music › Radio, not Live.
+    case radioPlaylist([RadioStation])
 }
 
 extension Subscription {
@@ -267,7 +269,9 @@ extension Subscription {
 extension HTTPClient {
     /// `fresh`: the viewer added the address by hand, so it reads what the address holds now, and a lone spider's script
     /// becomes the one its source runs. Adding a script again is how people get its new version (#1431).
-    public func subscriptionImport(_ address: URL, fresh: Bool = false, staging: ImportScript? = nil) async throws -> SubscriptionImport {
+    /// `radio`: false for a subscription already kept, so a live list added before radio playlists stays in Live.
+    public func subscriptionImport(_ address: URL, fresh: Bool = false, staging: ImportScript? = nil,
+                                   radio: Bool = true) async throws -> SubscriptionImport {
         let (url, headers) = Subscription.headerSuffix(address)
         // A public Telegram channel's address is a subscription of its own; its page is not fetched as one.
         if let channel = TelegramSource.channel(url) { return .subscription(TelegramSource.subscription(channel, origin: url)) }
@@ -286,6 +290,8 @@ extension HTTPClient {
         if let pages = NovelSourceIndex.pages(from: data) { return .novelIndex(try await NovelSourceIndex.offers(pages: pages, http: self)) }
         if let servers = AListServer.list(from: data) { return .alist(servers) }
         if let entries = Subscription.directory(data, origin: finalURL) { return .directory(entries) }
+        // Before the subscription parse, which reads any M3U as a live playlist.
+        if radio, let stations = RadioStation.marked(in: data, origin: finalURL, headers: headers) { return .radioPlaylist(stations) }
         // RSS/Atom and OPML are XML, so they are sniffed after every JSON kind above and confirmed
         // by parsing, before the page scan and the subscription parse: a feed's article HTML must
         // not read as a page of book source lists, and its commas and addresses must not read as a
