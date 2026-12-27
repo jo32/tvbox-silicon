@@ -5334,6 +5334,20 @@
 "Watching Now" = "視聴中";
 "%lld episodes watched" = "%lld話まで視聴";
 
+/* Settings › Local Cache › AI Models */
+"AI Models" = "AIモデル";
+"Colors black-and-white comic pages" = "白黒のコミックに色を付けます";
+"Reads comic pages for Translate Page" = "「このページを翻訳」のためにコミックの文字を読み取ります";
+"Sharpens anime and comic pages quickly" = "アニメとコミックをすばやく鮮明にします";
+"Sharpens the most and removes compression noise" = "最も鮮明にし、圧縮ノイズも取り除きます";
+"Reads novels aloud" = "小説を読み上げます";
+"Turns speech in videos into subtitles" = "動画の音声を字幕にします";
+"Speech" = "音声";
+"These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time." = "これらはこのデバイス上で動作し、アプリには含まれていません。初めて必要になったときにダウンロードされます。ここで前もってダウンロードすることもできます。";
+"Delete %@?" = "「%@」を削除しますか？";
+"It downloads again the next time it's needed." = "次に必要になったときに再度ダウンロードされます。";
+"Download" = "ダウンロード";
+
 "Added a radio playlist (%lld stations). Listen in Music › Radio." = "ラジオプレイリスト（%lld局）を追加しました。ミュージック › ラジオで聴けます。";
 "“%@” couldn't be refreshed. Its stations stay as they were." = "「%@」を更新できませんでした。局はそのまま残ります。";
 "Add one station, or a whole radio playlist, and it plays live here." = "局を一つ、またはラジオプレイリストを丸ごと追加すると、ここでライブ再生できます。";

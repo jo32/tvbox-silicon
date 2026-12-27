@@ -723,6 +723,8 @@ import TVCore
                               keywords: ["danmaku", "弹幕"], anchor: "danmakuSettings", available: extras),
             AgentSettingsLink(id: "page_local_cache", title: { L10n.text("Local Cache") }, page: { L10n.text("Advanced") },
                               keywords: ["cache", "storage", "clear", "缓存"], anchor: "localCache"),
+            AgentSettingsLink(id: "page_ai_models", title: { L10n.text("AI Models") }, page: { L10n.text("Advanced") },
+                              keywords: ["model", "download", "模型"], anchor: "aiModels"),
             AgentSettingsLink(id: "page_diagnostics", title: { L10n.text("Diagnostic Logs") }, page: { L10n.text("Advanced") },
                               keywords: ["log", "debug", "日志"], anchor: "diagnostics"),
             AgentSettingsLink(id: "page_jar_runtime", title: { L10n.text("JAR Runtime and Compatibility") }, page: { L10n.text("Advanced") },

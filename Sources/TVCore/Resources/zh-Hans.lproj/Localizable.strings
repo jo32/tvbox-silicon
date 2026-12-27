@@ -5332,6 +5332,20 @@
 "Watching Now" = "在看";
 "%lld episodes watched" = "看过 %lld 集";
 
+/* Settings › Local Cache › AI Models */
+"AI Models" = "AI 模型";
+"Colors black-and-white comic pages" = "为黑白漫画上色";
+"Reads comic pages for Translate Page" = "识别漫画里的文字，供“翻译本页”使用";
+"Sharpens anime and comic pages quickly" = "让动画和漫画更清晰，速度快";
+"Sharpens the most and removes compression noise" = "最清晰，并去除压缩噪点";
+"Reads novels aloud" = "朗读小说";
+"Turns speech in videos into subtitles" = "把视频里的语音变成字幕";
+"Speech" = "语音";
+"These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time." = "这些模型在本机运行，不包含在 App 里。首次用到时会自动下载，也可以在这里提前下载。";
+"Delete %@?" = "删除“%@”？";
+"It downloads again the next time it's needed." = "下次用到时会重新下载。";
+"Download" = "下载";
+
 "Added a radio playlist (%lld stations). Listen in Music › Radio." = "已添加电台列表（%lld 个电台），可在“音乐 › 电台”中收听。";
 "“%@” couldn't be refreshed. Its stations stay as they were." = "“%@”刷新失败，原有电台保持不变。";
 "Add one station, or a whole radio playlist, and it plays live here." = "添加单个电台或整份电台列表，即可在这里直播收听。";

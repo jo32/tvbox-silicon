@@ -5334,6 +5334,20 @@
 "Watching Now" = "Watching Now";
 "%lld episodes watched" = "%lld episodes watched";
 
+/* Settings › Local Cache › AI Models */
+"AI Models" = "AI Models";
+"Colors black-and-white comic pages" = "Colors black-and-white comic pages";
+"Reads comic pages for Translate Page" = "Reads comic pages for Translate Page";
+"Sharpens anime and comic pages quickly" = "Sharpens anime and comic pages quickly";
+"Sharpens the most and removes compression noise" = "Sharpens the most and removes compression noise";
+"Reads novels aloud" = "Reads novels aloud";
+"Turns speech in videos into subtitles" = "Turns speech in videos into subtitles";
+"Speech" = "Speech";
+"These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time." = "These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time.";
+"Delete %@?" = "Delete %@?";
+"It downloads again the next time it's needed." = "It downloads again the next time it's needed.";
+"Download" = "Download";
+
 "Added a radio playlist (%lld stations). Listen in Music › Radio." = "Added a radio playlist (%lld stations). Listen in Music › Radio.";
 "“%@” couldn't be refreshed. Its stations stay as they were." = "“%@” couldn't be refreshed. Its stations stay as they were.";
 "Add one station, or a whole radio playlist, and it plays live here." = "Add one station, or a whole radio playlist, and it plays live here.";
