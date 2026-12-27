@@ -961,9 +961,10 @@ private struct TabLongPressSheet: View {
                                     SectionGlyph(section: section, size: 26).frame(width: 30, height: 30)
                                     Text(section.title).font(.body.weight(.medium)).lineLimit(1)
                                     Spacer(minLength: 8)
-                                    if let target = actions.action(for: section.rawValue),
-                                       let destination = AppSection(rawValue: target) {
-                                        Text(destination.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                    let destinations = actions.actions(for: section.rawValue)
+                                        .compactMap { AppSection(rawValue: $0)?.title }
+                                    if !destinations.isEmpty {
+                                        Text(destinations.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                                     } else {
                                         Text(L10n.text("None")).font(.subheadline).foregroundStyle(.secondary)
                                     }
@@ -995,16 +996,16 @@ private struct TabLongPressSheet: View {
     }
 }
 
-/// One tab's long-press destination: None, or any browsable section other than the tab itself, including one
-/// switched off in Hide or Show Sections, which the shortcut still opens (#10363). One the app itself keeps out
-/// (automaticHiddenSections) is not offered.
+/// One tab's long-press destinations: None, or any browsable sections other than the tab itself, picked several
+/// at once (#10381), including one switched off in Hide or Show Sections, which the shortcut still opens
+/// (#10363). One the app itself keeps out (automaticHiddenSections) is not offered.
 private struct TabLongPressPicker: View {
     let section: AppSection
     @Environment(Store.self) private var store
     @AppStorage(TabLongPressActions.key) private var storedActions = ""
 
     var body: some View {
-        let picked = TabLongPressActions(stored: storedActions).action(for: section.rawValue)
+        let picked = TabLongPressActions(stored: storedActions).actions(for: section.rawValue)
         List {
             Section {
                 option(nil, title: L10n.text("None"), picked: picked) {
@@ -1025,9 +1026,9 @@ private struct TabLongPressPicker: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func option(_ target: String?, title: String, picked: String?,
+    private func option(_ target: String?, title: String, picked: [String],
                         @ViewBuilder icon: () -> some View) -> some View {
-        let selected = picked == target
+        let selected = target.map { picked.contains($0) } ?? picked.isEmpty
         return Button { pick(target) } label: {
             HStack(spacing: 12) {
                 icon()
@@ -1044,7 +1045,7 @@ private struct TabLongPressPicker: View {
 
     private func pick(_ target: String?) {
         var actions = TabLongPressActions(stored: storedActions)
-        actions.set(target, for: section.rawValue)
+        if let target { actions.toggle(target, for: section.rawValue) } else { actions.set(nil, for: section.rawValue) }
         storedActions = actions.stored
     }
 }

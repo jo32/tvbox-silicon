@@ -90,11 +90,13 @@ struct MusicHomeSourceBar: View {
 struct MusicHomeExtraShelves: View {
     @Environment(Store.self) private var store
     let chosen: MusicHomeSource
+    /// Only this source's shelves (#10343); nil shows every extra source's.
+    var only: String?
     @StoredSetting(MusicHomeSource.extraKey) private var extraIDs = ""
 
     var body: some View {
         let revision = store.musicHomes.revision
-        let sources = MusicHomeSource.extras(extraIDs, besides: chosen)
+        let sources = MusicHomeSource.extras(extraIDs, besides: chosen).filter { only == nil || $0.id == only }
         if !sources.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(sources) { source in

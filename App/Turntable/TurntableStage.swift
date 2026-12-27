@@ -187,6 +187,10 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         case unloading(String, Float)
     }
     private var phase = Deck.empty
+    /// The stage has yet to show its first record (#10323): the song already playing when the player opens
+    /// starts seated on the platter, as `take(from:)` seats it when the deck is swapped, and only a change
+    /// of song while the player is in front flies a record from its sleeve.
+    private var opening = true
     private var lidAngle: Float = 0
     private var armYaw: Float = 0
     private var armPitch: Float = 0
@@ -519,6 +523,16 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         if turnHold > 0 { turnHold -= dt } else { turnFade = min(1, turnFade + dt / 0.3) }
         scene.rootNode.opacity = CGFloat(turnFade * turnFade * (3 - 2 * turnFade))
         let wanted = inputs.current.flatMap { inputs.records.indices.contains($0) ? inputs.records[$0].id : nil }
+        if opening, !inputs.records.isEmpty {
+            opening = false
+            if phase == .empty, let wanted {
+                phase = .seated(wanted)
+                armYaw = yaw(for: Float(inputs.progress))
+                armPitch = inputs.playing ? shape.armLowered : shape.armRaised
+                guardAngle = Self.guardOpen
+                if inputs.playing { platterVelocity = inputs.rotation.radiansPerSecond }
+            }
+        }
 
         let deckMoves = stepDeck(dt, wanted: wanted, inputs: inputs)
         let armMoves = stepArm(dt, inputs: inputs, wanted: wanted)

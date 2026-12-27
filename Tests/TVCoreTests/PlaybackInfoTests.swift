@@ -291,3 +291,13 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     #expect(!PlayerHourlyClock.shows(enabled: true, at: at(12, 1, 0), calendar: calendar))
     #expect(!PlayerHourlyClock.shows(enabled: true, at: at(12, 59, 59), calendar: calendar))
 }
+
+
+/// The clock's corner (#7942): top right unless the left was picked, and a damaged value stays right.
+@Test func tvPlayerClockCorner() {
+    #expect(TVPlayerClock.Corner(stored: nil) == .topRight)
+    #expect(TVPlayerClock.Corner(stored: "topLeft") == .topLeft)
+    #expect(TVPlayerClock.Corner(stored: "bottomLeft") == .topRight)
+    #expect(TVPlayerClock.Corner.topRight.next == .topLeft)
+    #expect(TVPlayerClock.Corner.topLeft.next == .topRight)
+}

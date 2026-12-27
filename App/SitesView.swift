@@ -2917,7 +2917,8 @@ private struct SiteContentView: View {
                         } else if initialLoading && folder == nil { ChipSkeletonRow() }
                         #endif
                         if browser.query.isEmpty, let current = browser.categories.first(where: { $0.id == browser.category }), !current.filters.isEmpty {
-                            CategoryFilterBar(filters: current.filters, choices: browser.filters) { choices in
+                            CategoryFilterBar(filters: current.filters, choices: browser.filters,
+                                              memoryKey: categoryPinScope + "|" + current.id) { choices in
                                 startRequest { await browser.load(.list(category: current.id, query: "", page: 1, filters: choices), client: client) }
                             }
                         }
@@ -3479,7 +3480,10 @@ enum CategoryFilterRows {
 struct CategoryFilterBar: View {
     let filters: [CategoryFilter]
     let choices: [String: String]
+    /// Where the last picked set is remembered (#10339); nil remembers nothing.
+    var memoryKey: String? = nil
     let choose: ([String: String]) -> Void
+    @State private var lastUsed: [String: String]?
     #if os(macOS)
     @State private var open: String?
     #endif
@@ -3500,9 +3504,21 @@ struct CategoryFilterBar: View {
         guard value(filter) != option else { return }
         var next = choices
         next[filter.key] = option
+        if let memoryKey {
+            CategoryFilterMemory.save(next, for: filters, scope: memoryKey)
+            lastUsed = CategoryFilterMemory.last(for: filters, scope: memoryKey)
+        }
         choose(next)
     }
     private func reset() { choose(CategoryFilter.initialChoices(filters)) }
+    /// The remembered set, while it isn't the one already showing.
+    private var offeredLast: [String: String]? {
+        guard let lastUsed, filters.contains(where: { value($0) != lastUsed[$0.key] }) else { return nil }
+        return lastUsed
+    }
+    private func loadLast() {
+        lastUsed = memoryKey.flatMap { CategoryFilterMemory.last(for: filters, scope: $0) }
+    }
 
     var body: some View {
         #if os(macOS)
@@ -3515,6 +3531,12 @@ struct CategoryFilterBar: View {
                     }
                     .accessibilityIdentifier("site.filter.\(filter.key)")
             }
+            if let offeredLast {
+                Button { choose(offeredLast) } label: {
+                    Label(L10n.text("Last Filters"), systemImage: "clock.arrow.circlepath").font(.system(size: 13)).padding(.horizontal, 12).frame(height: 30)
+                        .contentShape(Capsule())
+                }.buttonStyle(.plain).accessibilityIdentifier("site.filters.last")
+            }
             if anyChanged {
                 Button(action: reset) {
                     Label(L10n.text("Reset Filters"), systemImage: "xmark").font(.system(size: 13)).padding(.horizontal, 12).frame(height: 30)
@@ -3523,6 +3545,7 @@ struct CategoryFilterBar: View {
             }
         }
         .accessibilityIdentifier("site.filters")
+        .onChange(of: memoryKey, initial: true) { loadLast() }
         #if DEBUG
         // `-qaOpenFilter <key>` opens that filter's choices, for screenshots.
         .task { if let key = UserDefaults.standard.string(forKey: "qaOpenFilter") { try? await Task.sleep(for: .seconds(1)); open = key } }
@@ -3536,6 +3559,11 @@ struct CategoryFilterBar: View {
                         .buttonStyle(DiscoverTVChipStyle(active: changed(filter)))
                         .accessibilityIdentifier("site.filter.\(filter.key)")
                 }
+                if let offeredLast {
+                    Button { choose(offeredLast) } label: { Label(L10n.text("Last Filters"), systemImage: "clock.arrow.circlepath") }
+                        .buttonStyle(DiscoverTVChipStyle(active: false))
+                        .accessibilityIdentifier("site.filters.last")
+                }
                 if anyChanged {
                     Button(action: reset) { Label(L10n.text("Reset Filters"), systemImage: "xmark") }
                         .buttonStyle(DiscoverTVChipStyle(active: false))
@@ -3545,6 +3573,7 @@ struct CategoryFilterBar: View {
         }
         .scrollIndicators(.hidden).scrollClipDisabled().focusSection()
         .accessibilityIdentifier("site.filters")
+        .onChange(of: memoryKey, initial: true) { loadLast() }
         #else
         if expandsRows {
             expandedRows
@@ -3556,6 +3585,14 @@ struct CategoryFilterBar: View {
                             Menu { picker(filter) } label: { FilterChipLabel(title: title(filter)) }
                                 .accessibilityIdentifier("site.filter.\(filter.key)")
                         }
+                        if let offeredLast {
+                            Button { choose(offeredLast) } label: {
+                                Label(L10n.text("Last Filters"), systemImage: "clock.arrow.circlepath")
+                                    .font(.subheadline.weight(.semibold)).padding(.horizontal, 12).frame(height: 38)
+                                    .glassSurface(.regular, in: Capsule())
+                            }
+                            .accessibilityIdentifier("site.filters.last")
+                        }
                         if anyChanged {
                             Button(action: reset) { Image(systemName: "xmark").frame(width: 38, height: 38).glassSurface(.regular, in: Circle()) }
                                 .accessibilityLabel(L10n.text("Reset Filters")).accessibilityIdentifier("site.filters.reset")
@@ -3566,6 +3603,7 @@ struct CategoryFilterBar: View {
             .scrollIndicators(.hidden).scrollClipDisabled().frame(height: 38)
             .tint(.primary)
             .accessibilityIdentifier("site.filters")
+            .onChange(of: memoryKey, initial: true) { loadLast() }
         }
         #endif
     }
@@ -3602,6 +3640,13 @@ struct CategoryFilterBar: View {
                 }
                 .accessibilityIdentifier("site.filter.\(filter.key)")
             }
+            if let offeredLast {
+                Button { choose(offeredLast) } label: {
+                    Label(L10n.text("Last Filters"), systemImage: "clock.arrow.circlepath").font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("site.filters.last")
+            }
             if anyChanged {
                 Button(action: reset) {
                     Label(L10n.text("Reset Filters"), systemImage: "xmark").font(.subheadline.weight(.semibold))
@@ -3612,6 +3657,7 @@ struct CategoryFilterBar: View {
         }
         .tint(.primary)
         .accessibilityIdentifier("site.filters")
+        .onChange(of: memoryKey, initial: true) { loadLast() }
     }
     #endif
 

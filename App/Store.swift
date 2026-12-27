@@ -2180,6 +2180,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sync.register("musicArtists", current: { favorites.artistSyncValues }, apply: { favorites.adoptArtists($0) })
         // Liked songs of the listener's own servers and folders, apart from "favorites", which older builds read whole.
         sync.register("musicOwnSongs", current: { favorites.ownSongSyncValues }, apply: { favorites.adoptOwnSongs($0) })
+        // Recently Played, as Continue Watching and Continue Reading are: newest change wins (#10359).
+        let musicLibrary = music.library
+        sync.register("musicHistory", delay: .seconds(30), modifiedAt: { $0.playedAt },
+                      current: { musicLibrary.historySyncValues }, apply: { musicLibrary.adoptHistory($0) })
         // The Favorites page's pins and folders (#7190, #1540), apart from "favorites" for the same reason.
         sync.register("favoritePins", current: { favorites.pinSyncValues }, apply: { favorites.adoptPins(CloudSync.ordered($0)) })
         sync.register("favoriteFolders", current: { favorites.folderSyncValues }, apply: { favorites.adoptFolders($0.map(\.value)) })
@@ -2196,6 +2200,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         favorites.onCollectionsChange = { sync.changed("musicCollections") }
         favorites.onArtistsChange = { sync.changed("musicArtists") }
         favorites.onOwnSongsChange = { sync.changed("musicOwnSongs") }
+        music.library.onHistoryChange = { sync.changed("musicHistory") }
         favorites.onChange = { sync.changed("favorites") }
         followed.onChange = { sync.changed("followedShows") }
         titles.onChange = { sync.changed("followedTitles") }
@@ -2330,7 +2335,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Controls, gestures and player buttons
         PlayerButtons.speedKey: .bool, PlayerButtons.episodesKey: .bool,
         "player.keepControlsVisible": .bool, "player.controlsHideDelay": .double, "player.lockSide": .string, "player.backgroundSound": .bool,
-        LockPause.key: .bool, SilentSwitch.key: .bool, "player.pauseOnSettings": .bool, PictureInPicturePreference.returnsFullScreenKey: .bool, TVPlayerClock.alwaysKey: .bool, PlayerHourlyClock.key: .bool,
+        LockPause.key: .bool, SilentSwitch.key: .bool, "player.pauseOnSettings": .bool, PictureInPicturePreference.returnsFullScreenKey: .bool, TVPlayerClock.alwaysKey: .bool, TVPlayerClock.Corner.key: .string, PlayerHourlyClock.key: .bool,
         "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, PictureSeek.spanKey: .double, "player.slidesLevels": .bool, PictureSlide.episodesKey: .bool, PictureSlide.rightEpisodesKey: .bool,
         "player.scrubThumbnails": .bool, "player.button.pictureSize": .bool, "player.button.pictureAspect": .bool, "player.button.danmaku": .bool, "player.button.subtitles": .bool,
         "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool, PlayerButtons.skipKey: .bool, PlayerButtons.audioKey: .bool, MiniProgress.key: .bool, TimeBesideBar.key: .bool,

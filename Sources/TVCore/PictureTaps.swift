@@ -300,6 +300,29 @@ public enum PlaybackTags {
     /// The always-shown tags sit in the bottom-left corner instead of the bottom-right (#5991), for pictures
     /// whose own marks sit bottom-right. Off by default: the corner they have always had.
     public static let bottomLeftKey = "player.tagsBottomLeft"
+    /// Which corner the always-shown tags sit in (#10248): any of the four, under the title at the top
+    /// included. The bottom-left switch above is read until a corner is chosen, so nobody's tags move.
+    public static let cornerKey = "player.tagsCorner"
+
+    public enum Corner: String, CaseIterable, Sendable {
+        case topLeft, topRight, bottomLeft, bottomRight
+        public var isTop: Bool { self == .topLeft || self == .topRight }
+        public var isLeft: Bool { self == .topLeft || self == .bottomLeft }
+        public var title: String {
+            switch self {
+            case .topLeft: L10n.text("Top Left")
+            case .topRight: L10n.text("Top Right")
+            case .bottomLeft: L10n.text("Bottom Left")
+            case .bottomRight: L10n.text("Bottom Right")
+            }
+        }
+    }
+
+    /// The chosen corner: the corner choice when one is saved, else the old bottom-left switch.
+    public static func corner(_ defaults: UserDefaults = .standard) -> Corner {
+        if let saved = defaults.string(forKey: cornerKey), let corner = Corner(rawValue: saved) { return corner }
+        return defaults.bool(forKey: bottomLeftKey) ? .bottomLeft : .bottomRight
+    }
 }
 
 /// The battery in the player's status as a number instead of the gauge (#1743). iOS tells apps the level in steps of

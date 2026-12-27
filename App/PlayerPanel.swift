@@ -98,7 +98,7 @@ struct PlayerPanel: View {
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
-    @StoredSetting(PlaybackTags.bottomLeftKey) private var tagsOnBottomLeft = false
+    @StoredSetting(PlaybackTags.cornerKey) private var tagsCorner = ""
     @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
@@ -537,7 +537,10 @@ struct PlayerPanel: View {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }.settingsSwitch()
                     Toggle(isOn: $alwaysShowsTags) { Label(L10n.text("Always Show Video Tags"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsTags)
-                    Toggle(isOn: $tagsOnBottomLeft) { Label(L10n.text("Video Tags on Bottom Left"), menuIcon: "arrow.left.to.line.compact") }
+                    Picker(selection: Binding(get: { PlaybackTags.Corner(rawValue: tagsCorner) ?? PlaybackTags.corner() },
+                                              set: { tagsCorner = $0.rawValue })) {
+                        ForEach(PlaybackTags.Corner.allCases, id: \.self) { Text($0.title).tag($0) }
+                    } label: { Label(L10n.text("Video Tags Corner"), menuIcon: "arrow.up.left.and.arrow.down.right") }
                         .settingsSwitch().disabled(!showsTags || !alwaysShowsTags)
                 }
                 Section {

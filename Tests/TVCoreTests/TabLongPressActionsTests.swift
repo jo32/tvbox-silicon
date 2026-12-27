@@ -58,3 +58,22 @@ import Testing
     for index in 0..<(TabLongPressActions.maxEntries + 5) { raw["Section \(index)"] = "Global Search" }
     #expect(TabLongPressActions(raw).targets.count == TabLongPressActions.maxEntries)
 }
+
+
+/// Several destinations on one tab (#10381), and the single form older builds wrote still reads.
+@Test func aTabCanOfferSeveralLongPressDestinations() {
+    var actions = TabLongPressActions(stored: #"{"Watch Now":"Manga"}"#)
+    #expect(actions.actions(for: "Watch Now") == ["Manga"])
+    actions.toggle("Music", for: "Watch Now")
+    actions.toggle("Manga", for: "Watch Now")
+    #expect(actions.actions(for: "Watch Now") == ["Music"])
+    actions.toggle("Global Search", for: "Watch Now")
+    #expect(actions.stored == #"{"Watch Now":"Music,Global Search"}"#)
+    #expect(TabLongPressActions(stored: actions.stored) == actions)
+    actions.toggle("Music", for: "Watch Now")
+    actions.toggle("Global Search", for: "Watch Now")
+    #expect(actions == .builtIn && actions.stored.isEmpty)
+    // A damaged list keeps its valid names, once each.
+    let damaged = TabLongPressActions(stored: #"{"Watch Now":"Manga,bad.name,Manga"}"#)
+    #expect(damaged.actions(for: "Watch Now") == ["Manga"])
+}

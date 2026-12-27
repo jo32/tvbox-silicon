@@ -2255,7 +2255,9 @@ struct RecommendationsView: View {
                 categoryChips(loadedSite).tvFocusSection()
             }
             if let category, let current = model.categories.first(where: { $0.id == category }), !current.filters.isEmpty {
-                CategoryFilterBar(filters: current.filters, choices: categoryFilters) { categoryFilters = $0 }.tvFocusSection()
+                CategoryFilterBar(filters: current.filters, choices: categoryFilters,
+                                  memoryKey: model.site.map { PinnedTabs.scope(site: $0, origin: config.origin) + "|" + current.id })
+                { categoryFilters = $0 }.tvFocusSection()
             }
             if category != nil, let loadedSite = model.site {
                 categoryContent(loadedSite)

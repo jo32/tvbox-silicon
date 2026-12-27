@@ -718,7 +718,10 @@ struct RootView: View {
     /// show there yet, or Cloud Files inside Sources) still offers nothing.
     private var shownTabActions: TabLongPressActions {
         let unavailable = Set(store.automaticHiddenSections.map(\.rawValue))
-        return TabLongPressActions(TabLongPressActions(stored: storedTabActions).targets.filter { !unavailable.contains($0.value) })
+        let kept = TabLongPressActions(stored: storedTabActions).targets.mapValues { value in
+            value.split(separator: ",").map(String.init).filter { !unavailable.contains($0) }.joined(separator: ",")
+        }
+        return TabLongPressActions(kept)
     }
 
     /// Opens the destination of a long-press tab shortcut (#9361), from More's menu or a tab's own action.
@@ -2122,16 +2125,19 @@ private struct TabShortcuts: UIViewRepresentable {
                     return UIMenu(children: actions)
                 }
             }
-            guard let targetRaw = actions.action(for: section.rawValue),
-                  let target = AppSection(rawValue: targetRaw), target != section else { return nil }
+            let targets = actions.actions(for: section.rawValue)
+                .compactMap { AppSection(rawValue: $0) }.filter { $0 != section }
+            guard !targets.isEmpty else { return nil }
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
                 guard let self else { return UIMenu(children: []) }
-                let action = UIAction(title: target.title, image: MenuIcon.uiImage(target.icon)) { [weak self] _ in
-                    guard let self, self.bar?.window != nil,
-                          self.actions.action(for: section.rawValue) == targetRaw else { return }
-                    self.choose?(target)
+                let menu = targets.map { target in
+                    UIAction(title: target.title, image: MenuIcon.uiImage(target.icon)) { [weak self] _ in
+                        guard let self, self.bar?.window != nil,
+                              self.actions.actions(for: section.rawValue).contains(target.rawValue) else { return }
+                        self.choose?(target)
+                    }
                 }
-                return UIMenu(children: [action])
+                return UIMenu(children: menu)
             }
         }
 

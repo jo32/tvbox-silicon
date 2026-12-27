@@ -5,6 +5,22 @@ import Foundation
 public enum TVPlayerClock {
     public static let alwaysKey = "player.tvClockAlways"
     public static func shows(always: Bool, controls: Bool) -> Bool { always || controls }
+
+    /// Which top corner the clock sits in (#7942): the right, as it always has, or the left. The bottom corners
+    /// hold the title logo and the video tags over the transport bar, so the clock stays at the top.
+    public enum Corner: String, CaseIterable, Sendable {
+        case topRight
+        case topLeft
+        public static let key = "player.tvClockCorner"
+        public init(stored: String?) { self = stored.flatMap(Self.init(rawValue:)) ?? .topRight }
+        public var next: Corner { self == .topRight ? .topLeft : .topRight }
+        public func title(language: String? = nil) -> String {
+            switch self {
+            case .topRight: L10n.text("Top Right", language: language)
+            case .topLeft: L10n.text("Top Left", language: language)
+            }
+        }
+    }
 }
 
 /// The clock shown by itself on the hour (#7925): the corner readout (or the TV's clock) comes up for the first minute of each

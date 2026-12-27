@@ -552,6 +552,9 @@ private struct MusicHome: View {
     #if !os(tvOS)
     @StoredSetting(MusicHomeSection.orderKey) private var sectionOrder = ""
     @StoredSetting(MusicHomeSection.hiddenKey) private var hiddenSections = ""
+    @StoredSetting(MusicHomeSource.extraKey) private var extraSourceIDs = ""
+    /// The one source whose shelves show (#10343); nil shows every source's, as before.
+    @State private var shelfSourceID: String?
     #endif
     let source: MusicHomeSource
     let openSettings: () -> Void
@@ -559,10 +562,11 @@ private struct MusicHome: View {
     var body: some View {
         let library = store.music.library
         let browse = store.musicHomes.model(source)
-        let resumable = store.music.track == nil ? library.resumePoint : nil
+        let resumable = store.music.track == nil ? library.musicResumePoint : nil
+        let listening = store.music.track == nil ? library.listeningResumePoint : nil
         let downloads = !MusicDownloadLibrary.shared.items.isEmpty
         let own = MusicOwnModel.shared
-        let empty = library.history.isEmpty && resumable == nil && !downloads && browse.sections.isEmpty && !browse.loading && !browse.incomplete
+        let empty = library.history.isEmpty && resumable == nil && listening == nil && !downloads && browse.sections.isEmpty && !browse.loading && !browse.incomplete
             && store.playlists.playlists.isEmpty
             && store.favorites.musicTracks.isEmpty && store.favorites.musicCollections.isEmpty && store.favorites.musicArtists.isEmpty
             && own.servers.isEmpty && !own.showsLocal
@@ -592,6 +596,10 @@ private struct MusicHome: View {
         // Its space closes as it goes, and its cover travels into the player's bar (`MusicCoverFlight`).
         if let point = continuing ?? resumable, let track = point.queue.current {
             MusicContinueCard(point: point, track: track).padding(.bottom, 20).transition(ContinuousMotion.panelTransition)
+        }
+        // Where a book stopped, its own card under the songs' (#10353): playing music no longer buries it.
+        if let point = listening, let track = point.queue.current {
+            MusicContinueCard(point: point, track: track, listening: true).padding(.bottom, 20).transition(ContinuousMotion.panelTransition)
         }
         #if os(tvOS)
         // The iPhone's My Library places (#7951) as one row of tiles: liked songs, albums and artists, playlists (always:
@@ -645,18 +653,37 @@ private struct MusicHome: View {
             #else
             .padding(.top, 4).padding(.bottom, 14)
             #endif
-        if !browse.sections.isEmpty {
-            #if os(tvOS)
-            MusicBrowseShelves(sections: browse.sections).padding(.bottom, 28)
-            #else
-            MusicBrowseShelves(sections: browse.sections, hides: true).padding(.bottom, 28)
-            #endif
-        } else if browse.loading {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
+        #if !os(tvOS)
+        // With more sources' lists under the chosen one's (#7816), a capsule per source shows only that
+        // source's shelves (#10343); All is the stack as it was.
+        let extras = MusicHomeSource.extras(extraSourceIDs, besides: source)
+        if !extras.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    shelfCapsule(nil, title: L10n.text("All"))
+                    shelfCapsule(source.id, title: source.name)
+                    ForEach(extras) { extra in shelfCapsule(extra.id, title: extra.name) }
+                }
+                .padding(.vertical, 2)
+            }
+            .padding(.bottom, 14)
+            .accessibilityIdentifier("music.home.shelfSources")
+        }
+        #endif
+        if showsChosenShelves {
+            if !browse.sections.isEmpty {
+                #if os(tvOS)
+                MusicBrowseShelves(sections: browse.sections).padding(.bottom, 28)
+                #else
+                MusicBrowseShelves(sections: browse.sections, hides: true).padding(.bottom, 28)
+                #endif
+            } else if browse.loading {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
+            }
         }
         #if !os(tvOS)
         // More sources' lists, once picked (#7816).
-        MusicHomeExtraShelves(chosen: source)
+        MusicHomeExtraShelves(chosen: source, only: pickedShelfSource)
         #endif
         if browse.incomplete && !browse.loading {
             Button { Task { await browse.load() } } label: {
@@ -673,6 +700,30 @@ private struct MusicHome: View {
             .padding(.bottom, 20)
         }
     }
+
+    #if !os(tvOS)
+    /// The picked source while it is still on the page; one taken off in settings shows them all again.
+    private var pickedShelfSource: String? {
+        guard let id = shelfSourceID, id == source.id || MusicHomeSource.extras(extraSourceIDs, besides: source).contains(where: { $0.id == id }) else { return nil }
+        return id
+    }
+    private var showsChosenShelves: Bool { pickedShelfSource == nil || pickedShelfSource == source.id }
+
+    private func shelfCapsule(_ id: String?, title: String) -> some View {
+        let picked = pickedShelfSource == id
+        return Button { shelfSourceID = id } label: {
+            Text(title).font(.subheadline.weight(picked ? .semibold : .regular)).lineLimit(1)
+                .foregroundStyle(Color.primary)
+                .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
+                .background(Color.primary.opacity(picked ? 0.16 : 0.06), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(picked ? .isSelected : [])
+    }
+    #else
+    private var showsChosenShelves: Bool { true }
+    #endif
 
     @ViewBuilder private func recentlyPlayed(_ library: MusicLibrary) -> some View {
         if !library.history.isEmpty {
@@ -695,7 +746,7 @@ private struct MusicHome: View {
                     if let collection = entry.collection {
                         MusicCollectionRow(collection: collection) { library.remove(entry) }
                     } else if let track = entry.track {
-                        MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
+                        MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(library.recentQueue(from: track)) }
                     }
                 }
                 if library.history.count > 20 {
@@ -725,18 +776,25 @@ private struct MusicContinueCard: View {
     @Environment(Store.self) private var store
     let point: MusicResumePoint
     let track: MusicTrack
+    /// A listening queue's card (#10353), beside the songs' Continue Playing.
+    var listening = false
 
     var body: some View {
         Button {
             #if !os(tvOS)
-            MusicCoverFlight.shared.depart(.card, to: .bar, artwork: track.artwork)
+            // Only the songs' card is the cover flight's card place; two cards cannot share it.
+            if !listening { MusicCoverFlight.shared.depart(.card, to: .bar, artwork: track.artwork) }
             #endif
-            store.music.resume()
+            store.music.resume(point)
         } label: {
             HStack(spacing: MusicLayout.gap) {
-                MusicArtwork(url: track.artwork, size: MusicLayout.art * 1.4).musicCoverPlace(.card)
+                if listening {
+                    MusicArtwork(url: track.artwork, size: MusicLayout.art * 1.4)
+                } else {
+                    MusicArtwork(url: track.artwork, size: MusicLayout.art * 1.4).musicCoverPlace(.card)
+                }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.text("Continue Playing")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
+                    Text(L10n.text(listening ? "Continue Listening" : "Continue Playing")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
                     Text(track.displayTitle).font(.headline).lineLimit(1)
                     Text([track.displayArtistLine, point.queue.source, L10n.text("Stopped at %@", MusicTime.text(point.position))]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
@@ -2232,7 +2290,7 @@ struct MusicRecentlyPlayedView: View {
                         MusicCollectionRow(collection: collection) { withAnimation(ContinuousMotion.rows) { library.remove(entry) } }
                             .transition(.identity)
                     } else if let track = entry.track {
-                        MusicTrackRow(track: track, removeFromHistory: { withAnimation(ContinuousMotion.rows) { library.remove(entry) } }) { store.music.play(track) }
+                        MusicTrackRow(track: track, removeFromHistory: { withAnimation(ContinuousMotion.rows) { library.remove(entry) } }) { store.music.play(library.recentQueue(from: track)) }
                             .transition(.identity)
                     }
                 }

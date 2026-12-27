@@ -975,7 +975,7 @@ struct MangaDetailView: View {
     }
 
     private func book(width: CGFloat) -> some View {
-        MangaBook3D(cover: heroCover ?? MangaCoverCache.shared.image(comic.sourceKey + "\n" + coverURL), title: current.title, width: width, chapters: chapters.count)
+        MangaBook3D(cover: heroCover ?? MangaCoverCache.shared.image(comic.sourceKey + "\n" + coverURL), title: current.title, synopsis: ContentText.display(synopsisText), width: width, chapters: chapters.count)
             #if os(iOS)
             // The zoom keeps only what is inside its frame: room for the turned book's corners and its shadow.
             .padding(44)

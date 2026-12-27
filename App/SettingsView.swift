@@ -5507,6 +5507,7 @@ struct TVSettingsView: View {
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
+    @StoredSetting(TVPlayerClock.Corner.key) private var clockCorner = TVPlayerClock.Corner.topRight.rawValue
     @StoredSetting(PlayerHourlyClock.key) private var hourlyShowsClock = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
@@ -5727,6 +5728,12 @@ struct TVSettingsView: View {
                 }
                 TVSettingsToggle(title: L10n.text("Always Show Clock"), isOn: $alwaysShowsClock)
                     .accessibilityIdentifier("settings.tvClockAlways")
+                // Which top corner it sits in (#7942). Selecting the row moves to the other one.
+                TVSettingsAction(title: L10n.text("Clock Position"),
+                                 value: TVPlayerClock.Corner(stored: clockCorner).title()) {
+                    clockCorner = TVPlayerClock.Corner(stored: clockCorner).next.rawValue
+                }
+                .accessibilityIdentifier("settings.tvClockCorner")
                 TVSettingsToggle(title: L10n.text("Show Time on the Hour"), isOn: $hourlyShowsClock)
                     .accessibilityIdentifier("settings.timeOnHour")
                 TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
@@ -6042,6 +6049,14 @@ struct TVSidebarSettingsView: View {
             TVSettingsSection(footer: L10n.text("Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays.")) {
                 ForEach(listed) { section in
                     row(section, layout: layout, listed: listed)
+                }
+                // The website's tabs on now (a yearly review, an activity): the same switch Hide or Show
+                // Sections gives them on iPhone and iPad, which Apple TV had no way to reach (#10394).
+                // Hiding one is remembered for that tab, not for the next one.
+                ForEach(Array(zip(AppSection.activities, Festivals.shared.activities)), id: \.1.id) { section, activity in
+                    TVSettingsToggle(title: section.title, isOn: Binding(get: { Festivals.shared.isShown(activity) },
+                                                                         set: { Festivals.shared.show(activity, $0) }))
+                        .accessibilityIdentifier("settings.sidebar." + section.rawValue)
                 }
             }
             TVSettingsSection {
