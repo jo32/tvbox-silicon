@@ -12,6 +12,13 @@ Settings › Playback › **Lossless Atmos & DTS:X** (`ObjectAudio`, key `player
   screen stays in mpv. AVPlayer or mpv picked as the engine stays; AetherEngine picked renders the objects as well.
 - **Detection.** FFmpeg's profile of the track: 30 for TrueHD Atmos, 61 and 62 for DTS:X
   (`RemuxPlan.Stream.hasLosslessObjects`). A track it doesn't name that way plays as before.
+- **Surround on Headphones** (`HeadphoneSurround`, key `player.headphoneSurround`, off by default). AetherEngine's
+  `AudioShaping.binaural`: Apple's `AUSpatialMixer` turns 5.1, 7.1 or the rendered 7.1.4 into binaural stereo, for
+  headphones the system plays no Spatial Audio on (wired, a USB DAC, most Bluetooth ones). It follows the output while a
+  video plays (`MPVPlayback.followHeadphones`): speakers, receivers, AirPlay and AirPods with Spatial Audio get the
+  sound as before. It doesn't change which engine plays. Without the switch above, TrueHD Atmos and DTS:X have no
+  heights in it, and E-AC-3 Atmos plays its 5.1. A Bluetooth speaker can't be told from headphones, nor, on a Mac,
+  AirPods from others: both get binaural sound. **Not tried**: how it sounds on a device.
 - **Full Dolby Vision (FEL)** files already play in AetherEngine; with the switch on they get their objects too.
 - **Patents.** AetherEngine flags both traits as possibly patent-encumbered (`Vendor/Aether/UPSTREAM.md`).
 - **Checked.** FFmpeg's own samples (FATE `truehd/atmos.thd`, `dts/dtsx_7.1.4_24bit.dts`, muxed into MKV) are detected:

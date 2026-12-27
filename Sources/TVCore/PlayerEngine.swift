@@ -186,6 +186,40 @@ public enum ObjectAudio {
     }
 }
 
+/// Settings › Playback › Surround on Headphones: what AetherEngine plays in surround becomes binaural stereo (its
+/// `AudioShaping.binaural`), each channel, heights included, a speaker around the listener, instead of a flat downmix.
+/// Only while the sound goes to headphones the system plays no Spatial Audio on: AirPods keep theirs, with head tracking,
+/// and speakers and receivers their channels. Off unless turned on. Docs/object-audio.md.
+public enum HeadphoneSurround {
+    public static let key = "player.headphoneSurround"
+
+    public static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: key) }
+
+    /// One output of the audio route: `AVAudioSession.Port`'s raw value, and whether the system plays Spatial Audio on it.
+    public struct Output: Sendable {
+        let port: String, spatial: Bool
+        public init(port: String, spatial: Bool) { self.port = port; self.spatial = spatial }
+    }
+
+    /// The ports headphones are on. A Bluetooth speaker or a USB DAC on desk speakers can't be told from headphones.
+    static let ports: Set<String> = ["Headphones", "BluetoothA2DPOutput", "BluetoothLE", "USBAudio"]
+
+    /// Whether everything the sound goes to is headphones without the system's own Spatial Audio.
+    public static func fits(_ outputs: [Output]) -> Bool {
+        !outputs.isEmpty && outputs.allSatisfy { ports.contains($0.port) && !$0.spatial }
+    }
+
+    /// Under the switch in Settings.
+    public static var note: String {
+        let note = L10n.text("On ordinary wired or Bluetooth headphones, surround sound played in AetherEngine comes from around and above you (binaural rendering). Turn on Lossless Atmos & DTS:X to include their height channels. Other surround videos need AetherEngine as the Player Engine.")
+        #if os(macOS)
+        return note
+        #else
+        return note + L10n.text(" Headphones the system plays Spatial Audio on, such as AirPods, keep it.")
+        #endif
+    }
+}
+
 /// AV1 the system player can't show (no AV1 hardware: iPhones and iPads before the A17 Pro and M4, Macs before the
 /// M3, every Apple TV) played its sound alone in an MP4 (#8060). Such a video plays in AetherEngine instead, which
 /// decodes it with dav1d, and says so; only this playback, the Player Engine setting stays as it is.

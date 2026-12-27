@@ -490,6 +490,11 @@ import TVCore
                          anchor: AppTools.platform == "macOS" ? "playback.objectAudio" : "playback",
                          keywords: ["truehd", "atmos", "dts:x", "spatial audio", "passthrough", "全景声", "空间音频", "直通"],
                          available: { _ in ObjectAudio.offered(aetherRuns: AetherEngineLoader.isAvailable) }))
+        // Surround as binaural stereo on headphones (Docs/object-audio.md).
+        list.append(flag("surround_on_headphones", HeadphoneSurround.key, "Surround on Headphones", page: playback, standard: false,
+                         anchor: AppTools.platform == "macOS" ? "playback.headphoneSurround" : "playback",
+                         keywords: ["headphones", "binaural", "surround", "spatial audio", "耳机", "双耳渲染", "环绕声"],
+                         available: { _ in AetherEngineLoader.isAvailable }))
         list.append(flag("airplay_button", PlayerButtons.airPlayKey, "AirPlay", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "投屏", "按钮"]))
         list.append(flag("picture_size_button", PlayerButtons.pictureSizeKey, "Picture Size", page: playerButtons, standard: false,

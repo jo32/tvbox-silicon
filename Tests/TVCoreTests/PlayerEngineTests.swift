@@ -79,6 +79,19 @@ struct PlayerEngineTests {
         #expect(!objects("truehd", -99) && !objects("dts", 60) && !objects("eac3", 30))
     }
 
+    /// Binaural sound is for headphones alone, and not those the system plays Spatial Audio on.
+    @Test func headphoneSurroundFitsOnlyPlainHeadphones() {
+        func fits(_ outputs: (String, Bool)...) -> Bool { HeadphoneSurround.fits(outputs.map { .init(port: $0.0, spatial: $0.1) }) }
+        #expect(fits(("Headphones", false)) && fits(("BluetoothA2DPOutput", false)) && fits(("USBAudio", false)))
+        #expect(!fits(("BluetoothA2DPOutput", true)) && !fits())
+        for port in ["Speaker", "HDMIOutput", "AirPlay", "CarAudio"] { #expect(!fits((port, false))) }
+        #expect(!fits(("Headphones", false), ("AirPlay", false)))
+        let defaults = UserDefaults(suiteName: "headphone-surround-\(UUID().uuidString)")!
+        #expect(!HeadphoneSurround.isOn(defaults))
+        defaults.set(true, forKey: HeadphoneSurround.key)
+        #expect(HeadphoneSurround.isOn(defaults))
+    }
+
     /// Dolby Vision 5 has no picture mpv can show in its colours, nor AetherEngine when the container leaves it out
     /// (#10113): green and purple. Those stay with AVPlayer.
     @Test func dolbyVision5StaysWithAnEngineThatShowsItsColors() {

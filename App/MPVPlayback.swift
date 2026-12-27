@@ -97,6 +97,10 @@ final class MPVPlayback {
     /// Settings › Subtitle Style changing while the file plays (`applySubtitleStyle`).
     @ObservationIgnored private var styleObserver: NSObjectProtocol?
     @ObservationIgnored private var aether: AetherBridging?
+    /// Headphones coming and going while AetherEngine plays (`followHeadphones`), and the wait for the output to settle.
+    @ObservationIgnored private var routeObserver: NSObjectProtocol?
+    @ObservationIgnored private var routeSettling: Task<Void, Never>?
+    @ObservationIgnored private var binaural = false
     @ObservationIgnored private var aetherSource: AetherRemuxSource?
     /// The views fill or fit the picture through `layer.videoGravity` (Apple TV): AetherEngine's picture follows it.
     @ObservationIgnored private var gravityObservation: NSKeyValueObservation?
@@ -235,6 +239,8 @@ final class MPVPlayback {
         bufferedRanges = []
         if let styleObserver { NotificationCenter.default.removeObserver(styleObserver); self.styleObserver = nil }
         gravityObservation = nil
+        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver); self.routeObserver = nil }
+        routeSettling?.cancel(); routeSettling = nil
         if let aether {
             Diagnostics.shared.record(.info, "aether", "stop at=\(Int(position))s")
             aether.stop()
@@ -481,6 +487,13 @@ final class MPVPlayback {
         // Dolby Vision 7 FEL: both layers composed where the device keeps up (Settings › Full Dolby Vision).
         // TrueHD Atmos and DTS:X with their heights (Settings › Lossless Atmos & DTS:X).
         var options: [String: Any] = ["dolbyVisionFEL": DolbyVisionFEL.composes(), "objectAudio": ObjectAudio.isOn()]
+        // Surround as binaural stereo on headphones (Settings › Surround on Headphones).
+        if HeadphoneSurround.isOn() {
+            binaural = AudioOutput.isPlainHeadphones
+            options["binaural"] = binaural
+            followHeadphones()
+            Diagnostics.shared.record(.info, "aether", "headphone surround binaural=\(binaural)")
+        }
         #if os(tvOS)
         // The TV follows the video's frame rate and range only where the viewer turned on Match Content.
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
@@ -521,6 +534,25 @@ final class MPVPlayback {
                     }
                 }
                 try? await Task.sleep(for: .milliseconds(fast ? 50 : 250))
+            }
+        }
+    }
+
+    /// Turns binaural sound on and off as headphones come and go. A second after the change: unplugging also pauses the
+    /// video, and the engine rebuilds in the state it is in, so a rebuild before that pause would play on out loud.
+    private func followHeadphones() {
+        routeObserver = NotificationCenter.default.addObserver(forName: AudioOutput.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.routeSettling?.cancel()
+                self?.routeSettling = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !Task.isCancelled, let self, let aether = self.aether else { return }
+                    let binaural = AudioOutput.isPlainHeadphones
+                    guard binaural != self.binaural else { return }
+                    self.binaural = binaural
+                    aether.setBinaural?(binaural)
+                    Diagnostics.shared.record(.info, "aether", "headphone surround binaural=\(binaural)")
+                }
             }
         }
     }

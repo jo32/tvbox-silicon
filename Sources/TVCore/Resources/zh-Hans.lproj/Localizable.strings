@@ -4490,6 +4490,9 @@
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "杜比视界 Profile 7 的完整增强层（FEL，UHD 蓝光原盘的双层格式）会在 AetherEngine 中合成两层播放，呈现原本的调色；播放内核为“自动”时也是如此。关闭后只播放基础层。";
 "Lossless Atmos & DTS:X" = "无损全景声与 DTS:X";
 "TrueHD Atmos and DTS:X play in AetherEngine with their height channels, as spatial audio on headphones or as Dolby Atmos on a receiver. Off, they play as lossless 7.1. The sound is rendered on this device, not passed through." = "TrueHD 全景声和 DTS:X 会用 AetherEngine 播放并保留高度声道：耳机上是空间音频，功放上是杜比全景声。关闭后按无损 7.1 播放。声音由本设备渲染，不是源码直通。";
+"Surround on Headphones" = "耳机环绕声";
+"On ordinary wired or Bluetooth headphones, surround sound played in AetherEngine comes from around and above you (binaural rendering). Turn on Lossless Atmos & DTS:X to include their height channels. Other surround videos need AetherEngine as the Player Engine." = "用普通的有线或蓝牙耳机时，AetherEngine 播放的环绕声会从四周和头顶传来（双耳渲染）。打开“无损全景声与 DTS:X”可以包含高度声道。其他环绕声视频需要把播放引擎设为 AetherEngine。";
+" Headphones the system plays Spatial Audio on, such as AirPods, keep it." = "系统已提供空间音频的耳机（如 AirPods）保持不变。";
 
 /* Music extension access (MusicExtensionAccess) */
 "Allow “%@” to Use Your Source Variables and Cookies?" = "允许“%@”使用你的插件源变量和 Cookie 吗？";

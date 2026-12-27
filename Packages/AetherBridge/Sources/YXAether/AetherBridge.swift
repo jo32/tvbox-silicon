@@ -97,6 +97,8 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         // to 7.1.4, which the system plays as spatial audio or sends to an Atmos receiver (Docs/object-audio.md). iOS, tvOS
         // and macOS 26 or later; the engine keeps its channel bridge where it can't.
         if options["objectAudio"] as? Bool == true { load.objectAudioRendering = .render(.l714) }
+        // Headphones without the system's Spatial Audio: surround, or the bed rendered above, as binaural stereo.
+        load.audioShaping = AudioShaping(binaural: options["binaural"] as? Bool ?? false)
         dualLayer = nil
         observe()
         loading = Task { [weak self] in
@@ -266,6 +268,7 @@ public final class YXAetherBridge: NSObject, AetherBridging {
     /// AE#464: the engine moves the sound on the routes whose timestamps it holds.
     public var canDelayAudio: Bool { engine.videoRoute == .software || engine.videoRoute == .loopback }
     public func setAudioDelay(_ seconds: Double) { engine.setAudioDelay(seconds) }
+    public func setBinaural(_ on: Bool) { engine.setAudioShaping(AudioShaping(binaural: on)) }
 
     public func subtitleLines(from start: Double, to end: Double) -> [[String: Any]] {
         engine.subtitleCues.compactMap { cue -> [String: Any]? in

@@ -5216,30 +5216,32 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
     private var wasHeadphones = false
     var onUnplug: (() -> Void)?
 
-    private var deviceAddress = AudioObjectPropertyAddress(
+    private static let deviceAddress = AudioObjectPropertyAddress(
         mSelector: kAudioHardwarePropertyDefaultOutputDevice,
         mScope: kAudioObjectPropertyScopeGlobal,
         mElement: kAudioObjectPropertyElementMain)
-    private var sourceAddress = AudioObjectPropertyAddress(
+    private static let sourceAddress = AudioObjectPropertyAddress(
         mSelector: kAudioDevicePropertyDataSource,
         mScope: kAudioObjectPropertyScopeOutput,
         mElement: kAudioObjectPropertyElementMain)
 
     init() {
-        wasHeadphones = isHeadphones()
+        wasHeadphones = Self.isHeadphones()
         start()
     }
 
     deinit {
         let context = Unmanaged.passUnretained(self).toOpaque()
+        var deviceAddress = Self.deviceAddress
         AudioObjectRemovePropertyListener(AudioObjectID(kAudioObjectSystemObject), &deviceAddress, Self.listener, context)
         if listenedDevice != kAudioDeviceUnknown {
-            var address = sourceAddress
+            var address = Self.sourceAddress
             AudioObjectRemovePropertyListener(listenedDevice, &address, Self.listener, context)
         }
     }
 
-    private func defaultDevice() -> AudioDeviceID {
+    private static func defaultDevice() -> AudioDeviceID {
+        var deviceAddress = Self.deviceAddress
         var device = AudioDeviceID(kAudioDeviceUnknown)
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &deviceAddress, 0, nil, &size, &device) == noErr else {
@@ -5248,7 +5250,8 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
         return device
     }
 
-    private func isHeadphones() -> Bool {
+    /// Whether the Mac's sound goes to headphones: its own jack, USB with a headphone terminal, or anything Bluetooth.
+    static func isHeadphones() -> Bool {
         let device = defaultDevice()
         guard device != kAudioDeviceUnknown else { return false }
         var transport = UInt32(0)
@@ -5264,12 +5267,12 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
         if transport == kAudioDeviceTransportTypeUSB, hasHeadphoneOutput(device) { return true }
         var source = UInt32(0)
         var size = UInt32(MemoryLayout<UInt32>.size)
-        var address = sourceAddress
+        var address = Self.sourceAddress
         guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &source) == noErr else { return false }
-        return source == Self.headphonesSource
+        return source == headphonesSource
     }
 
-    private func hasHeadphoneOutput(_ device: AudioDeviceID) -> Bool {
+    private static func hasHeadphoneOutput(_ device: AudioDeviceID) -> Bool {
         var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeOutput,
                                                  mElement: kAudioObjectPropertyElementMain)
         var size: UInt32 = 0
@@ -5294,20 +5297,21 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
         guard !listening else { return }
         listening = true
         let context = Unmanaged.passUnretained(self).toOpaque()
+        var deviceAddress = Self.deviceAddress
         AudioObjectAddPropertyListener(AudioObjectID(kAudioObjectSystemObject), &deviceAddress, Self.listener, context)
         listenOnDefaultDevice()
     }
 
     private func listenOnDefaultDevice() {
-        let device = defaultDevice()
+        let device = Self.defaultDevice()
         if device != listenedDevice {
             if listenedDevice != kAudioDeviceUnknown {
-                var address = sourceAddress
+                var address = Self.sourceAddress
                 AudioObjectRemovePropertyListener(listenedDevice, &address, Self.listener, Unmanaged.passUnretained(self).toOpaque())
             }
             listenedDevice = device
             if device != kAudioDeviceUnknown {
-                var address = sourceAddress
+                var address = Self.sourceAddress
                 AudioObjectAddPropertyListener(device, &address, Self.listener, Unmanaged.passUnretained(self).toOpaque())
             }
         }
@@ -5322,13 +5326,31 @@ final class HeadphoneUnplugPause: @unchecked Sendable {
     private func deviceChanged() {
         // The default device may have changed: re-listen on the new device's data source.
         listenOnDefaultDevice()
-        let headphones = isHeadphones()
+        let headphones = Self.isHeadphones()
         defer { wasHeadphones = headphones }
+        if headphones != wasHeadphones { NotificationCenter.default.post(name: AudioOutput.changed, object: nil) }
         guard wasHeadphones, !headphones else { return }
         onUnplug?()
     }
 }
 #endif
+
+/// Where the sound goes, for Surround on Headphones (`HeadphoneSurround`).
+enum AudioOutput {
+    #if os(macOS)
+    /// Posted by the player's CoreAudio watch (`HeadphoneUnplugPause`) when headphones come or go.
+    static let changed = Notification.Name("AudioOutput.changed")
+    /// macOS doesn't say which headphones it plays Spatial Audio on.
+    static var isPlainHeadphones: Bool { HeadphoneUnplugPause.isHeadphones() }
+    #else
+    static let changed = AVAudioSession.routeChangeNotification
+    static var isPlainHeadphones: Bool {
+        HeadphoneSurround.fits(AVAudioSession.sharedInstance().currentRoute.outputs.map {
+            .init(port: $0.portType.rawValue, spatial: $0.isSpatialAudioEnabled)
+        })
+    }
+    #endif
+}
 
 /// An `AVPlayerItem`'s access and error logs, read on a background queue. Both calls wait on the item's own queue, and
 /// while that queue was busy (a large file opening through a local stream) the once-a-second sample held the main
