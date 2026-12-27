@@ -347,7 +347,7 @@ struct DiscoverView: View {
     @State private var heroState = DiscoverHeroState()
     @State private var onScreen = false
     /// Following Calendar or Favorite Movies got its first title from a bell on this page (#9110): the shelf waits until
-    /// the page is left, as coming in above it would push the bell away from under the finger.
+    /// another section is opened, as coming in above it would push the bell away from under the finger.
     @State private var held: Set<DiscoverSection> = []
     @Environment(\.scenePhase) private var scenePhase
     @State private var editing = false
@@ -622,7 +622,11 @@ struct DiscoverView: View {
         .heroUnderToolbar(heroShown && !pastHero, scheme: usesPosterTint ? (heroState.paint?.isDark == false ? .light : .dark) : systemScheme)
         #endif
         .onAppear { onScreen = true }
-        .onDisappear { onScreen = false; held = [] }
+        .onDisappear {
+            onScreen = false
+            // Not for a page opened from here: coming back finds the place it was left at.
+            if store.section != .discover { held = [] }
+        }
         .onChange(of: store.followedTitles.titles.isEmpty) { _, empty in if !empty, onScreen { held.insert(.favorites) } }
         .onChange(of: store.followedShows.shows.isEmpty) { _, empty in if !empty, onScreen { held.insert(.following) } }
         #if DEBUG && !os(macOS)

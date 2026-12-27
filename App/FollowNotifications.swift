@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import TVCore
 import UserNotifications
 #if os(iOS)
@@ -99,11 +99,15 @@ enum FollowNotifications {
         await task.value
     }
 
+    /// The system's permission was refused, as the last plan found it: nothing then promises a reminder.
+    @MainActor private(set) static var refused = false
+
     @MainActor private static func plan(store: Store) async {
         let shows = store.followedShows.shows
         let schedules = alertsEnabled ? await AirSchedules.shared.schedules(shows.map(\.id)) : [:]
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
+        refused = settings.authorizationStatus == .denied
         let now = Date(), old = FollowUpdates.loadPlan()
         // What came is written down before the plan that says so is replaced.
         let baseline = FollowUpdates.counting(old, into: FollowUpdates.loadBaseline(), now: now)

@@ -1,6 +1,5 @@
 import SwiftUI
 import TVCore
-import UserNotifications
 
 /// Following series from Discover (追剧, #1186): a Follow button on a series' page, its season's air calendar, and
 /// the Following Calendar shelf and page listing when the followed series' next episodes air.
@@ -13,6 +12,10 @@ enum DiscoverFollowing {
         if let start = AirSchedule.date(today), date == AirSchedule.day(start.addingTimeInterval(86_400)) { return L10n.text("Tomorrow") }
         guard let value = AirSchedule.date(date), let day = date.split(separator: "-").last.flatMap({ Int($0) }) else { return date }
         return "\(value.formatted(Date.FormatStyle(locale: Locale(identifier: L10n.resolvedLanguage())).weekday(.abbreviated))) \(day)"
+    }
+
+    static func format(_ date: String, _ style: Date.FormatStyle) -> String {
+        AirSchedule.date(date).map { $0.formatted(style.locale(Locale(identifier: L10n.resolvedLanguage()))) } ?? date
     }
 
     /// "11-16": a day without its year, as Rex shows it.
@@ -159,9 +162,8 @@ extension DiscoverFollowing {
         #else
         FollowNotifications.noteFilmDates([item], replacing: false, store: store)
         FollowNotifications.requestAuthorizationIfNeeded()
+        DiscoverToast.shared.show(.film(reminds: FollowNotifications.alertsEnabled && !FollowNotifications.refused))
         Task {
-            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-            DiscoverToast.shared.show(.film(reminds: FollowNotifications.alertsEnabled && status != .denied))
             // The day in the viewer's own country, when Coming Soon has it.
             await FollowNotifications.refreshFilmDates(store: store)
             await FollowNotifications.planAhead(store: store)
@@ -1111,10 +1113,6 @@ extension DiscoverFollowing {
         guard let from = AirSchedule.date(today), let to = AirSchedule.date(date) else { return monthDay(date) }
         let days = Int((to.timeIntervalSince(from) / 86_400).rounded())
         return days == 1 ? L10n.text("Tomorrow") : L10n.text("In %@ days", String(days))
-    }
-
-    static func format(_ date: String, _ style: Date.FormatStyle) -> String {
-        AirSchedule.date(date).map { $0.formatted(style.locale(Locale(identifier: L10n.resolvedLanguage()))) } ?? date
     }
 }
 
