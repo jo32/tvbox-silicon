@@ -4,7 +4,8 @@ import TVCore
 import Vision
 #endif
 
-/// Translating manga pages on request: each page is read with Vision's text recognition, and its lines are translated
+/// Translating manga pages on request: each page is read on the device (`MangaTextModel`,
+/// or Vision for alphabets and Korean), and its bubbles are translated
 /// into the app's language by the engine subtitles use (`AssistantSubtitles`: the device's own translation, or the
 /// assistant's model), then drawn over the page where the words were. Nothing is read or sent until Translate Page is
 /// tapped; while it is on, the page being read goes first and the next few are read and translated ahead
@@ -18,6 +19,8 @@ import Vision
         let id: Int
         let box: CGRect
         let original: String
+        /// Lines of the page put together in it; its label is then laid out as a paragraph.
+        var lines = 1
         var translated: String?
     }
 
@@ -120,6 +123,8 @@ import Vision
             return
         }
         failures = [:]
+        // Also after a download that failed: the tap asks for it again.
+        Task { try? await AIUpscaleModels.shared.prepare(MangaTextModel.modelID, retry: true) }
         prepared = prepared.filter { entry in
             MangaTranslationPlan.prepared(entry.value) { pages[$0] != nil }
         }
@@ -483,24 +488,33 @@ import Vision
             let width = gray.width, height = gray.height
             // A page of ordinary shape is read whole, as before; a strip in squares.
             let side = height <= width * 8 / 5 ? height : width, overlap = width / 6
-            var blocks: [Block] = []
+            // Without the model (no connection, a failed download) Vision reads what it can, as before.
+            let model = try? await AIUpscaleModels.shared.prepare(MangaTextModel.modelID)
+            var seen: [(box: CGRect, text: String)] = [], lines: [MangaTextLine] = []
             var top = 0
-            while top < height, blocks.count < 60, !Task.isCancelled {
+            while top < height, !Task.isCancelled {
                 let bottom = min(height, top + side)
                 guard let tile = gray.cropping(to: CGRect(x: 0, y: top, width: width, height: bottom - top)) else { break }
                 // Each square keeps the lines centred in its own part; the overlap belongs half to each neighbour.
                 let own = (top == 0 ? 0 : top + overlap / 2)..<(bottom == height ? height : bottom - overlap / 2)
-                for line in recognize(tile) {
-                    let box = CGRect(x: line.box.minX, y: (CGFloat(top) + line.box.minY * CGFloat(bottom - top)) / CGFloat(height),
-                                     width: line.box.width, height: line.box.height * CGFloat(bottom - top) / CGFloat(height))
-                    guard own.contains(Int(box.midY * CGFloat(height))) else { continue }
-                    blocks.append(Block(id: blocks.count, box: box, original: line.text))
-                    if blocks.count == 60 { break }
+                func placed(_ box: CGRect) -> CGRect? {
+                    let box = CGRect(x: box.minX, y: (CGFloat(top) + box.minY * CGFloat(bottom - top)) / CGFloat(height),
+                                     width: box.width, height: box.height * CGFloat(bottom - top) / CGFloat(height))
+                    return own.contains(Int(box.midY * CGFloat(height))) ? box : nil
+                }
+                for line in recognize(tile) { if let box = placed(line.box) { seen.append((box, line.text)) } }
+                if let model, !MangaTextBubbles.isKorean(seen.map(\.text)), let found = try? await MangaTextModel.shared.lines(tile, model: model) {
+                    for line in found { if let box = placed(line.box) { lines.append(MangaTextLine(box: box, text: line.text, vertical: line.vertical)) } }
                 }
                 if bottom == height { break }
                 top = bottom - overlap
             }
-            return blocks
+            if lines.isEmpty || MangaTextBubbles.visionReads(seen.map(\.text), model: lines.map(\.text)) {
+                return seen.prefix(60).enumerated().map { Block(id: $0.offset, box: $0.element.box, original: $0.element.text) }
+            }
+            return MangaTextBubbles.bubbles(lines, aspect: Double(width) / Double(height)).prefix(60).enumerated().map {
+                Block(id: $0.offset, box: $0.element.box, original: $0.element.text, lines: $0.element.lines)
+            }
         }
         #else
         return []
@@ -598,19 +612,27 @@ struct MangaPageTranslationOverlay: View {
                                          width: block.box.width * drawn.width,
                                          height: block.box.height * drawn.height)
                         Text(translated)
-                            .font(.system(size: min(max(box.height * 0.85, 9), 30), weight: .medium))
+                            .font(.system(size: Self.size(translated, block, in: box), weight: .medium))
                             .foregroundStyle(.white)
                             .multilineTextAlignment(.center)
                             .minimumScaleFactor(0.45)
                             .padding(.horizontal, 3).padding(.vertical, 1)
                             .background(.black.opacity(0.68), in: RoundedRectangle(cornerRadius: 4))
-                            .frame(width: max(box.width, 24), height: max(box.height, 14))
+                            .frame(width: max(box.width, block.lines > 1 || box.height > box.width * 1.5 ? 44 : 24), height: max(box.height, 14))
                             .position(x: box.midX, y: box.midY)
                     }
                 }
             }
         }
         .allowsHitTesting(false)
+    }
+
+    /// A line's letters as tall as the line; a bubble's as large as lets the translation fill it.
+    private static func size(_ text: String, _ block: MangaPageTranslation.Block, in box: CGRect) -> CGFloat {
+        guard block.lines > 1 || box.height > box.width * 1.5 else { return min(max(box.height * 0.85, 9), 30) }
+        // An alphabet's letters are about half as wide as they are tall.
+        let squares = text.unicodeScalars.reduce(0.0) { $0 + ($1.value > 0x2E7F ? 1 : 0.5) }
+        return min(max((box.width * box.height / (max(1, squares) * 1.45)).squareRoot(), 9), 30)
     }
 
     /// Where the page picture sits inside its frame, fitted and aligned as the reader aligns it.
