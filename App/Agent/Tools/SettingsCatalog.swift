@@ -207,6 +207,9 @@ import TVCore
         list.append(flag("hero_tint", HeroTintPreference.key, "Cover-Tinted Backgrounds", page: general,
                          standard: HeroTintPreference.standard, anchor: "heroTint",
                          keywords: ["cover", "background", "tint", "discover", "watch now", "沉浸色", "背景", "封面"], available: notTV))
+        list.append(flag("home_hero_poster", HomeHeroPosterPreference.key, "Show Home Hero Poster", page: general,
+                         standard: HomeHeroPosterPreference.standard, anchor: "homeHeroPoster",
+                         keywords: ["home", "hero", "poster", "hide", "watch now", "主页", "大海报", "首页", "现在观看"]))
         list.append(texts("icon_style", IconStyle.key, "Icon Style", page: general, standard: IconStyle.kubai.rawValue,
                           choices: { IconStyle.allCases.map { ($0.rawValue, $0.title) } },
                           anchor: "iconStyle", keywords: ["icons", "kubai", "sf symbols", "图标", "图标样式"]))
@@ -368,6 +371,10 @@ import TVCore
         list.append(flag("always_show_clock", TVPlayerClock.alwaysKey, "Always Show Clock", page: playback, standard: false,
                          anchor: "playback", keywords: ["clock", "time", "always", "时钟", "时间", "始终显示"],
                          available: { _ in AppTools.platform == "tvOS" }))
+        list.append(flag("show_time_on_the_hour", PlayerHourlyClock.key, "Show Time on the Hour", page: playback, standard: false,
+                         anchor: "playback", keywords: ["clock", "time", "hour", "整点", "时间", "报时"], available: on(["iOS", "tvOS"])))
+        list.append(flag("data_saver", DataSaver.key, "Data Saver", page: playback, standard: false,
+                         anchor: "playback.dataSaver", keywords: ["cellular", "mobile data", "traffic", "picture", "流量", "省流量", "蜂窝"], available: on(["iOS", "macOS"])))
         // The remote's Select on a playing live channel (Apple TV).
         list.append(flag("live_select_opens_channels", LiveChannelZap.selectKey, "Select Opens the Channel List", page: playback, standard: true,
                          anchor: "playback", keywords: ["live", "remote", "select", "channel list", "直播", "遥控器", "确认键", "频道列表"],
@@ -477,6 +484,8 @@ import TVCore
                          anchor: "playback", keywords: ["lock", "lock screen", "pause", "锁屏", "锁定", "暂停"]))
         list.append(flag("pause_while_settings_open", "player.pauseOnSettings", "Pause While Settings Open", page: controls, standard: false,
                          anchor: "playback", keywords: ["settings panel", "pause", "设置面板", "暂停"]))
+        list.append(flag("respect_silent_switch", SilentSwitch.key, "Respect Silent Switch", page: controls, standard: false,
+                         anchor: "playback", keywords: ["silent switch", "ring silent", "mute", "静音开关", "静音"]))
         #endif
         list.append(flag("start_muted", PlayerStartMuted.key, "Start Muted", page: playback, standard: false, anchor: "playback",
                          keywords: ["mute", "muted", "silent", "sound off", "静音", "无声", "声音"]))
@@ -514,6 +523,8 @@ import TVCore
                          anchor: "playback", keywords: ["swipe", "brightness", "volume", "亮度", "音量"]))
         list.append(flag("slide_switches_episodes", PictureSlide.episodesKey, "Switch Episodes", page: gestures, standard: false,
                          anchor: "playback", keywords: ["swipe", "slide", "next episode", "short drama", "上滑", "滑动", "下一集", "短剧"]))
+        list.append(flag("slide_right_switches_episodes", PictureSlide.rightEpisodesKey, "Brightness Left, Episodes Right", page: gestures, standard: false,
+                         anchor: "playback", keywords: ["swipe", "slide", "next episode", "short drama", "brightness", "上滑", "下一集", "短剧", "亮度"]))
         list.append(flag("scrub_preview_thumbnails", ScrubPreview.thumbnailsKey, "Scrub Preview Thumbnails", page: gestures, standard: true,
                          anchor: "playback", keywords: ["scrub", "preview", "thumbnail", "seek", "预览", "缩略图", "进度"]))
         list.append(texts("full_screen_orientation", FullScreenOrientation.key, "Full Screen Orientation", page: playback,

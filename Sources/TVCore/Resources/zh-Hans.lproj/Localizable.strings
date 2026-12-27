@@ -2340,6 +2340,12 @@
 "Font Size" = "字号";
 "Line Spacing" = "行距";
 "Lyrics Blur" = "歌词模糊";
+"Font Weight" = "字体粗细";
+"Lyrics Light" = "细体";
+"Regular" = "常规";
+"Semibold" = "半粗";
+"Text Alignment" = "文字对齐";
+"Center" = "居中";
 "Margins" = "页边距";
 "Appearance" = "外观";
 "Light" = "浅色";
@@ -3485,6 +3491,7 @@
 "Page Adjustments" = "页面调节";
 "Split Wide Pages" = "拆分跨页";
 "Trim Margins" = "裁剪白边";
+"Scroll Scrubber" = "滑动条";
 "Two Pages in Landscape" = "横屏双页";
 "First Page Alone" = "首页单独显示";
 "Mark as Read Up to Here" = "标为已读到此处";
@@ -3627,6 +3634,9 @@
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "轻点“编辑”后拖动栏目调整顺序。关闭的栏目只是不在“现在观看”中显示。";
 "Press and hold a shelf to move it." = "按住栏目可以移动它。";
 "Drag a shelf to move it." = "拖动栏目可调整顺序。";
+"Music Shelves" = "音乐榜单";
+"Shelf Display" = "榜单展示样式";
+"Thumbnails" = "缩略图";
 "Play Music Video" = "播放 MV";
 "Music Videos" = "MV";
 "Latest Music Videos" = "最新 MV";
@@ -3905,6 +3915,7 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "这个歌单建在另一台设备上，歌曲多到 iCloud 放不下，所以只同步了名称。在这里加入的歌曲只保存在这台设备上。";
 "Date Added" = "添加日期";
 "Custom Order" = "自定顺序";
+"Import Time" = "导入时间";
 "Arrange Songs" = "调整歌曲顺序";
 "Drag songs to reorder them. Songs you add go on top." = "拖动歌曲即可调整顺序。新添加的歌曲会排在最前面。";
 "Unknown Artist" = "未知艺人";
@@ -4928,6 +4939,7 @@
 "Show Page Count" = "显示页码";
 "Look Up" = "查词";
 "Press and Hold" = "长按";
+"Press and Hold to Read Aloud" = "长按开始朗读";
 "Search the Other %lld Sources" = "搜索其余 %lld 个源";
 "Video Playlist" = "播放列表";
 "Add to Video Playlist" = "添加到播放列表";
@@ -4968,6 +4980,8 @@
 "Leave the name empty to show the server's address again." = "名称留空则重新显示服务器地址。";
 "Pause When Locked" = "锁屏时暂停";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打开“锁屏时暂停”后，锁定设备会暂停视频，即使打开了“后台播放声音”或“画中画”也一样。设备需要设置密码，暂停可能在屏幕变黑后几秒才生效。";
+"Respect Silent Switch" = "尊重静音开关";
+"With Respect Silent Switch on, video and music are silent while the iPhone's silent switch is on. Sound then stops in the background and with the screen off, even with Play Sound in Background or Picture in Picture on." = "打开“尊重静音开关”后，iPhone 静音开关打开时视频和音乐都会静音。此时切到后台或熄屏后声音会停止，即使打开了“后台播放声音”或“画中画”也一样。";
 
 "Jump to Bottom" = "跳到底部";
 "Jump to the End" = "跳到来源末尾";
@@ -4997,6 +5011,7 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "封面沉浸色";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "让精选封面为发现和现在观看页面染色。关闭后使用应用的颜色主题。";
+"Show Home Hero Poster" = "显示主页大海报";
 
 /* Merge round 48: source switching, air times */
 "Set Air Time" = "设置更新时间";
@@ -5305,3 +5320,16 @@
 "Get a Token on Bangumi" = "去 Bangumi 获取令牌";
 "Paste the token here" = "在这里粘贴令牌";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "在网页上登录后创建令牌并复制。令牌只保存在本设备的钥匙串中。";
+
+"Data Saver" = "省流模式";
+"On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality." = "在蜂窝数据等计费网络下，TMDB 图片以较小尺寸加载；Wi-Fi 下保持高清。";
+"Minimal" = "简洁";
+"Full" = "满屏";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "预设会同时设置区域、字号、不透明度、速度、行距、密度和弹幕类型。改动其中任何一项后即为自定。";
+"Show Time on the Hour" = "整点显示时间";
+"Precache Limit" = "预取上限";
+"No Limit" = "无上限";
+"%lld MB" = "%lld MB";
+"Back to Reading" = "回到正在朗读";
+"Brightness Left, Episodes Right" = "左侧亮度，右侧切换集数";
+"Lyrics Medium" = "中等";

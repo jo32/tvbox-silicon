@@ -711,15 +711,18 @@ struct RootView: View {
     }
 
     #if os(iOS)
-    /// The shortcuts whose destination shows: one hidden since it was picked offers nothing.
+    /// The shortcuts whose destination shows. One the viewer switched off in Hide or Show Sections still shows:
+    /// hiding a section takes it out of the tab bar and More, but a long-press shortcut picked for it is the
+    /// viewer's own way back in (#10363). One the app itself keeps out (automaticHiddenSections: nothing to
+    /// show there yet, or Cloud Files inside Sources) still offers nothing.
     private var shownTabActions: TabLongPressActions {
-        let hidden = Set(store.hiddenSections.map(\.rawValue))
-        return TabLongPressActions(TabLongPressActions(stored: storedTabActions).targets.filter { !hidden.contains($0.value) })
+        let unavailable = Set(store.automaticHiddenSections.map(\.rawValue))
+        return TabLongPressActions(TabLongPressActions(stored: storedTabActions).targets.filter { !unavailable.contains($0.value) })
     }
 
     /// Opens the destination of a long-press tab shortcut (#9361), from More's menu or a tab's own action.
     private func openShortcut(_ section: AppSection) {
-        guard phoneTabs, !store.hiddenSections.contains(section) else { return }
+        guard phoneTabs, !store.automaticHiddenSections.contains(section) else { return }
         switch section {
         case .incognito: Incognito.shared.toggle()
         case .nowPlaying: store.music.presentsPlayer = true
@@ -727,6 +730,13 @@ struct RootView: View {
             if inMore.contains(section) {
                 moreReturnsTo = nil
                 openInMore(section)
+            } else if store.hiddenSections.contains(section) {
+                // Switched off everywhere, so it has no tab and no place in More to select: it opens over the
+                // page the viewer is on and Back returns there, like a button to a switched-off section (#9493,
+                // #10363). Setting store.section instead would leave it unopened for the sections
+                // opensOverPage leaves out, such as Messages.
+                let under = tabs.contains(store.section) ? store.section : tabs.first ?? .home
+                sectionPaths.path(for: under).opener(Route { AnyView(SectionPage(section: section).tvDefaultControls()) })
             } else {
                 store.section = section
             }
@@ -738,7 +748,7 @@ struct RootView: View {
         #if os(tvOS)
         // tvOS tab labels have no badges: Incognito says whether it is on in its name.
         if item == .nowPlaying { MusicTabLabel() }
-        else if item == .incognito { Label(Incognito.shared.isOn ? L10n.text("Incognito: On") : L10n.text("Incognito: Off"), systemImage: item.icon) }
+        else if item == .incognito { Label(Incognito.shared.isOn ? L10n.text("Incognito: On") : L10n.text("Incognito: Off"), systemImage: Incognito.shared.isOn ? item.icon : "eye.fill") }
         else { Label(item.title, systemImage: item.icon) }
         #else
         // Only the title changes, so the tab bar updates in place; VoiceOver still reads the name. The icon is the one

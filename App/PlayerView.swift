@@ -5205,6 +5205,7 @@ struct TVPlayerTitleRow: View {
     let session: PlaybackSession
     let transportBar: TransportBarVisibility
     @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
+    @StoredSetting(PlayerHourlyClock.key) private var hourlyShowsClock = false
 
     var body: some View {
         let shows = transportBar.visible && session.showsPicture && session.error == nil
@@ -5225,16 +5226,17 @@ struct TVPlayerTitleRow: View {
             TimelineView(.everyMinute) { context in
                 // As the status bar shows it: no AM or PM.
                 Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+                    .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
+                    .shadow(color: .black.opacity(0.6), radius: 3)
+                    .padding(.top, Metrics.clockTop)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    // Kept on the picture while the controls are hidden, when chosen (#7942), or on the hour
+                    // alone (#7925); the rest of the row still comes and goes with the transport bar.
+                    .opacity(session.showsPicture && session.error == nil
+                             && (TVPlayerClock.shows(always: alwaysShowsClock, controls: transportBar.visible)
+                                 || PlayerHourlyClock.shows(enabled: hourlyShowsClock, at: context.date)) ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
             }
-            .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
-            .shadow(color: .black.opacity(0.6), radius: 3)
-            .padding(.top, Metrics.clockTop)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            // Kept on the picture while the controls are hidden, when chosen (#7942); the rest of the row
-            // still comes and goes with the transport bar.
-            .opacity(session.showsPicture && session.error == nil
-                     && TVPlayerClock.shows(always: alwaysShowsClock, controls: transportBar.visible) ? 1 : 0)
-            .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 80)

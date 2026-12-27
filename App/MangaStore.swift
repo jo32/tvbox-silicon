@@ -88,6 +88,11 @@ import TVCore
     var showsTranslateButton = UserDefaults.standard.object(forKey: "manga.showsTranslateButton") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsTranslateButton, forKey: "manga.showsTranslateButton") }
     }
+    /// Whether the vertical reader shows the scroll scrubber at the right edge (#10192). On by default, as
+    /// before; readers who hold the column while reading can turn it off so it doesn't cover the page.
+    var showsScrollScrubber = UserDefaults.standard.object(forKey: "manga.showsScrollScrubber") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsScrollScrubber, forKey: "manga.showsScrollScrubber") }
+    }
 
     /// Screen brightness for comic pages, 0.5 (dimmer) to 2.0 (brighter), 1.0 unchanged. Applied as a colour
     /// multiplier on the page layer only, so the reader's controls stay at their normal brightness.

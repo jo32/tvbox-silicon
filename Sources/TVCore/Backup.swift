@@ -411,7 +411,7 @@ public enum BackupSettings {
         // defaults after a restore, so they must be carried in the backup or the old device's values survive (#3656).
         "precacheNextEpisode": .bool, "precacheNextMegabytes": .int, "precacheNextProgress": .int,
         // The prefix in minutes since #4166; the megabytes stay readable from older backups and do nothing.
-        "precacheNextMinutes": .int,
+        "precacheNextMinutes": .int, StreamPrecache.capKey: .int,
     ]
     /// The profile keys every backup before `settingsKeys` (#6342) held: Replace clears only these when such a
     /// backup lacks one. A key added since is left as this device has it.

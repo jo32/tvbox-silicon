@@ -8,6 +8,7 @@ struct WatchNowPhonePage: View {
     @Environment(Store.self) private var store
     @Environment(\.colorScheme) private var systemScheme
     @StoredSetting(HeroTintPreference.key) private var usesPosterTint = HeroTintPreference.standard
+    @StoredSetting(HomeHeroPosterPreference.key) private var showsHomeHeroPoster = HomeHeroPosterPreference.standard
     @Environment(\.openRoute) private var openRoute
     private var openSection = SectionOpener()
     let config: Subscription
@@ -28,21 +29,27 @@ struct WatchNowPhonePage: View {
     private struct HeroCovers: Equatable {
         let ids: [PlaybackHistoryEntry.ID]
         let wide: Bool
+        let shown: Bool
     }
 
     var body: some View {
         let entries = upNext
+        let showHero = showsHomeHeroPoster && !entries.isEmpty
         GeometryReader { proxy in
             let heroHeight = DiscoverLayout.heroHeight(proxy.size.width)
             let words = DiscoverLayout.heroWords(proxy.size), leads = DiscoverLayout.heroLeads(proxy.size)
             ZStack(alignment: .top) {
-                WatchNowPhoneBackdrop(state: hero, entries: entries, width: proxy.size.width, height: heroHeight, leads: leads, usesPosterTint: usesPosterTint)
+                if showHero {
+                    WatchNowPhoneBackdrop(state: hero, entries: entries, width: proxy.size.width, height: heroHeight, leads: leads, usesPosterTint: usesPosterTint)
+                } else {
+                    Backdrop()
+                }
                 ScrollViewReader { scroller in
                 ScrollView {
                     // As Discover: the hero stays out of the lazy stack, or its pager was built again each time it
                     // scrolled back into view.
                     VStack(alignment: .leading, spacing: 30) {
-                        if !entries.isEmpty {
+                        if showHero {
                             WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: words, leads: leads, usesPosterTint: usesPosterTint)
                         }
                         LazyVStack(alignment: .leading, spacing: 30) {
@@ -51,10 +58,10 @@ struct WatchNowPhonePage: View {
                             rows { id in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
                         }
                     }
-                    .padding(.top, entries.isEmpty ? 8 : 0)
+                    .padding(.top, showHero ? 0 : 8)
                     .padding(.bottom, 28)
                     // As Discover: the whole page is on the cover colour, so its rows take the light or dark ink too.
-                    .modifier(WatchNowPhoneTheme(state: hero, on: !entries.isEmpty && usesPosterTint))
+                    .modifier(WatchNowPhoneTheme(state: hero, on: showHero && usesPosterTint))
                     // As Discover (#3412): the geometry reader only on iOS 17 and macOS 14. On later systems it changed on
                     // every frame of a scroll and evaluated the whole page again each time.
                     .modifier(DiscoverScrollReader(space: "watchNowScroll"))
@@ -67,16 +74,18 @@ struct WatchNowPhonePage: View {
                     let y = min(value, heroHeight)
                     if hero.scrollY != y { hero.scrollY = y }
                     // Only crossing the hero's foot changes the bar, so scrolling doesn't evaluate the page again.
-                    let past = value > words - 140
+                    let past = showHero && value > words - 140
                     if pastHero != past { pastHero = past }
                 })
                 .scrollIndicators(.hidden)
             }
             #if os(macOS)
             // As Discover: the hero from the window's top edge, not from below the toolbar.
-            .ignoresSafeArea(edges: entries.isEmpty ? [] : .top)
+            .ignoresSafeArea(edges: showHero ? .top : [])
             #endif
-            .task(id: HeroCovers(ids: entries.map(\.id), wide: proxy.size.width > heroHeight)) { await hero.load(entries, wide: proxy.size.width > heroHeight) }
+            .task(id: HeroCovers(ids: entries.map(\.id), wide: proxy.size.width > heroHeight, shown: showHero)) {
+                if showHero { await hero.load(entries, wide: proxy.size.width > heroHeight) }
+            }
         }
         .festivalCelebration()
         #if os(macOS)
@@ -84,14 +93,14 @@ struct WatchNowPhonePage: View {
         .navigationTitle("")
         #else
         // Over the hero the page has no title, as Discover; without one it keeps its name.
-        .navigationTitle(entries.isEmpty ? L10n.text("Watch Now") : "")
+        .navigationTitle(showHero ? "" : L10n.text("Watch Now"))
         #endif
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(entries.isEmpty ? .automatic : .hidden, for: .navigationBar)
+        .toolbarBackground(showHero ? .hidden : .automatic, for: .navigationBar)
         .opaqueTabBar()
-        .barsColorScheme(entries.isEmpty || !usesPosterTint ? nil : hero.paint?.isDark == false ? .light : .dark)
+        .barsColorScheme(!showHero || !usesPosterTint ? nil : hero.paint?.isDark == false ? .light : .dark)
         #endif
         .toolbar {
             // Quick search from Watch Now (#2830): the capsule's magnifier opens Global Search, whose
@@ -127,9 +136,9 @@ struct WatchNowPhonePage: View {
                 .accessibilityIdentifier("home.more")
             }
         }
-        .ignoresSafeArea(edges: entries.isEmpty ? [] : .top)
+        .ignoresSafeArea(edges: showHero ? .top : [])
         #if os(macOS)
-        .heroUnderToolbar(!entries.isEmpty && !pastHero, scheme: usesPosterTint ? hero.paint.map { $0.isDark ? .dark : .light } : systemScheme)
+        .heroUnderToolbar(showHero && !pastHero, scheme: usesPosterTint ? hero.paint.map { $0.isDark ? .dark : .light } : systemScheme)
         #endif
     }
 
@@ -322,13 +331,14 @@ private struct WatchNowPhoneBackdrop: View {
 
 /// Feeds the hero pager's fractional page and whether a swipe is moving it to the backdrop's blend (#7840), on
 /// systems with scroll geometry and phase. Before them the backdrop keeps its selection crossfade. There too, a pull on
-/// past the last page goes on to the first (`HeroLoop`), once the pages are back in place.
+/// past the last page goes on to the first, and a pull on past the first page goes back to the last (`HeroLoop`), once
+/// the pages are back in place.
 private struct WatchNowHeroScrollFeed: ViewModifier {
     let width: CGFloat
     let state: WatchNowHeroState
-    let goRound: () -> Void
+    let wrap: (HeroLoop.Wrap) -> Void
     @State private var dragStart = 0.0
-    @State private var goesRound = false
+    @State private var pending: HeroLoop.Wrap?
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 18, macOS 15, *) {
             content
@@ -339,12 +349,12 @@ private struct WatchNowHeroScrollFeed: ViewModifier {
                     state.dragging = phase == .interacting || phase == .decelerating
                     let offset = Double(context.geometry.contentOffset.x + context.geometry.contentInsets.leading)
                     if phase == .interacting {
-                        dragStart = offset; goesRound = false
+                        dragStart = offset; pending = nil
                     } else if old == .interacting {
-                        goesRound = HeroLoop.goesRound(from: dragStart, released: offset,
-                                                       end: Double(context.geometry.contentSize.width - width))
+                        pending = HeroLoop.wrap(from: dragStart, released: offset,
+                                                end: Double(context.geometry.contentSize.width - width))
                     }
-                    if phase == .idle, goesRound { goesRound = false; goRound() }
+                    if phase == .idle, let pending { self.pending = nil; wrap(pending) }
                 }
         } else {
             content
@@ -363,7 +373,7 @@ private struct WatchNowPhoneHero: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var cover = CoverZoom()
-    /// The loop back to the first page is landing: the pager's own reports are not a swipe (#9995).
+    /// The loop to the other end is landing: the pager's own reports are not a swipe (#9995).
     @State private var wrapping = false
     #else
     @State private var hovering = false
@@ -413,7 +423,7 @@ private struct WatchNowPhoneHero: View {
             }
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: Binding(get: { selectedID }, set: { id in
-                // While the loop back to the first page lands, the pager reporting a page on the way
+                // While the loop to the other end lands, the pager reporting a page on the way
                 // must not flip the selection back and fight the jump (#9995).
                 if wrapping {
                     if id == state.selected { wrapping = false }
@@ -426,16 +436,21 @@ private struct WatchNowPhoneHero: View {
                 else { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = id } }
             }))
             .scrollIndicators(.hidden)
-            .modifier(WatchNowHeroScrollFeed(width: width, state: state) {
-                guard let first = entries.first, state.selected != first.id else { return }
+            .modifier(WatchNowHeroScrollFeed(width: width, state: state) { wrap in
+                let target: String?
+                switch wrap {
+                case .first: target = entries.first?.id
+                case .last: target = entries.last?.id
+                }
+                guard let target, state.selected != target else { return }
                 // No timed animation on the selection here: with one, the pager scrolls back through
-                // every page to reach the first, the backdrop and title out of step on the way, and
+                // every page to reach the other end, the backdrop and title out of step on the way, and
                 // the next swipe judders (#9995). Without it the pages jump straight there, and the
                 // backdrop still crossfades on its own `.animation(value: state.selected)`.
                 wrapping = true
-                state.selected = first.id
+                state.selected = target
             })
-            // The pager may never report the first page back (it is already the selection), so the
+            // The pager may never report the wrapped page back (it is already the selection), so the
             // guard in the setter cannot be the only way out: the next swipe ends the landing.
             .onChange(of: state.dragging) { _, dragging in if dragging { wrapping = false } }
             // The whole banner, as Discover's: its picture is the page's backdrop.

@@ -129,6 +129,13 @@ import TVCore
         get { longPressReadAloud ? longPressAction : nil }
         set { longPressReadAloud = newValue != nil; if let newValue { longPressAction = newValue } }
     }
+    /// The Read Aloud panel's switch (#8915): on only while the press actually reads aloud, so a press set to
+    /// look a word up or remove text shows off here rather than claiming to read. Turning it on chooses Read
+    /// Aloud; turning it off turns the press off and keeps the action for the Text panel's picker.
+    var longPressReadsAloud: Bool {
+        get { longPress == .readAloud }
+        set { longPress = newValue ? .readAloud : nil }
+    }
     /// The picture behind the page, decoded off the main thread when the reader first opens; nil when none is set.
     private(set) var backgroundImage: CGImage?
     @ObservationIgnored private var backgroundLoaded = false

@@ -2337,6 +2337,12 @@
 "Font Size" = "文字サイズ";
 "Line Spacing" = "行間";
 "Lyrics Blur" = "歌詞のぼかし";
+"Font Weight" = "フォントの太さ";
+"Lyrics Light" = "細字";
+"Regular" = "標準";
+"Semibold" = "やや太字";
+"Text Alignment" = "文字の配置";
+"Center" = "中央";
 "Margins" = "余白";
 "Appearance" = "外観";
 "Light" = "ライト";
@@ -3485,6 +3491,7 @@
 "Page Adjustments" = "ページ調整";
 "Split Wide Pages" = "見開きを分割";
 "Trim Margins" = "余白をカット";
+"Scroll Scrubber" = "スクロールバー";
 "Two Pages in Landscape" = "横向きで見開き表示";
 "First Page Alone" = "最初のページを単独表示";
 "Mark as Read Up to Here" = "ここまで既読にする";
@@ -3627,6 +3634,9 @@
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "「編集」をタップして列をドラッグで並べ替えます。オフにした項目は「今すぐ観る」に表示されなくなるだけです。";
 "Press and hold a shelf to move it." = "棚を長押しすると移動できます。";
 "Drag a shelf to move it." = "棚をドラッグして並べ替えます。";
+"Music Shelves" = "音楽の棚";
+"Shelf Display" = "棚の表示形式";
+"Thumbnails" = "サムネイル";
 "Play Music Video" = "MV を再生";
 "No music video was found for this song." = "この曲の MV は見つかりませんでした。";
 "Play Similar Songs" = "似た曲を再生";
@@ -3899,6 +3909,7 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "このプレイリストは別のデバイスで作成され、iCloud で送れる曲数を超えているため、名前だけが同期されました。ここで追加した曲はこのデバイスにのみ保存されます。";
 "Date Added" = "追加日";
 "Custom Order" = "カスタム順";
+"Import Time" = "インポート日時";
 "Arrange Songs" = "曲を並べ替え";
 "Drag songs to reorder them. Songs you add go on top." = "曲をドラッグして並べ替えます。追加した曲はいちばん上に入ります。";
 "Unknown Artist" = "不明なアーティスト";
@@ -4930,6 +4941,7 @@
 "Show Page Count" = "ページ数を表示";
 "Look Up" = "辞書で調べる";
 "Press and Hold" = "長押し";
+"Press and Hold to Read Aloud" = "長押しで読み上げ";
 "Search the Other %lld Sources" = "残りの %lld 件のソースを検索";
 "Video Playlist" = "再生リスト";
 "Add to Video Playlist" = "再生リストに追加";
@@ -4970,6 +4982,8 @@
 "Leave the name empty to show the server's address again." = "名前を空にするとサーバーのアドレスが表示されます。";
 "Pause When Locked" = "ロック時に一時停止";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "「ロック時に一時停止」がオンの場合、デバイスをロックするとビデオが一時停止します。「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも同じです。デバイスにパスコードが必要で、画面が暗くなってから数秒かかることがあります。";
+"Respect Silent Switch" = "サイレントスイッチを尊重";
+"With Respect Silent Switch on, video and music are silent while the iPhone's silent switch is on. Sound then stops in the background and with the screen off, even with Play Sound in Background or Picture in Picture on." = "「サイレントスイッチを尊重」がオンの場合、iPhoneのサイレントスイッチがオンの間、ビデオと音楽は無音になります。その場合、バックグラウンドや画面オフでは、「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも音が止まります。";
 
 "Jump to Bottom" = "一番下へ移動";
 "Jump to the End" = "ソースの末尾へ移動";
@@ -4999,6 +5013,7 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "カバーに合わせた背景色";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "特集カバーに合わせて「見つける」と「今すぐ観る」の背景色を変えます。オフにするとアプリのカラーテーマを使用します。";
+"Show Home Hero Poster" = "ホームの大きなポスターを表示";
 
 /* Merge round 48: source switching, air times */
 "Set Air Time" = "放送時刻を設定";
@@ -5307,3 +5322,16 @@
 "Get a Token on Bangumi" = "Bangumiでトークンを取得";
 "Paste the token here" = "ここにトークンを貼り付け";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "ページでサインインし、トークンを作成してコピーします。トークンはこのデバイスのキーチェーンにのみ保存されます。";
+
+"Data Saver" = "データセーバー";
+"On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality." = "モバイル通信などの従量制ネットワークでは、TMDB の画像を小さいサイズで読み込みます。Wi-Fi では高画質のままです。";
+"Minimal" = "最小限";
+"Full" = "フル";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "プリセットで範囲、サイズ、不透明度、速度、行間、密度、コメントの種類をまとめて設定します。どれかを変更するとカスタムになります。";
+"Show Time on the Hour" = "毎時ちょうどに時刻を表示";
+"Precache Limit" = "プリキャッシュ上限";
+"No Limit" = "制限なし";
+"%lld MB" = "%lld MB";
+"Back to Reading" = "朗読中の場所へ戻る";
+"Brightness Left, Episodes Right" = "左は明るさ、右はエピソード切替";
+"Lyrics Medium" = "中字";

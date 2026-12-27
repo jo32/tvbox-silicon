@@ -6755,12 +6755,13 @@ extension VideoDetailView {
     /// The width of the small tiles when every name is short (第1集, 01, 4K国语), or nil for two-line cards. The tiles
     /// are as wide as the widest name, at least 64 points: a fixed 64 cut off names of four or five characters such as
     /// 4K国语 or 第100集 (#290). Measures one name, in the same pass that checks their lengths.
+    /// A watched tile's name shrinks a little beside its check (#10284).
     private func compactTileWidth(_ items: [Episode]) -> CGFloat? {
         var widest = "", widestUnits = 0, widestDetail = ""
         for item in items {
             let title = episodeTitle(item)
             // A number of any length is short: 第1000集 turned a long series' small tiles into cards (#8610).
-            guard title.count <= 5 || title.wholeMatch(of: /第\d+[集话話期回]/) != nil else { return nil }
+            guard EpisodeCompactTiles.isShortTitle(title) else { return nil }
             // The line as text: the separators stand in for the badges' outlines (`EpisodeFileDetail`).
             if let detail = episodeDetails[item.id]?.compact, detail.count > widestDetail.count { widestDetail = detail }
             // Chinese and other wide characters take about twice the room of digits and Latin letters.
@@ -6776,8 +6777,7 @@ extension VideoDetailView {
         #endif
         let text = max((widest as NSString).size(withAttributes: [.font: font]).width,
                        (widestDetail as NSString).size(withAttributes: [.font: small]).width)
-        // 8 points of padding on each side, and a little room for the bold of the episode playing.
-        return max(64, (text + 20).rounded(.up))
+        return EpisodeCompactTiles.width(measuredText: text)
     }
 
     /// An episode: a small tile for short names (第1集, 01), a two-line card for long ones, TMDB's still above the name
@@ -6827,7 +6827,7 @@ extension VideoDetailView {
                         // Cut in the middle, not at the tail: drive filenames share a long common head and differ at
                         // the tail ("2026.09.04-花少世界…第1期上"), so tail truncation made episodes indistinguishable
                         // (#3574; same trick as poster titles, #3244).
-                        Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2).truncationMode(.middle)
+                        Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2).truncationMode(.middle).minimumScaleFactor(compact ? 0.65 : 1)
                             .multilineTextAlignment(compact ? .center : .leading)
                         if let detail { EpisodeFileDetail(detail: detail) }
                     }

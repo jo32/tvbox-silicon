@@ -1272,7 +1272,7 @@ struct MusicCoverLyrics: View {
                             .font(look.font(size: size, weight: index == current ? .semibold : .regular))
                             .foregroundStyle(index == current ? look.sung(.white) : look.upcoming(.white.opacity(0.55)))
                             .lineLimit(1)
-                            .frame(maxWidth: .infinity, minHeight: size * 1.3, maxHeight: size * 1.3, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: size * 1.3, maxHeight: size * 1.3, alignment: (look.pickedAlignment ?? .leading).frame)
                     }
                 }
                 // As high for a last line or two as for all of them, so the controls don't move.

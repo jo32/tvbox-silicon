@@ -409,14 +409,36 @@ extension MusicHomeSection {
 /// Music Settings › Edit Layout (#9128): the Music page's sections, each with its switch, in order. A section moves by
 /// dragging or from its menu, as Discover's shelves do.
 struct MusicHomeLayoutEditor: View {
+    @Environment(Store.self) private var store
+    @StoredSetting(MusicHomeSource.key) private var chosenID = MusicHomeSource.standard.id
     @StoredSetting(MusicHomeSection.orderKey) private var order = ""
     @StoredSetting(MusicHomeSection.hiddenKey) private var hidden = ""
     @StoredSetting(MusicBrowse.hiddenShelvesKey) private var hiddenShelves = ""
+    @StoredSetting(MusicBrowse.shelfOrderKey) private var shelfOrder = ""
+    @StoredSetting(MusicBrowse.shelfStyleKey) private var shelfStyle = MusicBrowse.ShelfStyle.standard
 
     var body: some View {
+        let _ = store.musicHomes.revision
+        let source = MusicHomeSource.chosen(chosenID)
+        let model = store.musicHomes.model(source)
         let sections = MusicHomeSection.ordered(order), ids = sections.map(\.rawValue)
         let save: ([String]) -> Void = { order = $0.joined(separator: ",") }
+        let shelves = MusicBrowse.ordered(MusicBrowse.shown(model.sections, hidden: hiddenShelves), saved: shelfOrder)
+        let shelfIDs = shelves.map(\.id)
+        let previousShelfOrder = shelfOrder.isEmpty
+            ? MusicBrowse.storingShelfOrder(model.sections.map(\.id), preserving: "")
+            : shelfOrder
         List {
+            Section {
+                Picker(L10n.text("Shelf Display"), selection: $shelfStyle) {
+                    Text(L10n.text("Thumbnails")).tag(MusicBrowse.ShelfStyle.thumbnails)
+                    Text(L10n.text("List")).tag(MusicBrowse.ShelfStyle.list)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("music.layout.shelfStyle")
+            } header: {
+                Text(L10n.text("Shelf Display"))
+            }
             Section {
                 ForEach(sections) { section in
                     Toggle(section.title, isOn: Binding(get: { !MusicHomeSection.hidden(hidden).contains(section) },
@@ -435,11 +457,35 @@ struct MusicHomeLayoutEditor: View {
             } footer: {
                 Text(L10n.text("Drag a shelf to move it."))
             }
-            // Shelves hidden from their heading's menu (#6866), each with its way back.
-            let shelves = MusicBrowse.hiddenShelves(hiddenShelves)
             if !shelves.isEmpty {
-                Section(L10n.text("Hidden")) {
+                Section {
                     ForEach(shelves) { shelf in
+                        Text(shelf.title).lineLimit(1)
+                            .contextMenu {
+                                Button { shelfOrder = MusicBrowse.storingShelfOrder(RowOrder.step(shelfIDs, shelf.id, by: -1), preserving: previousShelfOrder) } label: {
+                                    Label(L10n.text("Move Up"), menuIcon: "arrow.up")
+                                }
+                                .disabled(shelf == shelves.first)
+                                Button { shelfOrder = MusicBrowse.storingShelfOrder(RowOrder.step(shelfIDs, shelf.id, by: 1), preserving: previousShelfOrder) } label: {
+                                    Label(L10n.text("Move Down"), menuIcon: "arrow.down")
+                                }
+                                .disabled(shelf == shelves.last)
+                            }
+                    }
+                    .onMove {
+                        shelfOrder = MusicBrowse.storingShelfOrder(RowOrder.move(shelfIDs, fromOffsets: $0, toOffset: $1), preserving: previousShelfOrder)
+                    }
+                } header: {
+                    Text(L10n.text("Music Shelves"))
+                } footer: {
+                    Text(L10n.text("Drag a shelf to move it."))
+                }
+            }
+            // Shelves hidden from their heading's menu (#6866), each with its way back.
+            let away = MusicBrowse.hiddenShelves(hiddenShelves)
+            if !away.isEmpty {
+                Section(L10n.text("Hidden")) {
+                    ForEach(away) { shelf in
                         HStack {
                             Text(shelf.title).lineLimit(1)
                             Spacer(minLength: 8)
@@ -452,11 +498,14 @@ struct MusicHomeLayoutEditor: View {
                 }
             }
             Section {
-                Button(L10n.text("Restore Defaults")) { order = ""; hidden = ""; hiddenShelves = "" }
-                    .disabled(order.isEmpty && hidden.isEmpty && hiddenShelves.isEmpty)
+                Button(L10n.text("Restore Defaults")) {
+                    order = ""; hidden = ""; hiddenShelves = ""; shelfOrder = ""; shelfStyle = .standard
+                }
+                    .disabled(order.isEmpty && hidden.isEmpty && hiddenShelves.isEmpty && shelfOrder.isEmpty && shelfStyle == .standard)
                     .accessibilityIdentifier("music.layout.reset")
             }
         }
+        .task(id: "\(source.id)|\(store.musicHomes.revision)") { await model.load() }
         #if os(iOS)
         // The drag handles from the start: this page is only for arranging.
         .environment(\.editMode, .constant(.active))
