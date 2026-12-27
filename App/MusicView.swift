@@ -559,7 +559,8 @@ private struct MusicHome: View {
     var body: some View {
         let library = store.music.library
         let browse = store.musicHomes.model(source)
-        let resumable = store.music.track == nil ? library.resumePoint : nil
+        let resumable = store.music.track == nil ? library.musicResumePoint : nil
+        let listening = store.music.track == nil ? library.listeningResumePoint : nil
         let downloads = !MusicDownloadLibrary.shared.items.isEmpty
         let own = MusicOwnModel.shared
         let empty = library.history.isEmpty && resumable == nil && !downloads && browse.sections.isEmpty && !browse.loading && !browse.incomplete
@@ -592,6 +593,10 @@ private struct MusicHome: View {
         // Its space closes as it goes, and its cover travels into the player's bar (`MusicCoverFlight`).
         if let point = continuing ?? resumable, let track = point.queue.current {
             MusicContinueCard(point: point, track: track).padding(.bottom, 20).transition(ContinuousMotion.panelTransition)
+        }
+        // Where a book stopped, its own card under the songs' (#10353): playing music no longer buries it.
+        if let point = listening, let track = point.queue.current {
+            MusicContinueCard(point: point, track: track, listening: true).padding(.bottom, 20).transition(ContinuousMotion.panelTransition)
         }
         #if os(tvOS)
         // The iPhone's My Library places (#7951) as one row of tiles: liked songs, albums and artists, playlists (always:
@@ -725,18 +730,20 @@ private struct MusicContinueCard: View {
     @Environment(Store.self) private var store
     let point: MusicResumePoint
     let track: MusicTrack
+    /// A listening queue's card (#10353), beside the songs' Continue Playing.
+    var listening = false
 
     var body: some View {
         Button {
             #if !os(tvOS)
             MusicCoverFlight.shared.depart(.card, to: .bar, artwork: track.artwork)
             #endif
-            store.music.resume()
+            store.music.resume(point)
         } label: {
             HStack(spacing: MusicLayout.gap) {
                 MusicArtwork(url: track.artwork, size: MusicLayout.art * 1.4).musicCoverPlace(.card)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.text("Continue Playing")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
+                    Text(L10n.text(listening ? "Continue Listening" : "Continue Playing")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
                     Text(track.displayTitle).font(.headline).lineLimit(1)
                     Text([track.displayArtistLine, point.queue.source, L10n.text("Stopped at %@", MusicTime.text(point.position))]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
