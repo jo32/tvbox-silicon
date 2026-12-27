@@ -279,6 +279,10 @@ typealias MusicTrack = TVCore.MusicTrack
     private(set) var sourceStream: Channel?
     /// The first episode's stream, which the page that started the queue already resolved.
     private var givenStream: (track: String, channel: Channel)?
+    /// The next chapter's stream, resolved and warmed while this one plays (#10263), and when it was found:
+    /// a source's signed addresses expire, so it is used only while fresh.
+    @ObservationIgnored private var preparedSource: (track: String, channel: Channel, at: Date)?
+    @ObservationIgnored private var sourcePreparation: Task<Void, Never>?
     private var pictureObservation: NSKeyValueObservation?
     /// The Sleep Timer stopped playback at the end of a song: the next one is cued, and loads when Play is pressed.
     private var cued = false
@@ -1028,9 +1032,15 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Prepare one successor after sound settles, including for an early manual Next and an unknown song length.
     /// Failed speculation retries within a small budget; it never marks a song failed or skips it.
     private func prepareNextIfDue() {
-        guard phase == .playing, selection != nil, activeRepeat != .one, !SleepTimer.shared.endsWithItem,
-              MusicPreparedSelection.isDue(position: position, duration: duration), let next = upcoming,
-              next.source == nil, MusicDownloadLibrary.shared.localSelection(for: next) == nil,
+        guard phase == .playing, activeRepeat != .one, !SleepTimer.shared.endsWithItem,
+              MusicPreparedSelection.isDue(position: position, duration: duration), let next = upcoming else { return }
+        // A listening queue's next chapter (#10263): its stream is resolved through its source and its
+        // beginning fetched, as the next song's is, so the chapter starts without the source's wait.
+        if let source = next.source {
+            prepareSourceNext(next, source: source)
+            return
+        }
+        guard selection != nil, MusicDownloadLibrary.shared.localSelection(for: next) == nil,
               !MusicSongCache.shared.has(next, preference: onlinePreference) else { return }
         guard next.isOwn || !needsInitialPath else { return }
         discardStaleQuality()
@@ -1062,6 +1072,24 @@ typealias MusicTrack = TVCore.MusicTrack
         }
     }
 
+    /// Resolves the next chapter's stream early and fetches its beginning (`precache`). Fails quietly:
+    /// the chapter then resolves through its source when it starts, as before. Live radio has no next
+    /// chapter to prepare, and a podcast episode's own place is kept by its library either way.
+    private func prepareSourceNext(_ next: MusicTrack, source: MusicSourceEpisode) {
+        guard sourceStream != nil, !source.isRadio, preparedSource?.track != next.id, sourcePreparation == nil,
+              let resolve = resolveSource else { return }
+        sourcePreparation = Task { [weak self] in
+            defer { self?.sourcePreparation = nil }
+            guard let channel = try? await resolve(source), !Task.isCancelled,
+                  ["http", "https"].contains(channel.url.scheme?.lowercased() ?? "") else { return }
+            guard let self, self.upcoming?.id == next.id else { return }
+            self.preparedSource = (next.id, channel, Date())
+            let ext = channel.url.pathExtension
+            await self.precache.warm(channel.url, headers: channel.headers, megabytes: Self.precacheMegabytes,
+                                     fileExtension: ext.isEmpty ? nil : ext)
+        }
+    }
+
     /// Fetches the beginning of the next song's stream (`precache`) while this one plays. Fails
     /// quietly: the song then plays from its address as before.
     private func warm(_ selection: MusicPlaybackSelection) {
@@ -1077,9 +1105,13 @@ typealias MusicTrack = TVCore.MusicTrack
         return queue.tracks[next]
     }
 
-    private func dropPrepared() {
+    private func dropPrepared(keepingSource trackID: String? = nil) {
         nextPreparation.cancel()
         warmTask?.cancel(); warmTask = nil
+        if preparedSource?.track != trackID {
+            sourcePreparation?.cancel(); sourcePreparation = nil
+            preparedSource = nil
+        }
     }
 
     // MARK: - Playback
@@ -1129,7 +1161,7 @@ typealias MusicTrack = TVCore.MusicTrack
             start(handoff.selection, at: nil, run: run, handoff: handoff)
             return
         }
-        if let source = track.source { dropPrepared(); loadSource(source, track: track, at: resumeAt, run: run); return }
+        if let source = track.source { dropPrepared(keepingSource: track.id); loadSource(source, track: track, at: resumeAt, run: run); return }
         if !track.isOwn, needsInitialPath, MusicDownloadLibrary.shared.localSelection(for: track) == nil {
             task = Task {
                 // NWPathMonitor delivers the first path asynchronously. Fall back to the default after half a second.
@@ -1543,7 +1575,10 @@ typealias MusicTrack = TVCore.MusicTrack
 
     /// A TVBox episode: its source gives the stream, unless the page that started the queue already has it.
     private func loadSource(_ source: MusicSourceEpisode, track: MusicTrack, at resumeAt: Double?, run: UUID) {
-        let given = givenStream?.track == track.id ? givenStream?.channel : nil
+        // The stream prepared while the chapter before played (#10263), while its address is still fresh.
+        let prepared = preparedSource.flatMap { $0.track == track.id && Date().timeIntervalSince($0.at) < 600 ? $0.channel : nil }
+        preparedSource = nil
+        let given = givenStream?.track == track.id ? givenStream?.channel : prepared
         givenStream = nil
         let resolve = resolveSource
         task = Task {
@@ -1571,8 +1606,8 @@ typealias MusicTrack = TVCore.MusicTrack
             handOff(stream, reason: "scheme \(stream.url.scheme ?? "-")", picture: false)
             return
         }
-        let item = setItem(url: stream.url, headers: stream.headers, precise: stream.url.pathExtension.lowercased() == "flac",
-                           metadata: track, at: seconds, run: run)
+        let item = setItem(url: stream.url, local: precache.served(stream.url), headers: stream.headers,
+                           precise: stream.url.pathExtension.lowercased() == "flac", metadata: track, at: seconds, run: run)
         Diagnostics.shared.record(.info, "music", "start source host=\(stream.url.host() ?? "-")")
         // A stream with a picture belongs in the video player. AVPlayer gives the picture's size once it has one:
         // at once for a file, and for HLS when a variant with video loads; a song's cover art has none.
