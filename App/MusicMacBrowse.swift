@@ -493,12 +493,16 @@ private struct MusicSongTableRow: View {
                 .frame(width: 24, alignment: .trailing)
             } else {
                 Group {
+                    #if os(macOS)
                     if !picking, let openRoute, MusicAlbumLookup.hasAlbumID(track),
                        albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
                         MusicAlbumCoverButton(track: track, size: 36, openRoute: openRoute)
                     } else {
                         MusicArtwork(url: track.artwork, size: 36)
                     }
+                    #else
+                    MusicArtwork(url: track.artwork, size: 36)
+                    #endif
                 }
                 .overlay { if current || hovering { MusicPlayingBadge(current: current) } }
             }
@@ -535,12 +539,14 @@ private struct MusicSongTableRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(current || picked ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default) { tap(picking) }
+        #if os(macOS)
         .accessibilityActions {
             if !picking, let openRoute, MusicAlbumLookup.hasAlbumID(track),
                albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
                 Button(L10n.text("Go to Album")) { openRoute(MusicAlbumMenu.route(for: track)) }
             }
         }
+        #endif
     }
 
     private func tap(_ picking: Bool) {
