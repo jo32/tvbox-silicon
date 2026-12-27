@@ -316,8 +316,12 @@ public actor MangaImages {
             return try await work.data(key: request.key, page: request.page) { try await ComicFiles.data(url) }
         }
         if let cached = Self.cachedData(request) { try Task.checkCancellation(); return cached }
-        var thumbnail: Thumbnail?
-        if kind == .cover, !ComicFiles.handles(source) {
+        var thumbnail: Thumbnail?, keeps = keeps
+        if kind == .cover, !ComicFiles.handles(source), MangaSources.shared.installed(source) == nil {
+            // A shelf synced from another device holds comics of sources this one hasn't got: with no source to ask, the
+            // cover is fetched from its address as it stands. Not kept, in case the source would have named another.
+            keeps = false
+        } else if kind == .cover, !ComicFiles.handles(source) {
             thumbnail = try await coverRequest(source: source, url: url)
         }
         do {

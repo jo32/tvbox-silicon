@@ -84,6 +84,8 @@ struct MobilePlayerView: View {
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     /// The time and battery kept on the picture while the controls are hidden (#3061, #2089).
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    /// The corner readout by itself on the hour (#7925), without Always Show.
+    @StoredSetting(PlayerStatusBadge.hourlyKey) private var hourlyShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
     @StoredSetting(PlayerStatusBadge.compactKey) private var compactStatus = false
     @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
@@ -204,6 +206,7 @@ struct MobilePlayerView: View {
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     /// Or going to the next or the previous episode, where there is one (`PictureSlide`).
     @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
+    @StoredSetting(PictureSlide.rightEpisodesKey) private var slidesRightEpisodes = false
     /// An episode slide is under way, and what it says so far.
     @State private var slidingEpisodes = false
     @State private var episodeSlide: EpisodeSlide?
@@ -251,6 +254,10 @@ struct MobilePlayerView: View {
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
     @StoredSetting(PlaybackTags.bottomLeftKey) private var tagsOnBottomLeft = false
+    @StoredSetting(PlaybackTags.cornerKey) private var tagsCornerChoice = ""
+    private var tagsCorner: PlaybackTags.Corner {
+        PlaybackTags.Corner(rawValue: tagsCornerChoice) ?? (tagsOnBottomLeft ? .bottomLeft : .bottomRight)
+    }
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     /// Locking the device pauses the video even with either of those on (#8520). Off unless turned on.
     @StoredSetting(LockPause.key) private var pausesOnLock = false
@@ -417,7 +424,7 @@ struct MobilePlayerView: View {
             }
             boostLabel
             statusCorner
-            tagsCorner
+            tagsCornerView
             skippedLabel
             swipeLabel
             levelLabel
@@ -588,6 +595,9 @@ struct MobilePlayerView: View {
             #endif
         }
         .onDisappear {
+            #if os(iOS)
+            PlayerOrientation.hold(false)
+            #endif
             cancelPendingTap()
             clock.detach()
             // Floating in Picture in Picture, the video plays on and keeps Now Playing (`FloatingPlayback.end`
@@ -695,12 +705,13 @@ struct MobilePlayerView: View {
             try? await Task.sleep(for: .seconds(delay))
             if !Task.isCancelled, SyncPanel.offered(session) { openSync(SyncPanel.qaKind) }
         }
-        // `-qaPlayerPanel <seconds>` opens the player panel (`PlayerPanel`) that long after the player opens, for screenshots.
+        // `-qaPlayerPanel <seconds>` opens the player panel (`PlayerPanel`) that long after the player opens, for screenshots;
+        // `-qaPlayerPanelPage danmaku` on that page.
         .task {
             let delay = UserDefaults.standard.double(forKey: "qaPlayerPanel")
             guard delay > 0 else { return }
             try? await Task.sleep(for: .seconds(delay))
-            if !Task.isCancelled { openPanel() }
+            if !Task.isCancelled { openPanel(UserDefaults.standard.string(forKey: "qaPlayerPanelPage") == "danmaku" ? .danmaku : nil) }
         }
         // `-qaPlayerSkip <seconds>` opens the intro and outro sheet that long after the player opens, for screenshots.
         .task {
@@ -1380,6 +1391,9 @@ struct MobilePlayerView: View {
         cancelPendingTap()
         lockTask?.cancel()
         withAnimation(.easeOut(duration: 0.2)) { locked = lock }
+        #if os(iOS)
+        PlayerOrientation.hold(lock)
+        #endif
         if lock {
             // The picture to itself; the lock button stays a moment to show where it is.
             endBoost()
@@ -1521,31 +1535,46 @@ struct MobilePlayerView: View {
         compactStatus && showsStatus && alwaysShowsStatus && showsNetworkSpeed && alwaysShowsNetworkSpeed && !inline && session.error == nil
     }
 
-    /// With Always Show on, the time and battery stay in the top corner while the controls are hidden (#3061, #2089).
+    /// With Always Show on, the time and battery stay in the top corner while the controls are hidden (#3061, #2089);
+    /// with Show Time on the Hour they come up by themselves for the first minute of each hour (#7925).
     /// While the controls show, their own readout has it, so there are never two.
     @ViewBuilder private var statusCorner: some View {
-        if showsStatus && alwaysShowsStatus && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
-            PlayerStatusCorner(speed: compactCorner ? session : nil)
-                .padding(.horizontal, 16).padding(.top, 10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: statusOnTopLeft ? .topLeading : .topTrailing)
+        if showsStatus && (alwaysShowsStatus || hourlyShowsStatus) && !inline && !pip.active && playingOn == nil
+            && (!chromeVisible || locked) {
+            TimelineView(.everyMinute) { context in
+                if alwaysShowsStatus || PlayerHourlyClock.shows(enabled: hourlyShowsStatus, at: context.date) {
+                    PlayerStatusCorner(speed: compactCorner ? session : nil)
+                        .padding(.horizontal, 16).padding(.top, 10)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity,
+                               alignment: statusOnTopLeft ? .topLeading : .topTrailing)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+        }
+    }
+
+    /// With Always Show Video Tags on, the tags stay in their corner while the controls are hidden (#6850, #10248).
+    /// While the controls show, their own row over the seek bar has them, so there are never two. At the bottom on a
+    /// phone held sideways they sit low, just over the mini progress bar at the screen's foot rather than above the
+    /// home indicator, so they cover less of the picture and its subtitles (#9546); upright, the screen's round
+    /// corner would cut them.
+    @ViewBuilder private var tagsCornerView: some View {
+        if showsTags && alwaysShowsTags && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
+            PlaybackBadges(session: session, active: true)
+                .padding(.horizontal, 20)
+                .padding(tagsCorner.isTop ? .top : .bottom, tagsCorner.isTop ? (tagsUnderStatus ? 44 : 16) : phoneSideways ? 8 : 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity,
+                       alignment: tagsCorner.isTop ? (tagsCorner.isLeft ? .topLeading : .topTrailing)
+                                                   : (tagsCorner.isLeft ? .bottomLeading : .bottomTrailing))
+                .playerBleed(phoneSideways && !tagsCorner.isTop, edges: .bottom)
                 .allowsHitTesting(false)
                 .transition(.opacity)
         }
     }
-
-    /// With Always Show Video Tags on, the tags stay in the bottom corner while the controls are hidden (#6850). While
-    /// the controls show, their own row over the seek bar has them, so there are never two. On a phone held sideways
-    /// they sit low, just over the mini progress bar at the screen's foot rather than above the home indicator, so they
-    /// cover less of the picture and its subtitles (#9546); upright, the screen's round corner would cut them.
-    @ViewBuilder private var tagsCorner: some View {
-        if showsTags && alwaysShowsTags && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
-            PlaybackBadges(session: session, active: true)
-                .padding(.horizontal, 20).padding(.bottom, phoneSideways ? 8 : 16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: tagsOnBottomLeft ? .bottomLeading : .bottomTrailing)
-                .playerBleed(phoneSideways, edges: .bottom)
-                .allowsHitTesting(false)
-                .transition(.opacity)
-        }
+    /// The time and battery (`statusCorner`) are kept in the same top corner: the tags sit under them.
+    private var tagsUnderStatus: Bool {
+        showsStatus && (alwaysShowsStatus || hourlyShowsStatus) && statusOnTopLeft == tagsCorner.isLeft
     }
     private var phoneSideways: Bool { UIDevice.current.userInterfaceIdiom == .phone && verticalSizeClass == .compact }
 
@@ -1853,7 +1882,7 @@ struct MobilePlayerView: View {
 
     private var pictureGestures: PictureGestures {
         PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels,
-                        episodes: { slidesEpisodes && (episodeStep(back: false) != nil || episodeStep(back: true) != nil) }, channels: { channelSteps && !pip.active }, moves: zoom != nil, pinch: pinched)
+                        episodes: { right in (slidesEpisodes || slidesRightEpisodes && right) && (episodeStep(back: false) != nil || episodeStep(back: true) != nil) }, channels: { channelSteps && !pip.active }, moves: zoom != nil, pinch: pinched)
     }
 
     /// Before iOS 26 SwiftUI's host of a UIKit view keeps the touches its view doesn't want, so the new controls take the
@@ -2327,13 +2356,15 @@ struct MobilePlayerView: View {
         .accessibilityIdentifier("player.danmaku")
     }
 
-    /// Subtitles (#3650): the panel on its Subtitles page, with the tracks, files, style and sync. Filled while subtitles
-    /// show, as the danmaku mark is uncrossed while comments do.
+    /// Subtitles (#3650): the panel on its Subtitles page, with the tracks, files, style and sync. Filled and orange
+    /// while subtitles show (#10220), as the danmaku mark is uncrossed while comments do: white filled and white
+    /// outline read the same at a glance.
     private var subtitlesButton: some View {
         let showing = session.externalSubtitles.selected != nil || session.mpv.map { $0.selectedSubtitle != nil }
             ?? (tracks.legible.flatMap { tracks.selected(in: $0) } != nil)
         return Button { openPanel(.subtitles) } label: {
             Image(systemName: showing ? "captions.bubble.fill" : "captions.bubble")
+                .foregroundStyle(showing ? Color.orange : Color.white)
         }
         .buttonStyle(PlayerCircleStyle(size: 36))
         .accessibilityLabel(L10n.text("Subtitles"))
@@ -3239,8 +3270,9 @@ struct PictureGestures: UIViewRepresentable {
     let swipe: (Swipe) -> Void
     /// Whether slides up or down set the brightness and the volume.
     var levels = true
-    /// Whether they go to another episode here instead, asked as a slide begins.
-    var episodes: () -> Bool = { false }
+    /// Whether they go to another episode here instead, asked as a slide begins with whether it
+    /// began on the picture's right half (#9109).
+    var episodes: (Bool) -> Bool = { _ in false }
     /// Whether slides sideways change the live channel here, asked as a slide begins.
     var channels: () -> Bool = { false }
     /// The picture is zoomed: a slide moves it instead of seeking or setting a level.
@@ -3327,7 +3359,7 @@ struct PictureGestures: UIViewRepresentable {
             if abs(velocity.x) > abs(velocity.y) { slide = parent?.channels() == true ? .channel : .seek; return true }
             let location = pan.location(in: view)
             guard PictureLevel.slides(fromY: location.y, height: view.bounds.height) else { return false }
-            if parent?.episodes() == true { slide = .episode; return true }
+            if parent?.episodes(location.x >= view.bounds.width / 2) == true { slide = .episode; return true }
             guard parent?.levels == true else { return false }
             slide = location.x < view.bounds.width / 2 ? .brightness : .volume
             return true
@@ -3432,6 +3464,8 @@ struct PlayerStatusBadge: View {
     static let key = "player.showsTimeAndBattery"
     /// Kept on the picture while the controls are hidden (`PlayerStatusCorner`, #3061, #2089); off unless chosen.
     static let alwaysKey = "player.timeAndBatteryAlways"
+    /// The corner readout on the hour alone (#7925); the key lives with the rule in TVCore.
+    static let hourlyKey = PlayerHourlyClock.key
     /// The corner readout without its tinted capsule (#5401); off unless chosen.
     static let transparentKey = "player.timeAndBatteryTransparent"
     /// The corner readout on one dimmed line with the network speed (#7551); off unless chosen.
@@ -4243,7 +4277,7 @@ struct BufferedTrack: Shape {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self else { return }
-                if self.player?.timeControlStatus != .playing, let address = self.address, PlaybackBuffer.ahead(of: address) > 0 { self.measureLoaded() }
+                if self.player?.timeControlStatus != .playing, self.address != nil { self.measureLoaded() }
             }
         }
     }
@@ -4518,7 +4552,7 @@ struct BufferedTrack: Shape {
         } ?? []
         let loaded = PlaybackBuffer.ranges(ranges, duration: duration)
         // A cloud drive's stream reads far ahead of the player, which counts only what it has read itself (#8747).
-        let ahead = address.map(PlaybackBuffer.ahead(of:)) ?? 0
+        let ahead = address.map { PlaybackBuffer.ahead(of: $0, after: PlaybackBuffer.end(loaded, at: position)) } ?? 0
         updateBuffered(PlaybackBuffer.extended(loaded, at: position, by: ahead, duration: duration))
     }
 

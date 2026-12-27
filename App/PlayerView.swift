@@ -165,6 +165,7 @@ struct PlaybackView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
+    @StoredSetting(TVPlayerClock.Corner.key) private var clockCorner = TVPlayerClock.Corner.topRight.rawValue
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var playbackSpeed: Float { session.chosenSpeed }
     /// Picture › Fill Screen, kept like the iPhone's Fit and Fill (#3737): a choice held only by this screen went back to
@@ -294,7 +295,8 @@ struct PlaybackView: View {
             if NetworkSpeedReadout.shows(shown: showsNetworkSpeed, always: alwaysShowsNetworkSpeed,
                                           controls: transportBar.visible) && session.error == nil {
                 PlaybackSpeedReadout(session: session)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: TVPlayerClock.Corner(stored: clockCorner) == .topLeft ? .topLeading : .topTrailing)
             }
             // Where the transport bar's title would be: the picture stays clear in the middle.
             Group {
@@ -783,19 +785,21 @@ struct PlaybackView: View {
                     showsSubtitleSettings = true
                 }
             } label: {
-                Image(systemName: session.externalSubtitles.selected == nil ? "captions.bubble" : "captions.bubble.fill").font(.headline).frame(width: 22, height: 22)
+                Image(systemName: session.externalSubtitles.selected == nil ? "captions.bubble" : "captions.bubble.fill")
+                    .font(.headline).frame(width: 22, height: 22)
+                    .foregroundStyle(session.externalSubtitles.selected == nil ? AnyShapeStyle(.foreground) : AnyShapeStyle(Color.orange))
             }
             .chromeButton()
             .accessibilityLabel(L10n.text("Subtitles"))
             // Settings stay reachable before comments load, including when automatic matching found none.
             Menu {
                 Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
+                DanmakuFindButton(session: session) { showsDanmakuSettings = true }
                 Picker(selection: $danmakuArea) {
                     ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
                 } label: { Label(L10n.text("Danmaku Area"), menuIcon: "rectangle.tophalf.inset.filled") }
                 .pickerStyle(.menu)
                 DanmakuStylePickers(model: session.catalogDanmaku)
-                Button(L10n.text("Danmaku Settings…")) { showsDanmakuSettings = true }
                 Button { showsDanmakuList = true } label: { Label(L10n.text("Danmaku List"), menuIcon: "list.bullet.rectangle") }
                     .disabled(session.danmaku.isEmpty)
             } label: {
@@ -1308,6 +1312,16 @@ private struct PlayerSurface: NSViewRepresentable {
     static func set(landscape: Bool) {
         apply(policy.set(landscape: landscape))
     }
+
+    /// While the controls are locked, the screen stays the way it is (#10368).
+    static func hold(_ hold: Bool) {
+        guard available, holding != hold else { return }
+        holding = hold
+        let landscape = UIApplication.shared.appWindowScene?.effectiveGeometry.interfaceOrientation.isLandscape == true
+        if let request = policy.hold(hold ? landscape ? .landscape : .portrait : nil) { apply(request) }
+    }
+    /// Locked controls: a phone turned upright doesn't leave Full Screen.
+    private(set) static var holding = false
 
     /// Back to portrait (or unlocked on a large display) when the player closes, if landscape was held.
     static func release(forcePortrait: Bool = true) {
@@ -3391,6 +3405,9 @@ private struct DesktopPlaybackRoot: View {
         DesktopPlaybackView(channel: channel, session: session, pip: pip, window: window).environment(store)
             // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
             .playerControlsStyle()
+            // This window has its own root, so it hosts the device's translation too: without it the translated lines were
+            // asked for and never answered (#10344).
+            .subtitleTranslation()
             .onChange(of: session.paused) { _, _ in remote.refresh(session, title: nil) }
             .onChange(of: session.chosenSpeed) { _, _ in remote.refresh(session, title: nil) }
             .onChange(of: session.boost) { _, _ in remote.refresh(session, title: nil) }
@@ -4018,12 +4035,11 @@ private struct DesktopDanmakuMenu: View, Equatable {
     var body: some View {
         Menu {
             Toggle(L10n.text("Show Danmaku"), isOn: $showsDanmaku)
+            DanmakuFindButton(session: session) { showsDanmakuSettings = true }
             Picker(L10n.text("Danmaku Area"), selection: $danmakuArea) {
                 ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             DanmakuStylePickers(model: session.catalogDanmaku)
-            Button(L10n.text("Danmaku Settings…")) { showsDanmakuSettings = true }
-                .accessibilityIdentifier("player.danmakuSettings")
             Button(L10n.text("Danmaku List…")) { showsDanmakuList = true }.disabled(!hasDanmaku)
         } label: {
             Image(systemName: DanmakuPreference.symbol).font(.system(size: 15, weight: .semibold))
@@ -4675,7 +4691,7 @@ struct PlaybackInfoPanel: View {
                     // A drive's transcoded copy plays, not the file: what the file had is gone (Dolby Vision, HDR).
                     Row(id: "icloud.slash", text: info.driveCopy ?? ""),
                     // A reminder that this play won't be in the history (#3021).
-                    Row(id: "eye.slash", text: Incognito.shared.covers(.video) ? L10n.text("Incognito: not saved to history") : "")]).filter { !$0.text.isEmpty }
+                    Row(id: "eye.slash", text: !Incognito.remembers(playing: session.castChannel?.historyContext) ? L10n.text("Incognito: not saved to history") : "")]).filter { !$0.text.isEmpty }
         VStack(alignment: .leading, spacing: Metrics.spacing) {
             ForEach(rows) { row in
                 HStack(spacing: Metrics.spacing * 2.5) {
@@ -5185,13 +5201,15 @@ struct PlayerTitleLogo: View {
 }
 
 /// Over the transport bar while it shows, as on iPhone (#758, #520): the title's logo on the left, beside the scrubber's
-/// buttons, and the video's tags on the right, over those buttons. The time sits at the top right (#3424). It draws in
+/// buttons, and the video's tags on the right, over those buttons. The time sits in a top corner (#3424, #7942). It draws in
 /// the content overlay, under AVKit's controls and menus, and takes no focus.
 struct TVPlayerTitleRow: View {
     let channel: Channel
     let session: PlaybackSession
     let transportBar: TransportBarVisibility
     @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
+    @StoredSetting(TVPlayerClock.Corner.key) private var clockCorner = TVPlayerClock.Corner.topRight.rawValue
+    @StoredSetting(PlayerHourlyClock.key) private var hourlyShowsClock = false
 
     var body: some View {
         let shows = transportBar.visible && session.showsPicture && session.error == nil
@@ -5212,16 +5230,18 @@ struct TVPlayerTitleRow: View {
             TimelineView(.everyMinute) { context in
                 // As the status bar shows it: no AM or PM.
                 Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+                    .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
+                    .shadow(color: .black.opacity(0.6), radius: 3)
+                    .padding(.top, Metrics.clockTop)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: TVPlayerClock.Corner(stored: clockCorner) == .topLeft ? .topLeading : .topTrailing)
+                    // Kept on the picture while the controls are hidden, when chosen (#7942), or on the hour
+                    // alone (#7925); the rest of the row still comes and goes with the transport bar.
+                    .opacity(session.showsPicture && session.error == nil
+                             && (TVPlayerClock.shows(always: alwaysShowsClock, controls: transportBar.visible)
+                                 || PlayerHourlyClock.shows(enabled: hourlyShowsClock, at: context.date)) ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
             }
-            .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()
-            .shadow(color: .black.opacity(0.6), radius: 3)
-            .padding(.top, Metrics.clockTop)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            // Kept on the picture while the controls are hidden, when chosen (#7942); the rest of the row
-            // still comes and goes with the transport bar.
-            .opacity(session.showsPicture && session.error == nil
-                     && TVPlayerClock.shows(always: alwaysShowsClock, controls: transportBar.visible) ? 1 : 0)
-            .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 80)

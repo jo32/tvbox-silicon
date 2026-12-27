@@ -579,7 +579,12 @@ public enum ComicFiles {
             let bytes = try await bytes(location)
             return try await bytes.read(exactly: Int(bytes.size), at: 0)
         }
-        return try await RangedLink(source) { try await CloudFiles.source(url) }.whole()
+        do { return try await RangedLink(source) { try await CloudFiles.source(url) }.whole() } catch TVError.http(403) {
+            guard case .baidu = CloudFiles.drive(key: location.drive),
+                  let shown = try? await BaiduFiles.shared.picture(location.id, name: location.name) else { throw TVError.http(403) }
+            Diagnostics.shared.record(.info, "comics", "baidu refused the original; reading its preview")
+            return try await RangedLink(shown) { shown }.whole()
+        }
     }
 
     // MARK: Tokens
