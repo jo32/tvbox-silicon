@@ -5392,3 +5392,7 @@
 "Last Filters" = "前回の絞り込み";
 "Show Book Title" = "書名を表示";
 "Show Reading Progress" = "読書の進み具合を表示";
+"Search Cached Songs" = "保存した曲を検索";
+"Recently Saved" = "最近保存した順";
+"No Cached Songs Match" = "一致する保存曲がありません";
+"No cached song's title, artist or album matches the search." = "検索に一致する曲名、アーティスト、アルバムがありません。";

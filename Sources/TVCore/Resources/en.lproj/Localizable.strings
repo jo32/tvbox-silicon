@@ -5392,3 +5392,7 @@
 "Last Filters" = "Last Filters";
 "Show Book Title" = "Show Book Title";
 "Show Reading Progress" = "Show Reading Progress";
+"Search Cached Songs" = "Search Cached Songs";
+"Recently Saved" = "Recently Saved";
+"No Cached Songs Match" = "No Cached Songs Match";
+"No cached song's title, artist or album matches the search." = "No cached song's title, artist or album matches the search.";

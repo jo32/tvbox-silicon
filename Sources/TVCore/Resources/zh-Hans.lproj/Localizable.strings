@@ -5390,3 +5390,7 @@
 "Last Filters" = "上次筛选";
 "Show Book Title" = "显示书名";
 "Show Reading Progress" = "显示阅读进度";
+"Search Cached Songs" = "搜索已缓存歌曲";
+"Recently Saved" = "最近缓存";
+"No Cached Songs Match" = "没有匹配的已缓存歌曲";
+"No cached song's title, artist or album matches the search." = "没有已缓存歌曲的歌名、艺人或专辑与搜索匹配。";

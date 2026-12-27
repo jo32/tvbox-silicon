@@ -5390,3 +5390,7 @@
 "Last Filters" = "上次篩選";
 "Show Book Title" = "顯示書名";
 "Show Reading Progress" = "顯示閱讀進度";
+"Search Cached Songs" = "搜尋已快取歌曲";
+"Recently Saved" = "最近快取";
+"No Cached Songs Match" = "沒有相符的已快取歌曲";
+"No cached song's title, artist or album matches the search." = "沒有已快取歌曲的歌名、藝人或專輯與搜尋相符。";
