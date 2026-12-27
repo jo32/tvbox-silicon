@@ -5306,3 +5306,15 @@
 "Get a Token on Bangumi" = "Bangumi에서 토큰 받기";
 "Paste the token here" = "여기에 토큰 붙여넣기";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "페이지에서 로그인한 뒤 토큰을 만들어 복사하세요. 토큰은 이 기기의 키체인에만 저장됩니다.";
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "라디오 재생목록을 추가했습니다(%lld개 방송국). 음악 › 라디오에서 들을 수 있습니다.";
+"This address lists %lld subscriptions. They were added and routed to their sections." = "이 주소에는 %lld개의 구독이 있으며, 추가되어 각 섹션으로 분류되었습니다.";
+"This address no longer holds a radio playlist." = "이 주소는 더 이상 라디오 재생목록이 아닙니다.";
+"Add a station by its stream address, or add a radio playlist where sources are added, and it plays live here." = "스트림 주소로 방송국을 추가하거나, 소스를 추가하는 곳에서 라디오 재생목록을 추가하면 여기서 라이브로 들을 수 있습니다.";
+"Search Stations" = "방송국 검색";
+"Added by Hand" = "직접 추가";
+"A radio playlist could not be refreshed; its stations stay as they were." = "라디오 재생목록을 새로고침하지 못했습니다. 방송국 목록은 그대로 유지됩니다.";
+"%lld stations" = "방송국 %lld개";
+
+"Added the music extension “%@”. Manage it in Sources › Music." = "음악 확장 “%@”을(를) 추가했습니다. 소스 › 음악에서 관리하세요.";
+
+"%lld sources from one address" = "주소 하나로 가져온 소스 %lld개";

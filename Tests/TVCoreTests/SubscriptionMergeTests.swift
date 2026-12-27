@@ -83,7 +83,8 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
 @Test func directoriesListTheirSubscriptions() throws {
     let urls = try JSONSerialization.data(withJSONObject: ["urls": [["name": "One", "url": "./one.json"], ["name": "Again", "url": "https://one.example/tv/one.json"]]])
     let entries = try #require(Subscription.directory(urls, origin: first))
-    #expect(entries == [SubscriptionEntry(address: "https://one.example/tv/one.json", name: "One", enabled: false)])
+    #expect(entries == [SubscriptionEntry(address: "https://one.example/tv/one.json", name: "One", enabled: false,
+                                          parent: first.absoluteString)])
 
     let house = try JSONSerialization.data(withJSONObject: ["storeHouse": [["sourceName": "Repo", "sourceUrl": "https://repo.example/dc"]]])
     #expect(Subscription.directory(house, origin: first)?.map { $0.title } == ["Repo"])
@@ -93,6 +94,23 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
     #expect(SubscriptionEntry(address: "https://www.repo.example/dc").title == "repo.example · dc")
     #expect(SubscriptionEntry(address: "https://raw.githubusercontent.com/qist/tvbox/master/fty.json").title == "qist/tvbox · fty.json")
     #expect(SubscriptionEntry(address: "https://repo.example").title == "repo.example")
+}
+
+/// A combined manifest lists one address per kind; its entries arrive switched on, named, with
+/// relative addresses resolved and repeats dropped, ready for each to route by its content.
+@Test func combinedManifestListsItsEntriesSwitchedOn() throws {
+    let manifest = try JSONSerialization.data(withJSONObject: ["yingxia": ["version": 1, "name": "All", "entries": [
+        ["type": "video", "name": "影视", "url": "./video.json"],
+        ["type": "radio", "name": "中文电台", "url": "https://example.com/radio/zh.m3u"],
+        ["type": "radio", "name": "Again", "url": "https://example.com/radio/zh.m3u"],
+    ]]])
+    let entries = try #require(Subscription.directory(manifest, origin: first))
+    #expect(entries == [
+        SubscriptionEntry(address: "https://one.example/tv/video.json", name: "影视", enabled: true,
+                          parent: first.absoluteString, kind: "video"),
+        SubscriptionEntry(address: "https://example.com/radio/zh.m3u", name: "中文电台", enabled: true,
+                          parent: first.absoluteString, kind: "radio"),
+    ])
 }
 
 @Test func aSubscriptionEntryDecodesWithoutANote() throws {
@@ -170,4 +188,54 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
     #expect(noLives.spiderURL == a.spiderURL)
     let whole = a.filtered(sites: true, live: true)
     #expect(whole.sites.count == 1 && whole.lives.count == 1)
+}
+
+@Test func aSubscriptionEntryDecodesWithoutParentOrKind() throws {
+    // Saved before provenance existed: no parent/kind keys, and the entry must still load.
+    let old = Data(#"{"address":"https://one.example/tv/a.json","name":"One","enabled":true}"#.utf8)
+    let entry = try JSONDecoder().decode(SubscriptionEntry.self, from: old)
+    #expect(entry.parent == nil && entry.kind == nil)
+    let child = SubscriptionEntry(address: entry.address, name: "One",
+                                  parent: "https://one.example/all.json", kind: "radio")
+    let roundTrip = try JSONDecoder().decode(SubscriptionEntry.self,
+                                             from: JSONEncoder().encode(child))
+    #expect(roundTrip == child)
+}
+
+@Test func declaredRadioTakesAnUnmarkedListWhole() throws {
+    let origin = URL(string: "https://example.com/radio/zh.m3u")!
+    let unmarked = Data("""
+    #EXTM3U
+    #EXTINF:-1 group-title="中国·广东",广东新闻广播
+    https://example.com/gd.m3u8
+    #EXTINF:-1 group-title="中国·央广",中国之声
+    https://example.com/zgzs.m3u8
+    """.utf8)
+    // Unmarked and undeclared: a TV live list, not radio.
+    #expect(RadioStation.list(from: unmarked, origin: origin) == nil)
+    // Declared radio by the manifest that listed it: taken whole, groups kept.
+    let stations = try #require(RadioStation.list(from: unmarked, origin: origin, declared: true))
+    #expect(stations.map(\.name) == ["广东新闻广播", "中国之声"])
+    #expect(stations.map(\.group) == ["中国·广东", "中国·央广"])
+}
+
+@Test func musicExtensionScriptsAreToldFromLXSources() {
+    let listenify = Data("""
+    /*
+     * @name 七平台音乐
+     */
+    async function getSongInfo(ext) { return null }
+    """.utf8)
+    #expect(MusicExtensionLibrary.script(in: listenify) != nil)
+    #expect(LXSourceLibrary.script(in: listenify) == nil)
+    let musicdl = Data("class QQMusicClient(BaseMusicClient):\n    pass\n".utf8)
+    #expect(MusicExtensionLibrary.script(in: musicdl) != nil)
+    let lx = Data("""
+    /*
+     * @name 洛雪源
+     */
+    const api = 'https://example.com/getSongInfo.php'
+    """.utf8)
+    #expect(MusicExtensionLibrary.script(in: lx) == nil)
+    #expect(LXSourceLibrary.script(in: lx) != nil)
 }

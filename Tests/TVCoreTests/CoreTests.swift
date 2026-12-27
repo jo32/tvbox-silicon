@@ -137,6 +137,32 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(channels[1].guideID == "id-2")
     #expect(channels[1].catchup == nil)
 }
+/// A playlist entry marked `radio="true"` is a radio station, not a TV channel; the header
+/// can declare the whole list. Unmarked and `radio="false"` entries stay TV, and the mark in a
+/// title is only a title.
+@Test func m3uRadioMark() throws {
+    let text = """
+    #EXTM3U
+    #EXTINF:-1 group-title="中国·广东" radio="true",广东新闻
+    https://radio.example/gd.mp3
+    #EXTINF:-1 group-title="央视",CCTV1
+    https://example.com/cctv1.m3u8
+    #EXTINF:-1 radio="false",Not Radio
+    https://example.com/not.m3u8
+    #EXTINF:-1,radio="true" in the title
+    https://example.com/title.m3u8
+    """
+    let channels = try Playlist.parse(text, origin: base)
+    #expect(channels.map(\.isRadio) == [true, false, false, false])
+    #expect(channels[0].group == "中国·广东")
+
+    let declared = """
+    #EXTM3U x-yingxia-type="radio"
+    #EXTINF:-1 group-title="中国·央广",中国之声
+    https://radio.example/zgzs.m3u8
+    """
+    #expect(try Playlist.parse(declared, origin: base).map(\.isRadio) == [true])
+}
 @Test func txtGroupsAndDeduplication() throws {
     let text = "新闻,#genre#\n一台,https://example.com/1.m3u8\n一台,https://example.com/1.m3u8\n体育,#genre#\n二台,https://example.com/2.m3u8"
     let channels = try Playlist.parse(text, origin: base)

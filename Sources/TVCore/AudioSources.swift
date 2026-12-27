@@ -33,14 +33,31 @@ extension MusicTrack {
     }
 }
 
-/// A radio station the listener added by its stream address (#9083, #6714, #5003, #4575, #2200):
-/// live sound with no episodes, played in the music player like a podcast episode, except there is
+/// A radio station: added by hand by its stream address (#9083, #6714, #5003, #4575, #2200), or
+/// brought in by a radio playlist subscription added at the one add-a-source entrance — an M3U
+/// whose entries are marked `radio="true"` (or whose header declares `x-yingxia-type="radio"`).
+/// Live sound with no episodes, played in the music player like a podcast episode, except there is
 /// no place to resume and nothing to mark played.
 public struct RadioStation: Codable, Hashable, Sendable, Identifiable {
     public var name: String
     public var stream: URL
+    /// The playlist's `group-title` (a country, a province), for the Radio page's sections.
+    /// Nil for a station added by hand; optional so stations saved before it still decode.
+    public var group: String?
+    /// The playlist's `tvg-logo`, shown as the station's artwork.
+    public var logo: URL?
+    /// The subscription that brought this station in; nil for one added by hand. A refresh
+    /// replaces only its own subscription's stations, and removing the subscription removes
+    /// them — a hand-added station is never touched by either.
+    public var source: URL?
+    /// The request headers the playlist entry named, when it named any.
+    public var headers: [String: String]?
     public var id: String { stream.absoluteString }
-    public init(name: String, stream: URL) { self.name = name; self.stream = stream }
+    public init(name: String, stream: URL, group: String? = nil, logo: URL? = nil,
+                source: URL? = nil, headers: [String: String]? = nil) {
+        self.name = name; self.stream = stream; self.group = group; self.logo = logo
+        self.source = source; self.headers = headers
+    }
 
     /// A station from what the listener typed: the address must be a web stream, and an unnamed
     /// station takes its host's name. Nil for anything else, so a typo adds nothing.
@@ -52,11 +69,35 @@ public struct RadioStation: Codable, Hashable, Sendable, Identifiable {
         return RadioStation(name: named.isEmpty ? host : named, stream: url)
     }
 
+    /// The stations a downloaded playlist holds, or nil when it is not a radio playlist: at
+    /// least half its entries must be marked radio, so a TV live list — whose entries carry no
+    /// mark — is never taken for one, and a mixed list gives up its radio entries only.
+    /// `declared`: a combined manifest declared this entry radio, so an unmarked list is taken
+    /// whole — the declaration is the mark. Without it the entries must carry the mark.
+    public static func list(from data: Data, origin: URL, headers: [String: String] = [:],
+                            declared: Bool = false) -> [RadioStation]? {
+        // Only an M3U can carry the mark; anything else is another kind's to recognise, and a
+        // large JSON or XML document is not split into playlist lines to find that out.
+        let text = Playlist.text(data)
+        let opening = text.prefix(4096).components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? ""
+        guard opening.hasPrefix("#EXTM3U") || opening.hasPrefix("#EXTINF:"),
+              let channels = try? Playlist.parse(text, origin: origin, headers: headers),
+              !channels.isEmpty else { return nil }
+        let marked = channels.filter(\.isRadio)
+        guard declared || marked.count * 2 >= channels.count else { return nil }
+        let radio = declared && marked.isEmpty ? channels : marked
+        return radio.map {
+            RadioStation(name: $0.name, stream: $0.url, group: $0.group.isEmpty ? nil : $0.group,
+                         logo: $0.logo, source: origin, headers: $0.headers.isEmpty ? nil : $0.headers)
+        }
+    }
+
     /// The station as the music player plays it: its name, Radio as its artist, its stream as the
     /// address. The context's source key is what `Store` resolves and records by.
     public var track: MusicTrack {
         let context = PlaybackHistoryContext(origin: stream, sourceKey: Self.sourceKey, sourceName: "Radio",
-                                             videoID: stream.absoluteString, videoName: name, poster: nil,
+                                             videoID: stream.absoluteString, videoName: name, poster: logo,
                                              episodeID: stream.absoluteString, episodeName: name, episodeFlag: "")
         var track = MusicTrack(source: context, address: stream.absoluteString)
         track.artists = [L10n.text("Radio")]
@@ -77,22 +118,105 @@ public struct RadioStation: Codable, Hashable, Sendable, Identifiable {
     public static func adding(_ station: RadioStation, to stations: [RadioStation]) -> [RadioStation] {
         stations.contains { $0.stream == station.stream } ? stations : stations + [station]
     }
+    /// `existing` with `source`'s stations replaced by `incoming`: hand-added stations and other
+    /// subscriptions' stations stay, and a stream already kept from elsewhere is not duplicated —
+    /// the copy already there wins, so removing this subscription later can't take it away.
+    public static func merging(_ incoming: [RadioStation], from source: URL,
+                               into existing: [RadioStation]) -> [RadioStation] {
+        let kept = existing.filter { $0.source != source }
+        let known = Set(kept.map(\.stream))
+        var seen = Set<URL>()
+        return kept + incoming.filter { !known.contains($0.stream) && seen.insert($0.stream).inserted }
+    }
+}
+
+/// A radio playlist subscription: the address it is fetched from again on refresh, and when it
+/// last arrived. Its stations are the `RadioStation`s whose `source` is this address.
+public struct RadioSubscription: Codable, Hashable, Sendable, Identifiable {
+    public var address: URL
+    public var name: String?
+    public var fetched: Date?
+    public var id: String { address.absoluteString }
+    public init(address: URL, name: String? = nil, fetched: Date? = nil) {
+        self.address = address; self.name = name; self.fetched = fetched
+    }
+    public static let storageKey = "radio.subscriptions"
+    public static func load(from defaults: UserDefaults = .standard) -> [RadioSubscription] {
+        guard let data = defaults.data(forKey: storageKey),
+              let subscriptions = try? JSONDecoder().decode([RadioSubscription].self, from: data) else { return [] }
+        return subscriptions
+    }
+    public static func save(_ subscriptions: [RadioSubscription], to defaults: UserDefaults = .standard) {
+        defaults.set(try? JSONEncoder().encode(subscriptions), forKey: storageKey)
+    }
 }
 
 /// The listener's stations, for the Radio page and its count in Music's library.
 @MainActor @Observable public final class RadioStations {
     public static let shared = RadioStations()
     public private(set) var all: [RadioStation]
+    public private(set) var subscriptions: [RadioSubscription]
     @ObservationIgnored private let defaults: UserDefaults
 
-    public init(defaults: UserDefaults = .standard) { self.defaults = defaults; all = RadioStation.load(from: defaults) }
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        all = RadioStation.load(from: defaults)
+        subscriptions = RadioSubscription.load(from: defaults)
+    }
 
     public func add(_ station: RadioStation) { keep(RadioStation.adding(station, to: all)) }
     public func remove(_ station: RadioStation) { keep(all.filter { $0.stream != station.stream }) }
+
+    /// Keeps a radio playlist just downloaded at the add-a-source entrance (or refreshed there):
+    /// its stations replace the ones this address brought in before, and the subscription is
+    /// remembered for the Radio page to refresh or remove. Returns how many stations it holds.
+    @discardableResult
+    public func keep(_ stations: [RadioStation], from address: URL, name: String? = nil) -> Int {
+        keep(RadioStation.merging(stations, from: address, into: all))
+        let held = all.filter { $0.source == address }.count
+        var next = subscriptions.filter { $0.address != address }
+        next.append(RadioSubscription(address: address,
+                                      name: name ?? subscriptions.first { $0.address == address }?.name,
+                                      fetched: Date()))
+        keepSubscriptions(next)
+        return held
+    }
+
+    /// Fetches a subscription again and replaces its stations with what it holds now. A failure
+    /// — the address unreachable, or no longer a radio playlist — keeps the stations already
+    /// there and throws, so the page can say the refresh failed instead of emptying the list.
+    public func refresh(_ subscription: RadioSubscription, http: HTTPClient = HTTPClient()) async throws {
+        let (data, finalURL) = try await http.get(subscription.address, fresh: true,
+                                                  limit: HTTPClient.subscriptionLimit)
+        guard let stations = RadioStation.list(from: data, origin: finalURL) else {
+            throw TVError.unsupported(L10n.text("This address no longer holds a radio playlist."))
+        }
+        // The stations keep the address the listener added, even when it now redirects, so the
+        // subscription row and its stations stay matched.
+        keep(stations.map { station in
+            var station = station; station.source = subscription.address; return station
+        }, from: subscription.address)
+    }
+
+    public func refreshAll(http: HTTPClient = HTTPClient()) async {
+        for subscription in subscriptions { try? await refresh(subscription, http: http) }
+    }
+
+    /// Removes a subscription and the stations it brought in; hand-added stations stay.
+    public func remove(_ subscription: RadioSubscription) {
+        keep(all.filter { $0.source != subscription.address })
+        keepSubscriptions(subscriptions.filter { $0.address != subscription.address })
+    }
+
     private func keep(_ stations: [RadioStation]) {
         guard stations != all else { return }
         all = stations
         RadioStation.save(stations, to: defaults)
+    }
+    private func keepSubscriptions(_ next: [RadioSubscription]) {
+        guard next != subscriptions else { return }
+        subscriptions = next
+        RadioSubscription.save(next, to: defaults)
     }
 }
 

@@ -5304,3 +5304,15 @@
 "Get a Token on Bangumi" = "去 Bangumi 获取令牌";
 "Paste the token here" = "在这里粘贴令牌";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "在网页上登录后创建令牌并复制。令牌只保存在本设备的钥匙串中。";
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "已添加电台订阅（%lld 个电台）。在音乐 › 电台收听。";
+"This address lists %lld subscriptions. They were added and routed to their sections." = "此地址包含 %lld 个订阅，已添加并分流到各自模块。";
+"This address no longer holds a radio playlist." = "此地址已不再是电台订阅。";
+"Add a station by its stream address, or add a radio playlist where sources are added, and it plays live here." = "按流地址添加电台，或在添加源处添加电台订阅，即可在这里直播收听。";
+"Search Stations" = "搜索电台";
+"Added by Hand" = "手动添加";
+"A radio playlist could not be refreshed; its stations stay as they were." = "电台订阅刷新失败，电台列表保持不变。";
+"%lld stations" = "%lld 个电台";
+
+"Added the music extension “%@”. Manage it in Sources › Music." = "已添加音乐扩展“%@”。在源 › 音乐中管理。";
+
+"%lld sources from one address" = "一个地址带来的 %lld 个源";

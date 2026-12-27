@@ -934,16 +934,43 @@ struct PodcastNewEpisodesView: View {
     }
 }
 
-/// Radio (#9083): stations the listener added by stream address, played live in the music player.
-/// A station is a name and a stream; there are no episodes, no places and nothing to mark played.
+/// Radio (#9083): stations added by hand by stream address, and radio playlist subscriptions
+/// added at the one add-a-source entrance, grouped as their lists group them (a country, a
+/// province). Played live in the music player; there are no episodes, no places and nothing
+/// to mark played.
 struct RadioView: View {
     @Environment(Store.self) private var store
-    private var stations: [RadioStation] { RadioStations.shared.all }
+    private var library: RadioStations { RadioStations.shared }
+    private var stations: [RadioStation] { library.all }
     @State private var name = ""
     @State private var address = ""
+    @State private var query = ""
     @State private var refused = false
+    @State private var refreshFailed = false
 
     private var candidate: RadioStation? { RadioStation.make(name: name, address: address) }
+
+    /// The stations on show, by group in the order the groups first appear; hand-added
+    /// stations (no group) keep their place among them.
+    private struct Section: Identifiable {
+        var group: String
+        var stations: [RadioStation]
+        var id: String { group }
+    }
+    private var grouped: [Section] {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        let shown = needle.isEmpty ? stations : stations.filter {
+            $0.name.localizedCaseInsensitiveContains(needle)
+                || ($0.group?.localizedCaseInsensitiveContains(needle) ?? false)
+        }
+        var order: [String] = [], byGroup: [String: [RadioStation]] = [:]
+        for station in shown {
+            let group = station.group ?? L10n.text("Added by Hand")
+            if byGroup[group] == nil { order.append(group) }
+            byGroup[group, default: []].append(station)
+        }
+        return order.map { Section(group: $0, stations: byGroup[$0] ?? []) }
+    }
 
     var body: some View {
         ScrollView {
@@ -953,10 +980,27 @@ struct RadioView: View {
                 #endif
                 if stations.isEmpty {
                     EmptyResults(symbol: "antenna.radiowaves.left.and.right", title: L10n.text("No Radio Stations Yet"),
-                                 message: L10n.text("Add a station by its stream address, and it plays live here."))
-                }
-                ForEach(stations) { station in
-                    row(station)
+                                 message: L10n.text("Add a station by its stream address, or add a radio playlist where sources are added, and it plays live here."))
+                } else {
+                    #if !os(tvOS)
+                    TextField(L10n.text("Search Stations"), text: $query)
+                        .textFieldStyle(.roundedBorder)
+                        .autocorrectionDisabled()
+                    #endif
+                    if refreshFailed {
+                        Label(L10n.text("A radio playlist could not be refreshed; its stations stay as they were."),
+                              systemImage: "exclamationmark.triangle")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    ForEach(library.subscriptions) { subscription in
+                        subscriptionRow(subscription)
+                    }
+                    ForEach(grouped) { section in
+                        Text(section.group).font(.title3.weight(.bold)).padding(.top, 16)
+                        ForEach(section.stations) { station in
+                            row(station)
+                        }
+                    }
                 }
                 #if !os(tvOS)
                 VStack(alignment: .leading, spacing: 12) {
@@ -984,9 +1028,41 @@ struct RadioView: View {
             .glassRowInsets()
             .pageContainer()
         }
+        .refreshable { await library.refreshAll() }
         .screenBackdrop()
         .screenTitle(L10n.text("Radio"))
         .musicPlayerInset()
+    }
+
+    private func subscriptionRow(_ subscription: RadioSubscription) -> some View {
+        let count = stations.filter { $0.source == subscription.address }.count
+        return HStack(spacing: 12) {
+            Image(systemName: "antenna.radiowaves.left.and.right")
+                .font(.title2).foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(subscription.name ?? subscription.address.host() ?? subscription.address.absoluteString)
+                    .font(.body.weight(.medium)).lineLimit(1)
+                Text(L10n.text("%lld stations", count))
+                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14).frame(minHeight: 56)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.06)) }
+        .contextMenu {
+            Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") {
+                Task {
+                    do { try await library.refresh(subscription); refreshFailed = false }
+                    catch { refreshFailed = true }
+                }
+            }
+            Divider()
+            Button(L10n.text("Unsubscribe"), menuIcon: "minus.circle", role: .destructive) {
+                library.remove(subscription)
+            }
+        }
+        .accessibilityIdentifier("radio.subscription")
     }
 
     private func row(_ station: RadioStation) -> some View {
@@ -1019,8 +1095,12 @@ struct RadioView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button(L10n.text("Remove Station"), menuIcon: "trash", role: .destructive) {
-                RadioStations.shared.remove(station)
+            // A subscription's station comes back on its next refresh, so only a hand-added
+            // one is removed here; the subscription itself is removed above.
+            if station.source == nil {
+                Button(L10n.text("Remove Station"), menuIcon: "trash", role: .destructive) {
+                    library.remove(station)
+                }
             }
         }
         .accessibilityIdentifier("radio.station")
@@ -1029,7 +1109,7 @@ struct RadioView: View {
     private func add() {
         guard let candidate else { refused = true; return }
         refused = false
-        RadioStations.shared.add(candidate)
+        library.add(candidate)
         name = ""
         address = ""
     }

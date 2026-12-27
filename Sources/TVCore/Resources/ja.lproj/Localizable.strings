@@ -5306,3 +5306,15 @@
 "Get a Token on Bangumi" = "Bangumiでトークンを取得";
 "Paste the token here" = "ここにトークンを貼り付け";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "ページでサインインし、トークンを作成してコピーします。トークンはこのデバイスのキーチェーンにのみ保存されます。";
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "ラジオプレイリストを追加しました（%lld 局）。ミュージック › ラジオで聴けます。";
+"This address lists %lld subscriptions. They were added and routed to their sections." = "このアドレスには %lld 件の購読が含まれ、追加されて各セクションに振り分けられました。";
+"This address no longer holds a radio playlist." = "このアドレスはもうラジオプレイリストではありません。";
+"Add a station by its stream address, or add a radio playlist where sources are added, and it plays live here." = "ストリームアドレスで局を追加するか、ソースの追加場所でラジオプレイリストを追加すると、ここでライブ再生できます。";
+"Search Stations" = "局を検索";
+"Added by Hand" = "手動で追加";
+"A radio playlist could not be refreshed; its stations stay as they were." = "ラジオプレイリストを更新できませんでした。局の一覧はそのままです。";
+"%lld stations" = "%lld 局";
+
+"Added the music extension “%@”. Manage it in Sources › Music." = "音楽拡張「%@」を追加しました。ソース › 音楽で管理できます。";
+
+"%lld sources from one address" = "1つのアドレスからのソース %lld 件";

@@ -1739,6 +1739,27 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("settings.autoUpdateSubscriptions")
                     .accessibilityValue(mode.title)
                 }
+                // One address that brought several kinds in: refresh or remove it whole.
+                ForEach(store.manifestParents, id: \.address) { parent in
+                    Button {
+                        Task { await store.refreshManifest(parent.address) }
+                    } label: {
+                        LibraryRow(symbol: "k-list-blue", tint: .blue,
+                                   title: SubscriptionEntry(address: parent.address).title,
+                                   value: L10n.text("%lld sources from one address", parent.children))
+                    }
+                    .tileButton()
+                    .contextMenu {
+                        Button { Task { await store.refreshManifest(parent.address) } } label: {
+                            Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
+                        }
+                        Button(role: .destructive) { store.removeManifest(parent.address) } label: {
+                            Label(L10n.text("Remove"), menuIcon: "trash")
+                        }
+                        .tint(.red)
+                    }
+                    .accessibilityIdentifier("sources.manifest." + parent.address)
+                }
                 if removable > 1 {
                     RouteLink {
                         #if os(tvOS)

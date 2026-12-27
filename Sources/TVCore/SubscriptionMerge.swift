@@ -135,15 +135,27 @@ extension Subscription {
     var tag: String { String(PluginChecksum.sha256(Data(origin.absoluteString.utf8)).prefix(6)) }
 
     /// The subscriptions a directory (多仓) lists: `urls` as [{name, url}], or `storeHouse` as
-    /// [{sourceName, sourceUrl}]. Nil when the document is not a directory.
+    /// [{sourceName, sourceUrl}]. Nil when the document is not a directory. A directory's entries
+    /// arrive switched off, for the viewer to choose among.
+    ///
+    /// A combined manifest — `{"yingxia": {"version": 1, "entries": [{"type": …, "name": …,
+    /// "url": …}]}}` — lists one address per kind (video, live, radio, book, comic, music,
+    /// podcast, rss) for the one add-a-source entrance to route each to its section. Its entries
+    /// arrive switched on: the manifest is the choice, already made. The declared `type` is a
+    /// hint only; each entry is still recognised by its content when fetched, so a wrong or
+    /// missing type routes by what the address actually holds.
     public static func directory(_ data: Data, origin: URL) -> [SubscriptionEntry]? {
         guard let raw = try? SubscriptionDocument.decode(data), raw["sites"] == nil, raw["lives"] == nil else { return nil }
         var seen = Set<String>()
-        let entries = ((raw["urls"]?.array ?? []) + (raw["storeHouse"]?.array ?? [])).compactMap { item -> SubscriptionEntry? in
+        func entry(_ item: JSONValue, enabled: Bool) -> SubscriptionEntry? {
             guard let fields = item.object, let text = (fields["url"] ?? fields["sourceUrl"])?.string,
                   let url = try? WebAddress.resolve(text, relativeTo: origin), seen.insert(url.absoluteString).inserted else { return nil }
-            return SubscriptionEntry(address: url.absoluteString, name: (fields["name"] ?? fields["sourceName"])?.string ?? "", enabled: false)
+            return SubscriptionEntry(address: url.absoluteString, name: (fields["name"] ?? fields["sourceName"])?.string ?? "", enabled: enabled,
+                                     parent: origin.absoluteString, kind: fields["type"]?.string)
         }
+        let manifest = (raw["yingxia"]?.object?["entries"]?.array ?? []).compactMap { entry($0, enabled: true) }
+        let listed = ((raw["urls"]?.array ?? []) + (raw["storeHouse"]?.array ?? [])).compactMap { entry($0, enabled: false) }
+        let entries = manifest + listed
         return entries.isEmpty ? nil : entries
     }
 }
@@ -161,13 +173,24 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
     /// switched off; entries saved before these existed decode as on.
     public var sitesEnabled: Bool = true
     public var liveEnabled: Bool = true
+    /// The combined manifest / directory address that listed this entry, when it arrived through
+    /// one and was not already added by hand. Refreshing that address re-lists its children:
+    /// new ones arrive, ones it no longer lists go, and removing the parent removes them —
+    /// a hand-added entry (no parent) is never touched by either. Nil on entries saved before
+    /// this existed, and cleared when the viewer adds the address by hand.
+    public var parent: String?
+    /// The kind the manifest declared for this entry (`video`, `radio`, …), a hint recognition
+    /// honours for content that could be two kinds (an unmarked M3U declared radio is radio;
+    /// a marked one declared live stays live). Nil when nothing declared one.
+    public var kind: String?
     public var id: String { address }
     public init(address: String, name: String = "", enabled: Bool = true, note: String = "",
-                sitesEnabled: Bool = true, liveEnabled: Bool = true) {
+                sitesEnabled: Bool = true, liveEnabled: Bool = true, parent: String? = nil, kind: String? = nil) {
         self.address = address; self.name = name; self.enabled = enabled; self.note = note
         self.sitesEnabled = sitesEnabled; self.liveEnabled = liveEnabled
+        self.parent = parent; self.kind = kind
     }
-    private enum CodingKeys: String, CodingKey { case address, name, enabled, note, sitesEnabled, liveEnabled }
+    private enum CodingKeys: String, CodingKey { case address, name, enabled, note, sitesEnabled, liveEnabled, parent, kind }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -178,6 +201,8 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
         note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
         sitesEnabled = try values.decodeIfPresent(Bool.self, forKey: .sitesEnabled) ?? true
         liveEnabled = try values.decodeIfPresent(Bool.self, forKey: .liveEnabled) ?? true
+        parent = try values.decodeIfPresent(String.self, forKey: .parent)
+        kind = try values.decodeIfPresent(String.self, forKey: .kind)
     }
     /// Its name, else where it lives and its file: many subscriptions share a host such as
     /// raw.githubusercontent.com, so a GitHub address reads as its repository. A Telegram channel reads as its @handle.
@@ -231,6 +256,15 @@ public enum SubscriptionImport: Sendable {
     case feed(URL, FeedDocument)
     /// An OPML list of feeds (#6035): every feed it names, for the RSS section to add at once.
     case feedList([FeedOutline])
+    /// A radio playlist: an M3U whose entries are marked `radio="true"` (or whose header
+    /// declares `x-yingxia-type="radio"`), and the address it was fetched from. It feeds
+    /// Music › Radio, grouped by each entry's `group-title`; a TV live list carries no such
+    /// mark and stays a subscription's live playlist.
+    case radioPlaylist([RadioStation], URL)
+    /// A Listenify music extension or a musicdl Python source, the script's text: it feeds
+    /// Music's extensions, as adding it on the Music page would. Recognised by what it defines
+    /// (`getSongInfo`, a `BaseMusicClient` subclass), never by a `.js`/`.py` suffix.
+    case musicExtension(String)
 }
 
 extension Subscription {
@@ -257,7 +291,8 @@ extension Subscription {
 extension HTTPClient {
     /// `fresh`: the viewer added the address by hand, so it reads what the address holds now, and a lone spider's script
     /// becomes the one its source runs. Adding a script again is how people get its new version (#1431).
-    public func subscriptionImport(_ address: URL, fresh: Bool = false, staging: ImportScript? = nil) async throws -> SubscriptionImport {
+    public func subscriptionImport(_ address: URL, fresh: Bool = false, staging: ImportScript? = nil,
+                                   hint: String? = nil) async throws -> SubscriptionImport {
         let (url, headers) = Subscription.headerSuffix(address)
         // A public Telegram channel's address is a subscription of its own; its page is not fetched as one.
         if let channel = TelegramSource.channel(url) { return .subscription(TelegramSource.subscription(channel, origin: url)) }
@@ -276,6 +311,15 @@ extension HTTPClient {
         if let pages = NovelSourceIndex.pages(from: data) { return .novelIndex(try await NovelSourceIndex.offers(pages: pages, http: self)) }
         if let servers = AListServer.list(from: data) { return .alist(servers) }
         if let entries = Subscription.directory(data, origin: finalURL) { return .directory(entries) }
+        // A marked radio playlist, before the subscription parse would take a bare M3U for a
+        // TV live list. The mark is required, never the suffix: both kinds are M3U.
+        // A manifest that declares this entry radio is believed over the missing mark (the
+        // declaration is the correction, remembered with the entry); one that declares it live
+        // keeps a marked list in Live. Anything else routes by content as before.
+        if hint != "live", let stations = RadioStation.list(from: data, origin: finalURL, headers: headers,
+                                                             declared: hint == "radio") {
+            return .radioPlaylist(stations, finalURL)
+        }
         // RSS/Atom and OPML are XML, so they are sniffed after every JSON kind above and confirmed
         // by parsing, before the page scan and the subscription parse: a feed's article HTML must
         // not read as a page of book source lists, and its commas and addresses must not read as a
@@ -294,6 +338,9 @@ extension HTTPClient {
         catch {
             // An LX Music source isn't a subscription, but people add one here to play music (#1177).
             if let script = LXSourceLibrary.script(in: data) { return .lxMusicSource(script) }
+            // A Listenify extension / musicdl source isn't a subscription either; it joins
+            // Music's extensions, as adding it on the Music page would.
+            if let script = MusicExtensionLibrary.script(in: data) { return .musicExtension(script) }
             // An AList server answers its address with its web page.
             if let server = await AList.probe(url, session: session) { return .alist([server]) }
             throw error

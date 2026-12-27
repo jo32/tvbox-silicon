@@ -1238,7 +1238,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if source.isRadio {
             guard let url = URL(string: source.address) else { throw TVError.invalidConfiguration }
             // No history context: nothing is written to Continue Watching, wherever it plays.
-            return Channel(name: context.videoName, group: L10n.text("Radio"), url: url)
+            let station = RadioStations.shared.all.first { $0.stream == url }
+            return Channel(name: context.videoName, group: L10n.text("Radio"), url: url,
+                           logo: station?.logo, headers: station?.headers ?? [:])
         }
         // A podcast episode plays its file, from where listening stopped (#7406).
         if let key = source.podcastKey {
@@ -1447,9 +1449,38 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 }
                 keepImported(selected, title: title, url: url, group: group)
             case .directory(let entries):
+                // Re-adding a manifest/directory refreshes it: children it brought in before
+                // that it no longer lists are removed, so one address stays the whole truth.
+                // Hand-added entries carry no parent and are never removed here.
+                let listed = Set(entries.map(\.address))
+                let parent = entries.first?.parent ?? url.absoluteString
+                let stale = subscriptions.filter { $0.parent == parent && !listed.contains($0.address) }
+                if !stale.isEmpty { removeSubscriptions(Set(stale.map(\.address))) }
                 let added = entries.filter { entry in !subscriptions.contains { $0.address == entry.address } }
                 subscriptions += added
-                notice = L10n.text("This address lists %lld subscriptions. They were added switched off; turn on the ones you want.", added.count)
+                // One already listed switched off is switched on by the manifest naming it.
+                for entry in entries where entry.enabled {
+                    if let index = subscriptions.firstIndex(where: { $0.address == entry.address }) {
+                        subscriptions[index].enabled = true
+                    }
+                }
+                // A combined manifest's entries arrive switched on (see `Subscription.directory`):
+                // fetch them now, so each kind routes to its section from this one address. A
+                // plain directory's arrive switched off, for the viewer to choose among.
+                let on = subscriptions.filter { entry in entry.enabled && entries.contains { $0.address == entry.address && $0.enabled } }
+                if on.isEmpty {
+                    notice = L10n.text("This address lists %lld subscriptions. They were added switched off; turn on the ones you want.", added.count)
+                } else {
+                    saveSubscriptionList()
+                    _ = await fetch(on)
+                    notice = L10n.text("This address lists %lld subscriptions. They were added and routed to their sections.", added.count)
+                }
+            case .radioPlaylist(let stations, let playlist):
+                // A marked radio playlist goes to Music › Radio, grouped as the list groups it,
+                // and is remembered there for refresh; it is not a live playlist.
+                let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
+                let held = RadioStations.shared.keep(stations, from: playlist, name: title.isEmpty ? nil : title)
+                notice = L10n.text("Added a radio playlist (%lld stations). Listen in Music › Radio.", held)
             case .comicSources(let count):
                 // Comic source lists feed Manga (and show it); they are listed under Subscriptions too.
                 // The name typed for it is kept, as a book source list's is (#3501).
@@ -1473,6 +1504,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 let source = try await LXSourceLibrary.shared.add(script: script, origin: ImportedFiles.isImported(url.absoluteString) ? nil : url)
                 notice = added.contains(source.id) ? L10n.text("“%@” is already added.", source.info.name)
                     : L10n.text("Added the LX Music source “%@”. Music plays songs through it; manage it in Sources › Music.", source.info.name)
+            case .musicExtension(let script):
+                // A Listenify extension / musicdl source joins Music's extensions (#1177's
+                // neighbour), as adding it on the Music page would.
+                let known = Set(MusicExtensionLibrary.shared.extensions.map(\.id))
+                guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
+                let item = try await MusicExtensionLibrary.shared.add(
+                    script: script, origin: ImportedFiles.isImported(url.absoluteString) ? nil : url)
+                notice = known.contains(item.id) ? L10n.text("“%@” is already added.", item.name)
+                    : L10n.text("Added the music extension “%@”. Manage it in Sources › Music.", item.name)
             case .alist(let servers):
                 // AList servers are browsed in Cloud Files, not merged as sources.
                 let saved = try AListServers.add(servers)
@@ -1537,6 +1577,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let entry = SubscriptionEntry(address: url.absoluteString, name: title)
         if let index = subscriptions.firstIndex(where: { $0.address == entry.address }) {
             subscriptions[index].enabled = true
+            // Added by hand now: it is the viewer's own, so a manifest refresh or removal
+            // must not take it away.
+            subscriptions[index].parent = nil; subscriptions[index].kind = nil
             if !title.isEmpty { subscriptions[index].name = title }
         } else { subscriptions.append(entry) }
         keep(value, for: entry)
@@ -1842,8 +1885,40 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         TitlePicture.moveOrigin(from: old, to: new, defaults: playbackDefaults)
     }
     func removeSubscription(_ entry: SubscriptionEntry) { removeSubscriptions([entry.address]) }
+
+    /// The combined manifests / directories that brought children in, each with how many of
+    /// its children are still listed — for the Manage section, where one address can be
+    /// refreshed or removed whole. The parent itself need not be a listed entry: a directory
+    /// is replaced by what it lists, and its children remember where they came from.
+    var manifestParents: [(address: String, children: Int)] {
+        var counts: [String: Int] = [:]
+        for entry in subscriptions { if let parent = entry.parent { counts[parent, default: 0] += 1 } }
+        return counts.sorted { $0.key < $1.key }.map { (address: $0.key, children: $0.value) }
+    }
+
+    /// Re-adds a manifest/directory address: new children arrive and route to their sections,
+    /// children it no longer lists are removed (see the directory case in `importTarget`).
+    func refreshManifest(_ address: String) async {
+        await importSubscription(address: address)
+    }
+
+    /// Removes a manifest/directory and every child it brought in; hand-added entries stay.
+    func removeManifest(_ address: String) {
+        removeSubscriptions([address])
+    }
     /// Removes several subscriptions and their saved copies, then merges what is left once.
     func removeSubscriptions(_ addresses: Set<String>) {
+        // Removing a manifest/directory entry removes the children it brought in, and theirs
+        // in turn. Children carry their parent only when the parent brought them in, so a
+        // hand-added entry is never swept up.
+        var addresses = addresses
+        var grew = true
+        while grew {
+            grew = false
+            for entry in subscriptions where entry.parent.map(addresses.contains) == true && !addresses.contains(entry.address) {
+                addresses.insert(entry.address); grew = true
+            }
+        }
         let removed = subscriptions.filter { addresses.contains($0.address) }
         guard !removed.isEmpty else { return }
         let removedLiveSources = removed.flatMap { documents[$0.address]?.lives ?? [] }
@@ -1970,7 +2045,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Returns the entries that failed, each with why; their last copies stay. With a `limit` in seconds, one that takes
     /// longer fails; `arrived` hears how many are done.
     @discardableResult
-    private func fetch(_ entries: [SubscriptionEntry], limit: Double? = nil, arrived: ((Int) -> Void)? = nil) async -> [SourceRefresh.Failure] {
+    private func fetch(_ entries: [SubscriptionEntry], limit: Double? = nil, arrived: ((Int) -> Void)? = nil,
+                       depth: Int = 0, seen: Set<String> = []) async -> [SourceRefresh.Failure] {
         // A file added on another device has no copy here to read. Its row says so; it is not fetched, counted or
         // reported as a failed refresh (#842).
         let entries = entries.filter { entry in
@@ -1984,8 +2060,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 group.addTask {
                     do {
                         let url = try WebAddress.resolve(entry.address)
-                        guard let limit else { return (entry, .success(try await http.subscriptionImport(url, fresh: true))) }
-                        return (entry, .success(try await AgentToolKit.withTimeout(limit) { try await http.subscriptionImport(url, fresh: true) }))
+                        guard let limit else { return (entry, .success(try await http.subscriptionImport(url, fresh: true, hint: entry.kind))) }
+                        return (entry, .success(try await AgentToolKit.withTimeout(limit) { try await http.subscriptionImport(url, fresh: true, hint: entry.kind) }))
                     } catch is AgentToolError { return (entry, .failure(URLError(.timedOut))) }
                     catch { return (entry, .failure(error)) }
                 }
@@ -2006,6 +2082,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // lists, under Subscriptions too). Every receiver keys on the address, so one already
         // added by hand is refreshed in place, never duplicated.
         var routed: Set<String> = []
+        var nested: [([SubscriptionEntry], Set<String>)] = []
         for (entry, result) in results {
             let url = try? WebAddress.resolve(entry.address)
             let name = entry.name.isEmpty ? nil : entry.name
@@ -2013,8 +2090,23 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             case .success(.subscription(let value)): keep(value, for: entry)
             case .success(.directory(let listed)):
                 guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { continue }
+                // Children this address brought in before that it no longer lists go with the
+                // refresh; hand-added entries (no parent) stay.
+                let listedAddresses = Set(listed.map(\.address))
+                let parent = listed.first?.parent ?? entry.address
+                let stale = subscriptions.filter { $0.parent == parent && !listedAddresses.contains($0.address) }
+                if !stale.isEmpty { removeSubscriptions(Set(stale.map(\.address))) }
+                guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { continue }
                 let known = Set(subscriptions.map(\.address))
-                subscriptions.replaceSubrange(index...index, with: listed.filter { !known.contains($0.address) })
+                let fresh = listed.filter { !known.contains($0.address) }
+                subscriptions.replaceSubrange(index...index, with: fresh)
+                // A manifest inside a manifest: fetch its switched-on entries now, so each
+                // routes to its section from the one address. Depth-capped and cycle-guarded;
+                // a plain directory's entries arrive switched off and are not fetched.
+                let on = fresh.filter(\.enabled)
+                if depth < 3, !on.isEmpty, !seen.contains(entry.address) {
+                    nested.append((on, seen.union([entry.address])))
+                }
             case .success(.comicSources):
                 guard let url else { continue }
                 MangaStore.shared.addRepository(url, name: name)
@@ -2037,6 +2129,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     _ = try await LXSourceLibrary.shared.add(script: script, origin: ImportedFiles.isImported(url.absoluteString) ? nil : url)
                     routed.insert(entry.address)
                 } catch { fail(entry, error) }
+            case .success(.musicExtension(let script)):
+                guard let url else { continue }
+                do {
+                    _ = try await MusicExtensionLibrary.shared.add(script: script, origin: ImportedFiles.isImported(url.absoluteString) ? nil : url)
+                    routed.insert(entry.address)
+                } catch { fail(entry, error) }
             case .success(.feed(let address, let document)) where PodcastFeed.isPodcast(document):
                 // A feed of sound files goes to Music › Podcasts, as it does when added (#7406).
                 let episodes = PodcastFeed.episodes(document, feed: address)
@@ -2048,10 +2146,16 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             case .success(.feedList(let outlines)):
                 _ = importFeedList(outlines)
                 routed.insert(entry.address)
+            case .success(.radioPlaylist(let stations, let address)):
+                _ = RadioStations.shared.keep(stations, from: address, name: name)
+                routed.insert(entry.address)
             case .failure(let error):
                 Diagnostics.shared.failure("subscription", "refresh host=\(URL(string: entry.address)?.host() ?? "-")", error)
                 fail(entry, error)
             }
+        }
+        for (on, seen) in nested {
+            failures += await fetch(on, limit: limit, depth: depth + 1, seen: seen)
         }
         if !routed.isEmpty {
             subscriptions.removeAll { routed.contains($0.address) }

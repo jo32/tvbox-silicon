@@ -250,6 +250,16 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
     }
 
     public var enabled: [MusicExtension] { extensions.filter(\.enabled) }
+
+    /// The text of `data` when it reads as a music extension: a musicdl Python source (a
+    /// `BaseMusicClient` subclass), or a Listenify script defining `getSongInfo` — the very
+    /// definition the LX sniffer excludes, so the two never claim the same script. Adding it
+    /// still starts it and refuses it when it does not answer as an extension.
+    public static func script(in data: Data) -> String? {
+        guard data.count <= scriptLimit, let script = String(data: data, encoding: .utf8) else { return nil }
+        if MusicExtension.isMusicDL(script) { return script }
+        return LXSourceLibrary.definesSongInfo(script) ? script : nil
+    }
     public func item(_ id: String) -> MusicExtension? { extensions.first { $0.id == id } }
 
     /// Starts `script`, keeps it when it is a music extension (it lists or searches, and gives songs' addresses),
