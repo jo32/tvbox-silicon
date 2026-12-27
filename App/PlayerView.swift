@@ -1309,6 +1309,16 @@ private struct PlayerSurface: NSViewRepresentable {
         apply(policy.set(landscape: landscape))
     }
 
+    /// While the controls are locked, the screen stays the way it is (#10368).
+    static func hold(_ hold: Bool) {
+        guard available, holding != hold else { return }
+        holding = hold
+        let landscape = UIApplication.shared.appWindowScene?.effectiveGeometry.interfaceOrientation.isLandscape == true
+        if let request = policy.hold(hold ? landscape ? .landscape : .portrait : nil) { apply(request) }
+    }
+    /// Locked controls: a phone turned upright doesn't leave Full Screen.
+    private(set) static var holding = false
+
     /// Back to portrait (or unlocked on a large display) when the player closes, if landscape was held.
     static func release(forcePortrait: Bool = true) {
         if let request = policy.release(forcePortrait: forcePortrait) { apply(request) }
