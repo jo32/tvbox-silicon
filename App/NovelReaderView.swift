@@ -941,6 +941,7 @@ struct NovelReaderView: View {
             #else
             if chrome { controls.foregroundStyle(controlColors.text).transition(.opacity) }
             #endif
+            #if !os(tvOS)
             // Read Aloud went on while the reader browsed elsewhere (#10134): the page no longer follows
             // (`follow` keeps the reader's page), so offer the way back to the sentence being read.
             if readingAway {
@@ -959,6 +960,7 @@ struct NovelReaderView: View {
                 }
                 .transition(.opacity)
             }
+            #endif
         }
         .foregroundStyle(colors.text)
         #if os(iOS)
@@ -2147,12 +2149,15 @@ struct NovelReaderView: View {
     /// Back to the sentence being read, from wherever the reader browsed to (#10134).
     private func returnToReading() {
         guard let current = readAloud.current else { return }
-        if store.pageTurn == .pages {
-            guard let key = pageKey, let pages = model.pages(current.chapter, key) else { return }
+        if store.pageTurn == .pages, let key = pageKey, let pages = model.pages(current.chapter, key) {
             model.move(to: NovelPlace(chapter: current.chapter,
                                       location: pages.location(ofSpread: pages.spread(containing: current.range.location))))
-        } else if let line = model.lineID(containing: current.range.location, chapter: current.chapter) {
+        } else if store.pageTurn != .pages, let line = model.lineID(containing: current.range.location, chapter: current.chapter),
+                  model.typesetStart(ofLine: line) != nil {
             model.scroll(to: line, duration: 0.4)
+        } else {
+            // A chapter no longer laid out here is opened at the sentence.
+            Task { await model.open(current.chapter, location: current.range.location) }
         }
     }
 

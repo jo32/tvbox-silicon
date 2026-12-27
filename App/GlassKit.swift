@@ -1893,7 +1893,8 @@ struct PosterImage: View {
     private var resource: PosterResource? {
         _ = networkRound
         return url.map {
-            PosterResource(url: DataSaver.artwork($0, enabled: dataSaver, expensive: MusicNetworkPath.shared.expensive),
+            // Asked only while the switch is on: the first question starts watching the network.
+            PosterResource(url: dataSaver ? DataSaver.artwork($0, enabled: true, expensive: MusicNetworkPath.shared.expensive) : $0,
                            headers: headers)
         }
     }
@@ -1956,7 +1957,7 @@ struct PosterImage: View {
         return artwork(drawn)
         .contentShape(.rect)
         .onAppear { if failed { retries += 1 } }
-        .onReceive(NotificationCenter.default.publisher(for: MusicNetworkPath.changed)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: MusicNetworkPath.changed).receive(on: DispatchQueue.main)) { _ in
             if dataSaver { networkRound += 1 }
         }
         .onChange(of: failed ? PosterRetry.shared.round : 0) { before, _ in

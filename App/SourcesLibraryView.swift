@@ -62,8 +62,7 @@ enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
     }
     /// `entries` in the order shown: the stored order (as added, or as the viewer moved them), by name, by status (working first, refresh errors
     /// next, turned off last), or by when added (newest first).
-    func sorted(_ entries: [SubscriptionEntry], hasError: @escaping (SubscriptionEntry) -> Bool,
-                lastFetchedAt: (SubscriptionEntry) -> Date?) -> [SubscriptionEntry] {
+    func sorted(_ entries: [SubscriptionEntry], hasError: @escaping (SubscriptionEntry) -> Bool) -> [SubscriptionEntry] {
         switch self {
         case .custom:
             return entries
@@ -79,16 +78,16 @@ enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
                 return ra == rb ? a.offset < b.offset : ra < rb
             }.map(\.element)
         case .importTime:
-            return entries.sorted { a, b in
-                let dateA = a.addedAt ?? lastFetchedAt(a)
-                let dateB = b.addedAt ?? lastFetchedAt(b)
-                if dateA != dateB {
-                    if let dateA, let dateB { return dateA > dateB }
-                    return dateA != nil
+            // Those saved before the date was kept follow in their stored order: their last refresh says nothing about when
+            // they were added, and would reshuffle the list each time.
+            return entries.enumerated().sorted { a, b in
+                switch (a.element.addedAt, b.element.addedAt) {
+                case let (first?, second?) where first != second: return first > second
+                case (.some, nil): return true
+                case (nil, .some): return false
+                default: return a.offset < b.offset
                 }
-                let order = a.title.localizedStandardCompare(b.title)
-                return order == .orderedSame ? a.address < b.address : order == .orderedAscending
-            }
+            }.map(\.element)
         }
     }
 }
@@ -896,8 +895,7 @@ struct SourcesLibraryView: View {
         let away = hidesGrouped && !off && !selecting && subscriptionStatus == .all ? store.filedAway(subscriptions, groups: groups) : []
         let visible = away.isEmpty ? subscriptions
             : subscriptions.filter { !away.contains($0.address) || store.subscriptionErrors[$0.address] != nil }
-        let shown = subscriptionOrder.sorted(visible, hasError: { store.subscriptionErrors[$0.address] != nil },
-                                             lastFetchedAt: { store.documents[$0.address]?.importedAt })
+        let shown = subscriptionOrder.sorted(visible, hasError: { store.subscriptionErrors[$0.address] != nil })
         // Selecting, the header has Select All and Done in place of Refresh All and Add.
         LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
                        count: visible.count, refresh: refreshAllAction, refreshDisabled: store.importing, action: addAction,

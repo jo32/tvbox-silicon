@@ -285,10 +285,9 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     }
     // Off unless chosen, even on the hour.
     #expect(!PlayerHourlyClock.shows(enabled: false, at: at(12, 0, 0), calendar: calendar))
-    // The first seconds of the hour, then gone again.
+    // The first minute of the hour, then gone again.
     #expect(PlayerHourlyClock.shows(enabled: true, at: at(12, 0, 0), calendar: calendar))
-    #expect(PlayerHourlyClock.shows(enabled: true, at: at(13, 0, 9), calendar: calendar))
-    #expect(!PlayerHourlyClock.shows(enabled: true, at: at(13, 0, 10), calendar: calendar))
+    #expect(PlayerHourlyClock.shows(enabled: true, at: at(13, 0, 59), calendar: calendar))
     #expect(!PlayerHourlyClock.shows(enabled: true, at: at(12, 1, 0), calendar: calendar))
     #expect(!PlayerHourlyClock.shows(enabled: true, at: at(12, 59, 59), calendar: calendar))
 }

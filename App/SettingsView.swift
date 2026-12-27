@@ -802,6 +802,8 @@ enum KubaiSymbols {
         "aspectratio.fill": "k-shrink-indigo",
         "bell.badge.fill": "k-bell-alert-red",
         "bell.fill": "k-bell-red",
+        "bell.slash.fill": "k-bell-red",
+        "rectangle.portrait.fill": "k-image-blue",
         "bold": "k-bold-pink",
         "bold.italic.underline": "k-bold-pink",
         "bolt.fill": "k-zap-yellow",
@@ -1986,7 +1988,7 @@ struct FormSettingsView: View {
                 // Smaller artwork on cellular data (#5855); Wi-Fi keeps the full size.
                 Toggle(isOn: $dataSaver) {
                     FormLabel(symbol: "antenna.radiowaves.left.and.right", tint: .green, title: L10n.text("Data Saver"),
-                              subtitle: L10n.text("On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality."))
+                              subtitle: L10n.text("On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality."))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.dataSaver")
@@ -3147,6 +3149,8 @@ private extension FormSettingsView {
             keywords: ["info", "bitrate", "fps", "视频信息", "码率", "帧率"])
         add(.playbackRow("infoHideAfter"), title: L10n.text("Hide Video Info After"), section: secPlayback,
             keywords: ["info", "hide", "timer", "视频信息", "隐藏", "自动"])
+        add(.playbackRow("dataSaver"), title: L10n.text("Data Saver"), section: secPlayback,
+            keywords: ["data", "cellular", "traffic", "picture", "poster", "省流量", "流量", "蜂窝", "海报"])
         add(.playbackRow("networkSpeed"), title: L10n.text("Show Network Speed"), section: secPlayback,
             subtitle: L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player."),
             keywords: ["network", "speed", "bitrate", "download", "网速", "速度", "码率", "下载"])
@@ -3238,6 +3242,8 @@ private extension FormSettingsView {
         add(.showVideoInfo, title: L10n.text("Show Video Info"), section: secPlayback, subtitle: SettingsNote.playbackInfo,
             keywords: ["info", "fps", "bitrate", "codec", "resolution", "信息", "码率", "帧率", "分辨率"])
         // Rows that only show under another one (Always Show, Hide Video Info After) are left out: they may not be there.
+        add(.playbackRow("dataSaver"), title: L10n.text("Data Saver"), section: secPlayback,
+            keywords: ["data", "cellular", "traffic", "picture", "poster", "省流量", "流量", "蜂窝", "海报"])
         add(.playbackRow("networkSpeed"), title: L10n.text("Show Network Speed"), section: secPlayback,
             keywords: ["network", "speed", "bitrate", "download", "网速", "速度", "码率", "下载"])
         add(.playbackRow("bufferAhead"), title: L10n.text("Buffer Ahead"), section: secPlayback, subtitle: BufferAhead.note(),
@@ -4047,7 +4053,7 @@ struct PlaybackSettingsView: View {
                 // Smaller artwork on cellular data (#5855); Wi-Fi keeps the full size.
                 Toggle(isOn: $dataSaver) {
                     FormLabel(symbol: "antenna.radiowaves.left.and.right", tint: .green, title: L10n.text("Data Saver"),
-                              subtitle: L10n.text("On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality."))
+                              subtitle: L10n.text("On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality."))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.dataSaver")

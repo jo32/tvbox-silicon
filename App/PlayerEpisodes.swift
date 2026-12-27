@@ -526,11 +526,10 @@ struct PlayerEpisodesSheet: View {
 
     // Landscape fits more columns than portrait, so adaptive() shrinks each one toward its minimum: 76pt cut a
     // three-digit Chinese label to 第 3… (#3153). Labels in digits and Latin letters keep the small tile.
-    // A watched tile draws a check before the name, so the wide short tile keeps that room too (#10284).
     #if os(macOS)
-    private static let stillTile: CGFloat = 180, shortTile: CGFloat = 84, wideShortTile: CGFloat = 116, longTile: CGFloat = 220
+    private static let stillTile: CGFloat = 180, shortTile: CGFloat = 84, wideShortTile: CGFloat = 96, longTile: CGFloat = 220
     #else
-    private static let stillTile: CGFloat = 160, shortTile: CGFloat = 76, wideShortTile: CGFloat = 116, longTile: CGFloat = 220
+    private static let stillTile: CGFloat = 160, shortTile: CGFloat = 76, wideShortTile: CGFloat = 96, longTile: CGFloat = 220
     #endif
 
     /// Whether a card at its narrowest shows less than the whole title: one line above the file's detail, two without

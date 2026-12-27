@@ -123,12 +123,14 @@ actor PluginDownloads {
             pending[key] = nil
             let md5 = PluginChecksum.md5(data)
             cached[url] = Cached(data: data, expires: Date().addingTimeInterval(lifetime), used: Date(), md5: md5)
+            // Half of it where memory is short.
+            let budget = ProcessInfo.processInfo.physicalMemory < 5_000_000_000 ? 40_000_000 : 80_000_000
             // The plugin just fetched always stays, even alone over the budget: one up to `pluginSizeLimit` would
             // otherwise be read from disk and hashed again on every request it serves. The budget holds
             // two such bundles (a subscription's plain and full CatPawOpen entries, each past 25 MB):
             // at 40 MB they evicted each other, and every call alternating between them read and hashed
             // a whole bundle from disk again.
-            while cached.count > 8 || (cached.count > 1 && cached.values.reduce(0, { $0 + $1.data.count }) > 80_000_000) {
+            while cached.count > 8 || (cached.count > 1 && cached.values.reduce(0, { $0 + $1.data.count }) > budget) {
                 guard let oldest = cached.filter({ $0.key != url }).min(by: { $0.value.used < $1.value.used })?.key else { break }
                 cached[oldest] = nil
             }

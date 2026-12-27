@@ -371,6 +371,8 @@ import TVCore
         list.append(flag("always_show_clock", TVPlayerClock.alwaysKey, "Always Show Clock", page: playback, standard: false,
                          anchor: "playback", keywords: ["clock", "time", "always", "时钟", "时间", "始终显示"],
                          available: { _ in AppTools.platform == "tvOS" }))
+        list.append(flag("show_time_on_the_hour", PlayerHourlyClock.key, "Show Time on the Hour", page: playback, standard: false,
+                         anchor: "playback", keywords: ["clock", "time", "hour", "整点", "时间", "报时"], available: on(["iOS", "tvOS"])))
         // The remote's Select on a playing live channel (Apple TV).
         list.append(flag("live_select_opens_channels", LiveChannelZap.selectKey, "Select Opens the Channel List", page: playback, standard: true,
                          anchor: "playback", keywords: ["live", "remote", "select", "channel list", "直播", "遥控器", "确认键", "频道列表"],
@@ -519,6 +521,8 @@ import TVCore
                          anchor: "playback", keywords: ["swipe", "brightness", "volume", "亮度", "音量"]))
         list.append(flag("slide_switches_episodes", PictureSlide.episodesKey, "Switch Episodes", page: gestures, standard: false,
                          anchor: "playback", keywords: ["swipe", "slide", "next episode", "short drama", "上滑", "滑动", "下一集", "短剧"]))
+        list.append(flag("slide_right_switches_episodes", PictureSlide.rightEpisodesKey, "Brightness Left, Episodes Right", page: gestures, standard: false,
+                         anchor: "playback", keywords: ["swipe", "slide", "next episode", "short drama", "brightness", "上滑", "下一集", "短剧", "亮度"]))
         list.append(flag("scrub_preview_thumbnails", ScrubPreview.thumbnailsKey, "Scrub Preview Thumbnails", page: gestures, standard: true,
                          anchor: "playback", keywords: ["scrub", "preview", "thumbnail", "seek", "预览", "缩略图", "进度"]))
         list.append(texts("full_screen_orientation", FullScreenOrientation.key, "Full Screen Orientation", page: playback,

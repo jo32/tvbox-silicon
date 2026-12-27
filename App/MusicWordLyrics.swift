@@ -41,7 +41,7 @@ enum MusicLyricAlignment: Hashable {
     /// The side a line is drawn on. A second singer's lines go to the trailing side only when the
     /// `musicAlignsDuetLyrics` default is set: there is no switch for it yet, and until that look is chosen every
     /// line stays on the side it was.
-    static func shown(for line: MusicLyricLine, primaryAgent: String?) -> MusicLyricAlignment {
+    @MainActor static func shown(for line: MusicLyricLine, primaryAgent: String?) -> MusicLyricAlignment {
         // The listener's own alignment (#10038) wins over the style's side and the duet sides.
         if let picked = MusicLyricsLook.shared.pickedAlignment { return picked }
         return UserDefaults.standard.bool(forKey: "musicAlignsDuetLyrics") ? MusicLyricAlignment(line: line, primaryAgent: primaryAgent) : .leading

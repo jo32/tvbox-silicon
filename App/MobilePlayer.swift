@@ -1531,13 +1531,12 @@ struct MobilePlayerView: View {
     }
 
     /// With Always Show on, the time and battery stay in the top corner while the controls are hidden (#3061, #2089);
-    /// with Show Time on the Hour they come up by themselves for the first seconds of each hour (#7925).
+    /// with Show Time on the Hour they come up by themselves for the first minute of each hour (#7925).
     /// While the controls show, their own readout has it, so there are never two.
     @ViewBuilder private var statusCorner: some View {
         if showsStatus && (alwaysShowsStatus || hourlyShowsStatus) && !inline && !pip.active && playingOn == nil
             && (!chromeVisible || locked) {
-            // A second at a time only while the hourly choice is on: the readout itself ticks by the minute.
-            TimelineView(.periodic(from: .now, by: hourlyShowsStatus && !alwaysShowsStatus ? 1 : 60)) { context in
+            TimelineView(.everyMinute) { context in
                 if alwaysShowsStatus || PlayerHourlyClock.shows(enabled: hourlyShowsStatus, at: context.date) {
                     PlayerStatusCorner(speed: compactCorner ? session : nil)
                         .padding(.horizontal, 16).padding(.top, 10)

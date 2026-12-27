@@ -7,20 +7,13 @@ public enum TVPlayerClock {
     public static func shows(always: Bool, controls: Bool) -> Bool { always || controls }
 }
 
-/// The clock shown by itself on the hour (#7925): the corner readout (or the TV's clock) comes up for the
-/// first seconds of each hour and then goes again, for viewers who don't want it kept on the picture.
-/// Off unless chosen; Always Show still keeps it there the whole time.
+/// The clock shown by itself on the hour (#7925): the corner readout (or the TV's clock) comes up for the first minute of each
+/// hour and then goes again, for viewers who don't want it kept on the picture. A whole minute, so the clock still redraws only
+/// as the minute turns. Off unless chosen; Always Show still keeps it there the whole time.
 public enum PlayerHourlyClock {
     public static let key = "player.timeOnHour"
-    /// How long into the hour it stays.
-    public static let seconds: Double = 10
-
     public static func shows(enabled: Bool, at date: Date, calendar: Calendar = .current) -> Bool {
-        guard enabled else { return false }
-        let parts = calendar.dateComponents([.minute, .second, .nanosecond], from: date)
-        guard parts.minute == 0 else { return false }
-        let into = Double(parts.second ?? 60) + Double(parts.nanosecond ?? 0) / 1_000_000_000
-        return into < seconds
+        enabled && calendar.component(.minute, from: date) == 0
     }
 }
 

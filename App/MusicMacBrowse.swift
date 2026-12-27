@@ -217,7 +217,8 @@ struct MusicBrowseShelves: View {
                         }
                     if shelfStyle == .list {
                         LazyVStack(alignment: .leading, spacing: 8) {
-                            ForEach(items) { MusicCollectionListRow(collection: $0) }
+                            // The heading opens the rest.
+                            ForEach(items.prefix(5)) { MusicCollectionListRow(collection: $0) }
                         }
                     } else {
                         ScrollStrip(overlayArrows: true, arrowCenter: MusicBrowseMetrics.cover / 2) { tiles(items) }
@@ -365,8 +366,9 @@ private struct MusicSongCell: View {
         }
         #else
         HStack(spacing: 10) {
+            // A cover that opens the album says nothing of playing on hover.
             artwork
-                .overlay { if current || hovering { MusicPlayingBadge(current: current) } }
+                .overlay { if current || hovering && !opensAlbum { MusicPlayingBadge(current: current) } }
             labels(current: current, title: 12.5, artist: 11.5)
             MusicRowHeart(track: track, revealed: hovering)
             MusicTrackMenu(tracks: [track])
@@ -390,6 +392,13 @@ private struct MusicSongCell: View {
         #endif
     }
 
+    private var opensAlbum: Bool {
+        #if os(macOS)
+        openRoute != nil && MusicAlbumLookup.hasAlbumID(track) && albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize)
+        #else
+        false
+        #endif
+    }
     @ViewBuilder private var artwork: some View {
         #if os(macOS)
         if let openRoute, MusicAlbumLookup.hasAlbumID(track),
@@ -537,7 +546,7 @@ private struct MusicSongTableRow: View {
                     MusicArtwork(url: track.artwork, size: 36)
                     #endif
                 }
-                .overlay { if current || hovering { MusicPlayingBadge(current: current) } }
+                .overlay { if current || hovering && !(opensAlbum && !picking) { MusicPlayingBadge(current: current) } }
             }
             HStack(spacing: 6) {
                 Text(track.displayTitle).lineLimit(1)
@@ -579,6 +588,14 @@ private struct MusicSongTableRow: View {
                 Button(L10n.text("Go to Album")) { openRoute(MusicAlbumMenu.route(for: track)) }
             }
         }
+        #endif
+    }
+
+    private var opensAlbum: Bool {
+        #if os(macOS)
+        openRoute != nil && MusicAlbumLookup.hasAlbumID(track) && albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize)
+        #else
+        false
         #endif
     }
 

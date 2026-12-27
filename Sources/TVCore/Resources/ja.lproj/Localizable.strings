@@ -5322,7 +5322,7 @@
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "ページでサインインし、トークンを作成してコピーします。トークンはこのデバイスのキーチェーンにのみ保存されます。";
 
 "Data Saver" = "データセーバー";
-"On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality." = "モバイルデータなど料金のかかるネットワークでは、アートワークを小さいサイズで読み込みます。Wi-Fiではフル品質のままです。";
+"On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality." = "モバイル通信などの従量制ネットワークでは、TMDB の画像を小さいサイズで読み込みます。Wi-Fi では高画質のままです。";
 "Minimal" = "最小限";
 "Full" = "フル";
 "A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "プリセットで範囲、サイズ、不透明度、速度、行間、密度、コメントの種類をまとめて設定します。どれかを変更するとカスタムになります。";
@@ -5332,3 +5332,4 @@
 "%lld MB" = "%lld MB";
 "Back to Reading" = "朗読中の場所へ戻る";
 "Brightness Left, Episodes Right" = "左は明るさ、右はエピソード切替";
+"Lyrics Medium" = "中字";

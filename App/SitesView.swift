@@ -6755,7 +6755,7 @@ extension VideoDetailView {
     /// The width of the small tiles when every name is short (第1集, 01, 4K国语), or nil for two-line cards. The tiles
     /// are as wide as the widest name, at least 64 points: a fixed 64 cut off names of four or five characters such as
     /// 4K国语 or 第100集 (#290). Measures one name, in the same pass that checks their lengths.
-    /// A watched tile draws a check before the name; without that room a three-digit label truncated (#10284).
+    /// A watched tile's name shrinks a little beside its check (#10284).
     private func compactTileWidth(_ items: [Episode]) -> CGFloat? {
         var widest = "", widestUnits = 0, widestDetail = ""
         for item in items {
@@ -6771,21 +6771,13 @@ extension VideoDetailView {
         #if os(macOS)
         let font = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
         let small = NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .regular)
-        let checkFont = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .bold)
-        let check = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: checkFont.pointSize, weight: .bold))?
-            .size.width ?? checkFont.pointSize
         #else
         let font = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
         let small = UIFont.monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .regular)
-        let checkFont = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .bold)
-        let check = UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(font: checkFont))?.size.width
-            ?? checkFont.pointSize
         #endif
         let text = max((widest as NSString).size(withAttributes: [.font: font]).width,
                        (widestDetail as NSString).size(withAttributes: [.font: small]).width)
-        // Padding, the playing episode's bold, and the watched check with its spacing (#10284).
-        return EpisodeCompactTiles.width(measuredText: text, watchMark: check)
+        return EpisodeCompactTiles.width(measuredText: text)
     }
 
     /// An episode: a small tile for short names (第1集, 01), a two-line card for long ones, TMDB's still above the name
@@ -6835,7 +6827,7 @@ extension VideoDetailView {
                         // Cut in the middle, not at the tail: drive filenames share a long common head and differ at
                         // the tail ("2026.09.04-花少世界…第1期上"), so tail truncation made episodes indistinguishable
                         // (#3574; same trick as poster titles, #3244).
-                        Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2).truncationMode(.middle)
+                        Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2).truncationMode(.middle).minimumScaleFactor(compact ? 0.65 : 1)
                             .multilineTextAlignment(compact ? .center : .leading)
                         if let detail { EpisodeFileDetail(detail: detail) }
                     }

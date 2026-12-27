@@ -2080,6 +2080,13 @@ private struct DiscoverCollection: View {
     }
 }
 
+struct DiscoverTVGenre: Identifiable {
+    let id: Int
+    let title: String
+    let filter: TMDBCatalog.Filter
+    let posters: [URL]
+}
+
 #if os(tvOS)
 /// A collection on the TV, measured from Rex's running app (BoardListFeatureCell): an 855×676 card on the banner's
 /// colour; the banner is not a button, a More pill on it opens the list, and the titles on the rail below lift one
@@ -2300,13 +2307,6 @@ private struct DiscoverTVStudioCard: View {
         }
         .frame(width: 316, height: 136).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)).foregroundStyle(.white)
     }
-}
-
-struct DiscoverTVGenre: Identifiable {
-    let id: Int
-    let title: String
-    let filter: TMDBCatalog.Filter
-    let posters: [URL]
 }
 
 /// A genre: a small fan of its covers beside its name.

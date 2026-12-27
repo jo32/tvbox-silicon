@@ -14,31 +14,15 @@ import XCTest
         let later = entry("https://example.com/later", name: "Later",
                           addedAt: Date(timeIntervalSince1970: 20))
 
-        let sorted = SubscriptionDisplaySort.importTime.sorted([earlier, later], hasError: { _ in false },
-                                                               lastFetchedAt: { _ in nil })
+        let sorted = SubscriptionDisplaySort.importTime.sorted([earlier, later], hasError: { _ in false })
         XCTAssertEqual(sorted.map(\.address), [later.address, earlier.address])
     }
 
-    func testImportTimeFallsBackToFetchDateThenStableNameAndAddress() {
-        let sameB = entry("https://example.com/b", name: "Same", addedAt: Date(timeIntervalSince1970: 40))
-        let sameA = entry("https://example.com/a", name: "Same", addedAt: Date(timeIntervalSince1970: 40))
-        let legacyOlder = entry("https://example.com/legacy-older", name: "Legacy",
-                                addedAt: nil)
-        let legacyNewer = entry("https://example.com/legacy-newer", name: "Legacy",
-                                addedAt: nil)
-        let noDateZ = entry("https://example.com/z", name: "Zulu")
-        let noDateA = entry("https://example.com/a-no-date", name: "Alpha")
-        let fetchedAt = [
-            legacyOlder.address: Date(timeIntervalSince1970: 10),
-            legacyNewer.address: Date(timeIntervalSince1970: 20),
-        ]
-
-        let sorted = SubscriptionDisplaySort.importTime.sorted(
-            [legacyOlder, noDateZ, sameB, noDateA, legacyNewer, sameA],
-            hasError: { _ in false }, lastFetchedAt: { fetchedAt[$0.address] })
-        XCTAssertEqual(sorted.map(\.address),
-                       [sameA.address, sameB.address, legacyNewer.address, legacyOlder.address,
-                        noDateA.address, noDateZ.address])
+    func testImportTimeKeepsUndatedEntriesLastInTheirStoredOrder() {
+        let dated = entry("https://example.com/dated", name: "Dated", addedAt: Date(timeIntervalSince1970: 40))
+        let undatedB = entry("https://example.com/b", name: "B"), undatedA = entry("https://example.com/a", name: "A")
+        let sorted = SubscriptionDisplaySort.importTime.sorted([undatedB, undatedA, dated], hasError: { _ in false })
+        XCTAssertEqual(sorted.map(\.address), [dated.address, undatedB.address, undatedA.address])
     }
 
     func testImportTimeSortRunsAfterStatusFilter() {
@@ -52,8 +36,7 @@ import XCTest
             SubscriptionStatusFilter.on.keeps($0, hasError: false)
         }
 
-        let sorted = SubscriptionDisplaySort.importTime.sorted(visible, hasError: { _ in false },
-                                                               lastFetchedAt: { _ in nil })
+        let sorted = SubscriptionDisplaySort.importTime.sorted(visible, hasError: { _ in false })
         XCTAssertEqual(sorted.map(\.address), [onNewest.address, onOlder.address])
     }
 }

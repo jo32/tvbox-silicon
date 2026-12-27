@@ -18,21 +18,8 @@ import Testing
         #expect(!EpisodeCompactTiles.isShortTitle("第100集 加更"))
     }
 
-    @Test func widthReservesTheWatchedCheckForThreeDigitLabels() {
-        // A 第315集 title measured at 54 points used to become a 74-point tile (54 + 20). The check and its
-        // spacing need about 14 + 6 more, which is why a watched three-digit label truncated (#10284).
-        let measured: CGFloat = 54
-        let watchMark: CGFloat = 14
-        let previous = max(EpisodeCompactTiles.minimum, (measured + EpisodeCompactTiles.chrome).rounded(.up))
-        let width = EpisodeCompactTiles.width(measuredText: measured, watchMark: watchMark)
-        #expect(previous == 74)
-        #expect(width == 94)
-        #expect(width > previous)
-        #expect(width >= measured + EpisodeCompactTiles.chrome + watchMark + EpisodeCompactTiles.watchSpacing)
-    }
-
     @Test func widthKeepsTheOriginalMinimum() {
-        #expect(EpisodeCompactTiles.width(measuredText: 10, watchMark: 12) == EpisodeCompactTiles.minimum)
-        #expect(EpisodeCompactTiles.width(measuredText: 80, watchMark: 0) == 106)
+        #expect(EpisodeCompactTiles.width(measuredText: 10) == 64)
+        #expect(EpisodeCompactTiles.width(measuredText: 79.5) == 100)
     }
 }

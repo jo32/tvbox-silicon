@@ -5322,7 +5322,7 @@
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "페이지에서 로그인한 뒤 토큰을 만들어 복사하세요. 토큰은 이 기기의 키체인에만 저장됩니다.";
 
 "Data Saver" = "데이터 절약";
-"On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality." = "셀룰러 등 비용이 드는 네트워크에서는 아트워크를 더 작은 크기로 불러옵니다. Wi-Fi에서는 전체 품질을 유지합니다.";
+"On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality." = "셀룰러 등 종량제 네트워크에서는 TMDB 이미지를 작은 크기로 불러옵니다. Wi-Fi에서는 고화질을 유지합니다.";
 "Minimal" = "최소";
 "Full" = "전체";
 "A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "프리셋은 영역, 크기, 불투명도, 속도, 간격, 밀도, 댓글 종류를 한 번에 설정합니다. 하나라도 바꾸면 사용자 지정이 됩니다.";
@@ -5332,3 +5332,4 @@
 "%lld MB" = "%lld MB";
 "Back to Reading" = "읽는 곳으로 돌아가기";
 "Brightness Left, Episodes Right" = "왼쪽 밝기, 오른쪽 에피소드 전환";
+"Lyrics Medium" = "중간 굵기";

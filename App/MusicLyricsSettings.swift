@@ -151,7 +151,7 @@ struct MusicLyricsSettingsView: View {
         switch weight {
         case "light": L10n.text("Lyrics Light")
         case "regular": L10n.text("Regular")
-        case "medium": L10n.text("Medium")
+        case "medium": L10n.text("Lyrics Medium")
         case "semibold": L10n.text("Semibold")
         case "bold": L10n.text("Bold")
         default: L10n.text("Default")

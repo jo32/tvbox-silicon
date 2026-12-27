@@ -26,6 +26,8 @@ struct WatchNowTVPage: View {
             ZStack(alignment: .top) {
                 if showHero {
                     WatchNowTVBackdrop(state: hero, width: proxy.size.width, height: heroHeight)
+                } else {
+                    DiscoverBackdrop(paint: nil, width: proxy.size.width, heroHeight: heroHeight, scrollY: 0, trailer: nil, playsTrailer: false)
                 }
                 ScrollViewReader { reader in
                     ScrollView {

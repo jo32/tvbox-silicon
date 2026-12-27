@@ -5322,7 +5322,7 @@
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain.";
 
 "Data Saver" = "Data Saver";
-"On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality." = "On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality.";
+"On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality." = "On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality.";
 "Minimal" = "Minimal";
 "Full" = "Full";
 "A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom.";
@@ -5332,3 +5332,4 @@
 "%lld MB" = "%lld MB";
 "Back to Reading" = "Back to Reading";
 "Brightness Left, Episodes Right" = "Brightness Left, Episodes Right";
+"Lyrics Medium" = "Medium";

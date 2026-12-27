@@ -1149,7 +1149,13 @@ struct DiscoverFollowingView: View {
         .onChange(of: pastShown, initial: true) {
             guard pastShown, !placed, let target = agenda.first(where: { $0.date >= today }) else { return }
             placed = true
-            Task { @MainActor in proxy.scrollTo("day-\(target.date)", anchor: .top) }
+            // Its week first: the days of a week the lazy column hasn't built yet can't be scrolled to. Then the day, a
+            // little down, clear of the week's heading pinned at the top.
+            Task { @MainActor in
+                if let week = weeks.first(where: { $0.start <= target.date && target.date <= $0.end }) { proxy.scrollTo(week.start, anchor: .top) }
+                try? await Task.sleep(for: .milliseconds(50))
+                proxy.scrollTo("day-\(target.date)", anchor: UnitPoint(x: 0.5, y: 0.09))
+            }
         }
         }
         .navigationTitle(L10n.text("Following Calendar"))

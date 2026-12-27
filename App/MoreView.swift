@@ -180,7 +180,7 @@ extension AppSection {
         switch icons.glyph(for: rawValue) {
         case .kubai(let name)?: TabIconPalette.hasArtwork(name) ? name : kubai
         case .system(let name)?: TabIconPalette.hasSymbol(name) ? name : kubai
-        case nil: kubai
+        case nil: self == .incognito && !Incognito.shared.isOn ? "k-eye-blue" : kubai
         }
     }
 }

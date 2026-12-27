@@ -53,6 +53,18 @@ enum MusicLyricsFace: String, CaseIterable, Identifiable {
         }
     }
 
+    /// A picked weight by its saved name (#10038), or nil for each style's own.
+    static func weight(_ name: String) -> Font.Weight? {
+        switch name {
+        case "light": .light
+        case "regular": .regular
+        case "medium": .medium
+        case "semibold": .semibold
+        case "bold": .bold
+        default: nil
+        }
+    }
+
     private static let bold: Set<Font.Weight> = [.semibold, .bold, .heavy, .black]
 
     /// The face for word-timed lines at a picked weight (#10038); book faces have only regular and bold.
@@ -171,14 +183,7 @@ extension MusicLyricsColor {
 
     /// The weight the listener picked for every line (#10038), or nil for each style's own.
     var pickedWeight: Font.Weight? {
-        switch appearance.weight {
-        case "light": .light
-        case "regular": .regular
-        case "medium": .medium
-        case "semibold": .semibold
-        case "bold": .bold
-        default: nil
-        }
+        MusicLyricsFace.weight(appearance.weight)
     }
 
     /// Changes when the face or a downloaded face does, for layouts kept between frames (MusicLyricDrawing).

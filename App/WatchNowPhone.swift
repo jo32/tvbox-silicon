@@ -41,6 +41,8 @@ struct WatchNowPhonePage: View {
             ZStack(alignment: .top) {
                 if showHero {
                     WatchNowPhoneBackdrop(state: hero, entries: entries, width: proxy.size.width, height: heroHeight, leads: leads, usesPosterTint: usesPosterTint)
+                } else {
+                    Backdrop()
                 }
                 ScrollViewReader { scroller in
                 ScrollView {

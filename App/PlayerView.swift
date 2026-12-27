@@ -5223,8 +5223,7 @@ struct TVPlayerTitleRow: View {
                 .opacity(shows ? 1 : 0)
                 .padding(.bottom, Metrics.tagsBottom)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-            // A second at a time only while the hourly choice is on (#7925); otherwise by the minute, as before.
-            TimelineView(.periodic(from: .now, by: hourlyShowsClock && !alwaysShowsClock ? 1 : 60)) { context in
+            TimelineView(.everyMinute) { context in
                 // As the status bar shows it: no AM or PM.
                 Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
                     .font(.system(size: Metrics.font, weight: .semibold)).monospacedDigit()

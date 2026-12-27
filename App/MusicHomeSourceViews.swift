@@ -458,7 +458,7 @@ struct MusicHomeLayoutEditor: View {
                 Text(L10n.text("Drag a shelf to move it."))
             }
             if !shelves.isEmpty {
-                Section(L10n.text("Music Shelves")) {
+                Section {
                     ForEach(shelves) { shelf in
                         Text(shelf.title).lineLimit(1)
                             .contextMenu {
@@ -475,15 +475,17 @@ struct MusicHomeLayoutEditor: View {
                     .onMove {
                         shelfOrder = MusicBrowse.storingShelfOrder(RowOrder.move(shelfIDs, fromOffsets: $0, toOffset: $1), preserving: previousShelfOrder)
                     }
+                } header: {
+                    Text(L10n.text("Music Shelves"))
                 } footer: {
                     Text(L10n.text("Drag a shelf to move it."))
                 }
             }
             // Shelves hidden from their heading's menu (#6866), each with its way back.
-            let shelves = MusicBrowse.hiddenShelves(hiddenShelves)
-            if !shelves.isEmpty {
+            let away = MusicBrowse.hiddenShelves(hiddenShelves)
+            if !away.isEmpty {
                 Section(L10n.text("Hidden")) {
-                    ForEach(shelves) { shelf in
+                    ForEach(away) { shelf in
                         HStack {
                             Text(shelf.title).lineLimit(1)
                             Spacer(minLength: 8)

@@ -481,7 +481,7 @@ public enum DanmakuPreset: String, CaseIterable, Sendable {
     public var values: Values {
         switch self {
         case .minimal:
-            Values(area: .quarter, fontSize: 18, opacity: 0.65, speed: DanmakuStyle.standardSpeed,
+            Values(area: .quarter, fontSize: 18, opacity: 0.7, speed: DanmakuStyle.standardSpeed,
                    scrolling: true, top: false, bottom: false, colors: false, spacing: 1.7, density: .fewest)
         case .standard:
             Values(area: DanmakuArea.standard, fontSize: DanmakuStyle.standardFontSize,
