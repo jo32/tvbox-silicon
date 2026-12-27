@@ -5335,3 +5335,17 @@
 "Lyrics Medium" = "中等";
 "Watching Now" = "在看";
 "%lld episodes watched" = "看過 %lld 集";
+
+/* Settings › Local Cache › AI Models */
+"AI Models" = "AI 模型";
+"Colors black-and-white comic pages" = "為黑白漫畫上色";
+"Reads comic pages for Translate Page" = "辨識漫畫裡的文字，供「翻譯本頁」使用";
+"Sharpens anime and comic pages quickly" = "讓動畫和漫畫更清晰，速度快";
+"Sharpens the most and removes compression noise" = "最清晰，並去除壓縮雜訊";
+"Reads novels aloud" = "朗讀小說";
+"Turns speech in videos into subtitles" = "把影片裡的語音變成字幕";
+"Speech" = "語音";
+"These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time." = "這些模型在本機執行，不包含在 App 裡。首次用到時會自動下載，也可以在這裡提前下載。";
+"Delete %@?" = "刪除「%@」？";
+"It downloads again the next time it's needed." = "下次用到時會重新下載。";
+"Download" = "下載";

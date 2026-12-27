@@ -641,6 +641,9 @@ enum QALaunch {
         } else if section == self.section, page == "cache" {
             // `-qaPage cache`: Settings › Local Cache (cached comics among it), with or without a subscription.
             CacheSettingsView()
+        } else if section == self.section, page == "ai-models" {
+            // `-qaPage ai-models`: Settings › Local Cache › AI Models.
+            AIModelsView()
         } else if section == self.section, page == "store" {
             // `-qaPage store`: Settings › Store as the Mac and Apple TV open it; `-qaWishes <url>` for a local server.
             StoreView()
@@ -898,7 +901,7 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page.hasPrefix("downloads-show:") { return true }
-        return ["store", "site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "tv-sidebar", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "trakt", "bangumi", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["store", "site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "tv-sidebar", "cache", "playback", "loading-animation", "music-sound", "privacy", "app-lock", "licenses", "app-icon", "ai-models", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "trakt", "bangumi", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

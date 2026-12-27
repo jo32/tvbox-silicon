@@ -494,7 +494,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
             case "subtitleStyle", "subtitleSources", "subtitleLanguages", "subtitlePriority", "translationEngine": .subtitles
             default: .playback
             }
-        case .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
+        case .localCache, .aiModels, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
              .metadataProxy, .keepSourceIntro:
             .advanced
         default:
@@ -2555,6 +2555,7 @@ enum SettingsSearchTarget: Hashable, Sendable {
     case smoothMotion
     case sdrToHDR
     case localCache
+    case aiModels
     case jarRuntime
     case diagnostics
     case privacy
@@ -2590,6 +2591,7 @@ enum SettingsSearchTarget: Hashable, Sendable {
         // Rows of pages the Mac's search can't open: their page's row instead.
         case .followAlerts: return Self.watchNow.anchor
         case .subtitleTranslation: return Self.assistant.anchor
+        case .aiModels: return Self.localCache.anchor
         #endif
         case .playbackRow(let key): return "settings.search playback." + key
         default: return "settings.search \(self)"
@@ -2605,6 +2607,7 @@ private enum SettingsSubpage {
     case appearanceTabs
     case watchNow
     case assistant
+    case localCache
 
     @MainActor @ViewBuilder var page: some View {
         switch self {
@@ -2612,6 +2615,7 @@ private enum SettingsSubpage {
         case .appearanceTabs: AppearanceSettingsView()
         case .watchNow: WatchNowSettingsView()
         case .assistant: AssistantSettingsView()
+        case .localCache: CacheSettingsView()
         }
     }
 }
@@ -2624,6 +2628,7 @@ private extension SettingsSearchTarget {
         case .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
+        case .aiModels: return .localCache
         case .watchNowHeroTitle: return .appearanceTabs
         default: return nil
         }
@@ -2651,7 +2656,7 @@ enum SettingsRowAnchor {
             .iCloudSync, .trakt, .bangumi, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
-            .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .keepSourceIntro, .metadataProxy, .holdToQuit,
+            .smoothMotion, .sdrToHDR, .localCache, .aiModels, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .keepSourceIntro, .metadataProxy, .holdToQuit,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .website, .shareApp, .licenses,
         ]
     }
@@ -3341,6 +3346,8 @@ private extension FormSettingsView {
 
         add(.localCache, title: L10n.text("Local Cache"), section: secAdvanced,
             keywords: ["cache", "storage", "clear", "clean", "disk", "缓存", "清理", "空间"])
+        add(.aiModels, title: L10n.text("AI Models"), section: secAdvanced,
+            keywords: ["ai", "model", "download", "delete", "anime4k", "waifu2x", "模型", "下载", "上色", "语音"])
         if store.extrasUnlocked {
             add(.jarRuntime, title: L10n.text("JAR Runtime and Compatibility"), section: secAdvanced,
                 keywords: ["jar", "java", "jvm", "python", "node", "js", "runtime", "运行时", "兼容"])
