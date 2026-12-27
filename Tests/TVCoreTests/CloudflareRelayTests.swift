@@ -132,6 +132,19 @@ import Testing
         #expect(MangaHTTP.isChallenge(opened, Data()))
     }
 
+    /// MangaDex sends a browser's request on to a check page of its own, which loads (200). It is asked again as a
+    /// plain client, without being taken for a Cloudflare check.
+    @Test func aMoveToTheSitesOwnCheckIsNoticed() {
+        func page(_ url: String) -> HTTPURLResponse { HTTPURLResponse(url: URL(string: url)!, statusCode: 200, httpVersion: nil, headerFields: [:])! }
+        let asked = URL(string: "https://api.mangadex.org/manga?limit=1")!
+        let check = page("https://mangadex.org/edge/challenge?src=abc")
+        #expect(MangaHTTP.movedToCheck(asked, check))
+        #expect(!MangaHTTP.isChallenge(check, Data()))
+        #expect(!MangaHTTP.movedToCheck(asked, page(asked.absoluteString)))
+        #expect(!MangaHTTP.movedToCheck(asked, page("https://api.mangadex.org/comic/challenge-1")))
+        #expect(!MangaHTTP.movedToCheck(URL(string: "https://a.com/challenge")!, page("https://www.a.com/challenge")))
+    }
+
     /// A global search's check stays out of sight (#8126), and its failure doesn't refuse the site: opening the
     /// source by hand afterwards asks again, in sight. That check failing does refuse it, as before.
     @Test func aSearchCheckStaysOutOfSightAndDoesNotRefuseTheSite() async {
