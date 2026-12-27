@@ -16,7 +16,15 @@
     <dependency><groupId>org.smali</groupId><artifactId>baksmali</artifactId><version>2.5.2</version></dependency>
     <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-simple</artifactId><version>2.0.13</version></dependency>
     <dependency><groupId>de.femtopedia.dex2jar</groupId><artifactId>dex-translator</artifactId><version>2.4.37</version></dependency>
-    <dependency><groupId>com.google.android</groupId><artifactId>android</artifactId><version>4.1.1.4</version></dependency>
+    <!-- Its transitive org.json:json:20080701 is a second, older org.json beside android-json below:
+         lib/* order is unspecified, and when the 2008 jar answered first, JSONArray.remove(int) —
+         a standard Android method — threw NoSuchMethodError and the detail page blamed an unsupported
+         Android feature (#10491). android-json is the host's one org.json, as on Android itself. -->
+    <dependency><groupId>com.google.android</groupId><artifactId>android</artifactId><version>4.1.1.4</version>
+      <exclusions>
+        <exclusion><groupId>org.json</groupId><artifactId>json</artifactId></exclusion>
+      </exclusions>
+    </dependency>
     <!-- OkHttp 5 is what keiyoushi extensions link against (CompressionInterceptor,
          okhttp3.brotli). The 4.12 API TVBox spiders use is binary compatible;
          the whole host compiles and links against 5.4.0 unchanged. okhttp-zstd is
