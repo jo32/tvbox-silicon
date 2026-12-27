@@ -258,6 +258,7 @@ public enum MangaTextBubbles {
         guard size > 0, max(sizes.0, sizes.1) < size * 1.7 else { return false }
         let gap = vertical ? max(a.minX, b.minX) - min(a.maxX, b.maxX) : max(a.minY, b.minY) - min(a.maxY, b.maxY)
         let shared = vertical ? min(a.maxY, b.maxY) - max(a.minY, b.minY) : min(a.maxX, b.maxX) - max(a.minX, b.minX)
-        return gap < size * 0.45 && shared > (vertical ? min(a.height, b.height) : min(a.width, b.width)) * 0.5
+        // Rows stand further apart than columns do.
+        return gap < size * (vertical ? 0.45 : 0.8) && shared > (vertical ? min(a.height, b.height) : min(a.width, b.width)) * 0.5
     }
 }

@@ -510,7 +510,7 @@ import Vision
                 top = bottom - overlap
             }
             if lines.isEmpty || MangaTextBubbles.visionReads(seen.map(\.text), model: lines.map(\.text)) {
-                return seen.prefix(60).enumerated().map { Block(id: $0.offset, box: $0.element.box, original: $0.element.text) }
+                lines = seen.map { MangaTextLine(box: $0.box, text: $0.text, vertical: false) }
             }
             return MangaTextBubbles.bubbles(lines, aspect: Double(width) / Double(height)).prefix(60).enumerated().map {
                 Block(id: $0.offset, box: $0.element.box, original: $0.element.text, lines: $0.element.lines)
@@ -607,6 +607,7 @@ struct MangaPageTranslationOverlay: View {
             ZStack(alignment: .topLeading) {
                 ForEach(blocks) { block in
                     if let translated = block.translated {
+                        let paragraph = block.lines > 1 || block.box.height * drawn.height > block.box.width * drawn.width * 1.5
                         let box = CGRect(x: drawn.minX + block.box.minX * drawn.width,
                                          y: drawn.minY + block.box.minY * drawn.height,
                                          width: block.box.width * drawn.width,
@@ -617,8 +618,10 @@ struct MangaPageTranslationOverlay: View {
                             .multilineTextAlignment(.center)
                             .minimumScaleFactor(0.45)
                             .padding(.horizontal, 3).padding(.vertical, 1)
-                            .background(.black.opacity(0.68), in: RoundedRectangle(cornerRadius: 4))
-                            .frame(width: max(box.width, block.lines > 1 || box.height > box.width * 1.5 ? 44 : 24), height: max(box.height, 14))
+                            // A bubble's label covers all of its words: they showed around a translation shorter than they are.
+                            .frame(width: paragraph ? max(box.width, 44) : nil, height: paragraph ? max(box.height, 14) : nil)
+                            .background(.black.opacity(paragraph ? 0.8 : 0.68), in: RoundedRectangle(cornerRadius: 4))
+                            .frame(width: max(box.width, paragraph ? 44 : 24), height: max(box.height, 14))
                             .position(x: box.midX, y: box.midY)
                     }
                 }
