@@ -5305,3 +5305,6 @@
 "Get a Token on Bangumi" = "去 Bangumi 获取令牌";
 "Paste the token here" = "在这里粘贴令牌";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "在网页上登录后创建令牌并复制。令牌只保存在本设备的钥匙串中。";
+
+"Data Saver" = "省流模式";
+"On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality." = "在蜂窝数据等计费网络下，海报以较小尺寸加载；Wi-Fi 下保持高清。";

@@ -5307,3 +5307,6 @@
 "Get a Token on Bangumi" = "Get a Token on Bangumi";
 "Paste the token here" = "Paste the token here";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain.";
+
+"Data Saver" = "Data Saver";
+"On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality." = "On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality.";

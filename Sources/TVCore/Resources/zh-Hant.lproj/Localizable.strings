@@ -5305,3 +5305,6 @@
 "Get a Token on Bangumi" = "前往 Bangumi 取得權杖";
 "Paste the token here" = "在這裡貼上權杖";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "在網頁上登入後建立權杖並拷貝。權杖只儲存在本裝置的鑰匙圈中。";
+
+"Data Saver" = "省流模式";
+"On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality." = "在行動數據等計費網路下，海報以較小尺寸載入；Wi-Fi 下保持高清。";

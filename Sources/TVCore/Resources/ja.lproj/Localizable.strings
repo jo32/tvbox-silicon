@@ -5307,3 +5307,6 @@
 "Get a Token on Bangumi" = "Bangumiでトークンを取得";
 "Paste the token here" = "ここにトークンを貼り付け";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "ページでサインインし、トークンを作成してコピーします。トークンはこのデバイスのキーチェーンにのみ保存されます。";
+
+"Data Saver" = "データセーバー";
+"On cellular or other expensive networks, artwork loads at a lower size. Wi-Fi keeps full quality." = "モバイルデータなど料金のかかるネットワークでは、アートワークを小さいサイズで読み込みます。Wi-Fiではフル品質のままです。";
