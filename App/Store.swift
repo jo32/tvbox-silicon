@@ -325,6 +325,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var precacheMinutes: Int {
         didSet { if persistsChanges { defaults.set(precacheMinutes, forKey: StreamPrecache.minutesKey) } }
     }
+    /// A ceiling of the viewer's own on one precached prefix, in megabytes; 0 is none (#4166).
+    var precacheCapMegabytes: Int {
+        didSet { if persistsChanges { defaults.set(precacheCapMegabytes, forKey: StreamPrecache.capKey) } }
+    }
     /// Playback reaches this percentage before the next episode's beginning is fetched, as Senplayer's
     /// precache does: fast-forwards and abandoned episodes pull nothing.
     var precacheProgress: Int {
@@ -647,12 +651,17 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                                  subscription: subscriptionRevision, mergesSources: mergesHistorySources)
         if let cached = visibleFavoritesCache, cached.stamp == stamp { return cached.items }
         // Before a subscription has loaded nothing can be checked: hiding every favorite then flashed "No Favorites Yet".
-        guard subscription != nil else { return favorites.items }
-        let present = presentSourceKeys
+        guard let subscription else { return favorites.items }
+        let present = presentSourceKeys, drives = Set(subscription.sites.filter(\.isCloudFiles).map(\.sourceKey))
+        // A drive's titles carry the address of whichever subscription came first when they were saved, which another
+        // device, or another order here, doesn't have: they are here while the drive is signed in (#10258).
+        func opens(_ video: FavoriteVideo) -> Bool {
+            present.contains("\(video.origin.absoluteString)|\(video.sourceKey)") || drives.contains(video.sourceKey)
+        }
         let items = favorites.items.filter { item in
             switch item {
-            case .video(let video): present.contains("\(video.origin.absoluteString)|\(video.sourceKey)")
-            case .episode(let episode): present.contains("\(episode.video.origin.absoluteString)|\(episode.video.sourceKey)")
+            case .video(let video): opens(video)
+            case .episode(let episode): opens(episode.video)
             default: true
             }
         }
@@ -786,6 +795,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
+        precacheCapMegabytes = StreamPrecache.capMegabytes(library.defaults)
         precacheProgress = library.defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, library.defaults.integer(forKey: "precacheNextProgress")))
         guideAddresses = library.defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
         subscriptionAddress = ""
@@ -959,6 +969,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
+        precacheCapMegabytes = StreamPrecache.capMegabytes(library.defaults)
         precacheProgress = library.defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, library.defaults.integer(forKey: "precacheNextProgress")))
         guideAddresses = library.defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
         subscriptionAddress = ""; subscriptionName = ""; error = nil; notice = nil; importError = nil
@@ -1534,7 +1545,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Keeps an imported subscription (#3216): adds or turns on its entry, files it into `group`, remembers its address
     /// and says how many sources and live playlists came in.
     private func keepImported(_ value: Subscription, title: String, url: URL, group: String?) {
-        let entry = SubscriptionEntry(address: url.absoluteString, name: title)
+        let entry = SubscriptionEntry.newlyAdded(address: url.absoluteString, name: title)
         if let index = subscriptions.firstIndex(where: { $0.address == entry.address }) {
             subscriptions[index].enabled = true
             if !title.isEmpty { subscriptions[index].name = title }
@@ -2157,6 +2168,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sync.register("musicArtists", current: { favorites.artistSyncValues }, apply: { favorites.adoptArtists($0) })
         // Liked songs of the listener's own servers and folders, apart from "favorites", which older builds read whole.
         sync.register("musicOwnSongs", current: { favorites.ownSongSyncValues }, apply: { favorites.adoptOwnSongs($0) })
+        // Recently Played, as Continue Watching and Continue Reading are: newest change wins (#10359).
+        let musicLibrary = music.library
+        sync.register("musicHistory", delay: .seconds(30), modifiedAt: { $0.playedAt },
+                      current: { musicLibrary.historySyncValues }, apply: { musicLibrary.adoptHistory($0) })
         // The Favorites page's pins and folders (#7190, #1540), apart from "favorites" for the same reason.
         sync.register("favoritePins", current: { favorites.pinSyncValues }, apply: { favorites.adoptPins(CloudSync.ordered($0)) })
         sync.register("favoriteFolders", current: { favorites.folderSyncValues }, apply: { favorites.adoptFolders($0.map(\.value)) })
@@ -2173,6 +2188,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         favorites.onCollectionsChange = { sync.changed("musicCollections") }
         favorites.onArtistsChange = { sync.changed("musicArtists") }
         favorites.onOwnSongsChange = { sync.changed("musicOwnSongs") }
+        music.library.onHistoryChange = { sync.changed("musicHistory") }
         favorites.onChange = { sync.changed("favorites") }
         followed.onChange = { sync.changed("followedShows") }
         titles.onChange = { sync.changed("followedTitles") }
@@ -2283,11 +2299,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         DolbyVisionFEL.key: .bool, ObjectAudio.key: .bool,
         // General and appearance
         "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, MediaBadgeSetting.hiddenKey: .string, "content.appScript": .bool,
-        CoverShapePreference.key: .string, HeroTintPreference.key: .bool, PosterTitlePreference.key: .bool,
+        CoverShapePreference.key: .string, HeroTintPreference.key: .bool, HomeHeroPosterPreference.key: .bool, PosterTitlePreference.key: .bool,
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
         WatchNowHeroTitle.key: .string, BaiduQuality.key: .string,
         // The Music page's Edit Layout (#9128)
         MusicHomeSection.orderKey: .string, MusicHomeSection.hiddenKey: .string, MusicBrowse.hiddenShelvesKey: .string,
+        MusicBrowse.shelfOrderKey: .string, MusicBrowse.shelfStyleKey: .string,
         // Discover's Edit Layout (#6890)
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
         "discover.doubanMoviesShown": .bool, "discover.doubanSeriesShown": .bool, "discover.doubanVarietyShown": .bool,
@@ -2306,8 +2323,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Controls, gestures and player buttons
         PlayerButtons.speedKey: .bool, PlayerButtons.episodesKey: .bool,
         "player.keepControlsVisible": .bool, "player.controlsHideDelay": .double, "player.lockSide": .string, "player.backgroundSound": .bool,
-        LockPause.key: .bool, "player.pauseOnSettings": .bool, PictureInPicturePreference.returnsFullScreenKey: .bool, TVPlayerClock.alwaysKey: .bool,
-        "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, PictureSeek.spanKey: .double, "player.slidesLevels": .bool, PictureSlide.episodesKey: .bool,
+        LockPause.key: .bool, SilentSwitch.key: .bool, "player.pauseOnSettings": .bool, PictureInPicturePreference.returnsFullScreenKey: .bool, TVPlayerClock.alwaysKey: .bool, PlayerHourlyClock.key: .bool,
+        "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, PictureSeek.spanKey: .double, "player.slidesLevels": .bool, PictureSlide.episodesKey: .bool, PictureSlide.rightEpisodesKey: .bool,
         "player.scrubThumbnails": .bool, "player.button.pictureSize": .bool, "player.button.pictureAspect": .bool, "player.button.danmaku": .bool, "player.button.subtitles": .bool,
         "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool, PlayerButtons.skipKey: .bool, PlayerButtons.audioKey: .bool, MiniProgress.key: .bool, TimeBesideBar.key: .bool,
         // Danmaku
@@ -2352,8 +2369,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 continue
             }
             // The Music page's Edit Layout (#9128), outside the catalog too. Names it doesn't know are left out as it is read.
-            if key == MusicHomeSection.orderKey || key == MusicHomeSection.hiddenKey || key == MusicBrowse.hiddenShelvesKey {
+            if key == MusicHomeSection.orderKey || key == MusicHomeSection.hiddenKey || key == MusicBrowse.hiddenShelvesKey
+                || key == MusicBrowse.shelfOrderKey {
                 if case .string = value { accepted[key] = value } else { refused.insert(key) }
+                continue
+            }
+            if key == MusicBrowse.shelfStyleKey {
+                if case .string(let raw) = value, MusicBrowse.ShelfStyle(rawValue: raw) != nil { accepted[key] = value }
+                else { refused.insert(key) }
                 continue
             }
             if discoverLayoutSwitches.contains(key) {
@@ -2507,6 +2530,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 autoPlayNext = defaults.object(forKey: "autoPlayNextEpisode") == nil || defaults.bool(forKey: "autoPlayNextEpisode")
                 precacheNext = defaults.object(forKey: "precacheNextEpisode") == nil || defaults.bool(forKey: "precacheNextEpisode")
                 precacheMinutes = StreamPrecache.minutes(defaults)
+                precacheCapMegabytes = StreamPrecache.capMegabytes(defaults)
                 precacheProgress = defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, defaults.integer(forKey: "precacheNextProgress")))
                 guideAddresses = defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
                 launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
@@ -2688,8 +2712,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     func isFavorite(_ channel: Channel) -> Bool { favorites.contains(.live(channel)) }
 
     func catalogClient(for video: FavoriteVideo) -> CatalogClient? {
-        guard let config = subscription,
-              let site = config.sites.first(where: { $0.origin(or: config.origin) == video.origin && $0.sourceKey == video.sourceKey }) else { return nil }
+        guard let config = subscription else { return nil }
+        guard let site = config.sites.first(where: { $0.origin(or: config.origin) == video.origin && $0.sourceKey == video.sourceKey }) else {
+            // At the address the favorite has, so its page knows it as that favorite (`visibleFavorites`).
+            guard config.sites.contains(where: { $0.isCloudFiles && $0.sourceKey == video.sourceKey }) else { return nil }
+            return CloudFilesSource.drive(sourceKey: video.sourceKey).map { CloudFilesSource.client($0, origin: video.origin) }
+        }
         return CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
     }
     /// A saved title whose source is gone (#8305, #6170): instead of dead-ending with an error, search the
@@ -3019,8 +3047,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 }
                 guard precacheNext, !early || MusicNetworkPath.shared.allowsEarlyPrecache else { return }
                 await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers,
-                                                megabytes: early ? StreamPrecache.megabytes(seconds: 5, bytesPerSecond: bytesPerSecond)
-                                                                 : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond),
+                                                megabytes: early ? StreamPrecache.megabytes(seconds: 5, bytesPerSecond: bytesPerSecond,
+                                                                                            capMegabytes: precacheCapMegabytes)
+                                                                 : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond,
+                                                                                            capMegabytes: precacheCapMegabytes),
                                                 progressOwner: progressOwner)
                 if early {
                     Diagnostics.shared.record(.info, "catalog", "next episode first seconds precached flag=\(next.flag)")

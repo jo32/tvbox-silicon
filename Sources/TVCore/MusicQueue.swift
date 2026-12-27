@@ -325,15 +325,19 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         history.insert(entry, at: 0)
         if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
         scheduleSave()
+        onHistoryChange?()
     }
 
     /// The year's log on this device (`YearLogStore`): what leaves the history leaves it too.
     @ObservationIgnored public var year: YearLogStore?
+    /// Called after the viewer changes Recently Played (not after `adoptHistory`), for iCloud sync (#10359).
+    @ObservationIgnored public var onHistoryChange: (@MainActor () -> Void)?
 
     public func remove(_ entry: MusicHistoryEntry) {
         if let track = entry.track { year?.forget(track) }
         history.removeAll { $0.id == entry.id }
         scheduleSave()
+        onHistoryChange?()
     }
 
     /// Clears what the Music page lists as recent: the played entries and the Continue Playing card above them (#718).
@@ -341,6 +345,21 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         year?.forgetAll(.song)
         history = []
         resumePoint = nil
+        scheduleSave()
+        onHistoryChange?()
+    }
+
+    /// Recently Played as sync carries it, by entry id (#10359): the newest `historyLimit`, as kept here.
+    public var historySyncValues: [String: MusicHistoryEntry] {
+        Dictionary(history.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Another device's Recently Played merged in, newest first and capped as a local list is. The Continue
+    /// Playing point is this device's own and stays.
+    public func adoptHistory(_ items: [CloudSyncItem<MusicHistoryEntry>]) {
+        let next = Array(items.map(\.value).sorted { ($0.playedAt, $1.id) > ($1.playedAt, $0.id) }.prefix(Self.historyLimit))
+        guard next != history else { return }
+        history = next
         scheduleSave()
     }
 
