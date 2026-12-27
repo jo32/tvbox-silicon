@@ -44,6 +44,28 @@ public struct PodcastShow: Codable, Hashable, Sendable, Identifiable {
 }
 
 /// One episode of a podcast: an RSS item with a sound (or video) file attached.
+/// The order a show's episodes are listed and played in (#10296).
+public enum PodcastEpisodeOrder: String, CaseIterable, Sendable {
+    case newestFirst, oldestFirst
+
+    /// The episodes in this order. Undated ones keep the feed's order after the dated ones either way, as
+    /// the feed itself lists them newest first.
+    public func sorted(_ episodes: [PodcastEpisode]) -> [PodcastEpisode] {
+        switch self {
+        case .newestFirst: episodes
+        case .oldestFirst:
+            episodes.enumerated().sorted { lhs, rhs in
+                switch (lhs.element.published, rhs.element.published) {
+                case let (left?, right?): left == right ? lhs.offset < rhs.offset : left < right
+                case (_?, nil): true
+                case (nil, _?): false
+                case (nil, nil): lhs.offset < rhs.offset
+                }
+            }.map(\.element)
+        }
+    }
+}
+
 public struct PodcastEpisode: Codable, Hashable, Sendable, Identifiable {
     public var feed: URL
     /// The item's own key (`<guid>`), else its link or file.
