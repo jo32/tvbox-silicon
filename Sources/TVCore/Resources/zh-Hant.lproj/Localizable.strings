@@ -3612,7 +3612,7 @@
 "High" = "高";
 "HDR Strength" = "HDR 強度";
 "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "「HDR 強度」決定高光提亮多少；人臉等中間調保持不變。";
-"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "關注的劇集播出新集時收到通知。「追劇日曆」的選單裡也有同一個開關。";
+"Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch." = "關注的劇集播出新集，或上映前收藏的電影上映時收到通知。「追劇日曆」的選單裡也有同一個開關。";
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "它還能邊看邊翻譯字幕：在播放器的「字幕」選單裡開啟「用助理翻譯」。";
 "Check All" = "全部檢測";
 "Checking %@ of %@" = "正在檢測 %@/%@";
@@ -5149,6 +5149,11 @@
 "What It Shows" = "顯示內容";
 "Numbers" = "數字統計";
 "Most Watched" = "看得最多";
+"Video Tags Corner" = "影片標籤位置";
+"Top Left" = "左上角";
+"Top Right" = "右上角";
+"Bottom Left" = "左下角";
+"Bottom Right" = "右下角";
 "Recommended by Me" = "我的推薦";
 "Poster Wall" = "海報牆";
 "Month by Month" = "每月統計";
@@ -5190,12 +5195,8 @@
 "Unstar" = "取消星標";
 "New Chapters First" = "新章節優先";
 "Radio" = "電台";
-"Add a station by its stream address" = "按串流地址新增電台";
 "No Radio Stations Yet" = "還沒有電台";
-"Add a station by its stream address, and it plays live here." = "按串流地址新增電台，即可在此直播收聽。";
 "Add Station" = "新增電台";
-"Station Name" = "電台名稱";
-"Stream Address" = "串流地址";
 "That isn't a web stream address." = "這不是一個網路串流地址。";
 "Remove Station" = "刪除電台";
 "Refresh Subscriptions" = "重新整理訂閱";
@@ -5314,9 +5315,9 @@
 "2. Paste It Here" = "2. 貼到這裡";
 "Sign in on Bangumi's page, create an access token and copy it. It works for up to a year." = "在 Bangumi 網頁上登入，建立一個存取權杖並拷貝。權杖最長一年有效。";
 "The token stays in this device's Keychain. Scores show without signing in." = "權杖只儲存在本裝置的鑰匙圈中。不登入也會顯示評分。";
-"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished. Progress there never goes backward. Imported books, your own servers and Incognito are left out." = "你讀的漫畫和小說會在 Bangumi 上標為「在讀」，並記錄讀完的最後一章。那裡的進度不會倒退。匯入的書、你自己的伺服器和無痕模式不會同步。";
+"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out." = "你讀的漫畫和小說會在 Bangumi 上標為「在讀」，並記錄讀完的最後一章；看過的動畫劇集會標為「看過」。那裡的進度不會倒退。匯入的書、你自己的書籍伺服器和無痕模式不會同步。";
 "Connect to Bangumi" = "連接 Bangumi";
-"Sync your reading progress and rate what you read." = "同步閱讀進度，為讀過的作品評分。";
+"Sync the anime you watch and the books you read, and rate your books." = "同步看過的動畫和閱讀進度，為讀過的作品評分。";
 "Get a Token on Bangumi" = "前往 Bangumi 取得權杖";
 "Paste the token here" = "在這裡貼上權杖";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "在網頁上登入後建立權杖並拷貝。權杖只儲存在本裝置的鑰匙圈中。";
@@ -5333,8 +5334,41 @@
 "Back to Reading" = "回到正在朗讀";
 "Brightness Left, Episodes Right" = "左側亮度，右側切換集數";
 "Lyrics Medium" = "中等";
-"Video Tags Corner" = "影片標籤位置";
-"Top Left" = "左上角";
-"Top Right" = "右上角";
-"Bottom Left" = "左下角";
-"Bottom Right" = "右下角";
+"Watching Now" = "在看";
+"%lld episodes watched" = "看過 %lld 集";
+
+/* Coming Soon (#9110) */
+"Added to Favorites" = "已加入收藏";
+"We'll remind you the day it opens" = "上映當天會提醒你";
+"Remind Me" = "提醒我";
+"Turn Off Reminder" = "取消提醒";
+"In theaters today" = "今天上映";
+/* Settings › Local Cache › AI Models */
+"AI Models" = "AI 模型";
+"Colors black-and-white comic pages" = "為黑白漫畫上色";
+"Reads comic pages for Translate Page" = "辨識漫畫裡的文字，供「翻譯本頁」使用";
+"Sharpens anime and comic pages quickly" = "讓動畫和漫畫更清晰，速度快";
+"Sharpens the most and removes compression noise" = "最清晰，並去除壓縮雜訊";
+"Reads novels aloud" = "朗讀小說";
+"Turns speech in videos into subtitles" = "把影片裡的語音變成字幕";
+"Speech" = "語音";
+"These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time." = "這些模型在本機執行，不包含在 App 裡。首次用到時會自動下載，也可以在這裡提前下載。";
+"Delete %@?" = "刪除「%@」？";
+"It downloads again the next time it's needed." = "下次用到時會重新下載。";
+"Download" = "下載";
+
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "已加入電台列表（%lld 個電台），可在「音樂 › 電台」中收聽。";
+"“%@” couldn't be refreshed. Its stations stay as they were." = "「%@」重新整理失敗，原有電台保持不變。";
+"Add one station, or a whole radio playlist, and it plays live here." = "加入單個電台或整份電台列表，即可在這裡直播收聽。";
+"Add stations and radio playlists" = "加入電台和電台列表";
+"Paste one station's stream, or a playlist (M3U or TXT) of many. A playlist's stations are refreshed every day." = "貼上單個電台的串流地址，或包含多個電台的列表（M3U 或 TXT）。列表裡的電台每天更新。";
+"Station or Playlist Address" = "電台或列表地址";
+"My Stations" = "我的電台";
+"Radio Playlists" = "電台列表";
+"Search Stations" = "搜尋電台";
+"%lld stations" = "%lld 個電台";
+"Add in Sources" = "前往隨選來源加入";
+"Couldn't Refresh" = "重新整理失敗";
+"Stations and radio playlists, played live in Music." = "電台和電台列表，在音樂中直播收聽。";
+"Unsubscribe from “%@”" = "取消訂閱「%@」";
+"Radio Sources" = "電台來源";

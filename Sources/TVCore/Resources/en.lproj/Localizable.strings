@@ -3612,7 +3612,7 @@
 "High" = "High";
 "HDR Strength" = "HDR Strength";
 "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are.";
-"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch.";
+"Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch." = "Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch.";
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu.";
 "Check All" = "Check All";
 "Checking %@ of %@" = "Checking %@ of %@";
@@ -5149,6 +5149,11 @@
 "Watch with me" = "Watch with me";
 "The big words your recap opens and ends with." = "The big words your recap opens and ends with.";
 "What It Shows" = "What It Shows";
+"Video Tags Corner" = "Video Tags Corner";
+"Top Left" = "Top Left";
+"Top Right" = "Top Right";
+"Bottom Left" = "Bottom Left";
+"Bottom Right" = "Bottom Right";
 "Numbers" = "Numbers";
 "Most Watched" = "Most Watched";
 "Recommended by Me" = "Recommended by Me";
@@ -5192,12 +5197,8 @@
 "Unstar" = "Unstar";
 "New Chapters First" = "New Chapters First";
 "Radio" = "Radio";
-"Add a station by its stream address" = "Add a station by its stream address";
 "No Radio Stations Yet" = "No Radio Stations Yet";
-"Add a station by its stream address, and it plays live here." = "Add a station by its stream address, and it plays live here.";
 "Add Station" = "Add Station";
-"Station Name" = "Station Name";
-"Stream Address" = "Stream Address";
 "That isn't a web stream address." = "That isn't a web stream address.";
 "Remove Station" = "Remove Station";
 "Refresh Subscriptions" = "Refresh Subscriptions";
@@ -5316,9 +5317,9 @@
 "2. Paste It Here" = "2. Paste It Here";
 "Sign in on Bangumi's page, create an access token and copy it. It works for up to a year." = "Sign in on Bangumi's page, create an access token and copy it. It works for up to a year.";
 "The token stays in this device's Keychain. Scores show without signing in." = "The token stays in this device's Keychain. Scores show without signing in.";
-"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished. Progress there never goes backward. Imported books, your own servers and Incognito are left out." = "Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished. Progress there never goes backward. Imported books, your own servers and Incognito are left out.";
+"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out." = "Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out.";
 "Connect to Bangumi" = "Connect to Bangumi";
-"Sync your reading progress and rate what you read." = "Sync your reading progress and rate what you read.";
+"Sync the anime you watch and the books you read, and rate your books." = "Sync the anime you watch and the books you read, and rate your books.";
 "Get a Token on Bangumi" = "Get a Token on Bangumi";
 "Paste the token here" = "Paste the token here";
 "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain.";
@@ -5335,8 +5336,41 @@
 "Back to Reading" = "Back to Reading";
 "Brightness Left, Episodes Right" = "Brightness Left, Episodes Right";
 "Lyrics Medium" = "Medium";
-"Video Tags Corner" = "Video Tags Corner";
-"Top Left" = "Top Left";
-"Top Right" = "Top Right";
-"Bottom Left" = "Bottom Left";
-"Bottom Right" = "Bottom Right";
+"Watching Now" = "Watching Now";
+"%lld episodes watched" = "%lld episodes watched";
+
+/* Coming Soon (#9110) */
+"Added to Favorites" = "Added to Favorites";
+"We'll remind you the day it opens" = "We'll remind you the day it opens";
+"Remind Me" = "Remind Me";
+"Turn Off Reminder" = "Turn Off Reminder";
+"In theaters today" = "In theaters today";
+/* Settings › Local Cache › AI Models */
+"AI Models" = "AI Models";
+"Colors black-and-white comic pages" = "Colors black-and-white comic pages";
+"Reads comic pages for Translate Page" = "Reads comic pages for Translate Page";
+"Sharpens anime and comic pages quickly" = "Sharpens anime and comic pages quickly";
+"Sharpens the most and removes compression noise" = "Sharpens the most and removes compression noise";
+"Reads novels aloud" = "Reads novels aloud";
+"Turns speech in videos into subtitles" = "Turns speech in videos into subtitles";
+"Speech" = "Speech";
+"These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time." = "These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time.";
+"Delete %@?" = "Delete %@?";
+"It downloads again the next time it's needed." = "It downloads again the next time it's needed.";
+"Download" = "Download";
+
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "Added a radio playlist (%lld stations). Listen in Music › Radio.";
+"“%@” couldn't be refreshed. Its stations stay as they were." = "“%@” couldn't be refreshed. Its stations stay as they were.";
+"Add one station, or a whole radio playlist, and it plays live here." = "Add one station, or a whole radio playlist, and it plays live here.";
+"Add stations and radio playlists" = "Add stations and radio playlists";
+"Paste one station's stream, or a playlist (M3U or TXT) of many. A playlist's stations are refreshed every day." = "Paste one station's stream, or a playlist (M3U or TXT) of many. A playlist's stations are refreshed every day.";
+"Station or Playlist Address" = "Station or Playlist Address";
+"My Stations" = "My Stations";
+"Radio Playlists" = "Radio Playlists";
+"Search Stations" = "Search Stations";
+"%lld stations" = "%lld stations";
+"Add in Sources" = "Add in Sources";
+"Couldn't Refresh" = "Couldn't Refresh";
+"Stations and radio playlists, played live in Music." = "Stations and radio playlists, played live in Music.";
+"Unsubscribe from “%@”" = "Unsubscribe from “%@”";
+"Radio Sources" = "Radio Sources";
