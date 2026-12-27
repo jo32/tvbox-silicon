@@ -3023,7 +3023,7 @@ private extension FormSettingsView {
         add(.watchNow, title: L10n.text("Watch Now"), section: secGeneral,
             keywords: ["home", "watch now", "recommendations", "首页", "推荐", "立即观看"])
         add(.assistant, title: L10n.text("Assistant"), section: secGeneral, subtitle: L10n.text(assistantOn ? "On" : "Off"),
-            keywords: ["assistant", "ai", "chatgpt", "openai", "gpt", "chat", "api key", "model", "助手", "智能", "人工智能", "聊天", "助理", "アシスタント"])
+            keywords: ["assistant", "ai", "chatgpt", "openai", "gpt", "chat", "api key", "model", "mcp", "agent", "tailscale", "claude code", "codex", "智能体", "助手", "智能", "人工智能", "聊天", "助理", "アシスタント"])
         #if !os(tvOS)
         // Two features What's New sent people to Settings for (#3875): the alerts' switch, and the Assistant that
         // subtitle translation needs (the switch itself is in the player's Subtitles menu).
