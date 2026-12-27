@@ -1393,10 +1393,7 @@ private struct DiscoverHeroBackground: View {
     var body: some View {
         Group {
             if state.dragging, !items.isEmpty {
-                let position = min(max(state.pageProgress, 0), CGFloat(items.count - 1))
-                let first = Int(position.rounded(.down))
-                let next = min(first + 1, items.count - 1)
-                let mix = position - CGFloat(first)
+                let (first, next, mix) = HeroLoop.blend(at: Double(state.pageProgress), count: items.count)
                 ZStack {
                     DiscoverBackdrop(paint: state.paints[items[first].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
                                      trailer: nil, playsTrailer: false, usesPosterTint: usesPosterTint, fitsWidth: height > width, shadesLeading: leads)
@@ -1661,7 +1658,7 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
         layout.scrollDirection = .horizontal
         layout.minimumLineSpacing = 0; layout.minimumInteritemSpacing = 0
         let view = HeroPagerCollectionView(frame: .zero, collectionViewLayout: layout)
-        view.page = { [weak coordinator = context.coordinator] in coordinator?.selectedIndex ?? 0 }
+        view.page = { [weak coordinator = context.coordinator] in coordinator?.selectedPage ?? 0 }
         view.settle = { [weak coordinator = context.coordinator] in coordinator?.settle($0) }
         view.backgroundColor = .clear; view.isPagingEnabled = true
         view.isDirectionalLockEnabled = true; view.decelerationRate = .fast
@@ -1678,9 +1675,10 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
         guard !view.isDragging, !view.isDecelerating else { return }
         if context.coordinator.needsReload { context.coordinator.needsReload = false; view.reloadData() }
         if let selection, let index = items.firstIndex(where: { $0.key == selection }), view.bounds.width > 0 {
-            let target = CGFloat(index) * view.bounds.width
+            let page = index + HeroLoop.lead(items.count)
+            let target = CGFloat(page) * view.bounds.width
             if abs(view.contentOffset.x - target) > 1 {
-                context.coordinator.heading = index
+                context.coordinator.heading = page
                 context.coordinator.moving = true
                 dragging(true)
                 view.setContentOffset(CGPoint(x: target, y: 0), animated: context.transaction.animation != nil)
@@ -1695,17 +1693,16 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
         var moving = false
         /// The page that move is heading for: where a released swipe will come to rest, or the dot's page.
         var heading: Int?
-        /// Where the swipe began, and whether it pulled on past the last page or the first: then, once the pages are
-        /// back in place, the other end follows as if its dot was tapped (`HeroLoop`).
-        private var dragStart: CGFloat = 0
-        private var wrap: HeroLoop.Wrap?
         init(_ parent: DiscoverNativeHeroPager) { self.parent = parent }
         var selectedIndex: Int { parent.selection.flatMap { key in parent.items.firstIndex { $0.key == key } } ?? 0 }
-        func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { parent.items.count }
+        /// The pager's page for it, past the copy of the last title (`HeroLoop`).
+        var selectedPage: Int { selectedIndex + HeroLoop.lead(parent.items.count) }
+        func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { HeroLoop.pages(parent.items.count) }
         func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize { collectionView.bounds.size }
         func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "hero", for: indexPath)
-            let item = parent.items[indexPath.item]
+            let count = parent.items.count
+            let item = parent.items[HeroLoop.title(at: indexPath.item - HeroLoop.lead(count), count: count)]
             let details = parent.details[item.key]
             let open = parent.openRoute
             let dark = parent.dark, leads = parent.leads, cover = parent.cover
@@ -1719,34 +1716,41 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
             return cell
         }
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-            moving = true; heading = nil; wrap = nil; dragStart = scrollView.contentOffset.x
+            moving = true; heading = nil
+            // Caught before it came to rest on a copy: on from the page itself.
+            leaveCopy(scrollView)
             parent.dragging(true)
         }
         func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
             guard scrollView.bounds.width > 0 else { return }
             heading = Int((targetContentOffset.pointee.x / scrollView.bounds.width).rounded())
-            wrap = HeroLoop.wrap(from: Double(dragStart), released: Double(scrollView.contentOffset.x),
-                                 end: Double(scrollView.contentSize.width - scrollView.bounds.width))
         }
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             guard scrollView.bounds.width > 0 else { return }
-            parent.progress(scrollView.contentOffset.x / scrollView.bounds.width)
+            parent.progress(scrollView.contentOffset.x / scrollView.bounds.width - CGFloat(HeroLoop.lead(parent.items.count)))
         }
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { finish(scrollView) }
         func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { finish(scrollView) }
         func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { finish(scrollView) } }
+        /// From the copy of a title at an end to the same title's page, as far along as it was.
+        private func leaveCopy(_ scrollView: UIScrollView) {
+            let count = parent.items.count, width = scrollView.bounds.width
+            guard count > 1, width > 0 else { return }
+            let place = Int((scrollView.contentOffset.x / width).rounded()) - HeroLoop.lead(count)
+            let title = HeroLoop.title(at: place, count: count)
+            guard title != place else { return }
+            scrollView.contentOffset.x += CGFloat(title - place) * width
+            scrollView.layoutIfNeeded()
+        }
         func finish(_ scrollView: UIScrollView) {
             guard scrollView.bounds.width > 0, !parent.items.isEmpty else { parent.dragging(false); return }
-            let index = min(max(Int((scrollView.contentOffset.x / scrollView.bounds.width).rounded()), 0), parent.items.count - 1)
+            leaveCopy(scrollView)
+            let page = Int((scrollView.contentOffset.x / scrollView.bounds.width).rounded())
+            let index = min(max(page - HeroLoop.lead(parent.items.count), 0), parent.items.count - 1)
             moving = false; heading = nil
             parent.selection = parent.items[index].key
             parent.dragging(false)
             if needsReload, let view = scrollView as? UICollectionView { needsReload = false; view.reloadData() }
-            if let wrap {
-                self.wrap = nil
-                let key = wrap == .first ? parent.items[0].key : parent.items[parent.items.count - 1].key
-                withAnimation(.easeInOut(duration: 0.35)) { parent.selection = key }
-            }
         }
         /// Ends a move the pager can no longer end by itself. When the pager leaves the window partway through a swipe
         /// or a page dot's animation (another tab chosen, a title opened), UIKit stops the motion where it is and sends
@@ -1756,8 +1760,7 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
             guard view.bounds.width > 0, !parent.items.isEmpty, !view.isTracking else { return }
             let page = view.contentOffset.x / view.bounds.width
             guard moving || view.isDecelerating || abs(page - page.rounded()) > 0.001 else { return }
-            wrap = nil
-            let index = min(max(heading ?? Int(page.rounded()), 0), parent.items.count - 1)
+            let index = min(max(heading ?? Int(page.rounded()), 0), HeroLoop.pages(parent.items.count) - 1)
             let x = CGFloat(index) * view.bounds.width
             // Setting the offset without animation also stops a deceleration that is still running.
             view.setContentOffset(CGPoint(x: x, y: 0), animated: false)
