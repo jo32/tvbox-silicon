@@ -271,7 +271,7 @@ public struct DanmakuResolver: Sendable {
                     try Task.checkCancellation()
                     if !comments.isEmpty {
                         return keep(AutomaticDanmakuResult(comments: comments, track: context.videoName + " · " + context.episodeName,
-                            source: Self.pageSource(page), state: "loaded"), context: context, ticket: ticket)
+                            source: Self.pageSource(page), state: "loaded", page: page), context: context, ticket: ticket)
                     }
                 } catch {
                     // A server without `comment?url=` answers 404, or a list it can't parse: search by title instead.
@@ -287,7 +287,7 @@ public struct DanmakuResolver: Sendable {
                     let platform = DanmakuProvider(source: track.source ?? candidate.source ?? candidate.provider)
                     let source = platform == .automatic ? candidate.source ?? candidate.provider : platform.title
                     return AutomaticDanmakuResult(comments: comments, track: candidate.title + " · " + track.title,
-                        source: source, state: "loaded")
+                        source: source, state: "loaded", page: track.page)
                 }
                 try Task.checkCancellation()
                 if let (candidate, result) = found {
@@ -323,7 +323,7 @@ public struct DanmakuResolver: Sendable {
                     let platform = DanmakuProvider(source: selectedTrack.source ?? mapping.source ?? mapping.provider)
                     let source = platform == .automatic ? mapping.source ?? mapping.provider : platform.title
                     let result = AutomaticDanmakuResult(comments: comments, track: mapping.title + " · " + selectedTrack.title,
-                        source: source, state: comments.isEmpty ? "unmatched" : "loaded")
+                        source: source, state: comments.isEmpty ? "unmatched" : "loaded", page: selectedTrack.page)
                     return comments.isEmpty ? customNegative(context, state: "unmatched", ticket: ticket) : keep(result, context: context, ticket: ticket)
                 }
             }
@@ -410,7 +410,7 @@ public struct DanmakuResolver: Sendable {
         }
         try Task.checkCancellation()
         return AutomaticDanmakuResult(comments: comments, track: (page.host() ?? "") + page.path, source: source,
-                                      state: comments.isEmpty ? "unmatched" : "loaded")
+                                      state: comments.isEmpty ? "unmatched" : "loaded", page: page)
     }
     /// A pasted web address without its sign-in or fragment.
     static func pastedPage(_ text: String) -> URL? {
@@ -586,7 +586,7 @@ public struct DanmakuResolver: Sendable {
             try Task.checkCancellation()
             Diagnostics.shared.record(.debug, "danmaku", "provider=\(provider) server=\(source ?? "platform") comments=\(comments.count) seconds=\(Int(Date().timeIntervalSince(started)))")
             return Outcome(result: AutomaticDanmakuResult(comments: comments, track: mapping.title + " · " + track.title,
-                source: source.map { $0 + " · " + provider } ?? Self.pageSource(safe), state: comments.isEmpty ? "unmatched" : "loaded"), mapping: mapping, responded: true)
+                source: source.map { $0 + " · " + provider } ?? Self.pageSource(safe), state: comments.isEmpty ? "unmatched" : "loaded", page: safe), mapping: mapping, responded: true)
         } catch {
             if !(error is CancellationError) {
                 let failure = error as NSError

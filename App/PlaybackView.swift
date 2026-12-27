@@ -578,6 +578,16 @@ import CoreAudio
         if usesCatalogDanmaku { return catalogDanmaku.renderedComments }
         return catalogDanmaku.sourceCommentsCleared ? [] : sourceDanmaku
     }
+    /// The Bilibili video whose comments are on screen, or would be: the part the Bilibili source plays, else the page
+    /// they were found on.
+    private var bilibiliDanmaku: BilibiliDanmakuTarget? {
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "qaBilibiliSender") != nil { return .part(aid: 1, cid: 1) }
+        #endif
+        if let bilibiliPart, !catalogDanmaku.overridesSourceComments { return .part(aid: bilibiliPart.aid, cid: bilibiliPart.cid) }
+        guard usesCatalogDanmaku, !catalogDanmaku.comments.isEmpty, let page = catalogDanmaku.page else { return nil }
+        return BilibiliDanmakuTarget(page: page, offset: catalogDanmaku.offset)
+    }
     var danmakuOpacity: Double { catalogDanmaku.opacity }
     var danmakuRevision: String {
         let own = usesCatalogDanmaku ? catalogDanmaku.renderedRevision : catalogDanmaku.sourceRevision.uuidString
@@ -4365,7 +4375,9 @@ import CoreAudio
         catalogDanmaku.startAutomatic(channel.historyContext,
             usesSourceComments: DanmakuSource.has(channel.url) || source == Bilibili.siteKey,
             hint: { await DanmakuQuery.Hint.lookUp(matchKey) })
-        viewerDanmaku.start(live ? nil : channel.historyContext, matchKey: matchKey)
+        if live { viewerDanmaku.start(nil, matchKey: nil) } else {
+            viewerDanmaku.start(channel.historyContext, matchKey: matchKey) { [weak self] in self?.bilibiliDanmaku }
+        }
     }
 
     private func restorePositionIfNeeded(_ item: AVPlayerItem) {

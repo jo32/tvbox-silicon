@@ -5440,3 +5440,8 @@
 "Keep what you watch on Trakt, and see your watch history here." = "Keep what you watch on Trakt, and see your watch history here.";
 "Nothing watched yet. Movies and episodes show up here once you have seen most of one." = "Nothing watched yet. Movies and episodes show up here once you have seen most of one.";
 "Trakt didn't answer. Your history will show when it does." = "Trakt didn't answer. Your history will show when it does.";
+"Also send to Bilibili" = "Also send to Bilibili";
+"Also send to Bilibili as %@" = "Also send to Bilibili as %@";
+"Sends to Bilibili as %@" = "Sends to Bilibili as %@";
+"Sign in to Bilibili in Settings to send it there too." = "Sign in to Bilibili in Settings to send it there too.";
+"Sent to Yingxia, but not to Bilibili: %@" = "Sent to Yingxia, but not to Bilibili: %@";
