@@ -3173,11 +3173,8 @@ private struct SubscriptionCard: View {
             StatusPlacement {
                 VStack(alignment: .leading, spacing: 6) {
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(name.title).font(LibraryFont.headline).foregroundStyle(ink.primary)
-                                .lineLimit(1).truncationMode(.middle)
-                            if let copy, Incognito.shared.coversSubscription(origin: copy.origin) { UnsavedHistoryMark(color: ink.secondary) }
-                        }
+                        Text(name.title).font(LibraryFont.headline).foregroundStyle(ink.primary)
+                            .lineLimit(1).truncationMode(.middle)
                         Text(detail(live: live, loaded: copy != nil)).font(LibraryFont.caption).foregroundStyle(ink.secondary)
                             .lineLimit(1).truncationMode(.middle)
                     }
@@ -3187,6 +3184,8 @@ private struct SubscriptionCard: View {
                         HStack(spacing: 12) {
                             if !copy.sites.isEmpty { count(L10n.text("%lld sources", copy.sites.count), symbol: "l-grid", ink: ink) }
                             if !copy.lives.isEmpty { count(L10n.text("%lld live", copy.lives.count), symbol: "l-radio-tower", ink: ink) }
+                            // Here, not beside the name, which a narrow card already cuts.
+                            if Incognito.shared.coversSubscription(origin: copy.origin) { UnsavedHistoryMark(color: ink.secondary) }
                         }
                         .font(LibraryFont.caption)
                         .lineLimit(1)
