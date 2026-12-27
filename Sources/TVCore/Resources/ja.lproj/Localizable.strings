@@ -2337,6 +2337,12 @@
 "Font Size" = "文字サイズ";
 "Line Spacing" = "行間";
 "Lyrics Blur" = "歌詞のぼかし";
+"Font Weight" = "フォントの太さ";
+"Lyrics Light" = "細字";
+"Regular" = "標準";
+"Semibold" = "やや太字";
+"Text Alignment" = "文字の配置";
+"Center" = "中央";
 "Margins" = "余白";
 "Appearance" = "外観";
 "Light" = "ライト";
@@ -3485,6 +3491,7 @@
 "Page Adjustments" = "ページ調整";
 "Split Wide Pages" = "見開きを分割";
 "Trim Margins" = "余白をカット";
+"Scroll Scrubber" = "スクロールバー";
 "Two Pages in Landscape" = "横向きで見開き表示";
 "First Page Alone" = "最初のページを単独表示";
 "Mark as Read Up to Here" = "ここまで既読にする";
@@ -3627,6 +3634,9 @@
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "「編集」をタップして列をドラッグで並べ替えます。オフにした項目は「今すぐ観る」に表示されなくなるだけです。";
 "Press and hold a shelf to move it." = "棚を長押しすると移動できます。";
 "Drag a shelf to move it." = "棚をドラッグして並べ替えます。";
+"Music Shelves" = "音楽の棚";
+"Shelf Display" = "棚の表示形式";
+"Thumbnails" = "サムネイル";
 "Play Music Video" = "MV を再生";
 "No music video was found for this song." = "この曲の MV は見つかりませんでした。";
 "Play Similar Songs" = "似た曲を再生";
@@ -3899,6 +3909,7 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "このプレイリストは別のデバイスで作成され、iCloud で送れる曲数を超えているため、名前だけが同期されました。ここで追加した曲はこのデバイスにのみ保存されます。";
 "Date Added" = "追加日";
 "Custom Order" = "カスタム順";
+"Import Time" = "インポート日時";
 "Arrange Songs" = "曲を並べ替え";
 "Drag songs to reorder them. Songs you add go on top." = "曲をドラッグして並べ替えます。追加した曲はいちばん上に入ります。";
 "Unknown Artist" = "不明なアーティスト";
@@ -4930,6 +4941,7 @@
 "Show Page Count" = "ページ数を表示";
 "Look Up" = "辞書で調べる";
 "Press and Hold" = "長押し";
+"Press and Hold to Read Aloud" = "長押しで読み上げ";
 "Search the Other %lld Sources" = "残りの %lld 件のソースを検索";
 "Video Playlist" = "再生リスト";
 "Add to Video Playlist" = "再生リストに追加";
@@ -4962,7 +4974,6 @@
 "Importing %lld songs." = "%lld 曲をインポートしています。";
 "Use This File" = "このファイルを使う";
 "Don't Use" = "使わない";
-"The newest %lld show how they're doing. Open an older one to check it." = "最新の %lld 件は対応状況を表示します。それより前のものは開くと確認できます。";
 "Cover Shape" = "カバーの形";
 "Landscape Covers" = "横長";
 "Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "「横長」にすると、ソースのリストのカバーをすべて横長で表示します。カバーが動画のサムネイルのソース向けです。「自動」はソースの指定か、最初に読み込まれたカバーの形に従います。";
@@ -4971,6 +4982,8 @@
 "Leave the name empty to show the server's address again." = "名前を空にするとサーバーのアドレスが表示されます。";
 "Pause When Locked" = "ロック時に一時停止";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "「ロック時に一時停止」がオンの場合、デバイスをロックするとビデオが一時停止します。「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも同じです。デバイスにパスコードが必要で、画面が暗くなってから数秒かかることがあります。";
+"Respect Silent Switch" = "サイレントスイッチを尊重";
+"With Respect Silent Switch on, video and music are silent while the iPhone's silent switch is on. Sound then stops in the background and with the screen off, even with Play Sound in Background or Picture in Picture on." = "「サイレントスイッチを尊重」がオンの場合、iPhoneのサイレントスイッチがオンの間、ビデオと音楽は無音になります。その場合、バックグラウンドや画面オフでは、「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも音が止まります。";
 
 "Jump to Bottom" = "一番下へ移動";
 "Jump to the End" = "ソースの末尾へ移動";
@@ -5000,6 +5013,7 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "カバーに合わせた背景色";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "特集カバーに合わせて「見つける」と「今すぐ観る」の背景色を変えます。オフにするとアプリのカラーテーマを使用します。";
+"Show Home Hero Poster" = "ホームの大きなポスターを表示";
 
 /* Merge round 48: source switching, air times */
 "Set Air Time" = "放送時刻を設定";
@@ -5125,6 +5139,10 @@
 "Nothing to Show Yet" = "まだ表示できるものがありません";
 "Watch, listen or read something, and it appears here." = "観たもの、聴いたもの、読んだものがここに表示されます。";
 "Looking back…" = "振り返っています…";
+"A year on Yingxia" = "映匣で過ごした一年";
+"%lld plays" = "%lld 回再生";
+"Happy New Year" = "良いお年を";
+"May %@ bring you good films, good songs and good books" = "%@年も、いい映画と音楽と本に出会えますように";
 "In Your Words" = "あなたのことば";
 "Opening Words" = "最初のことば";
 "Closing Words" = "最後のことば";
@@ -5263,6 +5281,8 @@
 "Featured Comics" = "注目の漫画";
 "This page is too long to color." = "このページは長すぎてカラー化できません。";
 "With My API Key" = "自分の API キーで";
+"Text Recognition" = "文字認識";
+"Reading pages on this device" = "このデバイスでページの文字を読み取ります";
 "Coloring pages on this device" = "このデバイスでページをカラー化します";
 "This page couldn't be colored on this device." = "このデバイスではこのページをカラー化できませんでした。";
 "Picture Models" = "画像モデル";
@@ -5273,3 +5293,46 @@
 "Imported Books" = "読み込んだ本";
 "Books you add stand on this shelf." = "追加した本がこの本棚に並びます。";
 "No books in “%@”." = "「%@」に本はありません。";
+"I Want One" = "ほしい";
+"You Want This" = "ほしい物に追加済み";
+"Updated" = "更新";
+"Word Count" = "文字数";
+"Add to Bangumi" = "Bangumiに追加";
+"Plan to Read" = "読みたい";
+"Reading Now" = "読んでいる";
+"Finished Reading" = "読んだ";
+"On Hold" = "積読";
+"Dropped" = "中止";
+"My Rating" = "自分の評価";
+"Remove Rating" = "評価を削除";
+"Not saved. Try again." = "保存できませんでした。もう一度お試しください。";
+"%lld votes" = "%lld件の評価";
+"Volume %lld" = "第%lld巻";
+"Signed in to Bangumi" = "Bangumiにサインイン済み";
+"Not signed in to Bangumi." = "Bangumiにサインインしていません。";
+"Bangumi didn't accept this token. It may be mistyped or expired." = "Bangumiがこのトークンを受け付けませんでした。入力ミスか期限切れの可能性があります。";
+"Bangumi didn't answer (%lld). Try again later." = "Bangumiが応答しませんでした（%lld）。後でもう一度お試しください。";
+"1. Get a Token" = "1. トークンを取得";
+"2. Paste It Here" = "2. ここに貼り付け";
+"Sign in on Bangumi's page, create an access token and copy it. It works for up to a year." = "Bangumiのページでサインインし、アクセストークンを作成してコピーします。最長で1年間有効です。";
+"The token stays in this device's Keychain. Scores show without signing in." = "トークンはこのデバイスのキーチェーンにのみ保存されます。サインインしなくても評価は表示されます。";
+"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished. Progress there never goes backward. Imported books, your own servers and Incognito are left out." = "読んだコミックと小説はBangumiで「読んでいる」になり、最後に読み終えた章が記録されます。進行状況が戻ることはありません。読み込んだ本、自分のサーバー、シークレットモードは対象外です。";
+"Connect to Bangumi" = "Bangumiに接続";
+"Sync your reading progress and rate what you read." = "読書の進み具合を同期し、作品を評価できます。";
+"Get a Token on Bangumi" = "Bangumiでトークンを取得";
+"Paste the token here" = "ここにトークンを貼り付け";
+"Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "ページでサインインし、トークンを作成してコピーします。トークンはこのデバイスのキーチェーンにのみ保存されます。";
+
+"Data Saver" = "データセーバー";
+"On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality." = "モバイル通信などの従量制ネットワークでは、TMDB の画像を小さいサイズで読み込みます。Wi-Fi では高画質のままです。";
+"Minimal" = "最小限";
+"Full" = "フル";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "プリセットで範囲、サイズ、不透明度、速度、行間、密度、コメントの種類をまとめて設定します。どれかを変更するとカスタムになります。";
+"Show Time on the Hour" = "毎時ちょうどに時刻を表示";
+"Precache Limit" = "プリキャッシュ上限";
+"No Limit" = "制限なし";
+"%lld MB" = "%lld MB";
+"Back to Reading" = "朗読中の場所へ戻る";
+"Brightness Left, Episodes Right" = "左は明るさ、右はエピソード切替";
+"Lyrics Medium" = "中字";
+"Last Filters" = "前回の絞り込み";

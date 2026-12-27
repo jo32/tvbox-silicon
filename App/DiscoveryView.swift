@@ -177,6 +177,7 @@ struct GlobalSearchView: View {
     @AppStorage("searchShowsActivity") private var showsActivity = false
     /// With this on, the chosen source chip is the whole search: the other sources are never asked (#3307).
     /// The choice carries over from search to search; it needs a chosen chip, so the button waits until one is.
+    @State private var pageID = UUID()
     @AppStorage(SearchModel.restrictsKey) private var restrictsToSource = false
     /// Whether the end of the results is on screen, so finished pages can ask for the next.
     @State private var endVisible = false
@@ -537,9 +538,10 @@ struct GlobalSearchView: View {
                 // so its back button can return to where the search came from (#5849).
                 swipeBackTo = (store.section == .more || sectionsInMore.contains(.search)) ? nil : store.sectionBeforeSearch
                 pageVisible = true
+                model.page = pageID
                 if let config = store.subscription { model.resumeSuspended(config: config) }
             }
-            .onDisappear { endVisible = false; pageVisible = false; model.suspend() }
+            .onDisappear { endVisible = false; pageVisible = false; if model.page == pageID { model.suspend() } }
             // Leaving the app suspends the search like leaving the page does: while the app stays
             // alive in the background (picture in picture, audio), its plugin calls kept asking
             // sources and draining the battery (#9088). Coming back to this page resumes it; a
@@ -2239,7 +2241,9 @@ struct RecommendationsView: View {
                 categoryChips(loadedSite).tvFocusSection()
             }
             if let category, let current = model.categories.first(where: { $0.id == category }), !current.filters.isEmpty {
-                CategoryFilterBar(filters: current.filters, choices: categoryFilters) { categoryFilters = $0 }.tvFocusSection()
+                CategoryFilterBar(filters: current.filters, choices: categoryFilters,
+                                  memoryKey: model.site.map { PinnedTabs.scope(site: $0, origin: config.origin) + "|" + current.id })
+                { categoryFilters = $0 }.tvFocusSection()
             }
             if category != nil, let loadedSite = model.site {
                 categoryContent(loadedSite)
@@ -2612,9 +2616,15 @@ struct SourceStrip: View {
     var offersEndJump = false
     var vertical = false
     var compactVertical = false
+    /// Every chip at once, on as many lines as they need.
+    var wraps = false
+    /// Told whether the row holds more than fits.
+    var overflows: ((Bool) -> Void)? = nil
 
     var body: some View {
-        if vertical {
+        if wraps {
+            MangaFlow(spacing: 6) { chips }.padding(.vertical, 4)
+        } else if vertical {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 6) { chips }
@@ -2635,7 +2645,7 @@ struct SourceStrip: View {
 
     private var horizontalStrip: some View {
         ScrollStrip(scrollTo: selection, leftLabel: "Scroll sources left", rightLabel: "Scroll sources right",
-                    jumpEndID: offersEndJump ? items.last?.id : nil) {
+                    jumpEndID: offersEndJump ? items.last?.id : nil, overflows: overflows) {
             Group {
                 // Global Search's row holds a chip for every source still being asked: with several hundred sources a
                 // plain stack built and laid out all of them each time sources answered, which kept the main thread busy
@@ -2744,6 +2754,7 @@ struct ScrollStrip<Content: View>: View {
     var overlayArrows = false
     var arrowCenter: CGFloat?
     let jumpEndID: String?
+    var overflows: ((Bool) -> Void)?
     let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(macOS)
@@ -2755,13 +2766,14 @@ struct ScrollStrip<Content: View>: View {
 
     init(scrollTo: String? = nil, leftLabel: String = "Scroll left", rightLabel: String = "Scroll right",
          overlayArrows: Bool = false, arrowCenter: CGFloat? = nil,
-         jumpEndID: String? = nil, @ViewBuilder content: () -> Content) {
+         jumpEndID: String? = nil, overflows: ((Bool) -> Void)? = nil, @ViewBuilder content: () -> Content) {
         self.scrollTo = scrollTo
         self.leftLabel = leftLabel
         self.rightLabel = rightLabel
         self.overlayArrows = overlayArrows
         self.arrowCenter = arrowCenter
         self.jumpEndID = jumpEndID
+        self.overflows = overflows
         self.content = content()
     }
 
@@ -2851,6 +2863,7 @@ struct ScrollStrip<Content: View>: View {
                     .accessibilityIdentifier("search.jumpToLastSource")
                 }
             }
+            .onChange(of: edges.leading || edges.trailing) { _, more in overflows?(more) }
             .onAppear {
                 guard let scrollTo else { return }
                 #if os(macOS)

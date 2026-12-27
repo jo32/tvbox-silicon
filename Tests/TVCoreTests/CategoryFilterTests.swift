@@ -140,3 +140,23 @@ export default {
     #expect(query.percentEncodedQuery?.contains("ids=x%2By") == true)
     #expect(query.queryItems?.first { $0.name == "wd" }?.value == "a+b")
 }
+
+@Test func categoryFilterMemoryOffersTheLastPickedSet() throws {
+    let suite = "category-filter-memory-tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let filters = [
+        CategoryFilter(key: "type", name: "Type", options: [.init(name: "All", value: ""), .init(name: "Drama", value: "drama")]),
+        CategoryFilter(key: "year", name: "Year", options: [.init(name: "2026", value: "2026"), .init(name: "2025", value: "2025")]),
+    ]
+    #expect(CategoryFilterMemory.last(for: filters, scope: "s|movie", defaults: defaults) == nil)
+    // The initial set is not remembered, and another category's set is its own.
+    CategoryFilterMemory.save(CategoryFilter.initialChoices(filters), for: filters, scope: "s|movie", defaults: defaults)
+    #expect(CategoryFilterMemory.last(for: filters, scope: "s|movie", defaults: defaults) == nil)
+    CategoryFilterMemory.save(["type": "drama", "year": "2025", "gone": "x"], for: filters, scope: "s|movie", defaults: defaults)
+    #expect(CategoryFilterMemory.last(for: filters, scope: "s|movie", defaults: defaults) == ["type": "drama", "year": "2025"])
+    #expect(CategoryFilterMemory.last(for: filters, scope: "s|tv", defaults: defaults) == nil)
+    // A value the source no longer offers falls back to the initial one.
+    let changed = [filters[0], CategoryFilter(key: "year", name: "Year", options: [.init(name: "2026", value: "2026")])]
+    #expect(CategoryFilterMemory.last(for: changed, scope: "s|movie", defaults: defaults) == ["type": "drama", "year": "2026"])
+}
