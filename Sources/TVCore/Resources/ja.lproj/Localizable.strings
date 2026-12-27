@@ -3612,7 +3612,7 @@
 "High" = "強";
 "HDR Strength" = "HDR の強さ";
 "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "「HDR の強さ」でハイライトをどれだけ明るくするかを選べます。顔などの中間調はそのままです。";
-"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "フォロー中のシリーズに新しいエピソードが配信されると通知が届きます。「フォロー中の番組」のメニューにも同じスイッチがあります。";
+"Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch." = "フォロー中のシリーズに新しいエピソードが配信されたときや、公開前にお気に入りに追加した映画が公開されたときに通知が届きます。「フォロー中の番組」のメニューにも同じスイッチがあります。";
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "視聴しながら字幕を翻訳することもできます。プレーヤーの「字幕」メニューで「アシスタントで翻訳」をオンにしてください。";
 "Check All" = "すべて確認";
 "Checking %@ of %@" = "確認中 %@/%@";
@@ -5194,12 +5194,8 @@
 "Unstar" = "スターを外す";
 "New Chapters First" = "新着順";
 "Radio" = "ラジオ";
-"Add a station by its stream address" = "ストリームアドレスで局を追加";
 "No Radio Stations Yet" = "ラジオ局はまだありません";
-"Add a station by its stream address, and it plays live here." = "ストリームアドレスで局を追加すると、ここでライブ再生できます。";
 "Add Station" = "局を追加";
-"Station Name" = "局名";
-"Stream Address" = "ストリームアドレス";
 "That isn't a web stream address." = "ウェブストリームのアドレスではありません。";
 "Remove Station" = "局を削除";
 "Refresh Subscriptions" = "サブスクリプションを更新";
@@ -5339,3 +5335,39 @@
 "Lyrics Medium" = "中字";
 "Watching Now" = "視聴中";
 "%lld episodes watched" = "%lld話まで視聴";
+
+/* Coming Soon (#9110) */
+"Added to Favorites" = "お気に入りに追加しました";
+"We'll remind you the day it opens" = "公開日にお知らせします";
+"Remind Me" = "通知する";
+"Turn Off Reminder" = "通知をオフにする";
+"In theaters today" = "本日公開";
+/* Settings › Local Cache › AI Models */
+"AI Models" = "AIモデル";
+"Colors black-and-white comic pages" = "白黒のコミックに色を付けます";
+"Reads comic pages for Translate Page" = "「このページを翻訳」のためにコミックの文字を読み取ります";
+"Sharpens anime and comic pages quickly" = "アニメとコミックをすばやく鮮明にします";
+"Sharpens the most and removes compression noise" = "最も鮮明にし、圧縮ノイズも取り除きます";
+"Reads novels aloud" = "小説を読み上げます";
+"Turns speech in videos into subtitles" = "動画の音声を字幕にします";
+"Speech" = "音声";
+"These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time." = "これらはこのデバイス上で動作し、アプリには含まれていません。初めて必要になったときにダウンロードされます。ここで前もってダウンロードすることもできます。";
+"Delete %@?" = "「%@」を削除しますか？";
+"It downloads again the next time it's needed." = "次に必要になったときに再度ダウンロードされます。";
+"Download" = "ダウンロード";
+
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "ラジオプレイリスト（%lld局）を追加しました。ミュージック › ラジオで聴けます。";
+"“%@” couldn't be refreshed. Its stations stay as they were." = "「%@」を更新できませんでした。局はそのまま残ります。";
+"Add one station, or a whole radio playlist, and it plays live here." = "局を一つ、またはラジオプレイリストを丸ごと追加すると、ここでライブ再生できます。";
+"Add stations and radio playlists" = "局やラジオプレイリストを追加";
+"Paste one station's stream, or a playlist (M3U or TXT) of many. A playlist's stations are refreshed every day." = "局のストリーム、または多数の局を含むプレイリスト（M3Uか TXT）のアドレスを貼り付けます。プレイリストの局は毎日更新されます。";
+"Station or Playlist Address" = "局またはプレイリストのアドレス";
+"My Stations" = "マイ局";
+"Radio Playlists" = "ラジオプレイリスト";
+"Search Stations" = "局を検索";
+"%lld stations" = "%lld局";
+"Add in Sources" = "配信ソースで追加";
+"Couldn't Refresh" = "更新できませんでした";
+"Stations and radio playlists, played live in Music." = "局とラジオプレイリスト。ミュージックでライブ再生します。";
+"Unsubscribe from “%@”" = "「%@」の登録を解除";
+"Radio Sources" = "ラジオソース";
