@@ -136,13 +136,15 @@ extension Subscription {
 
     /// The subscriptions a directory (多仓) lists: `urls` as [{name, url}], or `storeHouse` as
     /// [{sourceName, sourceUrl}]. Nil when the document is not a directory.
-    public static func directory(_ data: Data, origin: URL) -> [SubscriptionEntry]? {
+    public static func directory(_ data: Data, origin: URL, addedAt: Date = Date()) -> [SubscriptionEntry]? {
         guard let raw = try? SubscriptionDocument.decode(data), raw["sites"] == nil, raw["lives"] == nil else { return nil }
         var seen = Set<String>()
         let entries = ((raw["urls"]?.array ?? []) + (raw["storeHouse"]?.array ?? [])).compactMap { item -> SubscriptionEntry? in
             guard let fields = item.object, let text = (fields["url"] ?? fields["sourceUrl"])?.string,
                   let url = try? WebAddress.resolve(text, relativeTo: origin), seen.insert(url.absoluteString).inserted else { return nil }
-            return SubscriptionEntry(address: url.absoluteString, name: (fields["name"] ?? fields["sourceName"])?.string ?? "", enabled: false)
+            return SubscriptionEntry.newlyAdded(address: url.absoluteString,
+                                                name: (fields["name"] ?? fields["sourceName"])?.string ?? "",
+                                                enabled: false, at: addedAt)
         }
         return entries.isEmpty ? nil : entries
     }
@@ -153,6 +155,8 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
     public var address: String
     public var name: String
     public var enabled: Bool
+    /// When this entry was first added to the subscription list. Nil for entries saved before this field existed.
+    public var addedAt: Date?
     /// The user's own note on this subscription, shown beside its name so several
     /// subscriptions can be told apart. Empty when unset.
     public var note: String
@@ -163,17 +167,23 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
     public var liveEnabled: Bool = true
     public var id: String { address }
     public init(address: String, name: String = "", enabled: Bool = true, note: String = "",
-                sitesEnabled: Bool = true, liveEnabled: Bool = true) {
-        self.address = address; self.name = name; self.enabled = enabled; self.note = note
+                sitesEnabled: Bool = true, liveEnabled: Bool = true, addedAt: Date? = nil) {
+        self.address = address; self.name = name; self.enabled = enabled; self.addedAt = addedAt; self.note = note
         self.sitesEnabled = sitesEnabled; self.liveEnabled = liveEnabled
     }
-    private enum CodingKeys: String, CodingKey { case address, name, enabled, note, sitesEnabled, liveEnabled }
+    /// A subscription list entry created now, distinct from entries decoded from older saves with no known add date.
+    public static func newlyAdded(address: String, name: String = "", enabled: Bool = true,
+                                  at date: Date = Date()) -> SubscriptionEntry {
+        SubscriptionEntry(address: address, name: name, enabled: enabled, addedAt: date)
+    }
+    private enum CodingKeys: String, CodingKey { case address, name, enabled, addedAt, note, sitesEnabled, liveEnabled }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         address = try values.decode(String.self, forKey: .address)
         name = try values.decodeIfPresent(String.self, forKey: .name) ?? ""
         enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        addedAt = try values.decodeIfPresent(Date.self, forKey: .addedAt)
         // Entries saved before notes existed have no key; they must still load.
         note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
         sitesEnabled = try values.decodeIfPresent(Bool.self, forKey: .sitesEnabled) ?? true

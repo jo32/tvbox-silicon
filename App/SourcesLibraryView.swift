@@ -50,18 +50,20 @@ enum SubscriptionUse {
 /// order subscriptions merge in (an earlier subscription's source wins when two bring the same source), so sorting
 /// the list must never change that array.
 enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
-    case custom, name, status
+    case custom, name, status, importTime
     var id: String { rawValue }
     var title: String {
         switch self {
         case .custom: L10n.text("Custom Order")
         case .name: L10n.text("Name")
         case .status: L10n.text("Status")
+        case .importTime: L10n.text("Import Time")
         }
     }
-    /// `entries` in the order shown: the stored order (as added, or as the viewer moved them), by name, or by status (working first, refresh errors
-    /// next, turned off last). Equal entries keep their stored order.
-    func sorted(_ entries: [SubscriptionEntry], hasError: @escaping (SubscriptionEntry) -> Bool) -> [SubscriptionEntry] {
+    /// `entries` in the order shown: the stored order (as added, or as the viewer moved them), by name, by status (working first, refresh errors
+    /// next, turned off last), or by when added (newest first).
+    func sorted(_ entries: [SubscriptionEntry], hasError: @escaping (SubscriptionEntry) -> Bool,
+                lastFetchedAt: (SubscriptionEntry) -> Date?) -> [SubscriptionEntry] {
         switch self {
         case .custom:
             return entries
@@ -76,6 +78,17 @@ enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
                 let ra = rank(a.element), rb = rank(b.element)
                 return ra == rb ? a.offset < b.offset : ra < rb
             }.map(\.element)
+        case .importTime:
+            return entries.sorted { a, b in
+                let dateA = a.addedAt ?? lastFetchedAt(a)
+                let dateB = b.addedAt ?? lastFetchedAt(b)
+                if dateA != dateB {
+                    if let dateA, let dateB { return dateA > dateB }
+                    return dateA != nil
+                }
+                let order = a.title.localizedStandardCompare(b.title)
+                return order == .orderedSame ? a.address < b.address : order == .orderedAscending
+            }
         }
     }
 }
@@ -883,7 +896,8 @@ struct SourcesLibraryView: View {
         let away = hidesGrouped && !off && !selecting && subscriptionStatus == .all ? store.filedAway(subscriptions, groups: groups) : []
         let visible = away.isEmpty ? subscriptions
             : subscriptions.filter { !away.contains($0.address) || store.subscriptionErrors[$0.address] != nil }
-        let shown = subscriptionOrder.sorted(visible) { store.subscriptionErrors[$0.address] != nil }
+        let shown = subscriptionOrder.sorted(visible, hasError: { store.subscriptionErrors[$0.address] != nil },
+                                             lastFetchedAt: { store.documents[$0.address]?.importedAt })
         // Selecting, the header has Select All and Done in place of Refresh All and Add.
         LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
                        count: visible.count, refresh: refreshAllAction, refreshDisabled: store.importing, action: addAction,
@@ -981,8 +995,8 @@ struct SourcesLibraryView: View {
         return { Task { await store.refreshSubscriptions() } }
     }
 
-    /// The Subscriptions section's display sort (#7955): a menu of Custom Order, Name and Status, changing only what the list
-    /// shows, with hiding grouped subscriptions (#9935) under it on every platform.
+    /// The Subscriptions section's display sort (#7955): a menu of Custom Order, Name, Status and Import Time, changing
+    /// only what the list shows, with hiding grouped subscriptions (#9935) under it on every platform.
     @ViewBuilder private var subscriptionSortControl: some View {
         #if os(tvOS)
         Menu {
