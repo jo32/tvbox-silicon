@@ -4,7 +4,7 @@ Settings › Local Cache › **Enhance Low-Bitrate Songs**, off by default. Song
 
 It *estimates* what the MP3 encoder removed. It does not bring the original back.
 
-**The model isn't on the CDN yet.** Its license and hosting need the owner's decision (see License). Until `models.json` lists `music-enhance-apollo`, switching the setting on says the model isn't available.
+The model is on the CDN since 2026-12-27, listed in `models.json` as `music-enhance-apollo`. It is downloaded when the setting is switched on, or from Settings › Local Cache › AI Models.
 
 ## Where it is
 
@@ -53,7 +53,7 @@ Speed on an M5 Pro that was busy with other work: the Neural Engine took 7.3 s p
 
 ## Publishing the model
 
-Only after the owner has decided. Convert it, upload the files under `cdn/music/`, then add `entry.json` to `models.json` (see [ai-upscaling.md](ai-upscaling.md)):
+To publish a new version, convert it, upload the files under `cdn/music/`, then add `entry.json` to `models.json` (see [ai-upscaling.md](ai-upscaling.md)):
 
 ```
 python Scripts/music-enhance/convert.py <Apollo checkout, e84bcacc> <pytorch_model.bin, c68bd80f> out
