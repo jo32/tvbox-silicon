@@ -533,24 +533,31 @@ struct MangaPageTint: ViewModifier {
     @State private var store = MangaStore.shared
     func body(content: Content) -> some View {
         let brightness = store.pageBrightness, warmth = min(1, max(-1, store.pageWarmth))
-        if abs(brightness - 1) < 0.001, abs(warmth) < 0.001 {
-            content
-        } else {
-            // Warm takes blue down, cool takes red down; a multiply can only darken, so brighter is a lift.
-            let dim = min(1, brightness), lift = max(0, brightness - 1) * 0.3
-            let red = dim * (1 - 0.18 * max(0, -warmth)), green = dim * (1 - 0.05 * abs(warmth)), blue = dim * (1 - 0.25 * max(0, warmth))
-            content.colorMultiply(Color(red: red, green: green, blue: blue)).brightness(lift)
-        }
+        // Always the same modifiers, even at the defaults (white multiply, no lift): swapping the branch as a
+        // slider crosses the default rebuilds every page image and flashes for a frame.
+        let dim = min(1, brightness), lift = max(0, brightness - 1) * 0.3
+        let red = dim * (1 - 0.18 * max(0, -warmth)), green = dim * (1 - 0.05 * abs(warmth)), blue = dim * (1 - 0.25 * max(0, warmth))
+        content.colorMultiply(Color(red: red, green: green, blue: blue)).brightness(lift)
     }
+}
+
+/// The sheets over the reader, one at a time.
+private enum MangaReaderSheet: Identifiable {
+    case chapters
+    #if !os(tvOS)
+    case adjustments
+    #endif
+    var id: Self { self }
 }
 
 /// Reads a comic full screen: vertical scroll (webtoons) or one page at a time in either direction.
 struct MangaReaderView: View {
     @State private var model: MangaReaderModel
     @State private var chrome = true
-    @State private var showsChapters = false
+    @State private var sheet: MangaReaderSheet?
     /// A chapter has been opening for over a second while another is on screen.
     @State private var slowOpen = false
+    @State private var opened = false
     @Environment(\.dismiss) private var dismiss
     #if os(macOS)
     @Environment(Store.self) private var store
@@ -633,7 +640,7 @@ struct MangaReaderView: View {
                     .animation(ContinuousMotion.settle, value: musicRoom)
                     .allowsHitTesting(false)
             }
-            MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
+            MangaReaderChrome(model: model, visible: chrome, showsChapters: chaptersBinding, adjustingPage: adjustmentsBinding, close: close)
         }
         .subtitleTranslation(active: model.translation.needsSession)
         .modifier(MangaColoringPrompts(coloring: model.coloring))
@@ -668,15 +675,26 @@ struct MangaReaderView: View {
         // From a scrolled page or one of the bar's own buttons; the paged readers answer it themselves.
         .onPlayPauseCommand { withAnimation(.smooth(duration: 0.2)) { chrome.toggle() } }
         #endif
-        .sheet(isPresented: $showsChapters) {
-            MangaChapterPicker(model: model) { index in showsChapters = false; Task { await model.open(index) } }
+        // One sheet at a time, on the reader itself rather than the chrome's menu: a sheet anchored in the
+        // fading chrome ghosted while the menu closed and the bars auto-hid under it, and two sheets would
+        // compete when Chapters is tapped behind Page Adjustments.
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            #if !os(tvOS)
+            case .adjustments: MangaPageAdjustments().preferredColorScheme(.dark)
+            #endif
+            case .chapters: MangaChapterPicker(model: model) { index in self.sheet = nil; Task { await model.open(index) } }
+            }
         }
-        .task {
-            await model.open(start.chapter, page: start.page)
+        .task { await model.open(start.chapter, page: start.page); opened = true }
+        // The bars hide two seconds in, and again two seconds after Page Adjustments closes: while it is
+        // open the timer does not run, so closing it restarts the count instead of leaving the bars up.
+        .task(id: "\(opened)-\(hideTimer)") {
             try? await Task.sleep(for: .seconds(2))
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "qaMangaChrome") { return }
             #endif
+            guard !Task.isCancelled, opened, !hideTimer else { return }
             withAnimation(.smooth) { chrome = false }
         }
         .task(id: model.opening) {
@@ -725,6 +743,25 @@ struct MangaReaderView: View {
         ReaderMusicStrip.shows(musicStore) ? ReaderMusicStrip.height : 0
         #else
         0
+        #endif
+    }
+
+    private var hideTimer: Bool {
+        #if !os(tvOS)
+        sheet == .adjustments
+        #else
+        false
+        #endif
+    }
+
+    private var chaptersBinding: Binding<Bool> {
+        Binding(get: { sheet == .chapters }, set: { sheet = $0 ? .chapters : nil })
+    }
+    private var adjustmentsBinding: Binding<Bool> {
+        #if !os(tvOS)
+        Binding(get: { sheet == .adjustments }, set: { sheet = $0 ? .adjustments : nil })
+        #else
+        .constant(false)
         #endif
     }
 
@@ -1949,13 +1986,12 @@ private struct MangaReaderChrome: View {
     let model: MangaReaderModel
     let visible: Bool
     @Binding var showsChapters: Bool
+    @Binding var adjustingPage: Bool
     let close: () -> Void
     @State private var store = MangaStore.shared
     /// How the comic was read before Panel by Panel.
     @State private var before: MangaReaderMode?
-    #if !os(tvOS)
-    @State private var adjustingPage = false
-    #else
+    #if os(tvOS)
     @FocusState private var playFocused: Bool
     @State private var asking: Task<Void, Never>?
     #endif
@@ -2103,7 +2139,6 @@ private struct MangaReaderChrome: View {
             .menuStyle(.button).buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
             .accessibilityLabel(L10n.text("Reading Mode"))
             .accessibilityValue(Text(model.mode.title))
-            .sheet(isPresented: $adjustingPage) { MangaPageAdjustments() }
             #if DEBUG
             // QA: -qaMangaAdjust 1 opens Page Adjustments once the reader is up.
             .task {
