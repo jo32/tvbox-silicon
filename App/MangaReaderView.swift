@@ -2038,7 +2038,7 @@ private struct MangaReaderChrome: View {
         // 會關掉從其中按鈕開啟的選單，所以首次點右上方 icon 看似沒反應（播放器 #1449 的同一個問題）。
         .animation(.smooth(duration: 0.2), value: visible)
         #if os(macOS)
-        .modifier(ReaderBarsInTitleBar())
+        .modifier(ReaderBarsInTitleBar(controlsVisible: visible))
         #endif
     }
 
@@ -2515,28 +2515,39 @@ struct ReaderBarsAtPointer: ViewModifier {
 /// over the bar's close button. The reader's own close button, Esc and Command-W still close it; the buttons come back
 /// with it. Not in full screen: there the strip at the top of the screen belongs to the menu bar and the title bar that
 /// drop down, a click on it never reaches the reader, and its close button did nothing (#5530). So in full screen the
-/// controls keep to the safe area, below that strip. Used by the manga and novel readers.
+/// controls keep to the safe area, below that strip. Used by the manga and novel readers. The novel reader's controls
+/// leave the hierarchy with its chrome, which restores the buttons; the manga reader's stay mounted and only fade
+/// (#10449), so it passes its chrome's visibility and the buttons follow it instead of staying hidden for the whole read.
 struct ReaderBarsInTitleBar: ViewModifier {
+    var controlsVisible = true
     @State private var fullScreen = false
 
     func body(content: Content) -> some View {
         content
             .ignoresSafeArea(.container, edges: fullScreen ? [] : .top)
-            .background { ReaderWindowProbe(fullScreen: $fullScreen) }
+            .background { ReaderWindowProbe(fullScreen: $fullScreen, controlsVisible: controlsVisible) }
     }
 }
 
 private struct ReaderWindowProbe: NSViewRepresentable {
     @Binding var fullScreen: Bool
+    var controlsVisible: Bool
 
-    func makeNSView(context: Context) -> Probe { Probe() }
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.controlsVisible = controlsVisible
+        return probe
+    }
     func updateNSView(_ probe: Probe, context: Context) {
         probe.changed = { [binding = $fullScreen] value in if binding.wrappedValue != value { binding.wrappedValue = value } }
+        probe.controlsVisible = controlsVisible
+        probe.applyWindowButtons()
     }
 
     final class Probe: NSView {
         private static let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
         var changed: ((Bool) -> Void)?
+        var controlsVisible = true
         private var watchers: [NSObjectProtocol] = []
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -2544,7 +2555,7 @@ private struct ReaderWindowProbe: NSViewRepresentable {
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             super.viewWillMove(toWindow: newWindow)
             show(true, in: window)
-            show(false, in: newWindow)
+            show(!controlsVisible, in: newWindow)
             watchers.forEach(NotificationCenter.default.removeObserver)
             watchers = []
             guard let newWindow else { return }
@@ -2558,6 +2569,8 @@ private struct ReaderWindowProbe: NSViewRepresentable {
             // After this pass: the view is being put in its window while SwiftUI updates.
             DispatchQueue.main.async { [weak self] in self?.changed?(now) }
         }
+
+        func applyWindowButtons() { show(!controlsVisible, in: window) }
 
         private func show(_ shown: Bool, in window: NSWindow?) {
             for kind in Self.kinds { window?.standardWindowButton(kind)?.isHidden = !shown }
