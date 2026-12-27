@@ -35,6 +35,42 @@ struct MangaTint: Equatable {
         }
         red = r / total; green = g / total; blue = b / total
     }
+    /// The colour most of a picture is in, lively ones first; paper white and ink black don't count.
+    static func main(_ image: CGImage) -> MangaTint {
+        let wide = 24, high = 36
+        var pixels = [UInt8](repeating: 0, count: wide * high * 4)
+        let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: wide * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: wide, height: high))
+            return true
+        }
+        var bins: [Int: (weight: Double, r: Double, g: Double, b: Double)] = [:]
+        for at in stride(from: 0, to: drawn ? pixels.count : 0, by: 4) {
+            let r = Double(pixels[at]) / 255, g = Double(pixels[at + 1]) / 255, b = Double(pixels[at + 2]) / 255
+            let top = max(r, g, b), low = min(r, g, b)
+            guard top > 0.08, low < 0.86 else { continue }
+            let weight = 0.08 + (top - low) / top * (0.4 + top) * 1.9
+            var bin = bins[Int(r * 4.99) * 25 + Int(g * 4.99) * 5 + Int(b * 4.99)] ?? (0, 0, 0, 0)
+            bin.weight += weight; bin.r += r * weight; bin.g += g * weight; bin.b += b * weight
+            bins[Int(r * 4.99) * 25 + Int(g * 4.99) * 5 + Int(b * 4.99)] = bin
+        }
+        guard let most = bins.values.max(by: { $0.weight < $1.weight }) else { return MangaTint(image) }
+        return MangaTint(red: most.r / most.weight, green: most.g / most.weight, blue: most.b / most.weight)
+    }
+    /// A whole page of it, deep enough for white words in the dark and pale enough for black ones in the light.
+    func scene(_ scheme: ColorScheme) -> Color {
+        let own = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+        if scheme == .dark {
+            let by = min(max(own, 0.1), 0.24) / max(own, 0.02)
+            // Deeper is also duller: some of the liveliness is given back.
+            func lively(_ part: Double) -> Double { min(1, max(0, (own + (part - own) * 1.35) * by)) }
+            return Color(red: lively(red), green: lively(green), blue: lively(blue))
+        }
+        let to = own >= 0.76 ? 0 : (0.76 - own) / (1 - own)
+        return Color(red: red + (1 - red) * to, green: green + (1 - green) * to, blue: blue + (1 - blue) * to)
+    }
     init(red: Double, green: Double, blue: Double) { self.red = red; self.green = green; self.blue = blue }
 
     var color: Color { Color(red: red, green: green, blue: blue) }
@@ -62,6 +98,8 @@ struct MangaTint: Equatable {
 struct MangaBook3D: View {
     let cover: CGImage?
     let title: String
+    /// The synopsis drawn on the back cover's panel (#10348); empty leaves the panel blank, as before.
+    var synopsis = ""
     var width: CGFloat
     /// Thicker for a longer comic.
     var chapters = 0
@@ -71,7 +109,7 @@ struct MangaBook3D: View {
     var swingsIn = true
 
     var body: some View {
-        MangaBookLayers(cover: cover, title: title, thickness: width * (0.09 + 0.07 * min(1, CGFloat(chapters) / 200)), turns: turns, swingsIn: swingsIn)
+        MangaBookLayers(cover: cover, title: title, synopsis: synopsis, thickness: width * (0.09 + 0.07 * min(1, CGFloat(chapters) / 200)), turns: turns, swingsIn: swingsIn)
             .frame(width: width, height: (width * 1.5).rounded())
             .accessibilityHidden(true)
     }
@@ -81,21 +119,23 @@ struct MangaBook3D: View {
 private struct MangaBookLayers: NSViewRepresentable {
     let cover: CGImage?
     let title: String
+    let synopsis: String
     let thickness: CGFloat
     let turns: Bool
     let swingsIn: Bool
     func makeNSView(context: Context) -> MangaBookView { MangaBookView(turns: turns, swingsIn: swingsIn) }
-    func updateNSView(_ view: MangaBookView, context: Context) { view.show(cover, title: title, thickness: thickness) }
+    func updateNSView(_ view: MangaBookView, context: Context) { view.show(cover, title: title, synopsis: synopsis, thickness: thickness) }
 }
 #else
 private struct MangaBookLayers: UIViewRepresentable {
     let cover: CGImage?
     let title: String
+    let synopsis: String
     let thickness: CGFloat
     let turns: Bool
     let swingsIn: Bool
     func makeUIView(context: Context) -> MangaBookView { MangaBookView(turns: turns, swingsIn: swingsIn) }
-    func updateUIView(_ view: MangaBookView, context: Context) { view.show(cover, title: title, thickness: thickness) }
+    func updateUIView(_ view: MangaBookView, context: Context) { view.show(cover, title: title, synopsis: synopsis, thickness: thickness) }
 }
 #endif
 
@@ -117,7 +157,7 @@ final class MangaBookView: MangaBookBase {
     private var swingsIn: Bool
     private var yaw = MangaBookView.rest
     private var thickness: CGFloat = 16
-    private var shown: (cover: ObjectIdentifier?, title: String) = (nil, "")
+    private var shown: (cover: ObjectIdentifier?, title: String, synopsis: String) = (nil, "", "")
     private var laidOut = CGSize.zero
     private var started = false
     private var resume: Task<Void, Never>?
@@ -178,11 +218,11 @@ final class MangaBookView: MangaBookBase {
 
     // MARK: What it shows
 
-    func show(_ cover: CGImage?, title: String, thickness: CGFloat) {
+    func show(_ cover: CGImage?, title: String, synopsis: String = "", thickness: CGFloat) {
         let id = cover.map { ObjectIdentifier($0) }
-        guard id != shown.cover || title != shown.title || thickness != self.thickness || front.contents == nil else { return }
+        guard id != shown.cover || title != shown.title || synopsis != shown.synopsis || thickness != self.thickness || front.contents == nil else { return }
         let first = shown.cover == nil
-        shown = (id, title)
+        shown = (id, title, synopsis)
         self.thickness = thickness
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -198,7 +238,7 @@ final class MangaBookView: MangaBookBase {
             }
             front.contents = cover
             spine.contents = Self.spine(cover, title: title, tint: tint, thickness: thickness)
-            back.contents = Self.back(cover, tint: tint)
+            back.contents = Self.back(cover, tint: tint, synopsis: synopsis)
         }
         laidOut = .zero
         CATransaction.commit()
@@ -422,16 +462,32 @@ final class MangaBookView: MangaBookBase {
         return context.makeImage()
     }
 
-    private static func back(_ cover: CGImage, tint: MangaTint) -> CGImage? {
+    private static func back(_ cover: CGImage, tint: MangaTint, synopsis: String = "") -> CGImage? {
         guard let context = canvas(160, 240), let soft = soft(cover) else { return nil }
         let all = CGRect(x: 0, y: 0, width: 160, height: 240)
         context.interpolationQuality = .high
         context.draw(soft, in: all)
         context.setFillColor(CGColor(srgbRed: tint.red * 0.7, green: tint.green * 0.7, blue: tint.blue * 0.7, alpha: 0.55))
         context.fill(all)
-        // The panel and barcode every back cover has.
+        // The panel and barcode every back cover has. The panel carries the synopsis (#10348), set in the
+        // cover's own ink; without one it stays blank, as before.
         context.setFillColor(CGColor(gray: 1, alpha: 0.12))
         context.fill(CGRect(x: 18, y: 76, width: 124, height: 130))
+        let words = synopsis.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !words.isEmpty {
+            let ink = tint.lightness > 0.62 ? CGColor(gray: 0.08, alpha: 0.92) : CGColor(gray: 1, alpha: 0.92)
+            let font = CTFontCreateUIFontForLanguage(.system, 8.5, nil) ?? CTFontCreateWithName("Helvetica" as CFString, 8.5, nil)
+            var spacing: CGFloat = 2.5
+            let style = withUnsafePointer(to: &spacing) { pointer in
+                CTParagraphStyleCreate([CTParagraphStyleSetting(spec: .lineSpacingAdjustment, valueSize: MemoryLayout<CGFloat>.size, value: pointer)], 1)
+            }
+            let attributes = [kCTFontAttributeName: font, kCTForegroundColorAttributeName: ink,
+                              kCTParagraphStyleAttributeName: style] as [CFString: Any]
+            let text = CFAttributedStringCreate(nil, words as CFString, attributes as CFDictionary)
+            let setter = CTFramesetterCreateWithAttributedString(text)
+            let path = CGPath(rect: CGRect(x: 26, y: 84, width: 108, height: 114), transform: nil)
+            CTFrameDraw(CTFramesetterCreateFrame(setter, CFRange(location: 0, length: 0), path, nil), context)
+        }
         context.setFillColor(CGColor(gray: 1, alpha: 0.9))
         context.fill(CGRect(x: 104, y: 18, width: 38, height: 26))
         context.setFillColor(CGColor(gray: 0.1, alpha: 1))
