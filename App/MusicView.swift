@@ -736,12 +736,17 @@ private struct MusicContinueCard: View {
     var body: some View {
         Button {
             #if !os(tvOS)
-            MusicCoverFlight.shared.depart(.card, to: .bar, artwork: track.artwork)
+            // Only the songs' card is the cover flight's card place; two cards cannot share it.
+            if !listening { MusicCoverFlight.shared.depart(.card, to: .bar, artwork: track.artwork) }
             #endif
             store.music.resume(point)
         } label: {
             HStack(spacing: MusicLayout.gap) {
-                MusicArtwork(url: track.artwork, size: MusicLayout.art * 1.4).musicCoverPlace(.card)
+                if listening {
+                    MusicArtwork(url: track.artwork, size: MusicLayout.art * 1.4)
+                } else {
+                    MusicArtwork(url: track.artwork, size: MusicLayout.art * 1.4).musicCoverPlace(.card)
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.text(listening ? "Continue Listening" : "Continue Playing")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
                     Text(track.displayTitle).font(.headline).lineLimit(1)
