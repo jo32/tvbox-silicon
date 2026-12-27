@@ -54,7 +54,7 @@ enum PlayerPanelPage: Hashable {
 /// A sheet or prompt the player itself presents for the panel, once the panel is out of the way: on an iPhone held
 /// upright the panel is a sheet, and a second sheet can't open over it.
 enum PlayerPanelAction {
-    case episodes, sources, danmakuList, danmakuSettings, subtitleSettings, skipTimes
+    case episodes, sources, sendDanmaku, danmakuList, danmakuSettings, subtitleSettings, skipTimes
     case sync(SyncKind?)
     case addSubtitleFile(ExternalSubtitles.Slot), addSubtitleAddress(ExternalSubtitles.Slot), searchSubtitles(ExternalSubtitles.Slot)
     case tvSignIn(CloudDriveQRLogin.Drive)
@@ -433,6 +433,7 @@ struct PlayerPanel: View {
                 Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
                     .settingsSwitch()
                     .accessibilityIdentifier("player.panel.showDanmaku")
+                SendDanmakuButton(model: session.viewerDanmaku) { perform(.sendDanmaku) }
                 // What is loaded, one tap from finding another (#8962).
                 DanmakuFindButton(session: session) { perform(.danmakuSettings) }
             }

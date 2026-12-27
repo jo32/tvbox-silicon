@@ -371,6 +371,9 @@ import TVCore
         list.append(flag("always_show_clock", TVPlayerClock.alwaysKey, "Always Show Clock", page: playback, standard: false,
                          anchor: "playback", keywords: ["clock", "time", "always", "时钟", "时间", "始终显示"],
                          available: { _ in AppTools.platform == "tvOS" }))
+        list.append(texts("clock_position", TVPlayerClock.Corner.key, "Clock Position", page: playback, standard: TVPlayerClock.Corner.topRight.rawValue,
+                          choices: { TVPlayerClock.Corner.allCases.map { ($0.rawValue, $0.title()) } }, anchor: "playback",
+                          keywords: ["clock", "time", "corner", "position", "时钟", "时间", "位置"], available: on(["tvOS"])))
         list.append(flag("show_time_on_the_hour", PlayerHourlyClock.key, "Show Time on the Hour", page: playback, standard: false,
                          anchor: "playback", keywords: ["clock", "time", "hour", "整点", "时间", "报时"], available: on(["iOS", "tvOS"])))
         list.append(flag("data_saver", DataSaver.key, "Data Saver", page: playback, standard: false,
@@ -699,6 +702,7 @@ import TVCore
         danmakuSettings.append(flag("danmaku_auto_match", DanmakuService.automaticKey, "Automatically match the current episode",
                                     page: danmaku, standard: true,
                                     changed: { _, _ in NotificationCenter.default.post(name: DanmakuService.changed, object: nil) }))
+        danmakuSettings.append(flag("danmaku_viewers", ViewerDanmaku.enabledKey, "Comments from Yingxia Viewers", page: danmaku, standard: true))
         danmakuSettings.append(flag("danmaku_official_lookup", DanmakuService.officialLookupKey, "Find official episodes for dmku",
                                     page: danmaku, standard: true))
         #if os(iOS)

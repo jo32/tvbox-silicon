@@ -563,6 +563,10 @@ final class DanmakuEngine: @unchecked Sendable {
                comments.first == self.comments.first, comments[self.comments.count - 1] == self.comments.last {
                 self.comments = comments; return
             }
+            // One sent just now, or added further on: everything shown so far is as it was, so it stays on screen.
+            if layout != nil, next > 0, next <= comments.count, next <= self.comments.count, comments[..<next] == self.comments[..<next] {
+                self.comments = comments; self.revision = revision; return
+            }
             self.comments = comments; self.revision = revision; layout = nil
         }
     }
@@ -679,9 +683,10 @@ final class DanmakuEngine: @unchecked Sendable {
     }
 
     private func image(_ comment: Danmaku, size: CGFloat, scale: CGFloat) -> CGImage? {
-        let key = "\(comment.color):\(size):\(scale):\(comment.text)"
+        let mine = comment.viewer?.mine == true
+        let key = "\(comment.color):\(size):\(scale):\(mine):\(comment.text)"
         if let image = images[key] { return image }
-        guard let image = DanmakuText.image(comment.text, color: comment.color, size: size, scale: scale, outline: outline) else { return nil }
+        guard let image = DanmakuText.image(comment.text, color: comment.color, size: size, scale: scale, outline: outline, framed: mine) else { return nil }
         if images.count >= 400 { images.removeAll(keepingCapacity: true) }
         images[key] = image
         return image
@@ -722,8 +727,8 @@ enum DanmakuText {
         Double(CTLineGetTypographicBounds(line(text, [.init(kCTFontAttributeName as String): font(size)]), nil, nil, nil)) + Double(padding * 2)
     }
 
-    /// `outline` is the edge's width, in percent of the text size.
-    static func image(_ text: String, color: UInt32, size: CGFloat, scale: CGFloat, outline edge: CGFloat = 6) -> CGImage? {
+    /// `outline` is the edge's width, in percent of the text size. `framed`: a line around it, for the viewer's own.
+    static func image(_ text: String, color: UInt32, size: CGFloat, scale: CGFloat, outline edge: CGFloat = 6, framed: Bool = false) -> CGImage? {
         let font = font(size)
         let red = CGFloat(color >> 16 & 0xFF) / 255, green = CGFloat(color >> 8 & 0xFF) / 255, blue = CGFloat(color & 0xFF) / 255
         // Dark comments get a light outline so they stay readable.
@@ -743,6 +748,12 @@ enum DanmakuText {
             context.textPosition = CGPoint(x: padding, y: padding + descent)
             CTLineDraw(drawn, context)
         }
+        if framed {
+            let bounds = CGRect(x: 0, y: 0, width: CGFloat(pixelsWide) / scale, height: CGFloat(pixelsHigh) / scale).insetBy(dx: 0.75, dy: 0.75)
+            context.addPath(CGPath(roundedRect: bounds, cornerWidth: 4, cornerHeight: 4, transform: nil))
+            context.setStrokeColor(CGColor(srgbRed: red, green: green, blue: blue, alpha: 0.9)); context.setLineWidth(1.25)
+            context.strokePath()
+        }
         return context.makeImage()
     }
 }
@@ -755,7 +766,11 @@ enum DanmakuText {
 struct DanmakuListView: View {
     let player: AVPlayer
     let comments: [Danmaku]
+    /// Reports, hides and deletes what Yingxia's viewers sent.
+    var viewers: ViewerDanmakuModel? = nil
     var chosen: () -> Void = {}
+    /// What came of reporting or deleting one, for a few seconds.
+    @State private var notice: String?
     @State private var query = ""
     @State private var now: Double = 0
     @State private var following = true
@@ -782,9 +797,11 @@ struct DanmakuListView: View {
             // and every press of the remote lagged. A plain white plate, as in the TV's own lists.
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(window, id: \.self) { index in
+                    // The list can get shorter: a reported comment goes.
+                    ForEach(window.clamped(to: 0..<comments.count), id: \.self) { index in
                         Button { jump(to: comments[index].time) } label: { tvRow(comments[index]) }
                             .buttonStyle(TVDanmakuRowStyle())
+                            .contextMenu { actions(comments[index]) }
                             .id(index)
                             .onAppear { grow(reaching: index, proxy) }
                     }
@@ -870,7 +887,8 @@ struct DanmakuListView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(L10n.text("Danmaku")).font(.title2.weight(.bold))
-                Text(L10n.text("%d comments", comments.count)).font(.subheadline).foregroundStyle(.white.opacity(0.6))
+                Text(notice ?? L10n.text("%d comments", comments.count)).font(.subheadline).foregroundStyle(.white.opacity(0.6))
+                    .contentTransition(.opacity).animation(ContinuousMotion.settle, value: notice)
             }
             Spacer()
             Button(action: chosen) {
@@ -916,6 +934,8 @@ struct DanmakuListView: View {
                         if item.offset == playhead { nowLine }
                         Button { jump(to: item.element.time) } label: { row(item.element, upcoming: item.element.time > now + 0.5) }
                             .buttonStyle(DanmakuRowStyle())
+                            .contextMenu { actions(item.element) }
+                            .overlay(alignment: .trailing) { more(item.element) }
                             .id(item.offset)
                     }
                     if playhead == comments.count { nowLine }
@@ -975,6 +995,7 @@ struct DanmakuListView: View {
                 .foregroundStyle(.white)
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, comment.viewer == nil ? 0 : 36)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 12).padding(.vertical, 9)
@@ -1010,6 +1031,30 @@ struct DanmakuListView: View {
         for comment in comments { bins[min(count - 1, max(0, Int(comment.time / duration * Double(count))))] += 1 }
         let peak = bins.max() ?? 1
         return bins.map { ($0 / max(1, peak)).squareRoot() }
+    }
+    #endif
+
+    @ViewBuilder private func actions(_ comment: Danmaku) -> some View {
+        if let viewers { ViewerDanmakuActions(comment: comment, model: viewers) { tell($0) } }
+    }
+    private func tell(_ text: String) {
+        notice = text
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            if notice == text { notice = nil }
+        }
+    }
+    #if !os(tvOS)
+    /// A viewer's comment has its choices one tap away, not only behind a long press.
+    @ViewBuilder private func more(_ comment: Danmaku) -> some View {
+        if comment.viewer != nil, viewers != nil {
+            Menu { actions(comment) } label: {
+                Image(systemName: "ellipsis").foregroundStyle(.white.opacity(0.6)).frame(width: 40, height: 36).contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .padding(.trailing, 4)
+            .accessibilityLabel(L10n.text("More"))
+        }
     }
     #endif
 

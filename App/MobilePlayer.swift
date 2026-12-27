@@ -123,6 +123,7 @@ struct MobilePlayerView: View {
     private var pictureAspectBinding: Binding<PictureAspect> { Binding(get: { pictureAspect }, set: { pickPictureAspect($0) }) }
     @State private var showsDanmakuList = false
     @State private var showsDanmakuSettings = false
+    @State private var writesDanmaku = false
     @State private var showsSubtitleSettings = false
     @State private var showsSkip = false
     /// Subtitle & Sound Sync (`SyncPanel`): over the picture at the top in full screen, a sheet under a watch page's player.
@@ -722,8 +723,17 @@ struct MobilePlayerView: View {
         }
         #endif
         .sheet(isPresented: $showsDanmakuList) {
-            DanmakuListView(player: session.player, comments: session.danmaku) { showsDanmakuList = false }
+            DanmakuListView(player: session.player, comments: session.danmaku, viewers: session.viewerDanmaku) { showsDanmakuList = false }
                 .danmakuListPresentation().environment(store)
+        }
+        #if DEBUG
+        .onChange(of: session.viewerDanmaku.available) { _, open in
+            if open, UserDefaults.standard.string(forKey: "qaDanmakuSend") != nil { writesDanmaku = true }
+        }
+        #endif
+        // Clear, over the playing picture: only the bar above the keyboard shows.
+        .fullScreenCover(isPresented: $writesDanmaku) {
+            DanmakuComposer(model: session.viewerDanmaku, position: { session.currentSeconds }) { writesDanmaku = false }.playerSheetStatusBar()
         }
         .sheet(isPresented: $showsDanmakuSettings) {
             CatalogDanmakuSettingsView(model: session.catalogDanmaku, channelName: channel.name).playerSheet().environment(store)
@@ -762,7 +772,7 @@ struct MobilePlayerView: View {
     private var keyboardEnabled: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && scenePhase == .active && !locked && !pip.active && playingOn == nil
             && !importsSubtitleFile && !asksSubtitleAddress && !searchesSubtitles && !showsEpisodes && !showsChannels && !showsGuide
-            && !showsDanmakuList && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip && !showsSync && !showsPanel && !showsSources
+            && !showsDanmakuList && !writesDanmaku && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip && !showsSync && !showsPanel && !showsSources
     }
 
     /// A sheet or prompt opened from the controls: the controls stay until it closes, then count down again (#2341).
@@ -770,7 +780,7 @@ struct MobilePlayerView: View {
     /// under it, so the viewer came back to a bare picture. The same set the hardware keyboard treats as "something
     /// is presented" (`keyboardEnabled`).
     private var presentationOpen: Bool {
-        showsDanmakuList || showsDanmakuSettings || showsSubtitleSettings || showsSkip || showsSync || showsEpisodes || showsChannels || showsGuide
+        showsDanmakuList || writesDanmaku || showsDanmakuSettings || showsSubtitleSettings || showsSkip || showsSync || showsEpisodes || showsChannels || showsGuide
             || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles || tvSignIn != nil || showsPanel || showsSources
     }
 
@@ -2139,6 +2149,7 @@ struct MobilePlayerView: View {
         switch action {
         case .episodes: withAnimation(.snappy(duration: 0.3)) { showsEpisodes = true }
         case .sources: showsSources = true
+        case .sendDanmaku: writesDanmaku = true
         case .danmakuList: showsDanmakuList = true
         case .danmakuSettings: showsDanmakuSettings = true
         case .subtitleSettings: showsSubtitleSettings = true
