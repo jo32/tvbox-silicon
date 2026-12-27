@@ -62,7 +62,7 @@ struct MangaPanelReader: View {
             })
             #endif
             .overlay(alignment: .bottom) { counter(found.count, at: at) }
-            .onChange(of: size, initial: true) { _, size in model.pagedWidth = min(max(size.width, size.height) * scale * 1.4, 3000); model.pagedSplit = false }
+            .onChange(of: size, initial: true) { _, size in model.pagedWidth = min(max(size.width, size.height) * scale * 1.4, 3000); model.pagedSplit = false; model.showsTwo = false }
         }
         .ignoresSafeArea()
         #if os(macOS)

@@ -62,6 +62,20 @@ private func downloadHTTP() -> HTTPClient {
     #expect(DownloadProtocol.counts.count(url.absoluteString) == 1)
 }
 
+// The hosts name a bundle's copy by the MD5 PluginDownloads already knows, instead of hashing a
+// bundle past 25 MB on every call; a cached copy answers with the same MD5 and no new download.
+@Test func pluginAnswersWithItsMD5() async throws {
+    let cache = PluginDownloads()
+    let http = downloadHTTP()
+    let url = URL(string: "https://example.com/\(UUID()).js")!
+    let first = try await cache.plugin(at: url, http: http)
+    #expect(first.data == Data("plugin".utf8))
+    #expect(first.md5 == PluginChecksum.md5(first.data))
+    let again = try await cache.plugin(at: url, http: http)
+    #expect(again.md5 == first.md5)
+    #expect(DownloadProtocol.counts.count(url.absoluteString) == 1)
+}
+
 @Test func pluginDownloadFailureCanBeRetried() async throws {
     let cache = PluginDownloads()
     let http = downloadHTTP()

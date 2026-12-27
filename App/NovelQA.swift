@@ -15,6 +15,7 @@ import TVCore
 ///   `-qaNovelPanel bookmarks|sources` opens the bookmarks list or Change Source (#1450, #1452);
 ///   `-qaNovelJumps 300,20,187` lets go of the chapter slider at those places, 4 s apart; `-qaNovelTOC 1` opens the
 ///   book's table of contents.
+/// - `-qaNovelSection <n>` browses the source's nth heading (from 0); with `-qaNovelList <n>` the nth list under it.
 /// - `-qaNovelShelf <n>` puts n books of the source's first explore list on an empty shelf, some read, some with new chapters.
 /// - `-qaNovelAutoScroll <delay>` (iOS) scrolls the page up and down for 20 s like a finger and writes the late frames
 ///   to Library/Caches/qa-scroll.txt.

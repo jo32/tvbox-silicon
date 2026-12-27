@@ -34,6 +34,9 @@ import Observation
     /// writes it on every row scrolled past; observed, each write ran the whole search page again (TitleMatch over
     /// every result, the source chips) and scrolling a long list stuttered (#910). Nothing has to redraw when it changes.
     @ObservationIgnored public var scrollID: String?
+    /// The results page that appeared last. One page can take another's place (a new stack in More), and the old one says
+    /// it left only after the new one has appeared: that must not pause the search the new page shows (#10305).
+    @ObservationIgnored public var page: UUID?
     /// Later result pages, in the order they arrived, so the grid only ever grows at its end.
     public private(set) var batches: [SearchBatch] = [] { didSet { revision &+= 1 } }
     public private(set) var loadingMore = false

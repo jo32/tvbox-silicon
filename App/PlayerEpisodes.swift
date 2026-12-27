@@ -675,11 +675,13 @@ private struct EpisodeCell: View {
     }
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        HStack(spacing: 6) {
+        HStack(spacing: compact ? 4 : 6) {
             if loading { ProgressView().appControlSize(.small) }
             else if watch.isWatched { WatchedCheck() }
             VStack(alignment: compact ? .center : .leading, spacing: whole ? 3 : 1) {
                 Text(whole ? Self.breakable(title) : title).lineLimit(whole ? 4 : compact || detail != nil ? 1 : 2)
+                    // Smaller before it is cut: beside the checkmark a three-digit episode lost its number (#10284).
+                    .minimumScaleFactor(compact ? 0.65 : 1)
                     .multilineTextAlignment(compact ? .center : .leading)
                     .fixedSize(horizontal: false, vertical: whole)
                 if let detail { EpisodeFileDetail(detail: detail) }

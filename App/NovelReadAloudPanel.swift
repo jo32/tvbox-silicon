@@ -8,8 +8,11 @@ struct NovelReadAloudPanel: View {
     let text: Color
     /// Starts reading from the page on screen.
     let start: () -> Void
+    /// Closes the book and reads on (#10124).
+    let keepListening: () -> Void
     @State private var reading = NovelReadAloud.shared
     @State private var kokoro = KokoroModel.shared
+    @State private var store = NovelStore.shared
     #if !os(tvOS)
     @State private var picksVoice = false
     #endif
@@ -26,6 +29,14 @@ struct NovelReadAloudPanel: View {
                 sleepMenu
             }
             transport
+            if active {
+                capsuleButton(L10n.text("Close Book and Keep Listening"), systemImage: "headphones", action: keepListening)
+                    #if !os(tvOS)
+                    .buttonStyle(.plain)
+                    #endif
+                    .accessibilityIdentifier("novel.readAloud.keep")
+                    .transition(.opacity)
+            }
             rates
             #if !os(tvOS)
             fineRate
@@ -38,11 +49,23 @@ struct NovelReadAloudPanel: View {
                     .accessibilityIdentifier("novel.readAloud.standIn")
             }
             #if !os(tvOS)
-            Text(L10n.text("Press and hold a sentence to read from there."))
-                .font(.caption2).opacity(0.5).multilineTextAlignment(.center)
+            // #8915: the switch #7426 promised was only the Text panel's Press and Hold picker, deep in its
+            // scroll and named for every action, so readers looking for a Press and Hold to Read Aloud switch
+            // found none. It sits here, where the hint said the press reads, under that name; off, the press
+            // stops and this panel still starts Read Aloud.
+            HStack(spacing: 12) {
+                Text(L10n.text("Press and Hold to Read Aloud"))
+                    .font(.footnote).opacity(0.85).lineLimit(1)
+                Spacer(minLength: 0)
+                Toggle(L10n.text("Press and Hold to Read Aloud"), isOn: $store.longPressReadsAloud)
+                    .labelsHidden()
+                    .accessibilityIdentifier("novel.readAloud.longPress")
+            }
+            .padding(.trailing, 4)
             #endif
         }
         .animation(.smooth, value: kokoro.isReady)
+        .animation(.smooth, value: active)
         .task { await kokoro.loadSize() }
         // This book's own voice and speed (#6825).
         .onAppear { reading.showSettings(for: model.book.id) }
@@ -201,6 +224,7 @@ extension NovelReadAloudPanel {
                     Section(L10n.text("English")) { ForEach(NovelVoice.kokoroEnglish) { Text($0.title).tag($0) } }
                 }
                 Text(NovelVoice.system.title).tag(NovelVoice.system)
+                Section(L10n.text("System Voices")) { ForEach(NovelVoice.systemVoices) { Text($0.title).tag($0) } }
                 // Configured on iPhone/Mac (Settings isn't available on Apple TV); the choice still works if set there.
                 if NovelAISpeechSettings.stored != nil { Text(NovelVoice.ai.title).tag(NovelVoice.ai) }
             }
@@ -379,6 +403,7 @@ struct NovelVoicePicker: View {
                     } footer: {
                         Text(L10n.text("Play a voice's sample to hear it before you choose it."))
                     }
+                    section(L10n.text("System Voices"), NovelVoice.systemVoices)
                     Section {
                         HStack(spacing: 12) {
                             Button { reading.voice = .ai } label: {

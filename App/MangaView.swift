@@ -132,8 +132,16 @@ struct MangaView: View {
                 // Leading: with nothing wider under it, the source's heading was centred on the page (#3851).
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            #if os(iOS)
+            // Pull to re-ask the browsed source: its explore shelves are kept ten minutes, so a
+            // source that just updated otherwise shows the old shelves with no way to sync them,
+            // as a comic's chapter list could before its own pull (#7169).
+            .refreshable {
+                if let source = store.currentSource { await MangaRuntime.shared.forgetExplore(source.key) }
+            }
+            #endif
         }
-        .background { MangaTintedBackdrop(tint: featured == .off ? nil : tint.tint).underSectionBar() }
+        .background { MangaTintedBackdrop(tint: featured == .off ? nil : tint.tint, scene: tint.scene).underSectionBar() }
     }
 
     // MARK: The bar
@@ -346,7 +354,7 @@ struct MangaSourceBrowse: View {
         let found = foundFeatured
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             if featuredStyle != .off, featured.count > 2, width > 0 {
-                MangaFeatured(comics: featured.map { ShelfVolume(id: $0.identity, title: $0.title, detail: $0.subtitle, cover: .comic(source: $0.sourceKey, url: $0.cover)) },
+                MangaFeatured(comics: featured.map { ShelfVolume(id: $0.identity, title: $0.title, detail: $0.subtitle, cover: .comic(source: $0.sourceKey, url: $0.cover), scored: .init($0)) },
                               style: featuredStyle, width: width, above: above, page: tint) { volume in
                     AnyView(Group { if let comic = featured.first(where: { $0.identity == volume.id }) { MangaDetailView(comic: comic) } })
                 } tell: { volume in
@@ -1077,6 +1085,19 @@ struct MangaSearchView: View {
                                          message: L10n.text("No results"))
                         }
                     } else {
+                        #if !os(tvOS)
+                        // How far the search is stays in sight once covers are there (#10304).
+                        if loading {
+                            HStack(spacing: 8) {
+                                ProgressView().appControlSize(.small)
+                                Text(L10n.text("Searching %@ of %@ sources", "\(searched)", "\(total)"))
+                                    .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                            .padding(.horizontal, Layout.gutter)
+                            .transition(.opacity)
+                            .accessibilityIdentifier("manga.search.progress")
+                        }
+                        #endif
                         LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                             ForEach(comics, id: \.listID) { comic in
                                 MangaComicLink(comic: comic, showsSource: true)
@@ -1225,6 +1246,7 @@ struct MangaSearchView: View {
         await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>)?.self) { group in
             var next = 0
             var known = Set<MangaComic.ListID>()
+            var near: [MangaComic.ListID: Int] = [:]
             for source in sources.prefix(width) {
                 group.addTask { await Self.search(source, keyword: keyword, generation: mine, width: width) }
                 next += 1
@@ -1233,7 +1255,7 @@ struct MangaSearchView: View {
                 guard !Task.isCancelled, generation == mine else { group.cancelAll(); return }
                 if let (source, result) = result {
                     searched += 1
-                    if searched >= total { loading = false }
+                    if searched >= total { withAnimation(.smooth) { loading = false } }
                     switch result {
                     case .success(let found):
                         let fresh = found.filter { known.insert($0.listID).inserted }
@@ -1245,7 +1267,10 @@ struct MangaSearchView: View {
                                 await MangaImages.shared.prepareCovers(source: key, urls: urls, generation: mine, width: width)
                                 return nil
                             }
-                            comics += fresh
+                            // The comic searched for first, whichever source answers first (#10301).
+                            for comic in fresh { near[comic.listID] = SearchTitleGroups.distance(title: comic.title, keyword: keyword) }
+                            let now = comics + fresh
+                            comics = (0...2).flatMap { place in now.filter { near[$0.listID] ?? 2 == place } }
                             continue
                         }
                     case .failure(let failure): failures.append(MangaSearchMiss(id: source.key, name: source.name, message: failure.message))

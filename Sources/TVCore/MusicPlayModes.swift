@@ -22,11 +22,18 @@ public enum MusicPlayOrder: String, CaseIterable, Sendable {
         return self
     }
 
-    /// In Order draws the shuffle arrows unlit, as Music does with Shuffle off.
-    public var symbol: String { self == .repeatOne ? "repeat.1" : "shuffle" }
-    /// In a menu nothing is lit or unlit, so In Order and Shuffle would read as the same row (#9261):
-    /// there In Order is the numbered list, as Sort By's Default already draws it.
-    public var menuSymbol: String { self == .inOrder ? "list.number" : symbol }
+    /// Each order its own glyph (#10314): In Order the numbered list, Shuffle the crossed arrows, Repeat One
+    /// the repeat arrows with their 1. In Order used to draw the shuffle arrows unlit, which read as Shuffle
+    /// switched off rather than as an order of its own.
+    public var symbol: String {
+        switch self {
+        case .inOrder: "list.number"
+        case .shuffle: "shuffle"
+        case .repeatOne: "repeat.1"
+        }
+    }
+    /// In a menu the same three glyphs, so a row reads as the button does (#9261, #10314).
+    public var menuSymbol: String { symbol }
     public var label: String {
         switch self {
         case .inOrder: L10n.text("In Order")
