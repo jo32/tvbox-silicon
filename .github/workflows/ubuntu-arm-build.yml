@@ -2,6 +2,12 @@ name: Ubuntu ARM Build
 
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Ref to check out and build
+        required: true
+        default: feat/spine-smooth
+        type: string
 
 permissions:
   contents: read
@@ -11,6 +17,8 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: owngoal-dev/xcodebuild-linux-action-arm64@77bd7c74a290c1eebfb6f4f64ed63a7158b561f1
         with:
           command: xcodebuild -scheme TVBox-iOS build CODE_SIGNING_ALLOWED=NO
