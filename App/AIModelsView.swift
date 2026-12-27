@@ -194,24 +194,14 @@ struct AIModelsView: View {
             ForEach(shelves) { shelf in
                 SettingsGroup(title: shelf.title) {
                     ForEach(shelf.features) { feature in
-                        AIModelRow(feature: feature, stored: sizes[feature] ?? 0) { deleting = feature }
+                        AIModelRow(feature: feature, stored: sizes[feature] ?? 0, deleting: $deleting, delete: delete)
                     }
                 }
             }
         }
-        .confirmationDialog(deleting.map { L10n.text("Delete %@?", $0.title) } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { feature in
-            Button(L10n.text("Delete"), role: .destructive) {
-                Task {
-                    await feature.delete()
-                    await measure()
-                }
-            }
-            .accessibilityIdentifier("aiModels.confirmDelete")
-            Button(L10n.text("Cancel"), role: .cancel) {}
-        } message: { _ in
-            Text(L10n.text("It downloads again the next time it's needed."))
-        }
+        #if os(tvOS)
+        .modelDeleteConfirmation(deleting, isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), perform: delete)
+        #endif
         .task {
             await measure()
             await AIUpscaleModels.shared.loadSizes()
@@ -224,6 +214,13 @@ struct AIModelsView: View {
             #endif
         }
         .onChange(of: AIModelFeature.allCases.map { $0.state == .ready }) { Task { await measure() } }
+    }
+
+    private func delete(_ feature: AIModelFeature) {
+        Task {
+            await feature.delete()
+            await measure()
+        }
     }
 
     private func measure() async {
@@ -247,7 +244,8 @@ struct AIModelsView: View {
 private struct AIModelRow: View {
     let feature: AIModelFeature
     let stored: Int64
-    let delete: () -> Void
+    @Binding var deleting: AIModelFeature?
+    let delete: (AIModelFeature) -> Void
 
     var body: some View {
         let state = feature.state
@@ -266,11 +264,15 @@ private struct AIModelRow: View {
             HStack(spacing: 6) {
                 Text(value(state)).font(.subheadline).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).fixedSize()
                     .contentTransition(.numericText())
+                    // As wide as "387.6 MB": "2%" gave the purpose more room and it lost a line, moving every row below.
+                    .frame(minWidth: 68, alignment: .trailing)
                 Button { act(state) } label: { mark(state).frame(width: 32, height: 32).contentShape(Rectangle()) }
                     .buttonStyle(.borderless)
                     .help(action(state))
                     .accessibilityLabel(action(state) + " " + feature.title)
                     .accessibilityIdentifier("aiModels.\(feature.rawValue)")
+                    // On the button that asked: iPad shows it as a popover pointing at what it hangs on.
+                    .modelDeleteConfirmation(feature, isPresented: Binding(get: { deleting == feature }, set: { if !$0, deleting == feature { deleting = nil } }), perform: delete)
             }
             .animation(ContinuousMotion.settle, value: step(state))
         }
@@ -281,7 +283,7 @@ private struct AIModelRow: View {
         switch state {
         case .missing, .failed: feature.download()
         case .downloading: feature.cancel()
-        case .ready: delete()
+        case .ready: deleting = feature
         }
     }
 
@@ -332,8 +334,20 @@ private struct AIModelRow: View {
             }
             .frame(width: 20, height: 20)
         case .ready:
-            Image(systemName: "trash").font(.body).foregroundStyle(.secondary)
+            Image(systemName: "trash").font(.body).foregroundStyle(Color.secondary)
         }
     }
     #endif
+}
+
+private extension View {
+    func modelDeleteConfirmation(_ feature: AIModelFeature?, isPresented: Binding<Bool>, perform: @escaping (AIModelFeature) -> Void) -> some View {
+        confirmationDialog(feature.map { L10n.text("Delete %@?", $0.title) } ?? "", isPresented: isPresented, titleVisibility: .visible, presenting: feature) { feature in
+            Button(L10n.text("Delete"), role: .destructive) { perform(feature) }
+                .accessibilityIdentifier("aiModels.confirmDelete")
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(L10n.text("It downloads again the next time it's needed."))
+        }
+    }
 }
