@@ -1,18 +1,8 @@
 #include "ImageModel.h"
-#include <TargetConditionals.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#if TARGET_OS_TV
-YXImageModel *YXImageModelOpen(const char *path, int threads, char *error, size_t errorSize) {
-    snprintf(error, errorSize, "no ONNX Runtime on this device");
-    return NULL;
-}
-int YXImageModelRun(YXImageModel *model, const char *inputName, const float *input, int64_t inputChannels, const char *outputName, float *output,
-                    int64_t outputChannels, int64_t height, int64_t width, char *error, size_t errorSize) { return 1; }
-void YXImageModelClose(YXImageModel *model) {}
-#else
 #include "onnxruntime/onnxruntime_c_api.h"
 
 struct YXImageModel {
@@ -75,4 +65,3 @@ void YXImageModelClose(YXImageModel *model) {
     if (model->env) model->api->ReleaseEnv(model->env);
     free(model);
 }
-#endif

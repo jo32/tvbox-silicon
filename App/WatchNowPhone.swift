@@ -566,24 +566,28 @@ struct WatchNowPhoneHeading: View {
     let title: String
     var route: Route? = nil
     var action: (() -> Void)? = nil
+    var gutter = DiscoverLayout.gutter
     var body: some View {
-        Button {
-            if let route { openRoute?(route) } else { action?() }
-        } label: {
-            HStack {
-                Text(title).font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1)
-                Spacer()
-                if route != nil || action != nil {
-                    Image(systemName: "chevron.forward").font(.system(size: 14, weight: .semibold))
-                }
+        Group {
+            // A heading that leads nowhere is only words: a disabled button dimmed it.
+            if route == nil, action == nil { label } else {
+                Button { if let route { openRoute?(route) } else { action?() } } label: { label }.buttonStyle(.plain)
             }
-            .frame(height: DiscoverLayout.headingHeight, alignment: .top)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .disabled(route == nil && action == nil)
-        .padding(.horizontal, DiscoverLayout.gutter)
+        .padding(.horizontal, gutter)
         .accessibilityAddTraits(.isHeader)
+    }
+
+    private var label: some View {
+        HStack {
+            Text(title).font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1)
+            Spacer()
+            if route != nil || action != nil {
+                Image(systemName: "chevron.forward").font(.system(size: 14, weight: .semibold))
+            }
+        }
+        .frame(height: DiscoverLayout.headingHeight, alignment: .top)
+        .contentShape(Rectangle())
     }
 }
 
@@ -628,7 +632,7 @@ struct WatchNowPhoneCover: View {
             Color.clear.aspectRatio(landscape ? 16.0 / 9 : 2.0 / 3, contentMode: .fit)
                 .overlay {
                     if let comic {
-                        MangaCover(source: comic.sourceKey, url: comic.cover)
+                        MangaCover(source: comic.sourceKey, url: comic.cover, title: comic.title, author: comic.subtitle)
                     } else if let book {
                         NovelCover(book: book)
                     } else {

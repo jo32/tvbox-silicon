@@ -7,6 +7,7 @@
 // for requests without a token (60 an hour per IP address, shared by everyone behind it).
 // Pictures and videos added to feedback, and the app's diagnostic log, are uploaded first
 // (/v1/feedback/uploads) to the R2 bucket behind download.getmegaportal.com.
+// The store's "I Want One" on what isn't on sale yet is counted here too (/v1/wishes).
 
 import { guard, type GuardEnv } from "./guard.ts";
 
@@ -566,6 +567,23 @@ async function labelProIssues(env: Env) {
   if (done.length) await env.ACCOUNTS.markLabeled(done);
 }
 
+// What can be wished for: StoreItem's names (App/StoreView.swift) for what can't be bought yet.
+const WISHES = new Set(["shirt", "bundle"]);
+
+// One wish per install and thing, or none once it is taken back. Sent again it stays the same wish.
+async function wish(request: Request, env: Env): Promise<Response> {
+  if (!(await env.LIMITER.limit({ key: address(request) })).success) return new Response(null, { status: 429 });
+  const body = await parse(request);
+  if (body instanceof Response) return body;
+  const install = text(body?.install, 36), platform = text(body?.platform, 8), item = text(body?.item, 16);
+  if (!/^[0-9A-Fa-f-]{36}$/.test(install) || !PLATFORMS.has(platform) || !WISHES.has(item) || typeof body.wanted !== "boolean") return new Response(null, { status: 400 });
+  const country = text((request as any).cf?.country, 2) || "XX";
+  await (body.wanted
+    ? env.DB.prepare("INSERT INTO wishes (item, install, platform, country, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING").bind(item, install, platform, country, Math.floor(Date.now() / 1000))
+    : env.DB.prepare("DELETE FROM wishes WHERE item = ? AND install = ?").bind(item, install)).run();
+  return new Response(null, { status: 204 });
+}
+
 const ROUTES: Record<string, [string, (request: Request, env: Env) => Promise<Response>]> = {
   "/v1/reports": ["POST", receive],
   "/v1/feedback": ["POST", feedback],
@@ -573,6 +591,7 @@ const ROUTES: Record<string, [string, (request: Request, env: Env) => Promise<Re
   "/v1/feedback/details": ["POST", details],
   "/v1/feedback/uploads": ["POST", upload],
   "/v1/contributors": ["GET", contributorList],
+  "/v1/wishes": ["POST", wish],
 };
 
 export default {

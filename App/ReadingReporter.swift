@@ -53,6 +53,7 @@ import TVCore
 
     /// Sends what waits, one batch at a time; also as the app goes to the background and comes back.
     func flush() {
+        BangumiSync.shared.flush()
         guard !sending, !pending.isEmpty, Incognito.remembers(.novels), Incognito.remembers(.manga), let token = AccountKeychain.token() else { return }
         sending = true
         waitingSince = nil

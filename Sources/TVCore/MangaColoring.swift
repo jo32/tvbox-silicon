@@ -224,13 +224,22 @@ extension MangaColoring {
 }
 #endif
 
-/// Pages already coloured, kept on disk so none is paid for twice. In Caches, at most `budget`; the oldest go first.
+/// Pages already coloured, kept on disk rather than in memory. In Caches, at most `budget`; the ones longest unused go first.
 public struct MangaColoredPages: Sendable {
     public static let shared = MangaColoredPages(folder: URL.cachesDirectory.appending(path: "com.tvbox.yingxia/MangaColors", directoryHint: .isDirectory))
+    /// Coloured on the device, which can do it again: gone after three days unused.
+    public static let device = MangaColoredPages(folder: URL.cachesDirectory.appending(path: "com.tvbox.yingxia/MangaColorsDevice", directoryHint: .isDirectory),
+                                                 budget: 200 << 20, life: 3 * 86_400)
     let folder: URL
     var budget = 400 << 20
+    /// How long a page stays after it was last shown; nil for one a service was paid for.
+    var life: TimeInterval?
 
     private func file(_ key: String) -> URL { folder.appending(path: PluginChecksum.sha256(Data(key.utf8)) + ".jpg") }
+
+    public func has(_ key: String) -> Bool { FileManager.default.fileExists(atPath: file(key).path) }
+
+    public func clear() { try? FileManager.default.removeItem(at: folder) }
 
     public func image(_ key: String) -> CGImage? {
         let url = file(key)
@@ -246,15 +255,16 @@ public struct MangaColoredPages: Sendable {
         trim()
     }
 
-    func trim() {
+    public func trim() {
         let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
         guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys)) else { return }
+        let oldest = life.map { Date(timeIntervalSinceNow: -$0) } ?? .distantPast
         let sized = files.compactMap { url -> (URL, Int, Date)? in
             guard let values = try? url.resourceValues(forKeys: keys), let size = values.fileSize else { return nil }
             return (url, size, values.contentModificationDate ?? .distantPast)
         }
         var total = sized.reduce(0) { $0 + $1.1 }
-        for (url, size, _) in sized.sorted(by: { $0.2 < $1.2 }) where total > budget {
+        for (url, size, used) in sized.sorted(by: { $0.2 < $1.2 }) where total > budget || used < oldest {
             try? FileManager.default.removeItem(at: url)
             total -= size
         }

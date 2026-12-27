@@ -218,6 +218,7 @@ struct CacheSettingsView: View {
             await Task.detached {
                 MediaCache.shared.clear(); URLCache.shared.removeAllCachedResponses(); PlaybackRescue.removeLeftoverCopies()
                 BufferAhead.removeLeftovers()
+                MangaColoredPages.device.clear()
                 MangaImages.clearCache()
                 // Not generated subtitle tracks (SpeechSubtitleCache): they take a long time to make again.
                 NovelSpeechCache.removeAll()
