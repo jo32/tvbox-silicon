@@ -138,7 +138,7 @@ public actor TraktScrobbler {
                 resolve: @escaping Resolver = TraktScrobbler.lookUp, now: @escaping @Sendable () -> Date = { Date() }) {
         self.account = account
         self.incognito = incognito
-        self.queueURL = queueURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        self.queueURL = queueURL ?? URL.keptFiles
             .appending(path: "trakt-scrobbles.json")
         self.resolve = resolve
         self.now = now

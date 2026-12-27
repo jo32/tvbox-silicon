@@ -38,7 +38,7 @@ public enum AIUpscaleUse: Sendable { case pages, video }
 /// Where the upscalers' models come from and where they are kept. The CDN lists them in `models.json`: each model is one
 /// Anime4K weights file (`.a4k`, a few KB), or the files of a Core ML package (Waifu2x, about 1 MB) that is compiled
 /// on the device once downloaded. Every file is checked against the SHA-256 the list gives. AI Coloring's network
-/// (`MangaColorModel`) isn't on the CDN: it comes from where its maker publishes it, at one fixed revision.
+/// (`MangaColorModel`, `.onnx`) is listed too: Hugging Face, where its maker publishes it, is blocked in mainland China.
 @MainActor @Observable public final class AIUpscaleModels {
     public static let shared = AIUpscaleModels()
     public nonisolated static let catalogURL = URL(string: "https://download.getmegaportal.com/yingxia/models/v1/models.json")!
@@ -57,7 +57,7 @@ public enum AIUpscaleUse: Sendable { case pages, video }
     @ObservationIgnored private var catalog: Catalog?
 
     nonisolated static var folder: URL {
-        URL.applicationSupportDirectory.appending(path: "AIUpscale", directoryHint: .isDirectory)
+        URL.keptFiles.appending(path: "AIUpscale", directoryHint: .isDirectory)
     }
 
     /// Where a downloaded model is: an `.a4k` file or a compiled `.mlmodelc` folder; nil until downloaded.
@@ -107,8 +107,7 @@ public enum AIUpscaleUse: Sendable { case pages, video }
         }
         states[id] = .downloading(0)
         let task = Task { () throws -> URL in
-            let listed = Self.published[id] == nil ? try await self.loadCatalog().models.first(where: { $0.id == id }) : Self.published[id]
-            guard let model = listed else { throw AIUpscaleError.unknownModel(id) }
+            guard let model = try await self.loadCatalog().models.first(where: { $0.id == id }) else { throw AIUpscaleError.unknownModel(id) }
             return try await Self.download(model) { done in
                 Task { @MainActor in if case .downloading = self.states[id] { self.states[id] = .downloading(done) } }
             }
@@ -148,13 +147,6 @@ public enum AIUpscaleUse: Sendable { case pages, video }
         let version: Int
         let models: [Model]
     }
-
-    /// Models published by their makers, not listed on the CDN.
-    nonisolated static let published: [String: Catalog.Model] = [
-        MangaColorModel.modelID: .init(id: MangaColorModel.modelID, kind: "onnx", files: [
-            .init(path: "https://huggingface.co/lookx2/manga-colorization/resolve/9b421e3e89598aa3563be53f94cfd58b65b49702/manga-colorizer-int8.onnx",
-                  name: "manga-colorizer-int8.onnx", size: 32_536_990, sha256: "cbf5f19c289107f37de2add52b03c6ed713800a33ac2baf80ad3188c22c152f3")])
-    ]
 
     private func loadCatalog() async throws -> Catalog {
         if let catalog { return catalog }
