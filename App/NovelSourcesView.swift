@@ -35,12 +35,21 @@ struct NovelSourcesView: View {
     var body: some View {
         #if os(tvOS)
         SettingsPage(title: L10n.text("Book Sources"), symbol: "text.book.closed", subtitle: about) {
-            SettingsGroup(title: L10n.text("Source Lists"), footer: store.lists.isEmpty ? L10n.text("No book source lists yet.") : nil) {
+            SettingsGroup(title: L10n.text("Source Lists"),
+                          footer: store.lists.isEmpty && (!store.sources.isEmpty || !store.offers.isEmpty)
+                              ? L10n.text("No book source lists yet.") : nil) {
                 ForEach(store.lists) { list in
                     let failure = listFailure(list)
                     TVSettingsLink(title: NovelSources.title(of: list), value: failure?.reason ?? count(list), warning: failure != nil) {
                         NovelListView(url: list.address)
                     }
+                }
+                if store.lists.isEmpty && store.sources.isEmpty && store.offers.isEmpty {
+                    // Nothing else on the page can take focus, so a Menu/Back press went to the system
+                    // and left the app instead of going back (#10493): the empty note itself is the
+                    // focusable row, as on the licences page (TVReadingRowStyle).
+                    Button {} label: { TVSettingsRowLabel(title: L10n.text("No book source lists yet.")) }
+                        .buttonStyle(TVReadingRowStyle())
                 }
             }
             if !store.lists.isEmpty {
