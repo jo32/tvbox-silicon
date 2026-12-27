@@ -637,6 +637,11 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Continues where listening stopped, even after the app was closed.
     func resume() {
         guard let point = library.resumePoint else { return }
+        resume(point)
+    }
+
+    /// Continues at a given point: the Music page's two cards each resume their own kind (#10353).
+    func resume(_ point: MusicResumePoint) {
         play(point.queue, at: point.position, keepingOrder: true)
         // `play` clears the shuffle flag, so put back what the point saved (#1728):
         // without this the queue stays shuffled but the App and CarPlay show it off.

@@ -534,4 +534,24 @@ private struct PagedSongs: MusicCatalogSource {
     #expect(queue.nextIndex(repeat: .off) == 2)
     // A song no longer in the list still plays on its own.
     #expect(library.recentQueue(from: song("Z", "z")).tracks.count == 1)
+@MainActor @Test func musicAndListeningKeepSeparateResumePoints() throws {
+    // #10353 / #10352: playing a song used to overwrite where an audiobook stopped, and the other way round.
+    let file = FileManager.default.temporaryDirectory.appending(path: "music-library-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let library = MusicLibrary(file: file)
+    let context = PlaybackHistoryContext(origin: NovelListening.origin, sourceKey: "book", sourceName: "", videoID: "b",
+                                         videoName: "Book", poster: nil, episodeID: "1", episodeName: "Chapter 1", episodeFlag: "")
+    let chapter = MusicTrack(source: context, address: "{}")
+    let book = MusicResumePoint(queue: MusicQueue(tracks: [chapter]), position: 30, savedAt: Date(timeIntervalSince1970: 1))
+    let music = MusicResumePoint(queue: MusicQueue(tracks: [song("A", "a")]), position: 5, savedAt: Date(timeIntervalSince1970: 2))
+    library.saveResumePoint(book)
+    library.saveResumePoint(music)
+    #expect(library.listeningResumePoint == book && library.musicResumePoint == music)
+    #expect(library.resumePoint == music)
+    library.flush()
+    let reopened = MusicLibrary(file: file)
+    #expect(reopened.listeningResumePoint == book && reopened.musicResumePoint == music)
+    // Clearing Recently Played clears the songs' card and leaves the book's place.
+    reopened.clearHistory()
+    #expect(reopened.musicResumePoint == nil && reopened.listeningResumePoint == book)
 }
