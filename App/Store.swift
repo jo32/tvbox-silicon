@@ -1458,6 +1458,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 if !stale.isEmpty { removeSubscriptions(Set(stale.map(\.address))) }
                 let added = entries.filter { entry in !subscriptions.contains { $0.address == entry.address } }
                 subscriptions += added
+                syncManifestChildren(parent: parent, listed: entries, broughtIn: Set(added.map(\.address)))
                 // One already listed switched off is switched on by the manifest naming it.
                 for entry in entries where entry.enabled {
                     if let index = subscriptions.firstIndex(where: { $0.address == entry.address }) {
@@ -1905,6 +1906,59 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Removes a manifest/directory and every child it brought in; hand-added entries stay.
     func removeManifest(_ address: String) {
         removeSubscriptions([address])
+        removeRoutedChildren(of: address, keeping: [])
+        saveManifestLedger([:], for: address)
+    }
+
+    /// Children a manifest brought in that routed out of the subscription list into their own
+    /// sections (radio, book, comic, music, podcast, RSS): parent address → child addresses.
+    /// They carry no entry to hang provenance on, so the ledger is what a refresh diffs and a
+    /// removal cascades through. Only children the manifest actually brought in are recorded;
+    /// one already added by hand is not, and is never removed by the manifest.
+    private var manifestLedger: [String: [String]] {
+        get { defaults.dictionary(forKey: "manifestChildren") as? [String: [String]] ?? [:] }
+        set { if persistsChanges { defaults.set(newValue, forKey: "manifestChildren") } }
+    }
+    private func saveManifestLedger(_ children: [String], for parent: String) {
+        var ledger = manifestLedger
+        ledger[parent] = children.isEmpty ? nil : children
+        manifestLedger = ledger
+    }
+    /// Records `listed` as `parent`'s children and removes the ones it brought in before that
+    /// it no longer lists, from whichever section they routed to.
+    private func syncManifestChildren(parent: String, listed: [SubscriptionEntry], broughtIn: Set<String>) {
+        let before = Set(manifestLedger[parent] ?? [])
+        let now = Set(listed.map(\.address))
+        removeRoutedChildren(of: parent, keeping: now)
+        // A child already in its section before this manifest listed it was added by hand (or
+        // by another manifest): not this one's to remove later.
+        let claimed = broughtIn.filter { address in
+            guard let url = URL(string: address) else { return false }
+            return !RadioStations.shared.subscriptions.contains { $0.address == url }
+                && FeedLibrary.shared.subscription(url) == nil
+                && !podcasts.isSubscribed(url)
+                && !LXSourceLibrary.shared.sources.contains { $0.origin == url }
+                && !MusicExtensionLibrary.shared.extensions.contains { $0.origin == url }
+        }
+        saveManifestLedger(Array(before.intersection(now).union(claimed)), for: parent)
+    }
+    private func removeRoutedChildren(of parent: String, keeping: Set<String>) {
+        for address in manifestLedger[parent] ?? [] where !keeping.contains(address) {
+            guard let url = URL(string: address) else { continue }
+            if let subscription = RadioStations.shared.subscriptions.first(where: { $0.address == url }) {
+                RadioStations.shared.remove(subscription)
+            }
+            FeedLibrary.shared.remove(url)
+            podcasts.unsubscribe(url)
+            NovelStore.shared.removeList(url)
+            MangaStore.shared.removeRepository(url)
+            for source in LXSourceLibrary.shared.sources where source.origin == url {
+                LXSourceLibrary.shared.remove(source.id)
+            }
+            for item in MusicExtensionLibrary.shared.extensions where item.origin == url {
+                MusicExtensionLibrary.shared.remove(item.id)
+            }
+        }
     }
     /// Removes several subscriptions and their saved copies, then merges what is left once.
     func removeSubscriptions(_ addresses: Set<String>) {
@@ -2100,6 +2154,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 let known = Set(subscriptions.map(\.address))
                 let fresh = listed.filter { !known.contains($0.address) }
                 subscriptions.replaceSubrange(index...index, with: fresh)
+                syncManifestChildren(parent: parent, listed: listed, broughtIn: Set(fresh.map(\.address)))
                 // A manifest inside a manifest: fetch its switched-on entries now, so each
                 // routes to its section from the one address. Depth-capped and cycle-guarded;
                 // a plain directory's entries arrive switched off and are not fetched.
