@@ -2343,13 +2343,15 @@ struct MobilePlayerView: View {
         .accessibilityIdentifier("player.danmaku")
     }
 
-    /// Subtitles (#3650): the panel on its Subtitles page, with the tracks, files, style and sync. Filled while subtitles
-    /// show, as the danmaku mark is uncrossed while comments do.
+    /// Subtitles (#3650): the panel on its Subtitles page, with the tracks, files, style and sync. Filled and orange
+    /// while subtitles show (#10220), as the danmaku mark is uncrossed while comments do: white filled and white
+    /// outline read the same at a glance.
     private var subtitlesButton: some View {
         let showing = session.externalSubtitles.selected != nil || session.mpv.map { $0.selectedSubtitle != nil }
             ?? (tracks.legible.flatMap { tracks.selected(in: $0) } != nil)
         return Button { openPanel(.subtitles) } label: {
             Image(systemName: showing ? "captions.bubble.fill" : "captions.bubble")
+                .foregroundStyle(showing ? Color.orange : Color.white)
         }
         .buttonStyle(PlayerCircleStyle(size: 36))
         .accessibilityLabel(L10n.text("Subtitles"))

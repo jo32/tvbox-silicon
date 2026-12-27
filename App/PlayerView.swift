@@ -783,7 +783,9 @@ struct PlaybackView: View {
                     showsSubtitleSettings = true
                 }
             } label: {
-                Image(systemName: session.externalSubtitles.selected == nil ? "captions.bubble" : "captions.bubble.fill").font(.headline).frame(width: 22, height: 22)
+                Image(systemName: session.externalSubtitles.selected == nil ? "captions.bubble" : "captions.bubble.fill")
+                    .font(.headline).frame(width: 22, height: 22)
+                    .foregroundStyle(session.externalSubtitles.selected == nil ? Color.white : Color.orange)
             }
             .chromeButton()
             .accessibilityLabel(L10n.text("Subtitles"))
