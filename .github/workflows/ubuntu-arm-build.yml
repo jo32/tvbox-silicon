@@ -19,6 +19,24 @@
 #   guest mounts.
 # - Only dispatch this from the fork. Do not propose this workflow upstream.
 #
+# Run 52050117410 (full workflow, feat/spine-smooth): pkgconf built and
+# worked, sherpa simulator salvage worked again, but FFmpeg/LibASS/MPV
+# still placeholders, xcodebuild exit 74, no Swift compiled. Root cause:
+# the meson shim's PYTHONPATH only covered the first invocation; meson
+# records `python3.9 -m mesonbuild.mesonmain` in build.ninja, and ninja's
+# internal commands (dav1d vcstagger, freetype install) ran without
+# PYTHONPATH -> ModuleNotFoundError: mesonbuild. Fix: one unified
+# build/ci-tools/pylib (meson+jinja2+markupsafe) exported as PYTHONPATH
+# for the whole guest command, so every python3 subprocess inherits it.
+# Sherpa also proved its shape: OS64+SIM+Mac build, then the script dies
+# at its Python 3.10 check (guest is 3.9.6) before tvOS/merge; salvage
+# is the intended path, now cached in ci-cache so later runs skip the
+# script entirely. Next layer after native libs, fixed in the same pass:
+# AppleRuntime.m includes <jni.h> from the (empty) stub include dir and
+# links JNI_CreateJavaVM from the (empty) stub archive -- both would
+# have failed compile/link. The Linux step now seeds the JDK's jni.h
+# plus a darwin jni_md.h shim, and the stub archive exports the three
+# JNI invocation entry points returning JNI_ERR.
 # Run 52046631528 (full workflow, feat/spine-smooth): sherpa simulator
 # salvage, Aether stand-ins and AppleRuntime stub all worked; xcodebuild
 # exit 74 only on FFmpeg/LibASS/MPV placeholders. Root cause: the meson
@@ -43,33 +61,36 @@
 # Known prerequisite-chain gaps (first runs are exploratory; a red job whose
 # only failures are listed here still proves the Swift compile if the log
 # shows the compile tasks passing -- check the uploaded log / step summary):
-# 1. Native libraries. Scripts/build-apple-ffmpeg.sh and
-#    build-apple-libass.sh always build every slice (macOS arm64+x86_64,
-#    iOS, iOS Simulator, tvOS, tvOS Simulator); there is an
-#    ios-simulator-only partial mode but no ios-only mode. The guest
-#    toolchain advertises iPhoneOS/MacOSX/iPhoneSimulator SDKs, so the tvOS
-#    slice is expected to fail and no xcframework is assembled. The guest
-#    command therefore salvages an iOS-only xcframework from the finished
-#    ios slice (work/install-ios) when the full script fails. That salvage
-#    depends on the scripts' current cache layout; if upstream changes it,
-#    salvage silently does nothing and the link fails instead.
-# 2. MPV. Scripts/build-apple-mpv.sh re-runs the ffmpeg/libass scripts first
-#    and aborts if they fail, so gap 1 also blocks MPV even with
-#    MPV_SLICES=ios, leaving Vendor/MPV/MPV.xcframework dangling; TVMPV
-#    compile/link may then fail. Real fix would be an ios-only partial mode
-#    in the ffmpeg/libass scripts (like the existing ios-simulator one).
-# 3. sherpa-onnx needs cmake inside the guest (the script only says
-#    "brew install cmake"); whether the trimmed guest has cmake/brew is
-#    unverified. If the iOS build finished but a later slice failed, the
-#    command salvages an iOS-only xcframework the same way the script
-#    merges it. If cmake is absent, nothing is salvaged.
+# 1. Native libraries build simulator slices only
+#    (TVBOX_APPLE_PLATFORM=ios-simulator for FFmpeg/libass,
+#    MPV_SLICES=ios-simulator for mpv); the guest has no tvOS SDK
+#    (appletvos/appletvsimulator MISSING in diagnostics, expected).
+#    Device-slice-only code is not prechecked. Meson/ninja/pkg-config/
+#    cmake are seeded by the Linux step because the guest python3 (3.9.6)
+#    has no pip/ensurepip and the guest has no brew/pkg-config.
+# 2. sherpa-onnx has no partial mode: its script builds OS64+SIM+Mac,
+#    then exits at the Python 3.10 check (guest 3.9.6) before the tvOS
+#    ONNX Runtime build and merge. That warning is expected; the guest
+#    command salvages a simulator-only xcframework from the finished
+#    SIMULATORARM64 slice and caches it in ci-cache keyed by the script
+#    + extras hash, so warm runs skip the script. The salvage depends on
+#    the script's current cache layout; if upstream changes it, salvage
+#    does nothing and package resolution fails instead.
+# 3. Cache version: the key carries a manual -vN- suffix. Bump it when a
+#    workflow change alters what ci-cache must contain, otherwise an
+#    exact-hit restore makes the save step skip and new native outputs
+#    are rebuilt every run (run 52050117410 saved the first cache; its
+#    key had no version, hence v2).
 # 4. AppleRuntime (on-device JVM). The iOS target force-loads
-#    build/AppleRuntime/iphoneos/lib/libTVAppleRuntime.a, produced by
+#    build/AppleRuntime/<platform>/lib/libTVAppleRuntime.a, produced by
 #    Scripts/package-apple-runtime.sh from a full OpenJDK-mobile cross
-#    build. That is not attempted here; the command creates an empty stub
-#    archive plus the Java host jar so compilation and the embed script get
-#    as far as possible. Linking will fail with undefined JVM/runtime
-#    symbols. This gap also exists in macos-build.yml as written.
+#    build. That is not attempted here; the command creates a stub
+#    archive exporting JNI_CreateJavaVM/JNI_GetCreatedJavaVMs/
+#    JNI_GetDefaultJavaVMInitArgs (all return JNI_ERR), seeds the JDK
+#    jni.h + a darwin jni_md.h shim into the stub include dir, and
+#    copies the Java host jar, so AppleRuntime.m compiles and the app
+#    links. The resulting app cannot start the JVM; never ship it.
+#    This gap also exists in macos-build.yml as written.
 # 5. XcodeGen. project.yml is the source of truth, but TVBox.xcodeproj is
 #    checked in and kept in sync by upstream. The guest has no verified
 #    XcodeGen/brew, so the command regenerates only if xcodegen happens to
@@ -135,7 +156,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/ci-cache
-          key: ubuntu-arm-native-${{ hashFiles('Scripts/build-apple-*.sh', 'Vendor/MPV/patches/**', 'Runtime/JavaHost/pom.xml') }}
+          key: ubuntu-arm-native-v2-${{ hashFiles('Scripts/build-apple-*.sh', 'Vendor/MPV/patches/**', 'Runtime/JavaHost/pom.xml') }}
           restore-keys: ubuntu-arm-native-
 
       - uses: actions/setup-java@v4
@@ -161,7 +182,14 @@ jobs:
           cd build/ci-tools/dl
           curl -fsSL -o ninja.zip https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip
           pip download --no-deps -d . meson==1.9.1
-          pip download --no-deps -d . jinja2==3.1.6 markupsafe || true
+          pip download --no-deps -d . jinja2==3.1.6
+          # Any MarkupSafe wheel will do: only its pure-Python files are
+          # used in the guest (the C speedup is deleted below), so pin a
+          # known-existing wheel instead of depending on the runner's
+          # platform/python having one.
+          pip download --no-deps --only-binary=:all: \
+            --platform manylinux2014_x86_64 --python-version 312 \
+            --implementation cp --abi cp312 -d . markupsafe==3.0.4
           curl -fsSL -o cmake.tar.gz https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-macos-universal.tar.gz
           # pkg-config is missing in the guest (run 52046631528 diagnostics)
           # and libass/mpv cross files embed `command -v pkg-config`, FFmpeg
@@ -173,27 +201,58 @@ jobs:
           tar -xzf build/ci-tools/dl/pkgconf.tar.gz -C build/ci-tools/pkgconf-src --strip-components=1
           mkdir -p build/ci-tools/cmake
           tar -xzf build/ci-tools/dl/cmake.tar.gz -C build/ci-tools/cmake --strip-components=1
+          # One unified pylib for the guest python3. The guest command
+          # exports PYTHONPATH pointing here for its whole run: meson
+          # records `python3 -m mesonbuild.mesonmain` in build.ninja, so
+          # ninja's internal commands need mesonbuild importable without
+          # the shim's help (run 52050117410: shim-only PYTHONPATH left
+          # dav1d vcstagger and freetype install with ModuleNotFoundError).
+          mkdir -p build/ci-tools/pylib
+          unzip -o -q build/ci-tools/dl/meson*.whl -d build/ci-tools/pylib
+          unzip -o -q build/ci-tools/dl/jinja2*.whl -d build/ci-tools/pylib
+          unzip -o -q build/ci-tools/dl/MarkupSafe*.whl -d build/ci-tools/pylib \
+            || unzip -o -q build/ci-tools/dl/markupsafe*.whl -d build/ci-tools/pylib
+          # The MarkupSafe wheel is a Linux build; drop its C speedup so
+          # the guest python uses the pure-Python fallback.
+          rm -f build/ci-tools/pylib/markupsafe/_speedups*.so
+          # -m, not the file path: mesonmain.py uses relative imports
+          # (run 52046631528: ImportError, ffmpeg/libass/mpv all died).
+          # The shim still sets PYTHONPATH so a bare `meson` works even
+          # if the guest command's export is ever lost.
           for cache in tvbox-ffmpeg tvbox-libass; do
             tools="build/ci-cache/$cache/work/meson-1.9.1-ninja-1.13.2"
-            mkdir -p "$tools/bin" "$tools/lib"
+            mkdir -p "$tools/bin"
             unzip -o -q build/ci-tools/dl/ninja.zip -d "$tools/bin"
             chmod +x "$tools/bin/ninja"
-            unzip -o -q build/ci-tools/dl/meson*.whl -d "$tools/lib"
-            # -m, not the file path: mesonmain.py uses relative imports
-            # (run 52046631528: ImportError, ffmpeg/libass/mpv all died).
-            printf '#!/bin/sh\nPYTHONPATH="/work/workspace/%s/lib" exec python3 -m mesonbuild.mesonmain "$@"\n' "$tools" > "$tools/bin/meson"
+            printf '#!/bin/sh\nPYTHONPATH="/work/workspace/build/ci-tools/pylib${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m mesonbuild.mesonmain "$@"\n' > "$tools/bin/meson"
             chmod +x "$tools/bin/meson"
           done
           tools="build/ci-cache/tvbox-mpv/work/meson-1.9.1-ninja-1.13.2-jinja2-3.1.6"
-          mkdir -p "$tools/bin" "$tools/lib"
+          mkdir -p "$tools/bin"
           unzip -o -q build/ci-tools/dl/ninja.zip -d "$tools/bin"
           chmod +x "$tools/bin/ninja"
-          unzip -o -q build/ci-tools/dl/meson*.whl -d "$tools/lib"
-          unzip -o -q build/ci-tools/dl/jinja2*.whl -d "$tools/lib" || true
-          unzip -o -q build/ci-tools/dl/MarkupSafe*.whl -d "$tools/lib" || unzip -o -q build/ci-tools/dl/markupsafe*.whl -d "$tools/lib" || true
-          printf '#!/bin/sh\nPYTHONPATH="/work/workspace/%s/lib" exec python3 -m mesonbuild.mesonmain "$@"\n' "$tools" > "$tools/bin/meson"
+          printf '#!/bin/sh\nPYTHONPATH="/work/workspace/build/ci-tools/pylib${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m mesonbuild.mesonmain "$@"\n' > "$tools/bin/meson"
           chmod +x "$tools/bin/meson"
-          ls -l build/ci-tools/cmake/CMake.app/Contents/bin/cmake build/ci-cache/tvbox-ffmpeg/work/meson-1.9.1-ninja-1.13.2/bin/
+          # jni.h for the AppleRuntime stub (header gap 4): the real JDK
+          # header, with a darwin jni_md.h shim instead of the Linux one.
+          mkdir -p build/ci-tools/jni
+          test -f "$JAVA_HOME/include/jni.h"
+          cp "$JAVA_HOME/include/jni.h" build/ci-tools/jni/jni.h
+          cat > build/ci-tools/jni/jni_md.h <<'EOF'
+          #ifndef _JAVASOFT_JNI_MD_H_
+          #define _JAVASOFT_JNI_MD_H_
+          #define JNIEXPORT __attribute__((visibility("default")))
+          #define JNIIMPORT __attribute__((visibility("default")))
+          #define JNICALL
+          typedef int jint;
+          typedef long long jlong;
+          typedef signed char jbyte;
+          #endif
+          EOF
+          ls -l build/ci-tools/cmake/CMake.app/Contents/bin/cmake \
+                build/ci-cache/tvbox-ffmpeg/work/meson-1.9.1-ninja-1.13.2/bin/ \
+                build/ci-tools/pylib/mesonbuild/mesonmain.py \
+                build/ci-tools/jni/jni.h
 
       # Pinned by full SHA (single-commit repo, created 2026-12-26).
       # prepare-swiftpm stays off: Vendor binary targets dangle until the
@@ -220,6 +279,14 @@ jobs:
             export TVBOX_AETHER_CACHE=/work/workspace/build/ci-cache/tvbox-aether
             mkdir -p build/ci-cache
             export PATH="/work/workspace/build/ci-cache/pkgconf-install/bin:/work/workspace/build/ci-tools/cmake/CMake.app/Contents/bin:$PATH"
+            # Meson/jinja2 for every guest python3 subprocess, including
+            # the `python3 -m mesonbuild.mesonmain` internal commands
+            # meson writes into build.ninja (run 52050117410 root cause).
+            export PYTHONPATH="/work/workspace/build/ci-tools/pylib${PYTHONPATH:+:$PYTHONPATH}"
+            python3 -m mesonbuild.mesonmain --version \
+              || echo "mesonbuild NOT importable in guest python3"
+            python3 -c 'import jinja2, markupsafe; print("jinja2", jinja2.__version__)' \
+              || echo "jinja2 NOT importable in guest python3"
             # pkg-config for libass/mpv cross files and FFmpeg configure;
             # compiled in the guest (source seeded by the Linux step),
             # installed into the cache so later runs skip this.
@@ -268,12 +335,27 @@ jobs:
               Scripts/build-apple-libass.sh \
                 || warn "libass simulator build failed"
 
-              # No partial mode: the script builds iOS+simulator+Mac, then
-              # dies on the missing tvOS SDK before merging. Salvage the
-              # simulator slice afterwards, extras object included (the
-              # script compiles it only after the tvOS builds).
+              # No partial mode: the script builds OS64+SIM+Mac, then
+              # exits at its Python 3.10 check (guest 3.9.6) before the
+              # tvOS build and merge. Salvage the simulator slice
+              # afterwards, extras object included (the script compiles
+              # it only after the tvOS builds), and cache the salvaged
+              # xcframework keyed by script+extras hash so warm runs
+              # skip the script entirely (cold run 52050117410 spent
+              # ~12 min in it).
+              sherpa_stamp=$(cat Scripts/build-apple-sherpa-onnx.sh \
+                Scripts/sherpa-onnx-extras/* | shasum -a 256 | cut -d' ' -f1)
+              sherpa_cached=build/ci-cache/sherpa-salvage-xcframework
+              if [ -f "$sherpa_cached/SherpaOnnx.xcframework/Info.plist" ] \
+                 && [ "$(cat "$sherpa_cached/stamp" 2>/dev/null)" = "$sherpa_stamp" ]; then
+                echo "sherpa-onnx simulator salvage is cached; skipping script"
+                mkdir -p build/SherpaOnnx
+                rm -rf build/SherpaOnnx/SherpaOnnx.xcframework
+                cp -R "$sherpa_cached/SherpaOnnx.xcframework" \
+                  build/SherpaOnnx/SherpaOnnx.xcframework
+              else
               Scripts/build-apple-sherpa-onnx.sh \
-                || warn "sherpa-onnx full build failed (tvOS SDK expected); trying simulator salvage"
+                || warn "sherpa-onnx full build failed (Python 3.10 check expected); trying simulator salvage"
               sherpa_stage=build/ci-cache/sherpa-salvage
               sherpa_sim="$TVBOX_SHERPA_CACHE/work/build-SIMULATORARM64"
               if [ ! -e build/SherpaOnnx/SherpaOnnx.xcframework/Info.plist ] \
@@ -311,6 +393,15 @@ jobs:
                        -output build/SherpaOnnx/SherpaOnnx.xcframework \
                   || warn "sherpa simulator salvage failed"
               fi
+              if [ -f build/SherpaOnnx/SherpaOnnx.xcframework/Info.plist ]; then
+                rm -rf "$sherpa_cached"
+                mkdir -p "$sherpa_cached"
+                cp -R build/SherpaOnnx/SherpaOnnx.xcframework \
+                  "$sherpa_cached/SherpaOnnx.xcframework"
+                printf '%s\n' "$sherpa_stamp" > "$sherpa_cached/stamp"
+                echo "sherpa-onnx simulator salvage cached for later runs"
+              fi
+              fi
 
               MPV_SLICES=ios-simulator Scripts/build-apple-mpv.sh \
                 || warn "mpv simulator build failed"
@@ -322,33 +413,58 @@ jobs:
             Scripts/build-apple-aether.sh \
               || warn "aether script failed; AETHER=$AETHER embed may fail"
 
-            # Header gap 4: empty AppleRuntime stub so compilation and the
-            # embed phase get as far as possible; linking will fail on
-            # undefined JVM/runtime symbols. Never ship this.
+            # Header gap 4: AppleRuntime stub. AppleRuntime.m includes
+            # <jni.h> via the stub include dir and calls
+            # JNI_CreateJavaVM from the force-loaded stub archive; an
+            # empty include/archive (runs up to 52050117410) would fail
+            # compile, then link. Seed the JDK jni.h + darwin jni_md.h
+            # (Linux step) and export the JNI invocation entry points
+            # returning JNI_ERR. The app links but cannot start a JVM;
+            # never ship this.
             echo "=== AppleRuntime stub (NOT the real OpenJDK runtime) ==="
+            cat > /tmp/yingxia-ci-stub.c <<'EOF'
+            int JNI_CreateJavaVM(void **vm, void **env, void *args) {
+              (void)vm; (void)env; (void)args; return -1;
+            }
+            int JNI_GetCreatedJavaVMs(void **vm, int count, int *found) {
+              (void)vm; (void)count; if (found) *found = 0; return -1;
+            }
+            int JNI_GetDefaultJavaVMInitArgs(void *args) {
+              (void)args; return -1;
+            }
+            EOF
             for platform in iphonesimulator iphoneos; do
             runtime=build/AppleRuntime/$platform
-            if [ ! -f "$runtime/lib/libTVAppleRuntime.a" ]; then
-              warn "creating empty libTVAppleRuntime.a stub; link failure on JVM symbols is expected"
-              mkdir -p "$runtime/lib" "$runtime/include" \
-                "$runtime/Resources/lib" "$runtime/Resources/JavaHost/lib"
-              echo 'int yingxia_ci_stub;' > /tmp/yingxia-ci-stub.c
-              case "$platform" in
-                iphonesimulator) triple=arm64-apple-ios17.0-simulator ;;
-                *) triple=arm64-apple-ios17.0 ;;
-              esac
-              xcrun --sdk "$platform" clang -target "$triple" \
-                -c /tmp/yingxia-ci-stub.c -o /tmp/yingxia-ci-stub.o \
-                && libtool -static -o "$runtime/lib/libTVAppleRuntime.a" \
-                     /tmp/yingxia-ci-stub.o \
-                || warn "AppleRuntime stub archive creation failed"
-              if [ -f build/JavaHost/host.jar ]; then
-                cp build/JavaHost/host.jar "$runtime/Resources/JavaHost/host.jar"
-                cp build/JavaHost/lib/*.jar "$runtime/Resources/JavaHost/lib/" 2>/dev/null || true
-              else
-                warn "no build/JavaHost/host.jar from the Linux step; embed check will fail"
-              fi
+            mkdir -p "$runtime/lib" "$runtime/include" \
+              "$runtime/Resources/lib" "$runtime/Resources/JavaHost/lib"
+            cp build/ci-tools/jni/jni.h build/ci-tools/jni/jni_md.h \
+              "$runtime/include/" \
+              || warn "jni.h seed missing; AppleRuntime.m will not compile"
+            cp Runtime/AppleRuntime/runtime-version "$runtime/" 2>/dev/null || true
+            if [ -f build/JavaHost/host.jar ]; then
+              cp build/JavaHost/host.jar "$runtime/Resources/JavaHost/host.jar"
+              cp build/JavaHost/lib/*.jar "$runtime/Resources/JavaHost/lib/" 2>/dev/null || true
+            else
+              warn "no build/JavaHost/host.jar from the Linux step; embed check will fail"
             fi
+            case "$platform" in
+              iphonesimulator) triple=arm64-apple-ios17.0-simulator ;;
+              *) triple=arm64-apple-ios17.0 ;;
+            esac
+            xcrun --sdk "$platform" clang -target "$triple" \
+              -c /tmp/yingxia-ci-stub.c -o /tmp/yingxia-ci-stub.o \
+              && libtool -static -o "$runtime/lib/libTVAppleRuntime.a" \
+                   /tmp/yingxia-ci-stub.o \
+              || warn "AppleRuntime stub archive creation failed"
+            done
+
+            echo "=== native xcframeworks before xcodebuild ==="
+            for fw in FFmpeg/FFmpeg LibASS/LibASS MPV/MPV SherpaOnnx/SherpaOnnx; do
+              if [ -f "build/$fw.xcframework/Info.plist" ]; then
+                echo "OK      build/$fw.xcframework"
+              else
+                warn "MISSING build/$fw.xcframework (package resolution will fail)"
+              fi
             done
 
             # Header gap 5: regenerate only if XcodeGen exists in the guest;
@@ -374,7 +490,8 @@ jobs:
             status=${PIPESTATUS[0]}
             echo "=== xcodebuild exit: $status ==="
             echo "--- first error: lines (known gaps are listed in the workflow header) ---"
-            grep -m 40 -E '(^| )error:' build-ci-ubuntu-arm.log || echo "(no error: lines)"
+            grep -m 100 -E '(^| )error:' build-ci-ubuntu-arm.log || echo "(no error: lines)"
+            grep -E '\*\* BUILD (SUCCEEDED|FAILED)' build-ci-ubuntu-arm.log || true
             exit "$status"
 
       # Save even when the guest step failed, so finished native slices
@@ -384,7 +501,8 @@ jobs:
         if: always()
         run: |
           rm -rf build/ci-cache/tvbox-*/lock build/ci-cache/tvbox-*/*.stage \
-                 build/ci-cache/tvbox-*/*.partial 2>/dev/null || true
+                 build/ci-cache/tvbox-*/*.partial \
+                 build/ci-cache/sherpa-salvage 2>/dev/null || true
           du -sh build/ci-cache 2>/dev/null || true
 
       - name: Save native build cache
@@ -393,7 +511,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/ci-cache
-          key: ubuntu-arm-native-${{ hashFiles('Scripts/build-apple-*.sh', 'Vendor/MPV/patches/**', 'Runtime/JavaHost/pom.xml') }}
+          key: ubuntu-arm-native-v2-${{ hashFiles('Scripts/build-apple-*.sh', 'Vendor/MPV/patches/**', 'Runtime/JavaHost/pom.xml') }}
 
       - name: Summarize build log
         if: always()
