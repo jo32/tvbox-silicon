@@ -969,6 +969,7 @@ struct NovelReaderView: View {
         .onAppear { appStore.hidesSidebar = true }
         .onDisappear { appStore.hidesSidebar = false; appStore.readerChromeVisible = true }
         .onChange(of: chrome, initial: true) { _, shown in appStore.readerChromeVisible = shown }
+        .modifier(ReaderBarsAtPointer(shown: $chrome, inUse: panel != nil || scrub != nil || showContents || showsSources || showDownload))
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(keys: [.downArrow, .space, .pageDown, .rightArrow]) { _ in turn(forward: true); return .handled }
@@ -980,7 +981,8 @@ struct NovelReaderView: View {
             // A reader with only an error on it closes: its tools over the error led nowhere.
             let failedOnly = model.failure != nil && model.place == nil && model.lines.isEmpty
             if panel != nil { withAnimation(.smooth) { panel = nil } }
-            else if chrome || failedOnly { close() } else { withAnimation(.smooth) { chrome = true } }
+            // The bar goes first, as in the player and the comic reader; the next press leaves.
+            else if chrome, !failedOnly { withAnimation(.smooth) { chrome = false } } else { close() }
         }
         // Play/Pause pauses reading aloud wherever focus is: on the bar's buttons it reached only the page before.
         .onPlayPauseCommand { if readAloud.isReading(model) { readAloud.togglePause() } else { withAnimation(.smooth) { chrome.toggle() } } }
@@ -2510,7 +2512,7 @@ struct NovelReaderView: View {
             }
             TVSettingsSection(title: L10n.text("Voice")) {
                 let voices = (Kokoro.isAvailable ? NovelVoice.kokoroWomen + NovelVoice.kokoroMen + NovelVoice.kokoroEnglish : [])
-                    + [NovelVoice.system] + (NovelAISpeechSettings.stored != nil ? [NovelVoice.ai] : [])
+                    + [NovelVoice.system] + NovelVoice.systemVoices + (NovelAISpeechSettings.stored != nil ? [NovelVoice.ai] : [])
                 ForEach(voices, id: \.self) { voice in
                     TVSettingsAction(title: voice.title, value: voice == reading.voice ? "✓" : nil) { reading.voice = voice }
                         .accessibilityAddTraits(voice == reading.voice ? .isSelected : [])

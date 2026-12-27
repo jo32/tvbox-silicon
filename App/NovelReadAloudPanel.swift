@@ -201,6 +201,7 @@ extension NovelReadAloudPanel {
                     Section(L10n.text("English")) { ForEach(NovelVoice.kokoroEnglish) { Text($0.title).tag($0) } }
                 }
                 Text(NovelVoice.system.title).tag(NovelVoice.system)
+                Section(L10n.text("System Voices")) { ForEach(NovelVoice.systemVoices) { Text($0.title).tag($0) } }
                 // Configured on iPhone/Mac (Settings isn't available on Apple TV); the choice still works if set there.
                 if NovelAISpeechSettings.stored != nil { Text(NovelVoice.ai.title).tag(NovelVoice.ai) }
             }
@@ -379,6 +380,7 @@ struct NovelVoicePicker: View {
                     } footer: {
                         Text(L10n.text("Play a voice's sample to hear it before you choose it."))
                     }
+                    section(L10n.text("System Voices"), NovelVoice.systemVoices)
                     Section {
                         HStack(spacing: 12) {
                             Button { reading.voice = .ai } label: {

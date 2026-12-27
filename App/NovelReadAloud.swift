@@ -51,6 +51,9 @@ enum NovelSpeechScript {
 enum NovelVoice: Hashable, Identifiable {
     case kokoro(Int)
     case system
+    /// One of the system's installed voices, by its identifier (#10311): on Apple TV, where Kokoro can't
+    /// run, these are the voices there are to choose from.
+    case systemVoice(String)
     case ai
 
     static let defaultKokoro = NovelVoice.kokoro(Kokoro.speakers.firstIndex(of: "zf_001") ?? 3)
@@ -59,12 +62,14 @@ enum NovelVoice: Hashable, Identifiable {
         switch self {
         case .kokoro(let speaker): "kokoro:" + (Kokoro.speakers.indices.contains(speaker) ? Kokoro.speakers[speaker] : "\(speaker)")
         case .system: "system"
+        case .systemVoice(let identifier): "system:" + identifier
         case .ai: "ai"
         }
     }
 
     init?(id: String) {
         if id == "system" { self = .system; return }
+        if id.hasPrefix("system:") { self = .systemVoice(String(id.dropFirst("system:".count))); return }
         if id == "ai" { self = .ai; return }
         guard id.hasPrefix("kokoro:"), Kokoro.isAvailable else { return nil }
         let name = String(id.dropFirst("kokoro:".count))
@@ -78,6 +83,8 @@ enum NovelVoice: Hashable, Identifiable {
     var title: String {
         switch self {
         case .system: return L10n.text("System Voice")
+        case .systemVoice(let identifier):
+            return AVSpeechSynthesisVoice(identifier: identifier)?.name ?? L10n.text("System Voice")
         case .ai: return L10n.text("AI Voice")
         case .kokoro(let speaker):
             guard Kokoro.speakers.indices.contains(speaker) else { return "\(speaker)" }
@@ -97,6 +104,14 @@ enum NovelVoice: Hashable, Identifiable {
     static var kokoroWomen: [NovelVoice] { Kokoro.speakers.indices.filter { Kokoro.speakers[$0].hasPrefix("zf_") }.map(NovelVoice.kokoro) }
     static var kokoroMen: [NovelVoice] { Kokoro.speakers.indices.filter { Kokoro.speakers[$0].hasPrefix("zm_") }.map(NovelVoice.kokoro) }
     static var kokoroEnglish: [NovelVoice] { Kokoro.speakers.indices.filter { !Kokoro.speakers[$0].hasPrefix("z") }.map(NovelVoice.kokoro) }
+
+    /// The system's installed Chinese and English voices, by name (#10311).
+    static var systemVoices: [NovelVoice] {
+        AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.hasPrefix("zh") || $0.language.hasPrefix("en") }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            .map { .systemVoice($0.identifier) }
+    }
 }
 
 /// A voice's sample in the voice list (#6424): a sentence of a book in that voice, kept with the book's sounds (so a
@@ -247,6 +262,8 @@ private actor NovelSpeechMaker {
             }
         case .system:
             return try await SystemSpeech.audio(text)
+        case .systemVoice(let identifier):
+            return try await SystemSpeech.audio(text, voiceIdentifier: identifier)
         case .ai:
             // The viewer's own service (#8192): one request per sentence, decoded to the same 24 kHz samples so the
             // player, cache and highlighting don't change. A missing key is checked before the request is built.
@@ -298,13 +315,14 @@ enum SystemSpeech {
         return synthesizer
     }()
 
-    static func audio(_ text: String) async throws -> [Float] {
+    static func audio(_ text: String, voiceIdentifier: String? = nil) async throws -> [Float] {
         let collector = Collector()
         return try await withCheckedThrowingContinuation { continuation in
             collector.continuation = continuation
             Task { @MainActor in
                 let utterance = AVSpeechUtterance(string: text)
-                utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+                utterance.voice = voiceIdentifier.flatMap { AVSpeechSynthesisVoice(identifier: $0) }
+                    ?? AVSpeechSynthesisVoice(language: "zh-CN")
                 endings.add(collector, for: utterance)
                 synthesizer.write(utterance) { buffer in collector.take(buffer) }
                 // A voice that never answers (no Chinese voice installed) must not hold reading forever.
