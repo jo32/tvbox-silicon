@@ -1364,6 +1364,7 @@
 "Finding the live stream" = "ライブ配信を探しています";
 "Getting the file from the drive" = "ドライブからファイルを取得しています";
 "Repackaging the video for this device" = "このデバイス向けに動画を変換しています";
+"The video could not be converted for this device. Switch the player engine or try another line." = "この動画はこのデバイス向けに変換できませんでした。プレイヤーエンジンを切り替えるか、別の回線を試してください。";
 "Reading the video" = "動画を読み込んでいます";
 "Preparing the cached video for this device · %lld%%" = "このデバイス用にキャッシュを準備しています · %lld%%";
 "Opening the cached video" = "保存したキャッシュを開いています";
