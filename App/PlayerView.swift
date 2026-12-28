@@ -177,8 +177,7 @@ struct PlaybackView: View {
     @State private var transportBar = TransportBarVisibility()
     /// Press Back Twice to Stop (#1907, #2456): the first Back with the bare picture up only arms the second.
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
-    @State private var backArmed = false
-    @State private var backArmedTask: Task<Void, Never>?
+    private var backArmed: Bool { transportBar.backDeadline != nil }
     #endif
     #if os(macOS)
     @State private var importsSubtitleFile = false
@@ -316,6 +315,12 @@ struct PlaybackView: View {
                 }
             }
             .animation(.easeInOut(duration: 0.25), value: backArmed)
+            .task(id: transportBar.backDeadline) {
+                guard let deadline = transportBar.backDeadline else { return }
+                try? await Task.sleep(until: deadline, clock: .continuous)
+                if !Task.isCancelled { transportBar.backDeadline = nil }
+            }
+            .onDisappear { transportBar.backDeadline = nil }
             #elseif os(iOS)
             MobilePlayerView(channel: channel, session: session, pip: pip, showsDanmaku: $showsDanmaku, upscalesVideo: $upscalesVideo, smoothsVideo: $smoothsVideo,
                              waiting: waitContent, chromeVisible: chromeVisible, toggleChrome: toggleChrome, poke: poke, hold: holdChrome,
@@ -348,6 +353,10 @@ struct PlaybackView: View {
                     Text(session.catalogDanmaku.automaticState)
                         .accessibilityIdentifier("player.qa.danmaku")
                         .accessibilityValue("\(session.danmaku.count)")
+                    #if os(tvOS)
+                    Text("Transport bar").accessibilityIdentifier("player.qa.bar")
+                        .accessibilityValue(transportBar.visible ? "true" : "false")
+                    #endif
                     Text("Playback position").accessibilityIdentifier("player.qa.position")
                         .accessibilityValue("\(session.position)")
                     Text("Playback paused").accessibilityIdentifier("player.qa.paused")
@@ -491,6 +500,9 @@ struct PlaybackView: View {
         #endif
         .onChange(of: channel) { _, channel in
             startCatalogPlayback(session, channel: channel, store: store)
+            #if os(tvOS)
+            transportBar.backDeadline = nil
+            #endif
             #if os(iOS)
             updateDownloadPortrait(for: channel)
             #endif
@@ -598,24 +610,10 @@ struct PlaybackView: View {
     /// panel never gets here: AVKit takes those itself. Before the picture starts it always closes: there is nothing
     /// to lose yet, and a wait whose transport bar took focus from `exitWhileWaiting` must still be left with Back.
     private func pressedBack() {
-        if !holdsBack() { dismiss() }
-    }
-
-    /// Whether this Back only arms the next.
-    private func holdsBack() -> Bool {
-        guard backTwiceToStop, session.showsPicture, session.error == nil else { return false }
-        backArmedTask?.cancel()
-        if backArmed {
-            backArmed = false
-            return false
+        guard !transportBar.visible else { return }
+        if !backTwiceToStop || !session.showsPicture || session.error != nil || transportBar.confirmStop() {
+            dismiss()
         }
-        backArmed = true
-        backArmedTask = Task {
-            try? await Task.sleep(for: .seconds(TVBack.twiceWindow))
-            guard !Task.isCancelled else { return }
-            backArmed = false
-        }
-        return true
     }
 
     private func episodeAction(_ step: PlayerStep?) -> EpisodeAction? {
@@ -1527,6 +1525,46 @@ private struct PlayerSurface: NSViewRepresentable {
 }
 #endif
 
+/// Observe the remote without winning a gesture from AVKit. It owns focus (button → timeline → hidden)
+/// and reveals the native controls on Select, but also toggles playback on the bare picture (#7558).
+@MainActor private final class TVPlayerRemote: UIGestureRecognizer {
+    weak var controller: AVPlayerViewController?
+    weak var bar: TransportBarVisibility?
+    var opensChannels = false
+    var waiting = true
+    private var change: NSKeyValueObservation?
+    private var pressID = 0
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) {
+        pressID &+= 1
+        change = nil
+        if presses.contains(where: { $0.type != .menu }) { bar?.backDeadline = nil }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent) {
+        defer { state = .failed }
+        guard presses.count == 1, presses.first?.type == .select, !waiting, !opensChannels,
+              bar?.visible == false, let controller, controller.presentedViewController == nil,
+              let player = controller.player, let item = player.currentItem, item.status == .readyToPlay else { return }
+        let rate = player.rate
+        // AVKit can resume asynchronously. Undo only this click's play/pause edge, never a speed change,
+        // a later remote command or a new episode. Invalidate before writing the rate back.
+        let click = pressID
+        change = player.observe(\.rate, options: [.new]) { [weak self, weak item] player, value in
+            guard let next = value.newValue, (next == 0) != (rate == 0) else { return }
+            Task { @MainActor in
+                guard let self, self.pressID == click, self.change != nil, let item, player.currentItem === item,
+                      player.rate == next, self.controller?.player === player else { return }
+                self.change = nil
+                player.rate = rate
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self, weak change] in
+            if self?.change === change { self?.change = nil }
+        }
+    }
+}
+
 /// Full screen inside a SwiftUI view that ignores the safe area, the controller is told it has none,
 /// and AVKit then lays its bottom controls into the TV's overscan margin, where focus effects are cut
 /// off. This restores the title-safe area for the controls; the video and its overlays still fill the screen.
@@ -1840,6 +1878,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             return false
         }
         #endif
+        let remote = TVPlayerRemote(target: nil, action: nil)
         let back = UITapGestureRecognizer()
         /// Up and down clicks for `NativePlayerView.zap` (#5044). Presses only: a swipe on the touch surface never
         /// reaches them, so swiping down still opens the info panel.
@@ -1984,6 +2023,12 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             host.didMove(toParent: controller)
         }
         context.coordinator.host = host
+        coordinator.remote.controller = controller
+        coordinator.remote.bar = transportBar
+        coordinator.remote.allowedTouchTypes = []
+        coordinator.remote.allowedPressTypes = [UIPress.PressType.select, .menu, .playPause, .upArrow, .downArrow, .leftArrow, .rightArrow]
+            .map { NSNumber(value: $0.rawValue) }
+        controller.view.addGestureRecognizer(coordinator.remote)
         controller.view.addGestureRecognizer(context.coordinator.back)
         controller.view.addGestureRecognizer(context.coordinator.zapUp)
         controller.view.addGestureRecognizer(context.coordinator.zapDown)
@@ -2046,6 +2091,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         } else {
             context.coordinator.showList = nil
         }
+        context.coordinator.remote.opensChannels = opensList
+        context.coordinator.remote.waiting = exitWhileWaiting != nil
         context.coordinator.list.isEnabled = opensList
         // The episodes, the chapters and the comment list are tabs in the info panel (swipe down), beside the video's own info.
         // Only whether there are comments decides the tabs: a live room's chat adds a comment at a time, and rebuilding
@@ -2358,6 +2405,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         controller.transportBarCustomMenuItems = items
     }
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
+        controller.view.removeGestureRecognizer(coordinator.remote)
         coordinator.readyObservation = nil
         coordinator.aspectObservation = nil
         coordinator.aspectSurface.playerLayer.player = nil
@@ -5245,7 +5293,20 @@ struct PlayerTitleLogo: View {
 #if os(tvOS)
 /// Whether AVKit's transport bar shows, as its delegate is told: the title row over it shows only then.
 @MainActor @Observable final class TransportBarVisibility {
-    var visible = false
+    var visible = false {
+        didSet { backDeadline = nil }
+    }
+    var backDeadline: ContinuousClock.Instant?
+
+    /// Only consecutive presses on the bare picture count. Check the clock even if the UI task ran late.
+    func confirmStop(now: ContinuousClock.Instant = .now) -> Bool {
+        if let backDeadline, now < backDeadline {
+            self.backDeadline = nil
+            return true
+        }
+        backDeadline = now.advanced(by: .seconds(TVBack.twiceWindow))
+        return false
+    }
 }
 
 /// Over the transport bar while it shows, as on iPhone (#758, #520): the title's logo on the left, beside the scrubber's
