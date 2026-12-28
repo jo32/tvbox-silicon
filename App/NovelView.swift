@@ -46,7 +46,7 @@ struct NovelView: View {
                 NovelWelcome().background { Backdrop() }
             } else {
                 #if os(tvOS)
-                VStack(spacing: 20) { sectionSwitch.zIndex(1); parts }.padding(.top, 20).background { Backdrop() }
+                VStack(spacing: 20) { sectionSwitch.zIndex(1); NovelListeningRow().padding(.horizontal, Layout.gutter).zIndex(1); parts }.padding(.top, 20).background { Backdrop() }
                 #else
                 parts
                 #endif
@@ -130,7 +130,7 @@ struct NovelView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
                     if featuredStyle != .off, featured.count > 2, store.currentExplore != nil {
-                        MangaFeatured(comics: featured.map { ShelfVolume(id: $0.id, title: $0.name, detail: $0.author, cover: .book($0)) }, style: featuredStyle,
+                        MangaFeatured(comics: featured.map { ShelfVolume(id: $0.id, title: $0.name, detail: $0.author, cover: .book($0), scored: .init($0)) }, style: featuredStyle,
                                       width: proxy.size.width, above: proxy.safeAreaInsets.top, page: tint) { volume in
                             AnyView(Group { if let book = featured.first(where: { $0.id == volume.id }) { NovelDetailView(book: book) } })
                         } tell: { volume in
@@ -164,8 +164,8 @@ struct NovelView: View {
             .scrollDismissesKeyboard(.interactively)
             #endif
         }
-        .background { MangaTintedBackdrop(tint: featuredStyle == .off || featured.isEmpty ? nil : tint.tint).underSectionBar() }
-        .onChange(of: store.currentExplore?.key) { featured = []; tint.tint = nil }
+        .background { MangaTintedBackdrop(tint: featuredStyle == .off || featured.isEmpty ? nil : tint.tint, scene: tint.scene).underSectionBar() }
+        .onChange(of: store.currentExplore?.key) { featured = []; tint.tint = nil; tint.scene = nil }
     }
 
     // MARK: The bar
@@ -347,6 +347,17 @@ struct NovelExploreBrowse: View {
     @State private var failure: String?
     @State private var selected = ""
     @State private var choosingSource = false
+    /// The list each heading was left at.
+    @State private var lastInSection: [Int: String] = [:]
+    /// Every list under the heading shows, not one line of them; and whether that line holds more than fits.
+    @State private var allLists = false
+    @State private var stripOverflows: [Int: Bool] = [:]
+    #if !os(tvOS)
+    @Namespace private var sectionMark
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+    #endif
     @State private var loadedRevision: Int?
     /// Searching this source alone, from the explore page itself: the words typed, and the words
     /// submitted. Empty `submitted` shows the explore lists again.
@@ -358,6 +369,11 @@ struct NovelExploreBrowse: View {
     @State private var searchDraft = ""
     #endif
 
+    #if os(tvOS)
+    private static let gutter = Layout.gutter
+    #else
+    private static let gutter = DiscoverLayout.gutter
+    #endif
     private var listPinScope: String { PinnedTabs.scope(kind: "novel", owner: source.key) }
     private var revision: Int { store.exploreRevisions[source.key, default: 0] }
     /// The source's explore lists with the pinned ones first, in pin order.
@@ -383,6 +399,35 @@ struct NovelExploreBrowse: View {
             return (heading: group.heading, entries: Array(rest.prefix(group.kinds.count)))
         }
     }
+    /// The source's headings with what is under each: the page shows one at a time. A row without a heading belongs to the
+    /// one before it. nil without at least two, when the rows show as they are.
+    private var sections: [(title: String, rows: [[(key: String, kind: NovelExploreKind)]])]? {
+        guard let groupedEntries else { return nil }
+        var sections: [(title: String, rows: [[(key: String, kind: NovelExploreKind)]])] = []
+        for group in groupedEntries {
+            if let heading = group.heading { sections.append((heading, [group.entries])) }
+            else if sections.isEmpty { sections.append((L10n.text("All"), [group.entries])) }
+            else { sections[sections.count - 1].rows.append(group.entries) }
+        }
+        return sections.count > 1 ? sections : nil
+    }
+    /// A heading's lists as genres with their own lists, when the source has them so; else nil.
+    private func branches(_ rows: [[(key: String, kind: NovelExploreKind)]]) -> [[(key: String, kind: NovelExploreKind)]]? {
+        let entries = rows.flatMap { $0 }
+        return NovelExploreKind.branches(entries.map(\.kind))?.map { Array(entries[$0]) }
+    }
+    /// The heading whose list is on show.
+    private func section(of key: String?) -> Int {
+        sections?.firstIndex { $0.rows.contains { $0.contains { $0.key == key } } } ?? 0
+    }
+    /// Goes to a heading: to the list last read under it, or its first.
+    private func show(section index: Int) {
+        guard let sections, sections.indices.contains(index), index != section(of: current?.key) else { return }
+        if let key = current?.key { lastInSection[section(of: key)] = key }
+        let keys = sections[index].rows.flatMap { $0.map(\.key) }
+        guard let key = lastInSection[index].flatMap({ keys.contains($0) ? $0 : nil }) ?? keys.first else { return }
+        withAnimation(ContinuousMotion.settle) { allLists = false; selected = key }
+    }
     private var current: (key: String, kind: NovelExploreKind)? {
         entries.first { $0.key == selected } ?? (groupedEntries == nil ? orderedLists.first : entries.first)
     }
@@ -392,14 +437,14 @@ struct NovelExploreBrowse: View {
             header
             Group {
             if !submitted.isEmpty {
-                NovelBookGrid(id: source.key + "search:" + submitted) { page in
+                NovelBookGrid(id: source.key + "search:" + submitted, gutter: Self.gutter) { page in
                     try await NovelBooks.shared.search(source.key, keyword: submitted, page: page)
                 }
                 .id(revision)
             } else if loadedRevision != revision {
                 ProgressView().frame(maxWidth: .infinity).padding(40)
             } else if let current {
-                NovelBookGrid(id: source.key + current.key, kept: { await NovelBooks.shared.keptExplore(source.key, url: current.kind.url) }, found: found) { page in
+                NovelBookGrid(id: source.key + current.key, kept: { await NovelBooks.shared.keptExplore(source.key, url: current.kind.url) }, found: found, gutter: Self.gutter) { page in
                     try await NovelBooks.shared.explore(source.key, url: current.kind.url, page: page)
                 }
                 .id(revision)
@@ -501,6 +546,13 @@ struct NovelExploreBrowse: View {
             failure = error.novelMessage
         }
         loadedRevision = requestedRevision
+        #if DEBUG
+        // `-qaNovelSection <n>` goes to the source's nth heading; `-qaNovelList <n>` to the nth list under it.
+        if let index = UserDefaults.standard.string(forKey: "qaNovelSection").flatMap({ Int($0) }) {
+            show(section: index)
+            if let list = UserDefaults.standard.string(forKey: "qaNovelList").flatMap({ Int($0) }), let keys = sections?[index].rows.flatMap({ $0.map(\.key) }), keys.indices.contains(list) { selected = keys[list] }
+        }
+        #endif
     }
 
     @ViewBuilder private var header: some View {
@@ -532,11 +584,44 @@ struct NovelExploreBrowse: View {
                     }
                 }
             }
-            if let groupedEntries {
-                ForEach(Array(groupedEntries.enumerated()), id: \.offset) { _, group in
-                    if let heading = group.heading {
-                        Text(ContentText.display(heading)).font(.headline).foregroundStyle(.secondary)
+            if let sections {
+                let shown = section(of: currentKey)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 10) {
+                        ForEach(sections.indices, id: \.self) { index in
+                            Button { show(section: index) } label: { Text(ContentText.display(sections[index].title)).lineLimit(1) }
+                                .glassPill(selected: index == shown)
+                                .accessibilityAddTraits(index == shown ? .isSelected : [])
+                        }
                     }
+                    .padding(.vertical, 8)
+                }
+                .scrollClipDisabled().tvFocusSection()
+                let branches = branches(sections[shown].rows)
+                let branch = branches?.first { $0.contains { $0.key == currentKey } }
+                let rows = branches.map { [$0.map { $0[0] }] } ?? sections[shown].rows
+                ForEach(rows.indices, id: \.self) { row in
+                    ChipRow {
+                        LazyHStack(spacing: 10) {
+                            ForEach(rows[row], id: \.key) { entry in
+                                Chip(title: ContentText.display(entry.kind.title), selected: entry.key == (branch?[0].key ?? currentKey)) { selected = entry.key }
+                            }
+                        }
+                    }
+                    .id(shown).tvFocusSection()
+                }
+                if let branch, branch.count > 1 {
+                    ChipRow {
+                        LazyHStack(spacing: 10) {
+                            ForEach(branch, id: \.key) { entry in
+                                Chip(title: entry.key == branch[0].key ? L10n.text("All") : ContentText.display(entry.kind.title), selected: entry.key == currentKey) { selected = entry.key }
+                            }
+                        }
+                    }
+                    .id(branch[0].key).tvFocusSection()
+                }
+            } else if let groupedEntries {
+                ForEach(Array(groupedEntries.enumerated()), id: \.offset) { _, group in
                     // Lazy: a source may list hundreds of categories (起点中文 has 326), and a chip for each drawn at
                     // once held the main thread for seconds when the page opened (owner, 12-22).
                     ChipRow {
@@ -566,9 +651,9 @@ struct NovelExploreBrowse: View {
         .tvFocusSection()
         #else
         VStack(alignment: .leading, spacing: 10) {
-            Text(L10n.text("Browse Books")).font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
+            if compact { browseTitle }
             HStack(spacing: 8) {
+                if !compact { browseTitle.padding(.trailing, 6) }
                 // A searchable page rather than a menu: with a big book library the menu meant flipping past
                 // every name to change the explore source (#4020).
                 Button { choosingSource = true } label: {
@@ -591,11 +676,21 @@ struct NovelExploreBrowse: View {
                 Spacer(minLength: 0)
                 searchField
             }
-            if let groupedEntries {
-                ForEach(Array(groupedEntries.enumerated()), id: \.offset) { _, group in
-                    if let heading = group.heading {
-                        Text(ContentText.display(heading)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            if let sections {
+                let shown = section(of: current?.key)
+                sectionTabs(sections.map(\.title), shown: shown)
+                VStack(alignment: .leading, spacing: 8) {
+                    if let branches = branches(sections[shown].rows) {
+                        let branch = branches.first { $0.contains { $0.key == current?.key } }
+                        lists(of: [branches.map { $0[0] }], on: branch?[0].key, section: shown)
+                        if let branch, branch.count > 1 { sublists(branch).id(branch[0].key).transition(.opacity) }
+                    } else {
+                        lists(of: sections[shown].rows, on: current?.key, section: shown)
                     }
+                }
+                .id(shown).transition(.opacity)
+            } else if let groupedEntries {
+                ForEach(Array(groupedEntries.enumerated()), id: \.offset) { _, group in
                     SourceStrip(items: group.entries.map { .init(id: $0.key, name: ContentText.display($0.kind.title)) },
                                 selection: current?.key ?? "", select: { selected = $0 })
                         .environment(\.glassControls, false)
@@ -615,6 +710,107 @@ struct NovelExploreBrowse: View {
         .padding(.horizontal, DiscoverLayout.gutter)
         #endif
     }
+
+    #if !os(tvOS)
+    private var compact: Bool {
+        #if os(macOS)
+        false
+        #else
+        sizeClass == .compact
+        #endif
+    }
+
+    private var browseTitle: some View {
+        Text(L10n.text("Browse Books")).font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1).fixedSize()
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// The source's headings as a line of words, the one on show underlined: plain, so the lists under them are the only
+    /// chips. It scrolls when a source has many.
+    private func sectionTabs(_ titles: [String], shown: Int) -> some View {
+        ScrollStrip(scrollTo: "section\(shown)") {
+            HStack(spacing: 24) {
+                ForEach(titles.indices, id: \.self) { index in
+                    let on = index == shown
+                    Button { show(section: index) } label: {
+                        Text(ContentText.display(titles[index])).font(.subheadline.weight(on ? .bold : .medium)).lineLimit(1)
+                            .foregroundStyle(on ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                            .frame(height: 32)
+                            .overlay(alignment: .bottom) {
+                                if on { Capsule().fill(Color.primary).frame(height: 2.5).matchedGeometryEffect(id: "mark", in: sectionMark) }
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .id("section\(index)")
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .accessibilityIdentifier("novel.explore.sections")
+    }
+
+    /// The lists under a heading on one line, with a button for all of them at once when they don't fit.
+    private func lists(of rows: [[(key: String, kind: NovelExploreKind)]], on: String?, section: Int) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(rows.indices, id: \.self) { row in
+                    SourceStrip(items: rows[row].map { .init(id: $0.key, name: ContentText.display($0.kind.title)) },
+                                selection: on ?? "", select: { key in withAnimation(ContinuousMotion.settle) { selected = key } }, wraps: allLists,
+                                overflows: { stripOverflows[section] = $0 })
+                        .environment(\.glassControls, false)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if stripOverflows[section] == true || allLists {
+                Button { withAnimation(ContinuousMotion.settle) { allLists.toggle() } } label: {
+                    Image(systemName: "chevron.down").font(.caption.weight(.bold))
+                        .rotationEffect(.degrees(allLists ? 180 : 0))
+                        .frame(width: 30, height: 30)
+                        .background(Color.primary.opacity(0.09), in: Circle())
+                        .frame(height: Self.chipHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+                .help(L10n.text(allLists ? "Show Less" : "Show All"))
+                .accessibilityLabel(L10n.text(allLists ? "Show Less" : "Show All"))
+                .accessibilityIdentifier("novel.explore.all")
+            }
+        }
+    }
+    private static let chipHeight = SourceStrip.controlSize
+
+    /// What is under a genre, quieter than the genres: words, the one on show on a faint plate.
+    private func sublists(_ branch: [(key: String, kind: NovelExploreKind)]) -> some View {
+        ScrollStrip(scrollTo: current?.key) {
+            HStack(spacing: 2) {
+                ForEach(branch, id: \.key) { entry in
+                    let on = entry.key == current?.key
+                    Button { withAnimation(ContinuousMotion.highlight) { selected = entry.key } } label: {
+                        Text(entry.key == branch[0].key ? L10n.text("All") : ContentText.display(entry.kind.title))
+                            .font(.subheadline.weight(on ? .semibold : .regular)).lineLimit(1)
+                            .foregroundStyle(on ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                            .padding(.horizontal, 12).frame(height: Self.subHeight)
+                            .background { if on { Capsule().fill(Color.primary.opacity(0.12)).matchedGeometryEffect(id: "sub", in: sectionMark) } }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .id(entry.key)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .accessibilityIdentifier("novel.explore.sublists")
+    }
+    #if os(macOS)
+    private static let subHeight: CGFloat = 26
+    #else
+    private static let subHeight: CGFloat = 36
+    #endif
+    #endif
 }
 
 #if os(tvOS)
@@ -625,6 +821,7 @@ struct NovelExploreSourcePickerTV: View {
     @Environment(\.dismiss) private var dismiss
     @State private var store = NovelStore.shared
     @State private var query = ""
+    @FocusState private var focused: String?
 
     private var shown: [NovelSource] {
         store.explorable.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
@@ -645,6 +842,8 @@ struct NovelExploreSourcePickerTV: View {
                                   footer: L10n.text("Their chapters are recordings, which play in the music player.")) { rows(audio) }
             }
         }
+        // Opens on the source in use, as the video and comic pickers do (#10511), not at the top of the list.
+        .defaultFocus($focused, current)
     }
 
     private func rows(_ sources: [NovelSource]) -> some View {
@@ -655,6 +854,7 @@ struct NovelExploreSourcePickerTV: View {
                     store.exploreSource = item.key
                     dismiss()
                 }
+                .focused($focused, equals: item.key)
                 .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
@@ -670,13 +870,19 @@ struct NovelExploreSourcePicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var store = NovelStore.shared
     @State private var query = ""
+    /// The current source has been on screen, so the opening scroll below stops asking.
+    @State private var currentShown = false
 
     private var shown: [NovelSource] {
         (onlyAudio ? store.audioExplorable : store.explorable).filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
     }
 
     var body: some View {
+        // Opens on the source in use, as the video source picker does (#10511, #9625): not while searching, and
+        // not when it is already among the first rows.
+        let target = query.isEmpty ? SourcePickerScroll.target(picked: current, visibleKeys: shown.map(\.key)) : nil
         MusicSheet(title: L10n.text("Book Sources"), symbol: "text.book.closed") {
+            ScrollViewReader { proxy in
             List {
                 Section {
                     HStack(spacing: 8) {
@@ -699,8 +905,24 @@ struct NovelExploreSourcePicker: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(item.key == current ? .isSelected : [])
+                        .id(item.key)
+                        .onAppear { if item.key == current { currentShown = true } }
                     }
                 }
+            }
+            // One `scrollTo` from `onAppear` can come before the list is laid out and be dropped, as the video
+            // picker found (#9625); ask again, a tenth of a second apart, until the current source has been on
+            // screen (about a second at most). Once shown, searching or clearing a search leaves the list put.
+            .task(id: target) {
+                guard let target, !currentShown else { return }
+                for _ in 0..<12 {
+                    await Task.yield()
+                    proxy.scrollTo(target, anchor: .center)
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if currentShown || Task.isCancelled { return }
+                }
+            }
             }
         }
     }
@@ -735,6 +957,7 @@ struct NovelBookGrid: View {
     /// The first page as last seen, shown until `load` answers (#2121).
     var kept: (() async -> [NovelBook]?)? = nil
     var found: (([NovelBook]) -> Void)? = nil
+    var gutter = Layout.gutter
     let load: (Int) async throws -> [NovelBook]
     @State private var books: [NovelBook] = []
     @State private var page = 0
@@ -757,7 +980,7 @@ struct NovelBookGrid: View {
                         .onAppear { if book.id == books.last?.id { Task { await more() } } }
                 }
             }
-            .padding(.horizontal, Layout.gutter)
+            .padding(.horizontal, gutter)
             if books.isEmpty, loading, failure == nil { ProgressView().padding(.top, 60) }
             footer
         }
