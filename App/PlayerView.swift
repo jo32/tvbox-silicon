@@ -327,6 +327,9 @@ struct PlaybackView: View {
             chrome.opacity(chromeVisible ? 1 : 0).allowsHitTesting(chromeVisible)
             #endif
             status
+            if !session.isLive {
+                WatchTogetherOverlay(channel: channel, session: session, chromeVisible: chromeVisible)
+            }
             #if !os(tvOS)
             #if os(iOS)
             // Full screen: the phone's title row and playback badges sit low; keep the skip capsule above them
