@@ -610,7 +610,8 @@ struct PlaybackView: View {
     /// panel never gets here: AVKit takes those itself. Before the picture starts it always closes: there is nothing
     /// to lose yet, and a wait whose transport bar took focus from `exitWhileWaiting` must still be left with Back.
     private func pressedBack() {
-        guard !transportBar.visible else { return }
+        // The press that hides the bar over the picture isn't one to stop with. Without a picture it still leaves.
+        guard !transportBar.visible || !session.showsPicture || session.error != nil else { return }
         if !backTwiceToStop || !session.showsPicture || session.error != nil || transportBar.confirmStop() {
             dismiss()
         }
@@ -1525,43 +1526,14 @@ private struct PlayerSurface: NSViewRepresentable {
 }
 #endif
 
-/// Observe the remote without winning a gesture from AVKit. It owns focus (button → timeline → hidden)
-/// and reveals the native controls on Select, but also toggles playback on the bare picture (#7558).
+/// Sees every press without taking it from AVKit: any button but Back between two Backs calls off Press Back Twice to
+/// Stop (#7558). What the press does stays AVKit's.
 @MainActor private final class TVPlayerRemote: UIGestureRecognizer {
-    weak var controller: AVPlayerViewController?
     weak var bar: TransportBarVisibility?
-    var opensChannels = false
-    var waiting = true
-    private var change: NSKeyValueObservation?
-    private var pressID = 0
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) {
-        pressID &+= 1
-        change = nil
         if presses.contains(where: { $0.type != .menu }) { bar?.backDeadline = nil }
-    }
-
-    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent) {
-        defer { state = .failed }
-        guard presses.count == 1, presses.first?.type == .select, !waiting, !opensChannels,
-              bar?.visible == false, let controller, controller.presentedViewController == nil,
-              let player = controller.player, let item = player.currentItem, item.status == .readyToPlay else { return }
-        let rate = player.rate
-        // AVKit can resume asynchronously. Undo only this click's play/pause edge, never a speed change,
-        // a later remote command or a new episode. Invalidate before writing the rate back.
-        let click = pressID
-        change = player.observe(\.rate, options: [.new]) { [weak self, weak item] player, value in
-            guard let next = value.newValue, (next == 0) != (rate == 0) else { return }
-            Task { @MainActor in
-                guard let self, self.pressID == click, self.change != nil, let item, player.currentItem === item,
-                      player.rate == next, self.controller?.player === player else { return }
-                self.change = nil
-                player.rate = rate
-            }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self, weak change] in
-            if self?.change === change { self?.change = nil }
-        }
+        state = .failed
     }
 }
 
@@ -2023,7 +1995,6 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             host.didMove(toParent: controller)
         }
         context.coordinator.host = host
-        coordinator.remote.controller = controller
         coordinator.remote.bar = transportBar
         coordinator.remote.allowedTouchTypes = []
         coordinator.remote.allowedPressTypes = [UIPress.PressType.select, .menu, .playPause, .upArrow, .downArrow, .leftArrow, .rightArrow]
@@ -2091,8 +2062,6 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         } else {
             context.coordinator.showList = nil
         }
-        context.coordinator.remote.opensChannels = opensList
-        context.coordinator.remote.waiting = exitWhileWaiting != nil
         context.coordinator.list.isEnabled = opensList
         // The episodes, the chapters and the comment list are tabs in the info panel (swipe down), beside the video's own info.
         // Only whether there are comments decides the tabs: a live room's chat adds a comment at a time, and rebuilding

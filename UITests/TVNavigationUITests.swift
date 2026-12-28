@@ -206,16 +206,14 @@ final class TVNavigationUITests: XCTestCase {
         sleep(4)
         XCTAssertFalse(hint.exists, "The note stayed")
         let bar = app.descendants(matching: .any)["player.qa.bar"]
-        let paused = app.descendants(matching: .any)["player.qa.paused"]
         func expect(_ element: XCUIElement, _ value: String) {
             if element.value as? String == value { return }
             let match = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
             XCTAssertEqual(XCTWaiter.wait(for: [match], timeout: 2), .completed)
         }
-        // Select on the bare picture reveals the controls without pausing (#7558).
+        // With the controls up, Back goes from a button to the timeline, then hides them, and none of that counts (#7558).
         remote.press(.select)
         expect(bar, "true")
-        expect(paused, "false")
         remote.press(.up)
         let button = app.cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 2))
@@ -228,19 +226,10 @@ final class TVNavigationUITests: XCTestCase {
         snap("bar-back")
         XCTAssertFalse(hint.exists, "Hiding the bar counted toward stopping")
         XCTAssertTrue(player.exists)
-        // The dedicated button still pauses. Select brings back the controls without resuming.
+        // That Select paused, as AVKit has it. Playing again, the next one brings the controls up too.
         remote.press(.playPause)
-        expect(paused, "true")
-        expect(bar, "true")
-        remote.press(.menu)
-        expect(bar, "false")
-        remote.press(.select)
-        expect(bar, "true")
-        expect(paused, "true")
-        remote.press(.menu)
-        expect(bar, "false")
-        remote.press(.playPause)
-        expect(paused, "false")
+        expect(app.descendants(matching: .any)["player.qa.paused"], "false")
+        sleep(6)
         expect(bar, "false")
         // Opening controls between two Back presses must cancel the first one.
         remote.press(.menu)

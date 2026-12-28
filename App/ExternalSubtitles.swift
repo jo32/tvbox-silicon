@@ -746,15 +746,14 @@ struct ExternalSubtitleMenu: View {
     let addFile: () -> Void
     let addAddress: () -> Void
     let searchOnline: () -> Void
-
-    /// Which set this is, over the groups that read the same for both slots (#10514).
-    private var title: String { slot == .primary ? L10n.text("Primary Subtitles") : L10n.text("Secondary Subtitles") }
+    /// Over the set's first group, where no track picker above it has named the set already (#10514).
+    var heading: String?
 
     var body: some View {
         let timing = subtitles.timing(in: slot)
         let entries = subtitles.entries(in: slot)
         if !entries.isEmpty {
-            Section(L10n.text("Subtitle Files")) {
+            Section(heading ?? L10n.text("Subtitle Files")) {
                 ForEach(entries) { entry in
                     switch entry.state {
                     case .ready:
@@ -770,28 +769,33 @@ struct ExternalSubtitleMenu: View {
                 }
             }
         }
+        let first = entries.isEmpty ? heading : nil
         if AssistantSubtitles.isAvailable {
             if let renderer = subtitles.renderer(in: slot), renderer.canTranslate {
-                AssistantSubtitleToggle(subtitles: subtitles, renderer: renderer, title: title)
+                AssistantSubtitleToggle(subtitles: subtitles, renderer: renderer, heading: first)
             } else {
                 // Shown, off, with what it needs, so it can be found before a subtitle is on (#3945).
-                Section(title) {
+                Section {
                     let engine = SubtitleTranslationEngine.current ?? .assistant
                     Toggle(isOn: .constant(false)) { Label(engine.toggleTitle, systemImage: engine == .onDevice ? "translate" : "sparkles") }
                         .disabled(true)
                     Text(L10n.text(hasEmbeddedSelection
                                    ? "Subtitles the video draws itself can't be translated. Search online or add a subtitle file."
                                    : "Turn on a subtitle to translate it."))
+                } header: {
+                    if let first { Text(first) }
                 }
             }
         }
         if slot == .primary, subtitles.generated.isOffered {
             GeneratedSubtitleItems(generated: subtitles.generated)
         }
-        Section(title) {
+        Section {
             Button(L10n.text("Search Online…"), action: searchOnline)
             Button(L10n.text("Add Subtitle File…"), action: addFile)
             Button(L10n.text("Add Subtitles from Address…"), action: addAddress)
+        } header: {
+            if let first, !AssistantSubtitles.isAvailable { Text(first) }
         }
         if let document = subtitles.document(in: slot) {
             Section {
@@ -828,10 +832,10 @@ struct ExternalSubtitleMenu: View {
 struct AssistantSubtitleToggle: View {
     let subtitles: ExternalSubtitles
     let renderer: SubtitleCues
-    let title: String
+    var heading: String?
     var body: some View {
         let engine = SubtitleTranslationEngine.current ?? .assistant
-        Section(title) {
+        Section {
             Toggle(isOn: Binding(get: { renderer.translates }, set: { renderer.setTranslates($0) })) {
                 Label(engine.toggleTitle, systemImage: engine == .onDevice ? "translate" : "sparkles")
             }
@@ -847,6 +851,8 @@ struct AssistantSubtitleToggle: View {
                     .pickerStyle(.inline)
                 }
             }
+        } header: {
+            if let heading { Text(heading) }
         }
     }
 

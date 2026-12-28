@@ -401,10 +401,12 @@ struct PlayerPanel: View {
     private var subtitlesPage: some View {
         let subtitles = session.externalSubtitles
         return form {
-            EmbeddedSubtitlePicker(session: session)
+            // Each set is named once: this one here, the second line's over its own tracks (#10514).
+            EmbeddedSubtitlePicker(session: session, title: L10n.text("Primary Subtitles"))
             ExternalSubtitleMenu(subtitles: subtitles, addFile: { perform(.addSubtitleFile(.primary)) },
                                  addAddress: { perform(.addSubtitleAddress(.primary)) },
-                                 searchOnline: { perform(.searchSubtitles(.primary)) })
+                                 searchOnline: { perform(.searchSubtitles(.primary)) },
+                                 heading: EmbeddedSubtitlePicker.shows(session) ? nil : L10n.text("Primary Subtitles"))
             // Subtitles and sound earlier or later, kept for the show (#6030, #6819, #6620).
             if SyncPanel.offered(session) {
                 Section {
