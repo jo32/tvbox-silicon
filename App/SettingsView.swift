@@ -4729,6 +4729,8 @@ struct SubscriptionDetailView: View {
                     TextField(L10n.text("Name"), text: Binding(get: { current.name }, set: { store.renameSubscription(current, to: $0) }),
                               prompt: Text(SubscriptionEntry(address: current.address).title))
                         .labelsHidden().multilineTextAlignment(.trailing)
+                        // As wide as the row leaves it, whatever it holds: a long name put the row on two lines (#10467).
+                        .frame(minWidth: 0, idealWidth: 120, maxWidth: .infinity)
                 } label: {
                     FormLabel(symbol: "character.cursor.ibeam", tint: .gray, title: L10n.text("Name"))
                 }

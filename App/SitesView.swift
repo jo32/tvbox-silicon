@@ -4940,11 +4940,13 @@ struct VideoDetailView: View {
             if delay > 0, kept == nil { try await Task.sleep(for: .seconds(delay)) }
             #endif
             let value: Video
-            if let kept { value = kept } else { value = try await client.detail(video.id, cached: client.site.type == 3 || client.site.type == 4) }
+            let stored = kept == nil && (client.site.type == 3 || client.site.type == 4) ? client.storedDetail(video.id) : nil
+            if let shown = kept ?? stored { value = shown } else { value = try await client.detail(video.id) }
             try Task.checkCancellation()
             await workOutEpisodeInfo(value.episodes)
             detail = value
             if let routePage { LoadedDetails.shared.keep(value, page: routePage, id: video.id) }
+            if stored != nil { Task { await refreshEpisodes(of: value) } }
             // A detail that loads with no episodes is as unplayable as one that failed to load (#3524):
             // drop the match and let the next one try, while another match is left. A config-center entry
             // keeps its page instead — it has no episodes by design, and dropping it would hide its settings.
@@ -4974,6 +4976,18 @@ struct VideoDetailView: View {
             Task { try? await Task.sleep(for: .milliseconds(100)); playFocused = true }
             #endif
         }
+    }
+    /// The page opened on the details kept when the video was played, up to six hours ago: the source is asked behind it,
+    /// and episodes it has added since join the list (#10459). Without new ones the page stays as it is.
+    private func refreshEpisodes(of shown: Video) async {
+        guard let fresh = try? await client.detail(video.id), !fresh.episodes.isEmpty else { return }
+        let names = { (video: Video) in Set(video.episodes.map { $0.flag + "\n" + $0.name }) }
+        guard !names(fresh).subtracting(names(shown)).isEmpty else { return }
+        await workOutEpisodeInfo(fresh.episodes)
+        guard detail == shown else { return }
+        Diagnostics.shared.record(.info, "catalog", "new episodes source=\(client.site.key) before=\(shown.episodes.count) now=\(fresh.episodes.count)")
+        detail = fresh
+        if let routePage { LoadedDetails.shared.keep(fresh, page: routePage, id: video.id) }
     }
     /// What this device knows shows at once; otherwise the lookup starts once the source's details are in (their
     /// synopsis and episodes help tell works of the same name apart).
