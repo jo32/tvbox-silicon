@@ -751,28 +751,15 @@ private struct MusicShuffleButton: View {
     }
 }
 
-/// The list's repeat, at the end of the bottom row (#4871, #7890): a tap turns starting over after the last song on or off;
-/// Repeat One moved to the play order button. Off is drawn as two arrows pointing right, so it reads apart from Repeat
-/// All; on it is lit as the play order is (#6253).
-private struct MusicRepeatButton: View {
-    private static let iconSize: CGFloat = 17
-    let music: MusicPlaybackSession
-    let tint: Color
+/// The list repeat's glyph, shared by the player's button and Up Next's (#10661): two arrows pointing
+/// right while it is off, so it reads apart from Repeat All, and the repeat arrows while it is on.
+struct MusicRepeatSymbol: View {
+    let on: Bool
+    var size: CGFloat = 17
 
     var body: some View {
-        Button { music.toggleListRepeat() } label: {
-            MusicBarFace(on: music.activeListRepeat, tint: tint) { symbol }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L10n.text("Repeat"))
-        .accessibilityValue(L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"))
-        .accessibilityHint(L10n.text("Switches to %@.", L10n.text(music.activeListRepeat ? "Repeat Off" : "Repeat All")))
-        .accessibilityIdentifier("music.repeatBadge")
-    }
-
-    @ViewBuilder private var symbol: some View {
-        if !music.activeListRepeat {
-            let arrowScale = Self.iconSize / 12
+        if !on {
+            let arrowScale = size / 12
             Canvas { context, size in
                 let lineWidth = 1.34 * arrowScale
                 let start = lineWidth / 2
@@ -801,8 +788,28 @@ private struct MusicRepeatButton: View {
             .frame(width: 13 * arrowScale, height: 12 * arrowScale)
         } else {
             Image(systemName: "repeat")
-                .font(.system(size: Self.iconSize, weight: .semibold))
+                .font(.system(size: size, weight: .semibold))
         }
+    }
+}
+
+/// The list's repeat, at the end of the bottom row (#4871, #7890): a tap turns starting over after the last song on or off;
+/// Repeat One moved to the play order button. On it is lit as the play order is (#6253).
+private struct MusicRepeatButton: View {
+    let music: MusicPlaybackSession
+    let tint: Color
+
+    var body: some View {
+        Button { music.toggleListRepeat() } label: {
+            MusicBarFace(on: music.activeListRepeat, tint: tint) {
+                MusicRepeatSymbol(on: music.activeListRepeat)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.text("Repeat"))
+        .accessibilityValue(L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"))
+        .accessibilityHint(L10n.text("Switches to %@.", L10n.text(music.activeListRepeat ? "Repeat Off" : "Repeat All")))
+        .accessibilityIdentifier("music.repeatBadge")
     }
 }
 

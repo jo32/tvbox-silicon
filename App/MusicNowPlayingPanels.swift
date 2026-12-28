@@ -463,16 +463,26 @@ struct MusicUpNext: View {
         Spacer()
         mode(music.playOrder.symbol, label: music.playOrder.label, on: music.playOrder != .inOrder) { music.cyclePlayOrder() }
             .disabled(!music.changesPlayOrder)
-        mode("repeat", label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), on: music.activeListRepeat) { music.toggleListRepeat() }
+        // The same glyph as the player's repeat button (#10661): rightward arrows while off, repeat arrows while on.
+        modeGlyph(label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), on: music.activeListRepeat) {
+            MusicRepeatSymbol(on: music.activeListRepeat, size: 15)
+        } action: { music.toggleListRepeat() }
             .disabled(!music.offersRepeat)
     }
     .padding(.top, 12).padding(.bottom, 6)
 }
 
 private func mode(_ symbol: String, label: String, on: Bool, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
+    modeGlyph(label: label, on: on) {
         Image(systemName: symbol)
             .font(.system(size: 15, weight: .semibold))
+    } action: action
+}
+
+private func modeGlyph<Glyph: View>(label: String, on: Bool, @ViewBuilder glyph: () -> Glyph,
+                                    action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        glyph()
             .foregroundStyle(on ? Color.black : Color.white)
             .frame(width: 46, height: 30)
             .background(Capsule().fill(on ? Color.white.opacity(0.9) : Color.white.opacity(0.14)))
