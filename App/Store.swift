@@ -1063,11 +1063,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
 
     /// Plays an audiobook's chapters from `index` in the music player (#1130), at `seconds` into that chapter.
-    func listen(to book: NovelBook, chapters: [NovelChapter], from index: Int, at seconds: Double?) {
+    func listen(to book: NovelBook, chapters: [NovelChapter], from index: Int, at seconds: Double?, stream: Channel? = nil) {
         let queue = NovelListening.queue(book: book, chapters: chapters, from: index)
         guard !queue.tracks.isEmpty else { return }
         Diagnostics.shared.record(.info, "music", "audiobook queue=\(queue.tracks.count)")
-        music.play(queue, at: seconds.flatMap { $0 > 1 ? $0 : nil })
+        music.play(queue, at: seconds.flatMap { $0 > 1 ? $0 : nil }, stream: stream)
         #if os(iOS)
         music.presentsPlayer = true
         #endif
