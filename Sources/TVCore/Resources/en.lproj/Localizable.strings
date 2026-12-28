@@ -5474,6 +5474,15 @@
 "Internet Address" = "Internet Address";
 "Sign In to Yingxia" = "Sign In to Yingxia";
 "With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi." = "With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi.";
+"The computer can be on any network. Messages go through Cloudflare's free tunnel. A new address can take 20 minutes to work; if it changes, copy the prompt again. With Cloudflare Tunnel off, they go through Yingxia's server, which needs your Yingxia account." = "The computer can be on any network. Messages go through Cloudflare's free tunnel. A new address can take 20 minutes to work; if it changes, copy the prompt again. With Cloudflare Tunnel off, they go through Yingxia's server, which needs your Yingxia account.";
+"Cloudflare Tunnel" = "Cloudflare Tunnel";
+"Getting an address…" = "Getting an address…";
+"Connecting to Cloudflare…" = "Connecting to Cloudflare…";
+"Waiting for the address to work (%@ min)…" = "Waiting for the address to work (%@ min)…";
+"Checking the address…" = "Checking the address…";
+"Couldn't connect (%@). Trying again…" = "Couldn't connect (%@). Trying again…";
+"Connected through Cloudflare" = "Connected through Cloudflare";
+"Connected through Yingxia" = "Connected through Yingxia";
 "Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on your computer. It holds the key to this app: give it only to your own agent." = "Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on your computer. It holds the key to this app: give it only to your own agent.";
 "Ready" = "Ready";
 "This Mac" = "This Mac";

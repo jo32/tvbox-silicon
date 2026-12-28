@@ -5472,6 +5472,15 @@
 "Internet Address" = "網際網路位址";
 "Sign In to Yingxia" = "登入映匣帳號";
 "With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi." = "登入映匣帳號後，電腦在任何網路都能連線。訊息經映匣的伺服器轉送，不會儲存。否則電腦要在同一個 Wi-Fi 裡。";
+"The computer can be on any network. Messages go through Cloudflare's free tunnel. A new address can take 20 minutes to work; if it changes, copy the prompt again. With Cloudflare Tunnel off, they go through Yingxia's server, which needs your Yingxia account." = "電腦在任何網路都能連線。訊息經 Cloudflare 的免費通道轉送。新位址可能要等 20 分鐘才能用；位址變了，請重新拷貝提示詞。關閉「Cloudflare 通道」後，訊息改經映匣的伺服器轉送，需要登入映匣帳號。";
+"Cloudflare Tunnel" = "Cloudflare 通道";
+"Getting an address…" = "正在取得位址…";
+"Connecting to Cloudflare…" = "正在連線 Cloudflare…";
+"Waiting for the address to work (%@ min)…" = "正在等待位址生效（%@ 分鐘）…";
+"Checking the address…" = "正在檢查位址…";
+"Couldn't connect (%@). Trying again…" = "無法連線（%@），正在重試…";
+"Connected through Cloudflare" = "已透過 Cloudflare 連線";
+"Connected through Yingxia" = "已透過映匣連線";
 "Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on your computer. It holds the key to this app: give it only to your own agent." = "把提示詞貼給電腦上的 AI 助理，例如 Claude Code、Codex 或 Cursor。提示詞裡有控制這個 App 的金鑰，請只給自己的 AI 助理。";
 "Ready" = "就緒";
 "This Mac" = "這部 Mac";
