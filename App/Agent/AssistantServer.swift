@@ -200,9 +200,9 @@ import UserNotifications
     /// The addresses to try, the likeliest first. An agent on this Mac itself needs neither network.
     private var hosts: [String] {
         #if os(macOS)
-        ["127.0.0.1"] + addresses.local + [addresses.tailnet, relayAddress].compactMap { $0 }
+        ["127.0.0.1"] + addresses.local + [relayAddress].compactMap { $0 }
         #else
-        addresses.local + [addresses.tailnet, relayAddress].compactMap { $0 }
+        addresses.local + [relayAddress].compactMap { $0 }
         #endif
     }
 
@@ -217,7 +217,7 @@ import UserNotifications
 
     /// For Apple TV's QR code: the page that gives a phone the prompt.
     var link: String? {
-        guard let host = addresses.local.first ?? addresses.tailnet, !key.isEmpty else { return nil }
+        guard let host = addresses.local.first, !key.isEmpty else { return nil }
         return AgentServerPrompt.link(host: host, key: key, hosts: hosts)
     }
 

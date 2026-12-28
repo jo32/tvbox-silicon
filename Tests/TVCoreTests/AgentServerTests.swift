@@ -25,13 +25,13 @@ private func mark(_ words: String) -> String { hex(HMAC<SHA256>.authenticationCo
 @MainActor struct AgentServerTests {
     @Test func onlyPrivateNetworksComeIn() {
         func peer(_ host: String) -> NWEndpoint { .hostPort(host: NWEndpoint.Host(host), port: 1) }
-        for host in ["127.0.0.1", "100.100.3.4", "::1", "fd7a:115c:a1e0::5", "::ffff:100.64.0.1"] {
+        for host in ["127.0.0.1", "::1", "::ffff:127.0.0.1"] {
             #expect(AgentServer.mayEnter(peer(host)) && AgentServer.isPrivate(peer(host)), "\(host)")
         }
         for host in ["192.168.1.5", "10.0.0.2", "172.20.1.1", "fe80::1", "fd00::1"] {
             #expect(AgentServer.mayEnter(peer(host)) && !AgentServer.isPrivate(peer(host)), "\(host)")
         }
-        for host in ["8.8.8.8", "100.128.0.1", "100.63.0.1", "2001:db8::1"] { #expect(!AgentServer.mayEnter(peer(host)), "\(host)") }
+        for host in ["8.8.8.8", "100.100.3.4", "::ffff:100.64.0.1", "2001:db8::1"] { #expect(!AgentServer.mayEnter(peer(host)), "\(host)") }
     }
 
     @Test func theKeyIsNotTakenOverWiFiUnlessAllowed() async {
@@ -130,7 +130,7 @@ private func mark(_ words: String) -> String { hex(HMAC<SHA256>.authenticationCo
     @Test func addressesAreSorted() {
         let found = AgentServerAddresses.sort([("lo0", "127.0.0.1"), ("utun3", "10.8.0.2"), ("bridge100", "172.20.10.1"), ("en5", "169.254.3.3"),
                                                ("en1", "192.168.1.9"), ("utun4", "100.90.1.2"), ("en0", "192.168.1.8"), ("pdp_ip0", "100.70.0.1")])
-        #expect(found == AgentServerAddresses(tailnet: "100.90.1.2", local: ["192.168.1.8", "192.168.1.9", "172.20.10.1"]))
+        #expect(found == AgentServerAddresses(local: ["192.168.1.8", "192.168.1.9", "172.20.10.1"]))
     }
 
     @Test func thePromptIsFilledInAndThePageHoldsNoKey() {

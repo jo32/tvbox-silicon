@@ -2,11 +2,9 @@ import Foundation
 
 /// Where `AgentServer` can be reached on this device.
 public struct AgentServerAddresses: Equatable, Sendable {
-    /// This device's address in the viewer's Tailscale network, while Tailscale is connected.
-    public var tailnet: String?
     /// Its addresses on the Wi-Fi or the wire, the usual one first.
     public var local: [String]
-    public init(tailnet: String? = nil, local: [String] = []) { self.tailnet = tailnet; self.local = local }
+    public init(local: [String] = []) { self.local = local }
 
     public static func url(_ host: String, port: UInt16 = AgentServer.port) -> String { "http://\(host):\(port)/mcp" }
 
@@ -24,15 +22,14 @@ public struct AgentServerAddresses: Equatable, Sendable {
         return sort(found)
     }
 
-    /// Tailscale is a tunnel (`utun`) with an address in 100.64.0.0/10; `bridge100` is the device's own hotspot.
+    /// The Wi-Fi and the wire (`en`), not a VPN's tunnel or cellular; `bridge100` is the device's own hotspot.
     static func sort(_ found: [(name: String, address: String)]) -> AgentServerAddresses {
         var result = AgentServerAddresses()
         for (name, address) in found.sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) {
             let parts = address.split(separator: ".").compactMap { UInt8($0) }
             guard parts.count == 4 else { continue }
-            if name.hasPrefix("utun") { if parts[0] == 100, parts[1] & 0xC0 == 64 { result.tailnet = result.tailnet ?? address } }
             // 169.254 is what a port without a network gives itself.
-            else if name.hasPrefix("en") || name == "bridge100", parts[0] != 169 { result.local.append(address) }
+            if name.hasPrefix("en") || name == "bridge100", parts[0] != 169 { result.local.append(address) }
         }
         // en before bridge100, whatever their letters say.
         if let hotspot = found.first(where: { $0.name == "bridge100" })?.address, let index = result.local.firstIndex(of: hotspot) {

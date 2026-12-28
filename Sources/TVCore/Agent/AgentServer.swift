@@ -3,10 +3,11 @@ import Foundation
 import Network
 
 /// Lets agents on other machines use the app's tools (Docs/agent.md "Other agents"): a small MCP server, reached over
-/// the Wi-Fi both are on, an iPhone's cable (the computer's usbmuxd, which arrives here as loopback), the viewer's
-/// Tailscale network, or from anywhere through Yingxia's relay (`AgentRelay`). Every request needs the key. The script in the prompt (ScriptAssets/agent) never sends it: it
-/// signs a word it gets here, good for one request, so nobody else on the Wi-Fi can read the key or repeat a request.
-/// The key itself is taken only from this machine, a cable and Tailscale, unless the viewer allows it on Wi-Fi.
+/// the Wi-Fi both are on, an iPhone's cable (the computer's usbmuxd, which arrives here as loopback), or from anywhere
+/// through Yingxia's relay (`AgentRelay`). Every request needs the key. The script in the prompt (ScriptAssets/agent)
+/// never sends it: it signs a word it gets here, good for one request, so nobody else on the Wi-Fi can read the key or
+/// repeat a request. The key itself is taken only from this machine, a cable and the relay, unless the viewer allows it
+/// on Wi-Fi.
 @MainActor public final class AgentServer {
     public nonisolated static let port: UInt16 = 8795
 
@@ -130,22 +131,15 @@ import Network
 
     // MARK: Who may come in
 
-    /// This network, this machine, a cable or Tailscale; never an address routed in from elsewhere.
-    nonisolated static func mayEnter(_ endpoint: NWEndpoint) -> Bool { isPrivate(endpoint) || LANDrop.isLocalPeer(endpoint) }
+    /// This network, this machine or a cable; never an address routed in from elsewhere.
+    nonisolated static func mayEnter(_ endpoint: NWEndpoint) -> Bool { LANDrop.isLocalPeer(endpoint) }
 
-    /// Loopback (this machine, or a cable) and Tailscale's own ranges, 100.64.0.0/10 and fd7a:115c:a1e0::/48, where
-    /// nobody in between can read along.
+    /// Loopback (this machine, or a cable), where nobody in between can read along.
     nonisolated static func isPrivate(_ endpoint: NWEndpoint) -> Bool {
         guard case .hostPort(let host, _) = endpoint else { return false }
-        func four(_ address: IPv4Address) -> Bool {
-            let bytes = [UInt8](address.rawValue)
-            return bytes.count == 4 && (bytes[0] == 127 || bytes[0] == 100 && bytes[1] & 0xC0 == 64)
-        }
         switch host {
-        case .ipv4(let address): return four(address)
-        case .ipv6(let address):
-            if let mapped = address.asIPv4 { return four(mapped) }
-            return address.isLoopback || [UInt8](address.rawValue).starts(with: [0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0])
+        case .ipv4(let address): return address.rawValue.first == 127
+        case .ipv6(let address): return address.isLoopback || address.asIPv4?.rawValue.first == 127
         default: return false
         }
     }
