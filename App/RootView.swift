@@ -162,6 +162,8 @@ struct RootView: View {
     }
     @State private var nowPlayingShown = false
     @State private var hidesToolbar = false
+    /// The stack is changing because the section did.
+    @State private var changesSection = false
     #if os(macOS)
     @State private var columns: NavigationSplitViewVisibility = .all
     // Read once for this window. Writing the preference during a drag must not change the split view's ideal width
@@ -238,7 +240,8 @@ struct RootView: View {
                 // The music bar floats over every page while a song is loaded, as in Music.
                 // The stack stays put across sections. Rebuilding it resets the sidebar column, so a
                 // section change collapsed the sidebar while the new page was still a placeholder.
-                NavigationStack(path: $detailPath) { content(store.section).musicBar().routeDestinations() }
+                NavigationStack(path: $detailPath) { content(store.section).musicBar().macPage().routeDestinations() }
+                    .macCrossfade("\(store.section.rawValue) \(store.section == .settings ? String(describing: store.macSettingsCategory) : "")", column: true)
                     .environment(\.openRoute, RouteOpener { detailPath.append($0) })
                     // A page the assistant opened, for the section on screen.
                     .agentPages(accepts: { $0 == store.section }) { detailPath.append($0) }
@@ -257,7 +260,13 @@ struct RootView: View {
             // The assistant's inspector belongs to the window, beside every page: on the detail stack it was only
             // drawn beside the root page, and with it open the stack stopped showing pages pushed past the second.
             .assistantHost()
+            .onChange(of: detailPath.count) { before, now in
+                // One page back: its cover goes back too. A section's own stack coming in is not that.
+                MacPages.goesBack = now == before - 1 && !changesSection
+                changesSection = false
+            }
             .onChange(of: store.section) { oldSection, newSection in
+                changesSection = detailPath.count != sectionPaths.path(for: newSection).path.count
                 // Each section keeps its own stack: archive the one on screen and restore the new one.
                 sectionPaths.path(for: oldSection).path = detailPath
                 detailPath = sectionPaths.path(for: newSection).path
@@ -270,21 +279,27 @@ struct RootView: View {
                 withAnimation(.smooth(duration: 0.3)) { columns = hide ? .detailOnly : columnsBefore }
             }
             .overlay {
-                if nowPlayingShown { MusicMacNowPlaying().ignoresSafeArea().transition(.move(edge: .bottom)) }
+                if nowPlayingShown { MusicMacNowPlaying().ignoresSafeArea().macPage(from: MusicMacBar.cover, fades: false) }
             }
+            // Now Playing fades in over the window while the bar's cover grows into its place.
+            .macCrossfade(nowPlayingShown)
+            .overlay { MacFlightLayer().ignoresSafeArea() }
             .background { NowPlayingWindowChrome(active: hidesToolbar, store: store) }
             .background { MusicMiniPlayerTrigger() }
             .onChange(of: store.music.presentsPlayer && store.music.track != nil) { _, show in
-                // Hiding the toolbar moves the page under it. The player slides up over the window
-                // first and the toolbar goes once it is covered; closing brings the toolbar back
-                // before the player slides away.
+                // Hiding the toolbar moves the page under it. The player covers the window first and
+                // the toolbar goes then; closing brings the toolbar back before the player goes.
                 if show {
-                    withAnimation(.spring(response: 0.45, dampingFraction: 0.92)) { nowPlayingShown = true } completion: {
+                    MusicMacBar.cover?.prepare(UUID())
+                    nowPlayingShown = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(MacMotion.flight))
                         if nowPlayingShown { hidesToolbar = true }
                     }
                 } else {
                     hidesToolbar = false
-                    withAnimation(.spring(response: 0.4, dampingFraction: 1)) { nowPlayingShown = false }
+                    MacPages.goesBack = true
+                    nowPlayingShown = false
                 }
             }
             #else
@@ -1173,6 +1188,7 @@ private struct MacSidebar: View {
                                 else if store.section == item { reselect() }
                                 else { store.section = item }
                             }
+                            .macSelected(!toggles && store.section == item, id: item.rawValue, in: "section")
                             .contextMenu { if toggles { IncognitoScopeToggles() } }
                         }
                     }
@@ -1187,14 +1203,16 @@ private struct MacSidebar: View {
                             .accessibilityAddTraits(.isHeader)
                         ForEach(MacSettingsCategory.allCases) { category in
                             MacSettingsCategoryRow(category: category, selected: store.macSettingsCategory == category) {
-                                withAnimation(ContinuousMotion.settle) { openSettingsCategory(category) }
+                                openSettingsCategory(category)
                             }
+                            .macSelected(store.macSettingsCategory == category, id: category.rawValue, in: "category")
                         }
                     }
                     .transition(ContinuousMotion.panelTransition)
                 }
             }
             .animation(ContinuousMotion.settle, value: store.section == .settings)
+            .macHighlights(["section", "category"], color: ColorThemes.shared.tintsChrome ? Brand.accent.opacity(0.2) : Color.primary.opacity(0.11), radius: 8)
             .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 20)
         }
         .scrollIndicators(.never)
@@ -1237,9 +1255,9 @@ private struct MacSettingsCategoryRow: View {
             .padding(.horizontal, 10)
             .frame(height: 30)
             .background {
+                // The chosen row's light is the list's (`macHighlights`), so it can slide from row to row.
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(themed ? Brand.accent.opacity(selected ? 0.2 : (hovering ? 0.08 : 0))
-                                 : Color.primary.opacity(selected ? 0.11 : (hovering ? 0.05 : 0)))
+                    .fill((themed ? Brand.accent.opacity(0.08) : Color.primary.opacity(0.05)).opacity(hovering && !selected ? 1 : 0))
             }
             .contentShape(Rectangle())
         }
@@ -1290,9 +1308,9 @@ private struct SidebarRow: View {
             .padding(.horizontal, 10)
             .frame(height: 32)
             .background {
+                // The chosen row's light is the list's (`macHighlights`), so it can slide from row to row.
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(themed ? Brand.accent.opacity(selected ? 0.2 : (hovering ? 0.08 : 0))
-                                 : Color.primary.opacity(selected ? 0.11 : (hovering ? 0.05 : 0)))
+                    .fill((themed ? Brand.accent.opacity(0.08) : Color.primary.opacity(0.05)).opacity(hovering && !selected ? 1 : 0))
             }
             .contentShape(Rectangle())
         }
@@ -1554,7 +1572,8 @@ struct RouteLink<Label: View>: View {
     #if os(macOS)
     @Environment(\.stripDrag) private var drag
     @Environment(\.openRoute) private var openRoute
-    #elseif os(iOS)
+    #endif
+    #if !os(tvOS)
     @State private var cover = CoverZoom()
     #endif
     init<Destination: View>(@ViewBuilder destination: @escaping @MainActor () -> Destination, @ViewBuilder label: () -> Label) {
@@ -1564,10 +1583,12 @@ struct RouteLink<Label: View>: View {
     var body: some View {
         #if os(macOS)
         // In a strip the link under the pointer gets the mouse-up that ends a drag, which must not open it.
+        var route = route
+        let _ = route.cover = cover
         if let drag, let openRoute {
-            Button { if !drag.active { openRoute(route) } } label: { label }
+            Button { [route] in if !drag.active { openRoute(route) } } label: { label.environment(\.coverZoom, cover) }
         } else {
-            NavigationLink(value: route) { label }
+            NavigationLink(value: route) { label.environment(\.coverZoom, cover) }
         }
         #elseif os(iOS)
         var route = route
@@ -1678,8 +1699,10 @@ private struct MacRouteDestinations: ViewModifier {
     @Environment(\.openRoute) private var openRoute
     func body(content: Content) -> some View {
         #if os(macOS)
-        content.navigationDestination(for: Route.self) {
-            $0.build().musicBar().environment(\.openRoute, openRoute).environment(\.routePage, $0.id).assistantPushedPage()
+        content.navigationDestination(for: Route.self) { route in
+            let _ = route.cover?.prepare(route.id)
+            route.build().musicBar().environment(\.openRoute, openRoute).environment(\.routePage, route.id).assistantPushedPage()
+                .macPage(from: route.cover)
         }
         #else
         content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in

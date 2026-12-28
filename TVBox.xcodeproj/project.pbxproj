@@ -785,6 +785,7 @@
 		AA2B9DEAC822A56D57A10055 /* DiscoverPersonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51267CBBD9E8D192777FB1BA /* DiscoverPersonView.swift */; };
 		AA3E966130738097ECAF84A1 /* GeneratedSubtitleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C1457C8A6FF3DD1B5F47AF7 /* GeneratedSubtitleViews.swift */; };
 		AABB5BE6659743C107FC179E /* RefreshFailures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE66AD6EA902D54340F0398 /* RefreshFailures.swift */; };
+		AAEB538C45981E363041A739 /* MacMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D20E6A17B03185942E9A250 /* MacMotion.swift */; };
 		AB02B7B007763907FF3E83AA /* DrawnCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D937D17EE320ECC5CB38EBE5 /* DrawnCover.swift */; };
 		AB235742ED5E0BF52873A384 /* HeroCover.metal in Sources */ = {isa = PBXBuildFile; fileRef = 2ED57FDB5FE38775489E734B /* HeroCover.metal */; };
 		AC043E4B83A36550FA487318 /* MacUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ACBC18014BA7190EBA2EDD7 /* MacUpdater.swift */; };
@@ -848,6 +849,7 @@
 		BA2BE28A3698442F2EA33084 /* DateComparison.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7898344F0F148BEF9310BC2 /* DateComparison.swift */; };
 		BA5024CA050F7BBE29D9D731 /* MusicPlaylistImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE533045644D7FCBAF701D1D /* MusicPlaylistImportView.swift */; };
 		BA97CE75C2E0DF21635E17EA /* CloudFilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A0D2EAF4F07329DAB40B97D /* CloudFilesView.swift */; };
+		BACBF99F89D38D11791B8775 /* MacMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D20E6A17B03185942E9A250 /* MacMotion.swift */; };
 		BAD348DA51FDEE3F25414A40 /* WidgetListViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8AA0C1F98271E6C894B95F6 /* WidgetListViews.swift */; };
 		BAFB8124E49215395E8C870A /* FestivalScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F9960D54B3371C14B255B34 /* FestivalScene.swift */; };
 		BB014638AF8BB6A44F1C58FA /* ExternalSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75B036EC33AB3F0991E78CDD /* ExternalSubtitles.swift */; };
@@ -1109,6 +1111,7 @@
 		F60FA8BD8E8772656C83D06F /* FollowNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95DB1AA366B7EA9EAC5D9590 /* FollowNotifications.swift */; };
 		F619534F102FC9D165F900C9 /* NovelQA.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF046FB7D8F99B3EC47C9069 /* NovelQA.swift */; };
 		F63BF957DE5CE174B1313814 /* DrawnCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D937D17EE320ECC5CB38EBE5 /* DrawnCover.swift */; };
+		F648BD7EFDB73C0C45A89087 /* MacMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D20E6A17B03185942E9A250 /* MacMotion.swift */; };
 		F680FADDE8FDB7CD3FDFDEF4 /* MusicLikeCurrentButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D401A19935F932FB027BBC /* MusicLikeCurrentButton.swift */; };
 		F74139021653CFA0E17CE123 /* DanmakuServiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26F144846346C7C8F52CE20C /* DanmakuServiceSettingsView.swift */; };
 		F792BA02C02390291EEE4838 /* EpisodeSkipSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B451E5612B33CF005EEAAE08 /* EpisodeSkipSettingsView.swift */; };
@@ -1340,6 +1343,7 @@
 		2B0131105AAF88C36366936A /* MusicNowPlayingScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicNowPlayingScreen.swift; sourceTree = "<group>"; };
 		2D0FC0BAA6D304B3AC705FAC /* MenuIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuIcons.swift; sourceTree = "<group>"; };
 		2D1010816125FBC3792AF838 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		2D20E6A17B03185942E9A250 /* MacMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacMotion.swift; sourceTree = "<group>"; };
 		2ED57FDB5FE38775489E734B /* HeroCover.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = HeroCover.metal; sourceTree = "<group>"; };
 		2F84F8E2244AD4DBC8CE2C52 /* AetherLibswresample.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = AetherLibswresample.xcframework; path = Vendor/Aether/Frameworks/AetherLibswresample.xcframework; sourceTree = "<group>"; };
 		300033CEF326C4654411FF58 /* IncognitoViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncognitoViews.swift; sourceTree = "<group>"; };
@@ -1897,6 +1901,7 @@
 				675EA4CF000337C94DF5B1D3 /* LiveRoomsView.swift */,
 				7459A3EBEF2E7C346B508738 /* LiveView.swift */,
 				6128064345B2797B8FCED9DC /* MacHoldToQuit.swift */,
+				2D20E6A17B03185942E9A250 /* MacMotion.swift */,
 				2ACBC18014BA7190EBA2EDD7 /* MacUpdater.swift */,
 				B24DB9320528E26E8EAA1902 /* MangaBook3D.swift */,
 				1F3A741EC4E2D52BD5126F20 /* MangaBookshelfParts.swift */,
@@ -3041,6 +3046,7 @@
 				9D62BEAABE260EEE22496F44 /* MPVPlayback.swift in Sources */,
 				C0CD0C81ADAF028D18BE3B29 /* MPVSpikeView.swift in Sources */,
 				620153AB9E3AC20F490A25F9 /* MacHoldToQuit.swift in Sources */,
+				F648BD7EFDB73C0C45A89087 /* MacMotion.swift in Sources */,
 				CDC78CAFF04C2753B881F19A /* MacUpdater.swift in Sources */,
 				7E671F8497F179D5FD024EFC /* MangaBook3D.swift in Sources */,
 				DC81B715B82C1C120C124BAF /* MangaBookshelfParts.swift in Sources */,
@@ -3413,6 +3419,7 @@
 				18822589F98AE357666DE91C /* MPVPlayback.swift in Sources */,
 				62A376EB4BFA67B5CCE80862 /* MPVSpikeView.swift in Sources */,
 				8B00E53539639277F645D910 /* MacHoldToQuit.swift in Sources */,
+				AAEB538C45981E363041A739 /* MacMotion.swift in Sources */,
 				AC043E4B83A36550FA487318 /* MacUpdater.swift in Sources */,
 				2A9C1354F7F3A1559ED72C5C /* MangaBook3D.swift in Sources */,
 				E3DF869E57D01FD50F08068F /* MangaBookshelfParts.swift in Sources */,
@@ -3748,6 +3755,7 @@
 				169F78DD7FDAF5ACA6586AC1 /* MPVPlayback.swift in Sources */,
 				0B99A5E847CDFF4DCF338E4C /* MPVSpikeView.swift in Sources */,
 				B80CF29BA4EFB3276AAB55C3 /* MacHoldToQuit.swift in Sources */,
+				BACBF99F89D38D11791B8775 /* MacMotion.swift in Sources */,
 				46F7F61F8B890B4EABC32C70 /* MacUpdater.swift in Sources */,
 				1381A89EE3C9F9F9001F2D1E /* MangaBook3D.swift in Sources */,
 				9439492E26FE6D574FEA87EC /* MangaBookshelfParts.swift in Sources */,
