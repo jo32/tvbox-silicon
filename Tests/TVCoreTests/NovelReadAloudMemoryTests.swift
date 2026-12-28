@@ -48,3 +48,24 @@ import Testing
     // Twenty steps from one of the panel's speeds land exactly on another.
     #expect((0..<20).reduce(0.75) { rate, _ in NovelReadAloudSpeed.stepped(rate, by: 1) } == 1.75)
 }
+
+/// Reopening the book being read aloud after its reader closed (#10525): a fresher chapter list with new chapters
+/// appended still takes the reading over, a list that moved or dropped the chapter being read does not.
+@Test func readAloudResumeNeedsTheSameChapterInBothLists() {
+    func chapter(_ index: Int, _ url: String, title: String = "") -> NovelChapter {
+        NovelChapter(index: index, title: title.isEmpty ? "Chapter \(index)" : title, url: url)
+    }
+    let kept = [chapter(0, "a"), chapter(1, "b"), chapter(2, "c")]
+    // The shelf found two new chapters while the book read on: the chapter being read is untouched.
+    #expect(NovelReadAloudResume.canResume(kept: kept, reopened: kept + [chapter(3, "d"), chapter(4, "e")], chapter: 1))
+    #expect(NovelReadAloudResume.canResume(kept: kept, reopened: kept, chapter: 2))
+    // Chapters inserted before the one being read move it: no takeover.
+    #expect(!NovelReadAloudResume.canResume(kept: kept, reopened: [chapter(0, "a"), chapter(1, "x"), chapter(2, "b")], chapter: 1))
+    // The list shrank past the chapter being read, or holds another chapter there: no takeover.
+    #expect(!NovelReadAloudResume.canResume(kept: kept, reopened: [chapter(0, "a")], chapter: 2))
+    #expect(!NovelReadAloudResume.canResume(kept: kept, reopened: [chapter(0, "a"), chapter(1, "z")], chapter: 1))
+    // A local book's chapters have no address: the title has to match as well.
+    let local = [chapter(0, "", title: "One"), chapter(1, "", title: "Two")]
+    #expect(NovelReadAloudResume.canResume(kept: local, reopened: local + [chapter(2, "", title: "Three")], chapter: 1))
+    #expect(!NovelReadAloudResume.canResume(kept: local, reopened: [chapter(0, "", title: "One"), chapter(1, "", title: "Other")], chapter: 1))
+}

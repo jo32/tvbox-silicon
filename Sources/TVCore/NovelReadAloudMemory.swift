@@ -51,3 +51,19 @@ public enum NovelReadAloudSpeed {
         return min(range.upperBound, max(range.lowerBound, ((rate * 20).rounded() + Double(steps)) / 20))
     }
 }
+
+/// Whether a book read aloud after its reader closed (#10124) can be taken over by a reader opening the same book
+/// again (#10525). The shelf may hand the new reader a fresher chapter list than the kept model's — new chapters
+/// appended while it read — and stopping for that alone lost the reading. The kept model is reused whole, so its
+/// chapter list is the one on screen and the sentence being read stays where it was; that is only sound while the
+/// chapter being read is the same chapter, at the same place, in both lists. A list that moved, replaced or dropped
+/// that chapter does not take over, and the old reading stops as before.
+public enum NovelReadAloudResume {
+    public static func canResume(kept: [NovelChapter], reopened: [NovelChapter], chapter: Int) -> Bool {
+        guard kept.indices.contains(chapter), reopened.indices.contains(chapter) else { return false }
+        let before = kept[chapter], after = reopened[chapter]
+        guard before.url == after.url, before.isVolume == after.isVolume else { return false }
+        // A chapter with no address of its own (a local book's) is the same chapter only under the same title.
+        return !before.url.isEmpty || before.title == after.title
+    }
+}

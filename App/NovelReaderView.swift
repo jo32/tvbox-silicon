@@ -541,6 +541,19 @@ struct NovelPageKey: Equatable {
 
     // MARK: Read Aloud
 
+    /// Moves the place to the sentence being read while no reader shows the book (#10124), so the shelf and Continue
+    /// open it there.
+    func followAloud(_ utterance: NovelUtterance) {
+        if pagesLayout { return move(to: NovelPlace(chapter: utterance.chapter, location: utterance.range.location)) }
+        if loaded.contains(utterance.chapter) {
+            guard let line = lineID(containing: utterance.range.location, chapter: utterance.chapter), lineIndex[line] != nil else { return }
+            anchor = line
+            save()
+        } else {
+            Task { await open(utterance.chapter, location: utterance.range.location) }
+        }
+    }
+
     /// Where each scroll line of a chapter starts in its set text, made once per chapter text.
     @ObservationIgnored private var lineStarts: [Int: [Int]] = [:]
 
@@ -857,7 +870,7 @@ struct NovelReaderView: View {
 
     init(reading: NovelReading) {
         start = reading
-        _model = State(initialValue: NovelReaderModel(reading))
+        _model = State(initialValue: NovelReadAloud.shared.model(for: reading) ?? NovelReaderModel(reading))
     }
 
     private var dark: Bool { store.appearance.isDark(scheme == .dark) }
@@ -941,6 +954,39 @@ struct NovelReaderView: View {
             #else
             if chrome { controls.foregroundStyle(controlColors.text).transition(.opacity) }
             #endif
+            #if !os(tvOS)
+            // Read Aloud went on while the reader browsed elsewhere (#10134): the page no longer follows
+            // (`follow` keeps the reader's page), so offer the way back to the sentence being read.
+            if readingAway {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 10) {
+                        Button { returnToReading() } label: {
+                            Label(L10n.text("Back to Reading"), systemImage: "waveform")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 16).padding(.vertical, 10)
+                                .glassSurface(.regular, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("novel.reader.backToReading")
+                        // Paused, the capsule covered the page with no visible way to end the reading (#10528):
+                        // stopping was only in the panel's long-press menu. This ends it and the capsule goes.
+                        Button { readAloud.stop() } label: {
+                            Image(systemName: "xmark")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(10)
+                                .glassSurface(.regular, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("Stop Reading Aloud"))
+                        .accessibilityIdentifier("novel.reader.stopReading")
+                    }
+                    .foregroundStyle(controlColors.text)
+                    .padding(.bottom, chrome ? 120 : 28)
+                }
+                .transition(.opacity)
+            }
+            #endif
         }
         .foregroundStyle(colors.text)
         #if os(iOS)
@@ -969,6 +1015,7 @@ struct NovelReaderView: View {
         .onAppear { appStore.hidesSidebar = true }
         .onDisappear { appStore.hidesSidebar = false; appStore.readerChromeVisible = true }
         .onChange(of: chrome, initial: true) { _, shown in appStore.readerChromeVisible = shown }
+        .modifier(ReaderBarsAtPointer(shown: $chrome, inUse: panel != nil || scrub != nil || showContents || showsSources || showDownload))
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(keys: [.downArrow, .space, .pageDown, .rightArrow]) { _ in turn(forward: true); return .handled }
@@ -980,7 +1027,8 @@ struct NovelReaderView: View {
             // A reader with only an error on it closes: its tools over the error led nowhere.
             let failedOnly = model.failure != nil && model.place == nil && model.lines.isEmpty
             if panel != nil { withAnimation(.smooth) { panel = nil } }
-            else if chrome || failedOnly { close() } else { withAnimation(.smooth) { chrome = true } }
+            // The bar goes first, as in the player and the comic reader; the next press leaves.
+            else if chrome, !failedOnly { withAnimation(.smooth) { chrome = false } } else { close() }
         }
         // Play/Pause pauses reading aloud wherever focus is: on the bar's buttons it reached only the page before.
         .onPlayPauseCommand { if readAloud.isReading(model) { readAloud.togglePause() } else { withAnimation(.smooth) { chrome.toggle() } } }
@@ -1040,7 +1088,13 @@ struct NovelReaderView: View {
         .task { await store.loadBackground() }
         .task {
             fonts.prepare(store.font)
-            await model.open(start.chapter, position: start.position)
+            readAloud.opened(model)
+            if readAloud.isReading(model), let current = readAloud.current, current.chapter == start.chapter {
+                // Read aloud since the reader closed: at the sentence being read.
+                await model.open(current.chapter, location: current.range.location)
+            } else {
+                await model.open(start.chapter, position: start.position)
+            }
             try? await Task.sleep(for: .seconds(1.5))
             #if DEBUG
             // `-qaNovelTurns <n>` turns n pages on; `-qaNovelPanel text|theme` opens that panel.
@@ -1127,8 +1181,8 @@ struct NovelReaderView: View {
         #endif
         .onDisappear {
             model.save(force: true)
-            // Closing the book stops its reading.
-            if readAloud.isReading(model) || readAloud.waitsForModel { readAloud.stop() }
+            // Closing the book stops its reading, unless the reader chose to keep listening.
+            readAloud.closed(model)
         }
     }
 
@@ -1324,8 +1378,10 @@ struct NovelReaderView: View {
                 }
                 // Running head: the title stays off a chapter's first page (where it is printed large) and off when
                 // hidden (#9002); time and battery sit at the trailing edge and never move the title (#7956, #8153).
-                if spread > 0, store.showsChapterTitle {
-                    Text(model.title(of: place.chapter))
+                if spread > 0, store.showsChapterTitle || store.showsBookTitle {
+                    Text([store.showsBookTitle ? ContentText.display(model.book.name) : nil,
+                          store.showsChapterTitle ? model.title(of: place.chapter) : nil]
+                        .compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: chromeFont, weight: chromeWeight))
                         .lineLimit(1)
                         .padding(.horizontal, store.showTimeAndBattery ? chromeFont * 7 : 0)
@@ -1341,10 +1397,14 @@ struct NovelReaderView: View {
                         .position(x: frame.midX, y: frame.headY)
                 }
                 // The next chapter's spinner stays with the page count hidden: it is what a turn is waiting for.
-                if store.showsPageCount || model.fetching != nil {
+                if store.showsPageCount || store.showsReadingProgress || model.fetching != nil {
                     HStack(spacing: 12) {
+                        if store.showsReadingProgress { Text(model.progressText) }
                         if store.showsPageCount {
-                            Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: model.remainingChapters(after: place.chapter), hasPrevious: model.previous(place.chapter) != nil))
+                            // The progress already counts the chapters.
+                            let counts = !store.showsReadingProgress
+                            Text(remaining(pages.spreadCount - spread - 1, chaptersLeft: counts ? model.remainingChapters(after: place.chapter) : 0,
+                                           hasPrevious: counts && model.previous(place.chapter) != nil))
                         }
                         Spacer(minLength: 8)
                         if model.fetching != nil { ProgressView().appControlSize(.mini) }
@@ -1578,6 +1638,12 @@ struct NovelReaderView: View {
 
     private func close() {
         model.save(force: true)
+        dismiss()
+    }
+
+    /// Closes the book and lets it read on (#10124).
+    private func closeAndListen() {
+        readAloud.keep(model)
         dismiss()
     }
 
@@ -1956,7 +2022,7 @@ struct NovelReaderView: View {
                 .scrollIndicators(.hidden)
                 #endif
                 .frame(maxHeight: panelMaxHeight)
-            case .listen: NovelReadAloudPanel(model: model, text: controlColors.text, start: startReading)
+            case .listen: NovelReadAloudPanel(model: model, text: controlColors.text, start: startReading, keepListening: closeAndListen)
             case nil: EmptyView()
             }
             if panel != nil { Divider().opacity(0.5) }
@@ -2106,6 +2172,36 @@ struct NovelReaderView: View {
             askToRemove(model.sentence(chapter: place.chapter, location: location))
         } else {
             beginReading(chapter: place.chapter, location: location, containing: true)
+        }
+    }
+
+    /// The sentence being read is not on the page on screen: the reader browsed away from it (#10134).
+    private var readingAway: Bool {
+        guard readAloud.isReading(model), let current = readAloud.current, let place = model.place else { return false }
+        if store.pageTurn == .pages {
+            guard let key = pageKey, let shown = model.pages(place.chapter, key)?.spread(containing: place.location),
+                  let pages = model.pages(current.chapter, key) else { return current.chapter != place.chapter }
+            return current.chapter != place.chapter
+                || pages.spread(containing: current.range.location) != shown
+                    && pages.spread(containing: max(current.range.location, NSMaxRange(current.range) - 1)) != shown
+        }
+        guard let line = model.lineID(containing: current.range.location, chapter: current.chapter),
+              let offset = model.offset(ofLine: line) else { return current.chapter != place.chapter }
+        return offset < 0 || offset >= viewport * 0.8
+    }
+
+    /// Back to the sentence being read, from wherever the reader browsed to (#10134).
+    private func returnToReading() {
+        guard let current = readAloud.current else { return }
+        if store.pageTurn == .pages, let key = pageKey, let pages = model.pages(current.chapter, key) {
+            model.move(to: NovelPlace(chapter: current.chapter,
+                                      location: pages.location(ofSpread: pages.spread(containing: current.range.location))))
+        } else if store.pageTurn != .pages, let line = model.lineID(containing: current.range.location, chapter: current.chapter),
+                  model.typesetStart(ofLine: line) != nil {
+            model.scroll(to: line, duration: 0.4)
+        } else {
+            // A chapter no longer laid out here is opened at the sentence.
+            Task { await model.open(current.chapter, location: current.range.location) }
         }
     }
 
@@ -2490,6 +2586,7 @@ struct NovelReaderView: View {
                 TVSettingsAction(title: L10n.text("Sleep Timer"), value: reading.sleepTimer?.title ?? L10n.text("Off")) {
                     reading.setSleepTimer(timers[(timerIndex + 1) % timers.count])
                 }
+                if active { TVSettingsAction(title: L10n.text("Close Book and Keep Listening")) { closeAndListen() } }
             }
             if reading.voice.isKokoro, !kokoro.isReady {
                 let progress: Double? = if case .downloading(let done) = kokoro.state { done } else { nil }
@@ -2510,7 +2607,7 @@ struct NovelReaderView: View {
             }
             TVSettingsSection(title: L10n.text("Voice")) {
                 let voices = (Kokoro.isAvailable ? NovelVoice.kokoroWomen + NovelVoice.kokoroMen + NovelVoice.kokoroEnglish : [])
-                    + [NovelVoice.system] + (NovelAISpeechSettings.stored != nil ? [NovelVoice.ai] : [])
+                    + [NovelVoice.system] + NovelVoice.systemVoices + (NovelAISpeechSettings.stored != nil ? [NovelVoice.ai] : [])
                 ForEach(voices, id: \.self) { voice in
                     TVSettingsAction(title: voice.title, value: voice == reading.voice ? "✓" : nil) { reading.voice = voice }
                         .accessibilityAddTraits(voice == reading.voice ? .isSelected : [])
@@ -2662,8 +2759,8 @@ struct NovelReaderView: View {
             #if os(iOS)
             // #6860, #1765: leave the book with a swipe from the screen's edge. Off until chosen: the same edges turn pages.
             VStack(alignment: .leading, spacing: 8) {
-                Toggle(L10n.text("Swipe from Side Edges to Go Back"), isOn: $store.swipeBack)
-                Toggle(L10n.text("Swipe Up from Bottom Edge to Go Back"), isOn: $store.swipeUpBack)
+                Toggle(L10n.text("Swipe from Side Edges to Go Back"), isOn: $store.swipeBack).settingsSwitch()
+                Toggle(L10n.text("Swipe Up from Bottom Edge to Go Back"), isOn: $store.swipeUpBack).settingsSwitch()
                 if store.swipeBack || store.swipeUpBack {
                     Text(L10n.text("Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls."))
                         .opacity(0.75).fixedSize(horizontal: false, vertical: true)
@@ -2678,7 +2775,7 @@ struct NovelReaderView: View {
             #if !os(tvOS)
             HStack(spacing: 12) {
                 settingLabel(L10n.text("Tap to Turn Pages"))
-                Toggle(L10n.text("Tap to Turn Pages"), isOn: $store.tapToTurn).labelsHidden()
+                Toggle(L10n.text("Tap to Turn Pages"), isOn: $store.tapToTurn).labelsHidden().settingsSwitch()
                 Spacer(minLength: 0)
             }
             if store.tapToTurn, store.pageTurn == .pages {
@@ -2728,12 +2825,22 @@ struct NovelReaderView: View {
             if store.pageTurn == .pages {
                 HStack(spacing: 12) {
                     settingLabel(L10n.text("Show Chapter Title"))
-                    Toggle(L10n.text("Show Chapter Title"), isOn: $store.showsChapterTitle).labelsHidden()
+                    Toggle(L10n.text("Show Chapter Title"), isOn: $store.showsChapterTitle).labelsHidden().settingsSwitch()
                     Spacer(minLength: 0)
                 }
                 HStack(spacing: 12) {
                     settingLabel(L10n.text("Show Page Count"))
-                    Toggle(L10n.text("Show Page Count"), isOn: $store.showsPageCount).labelsHidden()
+                    Toggle(L10n.text("Show Page Count"), isOn: $store.showsPageCount).labelsHidden().settingsSwitch()
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 12) {
+                    settingLabel(L10n.text("Show Book Title"))
+                    Toggle(L10n.text("Show Book Title"), isOn: $store.showsBookTitle).labelsHidden().settingsSwitch()
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 12) {
+                    settingLabel(L10n.text("Show Reading Progress"))
+                    Toggle(L10n.text("Show Reading Progress"), isOn: $store.showsReadingProgress).labelsHidden().settingsSwitch()
                     Spacer(minLength: 0)
                 }
             }
@@ -2853,7 +2960,7 @@ struct NovelReaderView: View {
                     Toggle(L10n.text("Dialogue Highlight"), isOn: Binding(
                         get: { NovelDialogueHighlight.enabled },
                         set: { NovelDialogueHighlight.enabled = $0; model.reconvert() }
-                    )).labelsHidden()
+                    )).labelsHidden().settingsSwitch()
                     Spacer(minLength: 0)
                 }
                 // Solid/gradient, then the palette as swatches with a remove button and an add row.
@@ -3131,7 +3238,7 @@ struct NovelReaderView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Toggle(L10n.text("Always Show Status Bar"), isOn: $store.alwaysShowStatusBar)
-                    .labelsHidden()
+                    .labelsHidden().settingsSwitch()
                     .fixedSize()
                     .padding(.trailing, 8)
             }
@@ -3143,7 +3250,7 @@ struct NovelReaderView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Toggle(L10n.text("Show Time and Battery"), isOn: $store.showTimeAndBattery)
-                        .labelsHidden()
+                        .labelsHidden().settingsSwitch()
                         .fixedSize()
                         .padding(.trailing, 8)
                 }
