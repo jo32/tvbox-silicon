@@ -72,19 +72,69 @@ private func tones(seconds: Double, frequencies: [Double], seed: UInt64) -> [Flo
                                                PlaybackSkip(start: 2610, end: 2690, kind: .outro)])
 }
 
-@Test func fingerprintStoreKeepsTwoEpisodesLocally() throws {
+@Test func aKnownThemeIsFoundAtItsOwnTimeInEveryEpisode() throws {
+    let theme = tones(seconds: 60, frequencies: [440, 523, 587, 659, 784, 880], seed: 21)
+    // Each episode has notes of its own around the theme: two episodes drawing on the same few would repeat by chance.
+    func episode(coldOpen: Double, notes: [Double], seed: UInt64) -> AudioFingerprint {
+        AudioFingerprint(samples: tones(seconds: coldOpen, frequencies: notes, seed: seed) + theme
+            + tones(seconds: 20, frequencies: notes, seed: seed + 100), start: 0)
+    }
+    let second = episode(coldOpen: 35, notes: [196, 220, 247], seed: 23)
+    let repeated = try #require(AudioFingerprint.repeated(current: second, previous: episode(coldOpen: 20, notes: [311, 349, 1100], seed: 22)))
+    let known = second.slice(from: repeated.start, to: repeated.end)
+    // The third episode's cold open is of another length again: its own times, not the second's.
+    let third = episode(coldOpen: 90, notes: [150, 1300, 1900], seed: 24)
+    let found = try #require(third.find(known))
+    #expect(abs(found.lowerBound - 90) <= 1 && abs(found.upperBound - 150) <= 1)
+    // Heard for 20 seconds, it is known to the end; for less, not yet.
+    #expect(third.slice(from: 0, to: 112).find(known).map { abs($0.upperBound - 150) <= 1 } == true)
+    #expect(third.slice(from: 0, to: 100).find(known) == nil)
+    #expect(AudioFingerprint(samples: tones(seconds: 120, frequencies: [311, 349, 415], seed: 25), start: 0).find(known) == nil)
+}
+
+@Test func anOpeningWithOtherEffectsOverItIsStillTheSame() throws {
+    let theme = tones(seconds: 60, frequencies: [440, 523, 587, 659, 784, 880], seed: 31)
+    // Two seconds in eight differ: a loud effect over the music, elsewhere in each episode.
+    func episode(_ seed: UInt64, effectAt: Int, notes: [Double]) -> AudioFingerprint {
+        var sound = theme
+        let effect = tones(seconds: 60, frequencies: [1200, 1700, 2300], seed: seed)
+        for index in sound.indices where (index / 16_000) % 8 == effectAt { sound[index] = sound[index] * 0.2 + effect[index] }
+        return AudioFingerprint(samples: sound + tones(seconds: 60, frequencies: notes, seed: seed + 50), start: 0)
+    }
+    let repeated = try #require(AudioFingerprint.repeated(current: episode(32, effectAt: 2, notes: [196, 220, 247]), previous: episode(33, effectAt: 5, notes: [311, 349, 1100])))
+    // The last effect starts at 58 seconds, so the part known to repeat may stop there.
+    #expect(repeated.start <= 1 && (57...61).contains(repeated.end))
+}
+
+@Test func anEndingThatRunsToTheEndHasNoSceneAfterIt() {
+    var times = FingerprintSkipTimes()
+    times.set(PlaybackSkip(start: 2610, end: 2697, kind: .outro), duration: 2700)
+    #expect(times.outroLength == 90 && times.outroTail == 0)
+    times.set(PlaybackSkip(start: 2580, end: 2670, kind: .outro), duration: 2700)
+    #expect(times.outroLength == 120 && times.outroTail == 30)
+}
+
+@Test func fingerprintStoreKeepsWhatIsStillNeeded() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let store = FingerprintSkipStore(directory: directory)
     var record = FingerprintSkipStore.Record(scope: "scope")
-    record.times.introEnd = 90
+    let sound = AudioFingerprint(start: 0, frames: Data(repeating: 1, count: 240))
+    record.outro.theme = sound
     for episode in ["one", "two", "three"] {
-        record.episodes.append(FingerprintSkipStore.Episode(
-            episode: episode, intro: AudioFingerprint(start: 0, frames: Data(repeating: 1, count: 240))))
+        record.intro.unmatched.append(.init(episode: episode, sound: sound))
         store.save(record)
     }
     let loaded = store.load(scope: "scope")
-    #expect(loaded?.episodes.map(\.episode) == ["two", "three"])
-    #expect(loaded?.times.introEnd == 90)
+    #expect(loaded?.intro.unmatched.map(\.episode) == ["two", "three"])
+    #expect(loaded?.outro.theme == sound)
     #expect(store.load(scope: "another") == nil)
+}
+
+@Test func nothingIsReadWhileRecognitionIsOff() async {
+    #expect(!FingerprintSkip.enabled)
+    let store = FingerprintSkipStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true))
+    let found = await FingerprintSkipCollector.find(.intro, scope: "off", episode: "1", sources: [(URL(fileURLWithPath: "/nowhere"), [:])],
+                                                    duration: 2700, store: store)
+    #expect(found == nil && store.load(scope: "off") == nil)
 }

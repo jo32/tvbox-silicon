@@ -1965,7 +1965,7 @@ struct FormSettingsView: View {
                 .settingsAnchor(.playbackRow("lookUpSkipTimes"))
                 // Off unless chosen: recognising reads each episode's opening and ending sound again.
                 Toggle(isOn: $detectsSkipTimes) {
-                    FormLabel(symbol: "waveform", tint: .mint, title: L10n.text("Detect Repeated Intros and Outros"), subtitle: L10n.text("Compares each episode's opening and ending sound with the previous episode on this device, and skips the part that repeats. Nothing is uploaded; the sound is read again from the source, which uses extra data."))
+                    FormLabel(symbol: "waveform", tint: .mint, title: L10n.text("Detect Repeated Intros and Outros"), subtitle: L10n.text("Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular."))
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("fingerprintSkip"))
@@ -3622,7 +3622,7 @@ struct PlaybackSettingsView: View {
                 .settingsAnchor(.playbackRow("lookUpTimes"))
             }
             // Off unless chosen: recognising reads each episode's opening and ending sound again.
-            SettingsGroup(footer: L10n.text("Compares each episode's opening and ending sound with the previous episode on this device, and skips the part that repeats. Nothing is uploaded; the sound is read again from the source, which uses extra data.")) {
+            SettingsGroup(footer: L10n.text("Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular.")) {
                 Toggle(isOn: $detectsSkipTimes) {
                     FormLabel(symbol: "waveform", tint: .mint, title: L10n.text("Detect Repeated Intros and Outros"))
                 }
@@ -5867,7 +5867,7 @@ struct TVSettingsView: View {
                 TVSettingsToggle(title: L10n.text("Look Up Intro and Outro Times Online"), isOn: $looksUpSkipTimes)
             }
             // Off unless chosen: recognising reads each episode's opening and ending sound again.
-            TVSettingsSection(footer: L10n.text("Compares each episode's opening and ending sound with the previous episode on this device, and skips the part that repeats. Nothing is uploaded; the sound is read again from the source, which uses extra data.")) {
+            TVSettingsSection(footer: L10n.text("Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular.")) {
                 TVSettingsToggle(title: L10n.text("Detect Repeated Intros and Outros"), isOn: $detectsSkipTimes)
             }
             TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") + " " + L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {

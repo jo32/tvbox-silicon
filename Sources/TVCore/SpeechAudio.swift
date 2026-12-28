@@ -29,8 +29,9 @@ public enum SpeechAudio {
     public static let rate = Int(TVM_SPEECH_RATE)
 
     /// The sound of `url`: a file on this device, a file behind an address or on a cloud drive (range requests), or an HLS
-    /// playlist (its segments fetched one by one). Blocks; `cancelled` stops the wait.
-    public static func open(_ url: URL, headers: [String: String], cancelled: @escaping @Sendable () -> Bool) throws -> SpeechAudioSource {
+    /// playlist (its segments fetched one by one). Blocks; `cancelled` stops the wait. `matching` is the player's length:
+    /// given, a playlist's ads are left out as the player leaves them out (see `SpeechHLSAudio`).
+    public static func open(_ url: URL, headers: [String: String], matching: Double? = nil, cancelled: @escaping @Sendable () -> Bool) throws -> SpeechAudioSource {
         if url.isFileURL { return try SpeechFileAudio(path: url.path, cancelled: cancelled) }
         var address = url, fields = headers
         if url.scheme == CloudStreams.scheme {
@@ -48,7 +49,7 @@ public enum SpeechAudio {
         guard ["http", "https"].contains(address.scheme?.lowercased() ?? "") else { throw TVError.unsupported("speech audio from \(address.scheme ?? "-")") }
         let (target, head) = (address, fields)
         if try SpeechWait.run(cancelled: cancelled, { await isPlaylist(target, headers: head) }) {
-            return try SpeechHLSAudio(url: target, headers: head, cancelled: cancelled)
+            return try SpeechHLSAudio(url: target, headers: head, matching: matching, cancelled: cancelled)
         }
         let source = try SpeechWait.run(cancelled: cancelled) { try await Remux.httpSource(target, headers: head) }
         return try SpeechFileAudio(source: source, cancelled: cancelled)
@@ -206,7 +207,9 @@ final class SpeechHLSAudio: SpeechAudioSource {
     private var notBefore: Double?
     private var keys: [URL: Data] = [:]
 
-    init(url: URL, headers: [String: String], cancelled: @escaping @Sendable () -> Bool) throws {
+    /// `matching`: the player's length. The ads spliced into the playlist (`AdSkip`) are then never heard, and count for
+    /// time only when the player plays them too, which its length tells.
+    init(url: URL, headers: [String: String], matching: Double? = nil, cancelled: @escaping @Sendable () -> Bool) throws {
         self.headers = headers; self.cancelled = cancelled
         var (text, base) = try SpeechWait.run(cancelled: cancelled) { try await Self.fetchText(url, headers: headers) }
         if text.contains("#EXT-X-STREAM-INF") {
@@ -216,7 +219,18 @@ final class SpeechHLSAudio: SpeechAudioSource {
         guard text.contains("#EXT-X-ENDLIST") else { throw TVError.unsupported(L10n.text("Subtitles can't be generated for a live stream.")) }
         guard let segments = HLSRemux.segments(text, base: base, fragmented: true) else { throw TVError.unsupported("playlist") }
         var at = 0.0, parts: [Part] = []
-        for segment in segments { parts.append(Part(segment: segment, start: at)); at += segment.duration }
+        // The segments left in place keep their sequence numbers, which a key without an IV needs.
+        let cleaned = matching == nil ? nil : AdSkip.clean(text, origin: base)
+        let film = cleaned.flatMap { HLSRemux.segments($0.text, base: base, fragmented: true) }.map { Set($0.map(\.url)) }
+        let whole = segments.reduce(0) { $0 + $1.duration }
+        let cut = matching.map { abs(whole - (cleaned?.seconds ?? 0) - $0) < abs(whole - $0) } ?? false
+        for segment in segments {
+            if let film, !film.contains(segment.url) {
+                if !cut { at += segment.duration }
+                continue
+            }
+            parts.append(Part(segment: segment, start: at)); at += segment.duration
+        }
         self.parts = parts
         duration = at > 0 ? at : nil
     }
