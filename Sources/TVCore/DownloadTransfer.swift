@@ -51,6 +51,15 @@ struct TransferPlan: Codable, Sendable {
     /// The source's comment feed for this episode, so cached playback can show the same
     /// comments the stream had (#4819). Nil for a Bilibili feed, whose cid covers it.
     var danmakuFeed: String?
+    /// A matching external subtitle kept beside the cached video under `Subs/` (#10484).
+    struct SavedSubtitle: Codable, Sendable, Equatable {
+        var name: String
+        var file: String
+        var language: String
+        var format: String
+    }
+    /// Source subtitles saved with this download, so offline playback shows the same ones as streaming.
+    var subtitles: [SavedSubtitle] = []
     /// HLS: ad segments were left out (#2320), so a renewed link leaves them out as well and its parts still match.
     var skipsAds: Bool?
     var expected: Int64? {
@@ -133,7 +142,12 @@ struct Transfer: Sendable {
         if let data = try? Data(contentsOf: planFile), let saved = try? JSONDecoder().decode(TransferPlan.self, from: data) {
             plan = try await current(saved)
         }
-        else { plan = try await prepare(try await resolve()); try save(plan) }
+        else {
+            let channel = try await resolve()
+            plan = try await prepare(channel)
+            plan.subtitles = await Self.saveSubtitles(from: channel, in: folder, session: session)
+            try save(plan)
+        }
         var renewals = 0
         while finishedFile(plan) == nil {
             try Task.checkCancellation()
@@ -266,6 +280,8 @@ struct Transfer: Sendable {
         old.files.flatMap(\.urls).filter { url in !plan.files.contains { $0.urls.contains(url) } }.forEach(copies.discard)
         // A link renewed after the feed left the registry keeps the one the download started with (#4819).
         if plan.danmakuFeed == nil { plan.danmakuFeed = old.danmakuFeed }
+        // Subtitles already saved beside the video stay with it when its media link is renewed.
+        if plan.subtitles.isEmpty { plan.subtitles = old.subtitles }
         if plan.kind == old.kind {
             switch plan.kind {
             case .file, .dash:
@@ -287,6 +303,26 @@ struct Transfer: Sendable {
     private func finishedFile(_ plan: TransferPlan) -> String? {
         guard plan.kind == .file, !FileManager.default.fileExists(atPath: folder.appending(path: "parts").appending(path: plan.files[0].name).path) else { return nil }
         return ["media." + (plan.fileExtension ?? "mp4"), DownloadLibrary.rewrappedName].first { FileManager.default.fileExists(atPath: folder.appending(path: $0).path) }
+    }
+
+    /// Keeps the source's subtitles that match `channel` in `folder/Subs`, so a cached video can show the
+    /// same subtitles offline (#10484). A missing or oversized subtitle is skipped without stopping the transfer.
+    static func saveSubtitles(from channel: Channel, in folder: URL, session: URLSession = .shared) async -> [TransferPlan.SavedSubtitle] {
+        let wanted = SubtitleMatch.candidates(channel.subtitles, video: SubtitleMatch.videoName(for: channel)).prefix(SubtitleFile.mostTracks)
+        guard !wanted.isEmpty else { return [] }
+        let subs = folder.appending(path: "Subs")
+        try? FileManager.default.createDirectory(at: subs, withIntermediateDirectories: true)
+        var saved: [TransferPlan.SavedSubtitle] = []
+        for (index, subtitle) in wanted.enumerated() {
+            guard let data = try? await SubtitleFile.download(subtitle.url, headers: channel.headers, session: session),
+                  !data.isEmpty else { continue }
+            let ext = (subtitle.name as NSString).pathExtension.lowercased()
+            let safe = ["srt", "ass", "ssa", "vtt", "zip"].contains(ext) ? ext : "srt"
+            let file = "Subs/\(index)-\(UUID().uuidString.prefix(8)).\(safe)"
+            guard (try? data.write(to: folder.appending(path: file), options: .atomic)) != nil else { continue }
+            saved.append(.init(name: subtitle.name, file: file, language: subtitle.language, format: subtitle.format))
+        }
+        return saved
     }
 
     private func save(_ plan: TransferPlan) throws {

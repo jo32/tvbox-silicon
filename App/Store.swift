@@ -1295,19 +1295,21 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // A file of a drive in Cloud Files downloads from the address its stream reads.
         if channel.url.scheme == CloudStreams.scheme, let media = await CloudStreams.source(for: channel.url) {
             CloudStreams.stop(channel.url)
-            return Channel(name: channel.name, group: channel.group, url: media.url, headers: media.headers)
+            return Channel(name: channel.name, group: channel.group, url: media.url, headers: media.headers, subtitles: channel.subtitles)
         }
         // A drive's HLS copy downloads with the headers its CDN wants.
         if let headers = CloudStreams.playlistHeaders(for: channel.url) {
             CloudStreams.stop(channel.url)
-            return Channel(name: channel.name, group: channel.group, url: channel.url, headers: channel.headers.merging(headers) { $1 })
+            return Channel(name: channel.name, group: channel.group, url: channel.url,
+                           headers: channel.headers.merging(headers) { $1 }, subtitles: channel.subtitles)
         }
         let address = try await EmbeddedJarHost.shared.recoverProxy(channel.url)
         if let media = await EmbeddedJarHost.shared.directMedia(address) {
             Diagnostics.shared.record(.info, "download", "cloud direct host=\(media.url.host() ?? "-") length=\(media.length)")
-            return Channel(name: channel.name, group: channel.group, url: media.url, headers: media.headers)
+            return Channel(name: channel.name, group: channel.group, url: media.url, headers: media.headers, subtitles: channel.subtitles)
         }
-        return address == channel.url ? channel : Channel(name: channel.name, group: channel.group, url: address, headers: channel.headers)
+        return address == channel.url ? channel : Channel(name: channel.name, group: channel.group, url: address,
+                                                          headers: channel.headers, subtitles: channel.subtitles)
     }
     /// Large subscriptions run to megabytes, past the defaults size limit that aborts tvOS apps,
     /// so each parsed subscription lives in a file. tvOS only offers Caches, which the system may purge;
