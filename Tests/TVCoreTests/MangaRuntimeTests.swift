@@ -444,3 +444,22 @@ private actor MangaPluginGate {
     _ = try await runtime.explore(key, page: 0, cursor: nil)
     #expect(await gate.requests.count == 2)
 }
+
+/// Signing in on a comic source's website (#10508): no cookies keeps and marks nothing;
+/// the site's cookies land in the jar and the source reads as signed in.
+@Test func mangaWebsiteSignInKeepsCookiesAndMarksTheSource() async throws {
+    let key = UUID().uuidString
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(key)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let data = MangaSourceData(folder: root, accounts: nil)
+    let runtime = MangaRuntime(sources: MangaSources(root: root), sourceData: data)
+    await #expect(throws: TVError.self) { try await runtime.signInOnWebsite(key, cookies: [], cookieFields: []) }
+    #expect(!data.isSignedIn(key))
+    let site = try #require(URL(string: "https://web-sign-in-\(key.lowercased()).example/login"))
+    let cookie = try #require(HTTPCookie(properties: [.name: "session", .value: "kept",
+                                                      .domain: site.host() ?? "", .path: "/"]))
+    try await runtime.signInOnWebsite(key, cookies: [cookie], cookieFields: [])
+    #expect(data.isSignedIn(key))
+    #expect(MangaCookieJar.shared.cookies(for: site).contains { $0.name == "session" && $0.value == "kept" })
+    MangaCookieJar.shared.remove(for: site)
+}

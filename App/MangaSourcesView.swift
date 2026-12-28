@@ -1,7 +1,9 @@
 import SwiftUI
 import TVCore
 #if !os(tvOS)
+import CryptoKit
 import UniformTypeIdentifiers
+import WebKit
 #endif
 
 /// Comic Sources › Manga Page: which rows of the reader's own comics the page shows (#9804, #6857).
@@ -801,6 +803,9 @@ struct MangaSourceSettingsView: View {
     @State private var working = false
     @State private var message: String?
     @State private var revision = 0
+    #if !os(tvOS)
+    @State private var website: MangaSignInPage?
+    #endif
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -912,7 +917,7 @@ struct MangaSourceSettingsView: View {
                         ForEach(info.settings, id: \.key) { setting in settingRow(setting, info: info) }
                     }
                 }
-                if info.canSignIn || !info.cookieFields.isEmpty { accountSection(info) }
+                if info.canSignIn || !info.cookieFields.isEmpty || info.signInPage != nil { accountSection(info) }
             } else if let failure {
                 Section { Text(failure).foregroundStyle(.secondary) }
             } else {
@@ -941,6 +946,12 @@ struct MangaSourceSettingsView: View {
         }
         .screenTitle(store.name(of: key))
         .task(id: revision) { await loadInfo() }
+        .sheet(item: $website) { page in
+            MangaWebSignIn(key: key, name: store.name(of: key), page: page.url,
+                           cookieFields: info?.cookieFields ?? []) {
+                signedIn = true; message = L10n.text("Signed in.")
+            }
+        }
     }
     #endif
 
@@ -1009,7 +1020,12 @@ struct MangaSourceSettingsView: View {
             if signedIn {
                 FormLabel(symbol: "checkmark.circle.fill", tint: .green, title: L10n.text("Signed In"))
                 SettingsActionRow(symbol: "rectangle.portrait.and.arrow.right", title: L10n.text("Sign Out"), destructive: true) {
-                    Task { await MangaRuntime.shared.signOut(key); signedIn = false; message = nil }
+                    Task {
+                        await MangaRuntime.shared.signOut(key)
+                        await MangaWebSignIn.clearSession(for: key)
+                        if let page = info.signInPage, let url = URL(string: page) { MangaCookieJar.shared.remove(for: url) }
+                        signedIn = false; message = nil
+                    }
                 }
             } else {
                 if info.canSignIn {
@@ -1038,7 +1054,9 @@ struct MangaSourceSettingsView: View {
                     .disabled(cookies.contains(where: \.isEmpty) || working)
                 }
                 if let page = info.signInPage, let url = URL(string: page) {
-                    Link(destination: url) { FormActionLabel(symbol: "safari", title: L10n.text("Open the Website to Sign Up")) }
+                    SettingsActionRow(symbol: "safari", title: L10n.text("Sign In on the Website")) {
+                        website = MangaSignInPage(url: url)
+                    }
                 }
             }
         } header: { Text(L10n.text("Account")) } footer: {
@@ -1059,6 +1077,131 @@ struct MangaSourceSettingsView: View {
         }
     }
 }
+
+#if !os(tvOS)
+private struct MangaSignInPage: Identifiable { let url: URL; var id: String { url.absoluteString } }
+
+/// A comic source's sign-in page in a sheet, as a book source's is: the reader passes the
+/// site's own checks (Cloudflare, a captcha) on the page, and Done keeps the site's cookies
+/// in the jar the source's requests read (#10508). Opening the page in Safari kept them there.
+private struct MangaWebSignIn: View {
+    let key: String
+    let name: String
+    let page: URL
+    let cookieFields: [String]
+    let signedIn: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var webView: WKWebView?
+    @State private var saving = false
+    @State private var failure: String?
+
+    private static var stores: [String: WKWebsiteDataStore] = [:]
+
+    private static func dataStore(for key: String) -> WKWebsiteDataStore {
+        if let store = stores[key] { return store }
+        let bytes = Array(SHA256.hash(data: Data(key.utf8)).prefix(16))
+        let identifier = UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                                     bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+        let store = WKWebsiteDataStore(forIdentifier: identifier)
+        stores[key] = store
+        return store
+    }
+
+    static func clearSession(for key: String) async {
+        let store = dataStore(for: key)
+        await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        stores[key] = nil
+    }
+
+    private func open() async {
+        guard webView == nil else { return }
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = Self.dataStore(for: key)
+        // What an earlier sign-in kept, so the page opens as the reader left it.
+        let store = configuration.websiteDataStore.httpCookieStore
+        let existing = await store.allCookies()
+        for cookie in MangaCookieJar.shared.cookies(for: page)
+        where !existing.contains(where: { $0.name == cookie.name && $0.domain == cookie.domain && $0.path == cookie.path }) {
+            await store.setCookie(cookie)
+        }
+        guard !Task.isCancelled else { return }
+        webView = WKWebView(frame: .zero, configuration: configuration)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let webView { MangaSignInBrowser(webView: webView, page: page) }
+                else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            }
+                .overlay(alignment: .bottom) { if let failure { Text(failure).font(.footnote).padding(10).background(.regularMaterial, in: Capsule()).padding() } }
+                .navigationTitle(L10n.text("Sign In to %@", name))
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() }.disabled(saving) }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L10n.text("Done")) { Task { await keep() } }.disabled(webView == nil || saving)
+                    }
+                }
+        }
+        .task { await open() }
+        .interactiveDismissDisabled(saving)
+        #if os(macOS)
+        .frame(minWidth: 520, idealWidth: 720, minHeight: 600, idealHeight: 760)
+        #endif
+    }
+
+    private func keep() async {
+        guard let webView, !saving else { return }
+        saving = true
+        defer { saving = false }
+        // Only the login site's own cookies, the same filter a book source's sign-in uses.
+        guard let host = page.host() else { failure = L10n.text("Not signed in yet."); return }
+        let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+            .filter { NovelSignInCookies.applies(cookieDomain: $0.domain, pageHost: host) }
+        guard !cookies.isEmpty else { failure = L10n.text("Not signed in yet."); return }
+        do {
+            try await MangaRuntime.shared.signInOnWebsite(key, cookies: cookies, cookieFields: cookieFields)
+            signedIn()
+            dismiss()
+        } catch { failure = error.mangaMessage }
+    }
+}
+
+#if os(iOS)
+private typealias MangaBrowserRepresentable = UIViewRepresentable
+#else
+private typealias MangaBrowserRepresentable = NSViewRepresentable
+#endif
+
+private struct MangaSignInBrowser: MangaBrowserRepresentable {
+    let webView: WKWebView
+    let page: URL
+    final class Coordinator: NSObject, WKUIDelegate {
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if navigationAction.targetFrame == nil { webView.load(navigationAction.request) }
+            return nil
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    #if os(iOS)
+    func makeUIView(context: Context) -> WKWebView { make(context.coordinator) }
+    func updateUIView(_ view: WKWebView, context: Context) {}
+    #else
+    func makeNSView(context: Context) -> WKWebView { make(context.coordinator) }
+    func updateNSView(_ view: WKWebView, context: Context) {}
+    #endif
+    private func make(_ coordinator: Coordinator) -> WKWebView {
+        webView.uiDelegate = coordinator
+        webView.load(URLRequest(url: page))
+        return webView
+    }
+}
+#endif
 
 /// A text setting, saved when editing ends rather than on every key.
 private struct MangaSettingField: View {

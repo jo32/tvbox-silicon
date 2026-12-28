@@ -800,6 +800,23 @@ extension MangaRuntime {
         await forgetKept(key)
     }
 
+    /// Signed in on the source's own website (#10508): the cookies the page set for its
+    /// site go in the jar its requests read. A source declaring `loginWithCookies` fields
+    /// is asked to validate them first, as pasted cookies are; a refusal keeps nothing
+    /// and marks nothing, so the reader is not shown signed in on cookies it rejected.
+    public func signInOnWebsite(_ key: String, cookies: [HTTPCookie], cookieFields: [String]) async throws {
+        guard !isTachiyomi(key), !isKomga(key), !isFile(key) else { throw TVError.unsupported(L10n.text("This comic source does not offer that.")) }
+        guard !cookies.isEmpty else { throw TVError.unsupported(L10n.text("Not signed in yet.")) }
+        if !cookieFields.isEmpty {
+            let values = cookieFields.map { field in cookies.first { $0.name == field }?.value ?? "" }
+            let valid = try await call(key, "account.loginWithCookies.validate", [values]) as? Bool ?? false
+            guard valid else { throw TVError.unsupported(L10n.text("The source did not accept these cookies.")) }
+        }
+        MangaCookieJar.shared.add(cookies)
+        sourceData.set(key, "account", "ok")
+        await forgetKept(key)
+    }
+
     public func signOut(_ key: String) async {
         guard !isTachiyomi(key), !isKomga(key), !isFile(key) else { return }
         _ = try? await call(key, "account.logout", [])
