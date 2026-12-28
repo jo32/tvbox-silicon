@@ -658,7 +658,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         let folder = folder(id)
         guard let data = try? Data(contentsOf: folder.appending(path: "plan.json")),
               let plan = try? JSONDecoder().decode(TransferPlan.self, from: data) else { return [] }
-        return plan.subtitles.compactMap { saved in
+        return (plan.subtitles ?? []).compactMap { saved in
             let url = folder.appending(path: saved.file)
             guard FileManager.default.fileExists(atPath: url.path) else { return nil }
             return ExternalSubtitle(name: saved.name, url: url, language: saved.language, format: saved.format)
@@ -671,19 +671,21 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     public func fetchSubtitlesIfNeeded(for url: URL) async -> [ExternalSubtitle] {
         guard url.scheme == Self.scheme, let id = url.host(), let item = item(id: id), item.status == .completed,
               savedSubtitles(for: id).isEmpty else { return [] }
+        let file = folder(id).appending(path: "plan.json")
+        var plan = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(TransferPlan.self, from: $0) }
+            ?? TransferPlan(kind: .file, headers: [:])
+        // Asked already, and the source had none: it isn't opened again on every play.
+        guard plan.subtitles == nil else { return [] }
         if let failed = subtitleFailures[id], Date().timeIntervalSince(failed) < 600 { return [] }
         guard let resolver else { return [] }
         let folder = folder(id)
         do {
             let channel = try await resolver(item)
             let saved = await Task.detached { await Transfer.saveSubtitles(from: channel, in: folder) }.value
-            if !saved.isEmpty {
-                let file = folder.appending(path: "plan.json")
-                var plan = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(TransferPlan.self, from: $0) }
-                    ?? TransferPlan(kind: .file, headers: [:])
-                plan.subtitles = saved
-                try? JSONEncoder().encode(plan).write(to: file, options: .atomic)
-            }
+            // The source offered some and none came: asked again later, not taken for a source without any.
+            guard !saved.isEmpty || channel.subtitles.isEmpty else { subtitleFailures[id] = Date(); return [] }
+            plan.subtitles = saved
+            try? JSONEncoder().encode(plan).write(to: file, options: .atomic)
             subtitleFailures[id] = nil
             return savedSubtitles(for: id)
         } catch {

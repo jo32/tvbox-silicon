@@ -88,8 +88,14 @@ import Testing
     #expect(found[0].name == subtitle.lastPathComponent)
     #expect(try Data(contentsOf: found[0].url) == Data(contentsOf: subtitle))
     #expect(try Data(contentsOf: folder.appending(path: "media.mp4")) == Data("mp4".utf8))
-    // Already saved: no second resolution.
+    // Already saved, and with the channel: no second resolution, and nothing more to offer.
     let again = await library.fetchSubtitlesIfNeeded(for: address)
     #expect(calls.count == 1)
-    #expect(again.count == 1)
+    #expect(again.isEmpty)
+}
+
+/// A plan saved before subtitles were kept still reads: a paused download goes on from it, and a cached one plays.
+@Test func aPlanWithoutSubtitlesStillReads() throws {
+    let plan = try JSONDecoder().decode(TransferPlan.self, from: Data(#"{"kind":"file","headers":{},"files":[],"parts":[]}"#.utf8))
+    #expect(plan.subtitles == nil)
 }

@@ -4506,10 +4506,10 @@
 "Play Original Quality…" = "播放原畫…";
 "Quark TV Sign-In" = "夸克 TV 登入";
 "UC TV Sign-In" = "UC TV 登入";
+"Original Quality TV Sign-Ins" = "原畫 TV 登入授權";
+"Lets this subscription's JAR sources play original quality with your UC TV or Quark TV sign-in. Other sign-ins stay in the source's own Config Center." = "允許此訂閱的 JAR 來源用你的 UC TV 或夸克 TV 登入播放原畫。其他登入仍在來源自己的設定中心完成。";
 "UC TV" = "UC TV";
 "Quark TV" = "夸克 TV";
-"Original-Quality TV Token Access" = "原畫 TV Token 授權";
-"Original-quality TV tokens are granted per subscription here. Other sign-ins use the source's Config Center." = "原畫 TV Token 依訂閱在此授權；其他登入請在來源設定中心完成。";
 "Full Dolby Vision (FEL)" = "完整杜比視界（FEL）";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "杜比視界 Profile 7 的完整增強層（FEL，UHD 藍光原盤的雙層格式）會在 AetherEngine 中合成兩層播放，呈現原本的調色；播放核心為「自動」時也是如此。關閉後只播放基礎層。";
 "Lossless Atmos & DTS:X" = "無損全景聲與 DTS:X";

@@ -58,8 +58,9 @@ struct TransferPlan: Codable, Sendable {
         var language: String
         var format: String
     }
-    /// Source subtitles saved with this download, so offline playback shows the same ones as streaming.
-    var subtitles: [SavedSubtitle] = []
+    /// Source subtitles saved with this download, so offline playback shows the same ones as streaming. Nil in a plan
+    /// from before they were kept; empty when the source had none that match.
+    var subtitles: [SavedSubtitle]?
     /// HLS: ad segments were left out (#2320), so a renewed link leaves them out as well and its parts still match.
     var skipsAds: Bool?
     var expected: Int64? {
@@ -294,7 +295,7 @@ struct Transfer: Sendable {
         // A link renewed after the feed left the registry keeps the one the download started with (#4819).
         if plan.danmakuFeed == nil { plan.danmakuFeed = old.danmakuFeed }
         // Subtitles already saved beside the video stay with it when its media link is renewed.
-        if plan.subtitles.isEmpty { plan.subtitles = old.subtitles }
+        if plan.subtitles == nil { plan.subtitles = old.subtitles }
         if plan.kind == old.kind {
             switch plan.kind {
             case .file, .dash:
@@ -325,17 +326,23 @@ struct Transfer: Sendable {
         guard !wanted.isEmpty else { return [] }
         let subs = folder.appending(path: "Subs")
         try? FileManager.default.createDirectory(at: subs, withIntermediateDirectories: true)
-        var saved: [TransferPlan.SavedSubtitle] = []
-        for (index, subtitle) in wanted.enumerated() {
-            guard let data = try? await SubtitleFile.download(subtitle.url, headers: channel.headers, session: session),
-                  !data.isEmpty else { continue }
-            let ext = (subtitle.name as NSString).pathExtension.lowercased()
-            let safe = ["srt", "ass", "ssa", "vtt", "zip"].contains(ext) ? ext : "srt"
-            let file = "Subs/\(index)-\(UUID().uuidString.prefix(8)).\(safe)"
-            guard (try? data.write(to: folder.appending(path: file), options: .atomic)) != nil else { continue }
-            saved.append(.init(name: subtitle.name, file: file, language: subtitle.language, format: subtitle.format))
+        // Side by side: the video waits for them, and one slow address shouldn't hold it for each in turn.
+        return await withTaskGroup(of: (Int, TransferPlan.SavedSubtitle?).self) { group in
+            for (index, subtitle) in wanted.enumerated() {
+                group.addTask {
+                    guard let data = try? await SubtitleFile.download(subtitle.url, headers: channel.headers, session: session),
+                          !data.isEmpty else { return (index, nil) }
+                    let ext = (subtitle.name as NSString).pathExtension.lowercased()
+                    let safe = ["srt", "ass", "ssa", "vtt", "zip"].contains(ext) ? ext : "srt"
+                    let file = "Subs/\(index)-\(UUID().uuidString.prefix(8)).\(safe)"
+                    guard (try? data.write(to: folder.appending(path: file), options: .atomic)) != nil else { return (index, nil) }
+                    return (index, .init(name: subtitle.name, file: file, language: subtitle.language, format: subtitle.format))
+                }
+            }
+            var saved: [(Int, TransferPlan.SavedSubtitle)] = []
+            for await (index, subtitle) in group { if let subtitle { saved.append((index, subtitle)) } }
+            return saved.sorted { $0.0 < $1.0 }.map(\.1)
         }
-        return saved
     }
 
     private func save(_ plan: TransferPlan) throws {

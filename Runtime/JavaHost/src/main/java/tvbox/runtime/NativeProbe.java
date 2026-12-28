@@ -111,7 +111,9 @@ public class NativeProbe extends AbstractJni {
         int dot = ownerMethod.lastIndexOf('.');
         if (dot <= 0) return false;
         String owner = ownerMethod.substring(0, dot);
-        return !owner.startsWith("android.") && !owner.startsWith("androidx.") && !owner.startsWith("dalvik.");
+        // Android ships org.apache.http and com.android.* too, and its java.* has methods the JDK's lacks.
+        return java.util.stream.Stream.of("android.", "androidx.", "dalvik.", "com.android.", "java.", "javax.", "libcore.", "org.apache.http.")
+            .noneMatch(owner::startsWith);
     }
 
     /** FTY's native loader returns null however the spider failed; loading the class ourselves recovers why. */

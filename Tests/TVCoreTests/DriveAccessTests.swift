@@ -306,7 +306,7 @@ struct DriveAccessTests {
         renew.absorb(["driveUpdates": .object(["uc_tv_token": .string("stolen")])])
         _ = await access.finish(renew, source: "Spider")
         #expect(payload(await access.begin(config: config))["uc_tv_token"] == tvJSON)
-        await access.revoke(config: config, drive: .ucTV)
+        await access.revoke(config: config.absoluteString, drive: .ucTV)
         #expect(payload(await access.begin(config: config))["uc_tv_token"] == nil)
     }
 }

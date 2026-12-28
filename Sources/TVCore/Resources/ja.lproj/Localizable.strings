@@ -4500,10 +4500,10 @@
 "Play Original Quality…" = "オリジナル画質で再生…";
 "Quark TV Sign-In" = "Quark TV サインイン";
 "UC TV Sign-In" = "UC TV サインイン";
+"Original Quality TV Sign-Ins" = "オリジナル画質の TV サインイン";
+"Lets this subscription's JAR sources play original quality with your UC TV or Quark TV sign-in. Other sign-ins stay in the source's own Config Center." = "この購読の JAR ソースが、UC TV または Quark TV のサインインでオリジナル画質を再生できるようにします。その他のサインインはソース自身の設定センターで行います。";
 "UC TV" = "UC TV";
 "Quark TV" = "Quark TV";
-"Original-Quality TV Token Access" = "オリジナル画質 TV トークンのアクセス";
-"Original-quality TV tokens are granted per subscription here. Other sign-ins use the source's Config Center." = "オリジナル画質の TV トークンはここで購読ごとに許可します。その他のサインインはソースの設定センターで行います。";
 "Full Dolby Vision (FEL)" = "完全な Dolby Vision（FEL）";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "Dolby Vision プロファイル 7 のフル拡張レイヤー（FEL、UHD ブルーレイの 2 層形式）を AetherEngine で 2 つのレイヤーを合成して、本来のグレーディングどおりに再生します。再生エンジンが「自動」のときも同じです。オフにするとベースレイヤーだけを再生します。";
 "Lossless Atmos & DTS:X" = "ロスレス Atmos と DTS:X";

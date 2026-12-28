@@ -206,7 +206,7 @@ public struct DriveAccessRequest: Identifiable, Equatable, Sendable {
 /// the app then asks the viewer once for that subscription and drive, keeps the answer, and runs the call again when
 /// the drive was allowed. JAR and CatPaw sources keep their own sign-ins as before (`CloudDriveBridge`, the bundles'
 /// config centers); `ENV` is there for them too, under the same answers, and a granted `uc_tv_token` / `quark_tv_token`
-/// is additionally seeded into their plugin profile's `external/TVBox` token file.
+/// is additionally given to JAR sources as their profile's `external/TVBox` token file (`TVTokenShare`).
 public actor DriveAccess {
     public static let shared = DriveAccess()
     /// The call under way in this task: the hosts read it to pass the sign-ins and report what the source asked for.
@@ -457,11 +457,52 @@ public actor DriveAccess {
         return all
     }
 
+    /// The TV sign-ins any subscription may use.
+    func allowedTV() -> Set<DriveKind> {
+        Set(stored().values.flatMap(\.allowed)).intersection([.ucTV, .quarkTV])
+    }
+
+    /// The TV sign-ins the subscription at `config` may use.
+    func allowedTV(config: URL) -> Set<DriveKind> {
+        (stored()[config.absoluteString]?.allowed ?? []).intersection([.ucTV, .quarkTV])
+    }
+
     private func store(_ all: [String: DriveGrant]) {
         cache = all
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         defaults.set(try? encoder.encode(all.values.sorted { $0.config < $1.config }), forKey: storageKey)
         NotificationCenter.default.post(name: Self.changed, object: nil)
+    }
+}
+
+/// The original-quality TV sign-ins as a JAR plugin reads them: `TVBox/uc_token.txt` and `quark_token.txt` in its
+/// profile's shared storage, for subscriptions the viewer allowed (#10496). The host writes them as the plugin starts.
+enum TVTokenShare {
+    static let files: [(service: QuarkTV.Service, drive: DriveKind, key: String, name: String)] = [
+        (.uc, .ucTV, "uc_tv_token", "uc_token.txt"), (.quark, .quarkTV, "quark_tv_token", "quark_token.txt"),
+    ]
+
+    /// What the plugin with `profile` gets, by `ENV` key, and a mark that changes with it. The plugin's own newer
+    /// renewal is taken over first: each renewal ends the one before it. Not allowed (any more), the app's sign-in is
+    /// removed from the profile; the plugin's own, on another device ID, stays. One archive has one profile whichever
+    /// subscription lists it, so while another subscription may still use the sign-in (`elsewhere`) the file stays.
+    static func prepare(profile: URL, allowed: Set<DriveKind>, elsewhere: Set<DriveKind> = [],
+                        account: (QuarkTV.Service) -> QuarkTVAccount? = { QuarkTV.account($0) },
+                        adopt: (QuarkTV.Service, String) -> Void = { QuarkTV.adoptOAuthJSON($0, $1) }) -> (tokens: [String: String], revision: String) {
+        var tokens: [String: String] = [:], marks: [String] = []
+        for file in files {
+            let address = profile.appendingPathComponent("external/TVBox").appendingPathComponent(file.name)
+            let saved = try? String(contentsOf: address, encoding: .utf8)
+            if allowed.contains(file.drive) {
+                if let saved { adopt(file.service, saved) }
+                guard let account = account(file.service), let json = QuarkTV.exportOAuthJSON(account) else { continue }
+                tokens[file.key] = json
+                marks.append(account.deviceID + account.refreshToken + account.accessToken)
+            } else if !elsewhere.contains(file.drive), let saved, let account = account(file.service), !account.deviceID.isEmpty, saved.contains(account.deviceID) {
+                try? FileManager.default.removeItem(at: address)
+            }
+        }
+        return (tokens, marks.isEmpty ? "" : String(PluginChecksum.sha256(Data(marks.joined(separator: "|").utf8)).prefix(12)))
     }
 }
 
