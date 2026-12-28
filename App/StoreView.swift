@@ -28,7 +28,7 @@ enum StoreItem: Int, CaseIterable, Identifiable {
     }
     /// Yuan for who reads Chinese, dollars for everyone else.
     private static var inYuan: Bool { L10n.resolvedLanguage().hasPrefix("zh") }
-    /// Shipping is in it, wherever it goes.
+    /// Shipping is in it within mainland China only.
     var price: String {
         switch self {
         case .pro: Self.inYuan ? "¥88" : "$13.80"
@@ -39,8 +39,8 @@ enum StoreItem: Int, CaseIterable, Identifiable {
     var note: String {
         switch self {
         case .pro: L10n.text("Every Pro feature, for life. After paying on ifdian, enter the order number in Settings › Account.")
-        case .shirt: L10n.text("On Sale Soon") + " · " + L10n.text("Worldwide shipping included")
-        case .bundle: L10n.text("On Sale Soon") + " · " + L10n.text("Save %@, worldwide shipping included", Self.inYuan ? "¥38" : "$5.80")
+        case .shirt: L10n.text("On Sale Soon") + " · " + L10n.text("Free shipping in mainland China")
+        case .bundle: L10n.text("On Sale Soon") + " · " + L10n.text("Save %@, free shipping in mainland China", Self.inYuan ? "¥38" : "$5.80")
         }
     }
     /// Where it is sold; nil for what can't be bought yet. The website's own link to Pro (IFDIAN_PRO in
