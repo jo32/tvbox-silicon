@@ -416,7 +416,7 @@ struct MangaFeatured: View {
 
 /// The 3D turn of a Cover Flow card, shared by a source's featured books and the 3D bookshelf: the middle cover stands
 /// in front, its neighbours tuck in behind it, smaller and turned away.
-func coverFlowEffect<V: View>(_ content: V, away: CGFloat, width: CGFloat, reduced: Bool) -> some View {
+nonisolated func coverFlowEffect(_ content: some VisualEffect, away: CGFloat, width: CGFloat, reduced: Bool) -> some VisualEffect {
     let near = max(-2.5, min(2.5, away))
     return content
         .scaleEffect(1 - min(abs(near), 2) * 0.13)

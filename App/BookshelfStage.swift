@@ -23,8 +23,10 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     @State private var changes = 0
     @State private var hand = MangaSpineHand()
     @State private var flight: BookshelfFlight?
-    #if !os(tvOS)
+    /// Cover Flow's book in the middle.
     @State private var flowCurrent: String?
+    #if os(tvOS)
+    @FocusState private var flowFocus: String?
     #endif
     private typealias Room = BookshelfRoom
 
@@ -112,6 +114,7 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
                 #endif
                 if entries.isEmpty { empty().padding(.top, 60) }
                 else if style == .spines { spines(entries, room: room, height: size.height) }
+                else if style == .coverFlow { flow(entries, room: room) }
                 else { covers(entries, style, room: room) }
                 foot()
                     #if os(tvOS)
@@ -132,12 +135,7 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     @Environment(\.colorScheme) private var system
     private func scheme(_ style: MangaShelfStyle) -> ColorScheme { style.wood?.scheme ?? system }
 
-    @ViewBuilder private func covers(_ entries: [ShelfVolume], _ style: MangaShelfStyle, room: CGFloat) -> some View {
-        if style == .coverFlow { flow(entries, room: room) }
-        else { coverGrid(entries, style, room: room) }
-    }
-
-    private func coverGrid(_ entries: [ShelfVolume], _ style: MangaShelfStyle, room: CGFloat) -> some View {
+    private func covers(_ entries: [ShelfVolume], _ style: MangaShelfStyle, room: CGFloat) -> some View {
         let count = max(room < 300 ? 2 : 3, Int((room + Room.spacing) / (Room.least + Room.spacing)))
         let width = max(1, (room - Room.spacing * CGFloat(count - 1)) / CGFloat(count))
         let rows = stride(from: 0, to: entries.count, by: count).map { Array(entries[$0..<min($0 + count, entries.count)]) }
@@ -189,34 +187,18 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
         }
     }
 
-    @ViewBuilder private func flowFilterChip(_ room: CGFloat) -> some View {
-        if let filter {
-            Button { withAnimation(ContinuousMotion.rows) { clear() } } label: {
-                HStack(spacing: 7) {
-                    Text(filter).font(.subheadline.weight(.semibold))
-                    Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 14).frame(height: 34)
-                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.08), in: Capsule())
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(filter).accessibilityHint(L10n.text("Show All"))
-            .accessibilityIdentifier("manga.shelf.category")
-            .frame(width: room, alignment: .leading).padding(.bottom, 16)
-        }
-    }
-
-    #if !os(tvOS)
     /// The 3D cover flow from the browse page, on the viewer's own shelf. A tap on the middle book opens it; a tap on a
     /// neighbour brings that book to the middle, and a long press offers the shelf's menu.
     private func flow(_ entries: [ShelfVolume], room: CGFloat) -> some View {
+        #if os(tvOS)
+        let own: CGFloat = 280
+        #else
         let own = max(150, min(230, (room * 0.5).rounded()))
+        #endif
         let high = (own * 1.5).rounded()
         let shown = entries.first { $0.id == flowCurrent } ?? entries.first
         let index = entries.firstIndex { $0.id == shown?.id } ?? 0
         return VStack(spacing: 14) {
-            flowFilterChip(room)
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(Array(entries.enumerated()), id: \.element.id) { at, entry in
@@ -252,9 +234,13 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
                 .id(shown.id).transition(.opacity)
             }
             flowDots(entries.count, index: index)
-            foot()
         }
         .animation(ContinuousMotion.settle, value: shown?.id)
+        #if os(tvOS)
+        .padding(.top, 34)
+        .onChange(of: flowFocus) { _, id in if let id { withAnimation(ContinuousMotion.settle) { flowCurrent = id } } }
+        .focusSection()
+        #endif
         .onAppear {
             if flowCurrent == nil || !entries.contains(where: { $0.id == flowCurrent }) { flowCurrent = entries.first?.id }
         }
@@ -264,16 +250,30 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
         }
     }
 
-    private func flowCard(_ entry: ShelfVolume, at: Int, index: Int, width: CGFloat, high: CGFloat) -> some View {
+    @ViewBuilder private func flowCard(_ entry: ShelfVolume, at: Int, index: Int, width: CGFloat, high: CGFloat) -> some View {
+        #if os(tvOS)
+        // The remote brings a book to the middle by focusing it, as on a source's featured books.
+        link(entry, AnyView(Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
+            .overlay { ShelfCover(entry: entry) }
+            .coverOverlay(alignment: .topLeading) { if entry.newChapters > 0 { MangaRibbon() } }))
+            .cardButton()
+            .contextMenu { menu(entry) }
+            .focused($flowFocus, equals: entry.id)
+            .scaleEffect(at == index ? 1 : 0.84)
+            .animation(ContinuousMotion.settle, value: index)
+            .accessibilityLabel(entry.title)
+        #else
         let face = Color.clear
-            .overlay { ShelfCover(entry: entry, atOnce: false) }
+            .overlay { ShelfCover(entry: entry) }
             .overlay(alignment: .topLeading) { if entry.newChapters > 0 { MangaRibbon() } }
             .frame(width: width, height: high)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
+            .zoomCover(cornerRadius: 12)
             .contentShape(Rectangle())
-        return Group {
-            if at == index { link(entry, AnyView(face)) }
+        let reduced = ContinuousMotion.reduced
+        Group {
+            if at == index { link(entry, AnyView(face)).accessibilityLabel(entry.title) }
             else {
                 Button { withAnimation(ContinuousMotion.settle) { flowCurrent = entry.id } } label: { face }
                     .accessibilityLabel(entry.title)
@@ -283,8 +283,10 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
         .contextMenu { menu(entry) }
         .visualEffect { content, proxy in
             let away = (proxy.frame(in: .scrollView(axis: .horizontal)).midX - width / 2) / width
-            return coverFlowEffect(content, away: away, width: width, reduced: ContinuousMotion.reduced)
+            return coverFlowEffect(content, away: away, width: width, reduced: reduced)
         }
+        .accessibilityIdentifier("manga.shelf.book")
+        #endif
     }
 
     private func flowDots(_ count: Int, index: Int) -> some View {
@@ -321,7 +323,6 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
         .buttonStyle(.plain).accessibilityLabel(name)
         .opacity(entries.indices.contains(at) ? 1 : 0).disabled(!entries.indices.contains(at))
     }
-    #endif
     #endif
 }
 

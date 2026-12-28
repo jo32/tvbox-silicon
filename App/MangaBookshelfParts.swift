@@ -23,7 +23,7 @@ enum MangaShelfStyle: String, CaseIterable, Identifiable {
         case .lightWood: "rectangle.grid.1x2"
         case .darkWood: "square.stack"
         case .spines: "books.vertical"
-        case .coverFlow: "square.stack.3d.up"
+        case .coverFlow: "rectangle.portrait"
         }
     }
     var wood: MangaWood? {
