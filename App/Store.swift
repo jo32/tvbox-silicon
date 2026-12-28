@@ -3725,8 +3725,13 @@ extension Store {
     func savedChannel(_ item: DownloadItem) -> Channel {
         let resume = cachedProgress(item)?.resumePosition
         guard var context = item.historyContext(in: subscription) else { return DownloadLibrary.shared.channel(for: item, resumePosition: resume) }
+        // A source that left the subscription plays under an offline identity, so its online history
+        // entry is found by the episode it names, not by id: the year (and official page) it carries
+        // are what danmaku's saved match and the subtitle search are keyed by (#10484, #5663).
         let entry = playbackHistory.entries.first { $0.id == context.id }
+            ?? playbackHistory.entries.first { item.matchesHistory($0.context) }
         if context.year == nil { context.year = entry?.context.year }
+        if context.officialPage == nil { context.officialPage = entry?.context.officialPage }
         return DownloadLibrary.shared.channel(for: item, context: context, resumePosition: resume)
     }
 

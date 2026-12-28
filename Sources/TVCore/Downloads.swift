@@ -48,7 +48,9 @@ extension DownloadItem {
                                              poster: poster, episodeID: source.episodeID,
                                              episodeName: source.episodeName, episodeFlag: source.flag)
         context.posterHeaders = posterHeaders.isEmpty ? nil : posterHeaders
-        context.officialPage = nil
+        // The episode's official page is saved with the download, as online: danmaku matching asks it
+        // directly, and a source leaving the subscription does not unname the page (#5663).
+        context.officialPage = OfficialVideoPage.validated(source.address)
         return context
     }
 
