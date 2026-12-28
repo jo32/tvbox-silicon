@@ -10,8 +10,10 @@ public enum MangaChapterContinuation {
     public static let leadPages = 3
     /// Bounded retries: a source that keeps refusing is left to the chapter-end's Try Again.
     public static let maxAttempts = 6
-    /// How far ahead of the chapter being read the loaded chapters may reach.
-    public static let maxAhead = 1
+    /// How far ahead of the chapter being read the loaded chapters may reach before another is asked for: none, so
+    /// nearing a chapter's end with the next one here doesn't fetch the one after it too. The chapter-end view allows one
+    /// more, as it can show before the reading place has moved on to its chapter.
+    public static let maxAhead = 0
 
     /// A request is due when there is a chapter after the last loaded one, reading is near the end (or the
     /// chapter-end view has appeared), no other chapter is opening or loading, the retry budget and its backoff
@@ -23,7 +25,7 @@ public enum MangaChapterContinuation {
                                      atEnd: Bool = false) -> Bool {
         guard continuous, !opening, !loading, attempt < maxAttempts, now >= retryAfter,
               let lastLoaded, lastLoaded + 1 < chapterCount,
-              lastLoaded - positionChapter <= maxAhead else { return false }
+              lastLoaded - positionChapter <= maxAhead + (atEnd ? 1 : 0) else { return false }
         return atEnd || (pagesInChapter > 0 && positionPage >= pagesInChapter - leadPages)
     }
 

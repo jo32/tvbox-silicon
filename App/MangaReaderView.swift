@@ -155,6 +155,8 @@ import TVCore
         do {
             let pages = try await fetch(last.index + 1)
             guard mine == generation, loaded.last?.index == last.index else { return }
+            nextAttempt = 0
+            nextRetryAfter = 0
             loaded.append(Chapter(index: last.index + 1, pages: pages))
             release()
             precacheNextChapter(after: last.index + 1)
@@ -169,13 +171,15 @@ import TVCore
     /// coming into view, the chapter-end view, and prefetching all call this: a cancelled or refused fetch is
     /// retried with a bounded backoff instead of leaving the viewer at the end of the chapter with no way on.
     func requestNextChapter(atEnd: Bool = false) {
+        guard nextRequest == nil else { return }
+        // Tries used up a while ago: coming back to the chapter's end starts over.
+        if atEnd, nextAttempt >= MangaChapterContinuation.maxAttempts,
+           ProcessInfo.processInfo.systemUptime >= nextRetryAfter { nextAttempt = 0 }
         guard MangaChapterContinuation.shouldRequest(
             continuous: !mode.singlePage, positionChapter: position.chapter, positionPage: position.page,
             pagesInChapter: currentPages.count, lastLoaded: loaded.last?.index, chapterCount: chapters.count,
             opening: opening, loading: loadingNext, attempt: nextAttempt,
-            now: ProcessInfo.processInfo.systemUptime, retryAfter: nextRetryAfter, atEnd: atEnd),
-              nextRequest == nil else { return }
-        nextFailure = nil
+            now: ProcessInfo.processInfo.systemUptime, retryAfter: nextRetryAfter, atEnd: atEnd) else { return }
         nextRequest = Task { [weak self] in
             guard let self else { return }
             await self.performNextChapter()
@@ -185,19 +189,18 @@ import TVCore
     private func performNextChapter() async {
         let before = loaded.last?.index
         await loadNext()
+        // `open` cancelled this one and started over: its state is no longer this request's to write.
+        guard !Task.isCancelled else { return }
         nextRequest = nil
-        if (loaded.last?.index ?? -1) > (before ?? -1) {
-            nextAttempt = 0
-            nextRetryAfter = 0
-            return
-        }
+        if (loaded.last?.index ?? -1) > (before ?? -1) { return }
         nextAttempt += 1
         let delay = MangaChapterContinuation.retryDelay(attempt: nextAttempt)
         nextRetryAfter = ProcessInfo.processInfo.systemUptime + delay
         guard nextAttempt < MangaChapterContinuation.maxAttempts else { return }
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled, let self else { return }
+            // Only while the viewer is still at that chapter: one who went elsewhere asks again on getting back.
+            guard let self, self.loaded.last?.index == before, self.position.chapter == before else { return }
             self.requestNextChapter(atEnd: true)
         }
     }
@@ -1441,18 +1444,26 @@ private struct MangaChapterEnd: View {
             if chapter + 1 < model.chapters.count {
                 Text(L10n.text("End of %@", model.title(chapter))).font(.footnote).foregroundStyle(.white.opacity(0.5))
                 Text(L10n.text("Next: %@", model.title(chapter + 1))).font(.headline).foregroundStyle(.white.opacity(0.85))
-                if model.loadingNext { ProgressView().tint(.white) }
-                else if let nextFailure = model.nextFailure {
-                    Text(nextFailure).font(.caption).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center).padding(.horizontal)
-                    Button(L10n.text("Try Again")) { Task { await model.loadNext() } }.controlButton()
+                // As tall while loading, after a failure and once loaded, so the foot of the column doesn't move under the
+                // finger while the next chapter arrives (#10549).
+                VStack(spacing: 10) {
+                    if model.loadingNext { ProgressView().tint(.white) }
+                    else if let nextFailure = model.nextFailure {
+                        Text(nextFailure).font(.caption).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center).padding(.horizontal)
+                        Button(L10n.text("Try Again")) { Task { await model.loadNext() } }.controlButton()
+                    }
                 }
+                .frame(minHeight: 76, alignment: .top)
             } else {
                 Image(systemName: "checkmark.circle").font(.title).foregroundStyle(.white.opacity(0.6))
                 Text(model.single ? L10n.text("The End") : L10n.text("You're all caught up")).font(.headline).foregroundStyle(.white.opacity(0.85))
             }
         }
         .padding(.vertical, 48).frame(maxWidth: .infinity)
-        .onAppear { model.markChapterRead(chapter); model.requestNextChapter(atEnd: true) }
+        .onAppear {
+            model.markChapterRead(chapter)
+            if model.loaded.last?.index == chapter { model.requestNextChapter(atEnd: true) }
+        }
         .task(id: model.opening) {
             if !model.opening, model.loaded.last?.index == chapter { model.requestNextChapter(atEnd: true) }
         }

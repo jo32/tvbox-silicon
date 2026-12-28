@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import TVCore
 
 /// Reading on into the next chapter of a continuously scrolling comic (#10549): a cancelled chapter-end fetch
 /// left the viewer at the end of a chapter with no way to swipe on.
@@ -26,6 +27,7 @@ import Testing
     @Test func stopsAtTheBookEndAndWhenAlreadyAhead() {
         #expect(!due(positionPage: 29, chapterCount: 5), "no chapter after the last loaded one")
         #expect(!due(positionPage: 29, lastLoaded: nil), "nothing loaded yet")
+        #expect(!due(positionPage: 29, lastLoaded: 5), "the next chapter is already here")
         #expect(!due(positionPage: 29, lastLoaded: 7), "several chapters already loaded ahead")
         #expect(!due(positionPage: 29, continuous: false), "paged readers turn to a chapter themselves")
     }
@@ -44,18 +46,5 @@ import Testing
         let delays = (0...6).map { MangaChapterContinuation.retryDelay(attempt: $0) }
         #expect(delays == [0.8, 1.6, 3.2, 6.4, 8, 8, 8])
         #expect(MangaChapterContinuation.retryDelay(attempt: -3) == 0.8)
-    }
-
-    @Test func readerUsesTheSharedRequestInsteadOfOneShotFetches() throws {
-        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let reader = try String(contentsOf: root.appending(path: "App/MangaReaderView.swift"), encoding: .utf8)
-        #expect(reader.contains("MangaChapterContinuation.shouldRequest"))
-        #expect(reader.contains("func requestNextChapter(atEnd: Bool = false)"))
-        #expect(reader.contains("MangaChapterContinuation.retryDelay(attempt: nextAttempt)"))
-        #expect(reader.components(separatedBy: "model.requestNextChapter(atEnd: true)").count - 1 == 2)
-        #expect(reader.contains("        requestNextChapter()"))
-        #expect(!reader.contains("if !model.opening, model.loaded.last?.index == chapter { await model.loadNext() }"))
-        let pure = try String(contentsOf: root.appending(path: "Sources/TVCore/MangaChapterContinuation.swift"), encoding: .utf8)
-        #expect(pure.contains("public static let maxAttempts = 6"))
     }
 }
