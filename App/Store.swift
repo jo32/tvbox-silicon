@@ -672,9 +672,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
-    /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825).
+    /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825), and favorite
+    /// channels in Live TV's Favorite Channels, so neither shows here (#10541).
     /// Of the folder chosen for the row, when one is (#8396).
-    var homeFavorites: [FavoriteItem] { Favorites.home(visibleFavorites.filter { $0.kind != .music }, folder: favorites.homeFolder) }
+    var homeFavorites: [FavoriteItem] {
+        Favorites.home(visibleFavorites.filter { $0.kind != .music && $0.kind != .live }, folder: favorites.homeFolder)
+    }
     /// That row's title: the folder's name while the row shows one.
     var homeFavoritesTitle: String {
         guard let folder = favorites.homeFolder, let first = homeFavorites.first, folder.keys.contains(first.key) else { return L10n.text("Favorites") }
