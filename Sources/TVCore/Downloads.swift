@@ -230,6 +230,12 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             schedule()
         }
     }
+    /// UserDefaults key for caching the next episode once a cached one is half watched (#2492). Off unless chosen.
+    public static let cachesNextKey = "downloadsNextEpisode"
+    /// Half the episode, the same for a short one as for an hour: started and dropped, it asks for nothing more.
+    public static func nextIsDue(position: Double, duration: Double) -> Bool {
+        position.isFinite && duration.isFinite && duration > 0 && position / duration >= 0.5
+    }
     /// Resolves an episode to its current media address; set by the app, which knows the sources.
     @ObservationIgnored public var resolver: (@MainActor @Sendable (DownloadItem) async throws -> Channel)?
     /// Called after download rows are deleted, so cached-only history can be cleaned too.
@@ -664,6 +670,12 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             remove([id])
             throw TVError.unsupported(L10n.text("This cached video is no longer on this device."))
         }
+        if let named = Self.renamed(media, in: folder(id)) {
+            media = named
+            file = folder(id).appending(path: media)
+            update(id) { $0.media = named }
+            save()
+        }
         if Remux.handles(name: media) {
             let rewrapped = await Self.rewrap(media, in: folder(id), progress: progress)
             try Task.checkCancellation()
@@ -746,6 +758,20 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
         return values?.volumeAvailableCapacityForImportantUsage ?? values?.volumeAvailableCapacity.map(Int64.init)
         #endif
+    }
+
+    /// Gives a disc image or an MKV its own name when it was saved as an MP4, as builds before #5179 did with one whose
+    /// address had no name: AVPlayer was handed it, and could never open it (#10557). Nil when the name is right.
+    nonisolated static func renamed(_ media: String, in folder: URL) -> String? {
+        guard media == "media.mp4", let file = try? FileHandle(forReadingFrom: folder.appending(path: media)) else { return nil }
+        defer { try? file.close() }
+        guard let head = try? file.read(upToCount: DiscImage.headLength) else { return nil }
+        let kind = Transfer.fileExtension(folder.appending(path: media), mime: "", head: head)
+        guard ["iso", "mkv"].contains(kind) else { return nil }
+        let name = "media." + kind
+        do { try FileManager.default.moveItem(at: folder.appending(path: media), to: folder.appending(path: name)) } catch { return nil }
+        Diagnostics.shared.record(.info, "download", "a cached \(kind) was named mp4: renamed")
+        return name
     }
 
     /// Keeps a downloaded HDR MKV as an MP4 that AVPlayer opens itself (see `Rewrap`) and returns the playable

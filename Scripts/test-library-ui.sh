@@ -31,6 +31,7 @@ char *TVAppleRuntimeRequest(const char *resources, const char *request) {
 }
 void TVAppleRuntimeTrimIfStarted(const char *resources) {}
 void TVAppleRuntimeRecoverListenersIfStarted(const char *resources) {}
+void TVAppleRuntimeRecoverListenersIfStarted(const char *resources) {}
 C
 cat > "$OUT/project.yml" <<'YAML'
 name: LibraryUI

@@ -339,6 +339,16 @@ const globals = {
     s2t: text => text, t2s: text => text
 };
 const context = vm.createContext(globals);
+// Node's encoder returns a host-realm view. Keep the script's Uint8Array
+// identity so byte-oriented code doesn't fall back to encoding String(bytes).
+vm.runInContext(`
+    globalThis.TextEncoder = class TextEncoder extends globalThis.TextEncoder {
+        encode(input = '') {
+            const bytes = super.encode(input);
+            return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        }
+    };
+`, context);
 // Scripts assign the undeclared global `__JS_SPIDER__`, which strict module code allows only once it exists.
 vm.runInContext('globalThis.global = globalThis; globalThis.window = globalThis; globalThis.self = globalThis; globalThis.__JS_SPIDER__ = undefined;', context);
 const modules = new Map();

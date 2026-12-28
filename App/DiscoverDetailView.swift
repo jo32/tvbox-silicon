@@ -1522,7 +1522,10 @@ private struct DiscoverSeasonPicker: View {
         if byViewer { pickedByViewer = true }
         // The source the page played from is the one it opens on next time (#4726).
         rememberedSource = candidate.id
-        if isCurrent, context.session == nil { TitleChoice.remember(source: candidate.id, for: titleKey) }
+        if isCurrent, context.session == nil, let config = subscribed,
+           Incognito.remembers(.video, origin: candidate.site.origin(or: config.origin), sourceKey: candidate.site.sourceKey) {
+            TitleChoice.remember(source: candidate.id, for: titleKey)
+        }
     }
 
     /// The chosen match's details failed to load, or loaded with no episodes: drop it and let `settle()` pick

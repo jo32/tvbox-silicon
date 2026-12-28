@@ -307,8 +307,14 @@ enum MusicAccessory {
 @available(iOS 26.1, *)
 private struct MusicAccessoryContent: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    @Environment(Store.self) private var store
+    @State private var strip = ListeningStrip.music
     var body: some View {
-        MusicMiniPlayer(inline: placement == .inline)
+        Group {
+            if strip == .book { NovelListeningBar(inline: placement == .inline) } else { MusicMiniPlayer(inline: placement == .inline) }
+        }
+            // Kept while the slot closes, so the strip that leaves is the one that was there.
+            .onChange(of: ListeningStrip.shown(store), initial: true) { _, now in if let now { strip = now } }
             #if DEBUG
             .onChange(of: placement == .inline, initial: true) { _, inline in QAFrameGaps.note(inline ? "placement inline" : "placement expanded") }
             #endif

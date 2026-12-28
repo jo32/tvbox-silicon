@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Summarize the app's error reports (Services/error-reports) for the last N days, worst first.
 
-Usage: Scripts/error-reports.py [days=1] [--json] [--signature <sig>] [--stats [--by platform,build,live,via,format]] [--exits]
+Usage: Scripts/error-reports.py [days=1] [--json] [--signature <sig>] [--stats [--by platform,build,live,via,format]] [--exits] [--battery]
 NEW marks groups first reported inside the window. --signature lists that group's recent reports;
 a crash's or hang's app frames get code lines from the release's saved dSYM (build/release-*/<v>/dSYMs, or the TestFlight
 archive build/testflight/<v>-<build>, here or in build/release-wt).
 --stats: the play success rate from the `player.stats` counters (PlayAttempt), by platform and build, then by
 the --by fields. --exits: how often iOS ended the app on screen and in the background (watchdog, memory, CPU...), from
-MetricKit's daily counts, by platform, way and the build they were measured on. --local <sqlite> reads a local copy of the table instead of D1 (QA).
+MetricKit's daily counts, by platform, way and the build they were measured on. --battery: seconds of
+processor (CPU) and graphics (GPU) time per hour of use, by build, from MetricKit; an hour of use is one on screen or playing
+sound in the background. Those records are left out of the list of errors. --local <sqlite> reads a local copy of the table instead of D1 (QA).
 One full scan of a table that keeps 30 days, well inside D1's free reads.
 """
 import argparse
@@ -16,6 +18,7 @@ import json
 import pathlib
 import re
 import sqlite3
+import statistics
 import subprocess
 import time
 
@@ -31,6 +34,7 @@ parser.add_argument("--stats", action="store_true")
 parser.add_argument("--by", default="platform,build,live,via,format")
 parser.add_argument("--local")
 parser.add_argument("--exits", action="store_true")
+parser.add_argument("--battery", action="store_true")
 args = parser.parse_args()
 since = int(time.time() - args.days * 86400)
 
@@ -132,6 +136,34 @@ def exit_counts(rows):
             for key, value in sorted(table.items(), key=lambda item: (item[0][0], item[0][1], -item[1]["exits"]))]
 
 
+USAGE = re.compile(r"^Processor time \(MetricKit\)\ncpu=(\d+) gpu=(\d+) screen=(\d+) audio=(\d+) app=(\S+) \((\S+)\)")
+
+
+def battery_use(rows):
+    """One line per platform and build of processor time per hour of use (CrashReports.usage). The median is of the
+    devices, so a few with an extreme day don't carry a build."""
+    table = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0, 0, 0]))
+    for row in rows:
+        match = USAGE.match(row["message"])
+        if not match:
+            continue
+        device = table[(row["platform"], f"{match.group(5)} ({match.group(6)})")][row["install"]]
+        for index in range(4):
+            device[index] += int(match.group(index + 1))
+    lines = []
+    for (platform, build), devices in sorted(table.items()):
+        used = [device for device in devices.values() if device[2] + device[3]]
+        if not used:
+            continue
+        cpu, gpu, screen, audio = (sum(device[index] for device in used) for index in range(4))
+        hours = (screen + audio) / 3600
+        lines.append({"platform": platform, "build": build, "installs": len(used), "hours": round(hours, 1),
+                      "audio_share": round(audio / (screen + audio), 2), "cpu_per_hour": round(cpu / hours),
+                      "cpu_per_hour_median": round(statistics.median(d[0] * 3600 / (d[2] + d[3]) for d in used)),
+                      "gpu_per_hour": round(gpu / hours)})
+    return lines
+
+
 def print_stats(title, by, lines):
     print(f"\n{title}")
     header = "  ".join(f"{name:<12}" for name in by)
@@ -153,6 +185,9 @@ if args.stats:
 elif args.exits:
     sql = f"""SELECT platform, install, message FROM reports
         WHERE category = 'app' AND message LIKE 'Ended %(MetricKit)%' AND received >= {since}"""
+elif args.battery:
+    sql = f"""SELECT platform, install, message FROM reports
+        WHERE category = 'app' AND message LIKE 'Processor time (MetricKit)%' AND received >= {since}"""
 elif args.signature:
     if not args.signature.isalnum():
         raise SystemExit("bad signature")
@@ -168,7 +203,7 @@ else:
         datetime(MAX(last), 'unixepoch') AS last_seen,
         MIN(received) >= {since} AS new,
         MAX(message) AS sample
-        FROM reports WHERE category != 'player.stats' GROUP BY signature HAVING events > 0
+        FROM reports WHERE category != 'player.stats' AND message NOT LIKE 'Processor time (MetricKit)%' GROUP BY signature HAVING events > 0
         ORDER BY installs DESC, events DESC LIMIT 60"""
 
 if args.local:
@@ -202,6 +237,17 @@ elif args.exits:
         for line in lines:
             print(f"{line['platform']:<9} {line['place']:<11} {line['way']:<27} {line['build']:<14} {line['exits']:>6} "
                   f"{line['reports']:>8} {line['installs']:>9}")
+elif args.battery:
+    lines = battery_use(rows)
+    if args.json:
+        print(json.dumps(lines, ensure_ascii=False, indent=1))
+    else:
+        print(f"Seconds of processor time per hour of use in the last {args.days:g} day(s) (MetricKit; use = on screen or "
+              "playing sound in the background)")
+        print(f"{'platform':<9} {'build':<14} {'installs':>8} {'hours':>8} {'audio':>6} {'CPU s/h':>8} {'median':>7} {'GPU s/h':>8}")
+        for line in lines:
+            print(f"{line['platform']:<9} {line['build']:<14} {line['installs']:>8} {line['hours']:>8} {line['audio_share']:>6.0%} "
+                  f"{line['cpu_per_hour']:>8} {line['cpu_per_hour_median']:>7} {line['gpu_per_hour']:>8}")
 elif args.json:
     print(json.dumps(rows, ensure_ascii=False, indent=1))
 elif args.signature:

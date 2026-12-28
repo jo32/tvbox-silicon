@@ -293,7 +293,7 @@ private struct MangaBookPreview<Items: View>: View {
         }
         .environment(\.colorScheme, .dark)
         .task {
-            if cover == nil { cover = await entry.cover.image() }
+            if cover == nil { cover = await entry.cover.image() ?? entry.drawn }
             withAnimation(ContinuousMotion.reduced ? .easeInOut(duration: 0.15) : .spring(response: 0.55, dampingFraction: 0.84)) { landed = true }
             // The sharp cover once it is large.
             if let sharp = await entry.cover.sharp(width: 800), !Task.isCancelled { cover = sharp }
