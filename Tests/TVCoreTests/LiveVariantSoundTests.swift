@@ -56,4 +56,24 @@ struct LiveVariantSoundTests {
         #expect(served.contains("RESOLUTION=1920x1080") && !served.contains("RESOLUTION=1280x720"))
         #expect(LiveVariantSound.text(for: LiveRepair.address(master)) == nil)
     }
+
+    /// A server that signs each reading's addresses in their paths lists the picked quality under another one (#10601).
+    @Test func aQualitySignedAnewIsFoundByItsHeight() throws {
+        let text = """
+        #EXTM3U
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="234",NAME="Default",DEFAULT=YES,URI="https://live.example.com/sig/B/audio.m3u8"
+        #EXT-X-STREAM-INF:BANDWIDTH=1000,RESOLUTION=1280x720,AUDIO="234"
+        https://live.example.com/sig/B/itag/232/index.m3u8
+        #EXT-X-STREAM-INF:BANDWIDTH=2000,RESOLUTION=1920x1080,AUDIO="234"
+        https://live.example.com/sig/B/itag/270/index.m3u8
+        #EXT-X-STREAM-INF:BANDWIDTH=3000,RESOLUTION=1920x1080,AUDIO="234"
+        https://live.example.com/sig/B/itag/614/index.m3u8
+        """
+        let master = URL(string: "https://live.example.com/master.m3u8")!, picked = URL(string: "https://live.example.com/sig/A/itag/614/index.m3u8")!
+        #expect(LiveVariantSound.trimmed(text, origin: master, to: picked) == nil)
+        let trimmed = try #require(LiveVariantSound.trimmed(text, origin: master, to: picked, height: 1080))
+        #expect(trimmed.contains("sig/B/itag/614") && trimmed.contains("sig/B/audio.m3u8") && !trimmed.contains("itag/270"))
+        #expect(LiveVariantSound.trimmed(text, origin: master, to: picked, height: 480) == nil)
+        #expect(LiveVariantSound.trimmed(text, origin: master, to: URL(string: "https://elsewhere.example.com/a.m3u8")!, height: 1080) == nil)
+    }
 }

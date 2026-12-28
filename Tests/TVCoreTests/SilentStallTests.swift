@@ -62,6 +62,8 @@ struct SilentStallTests {
         #expect(!SilentStall.watches(loopback, lines: 0))
         #expect(!SilentStall.watches(URL(string: "http://localhost:9978/a.m3u8")!, lines: 1))
         #expect(SilentStall.watches(loopback, lines: 2))
+        // #10466: a source's own relay on this device goes quiet like the server behind it.
+        #expect(SilentStall.watches(loopback, lines: 0, relay: true))
         #expect(!SilentStall.watches(URL(fileURLWithPath: "/tmp/a.mp4"), lines: 0))
     }
 }

@@ -118,6 +118,8 @@ public class CloudDriveBridgeTest {
         foregroundRecoversListeners();
         directMediaRevealsTheCdnRequest();
         revealedDirectRegistration();
+        bareQuarkDirectThread();
+        sharedRevealedAcrossClassLoaders();
         connectionDownloadsRevealTheCdnRequest();
         proxyAnswersForLivePlaylists();
         System.out.println("Cloud bridge checks passed (credentials, capability, range streaming, quality arrays).");
@@ -212,6 +214,69 @@ public class CloudDriveBridgeTest {
                 bridge.rewriteAddress("http://127.0.0.1:2525/proxy?url=" + URLEncoder.encode("https://cdn.example.com/" + i, StandardCharsets.UTF_8) + "&thread=8");
             check(CloudDriveBridge.revealedThread("https://cdn.example.com/255") == 8, "Latest link was dropped");
             check(CloudDriveBridge.revealedThread(aowuCdn) == 0, "Remembered links grow without end");
+        }
+    }
+
+    /** Bare Quark CDN links (#10081): read on 6 connections, while other links stay untouched. */
+    static void bareQuarkDirectThread() throws Exception {
+        try (var bridge = new CloudDriveBridge(Files.createTempDirectory("cloud-bare-quark-test"))) {
+            String bare = "https://dl-pc-zb.drive.quark.cn/file/movie?sign=x%2By&t=1";
+            check(CloudDriveBridge.revealedThread(bare) == 0, "Unseen link already registered");
+            check(bridge.rewriteAddress(bare).equals(bare), "Bare CDN link was rewritten");
+            check(CloudDriveBridge.revealedThread(bare) == 6, "Bare Quark link was not registered");
+            // Swift may re-encode or drop the query; the query-less key still answers.
+            check(CloudDriveBridge.revealedThread("https://dl-pc-zb.drive.quark.cn/file/movie") == 6,
+                "Query-less lookup missed the registration");
+            check(new JSONObject(tvbox.runtime.InProcessHost.request(
+                "{\"command\":\"revealedDirect\",\"url\":\"https://dl-pc-zb.drive.quark.cn/file/movie?sign=x%252By&t=1\"}"))
+                .getInt("result") == 6, "revealedDirect missed the re-encoded link");
+            // An explicit thread<=1 from the unwrapping branch still wins over the bare-link default.
+            String single = "https://dl-pc-zb.drive.quark.cn/file/single?sign=s";
+            bridge.rewriteAddress("http://127.0.0.1:2525/proxy?url=" + URLEncoder.encode(single, StandardCharsets.UTF_8)
+                + "&thread=1&remove=true");
+            check(CloudDriveBridge.revealedThread(single) == 0, "Explicit single-thread link was registered");
+            check(CloudDriveBridge.revealedThread("https://dl-pc-zb.drive.quark.cn/file/single") == 0,
+                "Explicit single-thread key was registered");
+            // Emby/115 .strm, unrelated CDNs, HLS and do= proxies never register anything.
+            String emby = "http://192.0.2.1:2345/videos/1/original.strm";
+            String hls = "https://example.com/live/index.m3u8";
+            String doCdn = "https://dl-pc-zb.drive.quark.cn/file/do?sign=d";
+            bridge.rewriteAddress(emby);
+            bridge.rewriteAddress(hls);
+            bridge.rewriteAddress("http://127.0.0.1:9978/proxy?do=quark&url=" + URLEncoder.encode(doCdn, StandardCharsets.UTF_8));
+            check(CloudDriveBridge.revealedThread(emby) == 0, "Emby/115 .strm was registered");
+            check(CloudDriveBridge.revealedThread(hls) == 0, "HLS playlist was registered");
+            check(CloudDriveBridge.revealedThread(doCdn) == 0, "do= proxy was registered");
+        }
+    }
+
+    /** macOS plugins run in a child class loader: a registration made there must be visible to the host copy. */
+    static void sharedRevealedAcrossClassLoaders() throws Exception {
+        var location = CloudDriveBridge.class.getProtectionDomain().getCodeSource().getLocation();
+        var loader = new URLClassLoader(new URL[]{location}, CloudDriveBridgeTest.class.getClassLoader()) {
+            @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                synchronized (getClassLoadingLock(name)) {
+                    Class<?> found = findLoadedClass(name);
+                    if (found == null && name.startsWith("tvbox.runtime.")) {
+                        try { found = findClass(name); } catch (ClassNotFoundException ignored) { }
+                    }
+                    if (found == null) found = super.loadClass(name, false);
+                    if (resolve) resolveClass(found);
+                    return found;
+                }
+            }
+        };
+        Class<?> child = loader.loadClass("tvbox.runtime.CloudDriveBridge");
+        check(child != CloudDriveBridge.class, "Child class loader shared the host's bridge class");
+        try (var autoCloseable = (AutoCloseable) child.getDeclaredConstructor(Path.class)
+            .newInstance(Files.createTempDirectory("cloud-loader-test"))) {
+            var rewrite = child.getDeclaredMethod("rewriteAddress", String.class, int.class);
+            rewrite.setAccessible(true);
+            String bare = "https://dl-pc-zb.drive.quark.cn/file/child?sig=1";
+            rewrite.invoke(autoCloseable, bare, 0);
+            check(CloudDriveBridge.revealedThread(bare) == 6, "Child registration was invisible to the host");
+            check(CloudDriveBridge.revealedThread("https://dl-pc-zb.drive.quark.cn/file/child") == 6,
+                "Child query-less registration was invisible to the host");
         }
     }
 

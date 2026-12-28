@@ -45,17 +45,67 @@ public final class CloudDriveBridge implements AutoCloseable {
      * The last 256 links, never sent anywhere.
      */
     private static final int REVEALED_LIMIT = 256;
+    /** Connections used for bare Quark CDN links that carry no `thread` hint; one connection is throttled (#10081). */
+    private static final int BARE_QUARK_THREAD = 6;
     private static final Map<String, Integer> revealed = Collections.synchronizedMap(new LinkedHashMap<>() {
         @Override protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) { return size() > REVEALED_LIMIT; }
     });
 
-    private static void rememberRevealed(String address, int thread) {
-        if (thread > 1) revealed.put(address, thread); else revealed.remove(address);
+    private static String revealedKey(String address) {
+        int cut = address.length();
+        int query = address.indexOf('?');
+        if (query >= 0 && query < cut) cut = query;
+        int fragment = address.indexOf('#');
+        if (fragment >= 0 && fragment < cut) cut = fragment;
+        return address.substring(0, cut);
     }
 
-    /** The declared `thread` for a link this bridge unwrapped, or 0 when the link was not unwrapped. */
+    private static void rememberRevealed(String address, int thread) {
+        // Swift re-encodes query parameters in URL.absoluteString, so register the query-less key as well.
+        String key = revealedKey(address);
+        synchronized (revealed) {
+            if (thread > 1) {
+                revealed.put(address, thread);
+                revealed.put(key, thread);
+            } else {
+                revealed.remove(address);
+                revealed.remove(key);
+            }
+        }
+        shareRevealedWithHost(address, key, thread);
+    }
+
+    /**
+     * On macOS a plugin may run in its own child class loader, giving this class two copies of `revealed`.
+     * The player queries the app class loader's copy, so mirror the registration there when they differ.
+     */
+    private static void shareRevealedWithHost(String address, String key, int thread) {
+        try {
+            Class<?> host = Class.forName("tvbox.runtime.CloudDriveBridge", false, ClassLoader.getSystemClassLoader());
+            if (host == CloudDriveBridge.class) return;
+            var field = host.getDeclaredField("revealed");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            Map<String, Integer> hostRevealed = (Map<String, Integer>) field.get(null);
+            synchronized (hostRevealed) {
+                if (thread > 1) {
+                    hostRevealed.put(address, thread);
+                    hostRevealed.put(key, thread);
+                } else {
+                    hostRevealed.remove(address);
+                    hostRevealed.remove(key);
+                }
+            }
+        } catch (Throwable ignored) {
+            // A single class loader (iOS/tvOS) already shares this class; nothing to mirror.
+        }
+    }
+
+    /** The `thread` for a link this bridge unwrapped or a bare Quark CDN link, or 0 for other links. */
     public static int revealedThread(String address) {
-        Integer thread = address == null ? null : revealed.get(address);
+        if (address == null) return 0;
+        Integer thread = revealed.get(address);
+        if (thread == null) thread = revealed.get(revealedKey(address));
         return thread == null ? 0 : thread;
     }
 
@@ -879,7 +929,13 @@ public final class CloudDriveBridge implements AutoCloseable {
     public String rewriteAddress(String address) { return rewriteAddress(address, 0); }
 
     private String rewriteAddress(String address, int depth) {
-        if (depth > 4) return address;
+        if (address == null || depth > 4) return address;
+        // Some drive lines hand the player a bare Quark CDN link instead of the `proxy?url=...&thread=N`
+        // wrapper. #10085 only registered unwrapped links, leaving those on one ~0.1 MB/s connection.
+        // Scoped to dl-pc-*.drive.quark.cn: Emby/115 .strm, HLS playlists and plugin proxies stay untouched.
+        if (depth == 0 && address.startsWith("https://dl-pc-") && address.contains(".drive.quark.cn/")) {
+            rememberRevealed(address, BARE_QUARK_THREAD);
+        }
         // FongMi's player turns proxy://<query> into its local /proxy?<query> server; the aowu Bili spiders
         // (合集, 歌曲, 教育...) answer with these. Give it the loopback form the rules below already route.
         if (address.startsWith("proxy://")) address = "http://127.0.0.1:9978/proxy?" + address.substring("proxy://".length());

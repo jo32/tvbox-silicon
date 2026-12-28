@@ -260,7 +260,8 @@ struct PointsLeaderboardView: View {
         let accounts = AccountStore.shared
         let fetch = Task { try await Leaderboard.fetch(period, token: AccountKeychain.token()) }
         // Meanwhile the account (read at most every few minutes): the pinned row shows its name and picture.
-        await accounts.refresh()
+        // Not waited for: with the servers out of reach it kept Refresh and Try Again off long after the board had failed (#10486).
+        Task { await accounts.refresh() }
         do {
             let fetched = try await fetch.value
             withAnimation(.easeOut(duration: 0.2)) { boards[period] = fetched }

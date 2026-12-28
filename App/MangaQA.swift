@@ -49,6 +49,12 @@ import TVCore
         UserDefaults.standard.object(forKey: "qaMangaFailChapter") == nil ? nil : UserDefaults.standard.integer(forKey: "qaMangaFailChapter")
     }
 
+    /// `-qaMangaSlow <seconds>`: the local pages, and each chapter's list of them, take that long to come, as a site's do.
+    nonisolated static func waitAsASite() async throws {
+        let wait = UserDefaults.standard.double(forKey: "qaMangaSlow")
+        if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
+    }
+
     static func localPages() -> [String] {
         guard let folder = UserDefaults.standard.string(forKey: "qaMangaLocal"),
               let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return [] }

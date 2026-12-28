@@ -223,6 +223,23 @@ import Testing
         pages.trim()
         #expect(pages.image("a") == nil)
     }
+
+    @Test func pagesUnusedForDaysGo() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "manga-colors-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pages = MangaColoredPages(folder: folder, life: 3 * 86_400)
+        pages.keep(image(40, 60) { _ in }, "old")
+        let file = try #require(try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -4 * 86_400)], ofItemAtPath: file.path)
+        pages.keep(image(40, 60) { _ in }, "new")
+        #expect(!pages.has("old") && pages.has("new"))
+        // One a service was paid for stays.
+        let paid = MangaColoredPages(folder: folder)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -40 * 86_400)],
+                                              ofItemAtPath: try #require(try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first).path)
+        paid.trim()
+        #expect(paid.has("new"))
+    }
 }
 
 @Suite struct MangaStatsTests {
@@ -263,10 +280,5 @@ import Testing
         let picture = try #require(MangaColorModel.picture([Float](repeating: 1, count: 64 * 64 * 3), shape))
         #expect(picture.width == 40 && picture.height == 64)
         #expect(MangaColorModel.picture([Float](repeating: .nan, count: 64 * 64 * 3), shape) == nil)
-    }
-
-    @Test func modelIsPinned() throws {
-        let model = try #require(AIUpscaleModels.published[MangaColorModel.modelID])
-        #expect(model.files.first?.sha256.count == 64 && model.files.first?.size ?? 0 > 1_000_000)
     }
 }

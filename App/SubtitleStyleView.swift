@@ -366,6 +366,10 @@ private struct FormSubtitleStylePage: View {
                                   format: { $0.formatted(.percent.precision(.fractionLength(0))) })
             Toggle(L10n.text("PGS Aspect Ratio Correction"), isOn: $style.correctsPGSAspectRatio)
                 .accessibilityIdentifier("subtitles.style.pgsAspect")
+            if slot == .secondary {
+                Toggle(L10n.text("Follow Primary Subtitles"), isOn: $style.followsPrimary)
+                    .accessibilityIdentifier("subtitles.style.followsPrimary")
+            }
             if slot == .primary {
                 SettingsActionRow(symbol: "arrow.uturn.backward", title: L10n.text("Use Source Position")) { style.place(at: nil) }
                     .disabled(style.followsSourcePosition)
@@ -569,6 +573,9 @@ private struct TVSubtitleStylePage: View {
                             next.apply(to: &style)
                         }
                         TVSettingsAction(title: L10n.text("Adjust Position")) { positioning = true }
+                        if slot == .secondary {
+                            TVSettingsToggle(title: L10n.text("Follow Primary Subtitles"), isOn: $style.followsPrimary)
+                        }
                         TVSettingsLink(title: L10n.text("Vertical Offset"), value: String(format: "%+.0f%%", (style.y - slot.standardStyle.y) * 100)) {
                             TVSubtitleValuePage(title: L10n.text("Vertical Offset"), value: Binding(
                                 get: { (style.y - slot.standardStyle.y) * 100 },

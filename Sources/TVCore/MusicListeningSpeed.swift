@@ -9,6 +9,14 @@ public enum MusicListeningSpeed {
     public static let step = 0.05
     public static let standard = 1.0
 
+    /// A short label for the rate, with the fine 0.05× steps (#4864).
+    public static func label(_ rate: Double) -> String { rate.formatted(.number.precision(.fractionLength(0...2))) + "×" }
+    /// The rate one fine step slower or faster; nil at the end of the range.
+    public static func stepped(_ rate: Double, faster: Bool) -> Double? {
+        let next = normalized(normalized(rate) + (faster ? step : -step))
+        return next == normalized(rate) ? nil : next
+    }
+
     /// Round through integer twentieths so dragging and stepping pick the same exact values.
     public static func normalized(_ rate: Double) -> Double {
         guard rate.isFinite, rate > 0 else { return standard }

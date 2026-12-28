@@ -376,3 +376,21 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
         }
     }
 }
+
+
+/// Watch Now rows draw Bilibili's video stills and a Landscape Cover Shape wide (#10365, #10342);
+/// Bilibili's poster lists and an Automatic poster source stay posters.
+@Test func watchNowLandscapeCoversFollowTheSourceAndTheChoice() {
+    func site(key: String, style: JSONValue? = nil) -> Site {
+        var raw: [String: JSONValue] = [:]
+        if let style { raw["style"] = style }
+        return Site(key: key, name: key, type: 3, api: "csp_A", raw: raw)
+    }
+    let bilibili = site(key: Bilibili.siteKey)
+    #expect(bilibili.watchNowLandscapeCovers(firstVideoID: "BV1xx411c7mD", choice: .automatic))
+    #expect(!bilibili.watchNowLandscapeCovers(firstVideoID: "ss12345", choice: .automatic))
+    #expect(!site(key: "a").watchNowLandscapeCovers(firstVideoID: "1", choice: .automatic))
+    #expect(site(key: "a").watchNowLandscapeCovers(firstVideoID: "1", choice: .landscape))
+    #expect(site(key: "a", style: .object(["type": .string("rect"), "ratio": .number(1.597)]))
+        .watchNowLandscapeCovers(firstVideoID: "1", choice: .automatic))
+}
