@@ -545,8 +545,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
     }
     /// Whether Music's library lists Audiobooks: as the section, but for one on the shelf also while Novels is hidden.
+    /// A viewer who switched Audiobooks off in Hide or Show Sections doesn't see it revive in Music (#10600).
     var hasAudiobooksPage: Bool {
-        NovelLibrary.shown(NovelStore.shared.shelf).contains(where: \.book.isAudio)
+        guard !userHiddenSections.contains(.audiobooks) else { return false }
+        return NovelLibrary.shown(NovelStore.shared.shelf).contains(where: \.book.isAudio)
             || !hiddenSections.contains(.novels) && !NovelStore.shared.audioExplorable.isEmpty
     }
     /// The open profile's defaults: the main defaults for the main profile.
