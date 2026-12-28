@@ -122,8 +122,11 @@ private let atom = """
             == ["Escaped whole", "Still splits"])
     #expect(HTMLText.paragraphs("<style>p { color: red; }</style><h2>Head</h2><blockquote>Quote</blockquote>")
             == ["Head", "Quote"])
+    #expect(HTMLText.paragraphs("<SCRIPT type='text/javascript'>\nlet a = 1;\nlet b = 2;\n</script><DIV class='b'>One\u{00A0}\u{3000}two<BR />three</DIV><UL><LI>Item\t1</LI><LI>Item 2</LI></UL>")
+            == ["One two\nthree", "• Item 1", "• Item 2"])
     #expect(HTMLText.paragraphs("") == [])
     #expect(HTMLText.paragraphs("<p>  </p>") == [])
+    #expect(HTMLText.paragraphs(" \t\u{00A0}\u{3000}\n ") == [])
 }
 
 @Test func feedParserRejectsNonFeedsAndKeepsCutShortItems() throws {

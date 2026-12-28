@@ -331,7 +331,18 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
 }
 /// Plugins pass through site HTML, often entity-escaped twice ("&amp;nbsp;"), so decode until stable before stripping tags.
 enum HTMLText {
-    private static let entity = try! NSRegularExpression(pattern: "&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,8});?")
+    private static func regex(_ pattern: String, options: NSRegularExpression.Options = []) -> NSRegularExpression {
+        try! NSRegularExpression(pattern: pattern, options: options)
+    }
+
+    private static let entity = regex(#"&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,8});?"#)
+    private static let plainLineBreak = regex(#"<br\s*/?>|</p>"#, options: [.caseInsensitive])
+    private static let lineBreak = regex(#"<br\s*/?>"#, options: [.caseInsensitive])
+    private static let tag = regex(#"<[^>]+>"#)
+    private static let scriptOrStyle = regex(#"<(script|style)[^>]*>[\s\S]*?</\1>"#, options: [.caseInsensitive])
+    private static let listItem = regex(#"<li[^>]*>"#, options: [.caseInsensitive])
+    private static let blockEnd = regex(#"</(p|div|li|h[1-6]|blockquote|tr|section|article|header|footer|figure|figcaption|ul|ol|table)>"#, options: [.caseInsensitive])
+    private static let aroundNewline = regex(#" *\n\s*"#)
     private static let named: [String: String] = [
         "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ",
         "ldquo": "\u{201C}", "rdquo": "\u{201D}", "lsquo": "\u{2018}", "rsquo": "\u{2019}",
@@ -339,18 +350,16 @@ enum HTMLText {
     ]
 
     static func plain(_ html: String) -> String {
-        var text = html
-        for _ in 0..<3 {
-            let decoded = decodeEntities(text)
-            if decoded == text { break }
-            text = decoded
+        var text = decodingEntities(html)
+        if text.utf8.contains(UInt8(ascii: "<")) {
+            text = replacing(plainLineBreak, in: text, with: "\n")
+            text = replacing(tag, in: text)
         }
-        return text
-            .replacingOccurrences(of: "<br\\s*/?>|</p>", with: "\n", options: [.regularExpression, .caseInsensitive])
-            .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-            .replacingOccurrences(of: "[ \\t\u{00A0}\u{3000}]+", with: " ", options: .regularExpression)
-            .replacingOccurrences(of: " *\n\\s*", with: "\n", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        text = collapseSpaces(text, trim: false, where: isHorizontalSpace)
+        if text.utf8.contains(UInt8(ascii: "\n")) {
+            text = replacing(aroundNewline, in: text, with: "\n")
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// An article body as paragraphs (#6035): block elements end a paragraph, `<br>` ends a line, list items
@@ -361,33 +370,21 @@ enum HTMLText {
         var text = html
         // Only a body escaped whole (escaped closing block tags, no real ones) is decoded first;
         // a lone escaped tag in otherwise plain text is a code sample and stays text.
-        if !text.contains("<"),
+        if !text.utf8.contains(UInt8(ascii: "<")),
            ["&lt;/p&gt;", "&lt;/div&gt;", "&lt;/li&gt;", "&lt;br"].contains(where: { text.contains($0) }) {
-            for _ in 0..<3 {
-                let decoded = decodeEntities(text)
-                if decoded == text { break }
-                text = decoded
-            }
+            text = decodingEntities(text)
         }
-        text = text
-            .replacingOccurrences(of: "<(script|style)[^>]*>[\\s\\S]*?</\\1>", with: "",
-                                  options: [.regularExpression, .caseInsensitive])
-            .replacingOccurrences(of: "<li[^>]*>", with: "\n\n• ",
-                                  options: [.regularExpression, .caseInsensitive])
-            .replacingOccurrences(of: "</(p|div|li|h[1-6]|blockquote|tr|section|article|header|footer|figure|figcaption|ul|ol|table)>",
-                                  with: "\n\n", options: [.regularExpression, .caseInsensitive])
-            .replacingOccurrences(of: "<br\\s*/?>", with: "\n",
-                                  options: [.regularExpression, .caseInsensitive])
-            .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        for _ in 0..<3 {
-            let decoded = decodeEntities(text)
-            if decoded == text { break }
-            text = decoded
+        if text.utf8.contains(UInt8(ascii: "<")) {
+            text = replacing(scriptOrStyle, in: text)
+            text = replacing(listItem, in: text, with: "\n\n• ")
+            text = replacing(blockEnd, in: text, with: "\n\n")
+            text = replacing(lineBreak, in: text, with: "\n")
+            text = replacing(tag, in: text)
         }
+        text = decodingEntities(text)
         return text.components(separatedBy: "\n\n").compactMap { block in
-            let lines = block.split(separator: "\n").map {
-                $0.replacingOccurrences(of: "[ \\t\u{00A0}\u{3000}]+", with: " ",
-                                        options: .regularExpression)
+            let lines = block.split(separator: "\n").map { line in
+                collapseSpaces(line, trim: false, where: isHorizontalSpace)
                     .trimmingCharacters(in: .whitespaces)
             }.filter { !$0.isEmpty }
             return lines.isEmpty ? nil : lines.joined(separator: "\n")
@@ -405,25 +402,75 @@ enum HTMLText {
         }.joined(separator: "\n")
     }
     /// A whole line that is only a 线路 label or a quality word. Anchored at both ends, so plot text never matches.
-    private static let layoutLabel = try! NSRegularExpression(
-        pattern: "^\\s*(?:(?:播放|高清|蓝光|超清|备用|高速)?\\s*线路[一二三四五六七八九十0-9]*[:：]?|超清|高清|蓝光|标清|流畅|4k|1080p|720p|2160p)\\s*$",
+    private static let layoutLabel = regex(
+        #"^\s*(?:(?:播放|高清|蓝光|超清|备用|高速)?\s*线路[一二三四五六七八九十0-9]*[:：]?|超清|高清|蓝光|标清|流畅|4k|1080p|720p|2160p)\s*$"#,
         options: [.caseInsensitive])
 
     /// A title or name: entities decoded ("太阳&amp;月亮" is "太阳&月亮"), spaces tidied, and nothing else touched,
     /// so a name that reads like markup after decoding ("&lt;3") keeps its text.
     static func name(_ text: String) -> String {
+        collapseSpaces(decodingEntities(text), trim: true, where: \.properties.isWhitespace)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func replacing(_ pattern: NSRegularExpression, in text: String, with template: String = "") -> String {
+        pattern.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: text.utf16.count), withTemplate: template)
+    }
+
+    private static func isHorizontalSpace(_ scalar: Unicode.Scalar) -> Bool {
+        scalar == " " || scalar == "\t" || scalar == "\u{00A0}" || scalar == "\u{3000}"
+    }
+
+    private static func collapseSpaces(_ text: some StringProtocol, trim: Bool, where isSpace: (Unicode.Scalar) -> Bool) -> String {
+        if text.isEmpty { return "" }
+        var needsRewrite = false
+        var prevWasSpace = trim
+        for scalar in text.unicodeScalars {
+            if isSpace(scalar) {
+                if scalar != " " || prevWasSpace {
+                    needsRewrite = true
+                    break
+                }
+                prevWasSpace = true
+            } else {
+                prevWasSpace = false
+            }
+        }
+        if !needsRewrite && !(trim && prevWasSpace) {
+            return String(text)
+        }
+        var output = ""
+        output.reserveCapacity(text.utf8.count)
+        var inSpace = trim
+        for scalar in text.unicodeScalars {
+            if isSpace(scalar) {
+                if !inSpace {
+                    output.append(" ")
+                    inSpace = true
+                }
+            } else {
+                output.unicodeScalars.append(scalar)
+                inSpace = false
+            }
+        }
+        if trim && output.last == " " {
+            output.removeLast()
+        }
+        return output
+    }
+
+    private static func decodingEntities(_ text: String) -> String {
         var text = text
         for _ in 0..<3 {
             let decoded = decodeEntities(text)
             if decoded == text { break }
             text = decoded
         }
-        return text.replacingOccurrences(of: "[\\s\u{00A0}\u{3000}]+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text
     }
 
     private static func decodeEntities(_ text: String) -> String {
-        guard text.contains("&") else { return text }
+        guard text.utf8.contains(UInt8(ascii: "&")) else { return text }
         let source = text as NSString
         var output = "", cursor = 0
         for match in entity.matches(in: text, range: NSRange(location: 0, length: source.length)) {
