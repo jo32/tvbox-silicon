@@ -1909,7 +1909,8 @@ struct ChannelCard: View {
         .contentPanel()
         #if os(iOS)
         // Not in a strip that reorders by dragging: there a long press starts a drag.
-        .modifier(ChannelPreviewMenu(channel: channel, enabled: drag == nil && !shortcut) {
+        // Favorite Channels on the Live TV page are shortcuts too, and get the same long-press preview and menu (#10539).
+        .modifier(ChannelPreviewMenu(channel: channel, enabled: drag == nil) {
             if let play { play(channel) } else { store.playing = channel }
         })
         #elseif os(macOS)
