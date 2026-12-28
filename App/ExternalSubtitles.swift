@@ -152,10 +152,17 @@ import UniformTypeIdentifiers
         cues?.timing = timing
         let included = Remux.subtitleSources(url)
         streamedSources = included
-        // The title names the episode ("第02集", "S01E02") more often than a drive's address does.
-        let file = channel.url.lastPathComponent.removingPercentEncoding ?? channel.url.lastPathComponent
-        let video = SubtitleMatch.episode(channel.name) != nil || file.isEmpty ? channel.name : file
+        let video = SubtitleMatch.videoName(for: channel)
         self.video = video
+        // A video cached before its source's subtitles were kept asks for them once, without delaying playback.
+        if channel.url.scheme == DownloadLibrary.scheme, channel.subtitles.isEmpty {
+            let active = generation
+            Task { [weak self] in
+                let found = await DownloadLibrary.shared.fetchSubtitlesIfNeeded(for: channel.url)
+                guard let self, self.generation == active, !found.isEmpty else { return }
+                self.offer(found, automatic: true)
+            }
+        }
         // A Cloud Files video started without its folder's listing (Continue Watching, a favorite): its subtitle
         // files are looked for now. One opened from the listing already carries the folder's own, but not any
         // kept in a `Subs` or `字幕` subfolder (#8779): those are looked for too, or a single subtitle beside
