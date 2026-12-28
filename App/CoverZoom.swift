@@ -27,6 +27,15 @@ extension EnvironmentValues {
 extension View {
     /// The cover in a link's label: the page the link opens grows out of it. Nothing outside a link.
     func zoomCover(cornerRadius: CGFloat) -> some View { modifier(ZoomCover(cornerRadius: cornerRadius)) }
+    /// A card with no cover, in a link's label: on the Mac the card itself becomes the page. `panel` is false for one filled
+    /// with a picture of its own, which is enlarged whole. Elsewhere the page opens as ever.
+    @ViewBuilder func growsIntoPage(cornerRadius: CGFloat, panel: Bool = true) -> some View {
+        #if os(macOS)
+        MacGrowingCard(card: self, cornerRadius: cornerRadius, hasPanel: panel)
+        #else
+        self
+        #endif
+    }
     /// The large cover of a book's or comic's page, which its reader grows out of while it is in sight.
     func readerCover(_ zoom: CoverZoom, cornerRadius: CGFloat) -> some View {
         zoomCover(cornerRadius: cornerRadius).environment(\.coverZoom, zoom).modifier(CoverInSight(zoom: zoom))
