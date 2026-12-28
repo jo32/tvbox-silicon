@@ -110,6 +110,7 @@ public class CloudDriveBridgeTest {
         }
         cloudFamilyCredentials();
         pluginCookieFiles();
+        tvTokens();
         wexPreferences();
         wexJavaThreads();
         ftyFamilyCredentials();
@@ -529,6 +530,32 @@ public class CloudDriveBridgeTest {
         check(Files.readString(shared.resolve("quark_cookie.txt")).equals(own), "The plugin's own sign-in of the same account was replaced");
         CloudDriveBridge.seedDriveCookies(accounts.put("quarkCookie", "__pus=signed-in-again"), files);
         check(new JSONObject(Files.readString(shared.resolve("quark_cookie.txt"))).getString("cookie").equals("__pus=signed-in-again"), "A new app sign-in did not reach TVBox/quark_cookie.txt");
+    }
+
+    static void tvTokens() throws Exception {
+        Path files = Files.createTempDirectory("tv-token-test").resolve("files");
+        CloudDriveBridge.seedTVTokens(null, files);
+        Path shared = files.resolveSibling("external").resolve("TVBox");
+        check(!Files.exists(shared.resolve("uc_token.txt")), "A null grant created a TV token file");
+        String app = new JSONObject().put("device_id", "d1").put("access_token", "a1")
+            .put("refresh_token", "r1").put("start_time", 1000).put("expires_in", 604800).toString();
+        CloudDriveBridge.seedTVTokens(new JSONObject().put("uc_tv_token", app), files);
+        check(new JSONObject(Files.readString(shared.resolve("uc_token.txt"))).getString("access_token").equals("a1"),
+            "The granted UC TV token was not seeded");
+        // A plugin's own newer refresh stays; a newer app token replaces it.
+        String plugin = new JSONObject().put("device_id", "d1").put("access_token", "a2")
+            .put("refresh_token", "r2").put("start_time", 2000).toString();
+        Files.writeString(shared.resolve("uc_token.txt"), plugin);
+        CloudDriveBridge.seedTVTokens(new JSONObject().put("uc_tv_token", app), files);
+        check(Files.readString(shared.resolve("uc_token.txt")).equals(plugin), "A plugin's newer TV token was overwritten");
+        String newerApp = new JSONObject().put("device_id", "d1").put("access_token", "a3")
+            .put("refresh_token", "r3").put("start_time", 3000).toString();
+        CloudDriveBridge.seedTVTokens(new JSONObject().put("uc_tv_token", newerApp), files);
+        check(new JSONObject(Files.readString(shared.resolve("uc_token.txt"))).getString("access_token").equals("a3"),
+            "A refreshed app TV token did not reach the plugin");
+        CloudDriveBridge.seedTVTokens(new JSONObject().put("quark_tv_token", app), files);
+        check(new JSONObject(Files.readString(shared.resolve("quark_token.txt"))).getString("access_token").equals("a1"),
+            "The granted Quark TV token was not seeded");
     }
 
     static void wexPreferences() throws Exception {

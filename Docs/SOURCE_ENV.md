@@ -3,7 +3,10 @@
 Python and JavaScript sources read the viewer's cloud-drive sign-ins, and values the viewer gives them, through
 `ENV`, the same way drpy-node sources do. A drive's sign-in reaches a subscription's sources only after the viewer
 allows it, and the answer is remembered per subscription and can be revoked. JAR sources don't use `ENV`; they get
-sign-ins as before (see [Cloud drive accounts](DEVELOPMENT.md#cloud-drive-accounts-mac)).
+sign-ins as before (see [Cloud drive accounts](DEVELOPMENT.md#cloud-drive-accounts-mac)), with one exception: a
+subscription explicitly granted `uc_tv_token` / `quark_tv_token` also gets that OAuth JSON seeded into its plugin
+profile's `external/TVBox/uc_token.txt` (or `quark_token.txt`), so original-quality sources don't need a separate
+QR sign-in in their Config Center.
 
 ## For source authors
 
@@ -42,6 +45,8 @@ The names are drpy-node's where it has one, so its sources run unchanged.
 | `tianyi_token` | Tianyi Cloud | no |
 | `pan123_token` | 123pan | no |
 | `yun139_authorization` | China Mobile Cloud | no |
+| `uc_tv_token` | UC TV sign-in (OAuth JSON) | no |
+| `quark_tv_token` | Quark TV sign-in (OAuth JSON) | no |
 
 ### The viewer's Yingxia account
 
@@ -96,6 +101,16 @@ restart. A drive Yingxia holds no sign-in for is never asked about. So:
 when the drive is allowed for the subscription, the key can be renewed (table above), and the new cookie names the
 same account as the one Yingxia holds. Anything else is dropped with a warning in the app's log. `ENV.get` returns the
 old value until the next call.
+
+### Original-quality TV tokens
+
+`uc_tv_token` and `quark_tv_token` are the OAuth JSON that the drives' TV apps use, kept in their own Keychain item
+(`drive-tv-sign-ins`) rather than in the plugin accounts file. They are read-only (`ENV.set` cannot renew them), never
+included in subscription exports, and sent only to subscriptions the viewer explicitly allowed. When a granted
+subscription has a JAR or CatPawOpen source, the OAuth JSON is also seeded into that session's
+`external/TVBox/uc_token.txt` (or `quark_token.txt`) if the plugin has no newer sign-in of its own. Both sides share
+one `device_id`; because the partner rotates `refresh_token` on every refresh, the app adopts a granted plugin's newer
+refresh and re-seeds idle sessions after its own refresh. Revoking the grant removes the token from later sessions.
 
 ### Your own keys
 

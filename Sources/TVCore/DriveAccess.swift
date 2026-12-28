@@ -5,6 +5,8 @@ import Observation
 /// bundles). Sources ask by key (`DriveAccess.keys`); the viewer allows each drive for each subscription once.
 public enum DriveKind: String, CaseIterable, Codable, Sendable, Comparable {
     case quark, uc, aliyun, baidu, pan115, tianyi, pan123, yun139
+    /// The TV-app OAuth sign-ins used for original quality; granted separately from the web cookies.
+    case ucTV, quarkTV
     /// Not a drive: the viewer's Yingxia account (`yingxia_*` keys, `YingxiaMember`), asked about the same way.
     case yingxia
 
@@ -22,6 +24,8 @@ public enum DriveKind: String, CaseIterable, Codable, Sendable, Comparable {
         case .tianyi: L10n.text("Tianyi Cloud")
         case .pan123: L10n.text("123pan")
         case .yun139: L10n.text("China Mobile Cloud")
+        case .ucTV: L10n.text("UC TV")
+        case .quarkTV: L10n.text("Quark TV")
         case .yingxia: L10n.text("Yingxia Account")
         }
     }
@@ -49,19 +53,30 @@ public struct DriveKey: Sendable {
     let account: String?
     /// For a `yingxia_*` key: its value from the signed-in account, in place of `read`.
     let fromMember: (@Sendable (YingxiaMember) -> String)?
+    /// For a TV-app OAuth key: read from `QuarkTV`, not from the `accounts.json` plugin file copy.
+    let tvService: QuarkTV.Service?
 
     init(name: String, drive: DriveKind, read: @escaping @Sendable (CloudDriveAccounts) -> String,
          write: (@Sendable (inout CloudDriveAccounts, String) -> Void)?, account: String?) {
-        self.name = name; self.drive = drive; self.read = read; self.write = write; self.account = account; fromMember = nil
+        self.name = name; self.drive = drive; self.read = read; self.write = write; self.account = account
+        fromMember = nil; tvService = nil
     }
 
     init(member name: String, _ value: @escaping @Sendable (YingxiaMember) -> String) {
-        self.name = name; drive = .yingxia; read = { _ in "" }; write = nil; account = nil; fromMember = value
+        self.name = name; drive = .yingxia; read = { _ in "" }; write = nil; account = nil; fromMember = value; tvService = nil
+    }
+
+    init(tv name: String, drive: DriveKind, service: QuarkTV.Service) {
+        self.name = name; self.drive = drive; read = { _ in "" }; write = nil; account = nil
+        fromMember = nil; tvService = service
     }
 
     /// What the app holds under this key; '' for none (signed out, no sign-in for that drive).
-    func value(_ accounts: CloudDriveAccounts, _ member: YingxiaMember?) -> String {
-        let value = fromMember.map { from in member.map(from) ?? "" } ?? read(accounts)
+    func value(_ accounts: CloudDriveAccounts, _ member: YingxiaMember?,
+               _ loadTV: @Sendable (QuarkTV.Service) -> String?) -> String {
+        let value = fromMember.map { from in member.map(from) ?? "" }
+            ?? tvService.map { loadTV($0) ?? "" }
+            ?? read(accounts)
         return value.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
@@ -190,7 +205,8 @@ public struct DriveAccessRequest: Identifiable, Equatable, Sendable {
 /// call carries just those values, never the accounts file. A key read without an answer comes back with the call;
 /// the app then asks the viewer once for that subscription and drive, keeps the answer, and runs the call again when
 /// the drive was allowed. JAR and CatPaw sources keep their own sign-ins as before (`CloudDriveBridge`, the bundles'
-/// config centers); `ENV` is there for them too, under the same answers.
+/// config centers); `ENV` is there for them too, under the same answers, and a granted `uc_tv_token` / `quark_tv_token`
+/// is additionally seeded into their plugin profile's `external/TVBox` token file.
 public actor DriveAccess {
     public static let shared = DriveAccess()
     /// The call under way in this task: the hosts read it to pass the sign-ins and report what the source asked for.
@@ -209,6 +225,9 @@ public actor DriveAccess {
         DriveKey(name: "tianyi_token", drive: .tianyi, read: { $0.tianyiToken ?? "" }, write: nil, account: nil),
         DriveKey(name: "pan123_token", drive: .pan123, read: { $0.pan123Token ?? "" }, write: nil, account: nil),
         DriveKey(name: "yun139_authorization", drive: .yun139, read: { $0.yun139Authorization ?? "" }, write: nil, account: nil),
+        // Original-quality TV OAuth tokens: read-only, kept in their own Keychain item and granted per subscription.
+        DriveKey(tv: "uc_tv_token", drive: .ucTV, service: .uc),
+        DriveKey(tv: "quark_tv_token", drive: .quarkTV, service: .quark),
         // The Yingxia account: one question covers all four. Read-only; the viewer's own values can't stand in for them.
         DriveKey(member: "yingxia_tier") { $0.tier.rawValue },
         DriveKey(member: "yingxia_points") { String($0.points) },
@@ -231,6 +250,7 @@ public actor DriveAccess {
     private let loadVariables: @Sendable () -> [SourceVariable]
     private let loadCookies: @Sendable () -> [SourceCookie]
     private let loadMember: @Sendable () -> YingxiaMember?
+    private let loadTV: @Sendable (QuarkTV.Service) -> String?
     private var cache: [String: DriveGrant]?
     private var asking: [String: Task<Bool?, Never>] = [:]
 
@@ -240,7 +260,8 @@ public actor DriveAccess {
          ask: @escaping @Sendable (DriveAccessRequest) async -> Bool? = { await DriveAccessPrompt.ask($0) },
          loadVariables: @escaping @Sendable () -> [SourceVariable] = { (try? SourceVariables.load()) ?? [] },
          loadCookies: @escaping @Sendable () -> [SourceCookie] = { (try? SourceCookies.load()) ?? [] },
-         loadMember: @escaping @Sendable () -> YingxiaMember? = { YingxiaMember.current }) {
+         loadMember: @escaping @Sendable () -> YingxiaMember? = { YingxiaMember.current },
+         loadTV: @escaping @Sendable (QuarkTV.Service) -> String? = { QuarkTV.exportOAuthJSON($0) }) {
         self.defaults = defaults
         self.storageKey = storageKey
         self.loadAccounts = loadAccounts
@@ -249,6 +270,7 @@ public actor DriveAccess {
         self.loadVariables = loadVariables
         self.loadCookies = loadCookies
         self.loadMember = loadMember
+        self.loadTV = loadTV
     }
 
     /// Every subscription the viewer answered for, by name.
@@ -289,7 +311,7 @@ public actor DriveAccess {
         if let allowed = stored()[address]?.allowed, !allowed.isEmpty {
             let accounts = loadAccounts(), member = allowed.contains(.yingxia) ? loadMember() : nil
             for key in Self.keys where allowed.contains(key.drive) {
-                let value = key.value(accounts, member)
+                let value = key.value(accounts, member, loadTV)
                 if !value.isEmpty { values[key.name] = value }
             }
         }
@@ -309,7 +331,7 @@ public actor DriveAccess {
         let ownKeys = Set(own.map(\.key)), customKeys = ownKeys.union(shared.map(\.key))
         var entries: [SourceVariableEntry] = []
         for key in Self.keys {
-            let value = key.value(accounts, member)
+            let value = key.value(accounts, member, loadTV)
             guard !value.isEmpty else { continue }
             let state: DriveAnswer = grant?.allowed.contains(key.drive) == true ? .allowed : grant?.denied.contains(key.drive) == true ? .denied : .asks
             entries.append(SourceVariableEntry(key: key.name, value: value, origin: .drive(key.drive, state),
@@ -344,7 +366,7 @@ public actor DriveAccess {
         guard asking else { return false }
         // Only drives the app holds a sign-in for: there is nothing to allow for the others.
         let member = loadMember()
-        let read = requested.compactMap(Self.key).filter { !$0.value(accounts, member).isEmpty }
+        let read = requested.compactMap(Self.key).filter { !$0.value(accounts, member, loadTV).isEmpty }
         let undecided = Set(read.map(\.drive)).subtracting(grant?.allowed ?? []).subtracting(grant?.denied ?? []).sorted()
         guard !undecided.isEmpty else { return false }
         // The Yingxia account isn't a drive sign-in: it gets a question of its own, after the drives'.

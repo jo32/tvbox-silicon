@@ -63,6 +63,12 @@ struct SourceVariablesView: View {
                 SettingsGroup(title: L10n.text("Uses Source Config Center"),
                               footer: L10n.text("JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead.")) {
                     ForEach(configCenterSubs, id: \.entry.address) { item in
+                        RouteLink { SubscriptionVariablesView(config: item.entry.address, tvOnly: true) } label: {
+                            SourceVariableRowLabel(symbol: "4k.tv.fill", tint: .orange, title: item.entry.title,
+                                                   subtitle: L10n.text("Original-Quality TV Token Access"))
+                        }
+                        .sourceVariableRow()
+                        .accessibilityIdentifier("sourceVariables.tvToken.\(item.entry.address)")
                         if let center = SubscriptionAuthMode.configCenterSite(in: item.document.sites) {
                             RouteLink { SiteView(site: center, origin: item.document.origin, jarURL: item.document.spiderURL) } label: {
                                 SourceVariableRowLabel(symbol: "gearshape", tint: .indigo, title: item.entry.title,
@@ -148,13 +154,18 @@ struct SourceVariablesView: View {
 /// One subscription's `ENV`: every value its sources get, and the sign-ins they don't, with their answers.
 struct SubscriptionVariablesView: View {
     let config: String
+    /// For a JAR / CatPawOpen subscription, only the original-quality TV tokens apply; the rest of its sign-ins
+    /// live in the source's own Config Center.
+    var tvOnly = false
     @State private var entries: [SourceVariableEntry] = []
     @State private var cookies: [SourceCookie] = []
 
     var body: some View {
         SettingsPage(title: DriveAccess.title(config), symbol: "curlybraces") {
             SettingsGroup(title: L10n.text("Variables"),
-                          footer: L10n.text("Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one.")) {
+                          footer: tvOnly
+                          ? L10n.text("Original-quality TV tokens are granted per subscription here. Other sign-ins use the source's Config Center.")
+                          : L10n.text("Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one.")) {
                 ForEach(entries) { entry in
                     switch entry.origin {
                     case .drive(let drive, let answer):
@@ -163,23 +174,27 @@ struct SubscriptionVariablesView: View {
                         SourceVariableLink(variable: variable, sent: entry.sent)
                     }
                 }
-                AddSourceVariableLink(config: config)
+                if !tvOnly { AddSourceVariableLink(config: config) }
             }
-            SettingsGroup(title: L10n.text("Cookies"),
-                          footer: L10n.text("Sources from this subscription send these with every request to the site and its subdomains, in place of a cookie of the same name.")) {
-                ForEach(SourceCookies.sites(in: cookies, config: config), id: \.self) { site in
-                    SourceCookieSiteLink(site: site, config: config, cookies: cookies)
+            if !tvOnly {
+                SettingsGroup(title: L10n.text("Cookies"),
+                              footer: L10n.text("Sources from this subscription send these with every request to the site and its subdomains, in place of a cookie of the same name.")) {
+                    ForEach(SourceCookies.sites(in: cookies, config: config), id: \.self) { site in
+                        SourceCookieSiteLink(site: site, config: config, cookies: cookies)
+                    }
+                    AddSourceCookiesLink(config: config)
                 }
-                AddSourceCookiesLink(config: config)
             }
         }
         .task { await reload() }
         .onReceive(NotificationCenter.default.publisher(for: SourceVariables.changed).receive(on: RunLoop.main)) { _ in Task { await reload() } }
         .onReceive(NotificationCenter.default.publisher(for: SourceCookies.changed).receive(on: RunLoop.main)) { _ in Task { await reload() } }
+        .onReceive(NotificationCenter.default.publisher(for: QuarkTV.tokensChanged).receive(on: RunLoop.main)) { _ in Task { await reload() } }
     }
 
     private func reload() async {
-        entries = await DriveAccess.shared.entries(config: config)
+        let all = await DriveAccess.shared.entries(config: config)
+        entries = tvOnly ? all.filter { $0.key == "uc_tv_token" || $0.key == "quark_tv_token" } : all
         cookies = (try? SourceCookies.load()) ?? []
     }
 }

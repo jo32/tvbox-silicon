@@ -334,6 +334,7 @@ public class NativeProbe extends AbstractJni {
         }
         if (!api.startsWith("csp_")) throw new IllegalArgumentException("Expected a csp_ plugin class");
         CloudDriveBridge.seedDriveCookies(accounts, context.getFilesDir().toPath());
+        CloudDriveBridge.seedTVTokens(input.optJSONObject("tvTokens"), context.getFilesDir().toPath());
         CloudDriveBridge.seedWexCookies(accounts, context);
         CloudDriveBridge.seedFongMiPanCookies(accounts, context);
         CloudDriveBridge.useWexJavaThreads(context);
