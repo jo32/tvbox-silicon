@@ -3937,7 +3937,9 @@ struct AddSourceSheet: View {
     @State private var detent = PresentationDetent.medium
     #endif
 
-    private var links: [String] { PastedLinks.find(in: text) }
+    /// The links in `text`, read once per change (`readLinks`). Read while the page drew, several times each, a long paste
+    /// (a whole configuration, say) held the main thread until the system stopped the app.
+    @State private var links: [String] = []
     private var canAdd: Bool { !adding && !store.importing && !links.isEmpty }
 
     var body: some View {
@@ -3973,6 +3975,7 @@ struct AddSourceSheet: View {
                 .padding(.horizontal, sheetGutter).padding(.vertical, 20)
                 .frame(maxWidth: 640).frame(maxWidth: .infinity)
                 .animation(.smooth(duration: 0.25), value: links)
+                .task(id: text) { await readLinks() }
             }
             .scrollDismissesKeyboard(.interactively)
             .background { Backdrop() }
@@ -4155,9 +4158,18 @@ struct AddSourceSheet: View {
         .font(LibraryFont.footnote).foregroundStyle(.secondary)
     }
 
-    /// The links found in what was pasted, each with where it's from.
+    /// A long text is read off the main thread; Add waits for it.
+    private func readLinks() async {
+        let typed = text
+        if typed.utf8.count <= 2_000 { links = PastedLinks.find(in: typed); return }
+        links = []
+        let read = await Task.detached(priority: .userInitiated) { PastedLinks.find(in: typed) }.value
+        if !Task.isCancelled { links = read }
+    }
+
+    /// The links found in what was pasted, each with where it's from. Lazy: a long paste can hold thousands.
     private var found: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        LazyVStack(alignment: .leading, spacing: 10) {
             Text(links.count == 1 ? L10n.text("Found 1 link") : L10n.text("Found %lld links", links.count))
                 .font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.secondary)
             ForEach(links, id: \.self) { link in
@@ -4419,7 +4431,7 @@ struct ImportReviewSheet: View {
 /// The links in a pasted text: web addresses (with or without https://) and Legado's import links, in order, once each.
 /// A single word with a dot and no spaces counts as an address too, so "example.com/tv.json" works.
 enum PastedLinks {
-    static func find(in text: String) -> [String] {
+    nonisolated static func find(in text: String) -> [String] {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         var found: [(Int, String)] = []
