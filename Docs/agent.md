@@ -204,11 +204,15 @@ with the assistant itself off. The design follows TikPiko's phone server.
   (`claude mcp add yingxia -- python3 /path/yingxia.py stdio`). For an iPhone or iPad it also tries the cable.
 - **Asking:** `read` tools (which also open and play) run at once. A `change` asks in a system alert on the device,
   over the player and sheets too, unless Ask Before Changes is off there, which lasts until the app closes; a
-  `destructive` tool always asks. No answer in two minutes, or an app that isn't on screen, is a no. A locked app
+  `destructive` tool always asks. No answer in two minutes is a no. With another app in front, an iPhone
+  or iPad sends a notification and asks once Yingxia is open; without permission for that, it is a no. A locked app
   (App Lock) refuses everything.
 - **Apple TV** can't hand over text, so it shows a QR code of `http://<tv>:8795/connect#<key>,<addresses>`. That page
   builds the prompt on the phone; the part after `#` is never sent.
-- iOS and tvOS stop the server when the app leaves the screen (not while music plays); it starts again on return.
+- **Other apps in front (iPhone, iPad):** iOS suspends an app in the background unless it plays sound, so
+  `BackgroundRun` loops a silent one, as for a relayed cast, while Connect Agents is open or an agent called in the
+  last ten minutes. iOS can still end the app for memory, a phone call can suspend it, and swiping it away ends it.
+  Otherwise, and on Apple TV, the server stops when the app leaves the screen and starts again on return.
 - The log has tool names and times, never arguments or results.
 - QA: `-assistant.server YES -qaAgentServerKey test-key`, and `-qaAgentServerAllow YES` to skip the questions (Debug).
   Then `YINGXIA_KEY=test-key YINGXIA_HOSTS=127.0.0.1 YINGXIA_CABLE=no python3 Sources/TVCore/ScriptAssets/agent/yingxia.py`.

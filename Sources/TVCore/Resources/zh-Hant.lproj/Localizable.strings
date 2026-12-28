@@ -5444,7 +5444,7 @@
 "Claude Code, Codex, Cursor and other agents can control Yingxia on this device: search, play, change settings and manage sources. They need no model set up here." = "Claude Code、Codex、Cursor 等 AI 助理可以控制這部裝置上的映匣：搜尋、播放、更改設定、管理來源。不需要在這裡設定模型。";
 "An agent's changes are asked about on this device. When this is off, they aren't until Yingxia closes; removing things and overwriting scripts always is." = "AI 助理要更改內容時，會先在這部裝置上問你。關閉後，在映匣結束前不再詢問；移除內容和覆寫腳本一律會問。";
 "Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on a computer in the same Wi-Fi or Tailscale network. It holds the key to this app: give it only to your own agent." = "把提示詞貼給電腦上的 AI 助理，例如 Claude Code、Codex 或 Cursor。電腦要在同一個 Wi-Fi 或 Tailscale 網路裡。提示詞裡有控制這個 App 的金鑰，請只給自己的 AI 助理。";
-"Keep Yingxia open on screen while the agent works." = "AI 助理工作時，請讓映匣保持在螢幕上。";
+"Leave this page open and you can use other apps: the agent stays connected, which uses more battery." = "讓此頁面保持開啟，就可以去用其他 App：AI 助理會一直保持連線，但會更耗電。";
 "To connect from anywhere, install Tailscale on this device and on the computer, and sign in to the same account on both." = "想在任何地方連線，請在這部裝置和電腦上都安裝 Tailscale，並登入同一個帳號。";
 "For MCP clients that connect to the Wi-Fi address themselves. Others on the Wi-Fi could read the key, so turn this on only at home. The prompt works without it and never sends the key." = "供自行連線 Wi-Fi 位址的 MCP 用戶端使用。同一 Wi-Fi 裡的人可能讀到金鑰，請只在家裡開啟。提示詞不需要開啟它，也從不傳送金鑰。";
 "Accept the Key over Wi-Fi" = "允許透過 Wi-Fi 使用金鑰";

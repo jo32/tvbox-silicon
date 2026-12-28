@@ -37,7 +37,7 @@ def connect():
         HOSTS.remove(host); HOSTS.insert(0, host); s.settimeout(300); return s
     s = wired() if CABLE else None
     if s: s.settimeout(300); return s
-    raise Trouble("Yingxia doesn't answer. It has to be open on screen, with Assistant > Connect Agents turned on, and on the same Wi-Fi or Tailscale network as this computer. If its network has changed since, copy the prompt again. If macOS asks whether this app may find devices on the local network, allow it (System Settings > Privacy & Security > Local Network). Some guest and office networks keep devices apart: then use Tailscale on both" + (", or plug in the cable and tap Trust." if CABLE else "."))
+    raise Trouble("Yingxia doesn't answer. It has to be open, with Assistant > Connect Agents turned on (on an iPhone or iPad, leave that page open before going to another app), and on the same Wi-Fi or Tailscale network as this computer. If its network has changed since, copy the prompt again. If macOS asks whether this app may find devices on the local network, allow it (System Settings > Privacy & Security > Local Network). Some guest and office networks keep devices apart: then use Tailscale on both" + (", or plug in the cable and tap Trust." if CABLE else "."))
 def mark(words): return hmac.new(KEY.encode(), words.encode(), "sha256").hexdigest()
 def send(body, headers={}):  # the key is never sent: it signs a word from the app and the message, and the app signs its answer
     link = http.client.HTTPConnection("127.0.0.1"); link.auto_open = 0; link.sock = connect()
@@ -48,7 +48,7 @@ def send(body, headers={}):  # the key is never sent: it signs a word from the a
         total = hashlib.sha256(body).hexdigest()
         link.request("POST", "/mcp", body, dict(headers, **{"Authorization": "Signed %s.%s.%s" % (word, total, mark("ask %s %s" % (word, total))), "Content-Type": "application/json", "Connection": "close"}))
         reply = link.getresponse(); back = reply.read()
-    except (OSError, http.client.HTTPException): raise Trouble("The connection was lost. Yingxia has to stay open on screen. Check with app_state how things stand before trying again.")
+    except (OSError, http.client.HTTPException): raise Trouble("The connection was lost. Yingxia has to stay open. Check with app_state how things stand before trying again.")
     finally: link.close()
     if reply.status == 401: raise Trouble("The key is no longer right. Copy the prompt from the app again.")
     if not hmac.compare_digest(reply.getheader("X-Signed") or "", mark("reply %s %s" % (word, hashlib.sha256(back).hexdigest()))): raise Trouble("The answer didn't come from this Yingxia, so it was thrown away. Copy the prompt from the app again.")
