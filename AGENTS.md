@@ -9,6 +9,13 @@
 - Check again right before publishing (`git fetch origin && git merge-base --is-ancestor origin/main HEAD`). If
   `origin/main` moved during the build, pull and rebuild. Never deploy the website or push from a tree behind it.
 
+## Development builds
+
+- Build with `Scripts/xcodebuild-cached.sh` instead of `xcodebuild` (same arguments). It shares one compile cache between
+  all worktrees, so the first build in a new worktree takes seconds of compiling instead of minutes. Give each worktree
+  its own `-derivedDataPath` inside its `build/` folder, so it goes away with the worktree.
+- Release and TestFlight scripts keep plain `xcodebuild`.
+
 ## Verifying
 
 - `Scripts/verify.sh` is the full check (macOS, iOS and tvOS builds, then every test). Run it once, right before you
