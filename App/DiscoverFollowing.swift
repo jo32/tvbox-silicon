@@ -592,19 +592,24 @@ struct DiscoverAirMonth: View {
         return date.formatted(Date.FormatStyle(locale: calendar.locale ?? .current).year().month(.wide))
     }
 
-    /// "yyyy-MM" from the first air date's month to the last's (this month when nothing is dated), at most a year.
+    /// "yyyy-MM" from the first air date's month to the last's (this month when nothing is dated), at most a year:
+    /// a season that has run for years keeps the year around its next episode, the month the card opens on,
+    /// not its first year (#10544).
     static func months(_ schedule: AirSchedule, today: String) -> [String] {
         let dated = schedule.days.map(\.date)
         let first = String((dated.first ?? today).prefix(7)), last = String((dated.last ?? today).prefix(7))
         var result: [String] = []
         var value = first
-        while value <= last, result.count < 12 {
+        while value <= last {
             result.append(value)
             let parts = value.split(separator: "-").compactMap { Int($0) }
             guard parts.count == 2 else { break }
             value = parts[1] == 12 ? String(format: "%04d-01", parts[0] + 1) : String(format: "%04d-%02d", parts[0], parts[1] + 1)
         }
-        return result.isEmpty ? [String(today.prefix(7))] : result
+        guard result.count > 12 else { return result.isEmpty ? [String(today.prefix(7))] : result }
+        let focus = String((schedule.next(today: today)?.date ?? schedule.days.last?.date ?? today).prefix(7))
+        let start = min(max((result.firstIndex(of: focus) ?? result.count - 1) - 5, 0), result.count - 12)
+        return Array(result[start..<(start + 12)])
     }
 
     var body: some View {
