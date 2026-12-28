@@ -602,6 +602,28 @@ import Testing
         #expect(await names(show, line: "Show", in: .alist(AListServer(name: "Emby", address: "http://emby.test", kind: .emby))).isEmpty)
     }
 
+    /// #10690: a `.strm` on a WebDAV share was "other", so it neither scraped as a title nor
+    /// played. It is a video now, playable only where its contents are read back, and the address
+    /// it names keeps the share's account only on the share's own host.
+    @Test func aStrmOnAWebDAVShareIsAVideoThatPlaysItsAddress() throws {
+        let share = AListServer(name: "NAS", address: "https://dav.test", root: "/NAS", username: "me", password: "pw", kind: .webdav)
+        let file = CloudFile(id: "/NAS/Film.strm", name: "Film.strm", isFolder: false)
+        #expect(file.kind == .video && file.isPlayable)
+        #expect(CloudFilesDrive.alist(share).plays(file))
+        #expect(!CloudFilesDrive.pan115.plays(file))
+        #expect(!CloudFilesDrive.alist(AListServer(name: "A", address: "http://nas:5244")).plays(file))
+        let base = URL(string: "https://dav.test/NAS/Film.strm")!
+        // Comments and blank lines first, as generators write them; another host gets no account.
+        let away = WebDAV.strmAddress(in: Data("#EXTM3U\n\nhttps://cdn.test/film.m3u8?token=1\n".utf8), base: base, server: share)
+        #expect(away?.absoluteString == "https://cdn.test/film.m3u8?token=1")
+        // A path on the share itself plays with the share's account, as a playlist there does.
+        let home = WebDAV.strmAddress(in: Data("/NAS/Film.mp4\n".utf8), base: base, server: share)
+        #expect(home?.absoluteString == "https://me:pw@dav.test/NAS/Film.mp4")
+        // Not an address a player opens, and nothing named at all.
+        #expect(WebDAV.strmAddress(in: Data("file:///NAS/Film.mp4".utf8), base: base, server: share) == nil)
+        #expect(WebDAV.strmAddress(in: Data("# only a comment\n".utf8), base: base, server: share) == nil)
+    }
+
     @Test func serversSavedBeforeWebDAVAreAList() throws {
         let saved = Data(#"[{"id":"a","name":"NAS","address":"http://nas:5244","root":"/","username":"","password":"","folderPassword":""}]"#.utf8)
         #expect(try JSONDecoder().decode([AListServer].self, from: saved).first?.isWebDAV == false)
