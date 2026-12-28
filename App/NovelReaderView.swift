@@ -982,16 +982,7 @@ struct NovelReaderView: View {
                         .accessibilityIdentifier("novel.reader.stopReading")
                     }
                     .foregroundStyle(controlColors.text)
-                    Button { returnToReading() } label: {
-                        Label(L10n.text("Back to Reading"), systemImage: "waveform")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 16).padding(.vertical, 10)
-                            .glassSurface(.regular, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(controlColors.text)
-                    .accessibilityIdentifier("novel.reader.backToReading")
-                    .padding(.bottom, chrome ? 120 : 28)
+                   .padding(.bottom, chrome ? 120 : 28)
                 }
                 .transition(.opacity)
             }
