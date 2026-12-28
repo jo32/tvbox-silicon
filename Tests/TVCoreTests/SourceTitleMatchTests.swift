@@ -119,3 +119,50 @@ private func video(_ name: String, year: String? = nil, id: String? = nil) -> Vi
     #expect(SourceTitleMatch.pick(matches: matches, chosen: chosen, season: nil, finished: false,
                                   pickedByViewer: false)?.site.key == emby.key)
 }
+
+/// A film and a series of one name (#4770): the series' page ranks the series' copies first and the film's last,
+/// however the sources order them, and keeps every copy for Change Source.
+@Test func sourceTitleMatchSeparatesAFilmFromASeriesOfOneName() {
+    let wanted = SourceTitleMatch.Wanted(names: ["傲慢与偏见"], year: 1995, numberedSeasons: true, kind: .series)
+    let film = Video(id: "film", name: "傲慢与偏见", year: "2005", category: "电影,爱情")
+    let series = Video(id: "series", name: "傲慢与偏见", year: "1995", category: "电视剧,爱情")
+    let episodes = Video(id: "episodes", name: "傲慢与偏见", remarks: "更新至第6集")
+    let unsaid = Video(id: "unsaid", name: "傲慢与偏见", year: "1995")
+    let all = SourceTitleMatch.candidates([film], site: site("first"), wanted: wanted)
+        + SourceTitleMatch.candidates([unsaid, episodes, series], site: site("second"), wanted: wanted)
+    let ranked = SourceTitleMatch.ranked(all, sourceOrder: ["first": 0, "second": 1])
+    #expect(ranked.map(\.video.id) == ["series", "episodes", "unsaid", "film"])
+    #expect(ranked.map(\.kind) == [.same, .same, .unknown, .other])
+    // The film in the series' own year still doesn't settle the page at once.
+    let sameYearFilm = SourceTitleMatch.candidates(
+        [Video(id: "f", name: "傲慢与偏见", year: "1995", category: "电影")], site: site("s"), wanted: wanted)
+    #expect(sameYearFilm.first?.decisive == false)
+    #expect(ranked[2].decisive == true)
+}
+
+/// The film's page likewise: a series copy (its category, or a season in its name) ranks below one that says
+/// neither, and an anime category says neither, a film and a series both being anime.
+@Test func sourceTitleMatchSeparatesASeriesFromAFilmOfOneName() {
+    let wanted = SourceTitleMatch.Wanted(names: ["傲慢与偏见"], year: 2005, kind: .movie)
+    let videos = [Video(id: "series", name: "傲慢与偏见", year: "2005", category: "电视剧"),
+                  Video(id: "season", name: "傲慢与偏见 第一季", year: "2005"),
+                  Video(id: "anime", name: "傲慢与偏见", year: "2005", category: "动画"),
+                  Video(id: "film", name: "傲慢与偏见", year: "2005", category: "电影")]
+    let ranked = SourceTitleMatch.ranked(SourceTitleMatch.candidates(videos, site: site("s"), wanted: wanted),
+                                         sourceOrder: ["s": 0])
+    #expect(ranked.map(\.video.id) == ["film", "anime", "series", "season"])
+    #expect(ranked.map(\.kind) == [.same, .unknown, .other, .other])
+}
+
+@Test func sourceTitleMatchReadsTheKind() {
+    #expect(SourceTitleMatch.kindFit(Video(id: "a", name: "x", category: "综艺"), wanted: .series) == .same)
+    #expect(SourceTitleMatch.kindFit(Video(id: "b", name: "x", category: "纪录片"), wanted: .movie) == .unknown)
+    #expect(SourceTitleMatch.kindFit(Video(id: "c", name: "x", remarks: "HD"), wanted: .movie) == .unknown)
+    #expect(SourceTitleMatch.kindFit(Video(id: "d", name: "x", category: "电影"), wanted: nil) == .unknown)
+    // Widening to TMDB's other names keeps the kind.
+    let wanted = SourceTitleMatch.Wanted(names: ["傲慢与偏见"], year: 1995, kind: .series)
+    let widened = wanted.widened(with: ["Pride and Prejudice"])
+    let found = SourceTitleMatch.candidates(
+        [Video(id: "f", name: "Pride and Prejudice", category: "电影")], site: site("s"), wanted: widened!)
+    #expect(found.first?.kind == .other)
+}
