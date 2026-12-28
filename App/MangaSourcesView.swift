@@ -85,7 +85,11 @@ struct MangaSourcesView: View {
                      subtitle: L10n.text("Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own."),
                      wide: true) {
             SettingsGroup(title: L10n.text("Installed"),
-                          footer: store.sources.isEmpty ? L10n.text("No comic sources yet. Open a comic source list in Subscriptions and install the sources you want.") : updateMessage) {
+                          footer: store.sources.isEmpty ? nil : updateMessage) {
+                if store.sources.isEmpty {
+                    // The page's only focusable row: with none, Back left the app (#10493).
+                    Button {} label: { TVSettingsRowLabel(title: L10n.text("No comic sources yet. Open a comic source list in Subscriptions and install the sources you want.")) }.buttonStyle(TVReadingRowStyle())
+                }
                 if canUpdate {
                     TVSettingsAction(title: L10n.text("Refresh All"), busy: working, action: updateAll).disabled(working)
                 }

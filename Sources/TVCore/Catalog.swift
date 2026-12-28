@@ -787,10 +787,15 @@ public struct CatalogClient: Sendable {
         default: return ["filters": String(decoding: data, as: UTF8.self)]
         }
     }
-    public func detail(_ id: String, cached: Bool = false) async throws -> Video {
+    /// The details kept when the video was last played, for some hours.
+    public func storedDetail(_ id: String) -> Video? {
         let scope = EpisodeSkipSettings.scope(origin: origin, source: site.sourceKey, video: id)
-        if cached, let data = MediaCache.shared.data(for: "detail", kind: .catalog, scope: scope),
-           let video = try? JSONDecoder().decode(Video.self, from: data), video.id == id { return video }
+        guard let data = MediaCache.shared.data(for: "detail", kind: .catalog, scope: scope),
+              let video = try? JSONDecoder().decode(Video.self, from: data), video.id == id else { return nil }
+        return video
+    }
+    public func detail(_ id: String, cached: Bool = false) async throws -> Video {
+        if cached, let video = storedDetail(id) { return video }
         var json = try await request(["ac": "detail", "ids": id])
         if let list = json["list"]?.array {
             json["list"] = .array(list.map { item in
