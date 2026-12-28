@@ -230,6 +230,12 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             schedule()
         }
     }
+    /// UserDefaults key for caching the next episode once a cached one is half watched (#2492). Off unless chosen.
+    public static let cachesNextKey = "downloadsNextEpisode"
+    /// Half the episode, the same for a short one as for an hour: started and dropped, it asks for nothing more.
+    public static func nextIsDue(position: Double, duration: Double) -> Bool {
+        position.isFinite && duration.isFinite && duration > 0 && position / duration >= 0.5
+    }
     /// Resolves an episode to its current media address; set by the app, which knows the sources.
     @ObservationIgnored public var resolver: (@MainActor @Sendable (DownloadItem) async throws -> Channel)?
     /// Called after download rows are deleted, so cached-only history can be cleaned too.

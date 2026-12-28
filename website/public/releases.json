@@ -1,6 +1,352 @@
 {
   "releases": [
     {
+      "version": "1.8.68",
+      "build": 107,
+      "date": "2026-12-28",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.68/Yingxia-1.8.68-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.68/Yingxia-1.8.68-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "pip",
+          "title": {
+            "en": "The Next Episode Plays by Itself",
+            "zh-Hans": "自动接着播下一集",
+            "zh-Hant": "自動接著播下一集",
+            "ja": "次のエピソードへ自動で",
+            "ko": "다음 회차가 저절로 이어집니다"
+          },
+          "detail": {
+            "en": "On iPhone and iPad, Picture in Picture goes on to the next episode in the same window, even while you use another app. With Cache the Next Episode Automatically on in Settings › Playback, the next episode is cached once you're halfway through a cached one.",
+            "zh-Hans": "在 iPhone 和 iPad 上，画中画播完一集后，会在同一个小窗里接着播下一集，切到别的 App 时也一样。在“设置 › 播放”打开“自动缓存下一集”后，已缓存的一集看到一半时，会自动缓存下一集。",
+            "zh-Hant": "在 iPhone 和 iPad 上，子母畫面播完一集後，會在同一個小視窗裡接著播下一集，切到別的 App 時也一樣。在「設定 › 播放」打開「自動快取下一集」後，已快取的一集看到一半時，會自動快取下一集。",
+            "ja": "iPhone と iPad では、ピクチャ・イン・ピクチャのまま次のエピソードへ進みます。ほかのアプリを使っている間も続きます。「設定 › 再生」で「次のエピソードを自動キャッシュ」をオンにすると、キャッシュ済みのエピソードを半分まで観たところで次のエピソードもキャッシュされます。",
+            "ko": "iPhone과 iPad에서 PIP가 같은 창에서 다음 회차로 이어지며, 다른 앱을 쓰는 동안에도 계속됩니다. '설정 › 재생'에서 '다음 회 자동 캐시'를 켜면 캐시한 회차를 절반쯤 봤을 때 다음 회차도 캐시됩니다."
+          }
+        },
+        {
+          "symbol": "text.bubble",
+          "title": {
+            "en": "Fuller Danmaku",
+            "zh-Hans": "弹幕更丰富",
+            "zh-Hant": "彈幕更豐富",
+            "ja": "弾幕がより充実",
+            "ko": "더 풍부해진 탄막"
+          },
+          "detail": {
+            "en": "Popular shows have many more comments, and variety shows find the right episode more often. Find Danmaku is now one step away in the player. In Picture in Picture, danmaku is larger and moves smoothly.",
+            "zh-Hans": "热门剧集的弹幕多了很多，综艺节目也更容易匹配到正确的一期。在播放器里一步就能打开“查找弹幕”。画中画里的弹幕更大，滚动也更流畅。",
+            "zh-Hant": "熱門劇集的彈幕多了很多，綜藝節目也更容易配對到正確的一期。在播放器裡一步就能打開「尋找彈幕」。子母畫面裡的彈幕更大，捲動也更流暢。",
+            "ja": "人気作品の弾幕が大幅に増え、バラエティ番組でも正しい回が見つかりやすくなりました。プレーヤーから「弾幕を検索」をすぐに開けます。ピクチャ・イン・ピクチャの弾幕は大きくなり、滑らかに流れます。",
+            "ko": "인기 작품의 탄막이 훨씬 많아졌고, 예능 프로그램도 맞는 회차를 더 잘 찾습니다. 플레이어에서 '탄막 찾기'를 바로 열 수 있습니다. PIP의 탄막은 더 커지고 부드럽게 움직입니다."
+          }
+        },
+        {
+          "symbol": "calendar",
+          "title": {
+            "en": "Coming Soon on Discover",
+            "zh-Hans": "发现页新增“即将上映”",
+            "zh-Hant": "探索頁新增「即將上映」",
+            "ja": "「見つける」に「近日公開」",
+            "ko": "둘러보기에 '개봉 예정' 추가"
+          },
+          "detail": {
+            "en": "See the films and series due in the next six months, with their dates. On iPhone and iPad, tap the bell on a cover to get a reminder on the day.",
+            "zh-Hans": "查看未来六个月将要上映的电影和开播的剧集，以及具体日期。在 iPhone 和 iPad 上，点一下封面上的铃铛，当天就会收到提醒。",
+            "zh-Hant": "查看未來六個月將要上映的電影和開播的劇集，以及確切日期。在 iPhone 和 iPad 上，點一下封面上的鈴鐺，當天就會收到提醒。",
+            "ja": "今後 6 か月に公開される映画と放送が始まるシリーズを、日付とともに確認できます。iPhone と iPad では、表紙のベルをタップすると当日に通知が届きます。",
+            "ko": "앞으로 6개월 안에 개봉하는 영화와 시작하는 시리즈를 날짜와 함께 볼 수 있습니다. iPhone과 iPad에서는 표지의 종을 탭하면 당일에 알림을 받습니다."
+          }
+        },
+        {
+          "symbol": "paintpalette",
+          "title": {
+            "en": "Comics: Translation and Coloring",
+            "zh-Hans": "漫画翻译与上色",
+            "zh-Hant": "漫畫翻譯與上色",
+            "ja": "マンガの翻訳とカラー化",
+            "ko": "만화 번역과 채색"
+          },
+          "detail": {
+            "en": "Translate Page now reads vertical Japanese and Chinese, and translates a whole speech bubble at a time. AI Coloring keeps up while you scroll. AI Models, under Settings › Local Cache, shows every downloaded model and lets you delete each one.",
+            "zh-Hans": "“翻译本页”现在能识别竖排的日文和中文，并按整个气泡翻译。滚动时，“AI 上色”也能跟上。“设置 › 本地缓存”里的“AI 模型”会列出所有已下载的模型，可以单独删除。",
+            "zh-Hant": "「翻譯本頁」現在能辨識直排的日文和中文，並按整個對話框翻譯。捲動時，「AI 上色」也能跟上。「設定 › 本機快取」裡的「AI 模型」會列出所有已下載的模型，可以單獨刪除。",
+            "ja": "「このページを翻訳」が縦書きの日本語と中国語に対応し、吹き出しごとにまとめて翻訳します。スクロール中も「AI カラー化」が追いつきます。「設定 › ローカルキャッシュ」の「AIモデル」では、ダウンロードしたモデルを確認し、1 つずつ削除できます。",
+            "ko": "'이 페이지 번역'이 세로쓰기 일본어와 중국어를 읽고, 말풍선 하나를 통째로 번역합니다. 스크롤하는 동안에도 'AI 채색'이 따라옵니다. '설정 › 로컬 캐시'의 'AI 모델'에서 다운로드한 모델을 확인하고 하나씩 삭제할 수 있습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "headphones",
+          "title": {
+            "en": "Keep Listening to Your Book",
+            "zh-Hans": "关闭书本，继续听书",
+            "zh-Hant": "關閉書本，繼續聽書",
+            "ja": "本を閉じても読み上げを継続",
+            "ko": "책을 닫아도 계속 듣기"
+          },
+          "detail": {
+            "en": "While Read Aloud is on, choose Close Book and Keep Listening to use the rest of the app as the reading goes on. Audiobook speed can now be set in steps of 0.05 on the Mac and Apple TV too.",
+            "zh-Hans": "“朗读”进行时，选择“关闭书本，继续听”，就能一边听一边使用 App 的其他页面。在 Mac 和 Apple TV 上，听书倍速现在也能按 0.05 一档调节。",
+            "zh-Hant": "「朗讀」進行時，選擇「關閉書本，繼續聽」，就能一邊聽一邊使用 App 的其他頁面。在 Mac 和 Apple TV 上，聽書倍速現在也能按 0.05 一檔調整。",
+            "ja": "「読み上げ」中に「本を閉じて聴き続ける」を選ぶと、聴きながらアプリのほかのページを使えます。Mac と Apple TV でも、オーディオブックの再生速度を 0.05 刻みで調整できるようになりました。",
+            "ko": "'소리 내어 읽기' 중에 '책을 닫고 계속 듣기'를 선택하면 들으면서 앱의 다른 화면을 쓸 수 있습니다. 이제 Mac과 Apple TV에서도 오디오북 속도를 0.05 단위로 조절할 수 있습니다."
+          }
+        },
+        {
+          "symbol": "music.note",
+          "title": {
+            "en": "Radio, Music and Headphones",
+            "zh-Hans": "电台、音乐与耳机",
+            "zh-Hant": "電台、音樂與耳機",
+            "ja": "ラジオ、ミュージック、ヘッドフォン",
+            "ko": "라디오, 음악, 헤드폰"
+          },
+          "detail": {
+            "en": "Add whole radio playlists in Sources › Music › Radio Sources, now on Apple TV too. Enhance Low-Bitrate Songs, in Settings › Local Cache, improves MP3s of 128 kbps or less on your device. Surround on Headphones, in Settings › Playback, brings surround sound to ordinary headphones. Both are off until you turn them on.",
+            "zh-Hans": "在“点播源 › 音乐 › 电台源”可以添加整份电台列表，Apple TV 也支持。“设置 › 本地缓存”里的“低音质歌曲增强”会在设备上改善 128 kbps 及以下的 MP3。“设置 › 播放”里的“耳机环绕声”让普通耳机也能听到环绕声。这两项默认关闭。",
+            "zh-Hant": "在「隨選來源 › 音樂 › 電台來源」可以加入整份電台列表，Apple TV 也支援。「設定 › 本機快取」裡的「低音質歌曲增強」會在裝置上改善 128 kbps 及以下的 MP3。「設定 › 播放」裡的「耳機環繞聲」讓一般耳機也能聽到環繞聲。這兩項預設關閉。",
+            "ja": "「配信ソース › ミュージック › ラジオソース」で、ラジオのプレイリストをまとめて追加できます。Apple TV にも対応しました。「設定 › ローカルキャッシュ」の「低ビットレートの曲を補正」は、128 kbps 以下の MP3 の音をデバイス上で改善します。「設定 › 再生」の「ヘッドフォンでサラウンド」では、普通のヘッドフォンでもサラウンドを楽しめます。どちらも初期設定はオフです。",
+            "ko": "'소스 › 음악 › 라디오 소스'에서 라디오 재생 목록을 통째로 추가할 수 있으며, Apple TV에서도 됩니다. '설정 › 로컬 캐시'의 '저음질 노래 향상'은 128kbps 이하 MP3의 소리를 기기에서 개선합니다. '설정 › 재생'의 '헤드폰 서라운드'는 일반 헤드폰에서도 서라운드 사운드를 들려줍니다. 둘 다 기본으로 꺼져 있습니다."
+          }
+        },
+        {
+          "symbol": "clock.arrow.circlepath",
+          "title": {
+            "en": "Choose What History Keeps",
+            "zh-Hans": "播放历史由你决定",
+            "zh-Hant": "播放記錄由你決定",
+            "ja": "履歴に残すものを選ぶ",
+            "ko": "재생 기록을 직접 선택"
+          },
+          "detail": {
+            "en": "In the menu of a source or a whole subscription, Playback History lets you save and show what you watch, save it but hide it, or not save it at all.",
+            "zh-Hans": "在某个源或整个订阅的菜单里，可以用“播放历史”选择：保存并显示、保存但不显示，或者完全不保存。",
+            "zh-Hant": "在某個來源或整個訂閱的選單裡，可以用「播放記錄」選擇：儲存並顯示、儲存但不顯示，或者完全不儲存。",
+            "ja": "ソースやサブスクリプション全体のメニューにある「再生履歴」で、保存して表示、保存するが表示しない、保存しない、から選べます。",
+            "ko": "소스나 구독 전체의 메뉴에 있는 '재생 기록'에서 저장하고 표시, 저장하되 숨기기, 저장 안 함 중에 고를 수 있습니다."
+          }
+        },
+        {
+          "symbol": "star",
+          "title": {
+            "en": "Anime on Bangumi",
+            "zh-Hans": "动画同步到 Bangumi",
+            "zh-Hant": "動畫同步到 Bangumi",
+            "ja": "アニメの視聴を Bangumi に記録",
+            "ko": "애니메이션 시청을 Bangumi에 기록"
+          },
+          "detail": {
+            "en": "Sign in under Settings › Bangumi, and the anime episodes you finish are marked as watched there. Nothing is sent in Incognito.",
+            "zh-Hans": "在“设置 › Bangumi”登录后，看完的动画剧集会在 Bangumi 上标记为看过。无痕模式下不会发送任何内容。",
+            "zh-Hant": "在「設定 › Bangumi」登入後，看完的動畫集數會在 Bangumi 上標記為看過。無痕模式下不會傳送任何內容。",
+            "ja": "「設定 › Bangumi」でサインインすると、観終わったアニメのエピソードが Bangumi で視聴済みになります。シークレットモードでは何も送信されません。",
+            "ko": "'설정 › Bangumi'에서 로그인하면 다 본 애니메이션 회차가 Bangumi에 시청 완료로 표시됩니다. 시크릿 모드에서는 아무것도 보내지 않습니다."
+          }
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Fixes",
+            "zh-Hans": "修复",
+            "zh-Hant": "修正",
+            "ja": "修正",
+            "ko": "수정 사항"
+          },
+          "detail": {
+            "en": "Search no longer freezes on iPad, and Apple TV opens again when thousands of sources are hidden. The player could still quit while moving to the next episode, and slow 4K files on cloud drives could stop until you paused and played. Emby shows external subtitles, every version and separate seasons.",
+            "zh-Hans": "修复了 iPad 上搜索卡死，以及 Apple TV 隐藏上千个源后无法打开的问题。修复了切到下一集时仍可能闪退，以及网盘 4K 视频较慢时停住、要暂停再播放才继续的问题。Emby 现在会显示外挂字幕、所有版本，并分开列出各季。",
+            "zh-Hant": "修正了 iPad 上搜尋卡住，以及 Apple TV 隱藏上千個來源後無法打開的問題。修正了切到下一集時仍可能閃退，以及雲端硬碟 4K 影片較慢時停住、要暫停再播放才繼續的問題。Emby 現在會顯示外掛字幕、所有版本，並分開列出各季。",
+            "ja": "iPad で検索が固まる問題と、数千のソースを非表示にすると Apple TV でアプリが開かなくなる問題を修正しました。次のエピソードに移るときにまだ終了することがあった問題と、クラウドの遅い 4K 動画が一時停止と再生をするまで止まったままになる問題も修正しました。Emby では外部字幕とすべてのバージョンが表示され、シーズンも分かれます。",
+            "ko": "iPad에서 검색이 멈추던 문제와, 소스를 수천 개 숨기면 Apple TV에서 앱이 열리지 않던 문제를 고쳤습니다. 다음 회차로 넘어갈 때 여전히 종료될 수 있던 문제와, 느린 클라우드 4K 영상이 일시 정지했다가 재생해야만 이어지던 문제도 고쳤습니다. Emby에서는 외부 자막과 모든 버전이 표시되고 시즌이 나뉘어 나옵니다."
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.8.67",
+      "build": 106,
+      "date": "2026-12-27",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.67/Yingxia-1.8.67-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.67/Yingxia-1.8.67-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "books.vertical",
+          "title": {
+            "en": "New Bookshelves for Comics and Novels",
+            "zh-Hans": "漫画和小说的全新书架",
+            "zh-Hant": "漫畫和小說的全新書架",
+            "ja": "マンガと小説の新しい本棚",
+            "ko": "만화와 소설의 새로운 책장"
+          },
+          "detail": {
+            "en": "Comics and Novels are redesigned on every device. Keep your books as covers, on a wooden shelf or as spines; pick one up and it opens as a 3D book you can turn. New large covers introduce each source, and a book without a picture gets a drawn cover of its own.",
+            "zh-Hans": "漫画和小说页面在所有设备上全新设计。书可以按封面、木质书架或书脊摆放；拿起一本，它会变成可以转动的 3D 书。每个来源都有新的大幅封面展示，没有图片的书也会自动绘制专属封面。",
+            "zh-Hant": "漫畫和小說頁面在所有裝置上全新設計。書可以按封面、木質書架或書脊擺放；拿起一本，它會變成可以轉動的 3D 書。每個來源都有新的大幅封面展示，沒有圖片的書也會自動繪製專屬封面。",
+            "ja": "マンガと小説のページを、すべてのデバイスで一新しました。本は表紙、木の棚、背表紙で並べられ、手に取ると回して眺められる 3D の本になります。各ソースは大きな表紙で紹介され、画像のない本にはオリジナルの表紙が描かれます。",
+            "ko": "만화와 소설 페이지가 모든 기기에서 새로워졌습니다. 책을 표지, 나무 책장, 책등 모양으로 꽂아 둘 수 있고, 한 권을 집으면 돌려 볼 수 있는 3D 책이 됩니다. 소스마다 큰 표지로 책을 소개하며, 그림이 없는 책에는 새 표지를 그려 줍니다."
+          }
+        },
+        {
+          "symbol": "paintpalette",
+          "title": {
+            "en": "AI Coloring and Panel by Panel",
+            "zh-Hans": "AI 上色与逐格阅读",
+            "zh-Hant": "AI 上色與逐格閱讀",
+            "ja": "AI カラー化とコマごとに読む",
+            "ko": "AI 채색과 칸별 읽기"
+          },
+          "detail": {
+            "en": "AI Coloring turns black and white comics into color on your device, with the next pages ready before you turn to them. It downloads a small model the first time. Panel by Panel moves through a page one panel at a time.",
+            "zh-Hans": "“AI 上色”在你的设备上把黑白漫画变成彩色，并提前处理好后面几页。首次使用时会下载一个小模型。“逐格阅读”会带你一格一格地看完每一页。",
+            "zh-Hant": "「AI 上色」在你的裝置上把黑白漫畫變成彩色，並提前處理好後面幾頁。首次使用時會下載一個小模型。「逐格閱讀」會帶你一格一格地看完每一頁。",
+            "ja": "「AI カラー化」は、白黒のマンガをデバイス上でカラーにします。続きのページも、めくる前に用意されます。初回のみ小さなモデルをダウンロードします。「コマごとに読む」では、ページを 1 コマずつ読み進められます。",
+            "ko": "'AI 채색'은 흑백 만화를 기기에서 바로 컬러로 바꾸고, 다음 페이지들도 넘기기 전에 미리 준비합니다. 처음 사용할 때 작은 모델을 다운로드합니다. '칸별 읽기'는 한 페이지를 한 칸씩 보여 줍니다."
+          }
+        },
+        {
+          "symbol": "star",
+          "title": {
+            "en": "Bangumi Scores and Progress",
+            "zh-Hans": "Bangumi 评分与阅读进度",
+            "zh-Hant": "Bangumi 評分與閱讀進度",
+            "ja": "Bangumi の評価と読書の記録",
+            "ko": "Bangumi 평점과 읽기 기록"
+          },
+          "detail": {
+            "en": "Comics and novels show their Bangumi score, no account needed. Sign in under Settings › Bangumi to rate books, set their status, and record the chapters you finish.",
+            "zh-Hans": "漫画和小说会显示 Bangumi 评分，无需账号。在“设置 › Bangumi”登录后，可以给书打分、设置状态，并记录读完的章节。",
+            "zh-Hant": "漫畫和小說會顯示 Bangumi 評分，無需帳號。在「設定 › Bangumi」登入後，可以給書評分、設定狀態，並記錄讀完的章節。",
+            "ja": "マンガと小説に Bangumi の評価が表示されます。アカウントは不要です。「設定 › Bangumi」でサインインすると、評価や状態をつけたり、読み終えた話を記録したりできます。",
+            "ko": "만화와 소설에 Bangumi 평점이 표시되며, 계정은 필요하지 않습니다. '설정 › Bangumi'에서 로그인하면 책을 평가하고, 상태를 정하고, 다 읽은 회차를 기록할 수 있습니다."
+          }
+        },
+        {
+          "symbol": "antenna.radiowaves.left.and.right",
+          "title": {
+            "en": "Live TV",
+            "zh-Hans": "直播",
+            "zh-Hant": "直播",
+            "ja": "ライブ",
+            "ko": "라이브"
+          },
+          "detail": {
+            "en": "The Live page starts with your recent channels, and favorites and recent channels stay at hand in the player's channel list, which now goes through all of a live platform's rooms. On iPhone and iPad, change channels with the arrows beside Play or a sideways slide.",
+            "zh-Hans": "直播页面最上面是最近频道。播放器的频道列表里随时能找到收藏和最近频道，也会列出直播平台的全部直播间。在 iPhone 和 iPad 上，可以点播放键两侧的箭头或左右滑动来换台。",
+            "zh-Hant": "直播頁面最上面是最近頻道。播放器的頻道列表裡隨時能找到收藏和最近頻道，也會列出直播平台的全部直播間。在 iPhone 和 iPad 上，可以點播放鍵兩側的箭頭或左右滑動來換台。",
+            "ja": "ライブのページの先頭に最近のチャンネルが並びます。プレーヤーのチャンネル一覧では、お気に入りと最近のチャンネルをいつでも選べ、配信プラットフォームのすべての部屋を見られます。iPhone と iPad では、再生ボタンの両側の矢印や横スライドでチャンネルを切り替えられます。",
+            "ko": "라이브 페이지 맨 위에 최근 채널이 표시됩니다. 플레이어의 채널 목록에서 즐겨찾기와 최근 채널을 언제든 고를 수 있고, 라이브 플랫폼의 모든 방을 볼 수 있습니다. iPhone과 iPad에서는 재생 버튼 양옆의 화살표나 옆으로 밀기로 채널을 바꿀 수 있습니다."
+          }
+        },
+        {
+          "symbol": "play.rectangle",
+          "title": {
+            "en": "Picture, Sound and Alerts",
+            "zh-Hans": "画质、音效与更新提醒",
+            "zh-Hant": "畫質、音效與更新提醒",
+            "ja": "映像、音声、通知",
+            "ko": "화질, 음향, 알림"
+          },
+          "detail": {
+            "en": "Bilibili videos can play in Dolby Vision and Dolby Atmos where your account and screen allow it. On system version 26 or later, turn on Lossless Atmos & DTS:X in Settings › Playback to hear the height channels of TrueHD Atmos and DTS:X. On iPhone and iPad, new-episode alerts now arrive with the app closed.",
+            "zh-Hans": "在账号和屏幕支持时，哔哩哔哩视频可以用杜比视界和杜比全景声播放。系统版本为 26 或更高时，在“设置 › 播放”打开“无损全景声与 DTS:X”，可以听到 TrueHD 全景声和 DTS:X 的高度声道。在 iPhone 和 iPad 上，关闭 App 后也能收到新剧集提醒。",
+            "zh-Hant": "在帳號和螢幕支援時，嗶哩嗶哩影片可以用杜比視界和杜比全景聲播放。系統版本為 26 或更高時，在「設定 › 播放」打開「無損全景聲與 DTS:X」，可以聽到 TrueHD 全景聲和 DTS:X 的高度聲道。在 iPhone 和 iPad 上，關閉 App 後也能收到新劇集提醒。",
+            "ja": "アカウントと画面が対応していれば、Bilibili の動画を Dolby Vision と Dolby Atmos で再生できます。システムのバージョンが 26 以降なら、「設定 › 再生」で「ロスレス Atmos と DTS:X」をオンにすると、TrueHD Atmos と DTS:X の高さ方向の音も聞こえます。iPhone と iPad では、アプリを閉じていても新しいエピソードの通知が届きます。",
+            "ko": "계정과 화면이 지원하면 Bilibili 동영상을 Dolby Vision과 Dolby Atmos로 재생할 수 있습니다. 시스템 버전이 26 이상이면 '설정 › 재생'에서 '무손실 Atmos 및 DTS:X'를 켜서 TrueHD Atmos와 DTS:X의 높이 채널까지 들을 수 있습니다. iPhone과 iPad에서는 앱을 닫아도 새 회차 알림이 도착합니다."
+          }
+        },
+        {
+          "symbol": "appletv",
+          "title": {
+            "en": "Apple TV",
+            "zh-Hans": "Apple TV",
+            "zh-Hant": "Apple TV",
+            "ja": "Apple TV",
+            "ko": "Apple TV"
+          },
+          "detail": {
+            "en": "Year in Review now plays on Apple TV. In comics the remote reaches every book and reader button, and the controls hide when you're done with them. You can edit the words of a subtitle search.",
+            "zh-Hans": "Apple TV 上也能播放“年度回顾”。看漫画时，遥控器可以选中每一本书和阅读器的每个按钮，用完后控制栏会自动隐藏。搜索字幕时可以修改关键词。",
+            "zh-Hant": "Apple TV 上也能播放「年度回顧」。看漫畫時，遙控器可以選取每一本書和閱讀器的每個按鈕，用完後控制列會自動隱藏。搜尋字幕時可以修改關鍵字。",
+            "ja": "「年間まとめ」を Apple TV でも再生できます。マンガでは、リモコンですべての本とリーダーのボタンを選べ、使い終わったコントロールは自動で隠れます。字幕を検索する言葉も変更できます。",
+            "ko": "Apple TV에서도 '올해 돌아보기'를 재생할 수 있습니다. 만화에서는 리모컨으로 모든 책과 리더의 버튼을 선택할 수 있으며, 다 쓴 컨트롤은 자동으로 숨겨집니다. 자막을 검색할 때 검색어를 바꿀 수 있습니다."
+          },
+          "platforms": [
+            "tvos"
+          ]
+        },
+        {
+          "symbol": "calendar",
+          "title": {
+            "en": "Year in Review",
+            "zh-Hans": "年度回顾",
+            "zh-Hant": "年度回顧",
+            "ja": "年間まとめ",
+            "ko": "올해 돌아보기"
+          },
+          "detail": {
+            "en": "On the Mac, Year in Review now plays in the window. Sharing your year earns 10 points once someone opens the link.",
+            "zh-Hans": "在 Mac 上，“年度回顾”现在会直接在窗口里播放。分享你的年度回顾，有人打开链接后可得 10 积分。",
+            "zh-Hant": "在 Mac 上，「年度回顧」現在會直接在視窗裡播放。分享你的年度回顧，有人打開連結後可得 10 積分。",
+            "ja": "Mac では、「年間まとめ」がウインドウの中で再生されるようになりました。年間まとめを共有すると、だれかがリンクを開いたときに 10 ポイントもらえます。",
+            "ko": "이제 Mac에서 '올해 돌아보기'가 창 안에서 재생됩니다. 올해 돌아보기를 공유하고 누군가 링크를 열면 10포인트를 받습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "iphone",
+          "title": {
+            "en": "Floating Tab Bar on iOS 17 and 18",
+            "zh-Hans": "iOS 17 和 18 的悬浮标签栏",
+            "zh-Hant": "iOS 17 和 18 的懸浮標籤列",
+            "ja": "iOS 17 と 18 のフローティングタブバー",
+            "ko": "iOS 17과 18의 떠 있는 탭 막대"
+          },
+          "detail": {
+            "en": "On iPhones with iOS 17 or 18, the tab bar is now a floating glass capsule that matches the mini player. On iPad, Now Playing fills the whole screen.",
+            "zh-Hans": "在使用 iOS 17 或 18 的 iPhone 上，标签栏现在是一条悬浮的玻璃胶囊，与迷你播放器风格一致。在 iPad 上，“正在播放”会铺满整个屏幕。",
+            "zh-Hant": "在使用 iOS 17 或 18 的 iPhone 上，標籤列現在是一條懸浮的玻璃膠囊，與迷你播放器風格一致。在 iPad 上，「正在播放」會鋪滿整個螢幕。",
+            "ja": "iOS 17 または 18 の iPhone では、タブバーがミニプレーヤーに合わせたガラスのカプセルになり、画面に浮かびます。iPad では「再生中」が画面全体に表示されます。",
+            "ko": "iOS 17 또는 18을 쓰는 iPhone에서 탭 막대가 미니 플레이어와 어울리는 떠 있는 유리 캡슐로 바뀌었습니다. iPad에서는 '지금 재생 중'이 화면 전체를 채웁니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Fixes",
+            "zh-Hans": "修复",
+            "zh-Hant": "修正",
+            "ja": "修正",
+            "ko": "수정 사항"
+          },
+          "detail": {
+            "en": "The app no longer quits when you go to the next episode, and the next episode keeps your playback speed. Aliyun Drive films that slow to a crawl switch to the drive's own copy. Subtitles beside a drive's file show from Watch Now too, HDR films no longer stutter in AetherEngine, and posters that failed to load are asked for again.",
+            "zh-Hans": "播放下一集时 App 不再闪退，播放倍速也会保留。阿里云盘的影片变得很慢时，会自动改用网盘自带的转码版本。从“现在观看”打开网盘视频也能找到旁边的字幕，AetherEngine 播放 HDR 影片不再抖动，加载失败的海报会重新获取。",
+            "zh-Hant": "播放下一集時 App 不再閃退，播放倍速也會保留。阿里雲盤的影片變得很慢時，會自動改用網盤自帶的轉碼版本。從「立即觀看」打開網盤影片也能找到旁邊的字幕，AetherEngine 播放 HDR 影片不再抖動，載入失敗的海報會重新取得。",
+            "ja": "次のエピソードに進むときにアプリが終了することがなくなり、再生速度も引き継がれます。Aliyun のクラウドの映画が極端に遅くなると、クラウド側の変換済みの動画に切り替わります。クラウドのファイルと同じ場所にある字幕は「今すぐ観る」からも使え、AetherEngine での HDR 映画のカクつきがなくなり、読み込めなかったポスターは再取得されます。",
+            "ko": "다음 회차로 넘어갈 때 앱이 종료되지 않고, 재생 속도도 그대로 유지됩니다. Aliyun 클라우드의 영화가 매우 느려지면 클라우드가 변환해 둔 영상으로 바뀝니다. 클라우드 파일 옆의 자막을 '지금 보기'에서도 쓸 수 있고, AetherEngine에서 HDR 영화가 끊기지 않으며, 불러오지 못한 포스터는 다시 가져옵니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.66",
       "build": 105,
       "date": "2026-12-26",
@@ -11312,11 +11658,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 105,
+      "build": 107,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 105,
+      "build": 107,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }

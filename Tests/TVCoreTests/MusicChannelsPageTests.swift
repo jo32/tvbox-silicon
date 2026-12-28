@@ -11,9 +11,9 @@ private func source(_ path: String) throws -> String { try String(contentsOf: ro
 struct MusicChannelsPageTests {
     @Test func playOrderThenRecommendedChannelsComeFirstOnEveryPlatform() throws {
         let text = try source("App/MusicOwnSettings.swift")
-        #expect(text.contains("case order, channels, lx, extensions, spiders, servers, local\n"))
+        #expect(text.contains("case order, channels, lx, extensions, spiders, radio, servers, local\n"))
         // Apple TV lists them too, first; it only leaves out Local Music.
-        #expect(text.contains("#if os(tvOS)\n        [.order, .channels, .lx, .extensions, .spiders, .servers]\n        #else\n        allCases"))
+        #expect(text.contains("#if os(tvOS)\n        [.order, .channels, .lx, .extensions, .spiders, .radio, .servers]\n        #else\n        allCases"))
     }
 
     @Test func playOrderAndRecommendedChannelsRowsHaveKubaiArtwork() throws {

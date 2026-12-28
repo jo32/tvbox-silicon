@@ -12,6 +12,7 @@ struct MusicMacMiniPlayer: View {
     @Environment(Store.self) private var store
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var hovering = false
+    @State private var showsSpeed = false
 
     var body: some View {
         let music = store.music
@@ -36,18 +37,9 @@ struct MusicMacMiniPlayer: View {
             // a book plays while the main window is away, so the speed belongs here too.
             if music.offersSpeed {
                 Menu {
-                    Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
-                        ForEach(MusicListeningSpeed.presets, id: \.self) { speed in
-                            Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
-                        }
-                        // A speed dialled in on another device's slider is ticked too.
-                        if !MusicListeningSpeed.presets.contains(music.audiobookSpeed) {
-                            Text(music.audiobookSpeed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(music.audiobookSpeed)
-                        }
-                    }
-                    .pickerStyle(.inline)
+                    MusicSpeedChoices(music: music) { showsSpeed = true }
                 } label: {
-                    Text(music.audiobookSpeed.formatted(.number.precision(.fractionLength(0...2))) + "×")
+                    Text(MusicListeningSpeed.label(music.audiobookSpeed))
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -55,6 +47,7 @@ struct MusicMacMiniPlayer: View {
                 .fixedSize()
                 .help(L10n.text("Playback Speed"))
                 .accessibilityLabel(L10n.text("Playback Speed"))
+                .popover(isPresented: $showsSpeed) { MusicListeningSpeedControls(music: music).frame(width: 300) }
             }
             HStack(spacing: 0) {
                 MusicMacButton(symbol: "backward.fill", label: "Previous", size: 13, prominent: true) { music.previous() }

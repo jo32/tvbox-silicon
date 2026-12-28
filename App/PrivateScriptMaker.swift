@@ -42,7 +42,7 @@ struct PrivateScriptMakerView: View {
                 Button { choosing = true } label: {
                     Label(L10n.text(made == nil ? "Choose a Script…" : "Choose Another Script…"), systemImage: "doc.badge.plus")
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .accessibilityIdentifier("privateScript.choose")
                 if let failure {
                     Label(failure, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary)

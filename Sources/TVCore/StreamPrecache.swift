@@ -22,6 +22,11 @@ public actor StreamPrecache {
     public static let minutesKey = "precacheNextMinutes"
     public static let minuteChoices = [1, 2, 3, 5]
     public static let defaultMinutes = 2
+    /// A ceiling of the viewer's own on one prefix, in megabytes (#4166): minutes of a 4K episode can still
+    /// run to the platform's largest copy, and a small disk wants a say of its own. 0 is no ceiling beyond
+    /// that largest copy, as before.
+    public static let capKey = "precacheNextCapMegabytes"
+    public static let capChoices = [0, 50, 100, 200, 300]
     /// The most one prefix takes, whatever the bitrate: Apple TV has little storage.
     #if os(tvOS)
     static let largestMegabytes = 300
@@ -34,20 +39,30 @@ public actor StreamPrecache {
         return minuteChoices.contains(saved) ? saved : defaultMinutes
     }
 
+    public static func capMegabytes(_ defaults: UserDefaults) -> Int {
+        let saved = defaults.integer(forKey: capKey)
+        return capChoices.contains(saved) ? saved : 0
+    }
+
+    /// The most one prefix may take: the viewer's ceiling where they set one, never past the platform's.
+    static func limit(capMegabytes: Int) -> Int {
+        capMegabytes > 0 ? min(largestMegabytes, capMegabytes) : largestMegabytes
+    }
+
     /// The megabytes `minutes` of video take at `bytesPerSecond`; without a rate, 50 MB a minute (about 6.7 Mb/s, the
     /// old 100 MB default for the default two minutes). Never under 20 MB, which probing a file needs, nor over
     /// `largestMegabytes`.
-    public static func megabytes(minutes: Int, bytesPerSecond: Double?) -> Int {
+    public static func megabytes(minutes: Int, bytesPerSecond: Double?, capMegabytes: Int = 0) -> Int {
         let perMinute = bytesPerSecond.flatMap { $0.isFinite && $0 > 0 ? $0 * 60 / Double(1 << 20) : nil } ?? 50
-        return min(largestMegabytes, max(20, Int((perMinute * Double(max(1, minutes))).rounded(.up))))
+        return min(limit(capMegabytes: capMegabytes), max(20, Int((perMinute * Double(max(1, minutes))).rounded(.up))))
     }
 
     /// The megabytes `seconds` of video take at `bytesPerSecond`, for a short episode's next one fetched
     /// from the start: the first seconds, with room to probe the file.
     /// Without a rate, the same 50 MB a minute `megabytes(minutes:)` assumes.
-    public static func megabytes(seconds: Double, bytesPerSecond: Double?) -> Int {
+    public static func megabytes(seconds: Double, bytesPerSecond: Double?, capMegabytes: Int = 0) -> Int {
         let perSecond = bytesPerSecond.flatMap { $0.isFinite && $0 > 0 ? $0 / Double(1 << 20) : nil } ?? 50.0 / 60
-        return min(largestMegabytes, max(10, Int((perSecond * max(1, seconds)).rounded(.up))))
+        return min(limit(capMegabytes: capMegabytes), max(10, Int((perSecond * max(1, seconds)).rounded(.up))))
     }
 
     /// Playback reaches this percentage before the next episode is fetched, as Senplayer's precache does.

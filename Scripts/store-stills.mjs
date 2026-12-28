@@ -1,6 +1,7 @@
-// The store's things as cut-out pictures (App/Assets.xcassets/Store), after a change in website/src/store. Needs Google
-// Chrome and the website's packages (npm ci in website): node Scripts/store-stills.mjs
-import { spawn } from "node:child_process";
+// The store's things as cut-out pictures (App/Assets.xcassets/Store), and the stage filmed for Apple TV
+// (Config/tvOS/StoreStage.mov), after a change in website/src/store. Needs Google Chrome, ffmpeg and the
+// website's packages (npm ci in website): node Scripts/store-stills.mjs
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -17,7 +18,7 @@ try {
   for (let i = 0; i < 75 && !page; i++) { await sleep(200); page = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).then((list) => list.find((t) => t.type === "page"), () => null); }
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((done) => (socket.onopen = done));
-  const ask = (expression) => new Promise((done) => { socket.onmessage = ({ data }) => done(JSON.parse(data).result?.result?.value); socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { returnByValue: true, expression } })); });
+  const ask = (expression) => new Promise((done) => { socket.onmessage = ({ data }) => done(JSON.parse(data).result?.result?.value); socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { returnByValue: true, awaitPromise: true, expression } })); });
   let made;
   for (let i = 0; i < 150 && !made; i++) { await sleep(200); made = await ask("globalThis.made"); }
   if (!made || made.problem) throw new Error(made?.problem ?? "No pictures");
@@ -28,6 +29,10 @@ try {
     writeFileSync(join(folder, "Contents.json"), JSON.stringify({ images: [{ filename: `store-${name}.png`, idiom: "universal" }], info: { author: "xcode", version: 1 } }, null, 2) + "\n");
   }
   writeFileSync(resolve(root, "App/Assets.xcassets/Store/Contents.json"), JSON.stringify({ info: { author: "xcode", version: 1 } }, null, 2) + "\n");
+  let frames = 0;
+  for (let some; (some = await ask("more()"))?.length; ) for (const picture of some) writeFileSync(join(work, `film-${String(frames++).padStart(4, "0")}.jpg`), Buffer.from(picture.split(",")[1], "base64"));
+  if (frames !== 1080) throw new Error(`${frames} pictures for the film`);
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-framerate", "60", "-i", join(work, "film-%04d.jpg"), "-vf", "scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p10le", "-c:v", "libx265", "-preset", "slow", "-crf", "16", "-x265-params", "keyint=30:log-level=error:aq-mode=3", "-tag:v", "hvc1", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart", resolve(root, "Config/tvOS/StoreStage.mov")]);
   console.log(Object.keys(made).join(", "));
 } finally {
   chrome.kill();

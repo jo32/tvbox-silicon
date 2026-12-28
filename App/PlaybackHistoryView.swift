@@ -117,9 +117,12 @@ struct PlaybackHistoryView: View {
                     }
                 }
                 #if os(iOS)
-                .coordinateSpace(name: Self.selectionSpace)
                 .onPreferenceChange(HistorySelectionFrames.self) { selectionFrames = $0 }
-                .simultaneousGesture(selectionSwipe, including: managing ? .all : .subviews)
+                .modifier(HistorySelectionGesture(active: managing, space: Self.selectionSpace, fallback: selectionSwipe, changed: { selectionMoved(from: $0, to: $1) }) {
+                    swipe = nil; ignoredSwipe = false
+                })
+                // Around the gesture too, which reads its places in it.
+                .coordinateSpace(name: Self.selectionSpace)
                 .onChange(of: swiping) { _, active in
                     if !active { swipe = nil; ignoredSwipe = false }
                 }
@@ -145,21 +148,26 @@ struct PlaybackHistoryView: View {
         DragGesture(minimumDistance: 12, coordinateSpace: .named(Self.selectionSpace))
             .updating($swiping) { _, active, _ in active = true }
             .onChanged { value in
-                guard managing, !ignoredSwipe else { return }
-                if swipe == nil {
-                    guard abs(value.translation.width) > abs(value.translation.height),
-                          let id = selectionFrames.first(where: { $0.value.contains(value.startLocation) })?.key else {
-                        ignoredSwipe = true
-                        return
-                    }
-                    swipe = HistorySwipeSelection(start: value.startLocation, adding: !selected.contains(id))
-                }
-                if var current = swipe {
-                    current.visit(value.location, frames: selectionFrames, eligible: Set(entries.map(\.id)), selected: &selected)
-                    swipe = current
-                    lastSwipe = Date()
-                }
+                let sideways = abs(value.translation.width) > abs(value.translation.height)
+                selectionMoved(from: value.startLocation, to: value.location, sideways: sideways)
             }
+    }
+
+    private func selectionMoved(from start: CGPoint, to point: CGPoint, sideways: Bool = true) {
+        guard managing, !ignoredSwipe else { return }
+        if swipe == nil {
+            guard sideways,
+                  let id = selectionFrames.first(where: { $0.value.contains(start) })?.key else {
+                ignoredSwipe = true
+                return
+            }
+            swipe = HistorySwipeSelection(start: start, adding: !selected.contains(id))
+        }
+        if var current = swipe {
+            current.visit(point, frames: selectionFrames, eligible: Set(entries.map(\.id)), selected: &selected)
+            swipe = current
+            lastSwipe = Date()
+        }
     }
     #endif
 
@@ -404,6 +412,77 @@ enum HistoryFormat {
 
 /// A watched title as a poster card, with progress along the poster's foot. Continue Watching shows
 /// the episode; the History page (`details`) adds the source and where playback resumes.
+#if os(iOS)
+/// The swipe that selects history titles. From iOS 18 a SwiftUI drag anywhere in a scroll view's content holds the scroll
+/// back even when it means to leave it alone, so the page being managed could not be scrolled at all (#10254). There a
+/// UIKit pan takes sideways drags only: an up or down one never begins it, and scrolls. iOS 17 keeps the SwiftUI drag.
+private struct HistorySelectionGesture<Fallback: Gesture>: ViewModifier {
+    let active: Bool
+    let space: String
+    let fallback: Fallback
+    let changed: (CGPoint, CGPoint) -> Void
+    let ended: () -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.gesture(SidewaysPan(active: active, space: space, changed: changed, ended: ended))
+        } else {
+            content.simultaneousGesture(fallback, including: active ? .all : .subviews)
+        }
+    }
+}
+
+@available(iOS 18, *)
+private struct SidewaysPan: UIGestureRecognizerRepresentable {
+    let active: Bool
+    let space: String
+    let changed: (CGPoint, CGPoint) -> Void
+    let ended: () -> Void
+
+    @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var start: CGPoint?
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let moved = pan.translation(in: pan.view)
+            return abs(moved.x) > abs(moved.y)
+        }
+        /// The page's scroll waits for this one to tell the direction, which it does as soon as the finger moves.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer)
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        pan.isEnabled = active
+        return pan
+    }
+    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) {
+        if pan.isEnabled != active { pan.isEnabled = active }
+    }
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        let point = context.converter.location(in: .named(space))
+        switch pan.state {
+        case .began:
+            // Where the finger went down, before it had moved far enough to tell its direction.
+            let moved = context.converter.translation(in: .named(space)) ?? .zero
+            let start = CGPoint(x: point.x - moved.x, y: point.y - moved.y)
+            context.coordinator.start = start
+            changed(start, point)
+        case .changed:
+            if let start = context.coordinator.start { changed(start, point) }
+        case .ended, .cancelled, .failed:
+            context.coordinator.start = nil
+            ended()
+        default: break
+        }
+    }
+}
+#endif
+
 struct HistoryCard: View {
     @Environment(Store.self) private var store
     @Environment(\.stripDrag) private var drag
@@ -707,7 +786,7 @@ struct WatchedMenuButtons: View {
     /// For an episode: it is the last on its line, so watching it finishes the title.
     var lastEpisode = false
     var body: some View {
-        if Incognito.remembers(.of(context)) {
+        if Incognito.remembers(playing: context) {
             let entry = store.playbackHistory.entries.first { $0.id == context.id }
             let here = entry.map { $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag } ?? false
             let watched = wholeTitle ? entry?.isWatched == true : here && entry?.completed == true

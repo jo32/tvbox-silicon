@@ -295,7 +295,7 @@ final class SpeechHLSAudio: SpeechAudioSource {
         let memory = SpeechMemory(data)
         let context = Unmanaged.passUnretained(memory).toOpaque()
         var error = [CChar](repeating: 0, count: 256)
-        guard let input = tvm_open(context, speechMemoryRead, speechMemoryInterrupted, Int64(data.count), &error, Int32(error.count)) else {
+        guard let input = tvm_open_segment(context, speechMemoryRead, speechMemoryInterrupted, Int64(data.count), &error, Int32(error.count)) else {
             throw TVError.unsupported(SpeechFileAudio.message(error))
         }
         defer { tvm_close(input) }
