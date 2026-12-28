@@ -1037,6 +1037,8 @@ private struct TabLongPressPicker: View {
                 if selected { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
             }
             .padding(.vertical, 3)
+            // The whole row, not just the icon and the words (#10553).
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])

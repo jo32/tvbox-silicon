@@ -184,11 +184,16 @@ import UIKit
         }
     }
 
+    /// Many TVs report PLAYING while the stream is still opening and refuse or drop a seek then.
+    private static let resumeSeeks = 4
+
     /// Asks the TV where it is every 1.5 s while it plays what was sent; seeks to `resumeAt` once it has started.
     private func follow(_ target: DLNADevice, operation active: UUID, resumeAt: Double) {
         let renderer = DLNARenderer(target)
         poll = Task { [weak self] in
             var started = false, misses = 0
+            // The seek to where the viewer was, asked again while the TV still plays from the start.
+            var seeks = 0, soughtAt = Date.distantPast
             let deadline = Date().addingTimeInterval(20)
             if let level = try? await renderer.volume(), self?.operation == active { self?.volume = level }
             while !Task.isCancelled {
@@ -205,11 +210,17 @@ import UIKit
                     if state == "PLAYING" || state == "PAUSED_PLAYBACK" { self.paused = state == "PAUSED_PLAYBACK" }
                     // Most TVs refuse a seek until they play; the place the viewer was at comes once they do.
                     if !started, state == "PLAYING" {
-                        started = true
-                        if resumeAt > 5, position < resumeAt - 5 {
+                        // There already, sent somewhere else from here meanwhile, or a TV that can't seek.
+                        if resumeAt <= 5 || position >= resumeAt - 5 || seeks >= Self.resumeSeeks || (seeks > 0 && abs(self.position - resumeAt) > 60 && Date() < heldUntil) {
+                            started = true
+                        } else if Date().timeIntervalSince(soughtAt) > 4 {
+                            seeks += 1; soughtAt = Date()
+                            Diagnostics.shared.record(.info, "cast", "resume seek \(seeks) to=\(Int(resumeAt))s at=\(Int(position))s length=\(Int(duration))s")
                             self.heldUntil = Date().addingTimeInterval(3)
                             self.position = resumeAt
-                            act { try await renderer.seek(to: resumeAt) }
+                            // A refusal isn't the viewer's to read about: it is asked again, or the TV can't seek.
+                            do { try await renderer.seek(to: resumeAt) }
+                            catch { Diagnostics.shared.record(.info, "cast", "resume seek refused: \(error.localizedDescription)") }
                         }
                     } else if !started, Date() > deadline { started = true }
                 } catch {

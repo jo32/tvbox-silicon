@@ -637,6 +637,19 @@ import VideoToolbox
     }
 
     /// A download of Dolby Vision 7 in MKV becomes an MP4 of profile 8.1, as the repackager serves it.
+    /// A download with picture subtitles alone stays an MKV where HDR is shown: the MP4 would lose them (#10484).
+    @Test func aDownloadWithOnlyPictureSubtitlesKeepsThem() {
+        var video = RemuxPlan.Stream(index: 0, kind: .video, codec: "hevc")
+        video.width = 3840; video.height = 1600; video.colorTransfer = 16; video.bitDepth = 10; video.chroma = 420
+        let pictured = RemuxPlan.Stream(index: 1, kind: .subtitle, codec: "hdmv_pgs_subtitle")
+        var text = RemuxPlan.Stream(index: 2, kind: .subtitle, codec: "subrip")
+        text.isText = true
+        #expect(Rewrap.select([video, pictured], hevc: true, showsHDR: true) == nil)
+        #expect(Rewrap.select([video, pictured], hevc: true, showsHDR: false)?.dropped == [pictured])
+        #expect(Rewrap.select([video, pictured, text], hevc: true, showsHDR: true)?.streams == [video, text])
+        #expect(Rewrap.select([video], hevc: true, showsHDR: true)?.streams == [video])
+    }
+
     @Test func dolbyVision7IsRewrappedAs81() async throws {
         let target = FileManager.default.temporaryDirectory.appending(path: "rewrap-dv7-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: target) }
