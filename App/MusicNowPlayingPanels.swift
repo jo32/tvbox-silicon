@@ -432,6 +432,48 @@ struct MusicLyricsWave: Equatable {
     }
 }
 
+/// The list repeat's glyph, shared by the player's button and Up Next's (#10661): two arrows pointing
+/// right while it is off, so it reads apart from Repeat All, and the repeat arrows while it is on.
+struct MusicRepeatSymbol: View {
+    let on: Bool
+    var size: CGFloat = 17
+
+    var body: some View {
+        if !on {
+            let arrowScale = size / 12
+            Canvas { context, size in
+                let lineWidth = 1.34 * arrowScale
+                let start = lineWidth / 2
+                let tip = size.width
+                let headBase = tip - 4 * arrowScale
+                let headHalfHeight = 3 * arrowScale
+                let cornerRadius = 0.65 * arrowScale
+                var shafts = Path()
+                var heads = Path()
+                for centerY in [size.height / 4, size.height * 3 / 4] {
+                    let center = CGPoint(x: headBase, y: centerY)
+                    let top = CGPoint(x: headBase, y: centerY - headHalfHeight)
+                    let point = CGPoint(x: tip, y: centerY)
+                    let bottom = CGPoint(x: headBase, y: centerY + headHalfHeight)
+                    shafts.move(to: CGPoint(x: start, y: centerY))
+                    shafts.addLine(to: CGPoint(x: headBase + start, y: centerY))
+                    heads.move(to: center)
+                    heads.addArc(tangent1End: top, tangent2End: point, radius: cornerRadius)
+                    heads.addArc(tangent1End: point, tangent2End: bottom, radius: cornerRadius)
+                    heads.addArc(tangent1End: bottom, tangent2End: center, radius: cornerRadius)
+                    heads.closeSubpath()
+                }
+                context.stroke(shafts, with: .foreground, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                context.fill(heads, with: .foreground)
+            }
+            .frame(width: 13 * arrowScale, height: 12 * arrowScale)
+        } else {
+            Image(systemName: "repeat")
+                .font(.system(size: size, weight: .semibold))
+        }
+    }
+}
+
 /// The whole queue of what is playing; tapping a song plays it. A listening source's queue is a book's chapters, so its
 /// panel showed the chapters already heard first (#5448); songs now do too (#7859): the ones played stay above the one
 /// playing, dimmed, so going back to one no longer means finding it in its playlist. The count is still what is to come.
@@ -463,16 +505,26 @@ struct MusicUpNext: View {
         Spacer()
         mode(music.playOrder.symbol, label: music.playOrder.label, on: music.playOrder != .inOrder) { music.cyclePlayOrder() }
             .disabled(!music.changesPlayOrder)
-        mode("repeat", label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), on: music.activeListRepeat) { music.toggleListRepeat() }
+        // The same glyph as the player's repeat button (#10661): rightward arrows while off, repeat arrows while on.
+        modeGlyph(label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), on: music.activeListRepeat) {
+            MusicRepeatSymbol(on: music.activeListRepeat, size: 15)
+        } action: { music.toggleListRepeat() }
             .disabled(!music.offersRepeat)
     }
     .padding(.top, 12).padding(.bottom, 6)
 }
 
 private func mode(_ symbol: String, label: String, on: Bool, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
+    modeGlyph(label: label, on: on, glyph: {
         Image(systemName: symbol)
             .font(.system(size: 15, weight: .semibold))
+    }, action: action)
+}
+
+private func modeGlyph<Glyph: View>(label: String, on: Bool, @ViewBuilder glyph: () -> Glyph,
+                                    action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        glyph()
             .foregroundStyle(on ? Color.black : Color.white)
             .frame(width: 46, height: 30)
             .background(Capsule().fill(on ? Color.white.opacity(0.9) : Color.white.opacity(0.14)))
