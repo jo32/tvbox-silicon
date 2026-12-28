@@ -4,6 +4,17 @@ import Testing
 
 /// #3686: Apple TV's Top Shelf reads what the app writes into the App Group container.
 struct TopShelfSnapshotTests {
+    // The extension must read the same viewer's rows even when the app hasn't launched yet (#806, #1050).
+    @Test(arguments: ["App", "AppleSignIn", "iCloud", "iCloud-AppleSignIn", "TopShelf"])
+    func appAndShelfRunAsTheCurrentViewer(_ name: String) throws {
+        let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Config/tvOS")
+        let data = try Data(contentsOf: folder.appending(path: "\(name).entitlements"))
+        let plist = try PropertyListSerialization.propertyList(from: data, format: nil)
+        let entitlements = try #require(plist as? [String: Any])
+        #expect(entitlements["com.apple.developer.user-management"] as? [String] == ["runs-as-current-user"])
+        #expect(entitlements["com.apple.security.application-groups"] as? [String] == ["group.com.jo32.yingxia.tv"])
+    }
+
     @Test func snapshotRoundTripsAndDropsEmptyRows() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("topshelf-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -6,7 +6,7 @@ import AppKit
 #endif
 
 /// Saves the final sampled position and lets the history's background writer finish: before an iPhone, iPad or
-/// Apple TV app is suspended, and before a Mac app quits.
+/// Apple TV app is suspended, and before a Mac or Apple TV app quits.
 @MainActor enum PlaybackHistoryLifecycle {
     #if os(iOS) || os(tvOS)
     static func enterBackground(history: PlaybackHistory) {
@@ -38,19 +38,27 @@ import AppKit
     }
     #endif
 
-    #if os(macOS)
+    #if os(macOS) || os(tvOS)
     private static var terminationObserver: NSObjectProtocol?
-    /// A Mac app exits as soon as `willTerminate` returns, so this waits for the writes, blocking: a few milliseconds.
-    /// `history` is read then, for the profile open at the time.
-    static func saveOnTermination(_ history: @escaping @MainActor @Sendable () -> PlaybackHistory) {
+    /// Switching Apple TV users can terminate the foreground app (#806). As on Mac, finish the writes
+    /// for the profile open at that moment before the notification returns.
+    static func saveOnTermination(_ store: Store) {
         guard terminationObserver == nil else { return }
+        #if os(tvOS)
+        let notification = UIApplication.willTerminateNotification
+        #else
+        let notification = NSApplication.willTerminateNotification
+        #endif
         // No queue: the observer runs on the posting (main) thread before the app exits.
-        terminationObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
-                                                                     object: nil, queue: nil) { _ in
+        terminationObserver = NotificationCenter.default.addObserver(forName: notification, object: nil, queue: nil) { _ in
             MainActor.assumeIsolated {
-                let history = history()
+                let history = store.playbackHistory
                 let session = PlaybackSession.current
                 session?.saveHistory()
+                #if os(tvOS)
+                // Merging another device's changes can queue a final history write too.
+                store.cloudSync?.flushPending()
+                #endif
                 history.waitForPendingWrites()
                 if let playerHistory = session?.history, playerHistory !== history { playerHistory.waitForPendingWrites() }
             }

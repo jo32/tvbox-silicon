@@ -85,9 +85,11 @@ import TVCore
                 .modifier(ThemeTint())
                 #endif
                 .task { Diagnostics.shared.record(.info, "app", "Application scene opened") }
-                #if os(macOS)
+                #if os(macOS) || os(tvOS)
                 // History is written in the background; quitting waits for the last position to reach the disk.
-                .onAppear { [store] in PlaybackHistoryLifecycle.saveOnTermination { store.playbackHistory } }
+                .onAppear { PlaybackHistoryLifecycle.saveOnTermination(store) }
+                #endif
+                #if os(macOS)
                 // The main window comes back the size and place it was left at (#1060).
                 .background { MacWindowFrameAutosave() }
                 #endif
@@ -265,6 +267,13 @@ import TVCore
                 .onChange(of: followAlerts) { _, _ in Task { await FollowNotifications.planAhead(store: store) } }
                 #endif
                 .onChange(of: scenePhase) { _, phase in
+                    #if os(tvOS)
+                    // Control Center can switch viewers before the app reaches the background (#1050).
+                    if phase == .inactive {
+                        PlaybackSession.current?.saveHistory()
+                        store.cloudSync?.flushPending()
+                    }
+                    #endif
                     if phase == .background {
                         #if os(iOS) || os(macOS)
                         // The permission asked for on following a series may have been answered since.

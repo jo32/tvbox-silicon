@@ -28,8 +28,8 @@
 # The iPhone/iPad apps embed their widget extension (<bundle>.widgets, Docs/widgets.md): each app and its extension
 # share the App Group group.<bundle>, and the export signs the extension with "Yingxia [Beta |Pro ]iOS Widgets App Store".
 # The Apple TV app embeds its Top Shelf extension (com.jo32.yingxia.tv.shelf, #3686; com.jo32.yingxia.tv.topshelf is taken at Apple), signed with its own App Store
-# profile "Yingxia tvOS Top Shelf App Store". Both App IDs need the App Groups capability with group.com.jo32.yingxia.tv,
-# and "Yingxia tvOS App Store" must be made again after adding it, or the export fails.
+# profile "Yingxia tvOS Top Shelf App Store". Both targets need App Groups (group.com.jo32.yingxia.tv) and User
+# Management (Runs as Current User, #1050). Check both signing profiles when changing these capabilities.
 set -euo pipefail
 
 TESTFLIGHT_VERSION=${TESTFLIGHT_VERSION:-1.7.7}

@@ -61,8 +61,10 @@ Without a usable group (unsigned builds) the publisher does nothing.
 `YINGXIA_APP_ID` (not `PRODUCT_BUNDLE_IDENTIFIER`, which would give the extension the app's ID too).
 
 Entitlements: the iPhone/iPad app signs with `Config/iOS/<file>.entitlements` (`App`, `iCloud`, `AppleSignIn`,
-`iCloud-AppleSignIn`: the files in `Config/` plus the App Group, picked through `ICLOUD_ENTITLEMENTS`); the Apple TV
-app keeps `Config/<file>.entitlements`. The extensions use `Config/iOS/Widgets.entitlements` and
+`iCloud-AppleSignIn`, picked through `ICLOUD_ENTITLEMENTS`). The Apple TV app uses the corresponding file in
+`Config/tvOS/` and its Top Shelf uses `Config/tvOS/TopShelf.entitlements`. Both run as the current Apple TV user
+so the app and the Home Screen read the same person's library. Within that user's library, only the main Yingxia
+profile syncs through iCloud. The WidgetKit extensions use `Config/iOS/Widgets.entitlements` and
 `Config/macOS/Widgets.entitlements` (sandboxed), the Mac app `Config/macOS/App.entitlements`.
 
 ## Privacy
