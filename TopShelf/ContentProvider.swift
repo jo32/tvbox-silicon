@@ -8,9 +8,9 @@ import TVServices
 /// the app's own Top Shelf image.
 final class ContentProvider: TVTopShelfContentProvider {
     override func loadTopShelfContent(completionHandler: @escaping ((any TVTopShelfContent)?) -> Void) {
-        guard let storage = TopShelfStorage.appGroup(), let snapshot = storage.read(), !snapshot.sections.isEmpty else {
-            return completionHandler(nil)
-        }
+        guard let storage = TopShelfStorage.appGroup(), let snapshot = storage.read() else { return completionHandler(nil) }
+        // Rows that were emptied (the history deleted) are answered as empty content, which the system shows its image for
+        // too: after nil, an Apple TV went on showing the rows it had (#10455).
         let sections = snapshot.sections.map { section in
             let collection = TVTopShelfItemCollection(items: section.items.map { Self.item($0, in: section, storage: storage) })
             collection.title = section.title
