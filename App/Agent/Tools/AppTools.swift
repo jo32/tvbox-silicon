@@ -11,7 +11,8 @@ import TVCore
             AppTool("app_state", .read, """
                 What the viewer sees now: the page, the sections they can open, what plays in the video player and \
                 the music player, the platform, the app's language and how many subscriptions and sources are on. \
-                Call it first when a request depends on the screen ("pause this", "what is playing").
+                Call it first when a request depends on the screen ("pause this", "what is playing"). in_background means \
+                another app is in front: the viewer has to open this one to see what you open or play.
                 """, Schema.object()) { _ in state(context) },
 
             AppTool("open_page", .read, """
@@ -68,7 +69,17 @@ import TVCore
             "sources": .num(config.map { config in config.sites.filter { !store.hiddenSources.contains($0, origin: config.origin) }.count } ?? 0),
             "live_sources": .num(store.liveSources.count),
             "busy": store.importing ? .bool(true) : nil,
+            "in_background": inBackground ? .bool(true) : nil,
         ])
+    }
+
+    /// Another app is in front: only an agent on another machine sees that.
+    private static var inBackground: Bool {
+        #if os(iOS)
+        UIApplication.shared.applicationState == .background
+        #else
+        false
+        #endif
     }
 
     private static func open(_ args: AgentArguments, _ context: AgentToolContext) async throws -> JSONValue {

@@ -237,6 +237,19 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
         if music.offersQuality { items.append(MusicTVSoundMenus.quality(music)) }
         // The equalizer's presets, levelling and crossfade at hand; the bands and effects are in Music Settings › Sound.
         items.append(MusicTVSoundMenus.sound())
+        // A book's speed, which the other devices already had: the usual ones, then 0.05× at a time (#4864).
+        if music.offersSpeed {
+            let speed = music.audiobookSpeed
+            let rates = MusicListeningSpeed.presets + (MusicListeningSpeed.presets.contains(speed) ? [] : [speed])
+            var choices = rates.map { rate in
+                UIAction(title: MusicListeningSpeed.label(rate), state: rate == speed ? .on : .off) { _ in music.setAudiobookSpeed(rate) } as UIMenuElement
+            }
+            for (faster, title, symbol) in [(false, "0.05× Slower", "minus"), (true, "0.05× Faster", "plus")] {
+                guard let next = MusicListeningSpeed.stepped(speed, faster: faster) else { continue }
+                choices.append(UIAction(title: L10n.text(title), image: UIImage(systemName: symbol)) { _ in music.setAudiobookSpeed(next) })
+            }
+            items.append(UIMenu(title: L10n.text("Playback Speed"), subtitle: MusicListeningSpeed.label(speed), image: MenuIcon.uiImage("speedometer"), children: choices))
+        }
         // A book's intro and outro, for all its chapters (#1486); never a song's.
         if music.canSkip {
             items.append(SkipTimesMenu.make(music.skipSettings, set: { music.applySkipSettings($0) }, mark: { music.markSkip(intro: $0) }))

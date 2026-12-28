@@ -588,3 +588,31 @@ private struct MusicDownloadDuplicateKey: Hashable {
             .joined(separator: " ")
     }
 }
+
+/// The order Cached Songs lists its songs in (#10257, #10256).
+public enum MusicDownloadSort: String, CaseIterable, Sendable {
+    case recentlySaved, title, artist
+
+    /// The downloads in this order, narrowed to those whose title, artist or album matches `query`
+    /// (case and width folded, as search folds them). An empty query keeps them all.
+    public func applied(to downloads: [MusicDownload], query: String = "") -> [MusicDownload] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let kept = needle.isEmpty ? downloads : downloads.filter { download in
+            let track = download.track
+            return [track.title, track.artistLine, track.album ?? ""].contains {
+                $0.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) != nil
+            }
+        }
+        switch self {
+        case .recentlySaved: return kept.sorted { ($0.finished ?? $0.created) > ($1.finished ?? $1.created) }
+        case .title: return kept.sorted { $0.track.title.localizedStandardCompare($1.track.title) == .orderedAscending }
+        case .artist:
+            return kept.sorted {
+                let order = $0.track.artistLine.localizedStandardCompare($1.track.artistLine)
+                return order == .orderedSame
+                    ? $0.track.title.localizedStandardCompare($1.track.title) == .orderedAscending
+                    : order == .orderedAscending
+            }
+        }
+    }
+}

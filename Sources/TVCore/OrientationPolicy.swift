@@ -56,10 +56,13 @@ public struct OrientationPolicy: Sendable, Equatable {
     public private(set) var lockedLandscape = false
     public private(set) var portraitHoldCount = 0
     public private(set) var standalonePlayerCount = 0
+    /// The way the screen stays while the player's controls are locked, however the phone is turned (#10368).
+    public private(set) var held: Allowed?
 
     public init() {}
 
     public var allowed: Allowed {
+        if let held { return held }
         if lockedLandscape { return .landscape }
         if portraitHoldCount > 0 && standalonePlayerCount == 0 { return .portrait }
         return .allButUpsideDown
@@ -69,6 +72,13 @@ public struct OrientationPolicy: Sendable, Equatable {
     public mutating func set(landscape: Bool) -> Request {
         lockedLandscape = landscape
         return landscape ? .landscape : .portrait
+    }
+
+    /// Keeps the screen as it is while the controls are locked, or lets it turn again. Never turns it itself.
+    public mutating func hold(_ way: Allowed?) -> Request? {
+        let before = allowed
+        held = way
+        return before == allowed ? nil : .refresh
     }
 
     /// Drops a landscape lock when closing the player or unfolding iPhone Duo to its inner display.

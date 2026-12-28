@@ -279,7 +279,7 @@ public enum HLSRemux {
         let memory = MemoryMedia(data)
         let context = Unmanaged.passUnretained(memory).toOpaque()
         var error = [CChar](repeating: 0, count: 256)
-        guard let input = tvm_open(context, memoryRead, memoryInterrupted, Int64(data.count), &error, Int32(error.count)) else {
+        guard let input = tvm_open_segment(context, memoryRead, memoryInterrupted, Int64(data.count), &error, Int32(error.count)) else {
             throw TVError.unsupported(message(error))
         }
         defer { tvm_close(input) }
@@ -663,7 +663,11 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
             lock.withLock { if runs.contains(index) { initializations[index] = fresh } }
             outputs = fresh
         }
-        guard let data = outputs?[track] else { throw TVError.unsupported("segment \(index) has no track \(track)") }
+        guard let data = outputs?[track] else {
+            let error = TVError.unsupported("segment \(index) has no track \(track)")
+            Diagnostics.shared.failure("remux", "hls init=\(index) track=\(track)", error)
+            throw error
+        }
         return data
     }
 
@@ -672,7 +676,11 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
             if track == 0 { playing = index }
             if !closed, segment(at: index + 1) != nil { _ = try? start(index + 1) }
         }
-        guard let data = try await output(index).media[track] else { throw TVError.unsupported("segment \(index) has no track \(track)") }
+        guard let data = try await output(index).media[track] else {
+            let error = TVError.unsupported("segment \(index) has no track \(track)")
+            Diagnostics.shared.failure("remux", "hls segment=\(index) track=\(track)", error)
+            throw error
+        }
         return data
     }
 

@@ -17,7 +17,7 @@ import Observation
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         enabled = defaults.bool(forKey: "sourceOrder.enabled")
-        keys = defaults.stringArray(forKey: "sourceOrder.v1") ?? []
+        keys = defaults.packedList(forKey: "sourceOrder.v1") ?? []
     }
     /// Nothing arranged yet: `arrange` keeps the order it is given.
     public var isEmpty: Bool { keys.isEmpty }
@@ -51,7 +51,7 @@ import Observation
     public func save(_ sites: [Site], origin: URL) {
         let ordered = sites.map { key($0, origin: origin) }, listed = Set(ordered)
         keys = ordered + keys.filter { !listed.contains($0) }
-        defaults.set(keys, forKey: "sourceOrder.v1")
+        defaults.set(packedList: keys, forKey: "sourceOrder.v1")
         revision += 1
         onChange?()
     }
@@ -61,7 +61,7 @@ import Observation
         let next = EpisodeSkipSettings.rescope(keys, from: old, to: new)
         guard next != keys else { return }
         keys = next
-        defaults.set(keys, forKey: "sourceOrder.v1")
+        defaults.set(packedList: keys, forKey: "sourceOrder.v1")
         revision += 1
         onChange?()
     }
@@ -72,7 +72,7 @@ import Observation
     public func adopt(_ keys: [String]) {
         guard keys != self.keys else { return }
         self.keys = keys
-        defaults.set(keys, forKey: "sourceOrder.v1")
+        defaults.set(packedList: keys, forKey: "sourceOrder.v1")
         revision += 1
     }
 }

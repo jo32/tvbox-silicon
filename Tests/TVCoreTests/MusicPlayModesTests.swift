@@ -24,6 +24,9 @@ private func json(_ text: String) throws -> JSONValue { try JSONDecoder().decode
     #expect(MusicPlayOrder.shuffle.next(canShuffle: true, canRepeatOne: false) == .inOrder)
     #expect(MusicPlayOrder.inOrder.next(canShuffle: false, canRepeatOne: false) == .inOrder)
     #expect(MusicPlayOrder.repeatOne.symbol == "repeat.1" && MusicPlayOrder.shuffle.symbol == "shuffle")
+    // #10314: In Order is its own glyph, not Shuffle unlit, in the player and in menus alike.
+    #expect(MusicPlayOrder.inOrder.symbol == "list.number" && MusicPlayOrder.inOrder.menuSymbol == "list.number")
+    #expect(Set(MusicPlayOrder.allCases.map(\.symbol)).count == MusicPlayOrder.allCases.count)
     // In a menu In Order must not draw Shuffle's arrows again (#9261).
     #expect(Set(MusicPlayOrder.allCases.map(\.menuSymbol)).count == MusicPlayOrder.allCases.count)
 }

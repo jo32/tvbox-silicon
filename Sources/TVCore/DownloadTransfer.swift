@@ -63,12 +63,22 @@ struct TransferPlan: Codable, Sendable {
 enum TransferError: LocalizedError, Equatable {
     /// The address answered 401/403/404/410: links from most sources expire, so the episode is resolved again.
     case expired(Int)
+    /// Nothing listens any more at an address on this device: iOS takes back a suspended app's listeners, and a plugin's
+    /// server comes back on another port. The episode is resolved again, as with a link that expired (#10546).
+    case serverGone
     case http(Int)
     case live, protected, notMedia, rangeLost, incomplete, noSpace(needed: Int64, available: Int64)
     var retriable: Bool {
         switch self {
         case .http(let status): status == 429 || status >= 500 || status == 0
         case .incomplete: true
+        default: false
+        }
+    }
+    /// Asking the source for the episode's link again may help.
+    var renews: Bool {
+        switch self {
+        case .expired, .serverGone: true
         default: false
         }
     }
@@ -82,6 +92,7 @@ enum TransferError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .expired(let status): L10n.text("The video link stopped working (HTTP %lld) and could not be renewed. Try again later.", status)
+        case .serverGone: URLError(.cannotConnectToHost).localizedDescription
         case .http(let status): L10n.text("The server returned HTTP %lld.", status)
         case .live: L10n.text("Live streams can't be cached.")
         case .protected: L10n.text("This video is protected and can't be cached.")
@@ -133,7 +144,13 @@ struct Transfer: Sendable {
         if let data = try? Data(contentsOf: planFile), let saved = try? JSONDecoder().decode(TransferPlan.self, from: data) {
             plan = try await current(saved)
         }
-        else { plan = try await prepare(try await resolve()); try save(plan) }
+        else {
+            let link = try await resolve()
+            // The plugin's server went between answering and the first byte: asked once more, it answers with its new one.
+            do { plan = try await prepare(link) }
+            catch TransferError.serverGone { plan = try await prepare(try await resolve()) }
+            try save(plan)
+        }
         var renewals = 0
         while finishedFile(plan) == nil {
             try Task.checkCancellation()
@@ -146,12 +163,12 @@ struct Transfer: Sendable {
                 plan = box.plan
                 try save(plan)
                 break
-            } catch TransferError.expired(let status) {
+            } catch let error as TransferError where error.renews {
                 plan = box.plan
                 try? save(plan)
-                guard renewals < 2 else { throw TransferError.expired(status) }
+                guard renewals < 2 else { throw error }
                 renewals += 1
-                Diagnostics.shared.record(.info, "download", "renewing link status=\(status) folder=\(folder.lastPathComponent)")
+                Diagnostics.shared.record(.info, "download", "renewing link reason=\(error) folder=\(folder.lastPathComponent)")
                 plan = try await renew(plan)
                 try save(plan)
             } catch {
@@ -447,7 +464,7 @@ struct Transfer: Sendable {
                     throw CancellationError()
                 } catch let error as URLError where [.notConnectedToInternet, .timedOut, .networkConnectionLost, .cannotConnectToHost,
                                                      .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed, .badServerResponse].contains(error.code) {
-                    failure = error
+                    failure = error.code == .cannotConnectToHost && ["127.0.0.1", "localhost"].contains(url.host() ?? "") ? TransferError.serverGone : error
                 } catch { throw error }
             }
             if refused == urls.count { throw failure }

@@ -138,6 +138,22 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(Transfer.fileExtension(URL(string: "https://drive.example/movie.rmvb")!, mime: "") == "rmvb")
 }
 
+/// Saved as media.mp4 by a build before #5179: named for what it is when it is next played (#10557).
+@Test func aCachedDiscImageNamedMP4TakesItsOwnName() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "renamed-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let saved = folder.appending(path: "media.mp4")
+    try Data([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D]).write(to: saved)
+    #expect(DownloadLibrary.renamed("media.mp4", in: folder) == nil)
+    var disc = Data(count: DiscImage.headLength + 10)
+    disc.replaceSubrange(32_769..<32_774, with: Data("BEA01".utf8))
+    try disc.write(to: saved)
+    #expect(DownloadLibrary.renamed("media.mp4", in: folder) == "media.iso")
+    #expect(try Data(contentsOf: folder.appending(path: "media.iso")) == disc)
+    #expect(!FileManager.default.fileExists(atPath: saved.path))
+}
+
 @Test func savedLyricsReadBackTheSame() throws {
     let lyrics = try #require(MusicLyrics.parse("[00:01.00]故事的小黄花\n[00:05.50]从出生那年就飘着", platform: .qq))
     let decoded = try JSONDecoder().decode(MusicLyrics.self, from: JSONEncoder().encode(lyrics))
@@ -643,4 +659,22 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(library.quality(for: items[1], in: plan)?.name == "4K")
     // Kept across launches.
     #expect(DownloadLibrary(root: root, defaults: defaults).items.first { $0.id == "q0" }?.choice == "1080P")
+}
+
+@Test func cachedSongsSearchAndSort() {
+    // #10257 / #10256: Cached Songs could neither be searched nor reordered.
+    func download(_ title: String, _ artist: String, _ album: String?, _ day: Double) -> MusicDownload {
+        var track = MusicTrack(platform: .qq, songID: title, title: title, artists: [artist])
+        track.album = album
+        var item = MusicDownload(track: track, created: Date(timeIntervalSince1970: day))
+        item.finished = Date(timeIntervalSince1970: day)
+        return item
+    }
+    let downloads = [download("别想他", "高进", nil, 30), download("Alpha", "Zed", "First", 10), download("Beta", "Ann", nil, 20)]
+    #expect(MusicDownloadSort.recentlySaved.applied(to: downloads).map(\.track.title) == ["别想他", "Beta", "Alpha"])
+    #expect(Array(MusicDownloadSort.title.applied(to: downloads).map(\.track.title).prefix(2)) == ["Alpha", "Beta"])
+    #expect(Array(MusicDownloadSort.artist.applied(to: downloads).map(\.track.title).prefix(2)) == ["Beta", "Alpha"])
+    #expect(MusicDownloadSort.recentlySaved.applied(to: downloads, query: "高进").map(\.track.title) == ["别想他"])
+    #expect(MusicDownloadSort.recentlySaved.applied(to: downloads, query: "first").map(\.track.title) == ["Alpha"])
+    #expect(MusicDownloadSort.recentlySaved.applied(to: downloads, query: "nothing").isEmpty)
 }

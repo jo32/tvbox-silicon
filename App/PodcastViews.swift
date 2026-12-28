@@ -550,6 +550,8 @@ struct PodcastShowView: View {
     /// The big title is on screen: the navigation bar leaves the name out until it scrolls away.
     @State private var titleInView = true
     @State private var confirmsUnsubscribe = false
+    /// Newest first, as feeds list them, or oldest first to hear a show from its start (#10296).
+    @StoredSetting("podcast.episodeOrder") private var order = PodcastEpisodeOrder.newestFirst
     @State private var tint: Color?
 
     private var library: PodcastLibrary { store.podcasts }
@@ -570,13 +572,14 @@ struct PodcastShowView: View {
 
     var body: some View {
         let episodes = episodes
+        let listed = order.sorted(episodes)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 #if os(tvOS)
                 MusicNowPlayingButton()
-                tvHeader(episodes).padding(.bottom, 20)
+                tvHeader(episodes, listed: listed).padding(.bottom, 20)
                 #else
-                header(episodes).padding(.bottom, 24)
+                header(episodes, listed: listed).padding(.bottom, 24)
                 #endif
                 if episodes.isEmpty {
                     if loading {
@@ -590,12 +593,27 @@ struct PodcastShowView: View {
                 }
                 #if !os(tvOS)
                 if !episodes.isEmpty {
-                    Text(PodcastText.episodes(episodes.count)).font(.title3.weight(.bold)).monospacedDigit()
-                        .accessibilityAddTraits(.isHeader)
+                    HStack {
+                        Text(PodcastText.episodes(episodes.count)).font(.title3.weight(.bold)).monospacedDigit()
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 8)
+                        Menu {
+                            Picker(L10n.text("Sort By"), selection: $order) {
+                                Text(L10n.text("Newest First")).tag(PodcastEpisodeOrder.newestFirst)
+                                Text(L10n.text("Oldest First")).tag(PodcastEpisodeOrder.oldestFirst)
+                            }
+                        } label: {
+                            Label(L10n.text(order == .newestFirst ? "Newest First" : "Oldest First"), systemImage: "arrow.up.arrow.down")
+                                .font(.subheadline)
+                        }
+                        .menuStyle(.button).buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("Sort By"))
+                        .accessibilityIdentifier("podcast.sort")
+                    }
                 }
                 #endif
-                ForEach(episodes) { episode in
-                    PodcastEpisodeRow(episode: episode, queue: episodes, preview: show)
+                ForEach(listed) { episode in
+                    PodcastEpisodeRow(episode: episode, queue: listed, preview: show)
                 }
             }
             .glassRowInsets()
@@ -683,7 +701,7 @@ struct PodcastShowView: View {
             .accessibilityHidden(true)
     }
 
-    @ViewBuilder private func header(_ episodes: [PodcastEpisode]) -> some View {
+    @ViewBuilder private func header(_ episodes: [PodcastEpisode], listed: [PodcastEpisode]) -> some View {
         let art = MusicArtwork(url: cover, size: PodcastMetrics.showCover, symbol: "dot.radiowaves.left.and.right")
             .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
         VStack(alignment: wide ? .leading : .center, spacing: 18) {
@@ -692,14 +710,14 @@ struct PodcastShowView: View {
                     art
                     VStack(alignment: .leading, spacing: 16) {
                         titleBlock(alignment: .leading)
-                        actions(episodes)
+                        actions(episodes, listed: listed)
                     }
                     Spacer(minLength: 0)
                 }
             } else {
                 art.padding(.top, 6)
                 titleBlock(alignment: .center)
-                actions(episodes)
+                actions(episodes, listed: listed)
             }
             if let summary = PodcastNotes.clean(show?.summary) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -727,17 +745,17 @@ struct PodcastShowView: View {
 
     /// One white pill (Play Latest, or Continue Playing with the time left); the subscription beside it as glass:
     /// a "+ Subscribe" pill that folds into a round check once subscribed; and More, a round glass button.
-    @ViewBuilder private func actions(_ episodes: [PodcastEpisode]) -> some View {
+    @ViewBuilder private func actions(_ episodes: [PodcastEpisode], listed: [PodcastEpisode]) -> some View {
         let subscribed = library.isSubscribed(feed)
         let size = PodcastMetrics.button
         HStack(spacing: 10) {
-            if let next = next(episodes) {
+            if let next = next(listed) {
                 let state = library.state(of: next)
                 let current = store.music.track?.source?.podcastKey == next.id
                 let resumes = if case .inProgress = state { true } else { false }
-                Button { PodcastPlayer.playOrToggle(next, in: [next], store: store, show: show) } label: {
+                Button { PodcastPlayer.playOrToggle(next, in: listed, store: store, show: show) } label: {
                     PodcastPlayPill(state: state == .played ? .unplayed : state, duration: next.duration, current: current,
-                                    inverted: scheme == .light, title: L10n.text(resumes ? "Continue Playing" : "Play Latest"),
+                                    inverted: scheme == .light, title: L10n.text(resumes ? "Continue Playing" : order == .newestFirst ? "Play Latest" : "Play"),
                                     height: size, stretches: !wide)
                 }
                 .buttonStyle(.plain)
@@ -806,7 +824,7 @@ struct PodcastShowView: View {
     #endif
 
     #if os(tvOS)
-    @ViewBuilder private func tvHeader(_ episodes: [PodcastEpisode]) -> some View {
+    @ViewBuilder private func tvHeader(_ episodes: [PodcastEpisode], listed: [PodcastEpisode]) -> some View {
         let subscribed = library.isSubscribed(feed)
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: MusicLayout.gap + 4) {
@@ -823,10 +841,10 @@ struct PodcastShowView: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 12) {
-                if let next = next(episodes) {
+                if let next = next(listed) {
                     let resumes = if case .inProgress = library.state(of: next) { true } else { false }
-                    Button(L10n.text(resumes ? "Continue Playing" : "Play Latest"), menuIcon: "play.fill") {
-                        PodcastPlayer.play(next, in: [next], store: store, show: show)
+                    Button(L10n.text(resumes ? "Continue Playing" : order == .newestFirst ? "Play Latest" : "Play"), menuIcon: "play.fill") {
+                        PodcastPlayer.play(next, in: listed, store: store, show: show)
                     }
                     .controlButton()
                 }
@@ -844,6 +862,10 @@ struct PodcastShowView: View {
                 if subscribed {
                     Menu {
                         Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { await load(force: true) } }
+                        Picker(L10n.text("Sort By"), selection: $order) {
+                            Text(L10n.text("Newest First")).tag(PodcastEpisodeOrder.newestFirst)
+                            Text(L10n.text("Oldest First")).tag(PodcastEpisodeOrder.oldestFirst)
+                        }
                         Button(L10n.text("Mark All as Played"), menuIcon: "text.badge.checkmark") { library.setPlayed(true, episodes) }
                             .disabled(episodes.isEmpty)
                         Divider()
@@ -934,59 +956,134 @@ struct PodcastNewEpisodesView: View {
     }
 }
 
-/// Radio (#9083): stations the listener added by stream address, played live in the music player.
-/// A station is a name and a stream; there are no episodes, no places and nothing to mark played.
+/// Radio (#9083): stations added by their stream address, and whole radio playlists (#10356), played live in the music
+/// player. There are no episodes, no places and nothing to mark played. This page is for listening: stations are added
+/// and kept on Sources › Music › Radio (owner, 12-27), as every other source.
 struct RadioView: View {
     @Environment(Store.self) private var store
-    private var stations: [RadioStation] { RadioStations.shared.all }
-    @State private var name = ""
-    @State private var address = ""
-    @State private var refused = false
+    @State private var query = ""
+    /// The section picked in the chips; nil shows them all.
+    @State private var picked: String?
+    private var library: RadioStations { RadioStations.shared }
 
-    private var candidate: RadioStation? { RadioStation.make(name: name, address: address) }
+    #if os(tvOS)
+    private static let columns = [GridItem(.adaptive(minimum: 520), spacing: 28)]
+    private static let spacing: CGFloat = 20
+    private static let art: CGFloat = 72
+    #else
+    private static let columns = [GridItem(.adaptive(minimum: 300), spacing: 12)]
+    private static let spacing: CGFloat = 10
+    private static let art: CGFloat = 44
+    #endif
+    /// Search is for a page too long to look through.
+    private static let searchFrom = 12
 
     var body: some View {
+        let sections = library.sections(matching: query)
+        let titles = query.isEmpty ? sections.map(\.title) : []
+        let chosen = picked.flatMap { titles.contains($0) ? $0 : nil }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 #if os(tvOS)
                 MusicNowPlayingButton()
+                RouteLink { MusicSourcesPage(kind: .radio) } label: { Label(L10n.text("Add Station"), systemImage: "plus") }
+                    .glassPill()
+                    .focusSection()
+                    .padding(.bottom, 16)
+                    .accessibilityIdentifier("radio.add")
                 #endif
-                if stations.isEmpty {
-                    EmptyResults(symbol: "antenna.radiowaves.left.and.right", title: L10n.text("No Radio Stations Yet"),
-                                 message: L10n.text("Add a station by its stream address, and it plays live here."))
+                #if os(macOS)
+                Text(L10n.text("Radio")).font(.largeTitle.weight(.bold)).padding(.bottom, 8)
+                #endif
+                ForEach(library.playlists.filter { library.failed.contains($0.id) }) { playlist in
+                    Label(L10n.text("“%@” couldn't be refreshed. Its stations stay as they were.", playlist.title), systemImage: "exclamationmark.triangle")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
-                ForEach(stations) { station in
-                    row(station)
-                }
-                #if !os(tvOS)
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(L10n.text("Add Station")).font(.title3.weight(.bold))
-                    TextField(L10n.text("Station Name"), text: $name)
-                        .textFieldStyle(.roundedBorder)
-                    TextField(L10n.text("Stream Address"), text: $address)
-                        .textFieldStyle(.roundedBorder)
-                        #if os(iOS)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        #endif
-                    if refused {
-                        Label(L10n.text("That isn't a web stream address."), systemImage: "exclamationmark.triangle")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                if titles.count > 1 {
+                    ChipRow(scrollTo: chosen) {
+                        HStack(spacing: 8) {
+                            Chip(title: L10n.text("All"), selected: chosen == nil) { pick(nil) }
+                            ForEach(titles, id: \.self) { title in
+                                Chip(title: title, selected: chosen == title) { pick(title) }.id(title)
+                            }
+                        }
                     }
-                    Button(L10n.text("Add Station")) { add() }
-                        .controlButton(prominent: true)
-                        .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .padding(.bottom, 8)
                 }
-                .padding(.top, 24)
-                #endif
+                if library.all.isEmpty {
+                    empty
+                } else if sections.isEmpty {
+                    EmptyResults(symbol: "magnifyingglass", title: L10n.text("No Results"))
+                } else {
+                    LazyVGrid(columns: Self.columns, alignment: .leading, spacing: Self.spacing) {
+                        ForEach(chosen == nil ? sections : sections.filter { $0.title == chosen }) { section in
+                            Section {
+                                ForEach(section.stations) { row($0) }
+                            } header: {
+                                // One section alone needs no heading: the chip, or the page's title, says it.
+                                if chosen == nil, sections.count > 1 || !query.isEmpty {
+                                    Text(section.title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
+                                }
+                            }
+                        }
+                    }
+                    .id(chosen)
+                    .transition(ContinuousMotion.panelTransition)
+                }
             }
             .glassRowInsets()
             .pageContainer()
         }
         .screenBackdrop()
         .screenTitle(L10n.text("Radio"))
+        .refreshable { await library.refreshAll() }
+        #if os(macOS)
+        .toolbar(removing: .title)
+        #endif
+        #if !os(tvOS)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                RouteLink { MusicSourcesPage(kind: .radio, adds: library.all.isEmpty) } label: { Image(systemName: "plus") }
+                    .help(L10n.text("Add Station")).accessibilityLabel(L10n.text("Add Station"))
+                    .accessibilityIdentifier("radio.add")
+            }
+        }
+        .modifier(RadioSearch(on: library.all.count >= Self.searchFrom, query: $query))
+        #else
+        .onPlayPauseCommand { store.music.toggle() }
+        #endif
+        .task { await library.refreshAll(staleOnly: true) }
         .musicPlayerInset()
+    }
+
+    private func pick(_ title: String?) { withAnimation(ContinuousMotion.settle) { picked = title } }
+
+    @ViewBuilder private var empty: some View {
+        if !library.refreshing.isEmpty {
+            ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+        } else {
+            EmptyResults(symbol: "antenna.radiowaves.left.and.right", title: L10n.text("No Radio Stations Yet"),
+                         message: L10n.text("Add one station, or a whole radio playlist, and it plays live here.")) {
+                #if !os(tvOS)
+                RouteLink { MusicSourcesPage(kind: .radio, adds: true) } label: { Label(L10n.text("Add in Sources"), systemImage: "plus") }
+                    .controlButton(prominent: true)
+                #endif
+            }
+        }
+    }
+
+    /// Most lists have no logos: a quiet tile in Radio's own colour rather than a dark missing cover on every row.
+    @ViewBuilder private func logo(_ station: RadioStation) -> some View {
+        if let url = station.logo {
+            MusicArtwork(url: url, size: Self.art, symbol: "antenna.radiowaves.left.and.right", cornerRadius: 10)
+        } else {
+            Image(systemName: "antenna.radiowaves.left.and.right")
+                .font(.system(size: Self.art * 0.4, weight: .medium)).foregroundStyle(.orange)
+                .frame(width: Self.art, height: Self.art)
+                .background(.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHidden(true)
+        }
     }
 
     private func row(_ station: RadioStation) -> some View {
@@ -1000,37 +1097,46 @@ struct RadioView: View {
             }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: current && store.music.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.title2).foregroundStyle(.orange)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(station.name).font(.body.weight(.medium)).lineLimit(1)
-                    Text(station.stream.host() ?? station.stream.absoluteString)
-                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                }
+                logo(station)
+                Text(station.name).font(.body.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
+                    .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
                 Spacer(minLength: 0)
-                if current {
-                    Image(systemName: "waveform").foregroundStyle(.orange)
-                }
+                Image(systemName: current && store.music.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.subheadline).foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary))
             }
-            .padding(.horizontal, 14).frame(minHeight: 56)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: Self.art + 16, alignment: .leading)
+            #if !os(tvOS)
             .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.06)) }
+            #endif
             .contentShape(.rect(cornerRadius: 14))
         }
-        .buttonStyle(.plain)
+        .glassRow()
         .contextMenu {
-            Button(L10n.text("Remove Station"), menuIcon: "trash", role: .destructive) {
-                RadioStations.shared.remove(station)
+            // A playlist's station would be back with its next refresh: the playlist goes from its own menu.
+            if library.isOwn(station) {
+                Button(L10n.text("Remove Station"), menuIcon: "trash", role: .destructive) {
+                    withAnimation(ContinuousMotion.rows) { library.remove(station) }
+                }
             }
         }
         .accessibilityIdentifier("radio.station")
     }
+}
 
-    private func add() {
-        guard let candidate else { refused = true; return }
-        refused = false
-        RadioStations.shared.add(candidate)
-        name = ""
-        address = ""
+#if !os(tvOS)
+/// The search field, once there are enough stations to need one.
+private struct RadioSearch: ViewModifier {
+    let on: Bool
+    @Binding var query: String
+    func body(content: Content) -> some View {
+        if on {
+            #if os(iOS)
+            content.musicLikedSearch(text: $query, prompt: L10n.text("Search Stations"))
+            #else
+            content.catalogSearchable(text: $query, prompt: L10n.text("Search Stations"))
+            #endif
+        } else { content }
     }
 }
+#endif

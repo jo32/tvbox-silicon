@@ -26,6 +26,8 @@ import UIKit
     var showsSettings = false
     /// Export Conversation opened from the panel.
     var showsExport = false
+    /// Connect Agents opened from the panel.
+    var showsServer = false
 
     private(set) var conversation: AgentConversation?
     /// Why there is no conversation: nothing set up yet, or the connection's client couldn't be made.
@@ -46,9 +48,11 @@ import UIKit
         #if DEBUG
         demo = AssistantDemo.launch
         // `-qaAssistantClosed YES` keeps the demo for a test to open.
-        if (demo != nil && !UserDefaults.standard.bool(forKey: "qaAssistantClosed")) || ["open", "settings"].contains(UserDefaults.standard.string(forKey: "qaAssistant")) {
+        if (demo != nil && !UserDefaults.standard.bool(forKey: "qaAssistantClosed")) || ["open", "settings", "server"].contains(UserDefaults.standard.string(forKey: "qaAssistant")) {
             // `-qaAssistant settings`: Settings › Assistant over the panel.
             showsSettings = UserDefaults.standard.string(forKey: "qaAssistant") == "settings"
+            // `-qaAssistant server`: Connect Agents.
+            showsServer = UserDefaults.standard.string(forKey: "qaAssistant") == "server"
             #if os(macOS) || os(tvOS)
             // An inspector (Mac) or a full-screen cover (Apple TV) asked for before the window is up never shows:
             // open it once the page appears.
@@ -65,6 +69,7 @@ import UIKit
 
     /// Called from the root view: the tools reach the app through the store.
     func attach(_ store: Store) {
+        AssistantServer.shared.attach(store)
         guard self.store !== store else { return }
         self.store = store
         builtFor = nil

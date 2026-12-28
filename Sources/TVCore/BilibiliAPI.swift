@@ -73,9 +73,10 @@ public enum BilibiliAPI {
         return reply
     }
 
-    /// A change to the account, as the web site posts it. Throws Bilibili's message when it refuses.
+    /// A change to the account, as the web site posts it. Throws Bilibili's message when it refuses. `signed` adds the
+    /// web site's signature (WBI), which some calls ask for.
     @discardableResult
-    static func post(_ address: String, _ fields: [String: String]) async throws -> [String: JSONValue] {
+    static func post(_ address: String, _ fields: [String: String], signed: Bool = false) async throws -> [String: JSONValue] {
         let account = account
         guard account.signedIn, let csrf = csrf(account.cookie) else { throw TVError.unsupported(L10n.text("Sign in to Bilibili in Settings first.")) }
         let cookie = await BilibiliSigner.shared.cookie(account: account.cookie)
@@ -84,6 +85,12 @@ public enum BilibiliAPI {
         request.httpMethod = "POST"
         var all = fields
         all["csrf"] = csrf
+        if signed {
+            for field in try await BilibiliSigner.shared.sign(all, cookie: cookie).split(separator: "&") where field.hasPrefix("wts=") || field.hasPrefix("w_rid=") {
+                let pair = field.split(separator: "=", maxSplits: 1)
+                if pair.count == 2 { all[String(pair[0])] = String(pair[1]) }
+            }
+        }
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~")
         request.httpBody = Data(all.keys.sorted().map { "\($0)=\(all[$0]!.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")" }.joined(separator: "&").utf8)
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")

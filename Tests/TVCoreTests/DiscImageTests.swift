@@ -117,6 +117,21 @@ struct DiscImageTests {
         #expect(whole == parts.reduce(Data(), +))
     }
 
+    /// An image of a film's two discs, each in a folder of its own (#10456): the first disc plays.
+    @Test func anImageOfTwoDiscsPlaysItsFirst() async throws {
+        let clip = try DiscFixtures.clip()
+        let times = DiscFixtures.timestamps(clip)
+        let start = try #require(times.min()) / 2, end = (try #require(times.max()) + 3_600) / 2
+        func disc(_ folder: String, playlist: String) -> [UDFImageBuilder.File] {
+            [.init(path: "\(folder)/BDMV/PLAYLIST/\(playlist).mpls", data: DiscFixtures.playlist([.init(clip: "00001", start: start, end: end)])),
+             .init(path: "\(folder)/BDMV/STREAM/00001.m2ts", data: clip)]
+        }
+        let two = UDFImageBuilder(metadata: true, files: disc("Film/DISC2", playlist: "00002") + disc("Film/DISC1", playlist: "00001")).build()
+        #expect(try #require(try await DiscImage.title(MemorySource(two)) as? DiscTitle).summary.contains("00001.mpls"))
+        let dvd = UDFImageBuilder(metadata: false, files: [.init(path: "DVD1/VIDEO_TS/VTS_01_1.VOB", data: Data(count: 9_000))]).build()
+        #expect(try #require(try await DiscImage.title(MemorySource(dvd)) as? DiscTitle).summary == "dvd title-set=1")
+    }
+
     @Test func unplayableImagesSayWhy() async throws {
         #expect(try await DiscImage.title(MemorySource(Data(count: 300_000))) == nil)
         let empty = UDFImageBuilder(metadata: true, files: [.init(path: "DATA/readme.txt", data: Data("hello".utf8))]).build()
