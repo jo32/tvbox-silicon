@@ -1462,7 +1462,7 @@ import CoreAudio
     /// stays down falls back to another line or shows its error.
     private func recoverLoopback(_ code: Int?, channel: Channel, url: URL, generation active: UUID, fromFailure: Bool = true) -> Bool {
         guard let code, [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost].contains(code) else { return false }
-        let ownLoopback = Remux.isRemuxed(url) || EmbeddedJarHost.isPluginProxy(url) || LocalMediaServer.shared.serves(url) || proxy?.serves(url) == true || PlaybackRescue.owns(url)
+        let ownLoopback = servesItself(url) || EmbeddedJarHost.isPluginProxy(url)
         let pluginLoopback = !ownLoopback && PlaybackFailure.isLoopbackRefusal(url, errorCode: code) && renewLink != nil
         guard ownLoopback || pluginLoopback,
               loopbackRecovered.map({ $0.duration(to: .now) > .seconds(60) }) ?? true else { return false }
@@ -1564,7 +1564,8 @@ import CoreAudio
     /// line is tried instead (#2803). A single-line file streamed straight from its server is reopened too (#6493); see
     /// `SilentStall.watches`.
     private func reopenIfSilent(_ item: AVPlayerItem, received: Int64, channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard SilentStall.watches(url, lines: lines.count), !isLive, !savedDownload else { return false }
+        let relay = LoopbackPlaylist.isLoopback(url) && !servesItself(url)
+        guard SilentStall.watches(url, lines: lines.count, relay: relay), !isLive, !savedDownload else { return false }
         let waiting = item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
             && player.reasonForWaitingToPlay == .toMinimizeStalls && pendingResume == nil && !restoringPosition && !seekingSegment
         guard silentStall.update(waiting: waiting, received: received, now: ProcessInfo.processInfo.systemUptime) else { return false }
@@ -1586,10 +1587,24 @@ import CoreAudio
             Diagnostics.shared.record(.warning, "player", "stalled host=\(host) at=\(Int(current))s next to no bytes for \(Int(SilentStall.limit))s attempt=\(attempt) \(report); reopening")
             try? await Task.sleep(for: delay)
             guard let self, self.generation == active, !Task.isCancelled else { return }
+            // The same address went quiet again: the drive's link behind a source's relay may have run out, so the source
+            // is asked for a fresh one.
+            if relay, attempt > 1 {
+                let renewed = await self.renewLink?(channel)
+                guard self.generation == active, !Task.isCancelled else { return }
+                if let renewed, await self.reopen(channel, renewed: renewed, at: current, generation: active, context: "stall renew prepare") { return }
+                guard self.generation == active, !Task.isCancelled else { return }
+            }
             if current > 1 { self.pendingResume = current }
             self.configure(channel, url: url, generation: active)
         }
         return true
+    }
+
+    /// Whether one of the app's own servers on this device answers `url`: the remuxer, a saved download's, the HLS proxy or
+    /// the rescue's. A plugin's server isn't one: it relays another.
+    private func servesItself(_ url: URL) -> Bool {
+        Remux.isRemuxed(url) || LocalMediaServer.shared.serves(url) || proxy?.serves(url) == true || PlaybackRescue.owns(url)
     }
 
     /// AVPlayer can go on waiting in the middle of an episode with ten seconds and more loaded, on a link that only just

@@ -37,10 +37,12 @@ public struct SilentStall: Sendable, Equatable {
 
     /// Whether a quiet stream at `url` is reopened where it was: a drive file (`CloudStreams`), an episode with other lines
     /// to move on to, and a file streamed straight from a server (#6493: an Apple TV MP4 whose server stopped sending
-    /// every ten minutes or so played on only once the episode was opened again). Addresses on this device (plugin
-    /// proxies, the remuxer, the local media server) have their own recovery and are left to it.
-    public static func watches(_ url: URL, lines: Int) -> Bool {
-        if url.scheme == CloudStreams.scheme || lines > 1 { return true }
+    /// every ten minutes or so played on only once the episode was opened again). The app's own servers on this device
+    /// (the remuxer, the local media server) have their own recovery and are left to it. `relay`: the address on this
+    /// device is a source's own relay, which goes quiet with the server behind it, and nothing else notices (#10466: a
+    /// drive file waited at 0 bytes/s for two minutes, until the viewer closed it).
+    public static func watches(_ url: URL, lines: Int, relay: Bool = false) -> Bool {
+        if url.scheme == CloudStreams.scheme || lines > 1 || relay { return true }
         guard url.scheme == "http" || url.scheme == "https", url.host() != nil else { return false }
         return !LoopbackPlaylist.isLoopback(url)
     }

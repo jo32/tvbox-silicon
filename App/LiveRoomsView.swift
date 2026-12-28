@@ -56,7 +56,9 @@ struct LivePlatformView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
-                if trimmed.isEmpty { browse } else { LiveRoomSearch(platform: platform, query: trimmed) }
+                if trimmed.isEmpty { browse } else {
+                    LiveRoomSearch(platform: platform, query: trimmed, signIn: canSignIn ? AnyView(signInPage) : nil) { await lookForSignIn($0) }
+                }
             }.pageContainer()
         }
         .screenBackdrop()
@@ -177,36 +179,7 @@ struct LivePlatformView: View {
                 }.padding(.vertical, 4)
             }
         }
-        if let error {
-            #if !os(tvOS)
-            if needsSignIn, signInFlow != nil || qrPlan != nil || deviceCode {
-                // The Mac has no camera app to hand: the code first. A phone can't scan its own screen: the page first.
-                EmptyPage(symbol: "person.crop.circle.badge.exclamationmark", title: L10n.text("Sign In to %@", platform.name),
-                          message: L10n.text("%@ shows its live rooms once you sign in. The sign-in stays on this device.", platform.name),
-                          action: L10n.text("Sign In"), actionSymbol: "person.crop.circle", perform: {
-                              if deviceCode { deviceSignIn = true; return }
-                              #if os(macOS)
-                              if qrPlan != nil { qrSignIn = true } else { signingIn = true }
-                              #else
-                              if signInFlow != nil { signingIn = true } else { qrSignIn = true }
-                              #endif
-                          }) { EmptyView() }
-                    .padding(.vertical, 24)
-            } else {
-                failure(error)
-            }
-            #else
-            if needsSignIn, qrPlan != nil || deviceCode {
-                EmptyPage(symbol: "person.crop.circle.badge.exclamationmark", title: L10n.text("Sign In to %@", platform.name),
-                          message: L10n.text("%@ shows its live rooms once you sign in. The sign-in stays on this device.", platform.name),
-                          action: deviceCode ? L10n.text("Sign In") : L10n.text("Sign In by QR Code"), actionSymbol: "qrcode",
-                          perform: { if deviceCode { deviceSignIn = true } else { qrSignIn = true } }) { EmptyView() }
-                    .padding(.vertical, 24).tvFocusSection()
-            } else {
-                failure(error)
-            }
-            #endif
-        }
+        if let error { if canSignIn { signInPage } else { failure(error) } }
         if let feed, let area, LiveCatalog.isHome(area), feed.sections.count > 1 || !feed.banners.isEmpty {
             LiveHomeFeedView(feed: feed, areas: areas) { select($0) }
         } else {
@@ -218,6 +191,38 @@ struct LivePlatformView: View {
         }
     }
 
+    /// The platform asks for a sign-in the app can offer.
+    private var canSignIn: Bool {
+        #if os(tvOS)
+        needsSignIn && (qrPlan != nil || deviceCode)
+        #else
+        needsSignIn && (signInFlow != nil || qrPlan != nil || deviceCode)
+        #endif
+    }
+
+    private var signInPage: some View {
+        #if !os(tvOS)
+        // The Mac has no camera app to hand: the code first. A phone can't scan its own screen: the page first.
+        EmptyPage(symbol: "person.crop.circle.badge.exclamationmark", title: L10n.text("Sign In to %@", platform.name),
+                  message: L10n.text("%@ shows its live rooms once you sign in. The sign-in stays on this device.", platform.name),
+                  action: L10n.text("Sign In"), actionSymbol: "person.crop.circle", perform: {
+                      if deviceCode { deviceSignIn = true; return }
+                      #if os(macOS)
+                      if qrPlan != nil { qrSignIn = true } else { signingIn = true }
+                      #else
+                      if signInFlow != nil { signingIn = true } else { qrSignIn = true }
+                      #endif
+                  }) { EmptyView() }
+            .padding(.vertical, 24)
+        #else
+        EmptyPage(symbol: "person.crop.circle.badge.exclamationmark", title: L10n.text("Sign In to %@", platform.name),
+                  message: L10n.text("%@ shows its live rooms once you sign in. The sign-in stays on this device.", platform.name),
+                  action: deviceCode ? L10n.text("Sign In") : L10n.text("Sign In by QR Code"), actionSymbol: "qrcode",
+                  perform: { if deviceCode { deviceSignIn = true } else { qrSignIn = true } }) { EmptyView() }
+            .padding(.vertical, 24).tvFocusSection()
+        #endif
+    }
+
     private func failure(_ error: String) -> some View {
         let shown = ErrorPresentation.summarize(error, fallback: L10n.text("Try again, or choose another source to keep watching."))
         return ErrorState(title: L10n.text("Unable to Load Channels"), message: shown.message,
@@ -227,6 +232,11 @@ struct LivePlatformView: View {
 
     /// Shows `error`, and whether signing in to the plugin's platform would help.
     private func show(_ error: Error) async {
+        await lookForSignIn(error)
+        self.error = ErrorPresentation.reason(for: error)
+    }
+
+    private func lookForSignIn(_ error: Error) async {
         let code = (error as? LivePluginError)?.code
         needsSignIn = platform.plugin != nil && (code == "AUTH_REQUIRED" || code == "AUTH_EXPIRED")
         #if !os(tvOS)
@@ -234,7 +244,6 @@ struct LivePlatformView: View {
         #endif
         if needsSignIn, qrPlan == nil, let id = platform.plugin { qrPlan = await LivePlugins.shared.qrLogin(id) }
         if needsSignIn, !deviceCode, let id = platform.plugin { deviceCode = await LivePlugins.shared.signsInByDeviceCode(id) }
-        self.error = ErrorPresentation.reason(for: error)
     }
 
     private func reload() {
@@ -421,13 +430,21 @@ private struct LiveBannerCard: View {
 private struct LiveRoomSearch: View {
     let platform: LivePlatform
     let query: String
+    /// The page's sign-in, once `failed` found that the platform wants one: only its rooms offered it, and a search ended on
+    /// "Sign in to this platform to see this." with nowhere to do so (#10469).
+    var signIn: AnyView?
+    var failed: (Error) async -> Void = { _ in }
     @State private var rooms: [LiveRoom] = []
     @State private var searching = false
     @State private var error: String?
+    /// Counts the sign-ins, each of which searches again.
+    @State private var signIns = 0
 
     var body: some View {
         Group {
-            if let error {
+            if error != nil, let signIn {
+                signIn
+            } else if let error {
                 let shown = ErrorPresentation.summarize(error, fallback: L10n.text("Check your network connection and try again."))
                 ErrorState(title: L10n.text("Search Failed"), message: shown.message,
                            details: shown.details, symbol: "exclamationmark.magnifyingglass")
@@ -439,7 +456,10 @@ private struct LiveRoomSearch: View {
                 LiveRoomGrid(rooms: rooms)
             }
         }
-        .task(id: query) {
+        .onReceive(NotificationCenter.default.publisher(for: LivePluginAccounts.changed).receive(on: RunLoop.main)) { note in
+            if error != nil, note.object as? String == platform.plugin { signIns += 1 }
+        }
+        .task(id: "\(signIns) \(query)") {
             // The view is reused as query changes; drop the last keyword's rooms so they don't show as this
             // keyword's while the new search is debounced and in flight (as LiveSearchResults does below).
             searching = true; error = nil; rooms = []
@@ -451,6 +471,8 @@ private struct LiveRoomSearch: View {
             catch {
                 guard !Task.isCancelled else { return }
                 Diagnostics.shared.failure("live", "\(platform.id) search", error)
+                await failed(error)
+                guard !Task.isCancelled else { return }
                 self.error = ErrorPresentation.reason(for: error); rooms = []
             }
             if !Task.isCancelled { searching = false }
