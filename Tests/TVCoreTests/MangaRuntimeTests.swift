@@ -425,3 +425,45 @@ private actor MangaPluginGate {
     #expect(info.categoryParts.first?.categories == ["全部"])
     #expect(await gate.requests.count == 2)  // answered from the kept home, not the failing spider
 }
+
+/// A pull to refresh forgets the kept explore answer and nothing else: the same explore page is
+/// asked again instead of serving the ten-minute copy, as the Manga page's refresh relies on.
+@Test func mangaForgetExploreAsksTheExplorePageAgain() async throws {
+    let key = UUID().uuidString
+    let sources = MangaSources(root: FileManager.default.temporaryDirectory.appendingPathComponent(key))
+    sources.list = [MangaInstalledSource(key: key, name: key, version: "1", installed: Date(), revision: "a", kind: "py")]
+    let gate = MangaPluginGate(hold: 0)
+    let runtime = MangaRuntime(sources: sources) { params in
+        _ = await gate.request(params)
+        return ["list": [["vod_id": "comic", "vod_name": "First"]]]
+    }
+    _ = try await runtime.explore(key, page: 0, cursor: nil)
+    _ = try await runtime.explore(key, page: 0, cursor: nil)
+    #expect(await gate.requests.count == 1)  // the kept home answers the second ask
+    await runtime.forgetExplore(key)
+    _ = try await runtime.explore(key, page: 0, cursor: nil)
+    #expect(await gate.requests.count == 2)
+}
+
+/// Signing in on a comic source's website (#10508): no cookies keeps and marks nothing;
+/// the site's cookies land in the jar and the source reads as signed in.
+@Test func mangaWebsiteSignInKeepsCookiesAndMarksTheSource() async throws {
+    let key = UUID().uuidString
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(key)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let data = MangaSourceData(folder: root, accounts: nil)
+    let runtime = MangaRuntime(sources: MangaSources(root: root), sourceData: data)
+    await #expect(throws: TVError.self) { try await runtime.signInOnWebsite(key, cookies: [], cookieFields: []) }
+    #expect(!data.isSignedIn(key))
+    let site = try #require(URL(string: "https://web-sign-in-\(key.lowercased()).example/login"))
+    let cookie = try #require(HTTPCookie(properties: [.name: "session", .value: "kept",
+                                                      .domain: site.host() ?? "", .path: "/"]))
+    // A Cloudflare ticket alone is no sign-in, and never lands in the jar, where the source's User-Agent would spoil it.
+    let ticket = try #require(HTTPCookie(properties: [.name: "cf_clearance", .value: "t", .domain: site.host() ?? "", .path: "/"]))
+    await #expect(throws: TVError.self) { try await runtime.signInOnWebsite(key, cookies: [ticket], cookieFields: []) }
+    try await runtime.signInOnWebsite(key, cookies: [cookie, ticket], cookieFields: [])
+    #expect(!MangaCookieJar.shared.cookies(for: site).contains { $0.name == "cf_clearance" })
+    #expect(data.isSignedIn(key))
+    #expect(MangaCookieJar.shared.cookies(for: site).contains { $0.name == "session" && $0.value == "kept" })
+    MangaCookieJar.shared.remove(for: site)
+}

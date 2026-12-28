@@ -19,8 +19,8 @@ import Observation
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let order = defaults.stringArray(forKey: "tabOrder.v1") ?? []
-        let hiddenKeys = defaults.stringArray(forKey: "hiddenTabs.v1") ?? []
+        let order = defaults.packedList(forKey: "tabOrder.v1") ?? []
+        let hiddenKeys = defaults.packedList(forKey: "hiddenTabs.v1") ?? []
         orderKeys = order
         self.hiddenKeys = hiddenKeys
         orderedScopes = Self.scopes(of: order)
@@ -116,18 +116,18 @@ import Observation
     public func adoptOrder(_ keys: [String]) {
         guard keys != orderKeys else { return }
         orderKeys = keys
-        defaults.set(keys, forKey: "tabOrder.v1")
+        defaults.set(packedList: keys, forKey: "tabOrder.v1")
     }
     public func adoptHidden(_ keys: [String]) {
         guard keys != hiddenKeys else { return }
         hiddenKeys = keys
-        defaults.set(keys, forKey: "hiddenTabs.v1")
+        defaults.set(packedList: keys, forKey: "hiddenTabs.v1")
     }
 
     private func save(order keys: [String]) {
         guard keys != orderKeys else { return }
         orderKeys = keys
-        defaults.set(keys, forKey: "tabOrder.v1")
+        defaults.set(packedList: keys, forKey: "tabOrder.v1")
         onChange?()
     }
     private func save(hidden keys: [String]) {
@@ -135,7 +135,7 @@ import Observation
         let next = keys.filter { seen.insert($0).inserted }
         guard next != hiddenKeys else { return }
         hiddenKeys = next
-        defaults.set(next, forKey: "hiddenTabs.v1")
+        defaults.set(packedList: next, forKey: "hiddenTabs.v1")
         onChange?()
     }
 }

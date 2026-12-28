@@ -225,3 +225,10 @@ private struct ScriptedClient: AgentModelClient {
     #expect(!SearchTitleGroups.isExact(title: "SIVR-06 【VR】标题", keyword: "sivr-059"))
     #expect(!SearchTitleGroups.isExact(title: "Frozen 2", keyword: "frozen"))
 }
+
+@Test func resultsAreNearestToTheWordsFirst() {
+    #expect(SearchTitleGroups.distance(title: "海贼王", keyword: "海賊王") == 0)
+    #expect(SearchTitleGroups.distance(title: "海贼王外传", keyword: "海贼王") == 1)
+    #expect(SearchTitleGroups.distance(title: "One Punch Man", keyword: "海贼王") == 2)
+    #expect(SearchTitleGroups.distance(title: "One Punch Man", keyword: "") == 2)
+}

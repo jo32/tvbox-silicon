@@ -83,7 +83,7 @@ public struct AudioChoice: Equatable, Sendable, Codable {
 
     private static func store(_ choice: AudioChoice?, for scope: String?, source: String?, in defaults: UserDefaults = .standard,
                               incognito: Incognito) {
-        guard incognito.remembers else { return }
+        guard incognito.remembers(title: scope) else { return }
         // Preserve the old single-slot record for its series before replacing the last language.
         if let old = saved(in: defaults), !old.scope.isEmpty, defaults.object(forKey: titleKey(old.scope)) == nil {
             defaults.set(try? JSONEncoder().encode(old), forKey: titleKey(old.scope))

@@ -244,6 +244,23 @@ private struct HeroTintSettingRow: View {
 }
 #endif
 
+private struct HomeHeroPosterSettingRow: View {
+    @StoredSetting(HomeHeroPosterPreference.key) private var showsHomeHeroPoster = HomeHeroPosterPreference.standard
+    var body: some View {
+        #if os(tvOS)
+        TVSettingsToggle(title: L10n.text("Show Home Hero Poster"), isOn: $showsHomeHeroPoster)
+            .accessibilityIdentifier("settings.homeHeroPoster")
+        #else
+        Toggle(isOn: $showsHomeHeroPoster) {
+            FormLabel(symbol: "rectangle.portrait.fill", tint: .orange, title: L10n.text("Show Home Hero Poster"))
+        }
+        .settingsSwitch()
+        .accessibilityIdentifier("settings.homeHeroPoster")
+        .settingsAnchor(.homeHeroPoster)
+        #endif
+    }
+}
+
 /// A row that does something in place, such as clearing the cache: the whole row is the button, led by its icon like
 /// every other row.
 struct SettingsActionRow: View {
@@ -299,6 +316,20 @@ extension View {
         else { buttonStyle(.bordered).buttonBorderShape(.capsule).tint(systemAccent) }
         #else
         if prominent { buttonStyle(.borderedProminent).tint(systemAccent) } else { buttonStyle(.bordered) }
+        #endif
+    }
+}
+
+extension View {
+    /// Switches in the system's own colour: green on iPhone and iPad, the accent on the Mac. Every switch on
+    /// iPhone and iPad takes it: the neutral accent is near-white in Dark Mode, so a switch tinted with it turned white.
+    @ViewBuilder func settingsSwitch() -> some View {
+        #if os(iOS)
+        tint(.green)
+        #elseif os(macOS)
+        tint(systemAccent)
+        #else
+        self
         #endif
     }
 }
@@ -455,7 +486,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
         case .feedback, .telegram, .softwareUpdate, .autoInstallUpdates, .releaseNotes, .website, .shareApp, .licenses:
             .about
         case .watchNow, .assistant, .followAlerts, .subtitleTranslation, .appIcon, .colorTheme,
-             .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle,
+             .appearance, .heroTint, .homeHeroPoster, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle,
              .ratingSources, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
              .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .holdToQuit:
             .appearance
@@ -471,13 +502,13 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
         case .playbackRow(let key):
             switch key {
             case "liveLastChannel", "liveOnAirBadges", "liveSortLines", "liveMergePlaylists", "liveLogoAddress": .liveTV
-            case "videoInfo", "infoHideAfter", "networkSpeed", "networkSpeedAlways", "tagStyle",
+            case "videoInfo", "infoHideAfter", "networkSpeed", "networkSpeedAlways", "dataSaver", "tagStyle",
                  "controlsStyle", "keepControls", "controlsHideDelay": .player
-            case "dolbyVisionFEL", "objectAudio": .picture
+            case "dolbyVisionFEL", "objectAudio", "headphoneSurround": .picture
             case "subtitleStyle", "subtitleSources", "subtitleLanguages", "subtitlePriority", "translationEngine": .subtitles
             default: .playback
             }
-        case .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
+        case .localCache, .aiModels, .enhanceSongs, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
              .metadataProxy, .keepSourceIntro:
             .advanced
         default:
@@ -785,6 +816,8 @@ enum KubaiSymbols {
         "aspectratio.fill": "k-shrink-indigo",
         "bell.badge.fill": "k-bell-alert-red",
         "bell.fill": "k-bell-red",
+        "bell.slash.fill": "k-bell-red",
+        "rectangle.portrait.fill": "k-image-blue",
         "bold": "k-bold-pink",
         "bold.italic.underline": "k-bold-pink",
         "bolt.fill": "k-zap-yellow",
@@ -1263,8 +1296,11 @@ extension View {
             // under the title, and a grouped form takes no scroll edge style. In a window narrow enough that the rows
             // pass under the title, the toolbar leaves the title out (the window keeps it, and the sidebar or the
             // back button says where you are), so rows never run through it (#7403).
+            // Only Settings itself (`glow`), whose toolbar draws no backing. On a page pushed from it the title keeps the
+            // backing there: without one macOS 26 drew it only while the pointer was up there, and rows ran sharp under
+            // the Back button (#9194, #9308).
             Group { if extra > 0 { form.contentMargins(.horizontal, extra, for: .scrollContent) } else { form } }
-                .toolbarTitleLeftOut(extra < Self.titleRoom(title))
+                .toolbarTitleLeftOut(glow && extra < Self.titleRoom(title))
             #else
             if extra > 0 { form.contentMargins(.horizontal, extra, for: .scrollContent) } else { form }
             #endif
@@ -1292,15 +1328,6 @@ extension View {
         } else {
             listRowBackground(SettingsStyle.rowFill)
         }
-        #else
-        self
-        #endif
-    }
-    /// Switches in the system's own colour: green on iPhone and iPad, the accent on the Mac. Every switch on
-    /// iPhone and iPad takes it: the neutral accent is near-white in Dark Mode, so a switch tinted with it turned white.
-    @ViewBuilder func settingsSwitch() -> some View {
-        #if os(iOS)
-        tint(.green)
         #else
         self
         #endif
@@ -1380,6 +1407,7 @@ struct FormSettingsView: View {
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
+    @StoredSetting(DataSaver.key) private var dataSaver = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -1387,8 +1415,10 @@ struct FormSettingsView: View {
     @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    @StoredSetting(FingerprintSkip.enabledKey) private var detectsSkipTimes = false
     @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
     @StoredSetting(ObjectAudio.key) private var rendersObjectAudio = false
+    @StoredSetting(HeadphoneSurround.key) private var surroundsHeadphones = false
     // Settings the desktop player already obeys but this page never showed: ad skipping runs in the
     // HLS proxy, and the controls, skip buttons and held-arrow boost read the rest.
     @StoredSetting(AdSkip.key) private var skipsAds = true
@@ -1409,6 +1439,7 @@ struct FormSettingsView: View {
     #if os(iOS)
     /// Whether Trakt has a sign-in, for its tile; read again whenever Settings shows.
     @State private var traktSignedIn = false
+    @State private var bangumiSignedIn = false
     #endif
     @State private var searchQuery = ""
     @State private var searching = false
@@ -1453,6 +1484,7 @@ struct FormSettingsView: View {
     private var pageTitle: String { L10n.text("Settings") }
     #endif
 
+    @StoredSetting(DownloadLibrary.cachesNextKey) private var cachesNext = false
     var body: some View {
         @Bindable var store = store
         let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1551,8 +1583,8 @@ struct FormSettingsView: View {
         .pageSearchable(text: $searchQuery, isPresented: $searching, placement: searchPlacement, prompt: L10n.text("Search settings"))
         // Refreshed whenever Settings reappears, so a sign-in on the account page shows here.
         #if os(iOS)
-        .task(id: store.profile.id) { traktSignedIn = await TraktAccount.shared.tokens != nil }
-        .onAppear { Task { traktSignedIn = await TraktAccount.shared.tokens != nil } }
+        .task(id: store.profile.id) { traktSignedIn = await TraktAccount.shared.tokens != nil; bangumiSignedIn = await BangumiClient.shared.user != nil }
+        .onAppear { Task { traktSignedIn = await TraktAccount.shared.tokens != nil; bangumiSignedIn = await BangumiClient.shared.user != nil } }
         #endif
         .onAppear { bilibiliSummary = BilibiliAccount.load().summary; douyinSummary = DouyinAccount.load().summary; sourceSignIns = SourceSignIn.all.map { ($0, SourceAccount.load($0.id).summary) }; cloudSummary = CloudProvider.summary() }
         .task(id: store.extrasUnlocked) {
@@ -1702,6 +1734,12 @@ struct FormSettingsView: View {
                 } footer: {
                     if !Trakt.isAvailable { Text(L10n.text("This build has no Trakt key, so Trakt sign-in is unavailable.")) }
                 }
+                // Comics and novels: their scores, and what was read.
+                Section {
+                    FormLink(symbol: "books.vertical", tint: .pink, title: L10n.text("Bangumi")) { BangumiAccountView() }
+                        .settingsAnchor(.bangumi)
+                        .accessibilityIdentifier("settings.bangumi")
+                }
             }
 
         }
@@ -1734,6 +1772,7 @@ struct FormSettingsView: View {
                 .accessibilityIdentifier("settings.appearance")
                 .settingsAnchor(.appearance)
                 HeroTintSettingRow()
+                HomeHeroPosterSettingRow()
                 IconStylePicker()
                 // Which sites' scores a title shows (#5393): all of them until some are turned off.
                 FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }
@@ -1903,6 +1942,13 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.cloudflareChecks")
                 .settingsAnchor(.playbackRow("cloudflareChecks"))
+                // Cached episodes (Library › Offline Cache) keep one ahead (#2492).
+                Toggle(isOn: $cachesNext) {
+                    FormLabel(symbol: "arrow.down.circle.fill", tint: .blue, title: L10n.text("Cache the Next Episode Automatically"), subtitle: L10n.text("Halfway through a cached episode, the next one is cached too."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.cachesNext")
+                .settingsAnchor(.playbackRow("cachesNext"))
                 // Where people look for it first (#1488): the switch, and where each title's times are set.
                 Toggle(isOn: $skipsIntros) {
                     FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Automatically skip intro and outro"), subtitle: SettingsNote.introOutro)
@@ -1917,6 +1963,12 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("lookUpSkipTimes"))
+                // Off unless chosen: recognising reads each episode's opening and ending sound again.
+                Toggle(isOn: $detectsSkipTimes) {
+                    FormLabel(symbol: "waveform", tint: .mint, title: L10n.text("Detect Repeated Intros and Outros"), subtitle: L10n.text("Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular."))
+                }
+                .settingsSwitch()
+                .settingsAnchor(.playbackRow("fingerprintSkip"))
                 FormLink(symbol: "circle.dotted", tint: .indigo, title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                 .settingsAnchor(.playbackRow("loadingAnimation"))
                 FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
@@ -1957,6 +2009,14 @@ struct FormSettingsView: View {
                     .settingsSwitch()
                     .settingsAnchor(.playbackRow("networkSpeedAlways"))
                 }
+                // Smaller artwork on cellular data (#5855); Wi-Fi keeps the full size.
+                Toggle(isOn: $dataSaver) {
+                    FormLabel(symbol: "antenna.radiowaves.left.and.right", tint: .green, title: L10n.text("Data Saver"),
+                              subtitle: L10n.text("On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.dataSaver")
+                .settingsAnchor(.playbackRow("dataSaver"))
                 // How the tags over the seek bar look, and which show (#3935); the player's menu turns them off.
                 FormLink(symbol: "tag.fill", tint: .blue, title: L10n.text("Video Tag Style")) { PlaybackTagStyleView() }
                 .settingsAnchor(.playbackRow("tagStyle"))
@@ -2080,6 +2140,15 @@ struct FormSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.objectAudio")
                     .settingsAnchor(.playbackRow("objectAudio"))
+                }
+                // Surround as binaural stereo on headphones, in AetherEngine (Docs/object-audio.md).
+                if AetherEngineLoader.isAvailable {
+                    Toggle(isOn: $surroundsHeadphones) {
+                        FormLabel(symbol: "headphones", tint: .purple, title: L10n.text("Surround on Headphones"), subtitle: HeadphoneSurround.note)
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.headphoneSurround")
+                    .settingsAnchor(.playbackRow("headphoneSurround"))
                 }
             } header: {
                 Text(L10n.text("Picture"))
@@ -2353,6 +2422,11 @@ struct FormSettingsView: View {
                     .disabled(!Trakt.isAvailable)
                     .accessibilityIdentifier("settings.trakt")
                     .settingsAnchor(.trakt)
+                    Button { openRoute?(Route { AnyView(BangumiAccountView()) }) } label: {
+                        StatusTile(artwork: "k-library-orange", title: L10n.text("Bangumi"), status: L10n.text(bangumiSignedIn ? "Signed In" : "Not Signed In"), on: bangumiSignedIn)
+                    }
+                    .accessibilityIdentifier("settings.bangumi")
+                    .settingsAnchor(.bangumi)
                 }
                 .buttonStyle(SettingsCardButtonStyle())
                 .settingsCardRow()
@@ -2461,6 +2535,7 @@ enum SettingsSearchTarget: Hashable, Sendable {
     case backup
     case iCloudSync
     case trakt
+    case bangumi
     case watchNow
     /// New Episode Alerts, on the Watch Now page (#3875).
     case followAlerts
@@ -2471,6 +2546,7 @@ enum SettingsSearchTarget: Hashable, Sendable {
     case colorTheme
     case appearance
     case heroTint
+    case homeHeroPoster
     case iconStyle
     case mediaBadges
     /// Expand Category Filters, on the Appearance page (#2113).
@@ -2512,6 +2588,8 @@ enum SettingsSearchTarget: Hashable, Sendable {
     case smoothMotion
     case sdrToHDR
     case localCache
+    case aiModels
+    case enhanceSongs
     case jarRuntime
     case diagnostics
     case privacy
@@ -2547,6 +2625,7 @@ enum SettingsSearchTarget: Hashable, Sendable {
         // Rows of pages the Mac's search can't open: their page's row instead.
         case .followAlerts: return Self.watchNow.anchor
         case .subtitleTranslation: return Self.assistant.anchor
+        case .aiModels, .enhanceSongs: return Self.localCache.anchor
         #endif
         case .playbackRow(let key): return "settings.search playback." + key
         default: return "settings.search \(self)"
@@ -2562,6 +2641,7 @@ private enum SettingsSubpage {
     case appearanceTabs
     case watchNow
     case assistant
+    case localCache
 
     @MainActor @ViewBuilder var page: some View {
         switch self {
@@ -2569,6 +2649,7 @@ private enum SettingsSubpage {
         case .appearanceTabs: AppearanceSettingsView()
         case .watchNow: WatchNowSettingsView()
         case .assistant: AssistantSettingsView()
+        case .localCache: CacheSettingsView()
         }
     }
 }
@@ -2578,9 +2659,10 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
+        case .aiModels, .enhanceSongs: return .localCache
         case .watchNowHeroTitle: return .appearanceTabs
         default: return nil
         }
@@ -2605,10 +2687,10 @@ enum SettingsRowAnchor {
     private static var targets: [SettingsSearchTarget] {
         [
             .account, .store, .appLock, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .bangumi, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
-            .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .keepSourceIntro, .metadataProxy, .holdToQuit,
+            .smoothMotion, .sdrToHDR, .localCache, .aiModels, .enhanceSongs, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .keepSourceIntro, .metadataProxy, .holdToQuit,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .website, .shareApp, .licenses,
         ]
     }
@@ -2941,12 +3023,14 @@ private extension FormSettingsView {
                 add(.trakt, title: L10n.text("Trakt"), section: secGeneral,
                     keywords: ["trakt", "scrobble", "watched", "sync", "同步", "观看记录", "看过"])
             }
+            add(.bangumi, title: L10n.text("Bangumi"), section: secGeneral,
+                keywords: ["bangumi", "bgm.tv", "番组计划", "班古米", "评分", "漫画", "小说", "动画", "动漫", "番剧", "同步", "rating", "manga", "novel", "anime", "sync"])
         }
 
         add(.watchNow, title: L10n.text("Watch Now"), section: secGeneral,
             keywords: ["home", "watch now", "recommendations", "首页", "推荐", "立即观看"])
         add(.assistant, title: L10n.text("Assistant"), section: secGeneral, subtitle: L10n.text(assistantOn ? "On" : "Off"),
-            keywords: ["assistant", "ai", "chatgpt", "openai", "gpt", "chat", "api key", "model", "助手", "智能", "人工智能", "聊天", "助理", "アシスタント"])
+            keywords: ["assistant", "ai", "chatgpt", "openai", "gpt", "chat", "api key", "model", "mcp", "agent", "claude code", "codex", "智能体", "助手", "智能", "人工智能", "聊天", "助理", "アシスタント"])
         #if !os(tvOS)
         // Two features What's New sent people to Settings for (#3875): the alerts' switch, and the Assistant that
         // subtitle translation needs (the switch itself is in the player's Subtitles menu).
@@ -2963,6 +3047,9 @@ private extension FormSettingsView {
             keywords: ["color", "theme", "appearance", "dark", "主题", "配色", "外观"])
         add(.appearance, title: L10n.text("Appearance"), section: secGeneral,
             keywords: ["appearance", "light", "dark", "mode", "外观", "深色", "浅色", "夜间"])
+        add(.homeHeroPoster, title: L10n.text("Show Home Hero Poster"), section: secGeneral,
+            subtitle: L10n.text(HomeHeroPosterPreference.current() ? "On" : "Off"),
+            keywords: ["home", "hero", "poster", "hide", "watch now", "主页", "大海报", "首页", "现在观看"])
         #if !os(tvOS)
         add(.heroTint, title: L10n.text("Cover-Tinted Backgrounds"), section: secGeneral,
             keywords: ["cover", "poster", "background", "tint", "discover", "watch now", "appearance", "沉浸色", "封面", "背景", "发现", "现在观看"])
@@ -2997,6 +3084,8 @@ private extension FormSettingsView {
             keywords: ["skip", "intro", "outro", "跳过", "片头", "片尾"])
         add(.playbackRow("lookUpTimes"), title: L10n.text("Look Up Intro and Outro Times Online"), section: secPlayback,
             keywords: ["intro", "outro", "online", "lookup", "片头", "片尾", "在线"])
+        add(.playbackRow("fingerprintSkip"), title: L10n.text("Detect Repeated Intros and Outros"), section: secPlayback,
+            keywords: ["intro", "outro", "detect", "recognise", "fingerprint", "片头", "片尾", "识别"])
         if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
             add(.playbackRow("dolbyVisionFEL"), title: L10n.text("Full Dolby Vision (FEL)"), section: secPlayback,
                 keywords: ["dolby vision", "dv", "fel", "profile 7", "hdr", "aetherengine", "杜比视界", "杜比", "双层"])
@@ -3004,6 +3093,10 @@ private extension FormSettingsView {
         if ObjectAudio.offered(aetherRuns: AetherEngineLoader.isAvailable) {
             add(.playbackRow("objectAudio"), title: L10n.text("Lossless Atmos & DTS:X"), section: secPlayback,
                 keywords: ["truehd", "atmos", "dts:x", "dtsx", "spatial audio", "passthrough", "全景声", "空间音频", "源码", "直通", "音效"])
+        }
+        if AetherEngineLoader.isAvailable {
+            add(.playbackRow("headphoneSurround"), title: L10n.text("Surround on Headphones"), section: secPlayback,
+                keywords: ["headphones", "binaural", "surround", "atmos", "spatial audio", "耳机", "双耳", "双耳渲染", "环绕声", "空间音频"])
         }
         if UIDevice.current.userInterfaceIdiom == .phone {
             add(.playbackRow("fullScreenOrientation"), title: L10n.text("Full Screen Orientation"), section: secPlayback,
@@ -3063,6 +3156,8 @@ private extension FormSettingsView {
             keywords: ["lock", "locked", "screen", "pause", "sleep", "锁屏", "锁定", "暂停", "鎖定", "ロック", "잠금"])
         add(.playbackRow("pauseOnSettings"), title: L10n.text("Pause While Settings Open"), section: secPlayback,
             keywords: ["settings", "panel", "pause", "设置", "暂停", "設定", "설정"])
+        add(.playbackRow("silentSwitch"), title: L10n.text("Respect Silent Switch"), section: secPlayback,
+            keywords: ["silent", "switch", "ring", "mute", "quiet", "静音", "靜音", "サイレント", "무음"])
         add(.playbackRow("buttonSource"), title: L10n.text("Change Source"), section: secPlayback,
             keywords: ["source", "line", "switch", "button", "换源", "线路", "按钮"])
         add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
@@ -3099,6 +3194,8 @@ private extension FormSettingsView {
             keywords: ["info", "bitrate", "fps", "视频信息", "码率", "帧率"])
         add(.playbackRow("infoHideAfter"), title: L10n.text("Hide Video Info After"), section: secPlayback,
             keywords: ["info", "hide", "timer", "视频信息", "隐藏", "自动"])
+        add(.playbackRow("dataSaver"), title: L10n.text("Data Saver"), section: secPlayback,
+            keywords: ["data", "cellular", "traffic", "picture", "poster", "省流量", "流量", "蜂窝", "海报"])
         add(.playbackRow("networkSpeed"), title: L10n.text("Show Network Speed"), section: secPlayback,
             subtitle: L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player."),
             keywords: ["network", "speed", "bitrate", "download", "网速", "速度", "码率", "下载"])
@@ -3120,6 +3217,8 @@ private extension FormSettingsView {
         }
         add(.playbackRow("wifiOnly"), title: L10n.text("Cache on Wi-Fi Only"), section: secPlayback,
             keywords: ["wifi", "cache", "download", "缓存", "流量"])
+        add(.playbackRow("cachesNext"), title: L10n.text("Cache the Next Episode Automatically"), section: secPlayback, subtitle: L10n.text("Halfway through a cached episode, the next one is cached too."),
+            keywords: ["cache", "download", "next", "episode", "offline", "缓存", "下载", "下一集", "自动"])
         add(.playbackRow("autoDelete"), title: L10n.text("Delete Cached Items After"), section: secPlayback,
             keywords: ["cache", "download", "delete", "storage", "缓存", "下载", "删除", "空间"])
         add(.playbackRow("sharper"), title: L10n.text("Sharper Picture"), section: secPlayback,
@@ -3190,6 +3289,8 @@ private extension FormSettingsView {
         add(.showVideoInfo, title: L10n.text("Show Video Info"), section: secPlayback, subtitle: SettingsNote.playbackInfo,
             keywords: ["info", "fps", "bitrate", "codec", "resolution", "信息", "码率", "帧率", "分辨率"])
         // Rows that only show under another one (Always Show, Hide Video Info After) are left out: they may not be there.
+        add(.playbackRow("dataSaver"), title: L10n.text("Data Saver"), section: secPlayback,
+            keywords: ["data", "cellular", "traffic", "picture", "poster", "省流量", "流量", "蜂窝", "海报"])
         add(.playbackRow("networkSpeed"), title: L10n.text("Show Network Speed"), section: secPlayback,
             keywords: ["network", "speed", "bitrate", "download", "网速", "速度", "码率", "下载"])
         add(.playbackRow("bufferAhead"), title: L10n.text("Buffer Ahead"), section: secPlayback, subtitle: BufferAhead.note(),
@@ -3200,6 +3301,8 @@ private extension FormSettingsView {
             keywords: ["speed", "step", "0.1", "倍速", "速度", "微调"])
         add(.playbackRow("lookUpSkipTimes"), title: L10n.text("Look Up Intro and Outro Times Online"), section: secPlayback,
             keywords: ["intro", "outro", "online", "lookup", "片头", "片尾", "在线"])
+        add(.playbackRow("fingerprintSkip"), title: L10n.text("Detect Repeated Intros and Outros"), section: secPlayback,
+            keywords: ["intro", "outro", "detect", "recognise", "fingerprint", "片头", "片尾", "识别"])
         add(.playbackRow("loadingAnimation"), title: L10n.text("Loading Animation"), section: secPlayback,
             keywords: ["loading", "spinner", "animation", "加载", "动画"])
         add(.playbackRow("liveLastChannel"), title: L10n.text("Play Last Channel"), section: secPlayback,
@@ -3213,6 +3316,10 @@ private extension FormSettingsView {
         if ObjectAudio.offered(aetherRuns: AetherEngineLoader.isAvailable) {
             add(.playbackRow("objectAudio"), title: L10n.text("Lossless Atmos & DTS:X"), section: secPlayback,
                 keywords: ["truehd", "atmos", "dts:x", "dtsx", "spatial audio", "passthrough", "全景声", "空间音频", "源码", "直通", "音效"])
+        }
+        if AetherEngineLoader.isAvailable {
+            add(.playbackRow("headphoneSurround"), title: L10n.text("Surround on Headphones"), section: secPlayback,
+                keywords: ["headphones", "binaural", "surround", "atmos", "spatial audio", "耳机", "双耳", "双耳渲染", "环绕声", "空间音频"])
         }
         add(.playbackRow("autoPlay"), title: L10n.text("Play Automatically"), section: secPlayback,
             subtitle: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens."),
@@ -3287,6 +3394,12 @@ private extension FormSettingsView {
 
         add(.localCache, title: L10n.text("Local Cache"), section: secAdvanced,
             keywords: ["cache", "storage", "clear", "clean", "disk", "缓存", "清理", "空间"])
+        add(.aiModels, title: L10n.text("AI Models"), section: secAdvanced,
+            keywords: ["ai", "model", "download", "delete", "anime4k", "waifu2x", "模型", "下载", "上色", "语音"])
+        if MusicEnhancer.isAvailable {
+            add(.enhanceSongs, title: L10n.text("Enhance Low-Bitrate Songs"), section: secAdvanced,
+                keywords: ["music", "song", "mp3", "enhance", "quality", "音乐", "歌曲", "音质", "增强"])
+        }
         if store.extrasUnlocked {
             add(.jarRuntime, title: L10n.text("JAR Runtime and Compatibility"), section: secAdvanced,
                 keywords: ["jar", "java", "jvm", "python", "node", "js", "runtime", "运行时", "兼容"])
@@ -3409,6 +3522,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
+    @StoredSetting(PictureSlide.rightEpisodesKey) private var slidesRightEpisodes = false
     @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     #if os(iOS)
@@ -3417,6 +3531,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     @StoredSetting(LockPause.key) private var pausesOnLock = false
+    @StoredSetting(SilentSwitch.key) private var respectsSilentSwitch = false
     @StoredSetting("player.pauseOnSettings") private var pausesOnSettings = false
     @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
@@ -3458,6 +3573,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
+    @StoredSetting(DataSaver.key) private var dataSaver = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
@@ -3475,11 +3591,14 @@ struct PlaybackSettingsView: View {
     /// The profile's switch for intros and outros, kept with its times rather than in the app's own defaults.
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    @StoredSetting(FingerprintSkip.enabledKey) private var detectsSkipTimes = false
     @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
     @StoredSetting(ObjectAudio.key) private var rendersObjectAudio = false
+    @StoredSetting(HeadphoneSurround.key) private var surroundsHeadphones = false
     /// The speed every video starts at (Settings › Playback), saved on change.
     @State private var playbackSpeed = PlaybackSpeed.standard
     @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
+    @StoredSetting(DownloadLibrary.cachesNextKey) private var cachesNext = false
     var body: some View {
         SettingsPage(title: L10n.text("Playback"), symbol: "slider.horizontal.below.rectangle", glassCards: true) {
             // Where people look for it first (#1488): the switch, and where each title's times are set.
@@ -3502,6 +3621,15 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.onlineSkipTimes")
                 .settingsAnchor(.playbackRow("lookUpTimes"))
             }
+            // Off unless chosen: recognising reads each episode's opening and ending sound again.
+            SettingsGroup(footer: L10n.text("Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular.")) {
+                Toggle(isOn: $detectsSkipTimes) {
+                    FormLabel(symbol: "waveform", tint: .mint, title: L10n.text("Detect Repeated Intros and Outros"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.fingerprintSkip")
+                .settingsAnchor(.playbackRow("fingerprintSkip"))
+            }
             // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
             if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
                 SettingsGroup(footer: DolbyVisionFEL.note) {
@@ -3522,6 +3650,17 @@ struct PlaybackSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.objectAudio")
                     .settingsAnchor(.playbackRow("objectAudio"))
+                }
+            }
+            // Surround as binaural stereo on headphones, in AetherEngine (Docs/object-audio.md).
+            if AetherEngineLoader.isAvailable {
+                SettingsGroup(footer: HeadphoneSurround.note) {
+                    Toggle(isOn: $surroundsHeadphones) {
+                        FormLabel(symbol: "headphones", tint: .purple, title: L10n.text("Surround on Headphones"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.headphoneSurround")
+                    .settingsAnchor(.playbackRow("headphoneSurround"))
                 }
             }
             // iPhone only: the player turns the screen only there (`PlayerOrientation.available`).
@@ -3593,10 +3732,11 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.doubleTap")
                 .settingsAnchor(.playbackRow("doubleTap"))
-                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes) },
-                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes })) {
+                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes, rightEpisodes: slidesRightEpisodes) },
+                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes; slidesRightEpisodes = $0.switchesRightEpisodes })) {
                     Text(L10n.text("Brightness and Volume")).tag(PictureSlide.levels)
                     Text(L10n.text("Switch Episodes")).tag(PictureSlide.episodes)
+                    Text(L10n.text("Brightness Left, Episodes Right")).tag(PictureSlide.rightEpisodes)
                     Text(L10n.text("Off")).tag(PictureSlide.off)
                 } label: {
                     FormLabel(symbol: "arrow.up.and.down", tint: .orange, title: L10n.text("Slide Up or Down"))
@@ -3770,6 +3910,15 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.pauseOnSettings")
                 .settingsAnchor(.playbackRow("pauseOnSettings"))
+                // The Ring/Silent switch silences video and music (#7707). Off unless turned on: the
+                // ambient categories that obey it don't play in the background, as the note says.
+                Toggle(isOn: $respectsSilentSwitch) {
+                    FormLabel(symbol: "bell.slash.fill", tint: .red, title: L10n.text("Respect Silent Switch"),
+                              subtitle: SilentSwitch.note)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.silentSwitch")
+                .settingsAnchor(.playbackRow("silentSwitch"))
                 #endif
                 Toggle(isOn: $keepsControlsVisible) {
                     FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
@@ -3983,6 +4132,14 @@ struct PlaybackSettingsView: View {
                     .accessibilityIdentifier("settings.networkSpeedAlways")
                     .settingsAnchor(.playbackRow("networkSpeedAlways"))
                 }
+                // Smaller artwork on cellular data (#5855); Wi-Fi keeps the full size.
+                Toggle(isOn: $dataSaver) {
+                    FormLabel(symbol: "antenna.radiowaves.left.and.right", tint: .green, title: L10n.text("Data Saver"),
+                              subtitle: L10n.text("On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.dataSaver")
+                .settingsAnchor(.playbackRow("dataSaver"))
                 // On unless turned off (#1534): the tags were always there, and some find them clutter.
                 Toggle(isOn: $showsTags) {
                     FormLabel(symbol: "tag.fill", tint: .blue, title: L10n.text("Show Video Tags"))
@@ -4043,6 +4200,7 @@ struct PlaybackSettingsView: View {
             // Where #2746 looked for it: a phone or a cellular iPad off Wi-Fi spends no mobile data on downloads.
             SettingsGroup(title: L10n.text("Offline Cache"),
                           footer: L10n.text("With Cache on Wi-Fi Only on, downloads wait for Wi-Fi instead of using mobile data.")
+                            + " " + L10n.text("With Cache the Next Episode Automatically on, the next episode is cached halfway through a cached one.")
                             + " " + L10n.text("Cached items older than the chosen age are deleted when the app opens; downloads still in the queue are kept.")) {
                 Toggle(isOn: Binding(get: { DownloadLibrary.shared.wifiOnly }, set: { DownloadLibrary.shared.wifiOnly = $0 })) {
                     FormLabel(symbol: "wifi", tint: .blue, title: L10n.text("Cache on Wi-Fi Only"))
@@ -4050,6 +4208,12 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.downloadsWifiOnly")
                 .settingsAnchor(.playbackRow("wifiOnly"))
+                Toggle(isOn: $cachesNext) {
+                    FormLabel(symbol: "arrow.down.circle.fill", tint: .blue, title: L10n.text("Cache the Next Episode Automatically"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.cachesNext")
+                .settingsAnchor(.playbackRow("cachesNext"))
                 // #5875: a season of cached episodes filled a phone, and taking them off was one row at a time.
                 Picker(selection: Binding(get: { DownloadLibrary.shared.autoDeleteDays },
                                           set: { DownloadLibrary.shared.autoDeleteDays = $0 })) {
@@ -4132,6 +4296,7 @@ struct AppearanceSettingsView: View {
                 .accessibilityIdentifier("settings.appearance")
                 .settingsAnchor(.appearance)
                 HeroTintSettingRow()
+                HomeHeroPosterSettingRow()
                 IconStylePicker()
                 // Which sites' scores a title shows (#5393): all of them until some are turned off.
                 FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }
@@ -4585,6 +4750,8 @@ struct SubscriptionDetailView: View {
                     TextField(L10n.text("Name"), text: Binding(get: { current.name }, set: { store.renameSubscription(current, to: $0) }),
                               prompt: Text(SubscriptionEntry(address: current.address).title))
                         .labelsHidden().multilineTextAlignment(.trailing)
+                        // As wide as the row leaves it, whatever it holds: a long name put the row on two lines (#10467).
+                        .frame(minWidth: 0, idealWidth: 120, maxWidth: .infinity)
                 } label: {
                     FormLabel(symbol: "character.cursor.ibeam", tint: .gray, title: L10n.text("Name"))
                 }
@@ -4674,6 +4841,10 @@ struct SubscriptionDetailView: View {
                         SubscriptionSourceVisibilityView(address: current.address, owner: origin)
                     }
                     .accessibilityIdentifier("subscription.sourceVisibility")
+                    FormLink(symbol: "line.3.horizontal.decrease", tint: .purple, title: L10n.text("Source Type"), value: L10n.text("%lld sources", sources.count)) {
+                        SubscriptionSourceKindView(address: current.address, owner: origin)
+                    }
+                    .accessibilityIdentifier("subscription.sourceKind")
                 }
             }
             #endif
@@ -4760,6 +4931,70 @@ struct SubscriptionDetailView: View {
 }
 
 #if !os(tvOS)
+/// Settings › a subscription › Source Type (#9092): file each source under the type the viewer counts it as,
+/// for the recommendation source picker's type filter. Automatic is the detected kind, from the declared
+/// runtime; choosing another type changes only that filter, never how the source runs.
+private struct SubscriptionSourceKindView: View {
+    @Environment(Store.self) private var store
+    let address: String
+    let owner: SubscriptionImportCheck.Origin
+    @State private var filter = ""
+    @State private var page = 0
+
+    var body: some View {
+        Form { Group {
+            if store.importOrigin == owner, let copy = store.documents[address] {
+                let sources = SubscriptionSourceVisibility.sources(in: copy).map { site in
+                    store.sourceAliases.alias(for: site, origin: copy.origin).map { site.aliased($0) } ?? site
+                }
+                let matches = sources.filter {
+                    filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter)
+                        || $0.subscriptionName.localizedCaseInsensitiveContains(filter)
+                        || $0.sourceKey.localizedCaseInsensitiveContains(filter)
+                }
+                let slice = SubscriptionSourceVisibility.page(of: matches, index: page)
+                Section {
+                    if matches.isEmpty { Text(L10n.text("No Results")).foregroundStyle(.secondary) }
+                    if slice.count > 1 {
+                        HStack {
+                            Button(L10n.text("Previous")) { page = slice.index - 1 }.disabled(slice.index == 0)
+                            Spacer()
+                            Text(L10n.text("%lld of %lld pages", slice.index + 1, slice.count)).foregroundStyle(.secondary)
+                            Spacer()
+                            Button(L10n.text("Next")) { page = slice.index + 1 }.disabled(slice.index + 1 == slice.count)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    ForEach(slice.sites, id: \.sourceKey) { site in
+                        Picker(selection: Binding(
+                            get: { store.sourceKindOverrides.override(for: site, origin: copy.origin) },
+                            set: { store.sourceKindOverrides.set($0, for: site, origin: copy.origin) })) {
+                            Text(L10n.text("Automatic") + " · " + RecommendationSourceKind.kind(of: site).title)
+                                .tag(RecommendationSourceKind?.none)
+                            ForEach(RecommendationSourceKind.allCases, id: \.self) { kind in
+                                Text(kind.title).tag(Optional(kind))
+                            }
+                        } label: {
+                            Text(site.name)
+                        }
+                        .disabled(store.importing)
+                        .accessibilityIdentifier("subscription.sourceKind." + SourceLists.accessibilityID(SourceFolders.key(site, origin: copy.origin)))
+                    }
+                } header: {
+                    Text(L10n.text("%lld of %lld", matches.count, sources.count))
+                } footer: {
+                    Text(L10n.text("Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged."))
+                }
+            } else {
+                Text(L10n.text("Not loaded yet")).foregroundStyle(.secondary)
+            }
+        }.settingsRows() }
+        .settingsForm(L10n.text("Source Type"))
+        .pageSearchable(text: $filter, prompt: L10n.text("Filter Sources"))
+        .onChange(of: filter) { _, _ in page = 0 }
+    }
+}
+
 /// Edit the existing hide choices for one cached subscription. This does not change its on/off switch, its
 /// priority over duplicates, or the document it fetched. Filters and pages are local to the open view.
 private struct SubscriptionSourceVisibilityView: View {
@@ -5416,6 +5651,8 @@ struct TVSettingsView: View {
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
+    @StoredSetting(TVPlayerClock.Corner.key) private var clockCorner = TVPlayerClock.Corner.topRight.rawValue
+    @StoredSetting(PlayerHourlyClock.key) private var hourlyShowsClock = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveChannelZap.selectKey) private var selectOpensChannels = true
@@ -5432,8 +5669,10 @@ struct TVSettingsView: View {
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    @StoredSetting(FingerprintSkip.enabledKey) private var detectsSkipTimes = false
     @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
     @StoredSetting(ObjectAudio.key) private var rendersObjectAudio = false
+    @StoredSetting(HeadphoneSurround.key) private var surroundsHeadphones = false
     @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
     @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
@@ -5450,6 +5689,10 @@ struct TVSettingsView: View {
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
 
+    @StoredSetting(DownloadLibrary.cachesNextKey) private var cachesNext = false
+    // The remote's skip buttons step by this much (#10694), as on iPhone, iPad and Mac; the player
+    // already reads it, this page just never showed it.
+    @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     var body: some View {
         TVSettingsLayout {
             TVSettingsHero()
@@ -5489,6 +5732,7 @@ struct TVSettingsView: View {
                 if Trakt.isAvailable {
                     TVSettingsSection { TVSettingsLink(title: L10n.text("Trakt")) { TraktAccountView() } }
                 }
+                TVSettingsSection { TVSettingsLink(title: L10n.text("Bangumi")) { BangumiAccountView() } }
             }
             TVSettingsSection {
                 TVSettingsLink(title: L10n.text("Launch Page"), value: store.openingSection.title) { LaunchPageSettingsView() }
@@ -5496,6 +5740,7 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Sidebar")) { TVSidebarSettingsView() }
                     .accessibilityIdentifier("settings.sidebar")
                 TVSettingsLink(title: L10n.text("Watch Now")) { WatchNowSettingsView() }
+                HomeHeroPosterSettingRow()
                 TVSettingsLink(title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) { AssistantSettingsView() }
                 TVSettingsLink(title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
                 TVSettingsLink(title: L10n.text("Color Theme"), value: ColorThemes.shared.current.title) { ColorThemeSettingsView() }
@@ -5542,6 +5787,14 @@ struct TVSettingsView: View {
                     }
                 TVSettingsToggle(title: L10n.text("Skip Ad Segments"), isOn: $skipsAds)
                     .accessibilityIdentifier("settings.skipAds")
+                // Selecting the row moves to the next choice, as the other choice rows here do (#10694).
+                TVSettingsAction(title: L10n.text("Skip Interval"),
+                                 value: L10n.text("%lld s", Int(SkipInterval.seconds(skipInterval)))) {
+                    let all = SkipInterval.choices
+                    let current = SkipInterval.seconds(skipInterval)
+                    skipInterval = all[((all.firstIndex(of: current) ?? 0) + 1) % all.count]
+                }
+                .accessibilityIdentifier("settings.skipInterval")
                 TVSettingsToggle(title: L10n.text("Keep Controls Visible"), isOn: $keepsControlsVisible)
                     .accessibilityIdentifier("settings.keepControlsVisible")
                 TVSettingsToggle(title: L10n.text("Hide Fast Lines"), isOn: $hideFastLines)
@@ -5590,6 +5843,11 @@ struct TVSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.qualityDefault")
             }
+            // Cached episodes keep one ahead (#2492).
+            TVSettingsSection(footer: L10n.text("Halfway through a cached episode, the next one is cached too.")) {
+                TVSettingsToggle(title: L10n.text("Cache the Next Episode Automatically"), isOn: $cachesNext)
+                    .accessibilityIdentifier("settings.cachesNext")
+            }
             // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
             TVSettingsSection(footer: BufferAhead.note()) {
                 TVSettingsAction(title: L10n.text("Buffer Ahead"), value: BufferAhead.label(bufferAhead)) {
@@ -5607,6 +5865,10 @@ struct TVSettingsView: View {
             // Off unless chosen: each lookup tells three outside services what plays (#2653).
             TVSettingsSection(footer: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.")) {
                 TVSettingsToggle(title: L10n.text("Look Up Intro and Outro Times Online"), isOn: $looksUpSkipTimes)
+            }
+            // Off unless chosen: recognising reads each episode's opening and ending sound again.
+            TVSettingsSection(footer: L10n.text("Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular.")) {
+                TVSettingsToggle(title: L10n.text("Detect Repeated Intros and Outros"), isOn: $detectsSkipTimes)
             }
             TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") + " " + L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 TVSettingsLink(title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
@@ -5633,6 +5895,14 @@ struct TVSettingsView: View {
                 }
                 TVSettingsToggle(title: L10n.text("Always Show Clock"), isOn: $alwaysShowsClock)
                     .accessibilityIdentifier("settings.tvClockAlways")
+                // Which top corner it sits in (#7942). Selecting the row moves to the other one.
+                TVSettingsAction(title: L10n.text("Clock Position"),
+                                 value: TVPlayerClock.Corner(stored: clockCorner).title()) {
+                    clockCorner = TVPlayerClock.Corner(stored: clockCorner).next.rawValue
+                }
+                .accessibilityIdentifier("settings.tvClockCorner")
+                TVSettingsToggle(title: L10n.text("Show Time on the Hour"), isOn: $hourlyShowsClock)
+                    .accessibilityIdentifier("settings.timeOnHour")
                 TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
                     .accessibilityIdentifier("settings.videoTags")
                 if showsTags {
@@ -5655,6 +5925,13 @@ struct TVSettingsView: View {
                 TVSettingsSection(footer: ObjectAudio.note) {
                     TVSettingsToggle(title: L10n.text("Lossless Atmos & DTS:X"), isOn: $rendersObjectAudio)
                         .accessibilityIdentifier("settings.objectAudio")
+                }
+            }
+            // Surround as binaural stereo on headphones, in AetherEngine (Docs/object-audio.md).
+            if AetherEngineLoader.isAvailable {
+                TVSettingsSection(footer: HeadphoneSurround.note) {
+                    TVSettingsToggle(title: L10n.text("Surround on Headphones"), isOn: $surroundsHeadphones)
+                        .accessibilityIdentifier("settings.headphoneSurround")
                 }
             }
             if VideoEnhancement.offered {
@@ -5946,6 +6223,14 @@ struct TVSidebarSettingsView: View {
             TVSettingsSection(footer: L10n.text("Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays.")) {
                 ForEach(listed) { section in
                     row(section, layout: layout, listed: listed)
+                }
+                // The website's tabs on now (a yearly review, an activity): the same switch Hide or Show
+                // Sections gives them on iPhone and iPad, which Apple TV had no way to reach (#10394).
+                // Hiding one is remembered for that tab, not for the next one.
+                ForEach(Array(zip(AppSection.activities, Festivals.shared.activities)), id: \.1.id) { section, activity in
+                    TVSettingsToggle(title: section.title, isOn: Binding(get: { Festivals.shared.isShown(activity) },
+                                                                         set: { Festivals.shared.show(activity, $0) }))
+                        .accessibilityIdentifier("settings.sidebar." + section.rawValue)
                 }
             }
             TVSettingsSection {
@@ -6822,7 +7107,7 @@ struct FollowAlertsSettingsGroup: View {
     @AppStorage(ShelfNotifications.alertsEnabledKey) private var chapterAlerts = false
     var body: some View {
         SettingsGroup(title: L10n.text("Following"),
-                      footer: L10n.text("Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch.")) {
+                      footer: L10n.text("Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch.")) {
             Toggle(isOn: $alerts) {
                 FormLabel(symbol: "bell.badge.fill", tint: .red, title: L10n.text("New Episode Alerts"))
             }

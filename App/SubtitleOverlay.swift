@@ -551,21 +551,47 @@ struct SubtitleOverlay: View {
                 StyledSubtitleCanvas(styled: cues.styled, picture: keepsFitSize ? fit : video, visible: bounds,
                                      style: cues.style, video: cues.pictureSize, shown: shown)
             }
-            if !cues.native, !cues.lines.isEmpty {
+            // Following the primary (#10246), the secondary's plain lines stack right beside them at the
+            // primary's place: above a primary in the lower half, below one in the upper half. Alone, they
+            // keep that place, so the band doesn't jump when a primary line comes and goes.
+            // An ASS primary is drawn where its script puts it, so then the secondary keeps its own band.
+            let following = !cues.native && !cues.styled.isActive && cues.secondary.map { $0.style.followsPrimary && !$0.styled.isActive } == true
+            if following, let secondary = cues.secondary {
                 let style = cues.style.effectiveTextStyle
-                SubtitleLines(lines: cues.lines, style: style, letters: max(12, textPicture.height * style.size / 100))
+                let secondStyle = secondary.style.clamped.effectiveTextStyle
+                let primary = SubtitleLines(lines: cues.lines, style: style,
+                                            letters: max(12, textPicture.height * style.size / 100))
+                let second = SubtitleLines(lines: secondary.lines, style: secondStyle,
+                                           letters: max(12, textPicture.height * secondStyle.size / 100))
+                if !cues.lines.isEmpty || !secondary.lines.isEmpty {
+                    VStack(spacing: max(12, textPicture.height * style.size / 100) * 0.15) {
+                        if style.y >= 0.5 {
+                            if !secondary.lines.isEmpty { second }
+                            if !cues.lines.isEmpty { primary }
+                        } else {
+                            if !cues.lines.isEmpty { primary }
+                            if !secondary.lines.isEmpty { second }
+                        }
+                    }
                     .subtitlePlacement(style, in: shown ?? textPicture, width: textPicture.width * style.width)
-            }
-            if !cues.native, let secondary = cues.secondary {
-                let style = secondary.style.clamped
-                if secondary.styled.isActive {
-                    StyledSubtitleCanvas(styled: secondary.styled, picture: textPicture, visible: bounds,
-                                         style: style, video: cues.pictureSize, anchorsToStyle: true, shown: shown)
                 }
-                if !secondary.lines.isEmpty {
-                    let textStyle = style.effectiveTextStyle
-                    SubtitleLines(lines: secondary.lines, style: textStyle, letters: max(12, textPicture.height * textStyle.size / 100))
+            } else {
+                if !cues.native, !cues.lines.isEmpty {
+                    let style = cues.style.effectiveTextStyle
+                    SubtitleLines(lines: cues.lines, style: style, letters: max(12, textPicture.height * style.size / 100))
                         .subtitlePlacement(style, in: shown ?? textPicture, width: textPicture.width * style.width)
+                }
+                if !cues.native, let secondary = cues.secondary {
+                    let style = secondary.style.clamped
+                    if secondary.styled.isActive {
+                        StyledSubtitleCanvas(styled: secondary.styled, picture: textPicture, visible: bounds,
+                                             style: style, video: cues.pictureSize, anchorsToStyle: true, shown: shown)
+                    }
+                    if !secondary.lines.isEmpty {
+                        let textStyle = style.effectiveTextStyle
+                        SubtitleLines(lines: secondary.lines, style: textStyle, letters: max(12, textPicture.height * textStyle.size / 100))
+                            .subtitlePlacement(style, in: shown ?? textPicture, width: textPicture.width * style.width)
+                    }
                 }
             }
         }
@@ -767,12 +793,20 @@ extension View {
 /// The same explicit track choices on Mac, iPhone and iPad, including same-language renditions.
 struct EmbeddedSubtitlePicker: View {
     let session: PlaybackSession
+    var title = L10n.text("Subtitles")
+
+    /// Whether it draws anything, and so names the set.
+    static func shows(_ session: PlaybackSession) -> Bool {
+        if let mpv = session.mpv, !mpv.subtitleTracks.isEmpty { return true }
+        if let group = session.mediaTracks.legible, !group.options.isEmpty { return true }
+        return false
+    }
 
     var body: some View {
         if let mpv = session.mpv, !mpv.subtitleTracks.isEmpty {
             // The mpv engine's own tracks (`MPVPlayback`); it draws them itself.
             let tracks = mpv.subtitleTracks, names = MPVTrack.names(tracks)
-            Picker(L10n.text("Subtitles"), selection: Binding(
+            Picker(title, selection: Binding(
                 get: { session.externalSubtitles.selected == nil ? mpv.selectedSubtitle : nil },
                 set: { session.chooseMPVSubtitle($0) }
             )) {
@@ -781,7 +815,7 @@ struct EmbeddedSubtitlePicker: View {
             }
             .pickerStyle(.inline)
         } else if let group = session.mediaTracks.legible, !group.options.isEmpty {
-            Picker(L10n.text("Subtitles"), selection: Binding(
+            Picker(title, selection: Binding(
                 get: { session.externalSubtitles.selected == nil ? session.mediaTracks.selected(in: group) : nil },
                 set: { session.chooseSubtitle($0, in: group.group) }
             )) {

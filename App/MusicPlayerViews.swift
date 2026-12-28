@@ -18,8 +18,8 @@ private struct MusicPlayerInset: ViewModifier {
     @Environment(Store.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.hidesMusicStrip) private var hidesStrip
-    @State private var shown: Bool??
-    private var shows: Bool? { !hidesStrip && store.music.showsStrip(videoPlaying: store.playing != nil) ? true : nil }
+    @State private var shown: ListeningStrip??
+    private var shows: ListeningStrip? { hidesStrip ? nil : ListeningStrip.shown(store) }
     func body(content: Content) -> some View {
         #if os(tvOS) || os(macOS)
         // The remote could only reach a bottom panel through every result above it; Apple TV has
@@ -37,14 +37,20 @@ private struct MusicPlayerInset: ViewModifier {
                     // A phone has Music's strip: in the tab bar's accessory slot where the system has
                     // one (it is drawn there, not here), otherwise floating just above the bar.
                     if !MusicAccessory.used(compact: true) {
-                        MusicMiniPlayer().frame(height: 56)
+                        Group { if (shown ?? shows) == .book { NovelListeningBar() } else { MusicMiniPlayer() } }
+                            .frame(height: 56)
                             .floatingBarGlass()
                             .padding(.horizontal, FloatingTabBar.inUse ? FloatingTabBar.margin : Layout.gutter).padding(.bottom, 8)
                     }
                 } else if !(MusicAccessory.used(compact: true) && PhoneTabs.inUse(horizontal: sizeClass)) {
                     // Not on iPhone Duo's inner display: wide as an iPad, but with the phone's tab bar, whose strip is there
                     // on every page (#9757).
-                    MusicNowPlaying().padding(.horizontal, Layout.gutter).padding(.bottom, 10)
+                    if (shown ?? shows) == .book {
+                        NovelListeningBar().frame(height: 56).floatingBarGlass().frame(maxWidth: 560)
+                            .padding(.horizontal, Layout.gutter).padding(.bottom, 10)
+                    } else {
+                        MusicNowPlaying().padding(.horizontal, Layout.gutter).padding(.bottom, 10)
+                    }
                 }
                 #else
                 MusicNowPlaying().padding(.horizontal, Layout.gutter).padding(.bottom, 10)
@@ -67,20 +73,19 @@ private struct MusicPlayerInset: ViewModifier {
 struct ReaderMusicStrip: View {
     @Environment(Store.self) private var store: Store?
     var glass = GlassStyle.regular.interactive()
-    @State private var shown: Bool??
+    @State private var shown: ListeningStrip??
     /// What it takes above the reader's bar.
     static let height: CGFloat = 64
 
-    static func shows(_ store: Store?) -> Bool {
-        store.map { $0.music.showsStrip(videoPlaying: $0.playing != nil) } ?? false
-    }
+    static func shows(_ store: Store?) -> Bool { store.flatMap(ListeningStrip.shown) != nil }
 
     var body: some View {
-        let shows: Bool? = Self.shows(store) ? true : nil
+        let shows = store.flatMap(ListeningStrip.shown)
         // Always there, so the strip's coming and going is heard.
         VStack(spacing: 0) {
             if (shown ?? shows) != nil {
-                MusicMiniPlayer(opensPlayer: false).frame(height: 56)
+                Group { if (shown ?? shows) == .book { NovelListeningBar(opensBook: false) } else { MusicMiniPlayer(opensPlayer: false) } }
+                    .frame(height: 56)
                     .glassSurface(glass, in: Capsule())
                     .frame(maxWidth: 560)
                     .padding(.horizontal, 16).padding(.bottom, 8)
@@ -267,6 +272,7 @@ struct MusicNowPlaying: View {
                     if let selection = music.selection {
                         HStack(spacing: 6) {
                             Text(selection.probe.format.codec == .unknown ? L10n.text("Quality to be confirmed") : selection.probe.format.label)
+                            if selection.isEnhanced { Text("· " + L10n.text("Enhanced")) }
                             if selection.degraded { Text("· " + L10n.text("Lossy quality")).foregroundStyle(Brand.amber) }
                             if selection.probe.completeness == .unknown { Text("· " + L10n.text("Length unconfirmed")) }
                         }
@@ -1459,6 +1465,8 @@ struct MusicSheet<Content: View>: View {
         // on white (#8407). Read the window's appearance back in.
         // `AppColorScheme`, as `.primary` alone is the inherited white again.
         .modifier(AppColorScheme(scheme: Self.windowScheme))
+        // And the player's white tint, which a form's menus and buttons are written in (#10581).
+        .tint(Brand.accent)
         #else
         NavigationStack {
             content

@@ -28,6 +28,39 @@ public enum LiveChats {
         default: nil
         }
     }
+
+    /// The chat of a live playlist's channel that relays a platform's room (`https://relay/huya/11342412`,
+    /// `…/douyu.php?id=9999`), or nil for any other channel (#10194). A platform the app has no protocol for is left to
+    /// its installed live plugin.
+    public static func make(relayed address: URL, plugins: [LivePlatform] = LivePlugins.shared.platforms) -> (any LiveChat)? {
+        guard let room = relayedRoom(address) else { return nil }
+        if let chat = make(room.kind, room: room.id) { return chat }
+        return plugins.first { $0.plugin?.lowercased() == room.kind }?.plugin.map { LivePluginChat(plugin: $0, room: room.id, user: "") }
+    }
+
+    /// The platform and room number an address names: a room's own page, or a relay's path or query. Both have to be
+    /// there; a stream's own address on a platform's servers mostly carries another number.
+    static func relayedRoom(_ address: URL) -> (kind: String, id: String)? {
+        guard ["http", "https"].contains(address.scheme?.lowercased() ?? ""), let host = address.host()?.lowercased() else { return nil }
+        let kinds = ["bilibili": "bilibili", "bili": "bilibili", "huya": "huya", "douyu": "douyu", "douyin": "douyin"]
+        func stem(_ text: String) -> String { String(text.lowercased().prefix { $0 != "." }) }
+        func number(_ text: String?) -> String? {
+            guard let id = text.map(stem), (1...20).contains(id.count), id.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+            return id
+        }
+        let path = address.pathComponents.filter { $0 != "/" }
+        let pages = ["live.bilibili.com": "bilibili", "www.huya.com": "huya", "m.huya.com": "huya", "www.douyu.com": "douyu", "m.douyu.com": "douyu", "live.douyin.com": "douyin"]
+        if let kind = pages[host] { return path.count == 1 ? number(path[0]).map { (kind, $0) } : nil }
+        let query = Dictionary((URLComponents(url: address, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name.lowercased(), $0.value ?? "") }) { first, _ in first }
+        let asked = ["id", "rid", "room", "roomid", "room_id"].lazy.compactMap { number(query[$0]) }.first
+        for (index, part) in path.enumerated() {
+            guard let kind = kinds[stem(part)] else { continue }
+            if index + 1 < path.count, let id = number(path[index + 1]) { return (kind, id) }
+            if let asked { return (kind, asked) }
+        }
+        guard let asked, let kind = ["platform", "type", "site"].lazy.compactMap({ kinds[query[$0]?.lowercased() ?? ""] }).first else { return nil }
+        return (kind, asked)
+    }
 }
 
 /// The WebSocket a chat listens on: once open it sends the greeting, then the heartbeat every

@@ -21,6 +21,7 @@ struct CacheSettingsView: View {
     @State private var confirmsBooks = false
     @State private var books = (chapters: 0, bytes: Int64(0))
     #endif
+    @AppStorage(MusicEnhancer.key) private var enhances = false
     var body: some View {
         SettingsPage(title: L10n.text("Local Cache"), symbol: "internaldrive", glassCards: true) {
             SettingsGroup(title: L10n.text("Storage Cleanup"), footer: L10n.text("Choose what to remove. Only the items you check are cleared; everything else stays on this device.")) {
@@ -28,6 +29,13 @@ struct CacheSettingsView: View {
                     StorageCleanupView()
                 }
                 .accessibilityIdentifier("cache.storageCleanup")
+                SettingsLinkRow(symbol: "cpu", tint: .teal, title: L10n.text("AI Models")) {
+                    AIModelsView()
+                }
+                .accessibilityIdentifier("cache.aiModels")
+                #if !os(tvOS)
+                .settingsAnchor(.aiModels)
+                #endif
             }
             SettingsGroup(title: L10n.text("Cached Content"), footer: L10n.text("Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained.")) {
                 SettingsRow(symbol: "internaldrive", tint: Brand.cyan, title: ByteCountFormatter.string(fromByteCount: Int64(summary.bytes), countStyle: .file))
@@ -42,6 +50,7 @@ struct CacheSettingsView: View {
                     .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
             }
             songCache
+            if MusicEnhancer.isAvailable { songEnhancement }
             pluginCache
             #if !os(tvOS)
             comics
@@ -92,6 +101,46 @@ struct CacheSettingsView: View {
             }
             .disabled(songs.count == 0).accessibilityIdentifier("cache.clearSongs")
         }
+    }
+
+    /// Low-bitrate kept songs get an enhanced copy (#10307, `MusicEnhancer`).
+    private var songEnhancement: some View {
+        SettingsGroup(footer: L10n.text("Enhancing estimates the sound MP3 compression removed; it doesn't bring back the original. It is for kept songs of 128 kbps or less, runs in the background, and pauses when this device is hot, in Low Power Mode or short of memory. The original files aren't changed, and switching this off deletes the enhanced copies.")) {
+            #if os(tvOS)
+            TVSettingsToggle(title: L10n.text("Enhance Low-Bitrate Songs"), detail: enhancementStatus.text, isOn: enhancesSongs)
+                .accessibilityIdentifier("cache.enhanceSongs")
+            #else
+            Toggle(isOn: enhancesSongs) {
+                FormLabel(symbol: "waveform", tint: .pink, title: L10n.text("Enhance Low-Bitrate Songs"), subtitle: enhancementStatus.text, warning: enhancementStatus.problem)
+            }
+            .settingsSwitch()
+            .accessibilityIdentifier("cache.enhanceSongs")
+            .settingsAnchor(.enhanceSongs)
+            #endif
+        }
+    }
+
+    private var enhancesSongs: Binding<Bool> {
+        Binding(get: { enhances }, set: { on in
+            enhances = on
+            MusicEnhancer.shared.settingChanged()
+            songs = SongCacheSummary()
+        })
+    }
+
+    /// What it is doing now, or why it can't.
+    private var enhancementStatus: (text: String?, problem: Bool) {
+        guard enhances else { return (nil, false) }
+        let enhancer = MusicEnhancer.shared
+        if enhancer.isTooSlow { return (L10n.text("This device is too slow for it."), true) }
+        switch AIUpscaleModels.shared.state(MusicEnhanceModel.modelID) {
+        case .downloading(let done): return (L10n.text("Downloading the model… %@", done.formatted(.percent.precision(.fractionLength(0)))), false)
+        case .failed(let message): return (message, true)
+        case .missing, .ready: break
+        }
+        _ = enhancer.changes
+        let songs = MusicSongCache.shared.enhancement
+        return (L10n.text("%1$lld of %2$lld low-bitrate songs enhanced", songs.done, songs.of), false)
     }
 
     private func setSongLimit(_ megabytes: Int) {
@@ -218,6 +267,7 @@ struct CacheSettingsView: View {
             await Task.detached {
                 MediaCache.shared.clear(); URLCache.shared.removeAllCachedResponses(); PlaybackRescue.removeLeftoverCopies()
                 BufferAhead.removeLeftovers()
+                MangaColoredPages.device.clear()
                 MangaImages.clearCache()
                 // Not generated subtitle tracks (SpeechSubtitleCache): they take a long time to make again.
                 NovelSpeechCache.removeAll()
@@ -597,6 +647,7 @@ struct StorageCleanupView: View {
             #endif
         case .models:
             await MangaColorModel.shared.close()
+            await MangaTextModel.shared.close()
             AIUpscaleModels.shared.removeAll()
         }
     }

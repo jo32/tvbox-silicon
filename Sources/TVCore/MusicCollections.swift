@@ -93,6 +93,11 @@ public enum MusicAlbumLookup {
         track.source == nil && !(track.album ?? "").isEmpty
     }
 
+    /// Whether a song has an album identifier that makes its cover a navigation target.
+    public static func hasAlbumID(_ track: MusicTrack) -> Bool {
+        canLook(track) && track.albumIDs?.values.contains(where: { !$0.isEmpty }) == true
+    }
+
     /// The album from an ID the song carries, without a request.
     public static func known(_ track: MusicTrack) -> MusicCollection? {
         // A song of the listener's own server or folder opens its album there, never a catalog's.

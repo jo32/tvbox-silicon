@@ -54,7 +54,7 @@ enum PlayerPanelPage: Hashable {
 /// A sheet or prompt the player itself presents for the panel, once the panel is out of the way: on an iPhone held
 /// upright the panel is a sheet, and a second sheet can't open over it.
 enum PlayerPanelAction {
-    case episodes, sources, danmakuList, danmakuSettings, subtitleSettings, skipTimes
+    case episodes, sources, sendDanmaku, danmakuList, danmakuSettings, subtitleSettings, skipTimes
     case sync(SyncKind?)
     case addSubtitleFile(ExternalSubtitles.Slot), addSubtitleAddress(ExternalSubtitles.Slot), searchSubtitles(ExternalSubtitles.Slot)
     case tvSignIn(CloudDriveQRLogin.Drive)
@@ -93,15 +93,17 @@ struct PlayerPanel: View {
     // The same two settings as Playback Settings and MobilePlayer, not a separate player preference.
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
+    @StoredSetting(PictureSlide.rightEpisodesKey) private var slidesRightEpisodes = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
-    @StoredSetting(PlaybackTags.bottomLeftKey) private var tagsOnBottomLeft = false
+    @StoredSetting(PlaybackTags.cornerKey) private var tagsCorner = ""
     @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @StoredSetting(PlayerStatusBadge.hourlyKey) private var hourlyShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
     @StoredSetting(PlayerStatusBadge.compactKey) private var compactStatus = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
@@ -399,10 +401,12 @@ struct PlayerPanel: View {
     private var subtitlesPage: some View {
         let subtitles = session.externalSubtitles
         return form {
-            EmbeddedSubtitlePicker(session: session)
+            // Each set is named once: this one here, the second line's over its own tracks (#10514).
+            EmbeddedSubtitlePicker(session: session, title: L10n.text("Primary Subtitles"))
             ExternalSubtitleMenu(subtitles: subtitles, addFile: { perform(.addSubtitleFile(.primary)) },
                                  addAddress: { perform(.addSubtitleAddress(.primary)) },
-                                 searchOnline: { perform(.searchSubtitles(.primary)) })
+                                 searchOnline: { perform(.searchSubtitles(.primary)) },
+                                 heading: EmbeddedSubtitlePicker.shows(session) ? nil : L10n.text("Primary Subtitles"))
             // Subtitles and sound earlier or later, kept for the show (#6030, #6819, #6620).
             if SyncPanel.offered(session) {
                 Section {
@@ -431,6 +435,9 @@ struct PlayerPanel: View {
                 Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
                     .settingsSwitch()
                     .accessibilityIdentifier("player.panel.showDanmaku")
+                SendDanmakuButton(model: session.viewerDanmaku) { perform(.sendDanmaku) }
+                // What is loaded, one tap from finding another (#8962).
+                DanmakuFindButton(session: session) { perform(.danmakuSettings) }
             }
             Section {
                 Picker(selection: $danmakuArea) {
@@ -440,7 +447,6 @@ struct PlayerPanel: View {
                 DanmakuStylePickers(model: session.catalogDanmaku)
             }
             Section {
-                Button { perform(.danmakuSettings) } label: { Label(L10n.text("Danmaku Settings…"), menuIcon: "slider.horizontal.3") }
                 // Reads the comments in a view of its own: a live room's chat doesn't redraw the page.
                 PlayerDanmakuListButton(session: session, frozenEmpty: nil) { perform(.danmakuList) }
             }
@@ -451,10 +457,11 @@ struct PlayerPanel: View {
         form {
             // Change the existing gesture without leaving the player (#9101). Both control styles open this panel.
             Section {
-                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes) },
-                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes })) {
+                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes, rightEpisodes: slidesRightEpisodes) },
+                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes; slidesRightEpisodes = $0.switchesRightEpisodes })) {
                     Text(L10n.text("Brightness and Volume")).tag(PictureSlide.levels)
                     Text(L10n.text("Switch Episodes")).tag(PictureSlide.episodes)
+                    Text(L10n.text("Brightness Left, Episodes Right")).tag(PictureSlide.rightEpisodes)
                     Text(L10n.text("Off")).tag(PictureSlide.off)
                 } label: {
                     Label(L10n.text("Slide Up or Down"), menuIcon: "arrow.up.and.down")
@@ -534,7 +541,10 @@ struct PlayerPanel: View {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }.settingsSwitch()
                     Toggle(isOn: $alwaysShowsTags) { Label(L10n.text("Always Show Video Tags"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsTags)
-                    Toggle(isOn: $tagsOnBottomLeft) { Label(L10n.text("Video Tags on Bottom Left"), menuIcon: "arrow.left.to.line.compact") }
+                    Picker(selection: Binding(get: { PlaybackTags.Corner(rawValue: tagsCorner) ?? PlaybackTags.corner() },
+                                              set: { tagsCorner = $0.rawValue })) {
+                        ForEach(PlaybackTags.Corner.allCases, id: \.self) { Text($0.title).tag($0) }
+                    } label: { Label(L10n.text("Video Tags Corner"), menuIcon: "arrow.up.left.and.arrow.down.right") }
                         .settingsSwitch().disabled(!showsTags || !alwaysShowsTags)
                 }
                 Section {
@@ -546,13 +556,16 @@ struct PlayerPanel: View {
                         .settingsSwitch().disabled(!showsStatus)
                     Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsStatus)
+                    // On the hour alone, for viewers who don't want it kept there (#7925).
+                    Toggle(isOn: $hourlyShowsStatus) { Label(L10n.text("Show Time on the Hour"), menuIcon: "clock") }
+                        .settingsSwitch().disabled(!showsStatus)
                     Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
-                        .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
+                        .settingsSwitch().disabled(!showsStatus || (!alwaysShowsStatus && !hourlyShowsStatus))
                     // One dimmed line with the network speed, when both stay on the picture (#7551).
                     Toggle(isOn: $compactStatus) { Label(L10n.text("Compact Corner Readout"), menuIcon: "rectangle.fill") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus || !showsNetworkSpeed || !alwaysShowsNetworkSpeed)
                     Toggle(isOn: $statusOnTopLeft) { Label(L10n.text("Show on Top Left"), menuIcon: "rectangle.tophalf.inset.filled") }
-                        .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
+                        .settingsSwitch().disabled(!showsStatus || (!alwaysShowsStatus && !hourlyShowsStatus))
                 }
             }
         }

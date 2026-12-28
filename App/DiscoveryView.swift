@@ -28,6 +28,28 @@ private struct SearchSourceItem: Identifiable {
     }
 }
 
+/// The sources a search may ask, kept until the subscription or the hidden sources change (not observed, as
+/// `SubscriptionOwnersCache`). The search page reads them several times each time it is drawn, and it is drawn each time a
+/// source answers: with 2,900 sources every reading went through all of them and the page stopped answering (#10470).
+@MainActor final class SearchableSitesCache {
+    private struct Key: Equatable {
+        let origin: URL, importedAt: Date, spider: URL?, count: Int, merged: Int, hidden: Int
+        let store: ObjectIdentifier
+    }
+    private var key: Key?
+    private var value: [Site] = []
+
+    func sites(_ config: Subscription, store: Store) -> [Site] {
+        // Reading the revision here also has the page drawn again when a source is hidden or shown.
+        let now = Key(origin: config.origin, importedAt: config.importedAt, spider: config.spiderURL, count: config.sites.count,
+                      merged: store.subscriptionRevision, hidden: store.hiddenSources.revision, store: ObjectIdentifier(store.hiddenSources))
+        if key == now { return value }
+        value = SearchModel.eligible(config.sites, jarURL: config.spiderURL) { store.hiddenSources.contains($0, origin: config.origin) }
+        key = now
+        return value
+    }
+}
+
 /// The funnel's menu of the sources a search asks (#3307, #3400). An open SwiftUI menu was rebuilt each time a source
 /// answered and jumped back to its top, so a source lower down could not be picked while a search ran (#3759, #3570).
 /// On iPhone and iPad it is UIKit's menu, built as it opens and left alone while it is open.
@@ -177,6 +199,7 @@ struct GlobalSearchView: View {
     @AppStorage("searchShowsActivity") private var showsActivity = false
     /// With this on, the chosen source chip is the whole search: the other sources are never asked (#3307).
     /// The choice carries over from search to search; it needs a chosen chip, so the button waits until one is.
+    @State private var pageID = UUID()
     @AppStorage(SearchModel.restrictsKey) private var restrictsToSource = false
     /// Whether the end of the results is on screen, so finished pages can ask for the next.
     @State private var endVisible = false
@@ -224,6 +247,7 @@ struct GlobalSearchView: View {
     @State private var cardCache = SearchCardCache()
     /// Which subscription each source came from (#7895), worked out once per change of the subscriptions.
     @State private var ownersCache = SubscriptionOwnersCache()
+    @State private var searchableSites = SearchableSitesCache()
     /// The results' cover shape (#3622): wide covers (one source's, or most results') make the grid landscape.
     @State private var covers = CoverShapes()
     /// Settings › Appearance › Cover Shape (#4948): Landscape lays wide covers out whatever the list says.
@@ -390,10 +414,9 @@ struct GlobalSearchView: View {
         let all = SearchSourceItem(id: "", name: L10n.text("All Sources"), count: model.videoCount)
         guard let config = store.subscription else { return [all] }
         let answered = Set(model.results.map(\.id))
-        let sites = SearchModel.eligible(config.sites, jarURL: config.spiderURL) {
-            store.hiddenSources.contains($0, origin: config.origin)
-        }.filter {
-            !SourceHealth.shared.paused($0, origin: config.origin, now: Date())
+        let now = Date()
+        let sites = searchableSites.sites(config, store: store).filter {
+            !SourceHealth.shared.paused($0, origin: config.origin, now: now)
                 && (answered.contains($0.id) || store.searchSources.includes($0, origin: config.origin))
         }
         // The viewer's own order, while it is on: the search asks sources in it, so the chips show it too (#3565).
@@ -537,9 +560,9 @@ struct GlobalSearchView: View {
                 // so its back button can return to where the search came from (#5849).
                 swipeBackTo = (store.section == .more || sectionsInMore.contains(.search)) ? nil : store.sectionBeforeSearch
                 pageVisible = true
-                if let config = store.subscription { model.resumeSuspended(config: config) }
+                followVisibility()
             }
-            .onDisappear { endVisible = false; pageVisible = false; model.suspend() }
+            .onDisappear { pageVisible = false; followVisibility() }
             // Leaving the app suspends the search like leaving the page does: while the app stays
             // alive in the background (picture in picture, audio), its plugin calls kept asking
             // sources and draining the battery (#9088). Coming back to this page resumes it; a
@@ -947,6 +970,21 @@ struct GlobalSearchView: View {
     }
 
     #if !os(tvOS)
+    /// Resumes the search once this page is on screen, suspends it once it is covered, after the update that said so.
+    /// Done inside it, on iPad with the sidebar open each redrew the header, which had the page come and go again within
+    /// the same update, for ever: opening a result of a chosen source while the search ran froze the app (#10222, #10224).
+    private func followVisibility() {
+        Task { @MainActor in
+            if pageVisible {
+                model.page = pageID
+                if let config = store.subscription { model.resumeSuspended(config: config) }
+            } else {
+                endVisible = false
+                if model.page == pageID { model.suspend() }
+            }
+        }
+    }
+
     /// Jumping to the end is offered where getting there takes many swipes (#7898).
     private static let manySources = 12, manyResults = 60
 
@@ -2239,7 +2277,9 @@ struct RecommendationsView: View {
                 categoryChips(loadedSite).tvFocusSection()
             }
             if let category, let current = model.categories.first(where: { $0.id == category }), !current.filters.isEmpty {
-                CategoryFilterBar(filters: current.filters, choices: categoryFilters) { categoryFilters = $0 }.tvFocusSection()
+                CategoryFilterBar(filters: current.filters, choices: categoryFilters,
+                                  memoryKey: model.site.map { PinnedTabs.scope(site: $0, origin: config.origin) + "|" + current.id })
+                { categoryFilters = $0 }.tvFocusSection()
             }
             if category != nil, let loadedSite = model.site {
                 categoryContent(loadedSite)
@@ -2447,7 +2487,7 @@ struct RecommendationsView: View {
     /// the tvOS picker passes one that closes its sheet first.
     @ViewBuilder private func sourceActions(_ candidate: Site, leave: @escaping (@escaping () -> Void) -> Void = { $0() }) -> some View {
         HideSourceButton(site: candidate, origin: config.origin)
-        HideHistorySourceButton(site: candidate, origin: config.origin)
+        SourceHistoryMenu(site: candidate, origin: config.origin)
         WatchNowRowButton(site: candidate, origin: config.origin)
         Button {
             leave {
@@ -2612,9 +2652,15 @@ struct SourceStrip: View {
     var offersEndJump = false
     var vertical = false
     var compactVertical = false
+    /// Every chip at once, on as many lines as they need.
+    var wraps = false
+    /// Told whether the row holds more than fits.
+    var overflows: ((Bool) -> Void)? = nil
 
     var body: some View {
-        if vertical {
+        if wraps {
+            MangaFlow(spacing: 6) { chips }.padding(.vertical, 4)
+        } else if vertical {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 6) { chips }
@@ -2635,7 +2681,7 @@ struct SourceStrip: View {
 
     private var horizontalStrip: some View {
         ScrollStrip(scrollTo: selection, leftLabel: "Scroll sources left", rightLabel: "Scroll sources right",
-                    jumpEndID: offersEndJump ? items.last?.id : nil) {
+                    jumpEndID: offersEndJump ? items.last?.id : nil, overflows: overflows) {
             Group {
                 // Global Search's row holds a chip for every source still being asked: with several hundred sources a
                 // plain stack built and laid out all of them each time sources answered, which kept the main thread busy
@@ -2744,6 +2790,7 @@ struct ScrollStrip<Content: View>: View {
     var overlayArrows = false
     var arrowCenter: CGFloat?
     let jumpEndID: String?
+    var overflows: ((Bool) -> Void)?
     let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(macOS)
@@ -2755,13 +2802,14 @@ struct ScrollStrip<Content: View>: View {
 
     init(scrollTo: String? = nil, leftLabel: String = "Scroll left", rightLabel: String = "Scroll right",
          overlayArrows: Bool = false, arrowCenter: CGFloat? = nil,
-         jumpEndID: String? = nil, @ViewBuilder content: () -> Content) {
+         jumpEndID: String? = nil, overflows: ((Bool) -> Void)? = nil, @ViewBuilder content: () -> Content) {
         self.scrollTo = scrollTo
         self.leftLabel = leftLabel
         self.rightLabel = rightLabel
         self.overlayArrows = overlayArrows
         self.arrowCenter = arrowCenter
         self.jumpEndID = jumpEndID
+        self.overflows = overflows
         self.content = content()
     }
 
@@ -2851,6 +2899,7 @@ struct ScrollStrip<Content: View>: View {
                     .accessibilityIdentifier("search.jumpToLastSource")
                 }
             }
+            .onChange(of: edges.leading || edges.trailing) { _, more in overflows?(more) }
             .onAppear {
                 guard let scrollTo else { return }
                 #if os(macOS)

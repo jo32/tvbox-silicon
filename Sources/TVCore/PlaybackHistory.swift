@@ -131,6 +131,8 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         let matches = episodes.filter { $0.flag == episodeFlag && $0.name == episodeName }
         if let exact = matches.first(where: { $0.id == episodeID }) { return exact }
         if !matches.isEmpty { return matches.count == 1 ? matches.first : nil }
+        // A media server's version now has its size after its name (#10533): "4K" watched before is "4K [2.1 GB]".
+        if let sized = episodes.first(where: { $0.flag == episodeFlag && $0.id == episodeID && $0.name.hasPrefix(episodeName + " [") }) { return sized }
         // Drive aggregators (CatPaw 玩偶, 花卷, 观影...) number a drive's lines by the shares that answered this time:
         // 百度原画 with one share, 百度原画#01 and #02 once the page lists another, or once one share fails on this
         // device or this time. The same file then sits on a line of another number (#2994, #2922). Its name, with the
@@ -373,7 +375,7 @@ public enum WatchNowQueue {
     }
 
     public func record(_ context: PlaybackHistoryContext, position: Double, duration: Double, now: Date = Date()) {
-        guard incognito.remembers(.of(context)) else { return skipped("incognito") }
+        guard incognito.remembers(playing: context) else { return skipped("incognito") }
         refreshPendingEntries()
         guard position.isFinite, position >= 1, duration.isFinite, duration >= 0 else { return }
         // A real local playback change follows the history already seen, even when this device's clock is behind.
@@ -445,7 +447,7 @@ public enum WatchNowQueue {
     /// title watched as well, which takes it out of Continue Watching until it is played again. A known length is kept;
     /// else one second stands for it, enough for `completed`.
     public func markWatched(_ context: PlaybackHistoryContext, title: Bool = false, now: Date = Date()) {
-        guard incognito.remembers(.of(context)) else { return }
+        guard incognito.remembers(playing: context) else { return }
         refreshPendingEntries()
         let previous = entries.first { $0.id == context.id }
         let known = previous.flatMap { $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag ? $0.duration : nil } ?? 0

@@ -70,6 +70,7 @@ public final class SharedPluginRuntime {
                     if (source == null) {
                         // Make room first: spider init allocates, and a full heap fails it.
                         synchronized (this) { if (HeapBudget.low()) release(false); }
+                        HeapBudget.requireClassBlock();
                         Source opened = openSource(input, cache);
                         synchronized (this) {
                             sources.put(id, opened);

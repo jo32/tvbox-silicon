@@ -1,4 +1,10 @@
 // Shared UI and user-facing errors. English is the source language.
+"Save and Show" = "保存して表示";
+"Save, but Hide" = "保存するが表示しない";
+"Don't Save (Incognito)" = "保存しない（シークレット）";
+"Set for the whole subscription" = "サブスクリプション全体の設定です";
+"Varies by Source" = "ソースごとに異なります";
+"Playback History: %@" = "再生履歴：%@";
 "Select Single-Source Subscriptions" = "ソースが1つのサブスクリプションを選択";
 "Add Sources…" = "ソースを追加…";
 "Add Sources to %@" = "%@にソースを追加";
@@ -634,6 +640,7 @@
 "No danmaku found. Try another title or server." = "弾幕がありません。別の作品名やサーバーをお試しください。";
 "Find Danmaku" = "弾幕を検索";
 "Search sends only the title to the selected danmaku service. Choose the correct season and episode; some videos have no comments." = "検索時は作品名のみを選択した弾幕サービスに送信します。正しいシーズンと話数を選んでください。弾幕がない作品もあります。";
+"Search sends only the title to Dandanplay, iQIYI and Tencent Video. Choose the correct season and episode; some videos have no comments." = "検索ではタイトルのみを弾弾play、iQIYI、Tencent Videoに送信します。正しいシーズンと話数を選んでください。コメントのない動画もあります。";
 "Danmaku server URL" = "弾幕サーバーURL";
 "Danmaku Service" = "弾幕サービス";
 "Uses a public Dandanplay-compatible service. You can enter your own danmu_api server. Availability depends on the service." = "公開のDandanplay互換サービスを使用します。独自のdanmu_apiサーバーも指定できます。利用可否はサービスに依存します。";
@@ -1357,6 +1364,7 @@
 "Finding the live stream" = "ライブ配信を探しています";
 "Getting the file from the drive" = "ドライブからファイルを取得しています";
 "Repackaging the video for this device" = "このデバイス向けに動画を変換しています";
+"The video could not be converted for this device. Switch the player engine or try another line." = "この動画はこのデバイス向けに変換できませんでした。プレイヤーエンジンを切り替えるか、別の回線を試してください。";
 "Reading the video" = "動画を読み込んでいます";
 "Preparing the cached video for this device · %lld%%" = "このデバイス用にキャッシュを準備しています · %lld%%";
 "Opening the cached video" = "保存したキャッシュを開いています";
@@ -1605,7 +1613,7 @@
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "Dandanplay公式サービスを使用します。独自の互換サーバーも指定できます。";
 "This build is missing its Dandanplay API configuration." = "このビルドにはDandanplay API設定がありません。";
-"Uses Dandanplay first, then tries iQIYI and Tencent Video if no comments are found or the service is unavailable. Official public episode pages are sent to dmku, or to danmu.zxz.ee when dmku has none; stream URLs and playback headers are never sent." = "Dandanplayを優先し、コメントが見つからないかサービスを利用できない場合はiQIYIとTencent Videoを検索します。dmku（見つからない場合は danmu.zxz.ee）には公式の公開エピソードページのみ送信し、ストリームURLや再生ヘッダーは送信しません。";
+"Finds the episode on iQIYI and Tencent Video by its title and reads its comments from the platform itself. Only when that has none is the public episode page sent to dmku or danmu.zxz.ee, and the title to Dandanplay last. Stream URLs and playback headers are never sent." = "作品名でiQIYIとTencent Videoの該当エピソードを探し、プラットフォーム自身のコメントを直接読み込みます。そこにない場合のみ、公開エピソードページをdmkuまたはdanmu.zxz.eeに送り、最後に作品名でDandanplayを検索します。ストリームURLや再生ヘッダーは送信しません。";
 "Dandanplay has reached its request limit for now. Try again later, or choose another danmaku server." = "Dandanplayのリクエスト上限に達しました。しばらくしてからもう一度試すか、別の弾幕サーバーを選んでください。";
 "Open Config Center" = "設定センターを開く";
 "Config Center" = "設定センター";
@@ -2131,8 +2139,6 @@
 "Start Over" = "最初から";
 "Hide Sources That Aren't Working (%lld)" = "動作していないソースを隠す（%lld）";
 "Sources come from your subscriptions, so a source is hidden rather than deleted. To delete a whole subscription, open it in Settings." = "ソースは配信設定から読み込まれるため、1つずつ削除はできず、非表示にします。配信設定ごと削除するには「設定」で開いてください。";
-"This Source Is Hidden" = "このソースは非表示です";
-"It stays out of Watch Now and search. Hidden sources are listed at the end of the Sources page." = "「今すぐ観る」と検索に表示されません。非表示のソースは「配信ソース」ページの最後に並びます。";
 
 /* Subtitle archives (#576 M1b) */
 "The archive is damaged." = "アーカイブが壊れています。";
@@ -2337,6 +2343,12 @@
 "Font Size" = "文字サイズ";
 "Line Spacing" = "行間";
 "Lyrics Blur" = "歌詞のぼかし";
+"Font Weight" = "フォントの太さ";
+"Lyrics Light" = "細字";
+"Regular" = "標準";
+"Semibold" = "やや太字";
+"Text Alignment" = "文字の配置";
+"Center" = "中央";
 "Margins" = "余白";
 "Appearance" = "外観";
 "Light" = "ライト";
@@ -2844,6 +2856,8 @@
 
 // Online intro and outro times, opt-in (#2653).
 "Look Up Intro and Outro Times Online" = "オープニングとエンディングの時間をオンラインで調べる";
+"Detect Repeated Intros and Outros" = "繰り返されるオープニングとエンディングを検出";
+"Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular." = "各話の冒頭と終わりの音をこの端末で比較し、2話目以降で繰り返される部分を見つけて、スキップするか「スキップ」ボタンを表示します。アップロードはされません。各話の冒頭と終わりをソースからもう一度読み込むため追加のデータ通信が発生し、モバイル通信では動作しません。";
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "ドラマのエピソードや映画のオープニングとエンディングの時間を TheIntroDB、IntroDB、TheOtherDB で調べます。これらのサービスには再生中の作品が伝わります。その時間では「スキップ」ボタンが表示されるだけで、自動ではスキップしません。";
 
 // What the online intro and outro lookup found (#2653).
@@ -3485,6 +3499,7 @@
 "Page Adjustments" = "ページ調整";
 "Split Wide Pages" = "見開きを分割";
 "Trim Margins" = "余白をカット";
+"Scroll Scrubber" = "スクロールバー";
 "Two Pages in Landscape" = "横向きで見開き表示";
 "First Page Alone" = "最初のページを単独表示";
 "Mark as Read Up to Here" = "ここまで既読にする";
@@ -3605,7 +3620,7 @@
 "High" = "強";
 "HDR Strength" = "HDR の強さ";
 "HDR Strength sets how much brighter the highlights get; faces and other midtones stay as they are." = "「HDR の強さ」でハイライトをどれだけ明るくするかを選べます。顔などの中間調はそのままです。";
-"Get a notification when a series you follow airs new episodes. The Following Calendar's menu has the same switch." = "フォロー中のシリーズに新しいエピソードが配信されると通知が届きます。「フォロー中の番組」のメニューにも同じスイッチがあります。";
+"Get a notification when a series you follow airs new episodes, or a film you favorited before it opened comes to theaters. The Following Calendar's menu has the same switch." = "フォロー中のシリーズに新しいエピソードが配信されたときや、公開前にお気に入りに追加した映画が公開されたときに通知が届きます。「フォロー中の番組」のメニューにも同じスイッチがあります。";
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "視聴しながら字幕を翻訳することもできます。プレーヤーの「字幕」メニューで「アシスタントで翻訳」をオンにしてください。";
 "Check All" = "すべて確認";
 "Checking %@ of %@" = "確認中 %@/%@";
@@ -3627,6 +3642,9 @@
 "Tap Edit to drag rows into place. A section you switch off only leaves Watch Now." = "「編集」をタップして列をドラッグで並べ替えます。オフにした項目は「今すぐ観る」に表示されなくなるだけです。";
 "Press and hold a shelf to move it." = "棚を長押しすると移動できます。";
 "Drag a shelf to move it." = "棚をドラッグして並べ替えます。";
+"Music Shelves" = "音楽の棚";
+"Shelf Display" = "棚の表示形式";
+"Thumbnails" = "サムネイル";
 "Play Music Video" = "MV を再生";
 "No music video was found for this song." = "この曲の MV は見つかりませんでした。";
 "Play Similar Songs" = "似た曲を再生";
@@ -3899,6 +3917,7 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "このプレイリストは別のデバイスで作成され、iCloud で送れる曲数を超えているため、名前だけが同期されました。ここで追加した曲はこのデバイスにのみ保存されます。";
 "Date Added" = "追加日";
 "Custom Order" = "カスタム順";
+"Import Time" = "インポート日時";
 "Arrange Songs" = "曲を並べ替え";
 "Drag songs to reorder them. Songs you add go on top." = "曲をドラッグして並べ替えます。追加した曲はいちばん上に入ります。";
 "Unknown Artist" = "不明なアーティスト";
@@ -4247,6 +4266,7 @@
 "Only the script file itself is encrypted: modules it imports load as plain files. CatPaw bundles, JAR spiders and plugins made of several files can't be private scripts." = "暗号化されるのはスクリプトファイル本体だけで、読み込むモジュールは通常のファイルとして読み込まれます。CatPaw バンドル、JAR スパイダー、複数のファイルでできたプラグインは非公開スクリプトにできません。";
 "Save to Files…" = "「ファイル」に保存…";
 "Save…" = "保存…";
+"Key Saved" = "キーを保存済み";
 "Saved." = "保存しました。";
 "Keep the original file: a private script can't be turned back into it." = "元のファイルは残しておいてください。非公開スクリプトを元に戻すことはできません。";
 "This file is already a private script." = "このファイルはすでに非公開スクリプトです。";
@@ -4480,10 +4500,17 @@
 "Play Original Quality…" = "オリジナル画質で再生…";
 "Quark TV Sign-In" = "Quark TV サインイン";
 "UC TV Sign-In" = "UC TV サインイン";
+"Original Quality TV Sign-Ins" = "オリジナル画質の TV サインイン";
+"Lets this subscription's JAR sources play original quality with your UC TV or Quark TV sign-in. Other sign-ins stay in the source's own Config Center." = "この購読の JAR ソースが、UC TV または Quark TV のサインインでオリジナル画質を再生できるようにします。その他のサインインはソース自身の設定センターで行います。";
+"UC TV" = "UC TV";
+"Quark TV" = "Quark TV";
 "Full Dolby Vision (FEL)" = "完全な Dolby Vision（FEL）";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "Dolby Vision プロファイル 7 のフル拡張レイヤー（FEL、UHD ブルーレイの 2 層形式）を AetherEngine で 2 つのレイヤーを合成して、本来のグレーディングどおりに再生します。再生エンジンが「自動」のときも同じです。オフにするとベースレイヤーだけを再生します。";
 "Lossless Atmos & DTS:X" = "ロスレス Atmos と DTS:X";
 "TrueHD Atmos and DTS:X play in AetherEngine with their height channels, as spatial audio on headphones or as Dolby Atmos on a receiver. Off, they play as lossless 7.1. The sound is rendered on this device, not passed through." = "TrueHD Atmos と DTS:X を AetherEngine で再生し、高さチャンネルを保ちます。ヘッドフォンでは空間オーディオ、AV アンプでは Dolby Atmos になります。オフのときはロスレス 7.1 で再生します。音声はこのデバイスでレンダリングされ、パススルーではありません。";
+"Surround on Headphones" = "ヘッドフォンでサラウンド";
+"On ordinary wired or Bluetooth headphones, surround sound played in AetherEngine comes from around and above you (binaural rendering). Turn on Lossless Atmos & DTS:X to include their height channels. Other surround videos need AetherEngine as the Player Engine." = "通常の有線または Bluetooth ヘッドフォンで、AetherEngine が再生するサラウンド音声が周囲や頭上から聞こえます（バイノーラルレンダリング）。高さチャンネルも含めるには「ロスレス Atmos と DTS:X」をオンにします。その他のサラウンド動画では、プレーヤーエンジンを AetherEngine にする必要があります。";
+" Headphones the system plays Spatial Audio on, such as AirPods, keep it." = "AirPods など、システムが空間オーディオを再生するヘッドフォンはそのままです。";
 
 /* Music extension access (MusicExtensionAccess) */
 "Allow “%@” to Use Your Source Variables and Cookies?" = "“%@”にソース変数と Cookie の使用を許可しますか？";
@@ -4796,8 +4823,6 @@
 "Hide %lld Playlists?" = "%lld 個のプレイリストを隠しますか？";
 "They stay in Hide or Show Live TV, where they can be shown again." = "それらは「ライブを隠す/表示」に残り、そこで再表示できます。";
 "%lld not checked" = "%lld 件未チェック";
-"Hide from Playback History" = "再生履歴から隠す";
-"Show in Playback History" = "再生履歴に表示";
 "Sources in History" = "再生履歴のソース";
 "Detail Description Follows the App's Language" = "詳細ページのあらすじをアプリの言語に合わせる";
 "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "詳細ページの作品紹介を、アプリの言語に合わせて簡体字と繁体字の間で変換します。";
@@ -4930,6 +4955,7 @@
 "Show Page Count" = "ページ数を表示";
 "Look Up" = "辞書で調べる";
 "Press and Hold" = "長押し";
+"Press and Hold to Read Aloud" = "長押しで読み上げ";
 "Search the Other %lld Sources" = "残りの %lld 件のソースを検索";
 "Video Playlist" = "再生リスト";
 "Add to Video Playlist" = "再生リストに追加";
@@ -4962,7 +4988,6 @@
 "Importing %lld songs." = "%lld 曲をインポートしています。";
 "Use This File" = "このファイルを使う";
 "Don't Use" = "使わない";
-"The newest %lld show how they're doing. Open an older one to check it." = "最新の %lld 件は対応状況を表示します。それより前のものは開くと確認できます。";
 "Cover Shape" = "カバーの形";
 "Landscape Covers" = "横長";
 "Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "「横長」にすると、ソースのリストのカバーをすべて横長で表示します。カバーが動画のサムネイルのソース向けです。「自動」はソースの指定か、最初に読み込まれたカバーの形に従います。";
@@ -4971,6 +4996,8 @@
 "Leave the name empty to show the server's address again." = "名前を空にするとサーバーのアドレスが表示されます。";
 "Pause When Locked" = "ロック時に一時停止";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "「ロック時に一時停止」がオンの場合、デバイスをロックするとビデオが一時停止します。「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも同じです。デバイスにパスコードが必要で、画面が暗くなってから数秒かかることがあります。";
+"Respect Silent Switch" = "サイレントスイッチを尊重";
+"With Respect Silent Switch on, video and music are silent while the iPhone's silent switch is on. Sound then stops in the background and with the screen off, even with Play Sound in Background or Picture in Picture on." = "「サイレントスイッチを尊重」がオンの場合、iPhoneのサイレントスイッチがオンの間、ビデオと音楽は無音になります。その場合、バックグラウンドや画面オフでは、「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも音が止まります。";
 
 "Jump to Bottom" = "一番下へ移動";
 "Jump to the End" = "ソースの末尾へ移動";
@@ -5000,6 +5027,7 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "カバーに合わせた背景色";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "特集カバーに合わせて「見つける」と「今すぐ観る」の背景色を変えます。オフにするとアプリのカラーテーマを使用します。";
+"Show Home Hero Poster" = "ホームの大きなポスターを表示";
 
 /* Merge round 48: source switching, air times */
 "Set Air Time" = "放送時刻を設定";
@@ -5125,6 +5153,10 @@
 "Nothing to Show Yet" = "まだ表示できるものがありません";
 "Watch, listen or read something, and it appears here." = "観たもの、聴いたもの、読んだものがここに表示されます。";
 "Looking back…" = "振り返っています…";
+"A year on Yingxia" = "映匣で過ごした一年";
+"%lld plays" = "%lld 回再生";
+"Happy New Year" = "良いお年を";
+"May %@ bring you good films, good songs and good books" = "%@年も、いい映画と音楽と本に出会えますように";
 "In Your Words" = "あなたのことば";
 "Opening Words" = "最初のことば";
 "Closing Words" = "最後のことば";
@@ -5152,12 +5184,12 @@
 "T-shirts and Pro" = "Tシャツと Pro";
 "T-Shirt" = "Tシャツ";
 "T-Shirt + Pro" = "Tシャツ + Pro";
-"Worldwide shipping included" = "全世界送料込み";
+"Free shipping in mainland China" = "中国本土は送料無料";
 "Every Pro feature, for life. After paying on ifdian, enter the order number in Settings › Account." = "すべての Pro 機能を永久に。ifdian でお支払い後、「設定 › アカウント」に注文番号を入力してください。";
 "Buy Now" = "今すぐ購入";
 "You Have Pro" = "Pro をお持ちです";
 "On Sale Soon" = "近日発売";
-"Save %@, worldwide shipping included" = "%@ お得、全世界送料込み";
+"Save %@, free shipping in mainland China" = "%@ お得、中国本土は送料無料";
 "Pull it, or swipe to see the next one" = "引っぱったり、スワイプで次を見たりできます";
 "Show Back" = "背面を見る";
 "Show Front" = "正面を見る";
@@ -5174,12 +5206,8 @@
 "Unstar" = "スターを外す";
 "New Chapters First" = "新着順";
 "Radio" = "ラジオ";
-"Add a station by its stream address" = "ストリームアドレスで局を追加";
 "No Radio Stations Yet" = "ラジオ局はまだありません";
-"Add a station by its stream address, and it plays live here." = "ストリームアドレスで局を追加すると、ここでライブ再生できます。";
 "Add Station" = "局を追加";
-"Station Name" = "局名";
-"Stream Address" = "ストリームアドレス";
 "That isn't a web stream address." = "ウェブストリームのアドレスではありません。";
 "Remove Station" = "局を削除";
 "Refresh Subscriptions" = "サブスクリプションを更新";
@@ -5263,6 +5291,8 @@
 "Featured Comics" = "注目の漫画";
 "This page is too long to color." = "このページは長すぎてカラー化できません。";
 "With My API Key" = "自分の API キーで";
+"Text Recognition" = "文字認識";
+"Reading pages on this device" = "このデバイスでページの文字を読み取ります";
 "Coloring pages on this device" = "このデバイスでページをカラー化します";
 "This page couldn't be colored on this device." = "このデバイスではこのページをカラー化できませんでした。";
 "Picture Models" = "画像モデル";
@@ -5273,3 +5303,186 @@
 "Imported Books" = "読み込んだ本";
 "Books you add stand on this shelf." = "追加した本がこの本棚に並びます。";
 "No books in “%@”." = "「%@」に本はありません。";
+"I Want One" = "ほしい";
+"You Want This" = "ほしい物に追加済み";
+"Updated" = "更新";
+"Word Count" = "文字数";
+"Add to Bangumi" = "Bangumiに追加";
+"Plan to Read" = "読みたい";
+"Reading Now" = "読んでいる";
+"Finished Reading" = "読んだ";
+"On Hold" = "積読";
+"Dropped" = "中止";
+"My Rating" = "自分の評価";
+"Remove Rating" = "評価を削除";
+"Not saved. Try again." = "保存できませんでした。もう一度お試しください。";
+"%lld votes" = "%lld件の評価";
+"Volume %lld" = "第%lld巻";
+"Signed in to Bangumi" = "Bangumiにサインイン済み";
+"Not signed in to Bangumi." = "Bangumiにサインインしていません。";
+"Bangumi didn't accept this token. It may be mistyped or expired." = "Bangumiがこのトークンを受け付けませんでした。入力ミスか期限切れの可能性があります。";
+"Bangumi didn't answer (%lld). Try again later." = "Bangumiが応答しませんでした（%lld）。後でもう一度お試しください。";
+"1. Get a Token" = "1. トークンを取得";
+"2. Paste It Here" = "2. ここに貼り付け";
+"Sign in on Bangumi's page, create an access token and copy it. It works for up to a year." = "Bangumiのページでサインインし、アクセストークンを作成してコピーします。最長で1年間有効です。";
+"The token stays in this device's Keychain. Scores show without signing in." = "トークンはこのデバイスのキーチェーンにのみ保存されます。サインインしなくても評価は表示されます。";
+"Comics and novels you read are marked as being read on Bangumi, with the last chapter you finished, and anime episodes you watch are marked as watched. Progress there never goes backward. Imported books, your own book servers and Incognito are left out." = "読んだコミックと小説はBangumiで「読んでいる」になり、最後に読み終えた章が記録されます。見たアニメのエピソードは「見た」になります。進行状況が戻ることはありません。読み込んだ本、自分の書籍サーバー、シークレットモードは対象外です。";
+"Connect to Bangumi" = "Bangumiに接続";
+"Sync the anime you watch and the books you read, and rate your books." = "見たアニメと読書の進み具合を同期し、読んだ作品を評価できます。";
+"Get a Token on Bangumi" = "Bangumiでトークンを取得";
+"Paste the token here" = "ここにトークンを貼り付け";
+"Sign in on Bangumi's page, create a token and copy it. It is kept only in this device's Keychain." = "ページでサインインし、トークンを作成してコピーします。トークンはこのデバイスのキーチェーンにのみ保存されます。";
+
+"Data Saver" = "データセーバー";
+"On cellular or other expensive networks, TMDB pictures load at a lower size. Wi-Fi keeps full quality." = "モバイル通信などの従量制ネットワークでは、TMDB の画像を小さいサイズで読み込みます。Wi-Fi では高画質のままです。";
+"Minimal" = "最小限";
+"Full" = "フル";
+"A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom." = "プリセットで範囲、サイズ、不透明度、速度、行間、密度、コメントの種類をまとめて設定します。どれかを変更するとカスタムになります。";
+"Show Time on the Hour" = "毎時ちょうどに時刻を表示";
+"Precache Limit" = "プリキャッシュ上限";
+"No Limit" = "制限なし";
+"%lld MB" = "%lld MB";
+"Back to Reading" = "朗読中の場所へ戻る";
+"Brightness Left, Episodes Right" = "左は明るさ、右はエピソード切替";
+"Lyrics Medium" = "中字";
+"Watching Now" = "視聴中";
+"%lld episodes watched" = "%lld話まで視聴";
+
+/* Coming Soon (#9110) */
+"Added to Favorites" = "お気に入りに追加しました";
+"We'll remind you the day it opens" = "公開日にお知らせします";
+"Remind Me" = "通知する";
+"Turn Off Reminder" = "通知をオフにする";
+"In theaters today" = "本日公開";
+/* Settings › Local Cache › AI Models */
+"AI Models" = "AIモデル";
+"Colors black-and-white comic pages" = "白黒のコミックに色を付けます";
+"Reads comic pages for Translate Page" = "「このページを翻訳」のためにコミックの文字を読み取ります";
+"Sharpens anime and comic pages quickly" = "アニメとコミックをすばやく鮮明にします";
+"Sharpens the most and removes compression noise" = "最も鮮明にし、圧縮ノイズも取り除きます";
+"Reads novels aloud" = "小説を読み上げます";
+"Turns speech in videos into subtitles" = "動画の音声を字幕にします";
+"Speech" = "音声";
+"These run on this device and aren't part of the app. Each one downloads the first time it's needed, or here ahead of time." = "これらはこのデバイス上で動作し、アプリには含まれていません。初めて必要になったときにダウンロードされます。ここで前もってダウンロードすることもできます。";
+"Delete %@?" = "「%@」を削除しますか？";
+"It downloads again the next time it's needed." = "次に必要になったときに再度ダウンロードされます。";
+"Download" = "ダウンロード";
+
+"Added a radio playlist (%lld stations). Listen in Music › Radio." = "ラジオプレイリスト（%lld局）を追加しました。ミュージック › ラジオで聴けます。";
+"“%@” couldn't be refreshed. Its stations stay as they were." = "「%@」を更新できませんでした。局はそのまま残ります。";
+"Add one station, or a whole radio playlist, and it plays live here." = "局を一つ、またはラジオプレイリストを丸ごと追加すると、ここでライブ再生できます。";
+"Add stations and radio playlists" = "局やラジオプレイリストを追加";
+"Paste one station's stream, or a playlist (M3U or TXT) of many. A playlist's stations are refreshed every day." = "局のストリーム、または多数の局を含むプレイリスト（M3Uか TXT）のアドレスを貼り付けます。プレイリストの局は毎日更新されます。";
+"Station or Playlist Address" = "局またはプレイリストのアドレス";
+"My Stations" = "マイ局";
+"Radio Playlists" = "ラジオプレイリスト";
+"Search Stations" = "局を検索";
+"%lld stations" = "%lld局";
+"Add in Sources" = "配信ソースで追加";
+"Couldn't Refresh" = "更新できませんでした";
+"Stations and radio playlists, played live in Music." = "局とラジオプレイリスト。ミュージックでライブ再生します。";
+"Unsubscribe from “%@”" = "「%@」の登録を解除";
+"Radio Sources" = "ラジオソース";
+
+/* Settings › Local Cache › Enhance Low-Bitrate Songs */
+"Enhance Low-Bitrate Songs" = "低ビットレートの曲を補正";
+"Enhancing estimates the sound MP3 compression removed; it doesn't bring back the original. It is for kept songs of 128 kbps or less, runs in the background, and pauses when this device is hot, in Low Power Mode or short of memory. The original files aren't changed, and switching this off deletes the enhanced copies." = "MP3の圧縮で失われた音を推定して補います。元の音が戻るわけではありません。対象は保存済みの128 kbps以下の曲で、バックグラウンドで処理します。デバイスが熱いとき、低電力モードのとき、メモリが足りないときは一時停止します。元のファイルは変更されず、オフにすると補正版は削除されます。";
+"%1$lld of %2$lld low-bitrate songs enhanced" = "低ビットレートの曲 %2$lld曲中%1$lld曲を補正済み";
+"This device is too slow for it." = "このデバイスでは処理が間に合いません。";
+"Downloading the model… %@" = "モデルをダウンロード中… %@";
+"Music Enhancement" = "音楽の補正";
+"Estimates the detail low-bitrate songs lost" = "低ビットレートの曲で失われた細部を推定します";
+"This also turns off Enhance Low-Bitrate Songs and deletes the enhanced copies." = "「低ビットレートの曲を補正」もオフになり、補正版は削除されます。";
+"Enhanced" = "補正済み";
+"Close Book and Keep Listening" = "本を閉じて聴き続ける";
+"Opens the book" = "本を開きます";
+"Video Tags Corner" = "ビデオタグの隅";
+"Top Left" = "左上";
+"Top Right" = "右上";
+"Bottom Left" = "左下";
+"Bottom Right" = "右下";
+"Follow Primary Subtitles" = "メイン字幕に追従";
+"Last Filters" = "前回の絞り込み";
+"Show Book Title" = "書名を表示";
+"Show Reading Progress" = "読書の進み具合を表示";
+"Search Cached Songs" = "保存した曲を検索";
+"Recently Saved" = "最近保存した順";
+"No Cached Songs Match" = "一致する保存曲がありません";
+"No cached song's title, artist or album matches the search." = "検索に一致する曲名、アーティスト、アルバムがありません。";
+"System Voices" = "システムの声";
+"Continue Listening" = "続きを聴く";
+"Clock Position" = "時計の位置";
+"Send Danmaku" = "弾幕コメントを送信";
+"Send Danmaku…" = "弾幕コメントを送信…";
+"Write a comment" = "コメントを入力";
+"Everyone watching this sees it. No links or ads, please." = "この動画を見ている全員に表示されます。リンクや広告は送らないでください。";
+"Sign in to your Yingxia account in Settings to send danmaku." = "弾幕コメントを送信するには、設定でYingxiaアカウントにサインインしてください。";
+"Sign in to your Yingxia account in Settings to report comments." = "コメントを報告するには、設定でYingxiaアカウントにサインインしてください。";
+"Delete Comment" = "コメントを削除";
+"Report Comment" = "コメントを報告";
+"Hide This Person's Comments" = "この人のコメントを非表示";
+"Comments from Yingxia Viewers" = "Yingxia視聴者のコメント";
+"Show Hidden People Again: %lld" = "非表示の人を再表示：%lld";
+"Shows what other Yingxia viewers sent to the same video, without their names. To find it, the title's TMDB number and a fingerprint of its name and episode are sent to Yingxia's server, never the source or its address." = "同じ動画にほかのYingxia視聴者が送ったコメントを、名前なしで表示します。検索のため、作品のTMDB番号と、タイトルと話数のフィンガープリントだけをYingxiaのサーバに送信します。ソースやそのアドレスは送信しません。";
+"Keep it to %lld characters." = "%lld文字以内にしてください。";
+"This can't be sent. Links, contact details and ads aren't allowed." = "送信できません。リンク、連絡先、広告は送れません。";
+"You've already sent this to this video." = "この動画には同じコメントを送信済みです。";
+"You're sending too quickly. Wait a moment and try again." = "送信が早すぎます。少し待ってからもう一度お試しください。";
+"You can't send danmaku until %@, because several of your comments were reported." = "複数のコメントが報告されたため、%@まで弾幕コメントを送信できません。";
+"Cache the Next Episode Automatically" = "次のエピソードを自動キャッシュ";
+"Halfway through a cached episode, the next one is cached too." = "キャッシュ済みのエピソードを半分まで見ると、次のエピソードもキャッシュします。";
+"With Cache the Next Episode Automatically on, the next episode is cached halfway through a cached one." = "「次のエピソードを自動キャッシュ」をオンにすると、キャッシュ済みのエピソードを半分まで見たところで次のエピソードをキャッシュします。";
+"0.05× Slower" = "0.05× 遅く";
+"0.05× Faster" = "0.05× 速く";
+"Your Name" = "あなたの名前";
+"Other Yingxia viewers see this name on your profile, in audiences and in rankings. Signing in again doesn't change it." = "ほかの映匣ユーザーには、プロフィール、視聴者一覧、ランキングでこの名前が表示されます。サインインし直しても変わりません。";
+"The name is too long. Keep it under %lld characters." = "名前が長すぎます。%lld文字以内にしてください。";
+"This name isn't allowed. Choose another." = "この名前は使えません。別の名前にしてください。";
+"Enter a name with letters or numbers." = "文字または数字を含む名前を入力してください。";
+"Plan to Watch" = "観たい";
+"Finished Watching" = "観た";
+"Connect to Trakt" = "Trakt に接続";
+"Keep what you watch on Trakt, and see your watch history here." = "観た作品を Trakt に記録し、視聴履歴をここで確認できます。";
+"Nothing watched yet. Movies and episodes show up here once you have seen most of one." = "まだ何も観ていません。映画やエピソードは、大部分を観るとここに表示されます。";
+"Trakt didn't answer. Your history will show when it does." = "Trakt から応答がありません。応答があり次第、履歴を表示します。";
+"Connect Agents" = "エージェントを接続";
+"Let Other Agents In" = "ほかのエージェントの接続を許可";
+"Let agents such as Claude Code control Yingxia from your computer." = "Claude Codeなどのエージェントが、パソコンから映匣を操作できるようにします。";
+"Claude Code, Codex, Cursor and other agents can control Yingxia on this device: search, play, change settings and manage sources. They need no model set up here." = "Claude Code、Codex、Cursorなどのエージェントが、このデバイスの映匣を操作できます。検索、再生、設定の変更、ソースの管理が可能です。ここでモデルを設定する必要はありません。";
+"An agent's changes are asked about on this device. When this is off, they aren't until Yingxia closes; removing things and overwriting scripts always is." = "エージェントが変更を行う前に、このデバイスで確認します。オフにすると、映匣を終了するまで確認しません。削除とスクリプトの上書きは常に確認します。";
+"Leave this page open and you can use other apps: the agent stays connected, which uses more battery." = "このページを開いたままにすれば、ほかの App を使ってもエージェントは接続されたままです。バッテリーの消費は増えます。";
+"Activity" = "アクティビティ";
+"All Activity" = "すべてのアクティビティ";
+"Nothing Yet" = "まだありません";
+"The last 20 things agents did since Yingxia opened." = "Yingxiaの起動後にエージェントが行った最近の20件です。";
+"For MCP clients that take an address: send the key as a bearer token. The prompt needs none of this." = "アドレスを指定するMCPクライアント用です。キーはBearerトークンとして送信してください。プロンプトを使う場合は不要です。";
+"Others on the Wi-Fi could read the key, so turn this on only at home. The prompt works without it and never sends the key." = "同じWi-Fiの人にキーを読まれる可能性があるため、自宅でだけオンにしてください。プロンプトはこの設定なしで使え、キーを送信しません。";
+"Agents that have the old key or address can no longer connect. Copy the prompt again for yours." = "古いキーやアドレスを使うエージェントは接続できなくなります。自分のエージェントにはプロンプトをもう一度コピーして渡してください。";
+"Accept the Key over Wi-Fi" = "Wi-Fi経由のキーを許可";
+"MCP Server" = "MCPサーバー";
+"New Key" = "新しいキー";
+"Copy Prompt" = "プロンプトをコピー";
+"Connect from Anywhere" = "どこからでも接続";
+"Internet Address" = "インターネットアドレス";
+"Sign In to Yingxia" = "Yingxiaにサインイン";
+"With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi." = "Yingxiaアカウントがあれば、パソコンはどのネットワークからでも接続できます。メッセージはYingxiaのサーバを経由しますが、保存されません。アカウントがない場合は、同じWi-Fiに接続する必要があります。";
+"Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on your computer. It holds the key to this app: give it only to your own agent." = "パソコンのエージェント（Claude Code、Codex、Cursorなど）にプロンプトを貼り付けてください。このアプリを操作するキーが含まれているため、自分のエージェントだけに渡してください。";
+"Ready" = "準備完了";
+"This Mac" = "このMac";
+"Waiting for Your Answer" = "回答を待っています";
+"It couldn't start (%@). Turn it off and on again." = "開始できませんでした（%@）。オフにしてからもう一度オンにしてください。";
+"Scan with your phone to get the prompt for your agent." = "スマートフォンでスキャンして、エージェント用のプロンプトを取得してください。";
+"An Agent Is Asking" = "エージェントからの確認";
+"Allow All Changes Until Yingxia Closes" = "映匣を終了するまですべての変更を許可";
+"Not Allowed" = "許可されませんでした";
+"Also send to Bilibili" = "bilibiliにも送信";
+"Also send to Bilibili as %@" = "「%@」としてbilibiliにも送信";
+"Sends to Bilibili as %@" = "「%@」としてbilibiliに送信";
+"Sign in to Bilibili in Settings to send it there too." = "設定でbilibiliにサインインすると、そちらにも送信できます。";
+"Sent to Yingxia, but not to Bilibili: %@" = "Yingxiaには送信しましたが、bilibiliには送信できませんでした：%@";
+"Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged." = "自動では各ソースの宣言されたランタイムに従います。ここで選んだ種類はおすすめソース選択の種類フィルターだけを変更し、ソースの動作は変わりません。";
+"Any Time" = "すべての期間";
+"Last 7 Days" = "過去7日間";
+"Last Read" = "最後に読んだ日";
+"From Source" = "ソース";
+"Removes this filter" = "このフィルターを解除します";

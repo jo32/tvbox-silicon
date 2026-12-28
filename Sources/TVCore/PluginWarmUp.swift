@@ -73,7 +73,7 @@ public enum PluginWarmUp {
     }
 
     /// The network path right now, from a monitor's first update.
-    private static func metered() async -> Bool {
+    static func metered() async -> Bool {
         await withCheckedContinuation { continuation in
             let monitor = NWPathMonitor()
             let once = OSAllocatedUnfairLock(initialState: false)

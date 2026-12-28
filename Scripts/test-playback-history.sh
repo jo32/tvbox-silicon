@@ -56,6 +56,7 @@ char *TVAppleRuntimeRequest(const char *resources, const char *request) {
     return strdup("{\"error\":\"JAR runtime excluded from isolated player tests\"}");
 }
 void TVAppleRuntimeTrimIfStarted(const char *resources) {}
+void TVAppleRuntimeRecoverListenersIfStarted(const char *resources) {}
 char *TVPythonRequest(const char *resources, const char *request) {
     return strdup("{\"error\":\"Python runtime excluded from isolated player tests\"}");
 }
@@ -113,11 +114,13 @@ $WIDGET_DEPENDENCIES
     sources:
       - path: ../../AppTests/PlaybackHistoryTests.swift
       - path: ../../AppTests/SubtitlePlaybackTests.swift
+      - path: ../../AppTests/DanmakuResizeTests.swift
       - path: ../../AppTests/DiscoverSearchNameTests.swift
       - path: ../../AppTests/DiscoverBackupTests.swift
       - path: ../../AppTests/HDRConversionTests.swift
       - path: ../../AppTests/MusicLyricsRenderingTests.swift
       - path: ../../AppTests/TabBarMenuPreviewTests.swift
+      - path: ../../AppTests/SubscriptionDisplaySortTests.swift
       - path: subtitles.mkv
         buildPhase: resources
       - path: reordered.mkv
