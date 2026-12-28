@@ -31,7 +31,18 @@ import UserNotifications
     }
     private(set) var relayState = AgentRelay.State.off
     /// The address that works from any network.
-    var relayAddress: String? { usesRelay && !key.isEmpty && AccountStore.shared.signedIn ? AgentRelay.address(for: key) : nil }
+    var relayAddress: String? { usesRelay && !key.isEmpty && session != nil ? AgentRelay.address(for: key, base: Self.relayHome) : nil }
+    /// The relay takes only people with a Yingxia account.
+    var needsSignIn: Bool { session == nil || relayState == .signedOut }
+    #if DEBUG
+    /// `-qaAgentRelay http://127.0.0.1:8796`: the Worker of Services/agent-relay/test/serve.mjs, signed in as it knows.
+    private static let qaRelay = UserDefaults.standard.string(forKey: "qaAgentRelay").flatMap(URL.init)
+    private static var relayHome: URL { qaRelay ?? AgentRelay.home }
+    private var session: String? { Self.qaRelay != nil ? "good-session-aaaaaaaa" : AccountStore.shared.signedIn ? AccountKeychain.token() : nil }
+    #else
+    private static var relayHome: URL { AgentRelay.home }
+    private var session: String? { AccountStore.shared.signedIn ? AccountKeychain.token() : nil }
+    #endif
     /// An agent can get in one way or the other: with no Wi-Fi only the relay is left.
     var isReady: Bool { if case .ready = state { true } else { relayState == .connected } }
     /// Whether a change asks first. Off only until the app closes or the server is turned off.
@@ -194,12 +205,12 @@ import UserNotifications
             #endif
             server = made
             // Encrypted all the way to Yingxia's own relay, so the key itself is taken too.
-            relay = AgentRelay { [weak made] in await made?.reply(to: $0, isPrivate: true) ?? AgentHTTPReply(status: 503) }
+            relay = AgentRelay(base: Self.relayHome) { [weak made] in await made?.reply(to: $0, isPrivate: true) ?? AgentHTTPReply(status: 503) }
             relay?.onState = { [weak self] in self?.relayState = $0 }
         }
         server?.start()
         // Only with a Yingxia account.
-        if usesRelay, let session = AccountKeychain.token(), AccountStore.shared.signedIn { relay?.start(key: key, session: session) } else { relay?.stop() }
+        if usesRelay, let session { relay?.start(key: key, session: session) } else { relay?.stop() }
     }
 
     // MARK: What the viewer hands over
