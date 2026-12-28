@@ -52,6 +52,8 @@ extension Store {
     /// second, but the info only needs rewriting when the line or anything else changes.
     private var written: State?
     private var writtenArtwork: ObjectIdentifier?
+    /// Now Playing diagnostics already written this launch, so a changing lyric line does not fill the log (#10529).
+    private var loggedNowPlaying: Set<String> = []
     private var routeObserver: NSObjectProtocol?
     #if os(iOS)
     private var isCar = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
@@ -163,9 +165,18 @@ extension Store {
         }
     }
 
+    private func logNowPlaying(_ signature: String, _ message: String) {
+        guard loggedNowPlaying.insert(signature).inserted else { return }
+        Diagnostics.shared.record(.info, "music", message)
+    }
+
     private func update() {
         let music = store.music, center = MPNowPlayingInfoCenter.default()
         guard let track = music.track, store.playing == nil, !store.videoFloats, !NovelReadAloud.shared.isActive else {
+            if music.track != nil || active {
+                logNowPlaying("blocked \(music.track?.id ?? "-") \(store.playing != nil) \(store.videoFloats) \(NovelReadAloud.shared.isActive) \(isCar)",
+                              "now playing \(active ? "released by music" : "not held by music"): track=\(music.track?.title ?? "-") video=\(store.playing != nil) floats=\(store.videoFloats) readAloud=\(NovelReadAloud.shared.isActive) wasActive=\(active) car=\(isCar) lyricsInNowPlaying=\(UserDefaults.standard.bool(forKey: Self.lyricLineKey)) currentLyric=\(music.track == nil ? "-" : music.currentLyric.map(String.init) ?? "nil")")
+            }
             if active {
                 active = false
                 for (command, target) in targets { command.removeTarget(target) }
@@ -244,6 +255,8 @@ extension Store {
         if track.artwork != artworkURL { loadArtwork(track.artwork) }
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         center.nowPlayingInfo = info
+        logNowPlaying("write \(track.id) \(current.showsLine) \(line != nil) \(music.currentLyric == nil) \(isCar)",
+                      "now playing written: title=\(info[MPMediaItemPropertyTitle] ?? "-") artist=\(info[MPMediaItemPropertyArtist] ?? "-") album=\(info[MPMediaItemPropertyAlbumTitle] ?? "-") lyricsInNowPlaying=\(current.showsLine) mode=\(current.lyricMode ?? "-") line=\(line == nil ? "nil" : "present") currentLyric=\(music.currentLyric.map(String.init) ?? "nil") lyrics=\(music.lyrics.map { $0.synced ? "synced" : "plain" } ?? "none") lyricsText=\(info[MPMediaItemPropertyLyrics] == nil ? "absent" : "present") car=\(isCar) playing=\(music.isPlaying)")
         center.playbackState = if music.isPlaying {
             .playing
         } else {
