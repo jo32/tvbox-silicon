@@ -1948,46 +1948,6 @@ struct TelegramPromosButton: View {
     }
 }
 
-/// Over a hidden source's own page: it says so, and Unhide Source brings it back. Hiding is a single tap in the page's
-/// toolbar or a source's menu, so a mistaken one is undone where it happened rather than on another page (#704).
-struct HiddenSourceBanner: View {
-    @Environment(Store.self) private var store
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    let site: Site
-    let origin: URL
-    var body: some View {
-        let text = VStack(alignment: .leading, spacing: 4) {
-            Text(L10n.text("This Source Is Hidden")).font(.headline)
-            Text(L10n.text("It stays out of Watch Now and search. Hidden sources are listed at the end of the Sources page."))
-                .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-        let button = Button { withAnimation(.smooth) { store.hiddenSources.toggle(site, origin: origin) } } label: { Text(L10n.text("Unhide Source")) }
-            .controlButton(prominent: true)
-            .accessibilityIdentifier("source.unhide." + site.key)
-        Group {
-            if sizeClass == .compact {
-                // An iPhone's width: the button under the words, which beside it wrapped to five short lines.
-                VStack(alignment: .trailing, spacing: 12) {
-                    HStack(alignment: .top, spacing: 14) {
-                        IconTile(symbol: "eye.slash", tint: Brand.teal, size: 44)
-                        text.frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    button
-                }
-            } else {
-                HStack(spacing: 16) {
-                    IconTile(symbol: "eye.slash", tint: Brand.teal, size: 44)
-                    text
-                    Spacer(minLength: 12)
-                    button
-                }
-            }
-        }
-        .padding(16)
-        .contentPanel()
-    }
-}
-
 /// Context-menu moves within the viewer's own source order.
 struct MoveSourceButtons: View {
     @Environment(Store.self) private var store
@@ -2885,7 +2845,6 @@ private struct SiteContentView: View {
                         }
                         #endif
                         if site.isBilibili && !isBilibiliSpace && !BilibiliAccount.load().signedIn { BilibiliSignInBanner() }
-                        if folder == nil, store.hiddenSources.contains(site, origin: origin) { HiddenSourceBanner(site: site, origin: origin) }
                         // An UP主's space (#256): who they are, Follow, and their uploads by order or their collections.
                         if site.isBilibili, let folder, let mid = BilibiliAPI.creator(category: folder.id) {
                             BilibiliSpaceHeader(mid: mid, name: folder.name, client: client,
