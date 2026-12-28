@@ -158,9 +158,10 @@ struct SitesView: View {
                 #if !os(tvOS)
                 // The available kinds come from every eligible source, not the current group or search.
                 // A search without matches must not hide the filter that the viewer can clear.
-                let kinds = pick == nil ? [] : RecommendationSourceKind.available(in: eligible)
+                let kindOf = { store.sourceKindOverrides.kind(of: $0, origin: config.origin) }
+                let kinds = pick == nil ? [] : RecommendationSourceKind.available(in: eligible, kindOf: kindOf)
                 let activeKind = kindFilter.flatMap { kinds.contains($0) ? $0 : nil }
-                let groups = RecommendationSourceKind.filter(found, by: activeKind)
+                let groups = RecommendationSourceKind.filter(found, by: activeKind, kindOf: kindOf)
                 #else
                 let groups = found
                 #endif
@@ -1377,7 +1378,7 @@ private struct SitesTitle: ViewModifier {
 }
 
 #if !os(tvOS)
-private extension RecommendationSourceKind {
+extension RecommendationSourceKind {
     var title: String {
         switch self {
         case .api: "TVBox API"

@@ -52,6 +52,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// A source's category row in the viewer's order, with the chips they hid (#4157).
     private(set) var tabLayout: TabLayout
     private(set) var hiddenSources: HiddenSources
+    /// The viewer's own source types for the recommendation picker (#9092).
+    private(set) var sourceKindOverrides: SourceKindOverrides
     /// Sources whose titles stay out of Playback History and Continue Watching only (#4497).
     private(set) var hiddenHistorySources: HiddenHistorySources
     /// Which sources searches ask, apart from hiding (#1552).
@@ -778,6 +780,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         pinnedTabs = PinnedTabs(defaults: library.playback)
         tabLayout = TabLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
+        sourceKindOverrides = SourceKindOverrides(defaults: library.playback)
         hiddenHistorySources = HiddenHistorySources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
@@ -958,6 +961,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         pinnedTabs = PinnedTabs(defaults: library.playback)
         tabLayout = TabLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
+        sourceKindOverrides = SourceKindOverrides(defaults: library.playback)
         hiddenHistorySources = HiddenHistorySources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
