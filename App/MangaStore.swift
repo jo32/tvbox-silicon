@@ -424,6 +424,14 @@ import TVCore
         shelfStore.save(updates: updates)
     }
 
+    /// Pulling the bookshelf down (#10561, #10562): a forced check, waited for so the spinner stays while it runs.
+    /// A check already running is waited for instead of started again.
+    func refreshShelf() async {
+        if !checkingUpdates { checkUpdates(force: true) }
+        guard checkingUpdates, let task = updateTask else { return }
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+    }
+
     /// The same check for `ShelfNotifications`, waited for, and stopped when the caller is.
     func checkUpdatesForAlerts(grew: @escaping (MangaComic, _ newChapters: Int, _ count: Int) -> Void) async {
         guard !checkingUpdates else { return }
