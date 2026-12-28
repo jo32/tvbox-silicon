@@ -2090,6 +2090,14 @@
 "Most Favorited" = "Most Favorited";
 "Most Played" = "Most Played";
 "Newest" = "Newest";
+"Add a Comment" = "Add a Comment";
+"Comment as %@" = "Comment as %@";
+"Reply to %@" = "Reply to %@";
+"Reply" = "Reply";
+"Sign in to Bilibili to comment" = "Sign in to Bilibili to comment";
+"Delete this comment?" = "Delete this comment?";
+"It is deleted on Bilibili too." = "It is deleted on Bilibili too.";
+"Bilibili wants to check it's you first. Post this one in the Bilibili app or on its website." = "Bilibili wants to check it's you first. Post this one in the Bilibili app or on its website.";
 "No comments yet." = "No comments yet.";
 "Rankings" = "Rankings";
 "Related Videos" = "Related Videos";
