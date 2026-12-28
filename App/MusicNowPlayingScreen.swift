@@ -751,48 +751,6 @@ private struct MusicShuffleButton: View {
     }
 }
 
-/// The list repeat's glyph, shared by the player's button and Up Next's (#10661): two arrows pointing
-/// right while it is off, so it reads apart from Repeat All, and the repeat arrows while it is on.
-struct MusicRepeatSymbol: View {
-    let on: Bool
-    var size: CGFloat = 17
-
-    var body: some View {
-        if !on {
-            let arrowScale = size / 12
-            Canvas { context, size in
-                let lineWidth = 1.34 * arrowScale
-                let start = lineWidth / 2
-                let tip = size.width
-                let headBase = tip - 4 * arrowScale
-                let headHalfHeight = 3 * arrowScale
-                let cornerRadius = 0.65 * arrowScale
-                var shafts = Path()
-                var heads = Path()
-                for centerY in [size.height / 4, size.height * 3 / 4] {
-                    let center = CGPoint(x: headBase, y: centerY)
-                    let top = CGPoint(x: headBase, y: centerY - headHalfHeight)
-                    let point = CGPoint(x: tip, y: centerY)
-                    let bottom = CGPoint(x: headBase, y: centerY + headHalfHeight)
-                    shafts.move(to: CGPoint(x: start, y: centerY))
-                    shafts.addLine(to: CGPoint(x: headBase + start, y: centerY))
-                    heads.move(to: center)
-                    heads.addArc(tangent1End: top, tangent2End: point, radius: cornerRadius)
-                    heads.addArc(tangent1End: point, tangent2End: bottom, radius: cornerRadius)
-                    heads.addArc(tangent1End: bottom, tangent2End: center, radius: cornerRadius)
-                    heads.closeSubpath()
-                }
-                context.stroke(shafts, with: .foreground, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                context.fill(heads, with: .foreground)
-            }
-            .frame(width: 13 * arrowScale, height: 12 * arrowScale)
-        } else {
-            Image(systemName: "repeat")
-                .font(.system(size: size, weight: .semibold))
-        }
-    }
-}
-
 /// The list's repeat, at the end of the bottom row (#4871, #7890): a tap turns starting over after the last song on or off;
 /// Repeat One moved to the play order button. On it is lit as the play order is (#6253).
 private struct MusicRepeatButton: View {
