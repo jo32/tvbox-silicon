@@ -5446,7 +5446,12 @@
 "Claude Code, Codex, Cursor and other agents can control Yingxia on this device: search, play, change settings and manage sources. They need no model set up here." = "Claude Code, Codex, Cursor and other agents can control Yingxia on this device: search, play, change settings and manage sources. They need no model set up here.";
 "An agent's changes are asked about on this device. When this is off, they aren't until Yingxia closes; removing things and overwriting scripts always is." = "An agent's changes are asked about on this device. When this is off, they aren't until Yingxia closes; removing things and overwriting scripts always is.";
 "Leave this page open and you can use other apps: the agent stays connected, which uses more battery." = "Leave this page open and you can use other apps: the agent stays connected, which uses more battery.";
-"For MCP clients that connect to the Wi-Fi address themselves. Others on the Wi-Fi could read the key, so turn this on only at home. The prompt works without it and never sends the key." = "For MCP clients that connect to the Wi-Fi address themselves. Others on the Wi-Fi could read the key, so turn this on only at home. The prompt works without it and never sends the key.";
+"Activity" = "Activity";
+"Nothing Yet" = "Nothing Yet";
+"The last 20 things agents did since Yingxia opened." = "The last 20 things agents did since Yingxia opened.";
+"For MCP clients that take an address: send the key as a bearer token. The prompt needs none of this." = "For MCP clients that take an address: send the key as a bearer token. The prompt needs none of this.";
+"Others on the Wi-Fi could read the key, so turn this on only at home. The prompt works without it and never sends the key." = "Others on the Wi-Fi could read the key, so turn this on only at home. The prompt works without it and never sends the key.";
+"Agents that have the old key or address can no longer connect. Copy the prompt again for yours." = "Agents that have the old key or address can no longer connect. Copy the prompt again for yours.";
 "Accept the Key over Wi-Fi" = "Accept the Key over Wi-Fi";
 "MCP Server" = "MCP Server";
 "New Key" = "New Key";

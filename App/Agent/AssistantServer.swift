@@ -57,8 +57,16 @@ import UserNotifications
     @ObservationIgnored private var question: AssistantServerQuestion?
     @ObservationIgnored private var wasAway = false
     #if os(iOS)
-    /// Connect Agents is open.
-    @ObservationIgnored var isShown = false { didSet { keepRunning() } }
+    /// How many of Connect Agents' pages are open: it and the ones it leads to.
+    @ObservationIgnored private var pages = 0
+    private var isShown: Bool { pages > 0 }
+    func page(opens: Bool) {
+        pages = max(0, pages + (opens ? 1 : -1))
+        stayAwake()
+        keepRunning()
+    }
+    /// The screen stays on while the page is open for an agent.
+    private func stayAwake() { UIApplication.shared.isIdleTimerDisabled = isShown && isOn }
     /// How long after an agent's last call the app still waits for its next one in the background with that page closed:
     /// opening a title for the viewer closes it.
     private static let linger: TimeInterval = 600
@@ -133,6 +141,7 @@ import UserNotifications
         #if os(iOS)
         // A question while another app is in front comes as a notification.
         if on { FollowNotifications.requestAuthorizationIfNeeded() } else { lastCall = .distantPast }
+        stayAwake()
         keepRunning()
         #endif
         update()

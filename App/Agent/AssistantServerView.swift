@@ -5,21 +5,10 @@ import TVCore
 /// the app (`AssistantServer`), and hands over the prompt that tells one how.
 struct AssistantServerView: View {
     private let server = AssistantServer.shared
-    #if !os(tvOS)
-    /// The text last copied.
-    @State private var copied: String?
-    #endif
 
     var body: some View {
         page
-            // The network changes while the page is open: another Wi-Fi is joined.
-            .task { while !Task.isCancelled { server.look(); try? await Task.sleep(for: .seconds(3)) } }
-            #if os(iOS)
-            // While the page is open the agent stays connected, also with another app in front.
-            .onAppear { server.isShown = true }
-            .onChange(of: server.isOn, initial: true) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
-            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; server.isShown = false }
-            #endif
+            .modifier(AssistantServerPage())
     }
 
     private var isOn: Binding<Bool> {
@@ -45,14 +34,15 @@ struct AssistantServerView: View {
     private static var networkNote: String {
         L10n.text("With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi.")
     }
-    private static var wifiNote: String {
-        L10n.text("For MCP clients that connect to the Wi-Fi address themselves. Others on the Wi-Fi could read the key, so turn this on only at home. The prompt works without it and never sends the key.")
-    }
-
     private var status: String {
         if server.isReady {
             if server.isAsking { return L10n.text("Waiting for Your Answer") }
+            #if os(tvOS)
             return server.current.map { AssistantActivity($0.call).running } ?? L10n.text("Ready")
+            #else
+            // What an agent is doing is in the Activity row, on one line: here it could wrap and move the page.
+            return L10n.text("Ready")
+            #endif
         }
         if case .failed = server.state { return L10n.text("Not Available") }
         return L10n.text("Starting…")
@@ -94,6 +84,7 @@ struct AssistantServerView: View {
         }
     }
     #else
+    /// Every row here keeps its place while agents work: what they did and the server's details are pages of their own.
     private var page: some View {
         SettingsPage(title: L10n.text("Connect Agents"), glassCards: true) {
             SettingsGroup(footer: Self.about) {
@@ -106,47 +97,42 @@ struct AssistantServerView: View {
             }
             if server.isOn {
                 SettingsGroup(footer: Self.promptNote + Self.openNote) {
-                    copyRow("doc.on.doc", .blue, L10n.text("Copy Prompt"), nil, server.prompt).accessibilityIdentifier("assistant.server.prompt")
+                    AssistantCopyRow(symbol: "doc.on.doc", tint: .blue, title: L10n.text("Copy Prompt"), text: server.prompt)
+                        .accessibilityIdentifier("assistant.server.prompt")
                     ShareLink(item: server.prompt) { BackupActionLabel(symbol: "square.and.arrow.up", tint: .green, title: L10n.text("Share…")) }
                         .tint(.primary)
                 }
-                if !server.visits.isEmpty {
-                    SettingsGroup(title: L10n.text("Recent")) {
-                        ForEach(server.visits.prefix(6)) { AssistantServerVisit(visit: $0) }
-                    }
+                SettingsGroup {
+                    FormLink(symbol: "clock.arrow.circlepath", tint: .orange, title: L10n.text("Activity"), value: latest) { AssistantServerActivityView() }
+                        .accessibilityIdentifier("assistant.server.activity")
+                    FormLink(symbol: "server.rack", tint: .blue, title: L10n.text("MCP Server")) { AssistantServerDetailsView() }
+                        .accessibilityIdentifier("assistant.server.details")
                 }
                 SettingsGroup(footer: Self.asksNote) {
                     Toggle(isOn: asks) { FormLabel(symbol: "hand.raised.fill", tint: .orange, title: L10n.text("Ask Before Changes")) }
                         .settingsSwitch()
                 }
-                SettingsGroup(title: L10n.text("MCP Server"), footer: Self.networkNote) {
-                    Toggle(isOn: fromAnywhere) { FormLabel(symbol: "globe", tint: .blue, title: L10n.text("Connect from Anywhere")) }
+                SettingsGroup(footer: Self.networkNote) {
+                    Toggle(isOn: fromAnywhere) { FormLabel(symbol: "globe", tint: .blue, title: L10n.text("Connect from Anywhere"), subtitle: reach) }
                         .settingsSwitch()
                         .accessibilityIdentifier("assistant.server.relay")
                     if server.usesRelay, needsSignIn {
                         FormLink(symbol: "person.crop.circle", tint: .blue, title: L10n.text("Sign In to Yingxia")) { AccountView() }
-                    } else if let url = server.relayAddress {
-                        copyRow("link", .indigo, L10n.text("Internet Address"), L10n.text(server.relayState == .connected ? "Connected" : "Connecting…"), url)
                     }
-                    #if os(macOS)
-                    addressRow("desktopcomputer", .blue, L10n.text("This Mac"), "127.0.0.1")
-                    #endif
-                    if server.takesKeyOnWiFi { ForEach(server.addresses.local, id: \.self) { addressRow("wifi", .blue, "Wi-Fi", $0) } }
-                    copyRow("key.fill", .orange, L10n.text("Key"), "••••••••", server.key)
-                    Button { withAnimation(ContinuousMotion.settle) { server.renewKey(); copied = nil } } label: {
-                        BackupActionLabel(symbol: "arrow.clockwise", tint: .green, title: L10n.text("New Key"))
-                    }
-                    .formRowButton().tint(.primary)
-                }
-                SettingsGroup(footer: Self.wifiNote) {
-                    Toggle(isOn: Binding(get: { server.takesKeyOnWiFi }, set: { on in withAnimation(ContinuousMotion.settle) { server.takesKeyOnWiFi = on } })) {
-                        FormLabel(symbol: "wifi", tint: .blue, title: L10n.text("Accept the Key over Wi-Fi"))
-                    }
-                    .settingsSwitch()
                 }
             }
         }
-        .animation(ContinuousMotion.settle, value: server.visits.first?.id)
+    }
+
+    /// The Activity row's value: what an agent is doing, or did last.
+    private var latest: String {
+        guard let visit = server.visits.first else { return L10n.text("None") }
+        return AssistantServerVisit.words(visit)
+    }
+    private var reach: String {
+        if !server.usesRelay { return L10n.text("Off") }
+        if needsSignIn { return L10n.text("Not Signed In") }
+        return L10n.text(server.relayState == .connected ? "Connected" : "Connecting…")
     }
 
     /// iOS stops the server with the app unless it is kept running (`BackgroundRun`); the Mac doesn't.
@@ -157,14 +143,89 @@ struct AssistantServerView: View {
         ""
         #endif
     }
+    #endif
+}
 
-    private func addressRow(_ symbol: String, _ tint: Color, _ title: String, _ host: String) -> some View {
-        let url = AgentServerAddresses.url(host)
-        return copyRow(symbol, tint, title, url, url)
+/// Connect Agents and the pages it leads to: while one is open the agent stays connected, also with another app in front.
+private struct AssistantServerPage: ViewModifier {
+    private let server = AssistantServer.shared
+    func body(content: Content) -> some View {
+        content
+            // The network changes while the page is open: another Wi-Fi is joined.
+            .task { while !Task.isCancelled { server.look(); try? await Task.sleep(for: .seconds(3)) } }
+            #if os(iOS)
+            .onAppear { server.page(opens: true) }
+            .onDisappear { server.page(opens: false) }
+            #endif
+    }
+}
+
+#if !os(tvOS)
+/// Connect Agents › Activity: what agents did since Yingxia opened, newest first.
+private struct AssistantServerActivityView: View {
+    private let server = AssistantServer.shared
+    var body: some View {
+        SettingsPage(title: L10n.text("Activity"), glassCards: true) {
+            SettingsGroup(footer: L10n.text("The last 20 things agents did since Yingxia opened.")) {
+                if server.visits.isEmpty { Text(L10n.text("Nothing Yet")).foregroundStyle(.secondary) }
+                ForEach(server.visits) { AssistantServerVisit(visit: $0) }
+            }
+        }
+        .animation(ContinuousMotion.rows, value: server.visits.first?.id)
+        .modifier(AssistantServerPage())
+    }
+}
+
+/// Connect Agents › MCP Server: for MCP clients that connect to an address themselves.
+private struct AssistantServerDetailsView: View {
+    private let server = AssistantServer.shared
+
+    var body: some View {
+        SettingsPage(title: L10n.text("MCP Server"), glassCards: true) {
+            SettingsGroup(footer: L10n.text("For MCP clients that take an address: send the key as a bearer token. The prompt needs none of this.")) {
+                if let url = server.relayAddress {
+                    AssistantCopyRow(symbol: "link", tint: .indigo, title: L10n.text("Internet Address"),
+                                     shown: L10n.text(server.relayState == .connected ? "Connected" : "Connecting…"), text: url)
+                }
+                #if os(macOS)
+                address("desktopcomputer", L10n.text("This Mac"), "127.0.0.1")
+                #endif
+                if server.takesKeyOnWiFi { ForEach(server.addresses.local, id: \.self) { address("wifi", "Wi-Fi", $0) } }
+                AssistantCopyRow(symbol: "key.fill", tint: .orange, title: L10n.text("Key"), shown: "••••••••", text: server.key)
+            }
+            SettingsGroup(footer: L10n.text("Others on the Wi-Fi could read the key, so turn this on only at home. The prompt works without it and never sends the key.")) {
+                Toggle(isOn: Binding(get: { server.takesKeyOnWiFi }, set: { on in withAnimation(ContinuousMotion.settle) { server.takesKeyOnWiFi = on } })) {
+                    FormLabel(symbol: "wifi", tint: .blue, title: L10n.text("Accept the Key over Wi-Fi"))
+                }
+                .settingsSwitch()
+            }
+            SettingsGroup(footer: L10n.text("Agents that have the old key or address can no longer connect. Copy the prompt again for yours.")) {
+                Button { withAnimation(ContinuousMotion.settle) { server.renewKey() } } label: {
+                    BackupActionLabel(symbol: "arrow.clockwise", tint: .green, title: L10n.text("New Key"))
+                }
+                .formRowButton().tint(.primary)
+            }
+        }
+        .modifier(AssistantServerPage())
     }
 
-    /// A row that copies `text`; `shown` is its value until then.
-    private func copyRow(_ symbol: String, _ tint: Color, _ title: String, _ shown: String?, _ text: String) -> some View {
+    private func address(_ symbol: String, _ title: String, _ host: String) -> some View {
+        let url = AgentServerAddresses.url(host)
+        return AssistantCopyRow(symbol: symbol, tint: .blue, title: title, shown: url, text: url)
+    }
+}
+
+/// A row that copies `text` and says so for a moment; `shown` is its value otherwise.
+private struct AssistantCopyRow: View {
+    let symbol: String
+    let tint: Color
+    let title: String
+    var shown: String?
+    let text: String
+    @State private var copies = 0
+    @State private var copied = false
+
+    var body: some View {
         Button {
             #if os(macOS)
             NSPasteboard.general.clearContents()
@@ -173,23 +234,31 @@ struct AssistantServerView: View {
             // Also on the viewer's Mac, through Universal Clipboard: the agent is usually there.
             UIPasteboard.general.string = text
             #endif
-            withAnimation(ContinuousMotion.settle) { copied = text }
+            copies += 1
+            withAnimation(ContinuousMotion.settle) { copied = true }
         } label: {
-            BackupActionLabel(symbol: symbol, tint: tint, title: title, value: copied == text ? L10n.text("Copied") : shown)
+            BackupActionLabel(symbol: symbol, tint: tint, title: title, value: copied ? L10n.text("Copied") : shown)
         }
         .formRowButton().tint(.primary)
+        .task(id: copies) {
+            guard copies > 0, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            withAnimation(ContinuousMotion.settle) { copied = false }
+        }
     }
-    #endif
 }
+#endif
 
 /// One call of an agent, as the assistant's chat words it.
 private struct AssistantServerVisit: View {
     let visit: AssistantServer.Visit
-    var body: some View {
+    static func words(_ visit: AssistantServer.Visit) -> String {
         let activity = AssistantActivity(visit.call)
+        return visit.ended && !visit.failed ? activity.done : activity.running
+    }
+    var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: activity.symbol).frame(width: 26).foregroundStyle(.secondary)
-            Text(visit.ended && !visit.failed ? activity.done : activity.running).lineLimit(1)
+            Image(systemName: AssistantActivity(visit.call).symbol).frame(width: 26).foregroundStyle(.secondary)
+            Text(Self.words(visit)).lineLimit(1)
             Spacer(minLength: 8)
             if visit.failed { Text(L10n.text(visit.refused ? "Not Allowed" : "Failed")).foregroundStyle(Brand.amber) }
             else if visit.ended { Image(systemName: "checkmark").foregroundStyle(.secondary).accessibilityHidden(true) }
