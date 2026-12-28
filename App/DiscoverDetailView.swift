@@ -48,6 +48,10 @@ struct DiscoverDetailView: View {
     @State private var sources: DiscoverSources?
     /// What the embedded episode list would play, for the main button (#6941, #4597).
     @State private var embedPlay = DetailEmbedPlay()
+    #if os(iOS)
+    /// This page hid the music strip (#10490), so leaving it brings the strip back exactly once.
+    @State private var hidMusicStrip = false
+    #endif
     #if os(tvOS)
     /// Whether the page plays its trailer behind the title by itself (#6905).
     @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
@@ -174,6 +178,10 @@ struct DiscoverDetailView: View {
         .modifier(DiscoverSearchPresentation(isPresented: $searchShown))
         .onAppear {
             onScreen = true
+            #if os(iOS)
+            // A video's page: the music strip gives way while it is up (#10490); the music plays on.
+            if !hidMusicStrip { hidMusicStrip = true; store.music.hideStrip() }
+            #endif
             // The season last opened for this show, unless the card this page came from named one (#4726).
             if seasonNumber == nil, doubanItem?.season == nil, let remembered = TitleChoice.season(for: item.key) {
                 seasonNumber = remembered
@@ -182,6 +190,9 @@ struct DiscoverDetailView: View {
         }
         .onDisappear {
             onScreen = false; stopSources()
+            #if os(iOS)
+            if hidMusicStrip { hidMusicStrip = false; store.music.showStrip() }
+            #endif
             #if !os(tvOS)
             copyReset?.cancel(); copyShown = false; titleCopied = false
             #endif

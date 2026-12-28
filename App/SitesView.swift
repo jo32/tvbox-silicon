@@ -4392,6 +4392,10 @@ struct VideoDetailView: View {
     @FocusState private var playFocused: Bool
     /// This page's claim on Discover's headline Play, so a page leaving cannot withdraw its successor's.
     @State private var embedPlayOwner = UUID()
+    #if os(iOS)
+    /// This page hid the music strip (#10490), so leaving it brings the strip back exactly once.
+    @State private var hidMusicStrip = false
+    #endif
     #if os(tvOS)
     /// Apple TV's page: scrolled past the hero (the backdrop frosts), the hero's other buttons, the full synopsis.
     @State private var tvScrolled = false
@@ -4478,6 +4482,17 @@ struct VideoDetailView: View {
     var body: some View {
         // The scores' badges open the title's page on their sites (#8751); on Apple TV, without a browser, they stay inert.
         Group { if let embed { embedded(embed) } else { fullPage } }
+            #if os(iOS)
+            // A video's own page: the music strip gives way while it is up (#10490), as it already does
+            // while the video plays. The music plays on, and the strip returns when the page closes.
+            // Discover's title page hides it itself, whether this page is embedded there or not.
+            .onAppear {
+                if embed == nil, !hidMusicStrip { hidMusicStrip = true; store.music.hideStrip() }
+            }
+            .onDisappear {
+                if hidMusicStrip { hidMusicStrip = false; store.music.showStrip() }
+            }
+            #endif
             .environment(\.ratingLinkContext, ratingLinkContext)
             .modifier(FavoriteTypeKeeper(item: videoFavorite(), category: currentVideo().category, details: tmdb.details))
     }

@@ -700,6 +700,8 @@ private struct TabBarEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tabs: PhoneTabs
     @State private var done = false
+    /// This editor hid the music strip, so leaving it brings the strip back exactly once.
+    @State private var hidStrip = false
     /// Edit Tab Bar › Icons (#5525), over the editor so leaving it doesn't end the editor's own Done or Cancel.
     @State private var showsIcons = false
     /// Edit Tab Bar › Long Press (#9361), over the editor for the same reason.
@@ -771,9 +773,11 @@ private struct TabBarEditor: View {
         // that while this page was still on More's path brought it back, or crashed when it was mid-pop (#1231).
         .onDisappear {
             if done { save(tabs) }
-            store.music.stripGivesWay = false
+            if hidStrip { hidStrip = false; store.music.showStrip() }
         }
-        .onAppear { if !sidebar { store.music.stripGivesWay = true } }
+        .onAppear {
+            if !sidebar, !hidStrip { hidStrip = true; store.music.hideStrip() }
+        }
         // The real tab bar covered Reset in the bottom toolbar, and a tap on it left the page mid-edit. The preview
         // above stands in for it; the iPad's sidebar has no tab bar to hide (#355).
         .toolbar(sidebar ? .automatic : .hidden, for: .tabBar)
