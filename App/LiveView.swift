@@ -381,6 +381,7 @@ struct LiveSourceGrid: View {
                         RouteLink { ChannelListView(source: source) } label: { LiveSourceCard(source: source) }.tileButton()
                             .contextMenu {
                                 hideButton(source)
+                                playlistLinkItems(source)
                                 if let entry = store.playlistSubscription(source) {
                                     Button(role: .destructive) { removing = (source, entry) } label: {
                                         Label(L10n.text("Remove Playlist"), menuIcon: "trash")
@@ -391,6 +392,26 @@ struct LiveSourceGrid: View {
                 }
             }
         }.tvFocusSection()
+    }
+
+    /// Copy Link and Share Link for a playlist that lives at a web address (#10229). A playlist imported as a file has
+    /// no address to hand to anyone, so it gets neither.
+    @ViewBuilder private func playlistLinkItems(_ source: LiveSource) -> some View {
+        #if !os(tvOS)
+        if let scheme = source.url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+            Button {
+                #if os(iOS)
+                UIPasteboard.general.url = source.url
+                #elseif os(macOS)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(source.url.absoluteString, forType: .string)
+                #endif
+            } label: {
+                Label(L10n.text("Copy Link"), menuIcon: "doc.on.doc")
+            }
+            ShareLink(item: source.url) { Label(L10n.text("Share Link"), menuIcon: "square.and.arrow.up") }
+        }
+        #endif
     }
 
     private func hideButton(_ source: LiveSource) -> some View {
