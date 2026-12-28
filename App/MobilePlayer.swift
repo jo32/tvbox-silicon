@@ -153,8 +153,6 @@ struct MobilePlayerView: View {
     @State private var showsPanel = false
     @State private var panelStart: PlayerPanelPage?
     @State private var panelAction: PlayerPanelAction?
-    /// The danmaku button was held to open the panel: the tap that ends the hold doesn't also switch the comments.
-    @State private var danmakuHeld = false
     /// Devices with Yingxia open, for the Play On button; and the one the video was sent to.
     @State private var tvBrowser = PlayOnBrowser()
     @State private var playingOn: String?
@@ -2021,7 +2019,7 @@ struct MobilePlayerView: View {
         actions.backToLive = { if let live = store.liveChannel(for: channel) { store.playing = live } }
         actions.unmute = { session.player.isMuted = false }
         actions.danmaku = { showsDanmaku.toggle() }
-        actions.danmakuPanel = { openPanel(.danmaku) }
+        actions.danmakuMenu = danmakuMenu
         actions.subtitles = { openPanel(.subtitles) }
         actions.rotate = { decidedCacheOrientation = true; PlayerOrientation.set(landscape: verticalSizeClass != .compact) }
         actions.fullScreen = { toggleFullScreen?() }
@@ -2076,6 +2074,31 @@ struct MobilePlayerView: View {
         return elements
     }
 
+    /// The danmaku button's menu when held (`danmakuItems` is the same for the controls drawn in SwiftUI).
+    private func danmakuMenu() -> [UIMenuElement] {
+        cancelPendingTap()
+        var elements: [UIMenuElement] = []
+        func add(_ title: String, _ symbol: String, _ id: String, off: Bool = false, _ action: @escaping () -> Void) {
+            elements.append(UIAction(title: L10n.text(title), image: MenuIcon.uiImage(symbol), identifier: .init(id),
+                                     attributes: off ? .disabled : []) { _ in action() })
+        }
+        if session.viewerDanmaku.sends { add("Send Danmaku…", "paperplane", "player.sendDanmaku") { writesDanmaku = true } }
+        if !session.isLive { add("Find Danmaku…", "magnifyingglass", "player.findDanmaku") { showsDanmakuSettings = true } }
+        add("Danmaku List…", "list.bullet.rectangle", "player.danmakuList", off: session.danmaku.isEmpty) { showsDanmakuList = true }
+        add("Danmaku Settings…", "slider.horizontal.3", "player.danmakuSettings") { openPanel(.danmaku) }
+        return elements
+    }
+
+    @ViewBuilder private var danmakuItems: some View {
+        SendDanmakuButton(model: session.viewerDanmaku) { writesDanmaku = true }
+        if !session.isLive {
+            Button { showsDanmakuSettings = true } label: { Label(L10n.text("Find Danmaku…"), menuIcon: "magnifyingglass") }
+        }
+        Button { showsDanmakuList = true } label: { Label(L10n.text("Danmaku List…"), menuIcon: "list.bullet.rectangle") }
+            .disabled(session.danmaku.isEmpty)
+        Button { openPanel(.danmaku) } label: { Label(L10n.text("Danmaku Settings…"), menuIcon: "slider.horizontal.3") }
+    }
+
     /// Whether the panel has the smoothing, upscaling or SDR to HDR switches (iPhone and iPad on OS 26).
     private var pictureSwitches: Bool { VideoEnhancement.offered }
 
@@ -2125,7 +2148,6 @@ struct MobilePlayerView: View {
     }
 
     private func closePanel() {
-        danmakuHeld = false
         guard showsPanel else { return }
         withAnimation(.snappy(duration: 0.3)) { showsPanel = false }
         // The sheet runs it once it has gone (`onDismiss`); docked, nothing is in the way.
@@ -2345,27 +2367,19 @@ struct MobilePlayerView: View {
         .accessibilityIdentifier("player.rotate")
     }
 
-    /// Danmaku (12-18): a tap shows or hides the comments; held, the panel opens on its Danmaku page, with their look and
-    /// the list. The mark has no filled form (`DanmakuPreference.symbol`), so a slash crosses it while they are hidden.
+    /// Danmaku: a tap shows or hides the comments; held, a menu with sending one first (12-28). The mark has no
+    /// filled form (`DanmakuPreference.symbol`), so a slash crosses it while they are hidden.
     private var danmakuButton: some View {
-        Button {
-            // The tap that ends a hold opened the panel; it doesn't switch the comments too.
-            if danmakuHeld { danmakuHeld = false; return }
-            showsDanmaku.toggle()
-        } label: {
+        Menu { danmakuItems } label: {
             Image(systemName: DanmakuPreference.symbol)
                 .overlay {
                     if !showsDanmaku { Capsule().frame(width: 2, height: 22).rotationEffect(.degrees(-45)) }
                 }
-        }
-        .buttonStyle(PlayerCircleStyle(size: 36))
-        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-            danmakuHeld = true
-            openPanel(.danmaku)
-        })
+        } primaryAction: { showsDanmaku.toggle() }
+        .menuOrder(.fixed)
+        .menuStyle(.button).buttonStyle(PlayerCircleStyle(size: 36)).menuIndicator(.hidden)
         .accessibilityLabel(L10n.text("Show Danmaku"))
         .accessibilityValue(L10n.text(showsDanmaku ? "On" : "Off"))
-        .accessibilityAction(named: L10n.text("Danmaku Settings…")) { openPanel(.danmaku) }
         .accessibilityIdentifier("player.danmaku")
     }
 
