@@ -1336,6 +1336,18 @@ struct MusicSettingsView: View {
                 MusicLyricsServerSection { editingLyricsServer = true }
                 // Where songs come from is on the Sources page, with the app's other sources: this row goes there.
                 Section {
+                    #if os(iOS)
+                    // Push onto Music Settings' own stack so Back returns here instead of More (#10665).
+                    RouteLink { SourcesLibraryView(page: .music) } label: {
+                        HStack {
+                            Text(L10n.text("Music Sources"))
+                            Spacer()
+                            Text(L10n.text("Sources")).foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("music.settings.sources")
+                    .id("music.settings.sources")
+                    #else
                     Button(action: openSources) {
                         HStack {
                             Text(L10n.text("Music Sources"))
@@ -1348,6 +1360,7 @@ struct MusicSettingsView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("music.settings.sources")
                     .id("music.settings.sources")
+                    #endif
                 } footer: {
                     Text(Self.sourcesNote)
                 }
@@ -1437,6 +1450,9 @@ struct MusicSheet<Content: View>: View {
     let symbol: String
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
+    #if os(iOS)
+    @State private var stack = RoutePath()
+    #endif
     #if os(macOS)
     /// The appearance of the sheet's own window, which follows the system.
     private static var windowScheme: ColorScheme {
@@ -1467,11 +1483,11 @@ struct MusicSheet<Content: View>: View {
         .modifier(AppColorScheme(scheme: Self.windowScheme))
         // And the player's white tint, which a form's menus and buttons are written in (#10581).
         .tint(Brand.accent)
-        #else
-        NavigationStack {
+        #elseif os(iOS)
+        @Bindable var stack = self.stack
+        NavigationStack(path: $stack.path) {
             content
                 .navigationTitle(title)
-                #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -1479,7 +1495,13 @@ struct MusicSheet<Content: View>: View {
                             .accessibilityIdentifier("music.sheet.done.\(symbol)")
                     }
                 }
-                #endif
+                .routeDestinations()
+        }
+        .environment(\.openRoute, stack.opener)
+        #else
+        NavigationStack {
+            content
+                .navigationTitle(title)
         }
         #endif
     }
