@@ -542,6 +542,7 @@ public struct NovelSearchMatcher: Sendable {
     private var pending: [NovelBook] = []
     private var running: [String: Task<[NovelChapter]?, Never>] = [:]
     private var started: Set<String> = []
+    private var draining: [CheckedContinuation<Void, Never>] = []
     private let fetch: @MainActor (NovelBook) async throws -> [NovelChapter]
     private let receive: @MainActor (NovelBook, [NovelChapter]) -> Void
 
@@ -552,15 +553,34 @@ public struct NovelSearchMatcher: Sendable {
     }
 
     public func start(_ shelf: [NovelLibrary.ShelfBook]) {
+        // A pull-to-refresh already queued every book; an automatic check must not discard its pending queue.
+        guard draining.isEmpty else { return }
         // Re-entering while a slow source is running may bring new books or sources.
         if running.isEmpty { started.removeAll() }
         pending = shelf.reversed().map(\.book).filter { !NovelLibrary.isLocal($0) && !started.contains($0.id) }
         fill()
     }
 
+    /// Force-checks every non-local book on the shelf and waits for the queue to drain, so pull-to-refresh holds its
+    /// spinner until the answers are in. Books already being checked share their in-flight request.
+    public func refresh(_ shelf: [NovelLibrary.ShelfBook]) async {
+        let books = shelf.reversed().map(\.book).filter { !NovelLibrary.isLocal($0) }
+        guard !books.isEmpty else { return }
+        started.removeAll()
+        pending = books.filter { running[$0.id] == nil }
+        fill()
+        if running.isEmpty && pending.isEmpty { return }
+        await withCheckedContinuation { draining.append($0) }
+    }
+
     private func fill() {
         while running.count < 3, let book = pending.popLast() {
             check(book)
+        }
+        if running.isEmpty && pending.isEmpty {
+            let waiting = draining
+            draining.removeAll()
+            for continuation in waiting { continuation.resume() }
         }
     }
 

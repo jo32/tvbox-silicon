@@ -16,6 +16,8 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     @ViewBuilder let menu: (ShelfVolume) -> Items
     @ViewBuilder let empty: () -> Empty
     @ViewBuilder let foot: () -> Foot
+    /// Pull-to-refresh on iOS: checks the shelf for new chapters and waits before the spinner stops.
+    let refresh: (@MainActor () async -> Void)? = nil
     /// The style on screen: a new one wipes across over it.
     @State private var shown: MangaShelfStyle?
     @State private var changes = 0
@@ -85,36 +87,46 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
 
     private func shelf(_ style: MangaShelfStyle, _ entries: [ShelfVolume], size: CGSize) -> some View {
         let room = max(0, min(size.width, Layout.maxWidth) - Room.gutter * 2)
-        return ScrollView {
-            VStack(spacing: 0) {
-                #if !os(tvOS)
-                // The category is chosen in a menu, so anything short of all of them is named here, with the way back.
-                if let filter {
-                    Button { withAnimation(ContinuousMotion.rows) { clear() } } label: {
-                        HStack(spacing: 7) {
-                            Text(filter).font(.subheadline.weight(.semibold))
-                            Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 14).frame(height: 34)
-                        .glassOrFill(.regular.interactive(), Color.primary.opacity(0.08), in: Capsule())
-                        .contentShape(Capsule())
+        let content = VStack(spacing: 0) {
+            #if !os(tvOS)
+            // The category is chosen in a menu, so anything short of all of them is named here, with the way back.
+            if let filter {
+                Button { withAnimation(ContinuousMotion.rows) { clear() } } label: {
+                    HStack(spacing: 7) {
+                        Text(filter).font(.subheadline.weight(.semibold))
+                        Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(filter).accessibilityHint(L10n.text("Show All"))
-                    .accessibilityIdentifier("manga.shelf.category")
-                    .frame(width: room, alignment: .leading).padding(.bottom, 16)
+                    .padding(.horizontal, 14).frame(height: 34)
+                    .glassOrFill(.regular.interactive(), Color.primary.opacity(0.08), in: Capsule())
+                    .contentShape(Capsule())
                 }
-                #endif
-                if entries.isEmpty { empty().padding(.top, 60) }
-                else if style == .spines { spines(entries, room: room, height: size.height) }
-                else { covers(entries, style, room: room) }
-                foot()
-                    #if os(tvOS)
-                    .padding(.horizontal, Room.edge)
-                    #endif
+                .buttonStyle(.plain)
+                .accessibilityLabel(filter).accessibilityHint(L10n.text("Show All"))
+                .accessibilityIdentifier("manga.shelf.category")
+                .frame(width: room, alignment: .leading).padding(.bottom, 16)
             }
-            .padding(.top, style.wood == nil ? 14 : 22).padding(.bottom, 40)
-            .frame(maxWidth: .infinity)
+            #endif
+            if entries.isEmpty { empty().padding(.top, 60) }
+            else if style == .spines { spines(entries, room: room, height: size.height) }
+            else { covers(entries, style, room: room) }
+            foot()
+                #if os(tvOS)
+                .padding(.horizontal, Room.edge)
+                #endif
+        }
+        .padding(.top, style.wood == nil ? 14 : 22).padding(.bottom, 40)
+        .frame(maxWidth: .infinity)
+        let scroll = ScrollView { content }
+        return Group {
+            #if os(iOS)
+            if let refresh {
+                scroll.refreshable { await refresh() }
+            } else {
+                scroll
+            }
+            #else
+            scroll
+            #endif
         }
         .scrollIndicators(.hidden)
         .environment(\.colorScheme, scheme(style))

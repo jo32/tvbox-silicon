@@ -44,7 +44,7 @@ struct NovelBookshelfView: View {
                          action: category == .all ? L10n.text("Browse Books") : L10n.text("Show All"), actionSymbol: category == .all ? "safari" : "books.vertical") {
                 if category == .all { browse() } else { self.category = .all }
             }
-        } foot: { EmptyView() }
+        } foot: { EmptyView() } refresh: { await store.refreshShelf() }
     }
 
     private func showDetails(_ entry: NovelLibrary.ShelfBook) { openRoute?(Route { AnyView(NovelDetailView(book: entry.book)) }) }

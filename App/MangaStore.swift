@@ -481,6 +481,15 @@ import TVCore
         }
     }
 
+    /// Pull to refresh the comics shelf: force a check of every favorite and wait for it to finish.
+    func refreshUpdates() async {
+        guard !checkingUpdates, !favorites.isEmpty else { return }
+        if let throttledUntil, throttledUntil > Date() { return }
+        checkUpdates(force: true)
+        guard checkingUpdates, let task = updateTask else { return }
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+    }
+
     // MARK: Sources
 
     func install(_ address: URL, profile: URL? = nil) async throws {

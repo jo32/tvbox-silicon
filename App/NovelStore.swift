@@ -638,6 +638,12 @@ import TVCore
 
     func checkShelf() { checks.start(NovelLibrary.shown(shelf)) }
 
+    /// Pull to refresh the bookshelf: ask every book's source again and wait for the answers before ending the gesture.
+    func refreshShelf() async {
+        guard !shelf.isEmpty else { return }
+        await checks.refresh(NovelLibrary.shown(shelf))
+    }
+
     func chaptersForReading(_ entry: NovelLibrary.ShelfBook) async -> [NovelChapter] {
         let book = entry.book
         // When the reader is behind, a slow source need not delay opening the saved chapter.

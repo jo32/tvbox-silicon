@@ -42,7 +42,7 @@ struct MangaBookshelfView: View {
                 // Folders of Cloud Files kept as comic libraries.
                 CloudComicLibrariesShelf(libraries: store.cloudLibraries).padding(.top, 28)
             }
-        }
+        } refresh: { await store.refreshUpdates() }
     }
 
     private func open(_ volume: ShelfVolume, _ entries: [String: MangaBookshelf.Entry], reads: Bool) {
