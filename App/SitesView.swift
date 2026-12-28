@@ -258,6 +258,9 @@ struct SitesView: View {
                 // drew nothing: the lazy stack stayed pages tall and the scroll view still far down it, below its
                 // few sources. Removing the subscription being shown did the same, falling back to the first group.
                 .onChange(of: current(groups)) { proxy.scrollTo(Self.pageTop, anchor: .top) }
+                #if os(macOS)
+                .macCrossfade(pick == nil ? current(groups) : "")
+                #endif
                 .onChange(of: activeKind) { proxy.scrollTo(Self.pageTop, anchor: .top) }
                 .onChange(of: kinds) { _, new in
                     // A removed or disabled source can take the last member of a kind away.
@@ -2954,6 +2957,10 @@ private struct SiteContentView: View {
                     }.pageContainer()
                 }
                 .scrolledDown(past: 120, into: $scrolled)
+                #if os(macOS)
+                // Another category's covers, or the first ones.
+                .macCrossfade(browser.videos.first?.id)
+                #endif
                 #if os(tvOS)
                 // Back from down the poster wall comes back to the top category row first (#9177), so switching
                 // category does not mean leaving the source and waiting for it to load all over again. Only Back
