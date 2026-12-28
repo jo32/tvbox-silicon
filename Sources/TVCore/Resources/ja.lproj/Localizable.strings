@@ -1610,6 +1610,7 @@
 "Bitrate %@" = "ビットレート %@";
 
 "Download %@" = "ダウンロード %@";
+"Local" = "ローカル";
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "Dandanplay公式サービスを使用します。独自の互換サーバーも指定できます。";
 "This build is missing its Dandanplay API configuration." = "このビルドにはDandanplay API設定がありません。";

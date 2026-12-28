@@ -949,6 +949,8 @@ import CoreAudio
         var bytesPerSecond: Double?
         /// What the playing variant needs to play without stalling.
         var required: Double?
+        /// The bytes come off this device's disk (a download, a local file), not the network (#10704).
+        var local = false
         var host: String?
         /// The latest failure while loading media: an HTTP status, or a network error description.
         var failure: String?
@@ -4096,6 +4098,7 @@ import CoreAudio
         let logs = itemLogs.latest(item)
         let now = Date()
         var next = Transfer(received: logs?.received ?? 0)
+        next.local = savedDownload || url.isFileURL
         // A resource-loader stream's bytes never reach the access log.
         let cloud = automatic.flatMap { CloudStreams.transfer(for: $0) ?? Remux.transfer(for: $0) }
         let liveTransfer = Remux.liveTransfer(for: url)
@@ -6038,6 +6041,7 @@ extension PlaybackSession {
         guard let bytes = mpv.transfer ?? adapter else { transfer = Transfer(); return }
         let now = Date()
         var next = Transfer(received: bytes.received)
+        next.local = savedDownload || playing?.url.isFileURL == true
         history.append((now, bytes.received))
         history.removeAll { now.timeIntervalSince($0.date) > 5 }
         if let first = history.first, now.timeIntervalSince(first.date) >= 1 {
