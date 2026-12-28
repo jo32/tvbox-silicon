@@ -15,7 +15,7 @@ import UserNotifications
 /// What reads, opens or plays runs at once; a change asks on this device first, and removing or overwriting always does.
 @MainActor @Observable final class AssistantServer {
     static let shared = AssistantServer()
-    private static let onKey = "assistant.server", wifiKey = "assistant.server.keyOnWiFi", relayKey = "assistant.server.relay", secret = "server key"
+    private static let onKey = "assistant.server", wifiKey = "assistant.server.keyOnWiFi", relayKey = "assistant.server.relay", tunnelKey = "assistant.server.tunnel", secret = "server key"
 
     private(set) var isOn = UserDefaults.standard.bool(forKey: AssistantServer.onKey)
     private(set) var state = AgentServer.State.off
@@ -25,15 +25,26 @@ import UserNotifications
     var takesKeyOnWiFi = UserDefaults.standard.bool(forKey: AssistantServer.wifiKey) {
         didSet { UserDefaults.standard.set(takesKeyOnWiFi, forKey: Self.wifiKey); server?.takesKeyOnWiFi = takesKeyOnWiFi }
     }
-    /// Whether agents can also come from other networks, through Yingxia's relay (`AgentRelay`).
+    /// Whether agents can also come from other networks, through Cloudflare (`AgentTunnel`) or Yingxia's relay (`AgentRelay`).
     var usesRelay = UserDefaults.standard.object(forKey: AssistantServer.relayKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(usesRelay, forKey: Self.relayKey); update() }
     }
+    /// The state of whichever of the two is used.
     private(set) var relayState = AgentRelay.State.off
+    /// Cloudflare's free tunnel instead of the relay. It needs no Yingxia account.
+    var usesTunnel = UserDefaults.standard.object(forKey: AssistantServer.tunnelKey) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(usesTunnel, forKey: Self.tunnelKey); hangUp(); update() }
+    }
+    private var tunnelAddress: String?
+    private(set) var tunnelStep: AgentTunnel.Step?
     /// The address that works from any network.
-    var relayAddress: String? { usesRelay && !key.isEmpty && session != nil ? AgentRelay.address(for: key, base: Self.relayHome) : nil }
+    var relayAddress: String? {
+        guard usesRelay, !key.isEmpty else { return nil }
+        if usesTunnel { return tunnelAddress }
+        return session != nil ? AgentRelay.address(for: key, base: Self.relayHome) : nil
+    }
     /// The relay takes only people with a Yingxia account.
-    var needsSignIn: Bool { session == nil || relayState == .signedOut }
+    var needsSignIn: Bool { !usesTunnel && (session == nil || relayState == .signedOut) }
     #if DEBUG
     /// `-qaAgentRelay http://127.0.0.1:8796`: the Worker of Services/agent-relay/test/serve.mjs, signed in as it knows.
     private static let qaRelay = UserDefaults.standard.string(forKey: "qaAgentRelay").flatMap(URL.init)
@@ -64,6 +75,8 @@ import UserNotifications
     @ObservationIgnored private weak var store: Store?
     @ObservationIgnored private var server: AgentServer?
     @ObservationIgnored private var relay: AgentRelay?
+    @ObservationIgnored private var tunnel: AgentTunnel?
+    private func hangUp() { relay?.stop(); tunnel?.stop() }
     @ObservationIgnored private var context: AgentToolContext?
     @ObservationIgnored private var question: AssistantServerQuestion?
     @ObservationIgnored private var wasAway = false
@@ -115,7 +128,7 @@ import UserNotifications
                 #endif
                 Task {
                     while self.current != nil { try? await Task.sleep(for: .seconds(1)) }
-                    self.server?.stop(); self.relay?.stop()
+                    self.server?.stop(); self.hangUp()
                     self.update()
                 }
             }
@@ -138,7 +151,7 @@ import UserNotifications
         withObservationTracking { _ = AccountStore.shared.signedIn } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
-                if AccountStore.shared.signedIn != before { self.relay?.stop(); self.update() }
+                if AccountStore.shared.signedIn != before { self.hangUp(); self.update() }
                 self.followAccount()
             }
         }
@@ -163,7 +176,7 @@ import UserNotifications
         leave()
         AgentKeychain().set(nil, Self.secret)
         key = Self.savedKey()
-        server?.stop(); relay?.stop()
+        server?.stop(); hangUp()
         server?.key = key
         update()
     }
@@ -190,7 +203,7 @@ import UserNotifications
     }
 
     private func update() {
-        guard isOn, store != nil else { server?.stop(); relay?.stop(); return }
+        guard isOn, store != nil else { server?.stop(); hangUp(); return }
         if key.isEmpty { key = Self.savedKey() }
         look()
         if server == nil {
@@ -204,13 +217,20 @@ import UserNotifications
             made.page = AgentServerPrompt.page(device: Self.device)
             #endif
             server = made
-            // Encrypted all the way to Yingxia's own relay, so the key itself is taken too.
+            // Encrypted all the way to the relay or Cloudflare, so the key itself is taken too.
             relay = AgentRelay(base: Self.relayHome) { [weak made] in await made?.reply(to: $0, isPrivate: true) ?? AgentHTTPReply(status: 503) }
-            relay?.onState = { [weak self] in self?.relayState = $0 }
+            relay?.onState = { [weak self] in if self?.usesTunnel == false { self?.relayState = $0 } }
+            tunnel = AgentTunnel(kept: AgentKeychain().data("tunnel"), save: { AgentKeychain().set($0, "tunnel") }) { [weak made] in await made?.reply(to: $0, isPrivate: true) ?? AgentHTTPReply(status: 503) }
+            tunnel?.onChange = { [weak self] in
+                guard let self, let tunnel = self.tunnel else { return }
+                self.tunnelAddress = tunnel.address; self.tunnelStep = tunnel.step
+                if self.usesTunnel { self.relayState = tunnel.state }
+            }
+            tunnelAddress = tunnel?.address
         }
         server?.start()
         // Only with a Yingxia account.
-        if usesRelay, let session { relay?.start(key: key, session: session) } else { relay?.stop() }
+        if usesRelay, usesTunnel { tunnel?.start() } else if usesRelay, let session { relay?.start(key: key, session: session) } else { hangUp() }
     }
 
     // MARK: What the viewer hands over
@@ -304,7 +324,7 @@ import UserNotifications
         case .yes: return nil
         case .all: asks = false; return nil
         case .no: return "The person said no on the device. Nothing was changed. Ask them what they want before you try again."
-        case .late: return "Nobody answered on the device within two minutes. Nothing was changed. Tell the person that Yingxia asks them there, and try again when they are ready."
+        case .late: return "Nobody answered on the device in time. Nothing was changed. Tell the person that Yingxia asks them there, and try again when they are ready."
         case .away: return "Yingxia isn't on screen and may not send notifications, so the person couldn't be asked. Nothing was changed. Ask them to open Yingxia, then try again."
         case .gone: return "The connection was turned off. Nothing was changed."
         }
@@ -314,7 +334,8 @@ import UserNotifications
 /// One question to the viewer, as a system alert over whatever is on screen (the player and sheets too).
 @MainActor private final class AssistantServerQuestion {
     enum Answer { case yes, all, no, late, away, gone }
-    static let patience = 120
+    /// Cloudflare's tunnel gives up on an answer after 125 seconds, so there it is shorter.
+    @MainActor static var patience: Int { AssistantServer.shared.usesRelay && AssistantServer.shared.usesTunnel ? 100 : 120 }
     private let words: String
     /// Offers to allow every change until the app closes.
     private let offersAll: Bool

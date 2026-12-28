@@ -5474,6 +5474,15 @@
 "Internet Address" = "インターネットアドレス";
 "Sign In to Yingxia" = "Yingxiaにサインイン";
 "With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi." = "Yingxiaアカウントがあれば、パソコンはどのネットワークからでも接続できます。メッセージはYingxiaのサーバを経由しますが、保存されません。アカウントがない場合は、同じWi-Fiに接続する必要があります。";
+"The computer can be on any network. Messages go through Cloudflare's free tunnel. A new address can take 20 minutes to work; if it changes, copy the prompt again. With Cloudflare Tunnel off, they go through Yingxia's server, which needs your Yingxia account." = "パソコンはどのネットワークからでも接続できます。メッセージはCloudflareの無料トンネルを経由します。新しいアドレスは使えるまで20分ほどかかることがあります。アドレスが変わったら、プロンプトをもう一度コピーしてください。「Cloudflareトンネル」をオフにするとYingxiaのサーバを経由し、Yingxiaアカウントが必要です。";
+"Cloudflare Tunnel" = "Cloudflareトンネル";
+"Getting an address…" = "アドレスを取得中…";
+"Connecting to Cloudflare…" = "Cloudflareに接続中…";
+"Waiting for the address to work (%@ min)…" = "アドレスが有効になるのを待っています（%@分）…";
+"Checking the address…" = "アドレスを確認中…";
+"Couldn't connect (%@). Trying again…" = "接続できませんでした（%@）。再試行中…";
+"Connected through Cloudflare" = "Cloudflare経由で接続済み";
+"Connected through Yingxia" = "Yingxia経由で接続済み";
 "Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on your computer. It holds the key to this app: give it only to your own agent." = "パソコンのエージェント（Claude Code、Codex、Cursorなど）にプロンプトを貼り付けてください。このアプリを操作するキーが含まれているため、自分のエージェントだけに渡してください。";
 "Ready" = "準備完了";
 "This Mac" = "このMac";
