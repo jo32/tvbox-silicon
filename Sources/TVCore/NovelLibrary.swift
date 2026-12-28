@@ -617,6 +617,11 @@ public actor NovelBooks {
         let began = Date()
         return AsyncStream { continuation in
             let task = Task {
+                // While the search runs, Cloudflare checks its sources trigger stay out of sight
+                // (#8126): they pass silently or that source fails this search, instead of each
+                // site's human check coming forward in turn. Book sources answer checks in
+                // NovelHTTP now, so the relay has to know a search is running.
+                await CloudflareRelay.shared.searchBegan()
                 await withTaskGroup(of: (NovelSource, Result<[NovelBook], Error>).self) { group in
                     var queue = sources[...]
                     func next() -> Bool {
@@ -634,6 +639,7 @@ public actor NovelBooks {
                         _ = next()
                     }
                 }
+                await CloudflareRelay.shared.searchEnded()
                 continuation.finish()
                 let seconds = String(format: "%.1f", Date().timeIntervalSince(began))
                 Diagnostics.shared.record(.info, "novel.search", "sources=\(sources.count) width=\(width) elapsed=\(seconds)s")
