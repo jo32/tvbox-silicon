@@ -163,7 +163,7 @@ final class TVNavigationUITests: XCTestCase {
     func testBackClosesThePlayingPicture() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-qaSection", "home", "-qaPlayURL", "http://127.0.0.1:8776/clip.mp4", "-qaIsolatedData", "1",
-                               "-tv.backTwiceToStop", "NO", "-qaPlaybackProbe", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                               "-qaPlaybackProbe", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         let waiting = app.descendants(matching: .any)["player.waiting"]
         let player = app.descendants(matching: .any)["player.qa.position"]
@@ -205,15 +205,56 @@ final class TVNavigationUITests: XCTestCase {
         // Past the window, the next Back only says it again.
         sleep(4)
         XCTAssertFalse(hint.exists, "The note stayed")
-        // With the transport bar up, Back hides it and nothing more.
-        remote.press(.select); sleep(2)
-        remote.press(.menu); sleep(1)
-        snap("bar-back")
-        XCTAssertFalse(hint.exists, "Back that hid the transport bar was held as a first Back")
-        XCTAssertTrue(player.exists, "Back that hid the transport bar closed the player")
-        sleep(3)
+        let bar = app.descendants(matching: .any)["player.qa.bar"]
+        let paused = app.descendants(matching: .any)["player.qa.paused"]
+        func expect(_ element: XCUIElement, _ value: String) {
+            if element.value as? String == value { return }
+            let match = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
+            XCTAssertEqual(XCTWaiter.wait(for: [match], timeout: 2), .completed)
+        }
+        // Select on the bare picture reveals the controls without pausing (#7558).
+        remote.press(.select)
+        expect(bar, "true")
+        expect(paused, "false")
+        remote.press(.up)
+        let button = app.cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 2))
         remote.press(.menu)
-        XCTAssertTrue(hint.waitForExistence(timeout: 2), "Back after the window did not say so again")
+        XCTAssertTrue(button.waitForNonExistence(timeout: 2))
+        expect(bar, "true")
+        XCTAssertFalse(hint.exists)
+        remote.press(.menu)
+        expect(bar, "false")
+        snap("bar-back")
+        XCTAssertFalse(hint.exists, "Hiding the bar counted toward stopping")
+        XCTAssertTrue(player.exists)
+        // The dedicated button still pauses. Select brings back the controls without resuming.
+        remote.press(.playPause)
+        expect(paused, "true")
+        expect(bar, "true")
+        remote.press(.menu)
+        expect(bar, "false")
+        remote.press(.select)
+        expect(bar, "true")
+        expect(paused, "true")
+        remote.press(.menu)
+        expect(bar, "false")
+        remote.press(.playPause)
+        expect(paused, "false")
+        expect(bar, "false")
+        // Opening controls between two Back presses must cancel the first one.
+        remote.press(.menu)
+        XCTAssertTrue(hint.waitForExistence(timeout: 2))
+        remote.press(.select)
+        // Wait for the hint's fade, but press Back before AVKit auto-hides the controls.
+        usleep(350_000)
+        XCTAssertFalse(hint.exists)
+        XCTAssertEqual(bar.value as? String, "true")
+        remote.press(.menu)
+        expect(bar, "false")
+        XCTAssertFalse(hint.exists)
+        remote.press(.menu)
+        XCTAssertTrue(hint.waitForExistence(timeout: 2))
         remote.press(.menu); sleep(3)
         snap("second-back")
         XCTAssertFalse(hint.exists)
