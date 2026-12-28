@@ -23,6 +23,9 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     @State private var changes = 0
     @State private var hand = MangaSpineHand()
     @State private var flight: BookshelfFlight?
+    #if !os(tvOS)
+    @State private var flowCurrent: String?
+    #endif
     private typealias Room = BookshelfRoom
 
     var body: some View {
@@ -129,7 +132,12 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     @Environment(\.colorScheme) private var system
     private func scheme(_ style: MangaShelfStyle) -> ColorScheme { style.wood?.scheme ?? system }
 
-    private func covers(_ entries: [ShelfVolume], _ style: MangaShelfStyle, room: CGFloat) -> some View {
+    @ViewBuilder private func covers(_ entries: [ShelfVolume], _ style: MangaShelfStyle, room: CGFloat) -> some View {
+        if style == .coverFlow { flow(entries, room: room) }
+        else { coverGrid(entries, style, room: room) }
+    }
+
+    private func coverGrid(_ entries: [ShelfVolume], _ style: MangaShelfStyle, room: CGFloat) -> some View {
         let count = max(room < 300 ? 2 : 3, Int((room + Room.spacing) / (Room.least + Room.spacing)))
         let width = max(1, (room - Room.spacing * CGFloat(count - 1)) / CGFloat(count))
         let rows = stride(from: 0, to: entries.count, by: count).map { Array(entries[$0..<min($0 + count, entries.count)]) }
@@ -180,6 +188,141 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
             }
         }
     }
+
+    @ViewBuilder private func flowFilterChip(_ room: CGFloat) -> some View {
+        if let filter {
+            Button { withAnimation(ContinuousMotion.rows) { clear() } } label: {
+                HStack(spacing: 7) {
+                    Text(filter).font(.subheadline.weight(.semibold))
+                    Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 14).frame(height: 34)
+                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.08), in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(filter).accessibilityHint(L10n.text("Show All"))
+            .accessibilityIdentifier("manga.shelf.category")
+            .frame(width: room, alignment: .leading).padding(.bottom, 16)
+        }
+    }
+
+    #if !os(tvOS)
+    /// The 3D cover flow from the browse page, on the viewer's own shelf. A tap on the middle book opens it; a tap on a
+    /// neighbour brings that book to the middle, and a long press offers the shelf's menu.
+    private func flow(_ entries: [ShelfVolume], room: CGFloat) -> some View {
+        let own = max(150, min(230, (room * 0.5).rounded()))
+        let high = (own * 1.5).rounded()
+        let shown = entries.first { $0.id == flowCurrent } ?? entries.first
+        let index = entries.firstIndex { $0.id == shown?.id } ?? 0
+        return VStack(spacing: 14) {
+            flowFilterChip(room)
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { at, entry in
+                        flowCard(entry, at: at, index: index, width: own, high: high)
+                            .frame(width: own, height: high)
+                            .zIndex(-Double(abs(at - index)))
+                            .id(entry.id)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .contentMargins(.horizontal, max(0, (room - own) / 2), for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $flowCurrent, anchor: .center)
+            .scrollIndicators(.never)
+            .scrollClipDisabled()
+            .frame(width: room, height: high)
+            #if os(macOS)
+            .overlay { flowArrows(entries, index: index) }
+            #endif
+            if let shown {
+                VStack(spacing: 6) {
+                    Text(ContentText.display(shown.title)).font(.title3.weight(.bold))
+                        .multilineTextAlignment(.center).lineLimit(2)
+                    if !shown.detail.isEmpty {
+                        Text(ContentText.display(shown.detail)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    if shown.count != nil {
+                        MangaShelfProgress(entry: shown).frame(width: min(190, room * 0.6)).padding(.top, 4)
+                    }
+                }
+                .frame(maxWidth: min(520, room))
+                .id(shown.id).transition(.opacity)
+            }
+            flowDots(entries.count, index: index)
+            foot()
+        }
+        .animation(ContinuousMotion.settle, value: shown?.id)
+        .onAppear {
+            if flowCurrent == nil || !entries.contains(where: { $0.id == flowCurrent }) { flowCurrent = entries.first?.id }
+        }
+        .onChange(of: entries.map(\.id)) { old, ids in
+            if flowCurrent == old.first { flowCurrent = ids.first }
+            else if flowCurrent.map({ !ids.contains($0) }) ?? true { flowCurrent = ids.first }
+        }
+    }
+
+    private func flowCard(_ entry: ShelfVolume, at: Int, index: Int, width: CGFloat, high: CGFloat) -> some View {
+        let face = Color.clear
+            .overlay { ShelfCover(entry: entry, atOnce: false) }
+            .overlay(alignment: .topLeading) { if entry.newChapters > 0 { MangaRibbon() } }
+            .frame(width: width, height: high)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
+            .contentShape(Rectangle())
+        return Group {
+            if at == index { link(entry, AnyView(face)) }
+            else {
+                Button { withAnimation(ContinuousMotion.settle) { flowCurrent = entry.id } } label: { face }
+                    .accessibilityLabel(entry.title)
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu { menu(entry) }
+        .visualEffect { content, proxy in
+            let away = (proxy.frame(in: .scrollView(axis: .horizontal)).midX - width / 2) / width
+            return coverFlowEffect(content, away: away, width: width, reduced: ContinuousMotion.reduced)
+        }
+    }
+
+    private func flowDots(_ count: Int, index: Int) -> some View {
+        Group {
+            if count <= 12 {
+                HStack(spacing: 7) {
+                    ForEach(0..<count, id: \.self) { at in
+                        Capsule().fill(.primary.opacity(at == index ? 0.75 : 0.2))
+                            .frame(width: at == index ? 16 : 6, height: 6)
+                    }
+                }
+            } else {
+                Text(verbatim: "\(index + 1) / \(count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .animation(ContinuousMotion.highlight, value: index)
+        .accessibilityHidden(true)
+    }
+
+    #if os(macOS)
+    private func flowArrows(_ entries: [ShelfVolume], index: Int) -> some View {
+        HStack {
+            flowArrow("chevron.left", L10n.text("Previous"), at: index - 1, entries: entries)
+            Spacer()
+            flowArrow("chevron.right", L10n.text("Next"), at: index + 1, entries: entries)
+        }
+        .padding(.horizontal, 10)
+    }
+    private func flowArrow(_ symbol: String, _ name: String, at: Int, entries: [ShelfVolume]) -> some View {
+        Button { if entries.indices.contains(at) { withAnimation(ContinuousMotion.settle) { flowCurrent = entries[at].id } } } label: {
+            Image(systemName: symbol).font(.headline).frame(width: 34, height: 34)
+                .glassSurface(.regular.interactive(), in: Circle()).contentShape(Circle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(name)
+        .opacity(entries.indices.contains(at) ? 1 : 0).disabled(!entries.indices.contains(at))
+    }
+    #endif
+    #endif
 }
 
 /// A book taken off the shelf, and where its cover was.

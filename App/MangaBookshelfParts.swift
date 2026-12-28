@@ -5,7 +5,7 @@ import TVCore
 
 /// How the bookshelf looks, chosen in its menu.
 enum MangaShelfStyle: String, CaseIterable, Identifiable {
-    case covers, lightWood, darkWood, spines
+    case covers, lightWood, darkWood, spines, coverFlow
     static let key = "manga.shelfStyle"
     var id: String { rawValue }
     var title: String {
@@ -14,6 +14,7 @@ enum MangaShelfStyle: String, CaseIterable, Identifiable {
         case .lightWood: L10n.text("Light Wood")
         case .darkWood: L10n.text("Dark Wood")
         case .spines: L10n.text("Book Spines")
+        case .coverFlow: L10n.text("Cover Flow")
         }
     }
     var symbol: String {
@@ -22,11 +23,12 @@ enum MangaShelfStyle: String, CaseIterable, Identifiable {
         case .lightWood: "rectangle.grid.1x2"
         case .darkWood: "square.stack"
         case .spines: "books.vertical"
+        case .coverFlow: "square.stack.3d.up"
         }
     }
     var wood: MangaWood? {
         switch self {
-        case .covers: nil
+        case .covers, .coverFlow: nil
         case .lightWood: .light
         case .darkWood, .spines: .dark
         }
