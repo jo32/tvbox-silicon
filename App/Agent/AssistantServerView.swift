@@ -16,8 +16,7 @@ struct AssistantServerView: View {
     }
     private var asks: Binding<Bool> { Binding(get: { server.asks }, set: { server.asks = $0 }) }
 
-    /// Yingxia's server takes only people with an account.
-    private var needsSignIn: Bool { !AccountStore.shared.signedIn || server.relayState == .signedOut }
+    private var needsSignIn: Bool { server.needsSignIn }
     private var fromAnywhere: Binding<Bool> {
         Binding(get: { server.usesRelay }, set: { on in withAnimation(ContinuousMotion.settle) { server.usesRelay = on } })
     }
@@ -37,15 +36,17 @@ struct AssistantServerView: View {
     private var status: String {
         if server.isReady {
             if server.isAsking { return L10n.text("Waiting for Your Answer") }
-            #if os(tvOS)
-            return server.current.map { AssistantActivity($0.call).running } ?? L10n.text("Ready")
-            #else
             // What an agent is doing is under Activity, on one line: here it could wrap and move the page.
             return L10n.text("Ready")
-            #endif
         }
         if case .failed = server.state { return L10n.text("Not Available") }
         return L10n.text("Starting…")
+    }
+    /// Whether the relay is up.
+    private var reach: String {
+        if !server.usesRelay { return L10n.text("Off") }
+        if needsSignIn { return L10n.text("Not Signed In") }
+        return L10n.text(server.relayState == .connected ? "Connected" : "Connecting…")
     }
     private var problem: String? {
         guard !server.isReady, case .failed(let why) = server.state else { return nil }
@@ -67,18 +68,17 @@ struct AssistantServerView: View {
                 TVSettingsToggle(title: L10n.text("Let Other Agents In"), isOn: isOn)
             }
             if server.isOn {
+                // Up here, where it is seen: the remote can't rest on it.
+                TVSettingsSection(title: L10n.text("Activity")) {
+                    AssistantServerLatest().padding(.horizontal, 28)
+                }
                 TVSettingsSection(footer: Self.asksNote) {
                     TVSettingsToggle(title: L10n.text("Ask Before Changes"), isOn: asks)
                 }
-                TVSettingsSection(title: L10n.text("MCP Server"), footer: Self.networkNote) {
+                TVSettingsSection(title: L10n.text("MCP Server"), footer: reach + "\n" + Self.networkNote) {
                     TVSettingsToggle(title: L10n.text("Connect from Anywhere"), isOn: fromAnywhere)
                     if server.usesRelay, needsSignIn { TVSettingsLink(title: L10n.text("Sign In to Yingxia")) { AccountView() } }
                     TVSettingsAction(title: L10n.text("New Key")) { server.renewKey() }
-                }
-                if !server.visits.isEmpty {
-                    TVSettingsSection(title: L10n.text("Recent")) {
-                        ForEach(server.visits.prefix(6)) { AssistantServerVisit(visit: $0).padding(.horizontal, 24).padding(.vertical, 8) }
-                    }
                 }
             }
         }
@@ -127,12 +127,6 @@ struct AssistantServerView: View {
         }
     }
 
-    private var reach: String {
-        if !server.usesRelay { return L10n.text("Off") }
-        if needsSignIn { return L10n.text("Not Signed In") }
-        return L10n.text(server.relayState == .connected ? "Connected" : "Connecting…")
-    }
-
     /// iOS stops the server with the app unless it is kept running (`BackgroundRun`); the Mac doesn't.
     private static var openNote: String {
         #if os(iOS)
@@ -158,12 +152,15 @@ private struct AssistantServerPage: ViewModifier {
     }
 }
 
-#if !os(tvOS)
 /// What agents did last, newest first, always as tall as three: a new one comes in at the top and the oldest leaves.
 private struct AssistantServerLatest: View {
     private let server = AssistantServer.shared
     private static let count = 3
+    #if os(tvOS)
+    private let height: CGFloat = 56
+    #else
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 40
+    #endif
 
     var body: some View {
         let visits = Array(server.visits.prefix(Self.count))
@@ -183,6 +180,7 @@ private struct AssistantServerLatest: View {
     }
 }
 
+#if !os(tvOS)
 /// Connect Agents › Activity: what agents did since Yingxia opened, newest first.
 private struct AssistantServerActivityView: View {
     private let server = AssistantServer.shared
