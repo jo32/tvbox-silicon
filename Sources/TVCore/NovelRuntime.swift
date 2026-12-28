@@ -513,6 +513,14 @@ final class NovelHost: ScriptHostExtension, @unchecked Sendable {
     }
 }
 
+/// What the relay answered, handed to the script thread; it may come after that thread stopped waiting.
+private final class RelayAnswer<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: T?
+    var value: T? { lock.withLock { stored } }
+    func set(_ value: T?) { lock.withLock { stored = value } }
+}
+
 /// Book sources' requests: one URLSession per source with its own cookies (in memory, as Legado's OkHttp
 /// cookie jar), trusting servers' certificates as Legado does (many novel sites have broken TLS setups).
 final class NovelHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
@@ -582,7 +590,11 @@ final class NovelHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         }
         let jar = options["jar"] as? String ?? ""
         let session = session(jar)
-        let host = target.host?.lowercased() ?? ""
+        // engine.js's own requests pass a check in the source's web view (`fetchResponse`): their cookies and
+        // User-Agent are that page's, which a clearance from here would only undo.
+        let host = options["passesChecks"] as? Bool == true ? "" : target.host?.lowercased() ?? ""
+        // The script's own time left: a search's lane must not sit out a check for a minute.
+        let began = Date(), left = (options["left"] as? Double ?? 60000) / 1000
         // A clearance earned earlier (for a Python or comic source, or a book source before) only works
         // with its own User-Agent, so a request to that site carries both from the start, as comic
         // requests do (#7926). Book sources with their own request layer never reach engine.js's bot
@@ -594,7 +606,8 @@ final class NovelHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
                                                      redirect: options["redirect"] as? Bool != false)
         if failure == nil, let challenged = httpResponse, Self.isChallenge(challenged, bodyData ?? Data()), !host.isEmpty,
            let clearance = Self.solveClearance(host: host, page: method == "GET" ? target
-                                                : URL(string: scheme + "://" + host + "/") ?? target) {
+                                                : URL(string: scheme + "://" + host + "/") ?? target,
+                                                within: left - Date().timeIntervalSince(began) - 3) {
             // Still the check: earn a clearance the way Python and comic sources do — out of sight first,
             // brought forward when the viewer must tap, never during a global search (#8126, see
             // CloudflareRelay.searchBegan) — and ask once more with it. No solver (Apple TV) or a
@@ -668,8 +681,10 @@ final class NovelHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
                 }
             request.setValue(kept.isEmpty ? nil : kept.joined(separator: "; "), forHTTPHeaderField: "Cookie")
         }
+        // The leading dot is what lets URLSession send it to `www.` and the other hosts under the site too.
+        let site = clearance.domain, domain = site.hasPrefix(".") || !site.contains(".") || Int(site.split(separator: ".").last ?? "") != nil ? site : "." + site
         for (name, value) in clearance.cookies {
-            var properties: [HTTPCookiePropertyKey: Any] = [.name: name, .value: value, .domain: clearance.domain,
+            var properties: [HTTPCookiePropertyKey: Any] = [.name: name, .value: value, .domain: domain,
                                                             .path: "/", .expires: clearance.expires]
             if request.url?.scheme == "https" { properties[.secure] = "TRUE" }
             if let cookie = HTTPCookie(properties: properties) {
@@ -688,22 +703,27 @@ final class NovelHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// drives the solver's web view — the same split as `novel.webview`. Never on the main thread
     /// itself, which would deadlock the solver; Apple TV installs no solver, so this answers nil
     /// there and the check page is returned as it was.
-    private static func solveClearance(host: String, page: URL) -> CloudflareClearance? {
+    private static func solveClearance(host: String, page: URL, within seconds: Double) -> CloudflareClearance? {
         #if os(tvOS)
         return nil
         #else
-        guard !Thread.isMainThread else { return nil }
-        // The solver gives up at 55 seconds; a little more for the relay to hand the result back.
-        return awaitRelay(timeout: 70) { await CloudflareRelay.shared.solve(host: host, url: page) }
+        guard !Thread.isMainThread, seconds > 3 else { return nil }
+        // The solver gives up at 55 seconds. Out of time before that, a search's check stops with it, while one the
+        // viewer may be answering goes on: its clearance is kept for the next try.
+        return awaitRelay(timeout: seconds, stops: { await CloudflareRelay.shared.searching }) {
+            await CloudflareRelay.shared.solve(host: host, url: page)
+        }
         #endif
     }
 
-    private static func awaitRelay<T: Sendable>(timeout: TimeInterval = 5,
+    private static func awaitRelay<T: Sendable>(timeout: TimeInterval = 5, stops: (@Sendable () async -> Bool)? = nil,
                                                 _ work: @escaping @Sendable () async -> T?) -> T? {
         let semaphore = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var result: T?
-        Task { result = await work(); semaphore.signal() }
-        return semaphore.wait(timeout: .now() + timeout) == .success ? result : nil
+        let box = RelayAnswer<T>()
+        let task = Task { box.set(await work()); semaphore.signal() }
+        if semaphore.wait(timeout: .now() + timeout) == .success { return box.value }
+        if let stops { Task { if await stops() { task.cancel() } } } else { task.cancel() }
+        return nil
     }
 
     private static func reply(_ value: [String: Any]) -> String {
