@@ -821,6 +821,7 @@ struct NovelExploreSourcePickerTV: View {
     @Environment(\.dismiss) private var dismiss
     @State private var store = NovelStore.shared
     @State private var query = ""
+    @FocusState private var focused: String?
 
     private var shown: [NovelSource] {
         store.explorable.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
@@ -841,6 +842,8 @@ struct NovelExploreSourcePickerTV: View {
                                   footer: L10n.text("Their chapters are recordings, which play in the music player.")) { rows(audio) }
             }
         }
+        // On the source being browsed, as the comic source picker does (#10511).
+        .defaultFocus($focused, current)
     }
 
     private func rows(_ sources: [NovelSource]) -> some View {
@@ -851,6 +854,7 @@ struct NovelExploreSourcePickerTV: View {
                     store.exploreSource = item.key
                     dismiss()
                 }
+                .focused($focused, equals: item.key)
                 .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
@@ -866,13 +870,18 @@ struct NovelExploreSourcePicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var store = NovelStore.shared
     @State private var query = ""
+    /// The source in use has been on screen since the list opened (#10511).
+    @State private var currentShown = false
 
     private var shown: [NovelSource] {
         (onlyAudio ? store.audioExplorable : store.explorable).filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
     }
 
     var body: some View {
+        // Opens on the source in use rather than at the top, as the video source picker does (#9625).
+        let target = query.isEmpty ? SourcePickerScroll.target(picked: current, visibleKeys: shown.map(\.key)) : nil
         MusicSheet(title: L10n.text("Book Sources"), symbol: "text.book.closed") {
+            ScrollViewReader { proxy in
             List {
                 Section {
                     HStack(spacing: 8) {
@@ -895,8 +904,22 @@ struct NovelExploreSourcePicker: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .id(item.key)
+                        .onAppear { if item.key == current { currentShown = true } }
                     }
                 }
+            }
+            // One `scrollTo` as the sheet appears comes before the lazy rows are laid out and is dropped, so ask
+            // again, a tenth of a second apart, until the source in use has been on screen (about a second at most).
+            .task(id: target) {
+                guard let target, !currentShown else { return }
+                for _ in 0..<12 {
+                    await Task.yield()
+                    proxy.scrollTo(target, anchor: .center)
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if currentShown || Task.isCancelled { return }
+                }
+            }
             }
         }
     }
