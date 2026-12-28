@@ -8,7 +8,7 @@ import QuartzCore
 
 @MainActor enum MacMotion {
     static let curve = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
-    static let flight = 0.38, slide = 0.25, fade = 0.2
+    static let flight = 0.38, page = 0.36, slide = 0.25, fade = 0.2
     static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     static func disablingActions(_ change: () -> Void) {
@@ -217,7 +217,8 @@ extension EnvironmentValues {
 extension View {
     /// The page's own cover, which the one that opened the page becomes.
     func coverLanding(cornerRadius: CGFloat) -> some View { modifier(CoverLanding(cornerRadius: cornerRadius)) }
-    /// On every page: it fades in over the one before, and its cover flies in and back.
+    /// On every page: one a level down slides in from the right and Back slides it away again, as in System Settings. One
+    /// opened from a cover fades in instead, while its cover flies in and back.
     func macPage(from cover: CoverZoom? = nil, fades: Bool = true) -> some View {
         environment(\.coverLanding, cover).background { MacPageMark(cover: cover, fades: fades) }
     }
@@ -262,21 +263,53 @@ private struct CoverLanding: ViewModifier {
 }
 
 @MainActor enum MacPages {
-    /// The detail column, which fades from page to page.
-    fileprivate static weak var column: NSView?
     /// Back was chosen just now, so the page that goes returns its cover.
     static var goesBack = false { didSet { since = CACurrentMediaTime() } }
     private static var since = 0.0
     fileprivate static func takesBack() -> Bool { defer { goesBack = false }; return goesBack && CACurrentMediaTime() - since < 1.5 }
-    fileprivate static func fade(_ view: NSView?) {
-        // SwiftUI keeps each AppKit view in a wrapper of its own; what fades is the hosting view around it, with all it draws.
-        guard let view, view.window != nil,
-              let layer = sequence(first: view, next: \.superview).first(where: { String(describing: type(of: $0)).hasPrefix("NSHostingView") })?.layer else { return }
+    /// Which way the stack is going, from the moment its path changes until the page shows.
+    enum Way { case across, deeper, back }
+    static var way = Way.across { didSet { set = CACurrentMediaTime() } }
+    private static var set = 0.0, slid = 0.0
+    /// The page on screen came from a cover, so it fades away as it came.
+    private static var topHasCover = false
+    /// Pages are sliding: what a page fills in meanwhile must not cut that short.
+    fileprivate static var slides: Bool { CACurrentMediaTime() - slid < MacMotion.page }
+
+    /// A page has come into the window: pushed, returned to, or another section's.
+    fileprivate static func turn(_ page: NSView, hasCover: Bool) {
+        let way = CACurrentMediaTime() - set < 1.5 ? way : .across
+        self.way = .across
+        let fades = way == .across || (way == .back ? topHasCover : hasCover)
+        topHasCover = hasCover
+        if !fades, !MacMotion.reduced { slide(page, back: way == .back) } else if !slides { fade(page, column: true) }
+    }
+    private static func slide(_ view: NSView, back: Bool) {
+        guard let layer = host(view, column: true) else { return }
+        let push = CATransition()
+        push.type = .push
+        push.subtype = back ? .fromLeft : .fromRight
+        push.duration = MacMotion.page
+        push.timingFunction = MacMotion.curve
+        layer.add(push, forKey: "crossfade")
+        slid = CACurrentMediaTime()
+    }
+    fileprivate static func fade(_ view: NSView, column: Bool) {
+        guard let layer = host(view, column: column) else { return }
         let fade = CATransition()
         fade.type = .fade
         fade.duration = MacMotion.fade
         fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
         layer.add(fade, forKey: "crossfade")
+    }
+    /// SwiftUI keeps each AppKit view in a wrapper of its own; what moves is the hosting view around it, with all it draws, or
+    /// the whole detail column's: the last one inside the split view. Looked for from the page that came, as a view of the
+    /// stack's own leaves the window with the stack's first page.
+    private static func host(_ view: NSView, column: Bool) -> CALayer? {
+        guard view.window != nil else { return nil }
+        let around = sequence(first: view, next: \.superview).prefix { !($0 is NSSplitView) }
+            .filter { String(describing: type(of: $0)).hasPrefix("NSHostingView") }
+        return (column ? around.last : around.first)?.layer
     }
 }
 
@@ -294,7 +327,7 @@ private struct MacPageMark: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard window != nil else { return }
-            if fades { MacPages.fade(MacPages.column) }
+            if fades { MacPages.turn(self, hasCover: cover?.picture != nil) }
             // Not from inside this pass: the page is still being placed.
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.window != nil else { return }
@@ -326,12 +359,11 @@ private struct MacCrossfade<Value: Equatable>: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let view = Clear()
         view.wantsLayer = true
-        if column { MacPages.column = view }
         return view
     }
     func updateNSView(_ view: NSView, context: Context) {
         defer { context.coordinator.value = value }
-        if let before = context.coordinator.value, before != value { MacPages.fade(view) }
+        if let before = context.coordinator.value, before != value, column || !MacPages.slides { MacPages.fade(view, column: column) }
     }
     private final class Clear: NSView { override func hitTest(_ point: NSPoint) -> NSView? { nil } }
 }

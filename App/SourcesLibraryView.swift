@@ -521,16 +521,22 @@ struct SourcesLibraryView: View {
                                    refresh: store.hasRefreshableSources ? { Task { await store.refreshSubscriptions() } } : nil,
                                    add: openAdd)
                     // A failed add or refresh; a good one shows on the cards themselves.
-                    if let message = store.importError { StatusNotice(text: message) } else { RefreshFailuresNotice() }
+                    if let message = store.importError { StatusNotice(text: message).transition(ContinuousMotion.panelTransition) } else { RefreshFailuresNotice() }
                     overviewSubscriptions.padding(.top, OverviewMetrics.sectionGap)
                     overviewLibrary(sourceCount: sites.count).padding(.top, OverviewMetrics.sectionGap)
                 }
             }
+            // The notice makes room for itself.
+            .animation(ContinuousMotion.settle, value: store.importError)
             // One column on a wide iPad or Mac window: the tiles stop at four across rather than stretching.
             .frame(maxWidth: OverviewMetrics.width, alignment: .leading)
             .frame(maxWidth: .infinity)
             .environment(\.overviewRoomy, overviewRoomy)
         }
+        #if os(macOS)
+        // The library gives way to what the find field finds, and comes back.
+        .macCrossfade(needle.isEmpty)
+        #endif
         .tabTitle(L10n.text("Sources"))
         .modifier(ClipboardSubscriptions())
         // Another page sent the viewer to a part of the library (Music Settings' Music Sources row): open its page.
@@ -944,6 +950,8 @@ struct SourcesLibraryView: View {
                 }
             }
             #if !os(tvOS)
+            // Sorted, moved, added or removed, a card goes to its new place.
+            .animation(ContinuousMotion.rows, value: items.map(\.id))
             .modifier(SwitchRoom(size: $switchSize))
             #endif
         }
@@ -1215,12 +1223,12 @@ struct SourcesLibraryView: View {
         // still a drive to sign in to (#4010).
         let shownDrives = hidesSignedOut && connected > 0 ? providers.filter { $0.isSignedIn(accounts) } : providers
         let profile = store.profile
-        let entries = shownDrives.map(DriveEntry.provider) + servers.map(DriveEntry.server)
+        let entries = CloudDrivePins.arrange(shownDrives.map(DriveEntry.provider) + servers.map(DriveEntry.server), pinned: drivePins, key: \.id)
         return LibrarySection(id: "drives", title: L10n.text("Cloud Drives"), count: connected,
                               countLabel: L10n.text("%lld connected", connected),
                               footer: LibraryNote.drives(store.extrasUnlocked)) {
             LibraryGrid(minimum: LibraryMetrics.tileMin) {
-                ForEach(CloudDrivePins.arrange(entries, pinned: drivePins, key: \.id)) { entry in
+                ForEach(entries) { entry in
                     switch entry {
                     case .provider(let provider):
                         let signedIn = provider.isSignedIn(accounts)
@@ -1302,6 +1310,9 @@ struct SourcesLibraryView: View {
                 .tileButton()
                 .accessibilityIdentifier("sources.addServer")
             }
+            #if !os(tvOS)
+            .animation(ContinuousMotion.rows, value: entries.map(\.id))
+            #endif
             driveTVTiles
             #if !os(tvOS)
             // The switch is offered when there is something to hide and something to keep (#4010).
@@ -1416,6 +1427,7 @@ struct SourcesLibraryView: View {
                 .accessibilityIdentifier("sources.playFile")
                 PhotosVideoTile(failure: $localError)
             }
+            .animation(ContinuousMotion.rows, value: localFolders.map(\.id))
         }
     }
 
@@ -2499,7 +2511,7 @@ private struct OverviewHeader: View {
                             .contentTransition(.numericText())
                             .lineLimit(1).minimumScaleFactor(0.6)
                         Spacer(minLength: 0)
-                        status.padding(.top, 6)
+                        status.padding(.top, 6).animation(.smooth(duration: 0.2), value: importing)
                     }
                     // Under the number, the card's whole width: the pill beside the number would cut it short.
                     Text(subtitle(unit: headline.unit))

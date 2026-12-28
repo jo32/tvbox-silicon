@@ -230,6 +230,8 @@ struct RootView: View {
                 // Choosing the section already shown goes back to its first page, as the iPad's tab bar and sidebar do (#3694).
                 MacSidebar(reselect: { detailPath = NavigationPath() },
                            openSettingsCategory: { category in
+                               // Another category is beside this one, not a page back from here.
+                               changesSection = category != store.macSettingsCategory && !detailPath.isEmpty
                                detailPath = NavigationPath()
                                store.macSettingsCategory = category
                            })
@@ -263,6 +265,7 @@ struct RootView: View {
             .onChange(of: detailPath.count) { before, now in
                 // One page back: its cover goes back too. A section's own stack coming in is not that.
                 MacPages.goesBack = now == before - 1 && !changesSection
+                MacPages.way = changesSection ? .across : now > before ? .deeper : .back
                 changesSection = false
             }
             .onChange(of: store.section) { oldSection, newSection in
