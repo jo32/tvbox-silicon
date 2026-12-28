@@ -24,6 +24,17 @@ import Testing
         #expect(PlaybackBuffer.extended(ranges, at: 125, by: 0, duration: 200) == ranges)
     }
 
+    /// Segments the repackager made that AVPlayer hasn't read count too, up to the first one missing (#10249).
+    @Test func segmentsMadeAheadReachPastWhatThePlayerLoaded() {
+        let bounds: [Int64] = [0, 4_000_000, 8_000_000, 12_000_000, 16_000_000]
+        #expect(RemuxSession.made(after: 7_900_000, bounds: bounds) { $0 < 3 } == 4_100_000)
+        #expect(RemuxSession.made(after: 6_000_000, bounds: bounds) { $0 == 1 } == 2_000_000)
+        #expect(RemuxSession.made(after: 8_000_000, bounds: bounds) { $0 == 3 } == 0)
+        #expect(RemuxSession.made(after: 16_000_000, bounds: bounds) { _ in true } == 0)
+        #expect(PlaybackBuffer.end([0.0..<30, 120.0..<160], at: 125) == 160)
+        #expect(PlaybackBuffer.end([0.0..<30], at: 60) == nil)
+    }
+
     @Test func invalidAndOutOfBoundsTimesDoNotReachTheTrack() {
         let ranges = PlaybackBuffer.ranges([(-20, 10), (90, 120), (50, 50), (60, 40), (110, 130),
                                             (.nan, 20), (20, .infinity), (-.infinity, 20)], duration: 100)

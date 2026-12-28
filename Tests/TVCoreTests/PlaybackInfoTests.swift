@@ -276,3 +276,28 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     #expect(!TVPlayerClock.shows(always: false, controls: false))
     #expect(TVPlayerClock.shows(always: true, controls: false))
 }
+
+@Test func theClockShowsByItselfOnTheHour() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    func at(_ hour: Int, _ minute: Int, _ second: Int) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: hour, minute: minute, second: second))!
+    }
+    // Off unless chosen, even on the hour.
+    #expect(!PlayerHourlyClock.shows(enabled: false, at: at(12, 0, 0), calendar: calendar))
+    // The first minute of the hour, then gone again.
+    #expect(PlayerHourlyClock.shows(enabled: true, at: at(12, 0, 0), calendar: calendar))
+    #expect(PlayerHourlyClock.shows(enabled: true, at: at(13, 0, 59), calendar: calendar))
+    #expect(!PlayerHourlyClock.shows(enabled: true, at: at(12, 1, 0), calendar: calendar))
+    #expect(!PlayerHourlyClock.shows(enabled: true, at: at(12, 59, 59), calendar: calendar))
+}
+
+
+/// The clock's corner (#7942): top right unless the left was picked, and a damaged value stays right.
+@Test func tvPlayerClockCorner() {
+    #expect(TVPlayerClock.Corner(stored: nil) == .topRight)
+    #expect(TVPlayerClock.Corner(stored: "topLeft") == .topLeft)
+    #expect(TVPlayerClock.Corner(stored: "bottomLeft") == .topRight)
+    #expect(TVPlayerClock.Corner.topRight.next == .topLeft)
+    #expect(TVPlayerClock.Corner.topLeft.next == .topRight)
+}

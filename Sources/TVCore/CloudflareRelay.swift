@@ -79,7 +79,7 @@ public actor CloudflareRelay {
 
     init(file: URL = CloudflareRelay.defaultFile) { self.file = file }
 
-    static let defaultFile: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    static let defaultFile: URL = URL.keptFiles
         .appendingPathComponent("com.tvbox.yingxia/cloudflare-clearances.json")
 
     /// `{port, token}` for the Python host, or null where nothing can earn a clearance (Apple TV, or no solver yet).

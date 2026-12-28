@@ -368,4 +368,24 @@ struct DanmakuSettingsTests {
         #expect(blocked.filter { $0.position == .scroll }.map(\.text) == ["c2", "c3"])
         #expect(DanmakuDensity.fewest.next == .standard)
     }
+
+    @Test func presetsWriteTheWholeLookAtOnce() {
+        // Standard is exactly the look comments always had, so Reset to Standard is the same choice.
+        #expect(DanmakuPreset.standard.values.area == DanmakuArea.standard)
+        #expect(DanmakuPreset.standard.values.fontSize == DanmakuStyle.standardFontSize)
+        #expect(DanmakuPreset.standard.values.opacity == DanmakuStyle.standardOpacity)
+        #expect(DanmakuPreset.standard.values.density == .standard)
+        // Minimal keeps comments to the top quarter, white and thinned; Full uses the whole picture.
+        #expect(DanmakuPreset.minimal.values.area == .quarter && !DanmakuPreset.minimal.values.colors)
+        #expect(DanmakuPreset.minimal.values.density == .fewest && !DanmakuPreset.minimal.values.top)
+        #expect(DanmakuPreset.full.values.area == .full && DanmakuPreset.full.values.opacity == 1)
+        for preset in DanmakuPreset.allCases {
+            #expect(DanmakuPreset.matching(preset.values) == preset)
+        }
+        // One choice changed by hand is no preset at all: the page calls it Custom.
+        var mixed = DanmakuPreset.standard.values
+        mixed.opacity = 0.5
+        #expect(DanmakuPreset.matching(mixed) == nil)
+        #expect(DanmakuPreset.minimal.next == .standard && DanmakuPreset.full.next == .minimal)
+    }
 }

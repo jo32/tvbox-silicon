@@ -165,6 +165,10 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     /// The script the lines are shown in (#2725): a Simplified Chinese subtitle can be read in Traditional characters,
     /// and the other way round. Converted after `lines(_:)` has broken the cues up, by `NovelScript`'s own transform.
     public var script = NovelScript.original
+    /// Secondary only (#10246): sit right beside the primary lines instead of in its own band, so a
+    /// two-line primary and a two-line secondary read as one block with no gap to cross. Off keeps the
+    /// place chosen for it. Plain lines only: ASS keeps its authored place.
+    public var followsPrimary = false
 
     public init() {}
 
@@ -278,7 +282,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case x, y, size, font, bold, italic, color, edge, backdrop, script, positionWasChosen
         case opacity, usesCustomStyle, customColor, backgroundColor, outlineColor, shadowColor, outlineWidth, shadowRadius, correctsPGSAspectRatio
-        case hdrEnabled, hdrBrightness
+        case hdrEnabled, hdrBrightness, followsPrimary
     }
 
     /// Fields a newer or older app didn't save keep their standard values, and unknown choices fall back to them.
@@ -308,6 +312,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         hdrBrightness = (try? container.decodeIfPresent(Double.self, forKey: .hdrBrightness)) ?? standard.hdrBrightness
         // Saved before #2725, so the key is missing: the subtitle keeps the script it arrived in.
         script = (try? container.decodeIfPresent(NovelScript.self, forKey: .script)) ?? standard.script
+        followsPrimary = (try? container.decodeIfPresent(Bool.self, forKey: .followsPrimary)) ?? false
     }
 }
 
