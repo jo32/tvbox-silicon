@@ -1971,6 +1971,7 @@ struct LiveSourcesEditor: View {
                           subtitle: L10n.text("Ticked platforms and playlists show in Live TV and Watch Now.")) {
             TVSettingsSection(title: L10n.text("Live TV")) {
                 TVSettingsToggle(title: L10n.text("Favorite Channels"), isOn: $showsFavoriteChannels)
+                    .settingsSwitch()
                     .accessibilityIdentifier("live.edit.favoriteChannels")
             }
             ForEach(sections, id: \.id) { section in
@@ -2023,6 +2024,7 @@ struct LiveSourcesEditor: View {
             }
             Section(L10n.text("Live TV")) {
                 Toggle(L10n.text("Favorite Channels"), isOn: $showsFavoriteChannels)
+                    .settingsSwitch()
                     .accessibilityIdentifier("live.edit.favoriteChannels")
             }
             ForEach(sections, id: \.id) { section in

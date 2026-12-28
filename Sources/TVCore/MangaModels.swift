@@ -27,11 +27,19 @@ public struct MangaComic: Codable, Hashable, Sendable, Identifiable {
 
     /// Whether every word typed is in the title, the subtitle (often the author) or a tag, ignoring
     /// case and width: what searching Favorites, Continue Reading and Bookmarks keeps (#4720).
+    /// A word in Traditional Chinese also finds the Simplified title a source gave it, and the other
+    /// way round, as KiokuYomi searches across both scripts: both sides are compared simplified
+    /// (`TitleMatch.normalize`, which also drops punctuation), beside the spelling as typed.
     public func matches(_ text: String) -> Bool {
         let words = text.split(whereSeparator: \.isWhitespace)
         let fields = [title, subtitle] + tags
         return words.allSatisfy { word in
-            fields.contains { $0.range(of: word, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) != nil }
+            if fields.contains(where: { $0.range(of: word, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) != nil }) {
+                return true
+            }
+            let wanted = TitleMatch.normalize(String(word))
+            guard !wanted.isEmpty else { return false }
+            return fields.contains { TitleMatch.normalize($0).contains(wanted) }
         }
     }
 

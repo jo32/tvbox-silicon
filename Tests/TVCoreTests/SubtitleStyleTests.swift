@@ -245,3 +245,16 @@ struct SubtitleStyleTests {
         #expect(pos > 5 && pos < 25)
     }
 }
+
+@Test func secondaryStyleFollowsPrimaryOnlyWhenChosen() throws {
+    var style = SubtitleStyle.defaultStyle(for: .secondary)
+    #expect(!style.followsPrimary)
+    style.followsPrimary = true
+    let saved = try JSONEncoder().encode(style)
+    #expect(try JSONDecoder().decode(SubtitleStyle.self, from: saved).followsPrimary)
+    // A style saved before the choice existed keeps its own band.
+    var object = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+    object.removeValue(forKey: "followsPrimary")
+    let older = try JSONSerialization.data(withJSONObject: object)
+    #expect(!(try JSONDecoder().decode(SubtitleStyle.self, from: older).followsPrimary))
+}

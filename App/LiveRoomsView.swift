@@ -737,15 +737,17 @@ struct LivePlatformCard: View {
         Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
             // A cover fills the card and runs past it (some are portrait); clipping hides that but still lets it
             // take clicks, so on the Mac the card above a portrait cover didn't open.
-            .background { backdrop.allowsHitTesting(false) }
+            .background { backdrop.allowsHitTesting(false).animation(.easeOut(duration: 0.3), value: room) }
             // Shade under the caption so white text reads on any cover.
             .overlay { LinearGradient(stops: [.init(color: .black.opacity(0.15), location: 0), .init(color: .clear, location: 0.3), .init(color: .black.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom) }
-            .overlay(alignment: .topTrailing) { if room != nil { badge.padding(padding) } }
-            .overlay(alignment: .bottomLeading) { caption.padding(padding) }
+            .overlay(alignment: .topTrailing) { ZStack { if room != nil { badge.padding(padding) } }.animation(.easeOut(duration: 0.3), value: room) }
+            .overlay(alignment: .bottomLeading) { caption.padding(padding).animation(.easeOut(duration: 0.3), value: room) }
             .clipShape(shape)
             .contentShape(shape)
             .overlay { shape.strokeBorder(.white.opacity(focused ? 0.95 : 0.1), lineWidth: focused ? 4 : 1) }
-            .animation(.easeOut(duration: 0.3), value: room)
+            // Only what is on the card fades in, never the card: rooms come in just as the page opens and its rows are
+            // still finding their places, and an animation on the whole card can move it there slowly too (#9626).
+            .geometryGroup()
             .onAppear { LivePreviews.shared.load(platform) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(platform.name)

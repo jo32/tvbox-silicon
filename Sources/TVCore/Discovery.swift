@@ -9,6 +9,13 @@ extension Site {
     public var coverRatio: Double? { CoverShape.ratio(style: raw["style"]) }
     /// The source's covers are wider than tall (#3220): rows and grids show them as landscape cards.
     public var landscapeCovers: Bool { (coverRatio ?? 0) > 1 }
+    /// Whether a Watch Now row of this source draws landscape cards (#10365, #10342): what the source says,
+    /// Cover Shape › Landscape, or Bilibili's videos, whose covers are 16:9 stills — its own page already
+    /// tiles those (`showsBilibiliTiles`), while its anime and films keep posters, so the first title decides.
+    public func watchNowLandscapeCovers(firstVideoID: String?, choice: CoverShapePreference = .current()) -> Bool {
+        landscapeCovers || choice == .landscape
+            || (isBilibili && firstVideoID.map { BilibiliAPI.isVideo($0) } == true)
+    }
     /// Answered by the embedded Node (CatPawOpen) on iPhone, iPad and Apple TV, as `CatalogClient` routes it.
     var runsOnNode: Bool {
         isCatPawOpen && runtime == .javascript && !native && !isCloudFiles && !isTelegram && !runsInProcess && liteScript == nil

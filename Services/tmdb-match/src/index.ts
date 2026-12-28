@@ -14,7 +14,7 @@ import { type Fetcher, image, type MediaType, TMDB, UpstreamError } from "./tmdb
 import { DurableObject } from "cloudflare:workers";
 import { catalogPerson } from "./catalog-person.ts";
 import { catalogSearch, readCatalogSearch } from "./catalog-search.ts";
-import { catalog, catalogCollections, isCatalogFeed } from "./catalog.ts";
+import { catalog, catalogCollections, isCatalogFeed, LANGUAGES, upcoming } from "./catalog.ts";
 import { featured } from "./featured.ts";
 import { modelConfig } from "./provider.ts";
 import { d1RatingStore, type RatingSource, readLibraryTitles, rememberingStore, titleKey, Trakt, TRAKT_API, withRatings } from "./ratings.ts";
@@ -56,7 +56,6 @@ const DAY = 86400;
 const KEEP = { matched: 120 * DAY, ambiguous: 30 * DAY, notFound: 7 * DAY };
 // An AI-generated video or a short drama won't turn up on TMDB later: keep that answer as long as a match.
 const keep = (verdict: Verdict) => (verdict.status === "notFound" && /^(AI-generated|Short drama)/i.test(verdict.reason) ? KEEP.matched : KEEP[verdict.status]);
-const LANGUAGES = new Set(["zh-CN", "zh-TW", "zh-HK", "en-US", "ja-JP"]);
 
 interface Row {
   key: string;
@@ -575,6 +574,7 @@ export default {
     if (pathname === "/v1/catalog/search" && request.method === "GET") return searchCatalog(request, env, ctx);
     if (pathname === "/v1/catalog" && request.method === "GET") return browse(request, env, ctx);
     if (pathname === "/v1/catalog/collections" && request.method === "GET") return browseCollections(request, env, ctx);
+    if (pathname === "/v1/catalog/upcoming" && request.method === "GET") return browseUpcoming(request, env, ctx);
     if (pathname === "/v1/search" && request.method === "GET") return search(request, env);
     if (pathname === "/v1/sources" && request.method === "GET") return sources(request, env);
     if (pathname === "/v1/link" && request.method === "POST") return chosen(request, env);
@@ -646,6 +646,20 @@ async function browse(request: Request, env: Env, ctx: ExecutionContext): Promis
       const value = await catalog(new TMDB(env.TMDB_TOKEN), feed, language, page);
       return { ...value, items: await withRatings(value.items, catalogKey, ratingSource(env, ctx), catalogTitle) };
     }, { wait: (job) => ctx.waitUntil(job) });
+  } catch (error) {
+    return Response.json({ error: (error as Error).message.slice(0, 200) }, { status: 502 });
+  }
+}
+
+// Coming soon (#9110): films and series not out yet, with their days (src/catalog.ts).
+async function browseUpcoming(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const language = new URL(request.url).searchParams.get("language") ?? "zh-CN";
+  if (!LANGUAGES.has(language)) return new Response(null, { status: 400 });
+  if (!(await env.DETAILS_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return new Response(null, { status: 429 });
+  try {
+    // Without the other sites' scores: nothing here is out yet, and asking for them costs a relay call per title.
+    return await answer(`catalog/upcoming/${language}`, () => upcoming(new TMDB(env.TMDB_TOKEN), language),
+      { wait: (job) => ctx.waitUntil(job), keepIf: (value: any) => value.items.length > 0 });
   } catch (error) {
     return Response.json({ error: (error as Error).message.slice(0, 200) }, { status: 502 });
   }

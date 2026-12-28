@@ -323,6 +323,7 @@ struct RootView: View {
         // doesn't stay over the video and every page after it (#289); where it was stays saved, and
         // Music's Continue Playing picks it up.
         .onChange(of: store.playing) { _, channel in if channel != nil { store.music.stop() } }
+        .modifier(NovelListeningHost(covers: covers))
         .modifier(PlayerPresentation(playing: $store.playing))
         #if os(tvOS) || os(macOS)
         // What another device sent, while it opens.
@@ -428,7 +429,7 @@ struct RootView: View {
             }
             .background {
                 if UIDevice.current.userInterfaceIdiom == .phone, phoneTabs {
-                    TabShortcuts(actions: shownTabActions,
+                    TabShortcuts(actions: shownTabActions, tabs: tabs,
                                  sections: inMore.filter { $0 != .incognito && $0 != .nowPlaying }) { section in
                         openShortcut(section)
                     }
@@ -446,7 +447,7 @@ struct RootView: View {
                 if now.horizontal == .regular && now.vertical == .regular && previous != now { PlayerOrientation.refresh() }
             }
             .environment(\.sectionsInMore, phoneTabs ? inMore : [])
-            .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && !store.music.stripGivesWay && phoneTabs)
+            .musicAccessory(enabled: ListeningStrip.shown(store) != nil && !store.music.stripGivesWay && phoneTabs)
             // Opened from the mini player; swiping down closes it, as in Music.
             .environment(\.coverZoomSpace, covers)
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom, store: store)
@@ -711,15 +712,21 @@ struct RootView: View {
     }
 
     #if os(iOS)
-    /// The shortcuts whose destination shows: one hidden since it was picked offers nothing.
+    /// The shortcuts whose destination shows. One the viewer switched off in Hide or Show Sections still shows:
+    /// hiding a section takes it out of the tab bar and More, but a long-press shortcut picked for it is the
+    /// viewer's own way back in (#10363). One the app itself keeps out (automaticHiddenSections: nothing to
+    /// show there yet, or Cloud Files inside Sources) still offers nothing.
     private var shownTabActions: TabLongPressActions {
-        let hidden = Set(store.hiddenSections.map(\.rawValue))
-        return TabLongPressActions(TabLongPressActions(stored: storedTabActions).targets.filter { !hidden.contains($0.value) })
+        let unavailable = Set(store.automaticHiddenSections.map(\.rawValue))
+        let kept = TabLongPressActions(stored: storedTabActions).targets.mapValues { value in
+            value.split(separator: ",").map(String.init).filter { !unavailable.contains($0) }.joined(separator: ",")
+        }
+        return TabLongPressActions(kept)
     }
 
     /// Opens the destination of a long-press tab shortcut (#9361), from More's menu or a tab's own action.
     private func openShortcut(_ section: AppSection) {
-        guard phoneTabs, !store.hiddenSections.contains(section) else { return }
+        guard phoneTabs, !store.automaticHiddenSections.contains(section) else { return }
         switch section {
         case .incognito: Incognito.shared.toggle()
         case .nowPlaying: store.music.presentsPlayer = true
@@ -727,6 +734,13 @@ struct RootView: View {
             if inMore.contains(section) {
                 moreReturnsTo = nil
                 openInMore(section)
+            } else if store.hiddenSections.contains(section) {
+                // Switched off everywhere, so it has no tab and no place in More to select: it opens over the
+                // page the viewer is on and Back returns there, like a button to a switched-off section (#9493,
+                // #10363). Setting store.section instead would leave it unopened for the sections
+                // opensOverPage leaves out, such as Messages.
+                let under = tabs.contains(store.section) ? store.section : tabs.first ?? .home
+                sectionPaths.path(for: under).opener(Route { AnyView(SectionPage(section: section).tvDefaultControls()) })
             } else {
                 store.section = section
             }
@@ -738,7 +752,7 @@ struct RootView: View {
         #if os(tvOS)
         // tvOS tab labels have no badges: Incognito says whether it is on in its name.
         if item == .nowPlaying { MusicTabLabel() }
-        else if item == .incognito { Label(Incognito.shared.isOn ? L10n.text("Incognito: On") : L10n.text("Incognito: Off"), systemImage: item.icon) }
+        else if item == .incognito { Label(Incognito.shared.isOn ? L10n.text("Incognito: On") : L10n.text("Incognito: Off"), systemImage: Incognito.shared.isOn ? item.icon : "eye.fill") }
         else { Label(item.title, systemImage: item.icon) }
         #else
         // Only the title changes, so the tab bar updates in place; VoiceOver still reads the name. The icon is the one
@@ -1179,10 +1193,20 @@ private struct MacSidebar: View {
                 }
             }
             .animation(ContinuousMotion.settle, value: store.section == .settings)
-            .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 12)
+            .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 20)
         }
         .scrollIndicators(.never)
-        .safeAreaInset(edge: .bottom, spacing: 0) { SidebarStatus() }
+        // In a short window the rows fade out over the version and never run behind it (#10022), so it needs no plate of
+        // its own, which stood out as a block over a page's artwork.
+        .mask {
+            VStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 20)
+            }
+            .ignoresSafeArea(edges: .top)
+        }
+        .padding(.bottom, SidebarStatus.height)
+        .overlay(alignment: .bottom) { SidebarStatus() }
         .background { ThemedSidebarFill() }
     }
 }
@@ -1209,7 +1233,6 @@ private struct MacSettingsCategoryRow: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
-            .padding(.leading, 10)
             .frame(height: 30)
             .background {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -1428,6 +1451,7 @@ private final class SidebarMotion {
 #endif
 
 struct SidebarStatus: View {
+    static let height: CGFloat = 40
     /// "Version 1.0 (1)"; nil when the bundle carries no version (e.g. MARKETING_VERSION unset).
     private var version: String? {
         let info = Bundle.main.infoDictionary
@@ -1444,11 +1468,8 @@ struct SidebarStatus: View {
                 .font(.caption).monospacedDigit().lineLimit(1)
                 .foregroundStyle(regions.map { AnyShapeStyle($0.onStatus) } ?? AnyShapeStyle(.tertiary))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20).frame(height: 40)
-                // Rows scrolling past in a short window don't show through the version (#10022); a mixed theme keeps
-                // its status colour.
-                .background { if let regions { regions.status } else { Rectangle().fill(.regularMaterial) } }
-                .overlay(alignment: .top) { if regions == nil { Divider().padding(.horizontal, 12) } }
+                .padding(.horizontal, 20).frame(height: Self.height)
+                .background { if let regions { regions.status } }
                 .selectable()
         }
     }
@@ -1980,10 +2001,12 @@ enum TabBarMenuPreview {
 
 /// Native context menus on the phone's tab bar (#6509, #9361). UIKit owns the long press and normal tab selection.
 /// More keeps its menu of sections kept in More; any other tab with a configured `TabLongPressActions` destination
-/// offers that one action. If the system does not expose a tab as an accessibility target, leave the bar alone: guessing
-/// from its index or equal-width regions would also catch the mini player or a neighboring tab on a minimized bar.
+/// offers that one action. Tabs are told apart by their buttons' places. Their accessibility names are empty until
+/// something like VoiceOver asks for them, so going by those, no tab had a menu for most people (#10338, #9998).
 private struct TabShortcuts: UIViewRepresentable {
     var actions: TabLongPressActions
+    /// The tabs in the bar, in order.
+    var tabs: [AppSection]
     var sections: [AppSection]
     var choose: (AppSection) -> Void
 
@@ -1999,6 +2022,7 @@ private struct TabShortcuts: UIViewRepresentable {
     func updateUIView(_ view: Anchor, context: Context) {
         let coordinator = context.coordinator
         coordinator.actions = actions
+        coordinator.tabs = tabs
         coordinator.sections = sections
         coordinator.choose = choose
         coordinator.attach(view)
@@ -2022,6 +2046,7 @@ private struct TabShortcuts: UIViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, UIContextMenuInteractionDelegate {
         var actions = TabLongPressActions()
+        var tabs: [AppSection] = []
         var sections: [AppSection] = []
         var choose: ((AppSection) -> Void)?
         private weak var bar: UITabBar?
@@ -2059,51 +2084,29 @@ private struct TabShortcuts: UIViewRepresentable {
             return nil
         }
 
-        /// The identifier is assigned by tabLabel. Require an exact, unambiguous public accessibility target,
-        /// either the item itself or a hit view belonging to it. A system tab without exposed identity is not a target.
-        private func isHit(_ section: AppSection, at location: CGPoint, in bar: UITabBar,
-                           items: [UITabBarItem], pointInScreen: CGPoint, barFrame: CGRect,
-                           identifierOnly: Bool) -> Bool {
-            let identifier = "root.tab." + section.rawValue
-            let title = section.title
-            let matchingItems = items.filter {
-                $0.accessibilityIdentifier == identifier ||
-                    (!identifierOnly && ($0.accessibilityLabel == title || $0.title == title))
-            }
-            guard matchingItems.count == 1, let item = matchingItems.first else { return false }
-            let frame = item.accessibilityFrame
-            // Some UIKit items do not report their individual frame. A whole-bar frame is not enough.
-            if !frame.isEmpty, !frame.isInfinite, frame.width < barFrame.width,
-               barFrame.contains(frame), frame.contains(pointInScreen) {
-                return true
-            }
-            var view = bar.hitTest(location, with: nil)
-            while let target = view, target !== bar {
-                if target.accessibilityIdentifier == identifier ||
-                    (!identifierOnly && target.isAccessibilityElement && target.accessibilityLabel == title) {
-                    return true
-                }
-                view = target.superview
-            }
-            return false
-        }
-
+        /// The tab under a press: the bar's buttons from its leading edge are the tabs in their order. A bar drawn small
+        /// has one button, the chosen tab's. Any other number of buttons isn't the tabs, and gets no menu.
         private func section(at location: CGPoint, in bar: UITabBar) -> AppSection? {
             guard let window = bar.window, !bar.isHidden, bar.bounds.contains(location),
                   bar.convert(bar.bounds, to: window).midY > window.bounds.midY,
-                  let items = bar.items else { return nil }
-            let pointInScreen = bar.convert(location, to: window.screen.coordinateSpace)
-            let barFrame = bar.convert(bar.bounds, to: window.screen.coordinateSpace)
-            for section in AppSection.allCases where isHit(section, at: location, in: bar, items: items,
-                                                          pointInScreen: pointInScreen, barFrame: barFrame,
-                                                          identifierOnly: true) {
-                return section
+                  let items = bar.items, items.count == tabs.count else { return nil }
+            var groups: [[UIControl]] = []
+            func collect(_ view: UIView) {
+                guard !view.isHidden, view.alpha > 0.01 else { return }
+                let buttons = view.subviews.compactMap { $0 as? UIControl }.filter { !$0.isHidden && $0.alpha > 0.01 && !$0.bounds.isEmpty }
+                if !buttons.isEmpty { groups.append(buttons) }
+                for child in view.subviews where !(child is UIControl) { collect(child) }
             }
-            // Fall back to an exact title, carried by one item only, on systems that don't expose the items' identifiers
-            // (#6509). Only More had this, so on those a page picked for any other tab was never offered (#9998).
-            return AppSection.allCases.first {
-                isHit($0, at: location, in: bar, items: items, pointInScreen: pointInScreen, barFrame: barFrame, identifierOnly: false)
+            collect(bar)
+            func holds(_ button: UIControl) -> Bool { button.convert(button.bounds, to: bar).contains(location) }
+            if let row = groups.first(where: { $0.count == tabs.count && $0.contains(where: holds) }) {
+                let ordered = row.sorted { $0.convert($0.bounds, to: bar).midX < $1.convert($1.bounds, to: bar).midX }
+                guard let place = ordered.firstIndex(where: holds) else { return nil }
+                return tabs[bar.effectiveUserInterfaceLayoutDirection == .rightToLeft ? tabs.count - 1 - place : place]
             }
+            guard !groups.contains(where: { $0.count == tabs.count }), groups.contains(where: { $0.count == 1 && holds($0[0]) }),
+                  let chosen = bar.selectedItem, let place = items.firstIndex(of: chosen) else { return nil }
+            return tabs[place]
         }
 
         func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
@@ -2122,16 +2125,19 @@ private struct TabShortcuts: UIViewRepresentable {
                     return UIMenu(children: actions)
                 }
             }
-            guard let targetRaw = actions.action(for: section.rawValue),
-                  let target = AppSection(rawValue: targetRaw), target != section else { return nil }
+            let targets = actions.actions(for: section.rawValue)
+                .compactMap { AppSection(rawValue: $0) }.filter { $0 != section }
+            guard !targets.isEmpty else { return nil }
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
                 guard let self else { return UIMenu(children: []) }
-                let action = UIAction(title: target.title, image: MenuIcon.uiImage(target.icon)) { [weak self] _ in
-                    guard let self, self.bar?.window != nil,
-                          self.actions.action(for: section.rawValue) == targetRaw else { return }
-                    self.choose?(target)
+                let menu = targets.map { target in
+                    UIAction(title: target.title, image: MenuIcon.uiImage(target.icon)) { [weak self] _ in
+                        guard let self, self.bar?.window != nil,
+                              self.actions.actions(for: section.rawValue).contains(target.rawValue) else { return }
+                        self.choose?(target)
+                    }
                 }
-                return UIMenu(children: [action])
+                return UIMenu(children: menu)
             }
         }
 

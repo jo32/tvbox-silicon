@@ -1,0 +1,67 @@
+import Foundation
+
+/// Discover's Coming Soon (#9110): films not out yet and series that haven't started, soonest first, each with its day in
+/// the viewer's country (the Worker's `GET /v1/catalog/upcoming`, by the app's language).
+public enum TMDBUpcoming {
+    private struct Answer: Decodable { let items: [TMDBCatalog.Item] }
+
+    /// `reload`: past the device's HTTP cache (pull to refresh). An empty list is an error: something always is coming.
+    public static func list(language: String = TMDBMatch.language, reload: Bool = false, session: URLSession = .shared) async throws -> [TMDBCatalog.Item] {
+        var parts = URLComponents(url: TMDBMatch.base.appending(path: "catalog/upcoming"), resolvingAgainstBaseURL: false)!
+        parts.queryItems = [URLQueryItem(name: "language", value: language)]
+        var request = URLRequest(url: parts.url!, timeoutInterval: 30)
+        request.cachePolicy = reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
+        ServerPass.sign(&request)
+        let (data, response) = try await session.data(for: request)
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
+            throw TMDBMatch.Failure(code: "http", message: "HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")
+        }
+        let items = try JSONDecoder().decode(Answer.self, from: data).items
+        guard !items.isEmpty else { throw URLError(.zeroByteResource) }
+        return items
+    }
+
+    /// Whether a work's day is `today` or later ("yyyy-MM-dd", the viewer's own day).
+    public static func isComing(_ item: TMDBCatalog.Item, today: String) -> Bool {
+        guard let date = item.date, AirSchedule.date(date) != nil else { return false }
+        return date >= today
+    }
+}
+
+/// The days the favorited films open, for their reminder (#9110). Kept beside the favorites and not in them, so the list's
+/// sync and backups keep their shape; each device reads the days from Coming Soon itself.
+public enum FilmReleases {
+    static let storageKey = "filmReleaseDates"
+
+    public static func load(from defaults: UserDefaults = .standard) -> [Int: String] {
+        defaults.data(forKey: storageKey).flatMap { try? JSONDecoder().decode([Int: String].self, from: $0) } ?? [:]
+    }
+
+    /// `dates` with the days `items` give the `favorites`, without what is no longer a favorite. `replacing` false keeps a
+    /// day already known: Coming Soon's is the viewer's country's, a title page's the world's first.
+    public static func updated(_ dates: [Int: String], from items: [TMDBCatalog.Item], favorites: Set<Int>, replacing: Bool = true) -> [Int: String] {
+        var next = dates.filter { favorites.contains($0.key) }
+        for item in items where item.mediaType == .movie && favorites.contains(item.id) {
+            guard let date = item.date, AirSchedule.date(date) != nil, replacing || next[item.id] == nil else { continue }
+            next[item.id] = date
+        }
+        return next
+    }
+
+    public static func save(_ dates: [Int: String], to defaults: UserDefaults = .standard) {
+        defaults.set(try? JSONEncoder().encode(dates), forKey: storageKey)
+    }
+
+    public struct Reminder: Equatable, Sendable { public let id: Int, name: String, date: Date }
+
+    /// The reminders to hand the system, soonest first: each film's own day at `FollowUpdates.alertHour` where the viewer
+    /// is, and none for a day whose hour has passed. The system keeps 64 for an app, 40 of them the series'.
+    public static func reminders(_ titles: [FollowedTitle], dates: [Int: String], now: Date, timeZone: TimeZone = .current, limit: Int = 15) -> [Reminder] {
+        let found = titles.compactMap { title -> Reminder? in
+            guard let day = dates[title.id], let noon = AirSchedule.date(day, timeZone: timeZone) else { return nil }
+            let date = noon.addingTimeInterval(TimeInterval(FollowUpdates.alertHour - 12) * 3600)
+            return date > now ? Reminder(id: title.id, name: title.name, date: date) : nil
+        }
+        return Array(found.sorted { ($0.date, $0.id) < ($1.date, $1.id) }.prefix(limit))
+    }
+}
