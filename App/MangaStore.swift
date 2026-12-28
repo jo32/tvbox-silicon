@@ -598,6 +598,9 @@ struct MangaCover: View {
     var atOnce = false
     @State private var loaded: CGImage?
     @State private var missing: String?
+    #if os(macOS)
+    @Environment(\.coverPicture) private var coverPicture
+    #endif
     /// Covers that didn't come, and when: a book turned out on its shelf is another view of one just asked for, and
     /// neither waits for it again nor asks again within a minute.
     @MainActor private static var misses: [String: Date] = [:]
@@ -612,6 +615,9 @@ struct MangaCover: View {
         TVCoverImage(image: image ?? (draws ? DrawnCover.picture(title: title, author: small ? "" : author, wordless: small) : nil), symbol: "book.closed")
         .task(id: key) { await load() }
         #else
+        #if os(macOS)
+        let _ = coverPicture?.picture = image
+        #endif
         ZStack {
             if let image {
                 Rectangle().fill(Color(white: 0.2))

@@ -1,8 +1,9 @@
 import SwiftUI
 
 // A page grows out of the cover that opened it, and shrinks back into it. iPhone and iPad, from iOS 26 as the mini player's
-// zoom: earlier systems, the Mac, Apple TV and Reduce Motion keep their own way of opening a page.
+// zoom; the Mac has its own way there (`MacMotion.swift`). Earlier systems, Apple TV and Reduce Motion open a page as ever.
 
+#if !os(macOS)
 /// One cover that can open a page. A link hands it to its label, the cover in there marks itself (`zoomCover`), and the
 /// page asks it whether there is a cover to grow from: a link without one opens as ever.
 @MainActor final class CoverZoom {
@@ -11,6 +12,7 @@ import SwiftUI
     fileprivate var inSight = true
     fileprivate var opens: Bool { hasCover && inSight && !ContinuousMotion.reduced }
 }
+#endif
 
 /// The bookshelf's last tapped cover, for the reader it opens.
 @MainActor final class OpenedCover { var zoom: CoverZoom? }
@@ -49,6 +51,8 @@ private struct ZoomCover: ViewModifier {
         } else {
             content
         }
+        #elseif os(macOS)
+        if let zoom { content.modifier(MacCoverMark(zoom: zoom, cornerRadius: cornerRadius)) } else { content }
         #else
         content
         #endif
@@ -73,7 +77,11 @@ private struct GrowsFromCover: ViewModifier {
     @State private var grows: Bool
     init(zoom: CoverZoom?) {
         self.zoom = zoom
+        #if os(macOS)
+        _grows = State(initialValue: false)
+        #else
         _grows = State(initialValue: zoom?.opens ?? false)
+        #endif
     }
     func body(content: Content) -> some View {
         #if os(iOS)
