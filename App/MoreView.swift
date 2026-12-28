@@ -1303,7 +1303,6 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
         }
     }
 }
-#endif
 
 /// Send Feedback as a card at the foot of the More tab, so it is easy to find without going through Settings (#10044).
 private struct MoreFeedbackEntry: View {
@@ -1353,3 +1352,4 @@ private struct MoreFeedbackEntry: View {
         }
     }
 }
+#endif
