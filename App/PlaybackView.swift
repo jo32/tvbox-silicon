@@ -3016,11 +3016,12 @@ import CoreAudio
               relayedForAirPlay != attached.url, CastRelay.airPlayReach(attached.url) == .relay,
               Self.airPlayRoute, !Self.screenCaptured else { return }
         let (channel, url, active) = attached
+        // Capture before the first await: once the system hands the route over, currentTime can read 0 (#10608).
+        let resumeAt = castPosition
         if canRetryDirectHLS, let adapter = proxy, adapter.serves(url), let upstream = proxyOrigin {
-            let position = player.currentTime().seconds
             let paused = item?.status == .readyToPlay && pendingResume == nil && player.timeControlStatus == .paused
-            if pendingResume == nil, !isLive, position.isFinite, position > 1 {
-                pendingResume = position; exactResume = true
+            if pendingResume == nil, let resumeAt {
+                pendingResume = resumeAt; exactResume = true
             }
             recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
             canRetryDirectHLS = false; proxy = nil; proxyOrigin = nil
@@ -3037,12 +3038,11 @@ import CoreAudio
             self.airPlayRelay = nil
             guard let address, self.generation == active, self.attached?.url == url, self.relayedForAirPlay != url,
                   Self.airPlayRoute else { return }
-            let position = self.player.currentTime().seconds
-            Diagnostics.shared.record(.info, "player", "airplay through relay host=\(url.host() ?? "-") at=\(position.isFinite ? Int(position) : -1)s")
+            Diagnostics.shared.record(.info, "player", "airplay through relay host=\(url.host() ?? "-") at=\(resumeAt.map { Int($0) } ?? -1)s")
             // Where it was, and paused if the viewer had paused it (not an item still opening): as a reconnect does.
             let paused = self.item?.status == .readyToPlay && self.pendingResume == nil && self.player.timeControlStatus == .paused
-            if self.pendingResume == nil, !self.isLive, position.isFinite, position > 1 {
-                self.pendingResume = position; self.exactResume = true
+            if self.pendingResume == nil, let resumeAt {
+                self.pendingResume = resumeAt; self.exactResume = true
             }
             self.recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
             self.relayAddress = (url, address)
@@ -5954,6 +5954,13 @@ extension PlaybackSession {
 
     /// Where playback is now, in whichever engine plays.
     var currentSeconds: Double { mpv?.position ?? player.currentTime().seconds }
+
+    /// Where to hand the video over to another screen (AirPlay, DLNA, Play On). `currentSeconds` can briefly be 0
+    /// while an engine or route changes, so fall back to the resume positions already known for this episode (#10608).
+    var castPosition: Double? {
+        CastResume.position(live: isLive, current: currentSeconds,
+                            fallbacks: [pendingResume, restoredPosition, requestedResumePosition, playing?.resumePosition])
+    }
 
     func pausePlayback() {
         if let mpv {

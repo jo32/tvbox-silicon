@@ -184,12 +184,13 @@ import UIKit
         }
     }
 
-    /// Asks the TV where it is every 1.5 s while it plays what was sent; seeks to `resumeAt` once it has started.
+    /// Asks the TV where it is every 1.5 s while it plays what was sent, and keeps seeking to `resumeAt` until
+    /// the TV lands there: a single seek is often refused while a renderer is still transitioning (#10608).
     private func follow(_ target: DLNADevice, operation active: UUID, resumeAt: Double) {
         let renderer = DLNARenderer(target)
         poll = Task { [weak self] in
-            var started = false, misses = 0
-            let deadline = Date().addingTimeInterval(20)
+            var seeks = 0, misses = 0
+            let deadline = Date().addingTimeInterval(30)
             if let level = try? await renderer.volume(), self?.operation == active { self?.volume = level }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(1500))
@@ -202,16 +203,17 @@ import UIKit
                     misses = 0
                     if Date() > heldUntil { self.position = position }
                     if duration > 0 { self.duration = duration }
-                    if state == "PLAYING" || state == "PAUSED_PLAYBACK" { self.paused = state == "PAUSED_PLAYBACK" }
-                    // Most TVs refuse a seek until they play; the place the viewer was at comes once they do.
-                    if !started, state == "PLAYING" {
-                        started = true
-                        if resumeAt > 5, position < resumeAt - 5 {
-                            self.heldUntil = Date().addingTimeInterval(3)
-                            self.position = resumeAt
-                            act { try await renderer.seek(to: resumeAt) }
-                        }
-                    } else if !started, Date() > deadline { started = true }
+                    let playing = state == "PLAYING" || state == "PAUSED_PLAYBACK"
+                    if playing { self.paused = state == "PAUSED_PLAYBACK" }
+                    // Most TVs refuse a seek until they play, and some refuse the first one while still
+                    // transitioning. Try again until the reported position catches up or we run out of tries.
+                    if playing, seeks < 8, Date() < deadline, CastResume.needsSeek(renderer: position, resumeAt: resumeAt) {
+                        seeks += 1
+                        self.heldUntil = Date().addingTimeInterval(3)
+                        self.position = resumeAt
+                        Diagnostics.shared.record(.info, "cast", "resume seek from=\(Int(position)) to=\(Int(resumeAt)) attempt=\(seeks)")
+                        act { try await renderer.seek(to: resumeAt) }
+                    }
                 } catch {
                     guard operation == active, !Task.isCancelled else { return }
                     misses += 1
