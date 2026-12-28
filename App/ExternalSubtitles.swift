@@ -740,6 +740,9 @@ struct ExternalSubtitleMenu: View {
     let addAddress: () -> Void
     let searchOnline: () -> Void
 
+    /// Which set this is, over the groups that read the same for both slots (#10514).
+    private var title: String { slot == .primary ? L10n.text("Primary Subtitles") : L10n.text("Secondary Subtitles") }
+
     var body: some View {
         let timing = subtitles.timing(in: slot)
         let entries = subtitles.entries(in: slot)
@@ -762,10 +765,10 @@ struct ExternalSubtitleMenu: View {
         }
         if AssistantSubtitles.isAvailable {
             if let renderer = subtitles.renderer(in: slot), renderer.canTranslate {
-                AssistantSubtitleToggle(subtitles: subtitles, renderer: renderer)
+                AssistantSubtitleToggle(subtitles: subtitles, renderer: renderer, title: title)
             } else {
                 // Shown, off, with what it needs, so it can be found before a subtitle is on (#3945).
-                Section {
+                Section(title) {
                     let engine = SubtitleTranslationEngine.current ?? .assistant
                     Toggle(isOn: .constant(false)) { Label(engine.toggleTitle, systemImage: engine == .onDevice ? "translate" : "sparkles") }
                         .disabled(true)
@@ -778,7 +781,7 @@ struct ExternalSubtitleMenu: View {
         if slot == .primary, subtitles.generated.isOffered {
             GeneratedSubtitleItems(generated: subtitles.generated)
         }
-        Section {
+        Section(title) {
             Button(L10n.text("Search Online…"), action: searchOnline)
             Button(L10n.text("Add Subtitle File…"), action: addFile)
             Button(L10n.text("Add Subtitles from Address…"), action: addAddress)
@@ -818,9 +821,10 @@ struct ExternalSubtitleMenu: View {
 struct AssistantSubtitleToggle: View {
     let subtitles: ExternalSubtitles
     let renderer: SubtitleCues
+    let title: String
     var body: some View {
         let engine = SubtitleTranslationEngine.current ?? .assistant
-        Section {
+        Section(title) {
             Toggle(isOn: Binding(get: { renderer.translates }, set: { renderer.setTranslates($0) })) {
                 Label(engine.toggleTitle, systemImage: engine == .onDevice ? "translate" : "sparkles")
             }
