@@ -116,6 +116,11 @@ struct FloatingTabBar: UIViewRepresentable {
             for item in watched {
                 watches.append(item.observe(\.standardAppearance) { [weak self] item, _ in MainActor.assumeIsolated { self?.fit(item) } })
                 watches.append(item.observe(\.scrollEdgeAppearance) { [weak self] item, _ in MainActor.assumeIsolated { self?.fit(item) } })
+                // Turning the labels off only empties the titles; nothing else asks for a new placing, so the
+                // icons kept the labelled drop until a tap changed the selection (#10318, reported again).
+                watches.append(item.observe(\.title) { [weak self] _, _ in MainActor.assumeIsolated {
+                    DispatchQueue.main.async { [weak self] in self?.place() }
+                } })
             }
         }
 
