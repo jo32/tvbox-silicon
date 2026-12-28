@@ -14,6 +14,9 @@ struct LiveView: View {
     @FocusState private var searchFocused: Bool
     #if !os(tvOS)
     @State private var editing = false
+    #if os(iOS)
+    @State private var addingPlaylist = false
+    #endif
     #endif
     /// The open profile's live searches, as Music keeps its own (#3864).
     @AppStorage("liveSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
@@ -110,6 +113,14 @@ struct LiveView: View {
         #if !os(tvOS)
         .toolbar {
             // Hiding a platform, bringing one back, and adding or removing a playlist (#601, #837).
+            #if os(iOS)
+            // Adding a playlist straight from Live TV, without opening Edit and scrolling to its end (#10556).
+            ToolbarItem(placement: .primaryAction) {
+                Button { addingPlaylist = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel(L10n.text("Add Live Playlist"))
+                    .accessibilityIdentifier("live.addPlaylist")
+            }
+            #endif
             if !store.allLiveSources.isEmpty {
                 ToolbarItemGroup(placement: .primaryAction) {
                     if !store.checkablePlaylists.isEmpty {
@@ -122,6 +133,9 @@ struct LiveView: View {
             }
         }
         .sheet(isPresented: $editing) { LiveSourcesEditor(presented: true) }
+        #if os(iOS)
+        .sheet(isPresented: $addingPlaylist) { AddSubscriptionSheet() }
+        #endif
         #if DEBUG
         // `-qaEditLive 1` opens Hide or Show Live TV for screenshots.
         .task { if UserDefaults.standard.bool(forKey: "qaEditLive") { try? await Task.sleep(for: .seconds(2)); editing = true } }
