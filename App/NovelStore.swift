@@ -645,11 +645,11 @@ import TVCore
 
     func chaptersForReading(_ entry: NovelLibrary.ShelfBook) async -> [NovelChapter] {
         let book = entry.book
-        // A saved table of contents opens at once, even at its end or behind the shelf's count:
-        // a slow source need not delay the saved chapter. The check runs behind it and
-        // syncChapters brings the count and the new chapters up to date.
+        // A saved table of contents with more to read after the saved place opens at once, even when the shelf counted
+        // more chapters since: a slow source need not delay it. The check runs behind it and `syncChapters` brings the
+        // count up to date. At the old end wait for this book's check, so the first addition can open instead.
         if let saved = await NovelBooks.shared.savedChapters(book), !saved.isEmpty,
-           !entry.started || saved.indices.contains(entry.chapterIndex) {
+           !entry.started || saved.dropFirst(entry.chapterIndex + 1).contains(where: { !$0.isVolume }) {
             checks.start(book)
             return saved
         }

@@ -447,8 +447,9 @@ import TVCore
     /// A check already running is waited for instead of started again.
     func refreshShelf() async {
         if !checkingUpdates { checkUpdates(force: true) }
+        // The check carries on when the pull is over early (the page left): what it found so far isn't wasted.
         guard checkingUpdates, let task = updateTask else { return }
-        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        await task.value
     }
 
     /// The same check for `ShelfNotifications`, waited for, and stopped when the caller is.

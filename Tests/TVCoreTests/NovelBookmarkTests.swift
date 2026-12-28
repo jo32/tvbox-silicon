@@ -247,3 +247,18 @@ private func toc(_ titles: [String], volumes: Set<Int> = []) -> [NovelChapter] {
     let old = try JSONDecoder().decode(NovelBookmark.self, from: JSONSerialization.data(withJSONObject: object))
     #expect(old.note == nil && old.excerpt == "three")
 }
+
+/// Pulling the shelf to refresh (#10561): every book is asked again, also one this visit already checked, and the pull
+/// ends when all of them answered.
+@MainActor @Test func novelShelfRestartAsksCheckedBooksAgain() async {
+    let books = (0..<5).map { NovelBook(sourceKey: $0 == 4 ? NovelLibrary.localSourceKey : "s", url: "u\($0)", name: "书\($0)") }
+    let shelf = books.map { NovelLibrary.ShelfBook(book: $0, chapterCount: 2) }
+    var asked: [String] = [], received = 0
+    let list = toc(["一", "二"])
+    let checks = NovelShelfChecks(fetch: { asked.append($0.url); return list }) { _, _ in received += 1 }
+    checks.start(books[0])
+    _ = await checks.result(for: books[0])
+    await checks.restart(shelf)
+    #expect(asked.sorted() == ["u0", "u0", "u1", "u2", "u3"])
+    #expect(received == 5)
+}
