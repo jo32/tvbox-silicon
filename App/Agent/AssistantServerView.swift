@@ -12,7 +12,7 @@ struct AssistantServerView: View {
 
     var body: some View {
         page
-            // The network changes while the page is open: Tailscale is turned on, another Wi-Fi is joined.
+            // The network changes while the page is open: another Wi-Fi is joined.
             .task { while !Task.isCancelled { server.look(); try? await Task.sleep(for: .seconds(3)) } }
             #if os(iOS)
             // While the page is open the agent stays connected, also with another app in front.
@@ -128,7 +128,6 @@ struct AssistantServerView: View {
                     } else if let url = server.relayAddress {
                         copyRow("link", .indigo, L10n.text("Internet Address"), L10n.text(server.relayState == .connected ? "Connected" : "Connecting…"), url)
                     }
-                    if let host = server.addresses.tailnet { addressRow("network", .indigo, "Tailscale", host) }
                     #if os(macOS)
                     addressRow("desktopcomputer", .blue, L10n.text("This Mac"), "127.0.0.1")
                     #endif
