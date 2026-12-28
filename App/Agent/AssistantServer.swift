@@ -29,20 +29,25 @@ import UserNotifications
     var usesRelay = UserDefaults.standard.object(forKey: AssistantServer.relayKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(usesRelay, forKey: Self.relayKey); update() }
     }
-    /// The state of whichever of the two is used.
     private(set) var relayState = AgentRelay.State.off
-    /// Cloudflare's free tunnel instead of the relay. It needs no Yingxia account.
+    /// Cloudflare's free tunnel, which needs no Yingxia account. The relay then only stands in for it (`balance`).
     var usesTunnel = UserDefaults.standard.object(forKey: AssistantServer.tunnelKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(usesTunnel, forKey: Self.tunnelKey); hangUp(); update() }
     }
+    private(set) var tunnelState = AgentRelay.State.off
     private var tunnelAddress: String?
+    /// The tunnel has another address than the prompt agents were given, and there is no relay to let them in.
+    private(set) var hasNewAddress = false
     private(set) var tunnelStep: AgentTunnel.Step?
-    /// The address that works from any network.
-    var relayAddress: String? {
-        guard usesRelay, !key.isEmpty else { return nil }
-        if usesTunnel { return tunnelAddress }
-        return session != nil ? AgentRelay.address(for: key, base: Self.relayHome) : nil
+    /// The addresses that work from any network, the tunnel's first.
+    private var farAddresses: [String] {
+        guard usesRelay, !key.isEmpty else { return [] }
+        let relayed = session != nil ? AgentRelay.address(for: key, base: Self.relayHome) : nil
+        return [usesTunnel ? tunnelAddress : nil, relayed].compactMap { $0 }
     }
+    var isFarReady: Bool { tunnelState == .connected || relayState == .connected }
+    /// The one to show.
+    var farAddress: String? { usesTunnel && tunnelState != .connected && relayState == .connected ? farAddresses.last : farAddresses.first }
     /// The relay takes only people with a Yingxia account.
     var needsSignIn: Bool { !usesTunnel && (session == nil || relayState == .signedOut) }
     #if DEBUG
@@ -54,8 +59,8 @@ import UserNotifications
     private static var relayHome: URL { AgentRelay.home }
     private var session: String? { AccountStore.shared.signedIn ? AccountKeychain.token() : nil }
     #endif
-    /// An agent can get in one way or the other: with no Wi-Fi only the relay is left.
-    var isReady: Bool { if case .ready = state { true } else { relayState == .connected } }
+    /// An agent can get in one way or the other: with no Wi-Fi only the tunnel and the relay are left.
+    var isReady: Bool { if case .ready = state { true } else { isFarReady } }
     /// Whether a change asks first. Off only until the app closes or the server is turned off.
     var asks = true
 
@@ -76,7 +81,9 @@ import UserNotifications
     @ObservationIgnored private var server: AgentServer?
     @ObservationIgnored private var relay: AgentRelay?
     @ObservationIgnored private var tunnel: AgentTunnel?
-    private func hangUp() { relay?.stop(); tunnel?.stop() }
+    @ObservationIgnored private var leaving: Task<Void, Never>?
+    /// The tunnel first: the relay would stand in for it.
+    private func hangUp() { tunnel?.stop(); relay?.stop() }
     @ObservationIgnored private var context: AgentToolContext?
     @ObservationIgnored private var question: AssistantServerQuestion?
     @ObservationIgnored private var wasAway = false
@@ -219,18 +226,33 @@ import UserNotifications
             server = made
             // Encrypted all the way to the relay or Cloudflare, so the key itself is taken too.
             relay = AgentRelay(base: Self.relayHome) { [weak made] in await made?.reply(to: $0, isPrivate: true) ?? AgentHTTPReply(status: 503) }
-            relay?.onState = { [weak self] in if self?.usesTunnel == false { self?.relayState = $0 } }
+            relay?.onState = { [weak self] in self?.relayState = $0 }
             tunnel = AgentTunnel(kept: AgentKeychain().data("tunnel"), save: { AgentKeychain().set($0, "tunnel") }) { [weak made] in await made?.reply(to: $0, isPrivate: true) ?? AgentHTTPReply(status: 503) }
             tunnel?.onChange = { [weak self] in
                 guard let self, let tunnel = self.tunnel else { return }
                 self.tunnelAddress = tunnel.address; self.tunnelStep = tunnel.step
-                if self.usesTunnel { self.relayState = tunnel.state }
+                self.tunnelState = tunnel.state; self.hasNewAddress = tunnel.isNew && self.session == nil
+                self.balance()
             }
             tunnelAddress = tunnel?.address
         }
         server?.start()
-        // Only with a Yingxia account.
-        if usesRelay, usesTunnel { tunnel?.start() } else if usesRelay, let session { relay?.start(key: key, session: session) } else { hangUp() }
+        if usesRelay, usesTunnel { tunnel?.start() } else { tunnel?.stop() }
+        balance()
+    }
+
+    /// The relay runs without the tunnel, while the tunnel doesn't work, and until an agent has used the tunnel's address:
+    /// the ones that have an older prompt come in here. Only with a Yingxia account.
+    private func balance() {
+        guard isOn, usesRelay, let session else { relay?.stop(); return }
+        guard usesTunnel, tunnelState == .connected, tunnel?.isUsed == true else { relay?.start(key: key, session: session); return }
+        guard relayState != .off, leaving == nil else { return }
+        // Not under a call that came through it.
+        leaving = Task {
+            while current != nil { try? await Task.sleep(for: .seconds(1)) }
+            leaving = nil
+            if usesTunnel, tunnelState == .connected, tunnel?.isUsed == true { relay?.stop() }
+        }
     }
 
     // MARK: What the viewer hands over
@@ -240,9 +262,9 @@ import UserNotifications
     /// The addresses to try, the likeliest first. An agent on this Mac itself needs neither network.
     private var hosts: [String] {
         #if os(macOS)
-        ["127.0.0.1"] + addresses.local + [relayAddress].compactMap { $0 }
+        ["127.0.0.1"] + addresses.local + farAddresses
         #else
-        addresses.local + [relayAddress].compactMap { $0 }
+        addresses.local + farAddresses
         #endif
     }
 

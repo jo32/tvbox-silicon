@@ -36,7 +36,7 @@ struct AssistantServerView: View {
     }
     private var networkNote: String {
         if server.usesRelay, server.usesTunnel {
-            return L10n.text("The computer can be on any network. Messages go through Cloudflare's free tunnel. A new address can take 20 minutes to work; if it changes, copy the prompt again. With Cloudflare Tunnel off, they go through Yingxia's server, which needs your Yingxia account.")
+            return L10n.text("The computer can be on any network. Messages go through Cloudflare's free tunnel, whose address can take 20 minutes to work. Whenever the tunnel doesn't work, they go through Yingxia's server, if you're signed in to your Yingxia account.")
         }
         return L10n.text("With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi.")
     }
@@ -53,17 +53,20 @@ struct AssistantServerView: View {
     private var reach: String {
         if !server.usesRelay { return L10n.text("Off") }
         if needsSignIn { return L10n.text("Not Signed In") }
-        if server.usesTunnel, server.relayState != .connected {
+        if server.usesTunnel {
+            if server.tunnelState == .connected { return L10n.text(server.hasNewAddress ? "New address: copy the prompt again" : "Connected through Cloudflare") }
+            if server.relayState == .connected { return L10n.text("Connected through Yingxia for now") }
             switch server.tunnelStep {
             case .asking: return L10n.text("Getting an address…")
             case .dialing: return L10n.text("Connecting to Cloudflare…")
             case .waiting(let minutes): return L10n.text("Waiting for the address to work (%@ min)…", String(minutes))
             case .checking: return L10n.text("Checking the address…")
             case .failed(let why): return L10n.text("Couldn't connect (%@). Trying again…", why)
+            case .resting(let until): return L10n.text("Cloudflare has no address for now. Trying again at %@.", until.formatted(date: .omitted, time: .shortened))
             case nil: break
             }
         }
-        if server.relayState == .connected { return L10n.text(server.usesTunnel ? "Connected through Cloudflare" : "Connected through Yingxia") }
+        if server.relayState == .connected { return L10n.text("Connected through Yingxia") }
         return L10n.text("Connecting…")
     }
     private var problem: String? {
@@ -229,9 +232,9 @@ private struct AssistantServerDetailsView: View {
     var body: some View {
         SettingsPage(title: L10n.text("MCP Server"), glassCards: true) {
             SettingsGroup(footer: L10n.text("For MCP clients that take an address: send the key as a bearer token. The prompt needs none of this.")) {
-                if let url = server.relayAddress {
+                if let url = server.farAddress {
                     AssistantCopyRow(symbol: "link", tint: .indigo, title: L10n.text("Internet Address"),
-                                     shown: L10n.text(server.relayState == .connected ? "Connected" : "Connecting…"), text: url)
+                                     shown: L10n.text(server.isFarReady ? "Connected" : "Connecting…"), text: url)
                 }
                 #if os(macOS)
                 address("desktopcomputer", L10n.text("This Mac"), "127.0.0.1")

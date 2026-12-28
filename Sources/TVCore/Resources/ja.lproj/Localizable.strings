@@ -5474,7 +5474,10 @@
 "Internet Address" = "インターネットアドレス";
 "Sign In to Yingxia" = "Yingxiaにサインイン";
 "With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi." = "Yingxiaアカウントがあれば、パソコンはどのネットワークからでも接続できます。メッセージはYingxiaのサーバを経由しますが、保存されません。アカウントがない場合は、同じWi-Fiに接続する必要があります。";
-"The computer can be on any network. Messages go through Cloudflare's free tunnel. A new address can take 20 minutes to work; if it changes, copy the prompt again. With Cloudflare Tunnel off, they go through Yingxia's server, which needs your Yingxia account." = "パソコンはどのネットワークからでも接続できます。メッセージはCloudflareの無料トンネルを経由します。新しいアドレスは使えるまで20分ほどかかることがあります。アドレスが変わったら、プロンプトをもう一度コピーしてください。「Cloudflareトンネル」をオフにするとYingxiaのサーバを経由し、Yingxiaアカウントが必要です。";
+"The computer can be on any network. Messages go through Cloudflare's free tunnel, whose address can take 20 minutes to work. Whenever the tunnel doesn't work, they go through Yingxia's server, if you're signed in to your Yingxia account." = "パソコンはどのネットワークからでも接続できます。メッセージはCloudflareの無料トンネルを経由し、新しいアドレスは使えるまで20分ほどかかることがあります。トンネルが使えないときは、YingxiaアカウントでサインインしていればYingxiaのサーバを経由します。";
+"New address: copy the prompt again" = "アドレスが変わりました。プロンプトをもう一度コピーしてください";
+"Cloudflare has no address for now. Trying again at %@." = "Cloudflareから今はアドレスを取得できません。%@に再試行します。";
+"Connected through Yingxia for now" = "一時的にYingxia経由で接続中";
 "Cloudflare Tunnel" = "Cloudflareトンネル";
 "Getting an address…" = "アドレスを取得中…";
 "Connecting to Cloudflare…" = "Cloudflareに接続中…";
