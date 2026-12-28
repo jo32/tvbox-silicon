@@ -1162,8 +1162,9 @@ private struct MangaWebSignIn: View {
         let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
             .filter { NovelSignInCookies.applies(cookieDomain: $0.domain, pageHost: host) }
         guard !cookies.isEmpty else { failure = L10n.text("Not signed in yet."); return }
+        let agent = try? await webView.evaluateJavaScript("navigator.userAgent") as? String
         do {
-            try await MangaRuntime.shared.signInOnWebsite(key, cookies: cookies, cookieFields: cookieFields)
+            try await MangaRuntime.shared.signInOnWebsite(key, cookies: cookies, cookieFields: cookieFields, userAgent: agent)
             signedIn()
             dismiss()
         } catch { failure = error.mangaMessage }

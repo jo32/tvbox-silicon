@@ -458,7 +458,11 @@ private actor MangaPluginGate {
     let site = try #require(URL(string: "https://web-sign-in-\(key.lowercased()).example/login"))
     let cookie = try #require(HTTPCookie(properties: [.name: "session", .value: "kept",
                                                       .domain: site.host() ?? "", .path: "/"]))
-    try await runtime.signInOnWebsite(key, cookies: [cookie], cookieFields: [])
+    // A Cloudflare ticket alone is no sign-in, and never lands in the jar, where the source's User-Agent would spoil it.
+    let ticket = try #require(HTTPCookie(properties: [.name: "cf_clearance", .value: "t", .domain: site.host() ?? "", .path: "/"]))
+    await #expect(throws: TVError.self) { try await runtime.signInOnWebsite(key, cookies: [ticket], cookieFields: []) }
+    try await runtime.signInOnWebsite(key, cookies: [cookie, ticket], cookieFields: [])
+    #expect(!MangaCookieJar.shared.cookies(for: site).contains { $0.name == "cf_clearance" })
     #expect(data.isSignedIn(key))
     #expect(MangaCookieJar.shared.cookies(for: site).contains { $0.name == "session" && $0.value == "kept" })
     MangaCookieJar.shared.remove(for: site)
