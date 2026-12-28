@@ -45,7 +45,11 @@ import Testing
             #expect("\(error)".contains("took too long"), "\(error)")
         }
     }
+}
 
+/// In the relay's serialized suite: the installed solver is shared by the whole process, so side by side each took the
+/// other's away.
+extension CloudflareRelayTests {
     @Test func aCloudflareCheckNobodyWaitsForIsNotLoggedAsAnError() async throws {
         let solver = StopSolver()
         CloudflareRelay.install(solver)

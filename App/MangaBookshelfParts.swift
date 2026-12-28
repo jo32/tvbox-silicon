@@ -5,7 +5,7 @@ import TVCore
 
 /// How the bookshelf looks, chosen in its menu.
 enum MangaShelfStyle: String, CaseIterable, Identifiable {
-    case covers, lightWood, darkWood, spines
+    case covers, lightWood, darkWood, spines, coverFlow
     static let key = "manga.shelfStyle"
     var id: String { rawValue }
     var title: String {
@@ -14,6 +14,7 @@ enum MangaShelfStyle: String, CaseIterable, Identifiable {
         case .lightWood: L10n.text("Light Wood")
         case .darkWood: L10n.text("Dark Wood")
         case .spines: L10n.text("Book Spines")
+        case .coverFlow: L10n.text("Cover Flow")
         }
     }
     var symbol: String {
@@ -22,11 +23,12 @@ enum MangaShelfStyle: String, CaseIterable, Identifiable {
         case .lightWood: "rectangle.grid.1x2"
         case .darkWood: "square.stack"
         case .spines: "books.vertical"
+        case .coverFlow: "rectangle.portrait"
         }
     }
     var wood: MangaWood? {
         switch self {
-        case .covers: nil
+        case .covers, .coverFlow: nil
         case .lightWood: .light
         case .darkWood, .spines: .dark
         }
@@ -319,6 +321,9 @@ struct MangaShelfMenu: View {
         Button(L10n.text("Details"), menuIcon: "info.circle") { openRoute?(Route { AnyView(MangaDetailView(comic: comic)) }) }
         Button(saved ? L10n.text("Remove from Favorites") : L10n.text("Add to Favorites"), menuIcon: "heart", role: saved ? .destructive : nil) {
             withAnimation(ContinuousMotion.rows) { store.toggleFavorite(comic) }
+        }
+        Button(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle") {
+            Task { await store.markComicRead(comic) }
         }
         if let progress = entry.progress {
             Button(L10n.text("Remove from History"), menuIcon: "trash", role: .destructive) {

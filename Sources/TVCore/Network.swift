@@ -12,19 +12,21 @@ public struct HTTPClient: Sendable {
     /// Most downloads stop at 20 MB; a subscription address can also be a book source list, and complete Legado lists
     /// run past 20 MB (one with 3907 sources is 21 MB).
     public static let subscriptionLimit = 64_000_000
-    /// `fresh` asks the server again instead of taking a copy from this device's HTTP cache. `limit` is the most bytes
-    /// accepted.
+    /// `fresh` asks the server again instead of taking a copy from this device's HTTP cache, and asks any
+    /// shared cache in between to revalidate its copy too (#10650): ignoring the local cache alone still
+    /// lets a CDN in front of a source list or script answer with the copy it took days ago, so a refresh
+    /// shows the old version until the address itself changes. `limit` is the most bytes accepted.
     public func get(_ url: URL, headers: [String: String] = [:], fresh: Bool = false, limit: Int = 20_000_000) async throws -> (Data, URL) {
         if let data = try Self.inlineData(url, limit: limit) { return (data, url) }
         if let data = try ImportedFiles.data(at: url) { return (data, url) }
-        return try await mirrors.fetch(url, timeout: 25) { [session] address, timeout in
+        return try await mirrors.fetch(url, timeout: 25, fresh: fresh) { [session] address, timeout in
             // The subscription's `hosts` redirects apply to the address actually fetched, mirror
             // or origin; a mirror's address still isn't the file's origin (below).
             let mirrored = address != url
             let address = HostRedirects.shared.rewrite(address)
             var request = URLRequest(url: address, timeoutInterval: timeout)
             request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-            if fresh { request.cachePolicy = .reloadIgnoringLocalCacheData }
+            if fresh { Self.revalidate(&request) }
             for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
             ServerPass.signIfOurs(&request)
             let data: Data, response: URLResponse
@@ -56,12 +58,12 @@ public struct HTTPClient: Sendable {
             try data.write(to: destination, options: .atomic)
             return (Int64(data.count), PluginChecksum.sha256(data), url)
         }
-        return try await mirrors.fetch(url, timeout: 600) { [session] address, timeout in
+        return try await mirrors.fetch(url, timeout: 600, fresh: fresh) { [session] address, timeout in
             let mirrored = address != url
             let address = HostRedirects.shared.rewrite(address)
             var request = URLRequest(url: address, timeoutInterval: timeout)
             request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-            if fresh { request.cachePolicy = .reloadIgnoringLocalCacheData }
+            if fresh { Self.revalidate(&request) }
             ServerPass.signIfOurs(&request)
             do {
                 let landed = try await Self.stream(request, session: session, to: destination, limit: limit)
@@ -70,6 +72,14 @@ public struct HTTPClient: Sendable {
                 throw TVError.unsupported(L10n.text("The file is larger than %lld MB.", limit / 1_000_000))
             }
         }
+    }
+
+    /// A fresh request: past this device's cache, and asking shared caches to revalidate before
+    /// answering from theirs. `Pragma` says the same to caches that predate `Cache-Control`.
+    private static func revalidate(_ request: inout URLRequest) {
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        request.setValue("no-cache", forHTTPHeaderField: "Pragma")
     }
 
     /// One response written to `destination` chunk by chunk, never past `limit` bytes.

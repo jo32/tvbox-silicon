@@ -454,11 +454,13 @@ class JsoupResponse extends StrResponse {
 let requestCount = 0, deadline = Infinity;
 const tracing = (() => { try { return host('novel.flag', 'trace') === '1'; } catch { return false; } })();
 const hasHeader = (headers, name) => Object.keys(headers).some(k => k.toLowerCase() === name.toLowerCase());
-function sendHTTP({ url, method = 'GET', headers = {}, body = null, timeout = 15000 }) {
+function sendHTTP({ url, method = 'GET', headers = {}, body = null, timeout = 15000, passesChecks = false }) {
     if (++requestCount > 400) fail('This source made too many requests.');
     const left = deadline - Date.now();
     if (left < 500) fail('The book source took too long to answer.');
-    const request = { url, method, headers: { ...headers }, timeout: Math.min(timeout, left), jar: String(S?.bookSourceUrl ?? '') };
+    const request = { url, method, headers: { ...headers }, timeout: Math.min(timeout, left), jar: String(S?.bookSourceUrl ?? ''),
+        // `fetchResponse` passes a bot check in the web view itself; for the others the app does, within what is left.
+        passesChecks, left: Math.min(left, 60000) };
     if (!hasHeader(request.headers, 'User-Agent')) request.headers['User-Agent'] = UA;
     if (!hasHeader(request.headers, 'Cookie')) { const manual = cookie.manual(url); if (manual) request.headers.Cookie = manual; }
     if (body != null && method !== 'GET' && method !== 'HEAD') request.body = body;
@@ -589,7 +591,7 @@ function fetchResponse(request) {
                 const text = m ? (m[2] ? decodeBase64(m[3], request.charset) : decodeURIComponent(m[3])) : '';
                 return new StrResponse(url, text, 200, {});
             }
-            const answer = sendHTTP({ url, method: request.method, headers, body });
+            const answer = sendHTTP({ url, method: request.method, headers, body, passesChecks: true });
             const text = request.type ? hexFromBytes(bytesFromBase64(answer.base64 ?? '')) : decodeAnswer(answer, request.charset);
             // A bot check a browser passes by itself (Cloudflare, a probe.js page): pass it in the web view, whose
             // cookies then go with the source's next requests.
@@ -598,7 +600,7 @@ function fetchResponse(request) {
                 // The check passed on the site's front page, then the form again with its cookies.
                 try {
                     webView({ url: url.replace(/^(https?:\/\/[^/?#]+).*$/i, '$1/'), headers, challenge: true });
-                    const again = sendHTTP({ url, method: request.method, headers, body });
+                    const again = sendHTTP({ url, method: request.method, headers, body, passesChecks: true });
                     const retried = decodeAnswer(again, request.charset);
                     if (!isBotCheck(again.code, retried)) return new StrResponse(again.url || url, retried, again.code ?? 0, again.headers ?? {});
                 }
@@ -609,7 +611,7 @@ function fetchResponse(request) {
                     const page = webView({ url, headers, challenge: true });
                     // The request again, now with the check's cookies: the page as the source's rules expect it
                     // (a browser may land elsewhere, such as a site's mobile pages).
-                    const again = sendHTTP({ url, method: 'GET', headers });
+                    const again = sendHTTP({ url, method: 'GET', headers, passesChecks: true });
                     const retried = decodeAnswer(again, request.charset);
                     if (!isBotCheck(again.code, retried)) return new StrResponse(again.url || url, retried, again.code ?? 0, again.headers ?? {});
                     if (!isBotCheck(200, page.content)) return new StrResponse(page.url || url, page.content, 200, {});
