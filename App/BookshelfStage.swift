@@ -9,6 +9,8 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     /// What the shelf is narrowed to, when it doesn't show everything, and the way back.
     let filter: String?
     let clear: () -> Void
+    /// Pulling the shelf down asks every book's source for new chapters (#10561, #10562); nil leaves the pull as it was.
+    var refresh: (() async -> Void)? = nil
     let read: (ShelfVolume) async -> Void
     let details: (ShelfVolume) -> Void
     /// What opens a book: wrapped around its card, and on Apple TV around its spine.
@@ -117,6 +119,9 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
+        #if os(iOS)
+        .modifier(BookshelfRefresh(refresh: refresh))
+        #endif
         .environment(\.colorScheme, scheme(style))
         .background { Group { if let wood = style.wood { MangaWoodBackdrop(wood: wood) } else { Backdrop() } }.underSectionBar() }
     }
@@ -306,6 +311,20 @@ private struct MangaBookPreview<Items: View>: View {
 
     private func putBack() {
         withAnimation(ContinuousMotion.settle) { landed = false } completion: { gone() }
+    }
+}
+#endif
+
+#if os(iOS)
+/// Pull to refresh on a bookshelf, only where the shelf gave something to refresh (#10561, #10562).
+private struct BookshelfRefresh: ViewModifier {
+    let refresh: (() async -> Void)?
+    func body(content: Content) -> some View {
+        if let refresh {
+            content.refreshable { await refresh() }
+        } else {
+            content
+        }
     }
 }
 #endif

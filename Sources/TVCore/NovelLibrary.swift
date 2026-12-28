@@ -574,6 +574,20 @@ public struct NovelSearchMatcher: Sendable {
         }
     }
 
+    /// Asks every book again, even one this visit already checked, and returns once all of them have answered.
+    public func restart(_ shelf: [NovelLibrary.ShelfBook]) async {
+        let books = shelf.map(\.book).filter { !NovelLibrary.isLocal($0) }
+        let again = Set(books.map(\.id))
+        started.subtract(again)
+        // Books still queued keep their place; the rest go to the back of the queue.
+        let queued = Set(pending.map(\.id))
+        pending += books.reversed().filter { !queued.contains($0.id) && running[$0.id] == nil }
+        fill()
+        while !Task.isCancelled, let task = running.values.first {
+            _ = await task.value
+        }
+    }
+
     public func result(for book: NovelBook) async -> [NovelChapter]? {
         // A tap need not wait for the entire queue ahead of it.
         if let index = pending.firstIndex(where: { $0.id == book.id }) {
