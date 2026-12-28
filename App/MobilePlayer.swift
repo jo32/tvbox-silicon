@@ -1782,12 +1782,12 @@ struct MobilePlayerView: View {
             // (#3358) leaves that menu: it is how a video reaches those devices.
             if tvBrowser.receivers.isEmpty && CastController.shared.devices.isEmpty {
                 if showsAirPlayButton {
-                    AirPlayButton()
+                    AirPlayButton(presenting: airPlayPresenting)
                         .frame(width: 44, height: 44)
                         .contentShape(Circle())
                 }
             } else {
-                PlayOnButton(channel: channel, session: session, browser: tvBrowser) { receiver in
+                PlayOnButton(channel: channel, session: session, browser: tvBrowser, hold: airPlayPresenting) { receiver in
                     session.pausePlayback()
                     playingOn = receiver
                 }
@@ -2028,10 +2028,15 @@ struct MobilePlayerView: View {
         actions.sought = sought
         // Dragging holds the controls up itself.
         actions.hold = { if $0 { cancelPendingTap() }; scrubbingBar = $0; hold($0) }
-        actions.holdChrome = hold
+        actions.holdChrome = airPlayPresenting
         actions.speedMenu = speedMenu
         actions.topRow = { topRowHeight = $0; topRowBottom = $1 }
         return actions
+    }
+
+    private func airPlayPresenting(_ on: Bool) {
+        pip.presentingRoutePicker = on
+        hold(on)
     }
 
     private var controlLeaves: PlayerControlsController.Leaves {
@@ -2041,7 +2046,7 @@ struct MobilePlayerView: View {
         }
         return .init(status: leaf(PlayerStatusBadge()),
                      titleStatus: leaf(PlayerStatusBadge(grouped: false).shadow(color: .black.opacity(0.6), radius: 4)),
-                     playOn: leaf(PlayOnButton(channel: channel, session: session, browser: tvBrowser, hold: hold) { receiver in
+                     playOn: leaf(PlayOnButton(channel: channel, session: session, browser: tvBrowser, hold: airPlayPresenting) { receiver in
                          session.pausePlayback()
                          playingOn = receiver
                      }.simultaneousGesture(TapGesture().onEnded { keepChrome() })),
@@ -3214,8 +3219,9 @@ struct PlayerCircleStyle: ButtonStyle {
 /// UIKit: the system's button, all but invisible, takes the tap and opens its picker itself, with our mark on top. A
 /// SwiftUI mark over the hidden picker drew nothing on iPhones, only the picker's own faint mark (#2466).
 private struct AirPlayButton: UIViewRepresentable {
+    var presenting: (Bool) -> Void = { _ in }
     func makeUIView(context: Context) -> AirPlayMarkView { AirPlayMarkView() }
-    func updateUIView(_ view: AirPlayMarkView, context: Context) {}
+    func updateUIView(_ view: AirPlayMarkView, context: Context) { view.presenting = presenting }
 }
 
 final class AirPlayMarkView: UIView, @preconcurrency AVRoutePickerViewDelegate {
@@ -3808,6 +3814,9 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     @ObservationIgnored private var lastFailure: (detail: String, at: Date)?
     /// The feed was started as the app was about to leave, for a window that may open on its own (`leaving`).
     @ObservationIgnored private var primed = false
+    /// The AirPlay route picker is presenting: `willResignActiveNotification` from that system sheet is not the
+    /// viewer leaving the app for Picture in Picture (#10526).
+    @ObservationIgnored var presentingRoutePicker = false
     /// A manual start is waiting for the feed's first frame: another tap doesn't start a second wait over it.
     @ObservationIgnored private var starting = false
     /// Settings › Playback › Picture in Picture: off, leaving the app doesn't start it.
@@ -3834,7 +3843,8 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     /// (PGPegasusErrorDomain -1003, #7127): the layer with the subtitles and danmaku drawn in starts its frames now.
     @objc nonisolated private func leaving() {
         MainActor.assumeIsolated {
-            guard let controller, !controller.isPictureInPictureActive, controller.canStartPictureInPictureAutomaticallyFromInline,
+            guard !presentingRoutePicker, let controller, !controller.isPictureInPictureActive,
+                  controller.canStartPictureInPictureAutomaticallyFromInline,
                   let feed, !feed.hasPicture else { return }
             primed = true
             feed.leave(showing: layerView?.playerLayer)
@@ -3846,6 +3856,8 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     /// Back without a window (Control Center, a notification, the app switcher): the frames started for it stop.
     @objc nonisolated private func back() {
         MainActor.assumeIsolated {
+            // Returning active clears the picker guard even if the system picker skipped its end callback.
+            presentingRoutePicker = false
             guard primed else { return }
             primed = false
             if controller?.isPictureInPictureActive != true { feed?.didStop() }
