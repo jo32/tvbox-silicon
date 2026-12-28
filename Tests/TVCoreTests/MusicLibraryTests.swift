@@ -520,3 +520,55 @@ private struct PagedSongs: MusicCatalogSource {
     #expect(MusicQueue(tracks: songs.tracks, start: 0).restartsOnPrevious(at: 90, alwaysPrevious: true))
     #expect(!MusicQueue(tracks: songs.tracks, start: 0).restartsOnPrevious(at: 90, repeat: .all, alwaysPrevious: true))
 }
+
+@MainActor @Test func recentRowPlaysOnThroughTheRecentSongs() {
+    // #10380: a Recently Played row used to play its song alone and stop.
+    let library = MusicLibrary(file: nil)
+    let a = song("A", "a"), b = song("B", "b"), c = song("C", "c")
+    library.recordPlay(a, at: Date(timeIntervalSince1970: 1))
+    library.recordPlay(b, at: Date(timeIntervalSince1970: 2))
+    library.recordPlay(MusicCollection(kind: .album, platform: .qq, collectionID: "x", title: "Album"), at: Date(timeIntervalSince1970: 3))
+    library.recordPlay(c, at: Date(timeIntervalSince1970: 4))
+    let queue = library.recentQueue(from: b)
+    #expect(queue.tracks.map(\.title) == ["C", "B", "A"] && queue.current == b)
+    #expect(queue.nextIndex(repeat: .off) == 2)
+    // A song no longer in the list still plays on its own.
+    #expect(library.recentQueue(from: song("Z", "z")).tracks.count == 1)
+}
+
+@MainActor @Test func musicAndListeningKeepSeparateResumePoints() throws {
+    // #10353 / #10352: playing a song used to overwrite where an audiobook stopped, and the other way round.
+    let file = FileManager.default.temporaryDirectory.appending(path: "music-library-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let library = MusicLibrary(file: file)
+    let context = PlaybackHistoryContext(origin: NovelListening.origin, sourceKey: "book", sourceName: "", videoID: "b",
+                                         videoName: "Book", poster: nil, episodeID: "1", episodeName: "Chapter 1", episodeFlag: "")
+    let chapter = MusicTrack(source: context, address: "{}")
+    let book = MusicResumePoint(queue: MusicQueue(tracks: [chapter]), position: 30, savedAt: Date(timeIntervalSince1970: 1))
+    let music = MusicResumePoint(queue: MusicQueue(tracks: [song("A", "a")]), position: 5, savedAt: Date(timeIntervalSince1970: 2))
+    library.saveResumePoint(book)
+    library.saveResumePoint(music)
+    #expect(library.listeningResumePoint == book && library.musicResumePoint == music)
+    #expect(library.resumePoint == music)
+    library.flush()
+    let reopened = MusicLibrary(file: file)
+    #expect(reopened.listeningResumePoint == book && reopened.musicResumePoint == music)
+    // Clearing Recently Played clears both cards, as it cleared the one (#718); a book's place stays with the book.
+    reopened.clearHistory()
+    #expect(reopened.musicResumePoint == nil && reopened.listeningResumePoint == nil)
+}
+
+/// Recently Played syncs by entry, newest first and capped (#10359); adopting never touches Continue Playing.
+@MainActor @Test func musicHistorySyncValuesRoundTrip() {
+    let library = MusicLibrary(file: nil)
+    let older = MusicTrack(platform: .qq, songID: "1", title: "Older", artists: ["A"])
+    let newer = MusicTrack(platform: .qq, songID: "2", title: "Newer", artists: ["B"])
+    library.recordPlay(older, at: Date(timeIntervalSince1970: 100))
+    library.recordPlay(newer, at: Date(timeIntervalSince1970: 200))
+    #expect(library.historySyncValues.count == 2)
+    let items = library.historySyncValues.map { CloudSyncItem(id: $0.key, value: $0.value, stamp: Date(timeIntervalSince1970: 300)) }
+    let other = MusicLibrary(file: nil)
+    other.adoptHistory(items)
+    #expect(other.history.map(\.id) == library.history.map(\.id))
+    #expect(other.resumePoint == nil)
+}

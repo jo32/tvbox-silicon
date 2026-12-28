@@ -168,7 +168,9 @@ extension AppSection {
         switch icons.glyph(for: rawValue) {
         case .system(let name)?: TabIconPalette.hasSymbol(name) ? name : icon
         case .kubai(let name)?: IconStyle.symbol(for: name).flatMap { TabIconPalette.hasSymbol($0) ? $0 : nil } ?? icon
-        case nil: icon
+        // Incognito's own symbol says whether it is on (#10112): a crossed-out eye while it is off read as
+        // already on. A picked icon stays the viewer's pick, on or off.
+        case nil: self == .incognito && !Incognito.shared.isOn ? "eye.fill" : icon
         }
     }
 
@@ -178,7 +180,7 @@ extension AppSection {
         switch icons.glyph(for: rawValue) {
         case .kubai(let name)?: TabIconPalette.hasArtwork(name) ? name : kubai
         case .system(let name)?: TabIconPalette.hasSymbol(name) ? name : kubai
-        case nil: kubai
+        case nil: self == .incognito && !Incognito.shared.isOn ? "k-eye-blue" : kubai
         }
     }
 }
@@ -635,23 +637,31 @@ struct TabBarEditorPage: View {
     /// The Holidays tab is in the editor like any other while a holiday lasts, wherever Holiday Page puts it
     /// (in More when it is on Watch Now or off, so it can be dragged into the bar); where it is dropped sets
     /// Holiday Page. Left where it was in More, a Watch Now row or Off stays as it was.
-    private var phoneArrangement: PhoneTabs {
+    private func phoneArrangement(from stored: String) -> PhoneTabs {
         var initial = Festivals.shared.placing(
-            PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
-        if Festivals.shared.current != nil, !initial.bar.contains(.festival), !initial.more.contains(.festival) {
+            PhoneTabs(stored: stored).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
+        if Festivals.shared.current != nil, !store.hiddenSections.contains(.festival),
+           !initial.bar.contains(.festival), !initial.more.contains(.festival) {
             initial.more.append(.festival)
         }
         return initial
     }
+    private var phoneArrangement: PhoneTabs { phoneArrangement(from: storedTabs) }
     private var sidebarArrangement: [AppSection] {
         Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
+    }
+    /// Reset's target through the editor's own pipeline, from the standard order: a bare standard never
+    /// round-tripped past hidden sections and the holiday/activity tabs, so Reset looked unsaved.
+    private var phoneStandard: PhoneTabs { phoneArrangement(from: PhoneTabs.standard.stored) }
+    private var sidebarStandard: [AppSection] {
+        Festivals.shared.placing(PhoneTabs.sidebar(stored: PhoneTabs(order: PhoneTabs.sidebarStandard).stored, hiding: store.hiddenSections))
     }
 
     var body: some View {
         if PhoneTabs.inUse(horizontal: horizontalSizeClass) {
             var initial = phoneArrangement
             let place = initial.bar.firstIndex(of: .festival)
-            return AnyView(TabBarEditor(tabs: initial, slots: slots) { tabs in
+            return AnyView(TabBarEditor(tabs: initial, slots: slots, standard: phoneStandard) { tabs in
                 // Only a tab that was moved: other drags leave a new holiday's tab to go to More by itself.
                 let index = tabs.bar.firstIndex(of: .festival)
                 if index != place {
@@ -667,7 +677,7 @@ struct TabBarEditorPage: View {
         } else {
             let sidebar = sidebarArrangement
             return AnyView(TabBarEditor(
-                sidebar: sidebar
+                sidebar: sidebar, standard: sidebarStandard
             ) { tabs in
                 if let index = (tabs.bar + tabs.more).firstIndex(of: .festival), index != sidebar.firstIndex(of: .festival) {
                     Festivals.shared.placement = index == 0 ? .first : .last
@@ -699,20 +709,20 @@ private struct TabBarEditor: View {
     private let standard: PhoneTabs
     private let save: (PhoneTabs) -> Void
 
-    init(tabs: PhoneTabs, slots: Int, save: @escaping (PhoneTabs) -> Void) {
+    init(tabs: PhoneTabs, slots: Int, standard: PhoneTabs, save: @escaping (PhoneTabs) -> Void) {
         _tabs = State(initialValue: tabs)
         self.slots = slots
         sidebar = false
-        standard = PhoneTabs.standard.arranged(slots: slots)
+        self.standard = standard
         self.save = save
     }
 
     /// The iPad sidebar's sections in their order.
-    init(sidebar order: [AppSection], save: @escaping (PhoneTabs) -> Void) {
+    init(sidebar order: [AppSection], standard: [AppSection], save: @escaping (PhoneTabs) -> Void) {
         _tabs = State(initialValue: PhoneTabs(order: order))
         slots = PhoneTabs.wideBarSlots
         sidebar = true
-        standard = PhoneTabs(order: PhoneTabs.sidebarStandard.filter(order.contains))
+        self.standard = PhoneTabs(order: standard)
         self.save = save
     }
 
@@ -951,9 +961,10 @@ private struct TabLongPressSheet: View {
                                     SectionGlyph(section: section, size: 26).frame(width: 30, height: 30)
                                     Text(section.title).font(.body.weight(.medium)).lineLimit(1)
                                     Spacer(minLength: 8)
-                                    if let target = actions.action(for: section.rawValue),
-                                       let destination = AppSection(rawValue: target) {
-                                        Text(destination.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                    let destinations = actions.actions(for: section.rawValue)
+                                        .compactMap { AppSection(rawValue: $0)?.title }
+                                    if !destinations.isEmpty {
+                                        Text(destinations.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                                     } else {
                                         Text(L10n.text("None")).font(.subheadline).foregroundStyle(.secondary)
                                     }
@@ -985,21 +996,23 @@ private struct TabLongPressSheet: View {
     }
 }
 
-/// One tab's long-press destination: None, or any browsable section other than the tab itself.
+/// One tab's long-press destinations: None, or any browsable sections other than the tab itself, picked several
+/// at once (#10381), including one switched off in Hide or Show Sections, which the shortcut still opens
+/// (#10363). One the app itself keeps out (automaticHiddenSections) is not offered.
 private struct TabLongPressPicker: View {
     let section: AppSection
     @Environment(Store.self) private var store
     @AppStorage(TabLongPressActions.key) private var storedActions = ""
 
     var body: some View {
-        let picked = TabLongPressActions(stored: storedActions).action(for: section.rawValue)
+        let picked = TabLongPressActions(stored: storedActions).actions(for: section.rawValue)
         List {
             Section {
                 option(nil, title: L10n.text("None"), picked: picked) {
                     Image(systemName: "xmark.circle").font(.system(size: 21, weight: .semibold))
                         .foregroundStyle(.secondary).frame(width: 30, height: 30)
                 }
-                ForEach(AppSection.longPressTargets.filter { $0 != section && !store.hiddenSections.contains($0) }) { target in
+                ForEach(AppSection.longPressTargets.filter { $0 != section && !store.automaticHiddenSections.contains($0) }) { target in
                     option(target.rawValue, title: target.title, picked: picked) {
                         SectionGlyph(section: target, size: 26).frame(width: 30, height: 30)
                     }
@@ -1013,9 +1026,9 @@ private struct TabLongPressPicker: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func option(_ target: String?, title: String, picked: String?,
+    private func option(_ target: String?, title: String, picked: [String],
                         @ViewBuilder icon: () -> some View) -> some View {
-        let selected = picked == target
+        let selected = target.map { picked.contains($0) } ?? picked.isEmpty
         return Button { pick(target) } label: {
             HStack(spacing: 12) {
                 icon()
@@ -1032,7 +1045,7 @@ private struct TabLongPressPicker: View {
 
     private func pick(_ target: String?) {
         var actions = TabLongPressActions(stored: storedActions)
-        actions.set(target, for: section.rawValue)
+        if let target { actions.toggle(target, for: section.rawValue) } else { actions.set(nil, for: section.rawValue) }
         storedActions = actions.stored
     }
 }

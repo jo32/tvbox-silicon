@@ -908,6 +908,7 @@ struct BackupSendView: View {
             Toggle(isOn: $sendsSignIns) {
                 FormLabel(symbol: "key.fill", tint: .orange, title: L10n.text("Also Send Sign-Ins"))
             }
+            .settingsSwitch()
             .accessibilityIdentifier("backup.send.signIns")
             if sendsSignIns {
                 ForEach(signIns) { item in

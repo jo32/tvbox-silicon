@@ -417,6 +417,20 @@ import Testing
     #expect(ErrorReports.groupKey("app", found[0]) != ErrorReports.groupKey("app", found[1]))
 }
 
+@Test func processorTimeIsSummedByBuildAndGroupedTogether() {
+    typealias Usage = CrashReports.Usage
+    let found = CrashReports.usage([
+        Usage(origin: "app=1.7.7 (106)", cpu: 900.4, gpu: 120, screen: 3_600, audio: 0),
+        Usage(origin: "app=1.7.7 (107)", cpu: 500, gpu: 60, screen: 300, audio: 7_200),
+        Usage(origin: "app=1.7.7 (106)", cpu: 100, gpu: 30, screen: 1_800, audio: 60),
+        // Too short to say anything.
+        Usage(origin: "app=1.7.7 (105)", cpu: 40, gpu: 5, screen: 90, audio: 0)])
+    #expect(found == ["Processor time (MetricKit)\ncpu=1000 gpu=150 screen=5400 audio=60 app=1.7.7 (106)",
+                      "Processor time (MetricKit)\ncpu=500 gpu=60 screen=300 audio=7200 app=1.7.7 (107)"])
+    #expect(ErrorReports.groupKey("app", found[0]) == ErrorReports.groupKey("app", found[1]))
+    #expect(found.allSatisfy { ErrorReports.scrub($0) == $0 })
+}
+
 @Test func backgroundExitCountsReportEachWayTheAppEndedInTheBackground() {
     let found = CrashReports.exits([("watchdog", 1), ("memory pressure", 0), ("CPU limit", 3)], origin: "app=1.8.53 (92)", background: true)
     #expect(found == ["Ended in the background: watchdog (MetricKit)\ncount=1 app=1.8.53 (92)",

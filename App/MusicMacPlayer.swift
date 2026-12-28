@@ -146,15 +146,21 @@ extension View {
 
 private struct MusicBarInset: ViewModifier {
     @Environment(Store.self) private var store
-    @State private var shown: Bool??
-    private var shows: Bool? { store.music.showsStrip(videoPlaying: store.playing != nil) ? true : nil }
+    @State private var shown: ListeningStrip??
+    private var shows: ListeningStrip? { ListeningStrip.shown(store) }
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
             // Always there, so the bar's coming and going is heard: it rises in and the page makes room for it.
             VStack(spacing: 0) {
             if (shown ?? shows) != nil {
                 // 閱讀器隱藏控制列時，音樂列也淡出；保留安全區域的高度，頁面文字不會因此重新排版。
-                MusicMacBar()
+                Group {
+                    if (shown ?? shows) == .book {
+                        NovelListeningBar()
+                            .frame(height: 54).glassSurface(.regular, in: Capsule()).shadow(color: .black.opacity(0.12), radius: 16, y: 6)
+                            .frame(maxWidth: 480).padding(.horizontal, Layout.gutter).padding(.bottom, 12)
+                    } else { MusicMacBar() }
+                }
                     .opacity(store.readerChromeVisible ? 1 : 0)
                     .allowsHitTesting(store.readerChromeVisible)
                     .animation(.smooth(duration: 0.2), value: store.readerChromeVisible)
@@ -419,6 +425,7 @@ struct MusicMacMenu: View {
     @Binding var showsLyricsPicker: Bool
     @State private var showsLyricsLook = false
     @State private var showsSound = false
+    @State private var showsSpeed = false
     var body: some View {
         let music = store.music
         Menu {
@@ -443,16 +450,7 @@ struct MusicMacMenu: View {
             // the speed beside its transport, the Mac's menu had none, so a book on the Mac was 1×.
             if music.offersSpeed {
                 Menu {
-                    Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
-                        ForEach(MusicListeningSpeed.presets, id: \.self) { speed in
-                            Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
-                        }
-                        // A speed dialled in on another device's slider is ticked too.
-                        if !MusicListeningSpeed.presets.contains(music.audiobookSpeed) {
-                            Text(music.audiobookSpeed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(music.audiobookSpeed)
-                        }
-                    }
-                    .pickerStyle(.inline)
+                    MusicSpeedChoices(music: music) { showsSpeed = true }
                 } label: {
                     Label(L10n.text("Playback Speed"), menuIcon: "speedometer")
                 }
@@ -502,6 +500,7 @@ struct MusicMacMenu: View {
         .fixedSize()
         .help(L10n.text("More"))
         .accessibilityLabel(L10n.text("More"))
+        .popover(isPresented: $showsSpeed) { MusicListeningSpeedControls(music: music).frame(width: 300) }
         .sheet(isPresented: $showsSound) { MusicSoundView().environment(store) }
         // The same menu is in the bar and in Now Playing: either way the page opens on the section's stack.
         .environment(\.openRoute, .underNowPlaying(store))

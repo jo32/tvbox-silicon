@@ -47,7 +47,9 @@ public struct MusicLyricsAppearance: Equatable, Sendable {
     public static let highlightColorKey = "musicLyricsHighlightColor"
     public static let nextLineKey = "musicLyricsNextLine"
     public static let blurKey = "musicLyricsBlurStrength"
-    public static var keys: [String] { [fontKey, scaleKey, spacingKey, sungColorKey, upcomingColorKey, highlightColorKey, nextLineKey, blurKey] }
+    public static let weightKey = "musicLyricsWeight"
+    public static let alignmentKey = "musicLyricsAlignment"
+    public static var keys: [String] { [fontKey, scaleKey, spacingKey, sungColorKey, upcomingColorKey, highlightColorKey, nextLineKey, blurKey, weightKey, alignmentKey] }
 
     public static let standardScale = 1.0
     public static let standardBlurStrength = 1.0
@@ -69,10 +71,18 @@ public struct MusicLyricsAppearance: Equatable, Sendable {
     public var showsNextLine: Bool
     /// The spring lyrics' blur as a multiple of their original strength; zero leaves every line unblurred.
     public var blurStrength: Double
+    /// A font weight the listener picked (#10038): "light", "regular", "medium", "semibold" or "bold";
+    /// empty keeps each style's own weights.
+    public var weight: String
+    /// Where lines sit (#10038): "leading", "center" or "trailing"; empty keeps each style's own side
+    /// (and a second singer's trailing side, where that is on).
+    public var alignment: String
+    public static let weights = ["light", "regular", "medium", "semibold", "bold"]
+    public static let alignments = ["leading", "center", "trailing"]
 
     public init(font: String = "", scale: Double = Self.standardScale, lineSpacing: Double = 1, sungColor: MusicLyricsColor? = nil,
                 upcomingColor: MusicLyricsColor? = nil, highlightColor: MusicLyricsColor? = nil, showsNextLine: Bool = false,
-                blurStrength: Double = Self.standardBlurStrength) {
+                blurStrength: Double = Self.standardBlurStrength, weight: String = "", alignment: String = "") {
         self.font = font
         self.scale = Self.clamped(scale, 0.5...2.5, fallback: Self.standardScale)
         self.lineSpacing = Self.clamped(lineSpacing, 0.3...3, fallback: 1)
@@ -81,6 +91,8 @@ public struct MusicLyricsAppearance: Equatable, Sendable {
         self.highlightColor = highlightColor
         self.showsNextLine = showsNextLine
         self.blurStrength = Self.clamped(blurStrength, Self.blurStrengths, fallback: Self.standardBlurStrength)
+        self.weight = Self.weights.contains(weight) ? weight : ""
+        self.alignment = Self.alignments.contains(alignment) ? alignment : ""
     }
 
     public static let standard = MusicLyricsAppearance()
@@ -97,7 +109,8 @@ public struct MusicLyricsAppearance: Equatable, Sendable {
         return Self(font: defaults.string(forKey: fontKey) ?? "", scale: number(scaleKey, standardScale),
                     lineSpacing: number(spacingKey, 1), sungColor: color(sungColorKey), upcomingColor: color(upcomingColorKey),
                     highlightColor: color(highlightColorKey), showsNextLine: defaults.bool(forKey: nextLineKey),
-                    blurStrength: number(blurKey, standardBlurStrength))
+                    blurStrength: number(blurKey, standardBlurStrength),
+                    weight: defaults.string(forKey: weightKey) ?? "", alignment: defaults.string(forKey: alignmentKey) ?? "")
     }
 
     /// Writes only what differs from the default and removes the rest, so a reset leaves no keys behind.
@@ -113,6 +126,8 @@ public struct MusicLyricsAppearance: Equatable, Sendable {
         put(Self.highlightColorKey, highlightColor?.hex)
         put(Self.nextLineKey, showsNextLine ? true : nil)
         put(Self.blurKey, blurStrength == Self.standardBlurStrength ? nil : blurStrength)
+        put(Self.weightKey, weight.isEmpty ? nil : weight)
+        put(Self.alignmentKey, alignment.isEmpty ? nil : alignment)
     }
 
     /// Radius for a line `distance` rows from the one being sung (the blur stops growing five rows out). At the default

@@ -158,6 +158,7 @@ struct MusicSpringLyrics: View {
                     let distance = current.map { min(5, abs(index - $0)) } ?? 0
                     MusicSpringLyricRow(line: line, index: index, size: size, translationSize: translationSize,
                                         alignment: MusicLyricAlignment.shown(for: line, primaryAgent: primaryAgent),
+                                        faceKey: MusicLyricsLook.shared.faceKey,
                                         showsTranslation: showsTranslation, lit: lit, sung: !lit && index < (current ?? -1),
                                         blur: CGFloat(MusicLyricsAppearance.springBlurRadius(strength: blurStrength, distance: distance,
                                                                                              size: Double(size), browsing: browsing, current: lit)),
@@ -275,6 +276,8 @@ private struct MusicSpringLyricRow: View, Equatable {
     let size: CGFloat
     let translationSize: CGFloat
     let alignment: MusicLyricAlignment
+    /// The picked face and weight (#10038): equal rows are not drawn again, so a change here must un-equal them.
+    let faceKey: String
     let showsTranslation: Bool
     let lit: Bool
     let sung: Bool
@@ -294,7 +297,7 @@ private struct MusicSpringLyricRow: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.index == b.index && a.lit == b.lit && a.sung == b.sung && a.blur == b.blur && a.blurs == b.blurs && a.motion == b.motion && a.size == b.size
-            && a.translationSize == b.translationSize && a.alignment == b.alignment && a.showsTranslation == b.showsTranslation
+            && a.translationSize == b.translationSize && a.alignment == b.alignment && a.faceKey == b.faceKey && a.showsTranslation == b.showsTranslation
             && a.music === b.music && a.line == b.line && a.tapSeeks == b.tapSeeks
     }
 

@@ -136,13 +136,15 @@ extension Subscription {
 
     /// The subscriptions a directory (多仓) lists: `urls` as [{name, url}], or `storeHouse` as
     /// [{sourceName, sourceUrl}]. Nil when the document is not a directory.
-    public static func directory(_ data: Data, origin: URL) -> [SubscriptionEntry]? {
+    public static func directory(_ data: Data, origin: URL, addedAt: Date = Date()) -> [SubscriptionEntry]? {
         guard let raw = try? SubscriptionDocument.decode(data), raw["sites"] == nil, raw["lives"] == nil else { return nil }
         var seen = Set<String>()
         let entries = ((raw["urls"]?.array ?? []) + (raw["storeHouse"]?.array ?? [])).compactMap { item -> SubscriptionEntry? in
             guard let fields = item.object, let text = (fields["url"] ?? fields["sourceUrl"])?.string,
                   let url = try? WebAddress.resolve(text, relativeTo: origin), seen.insert(url.absoluteString).inserted else { return nil }
-            return SubscriptionEntry(address: url.absoluteString, name: (fields["name"] ?? fields["sourceName"])?.string ?? "", enabled: false)
+            return SubscriptionEntry.newlyAdded(address: url.absoluteString,
+                                                name: (fields["name"] ?? fields["sourceName"])?.string ?? "",
+                                                enabled: false, at: addedAt)
         }
         return entries.isEmpty ? nil : entries
     }
@@ -153,6 +155,8 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
     public var address: String
     public var name: String
     public var enabled: Bool
+    /// When this entry was first added to the subscription list. Nil for entries saved before this field existed.
+    public var addedAt: Date?
     /// The user's own note on this subscription, shown beside its name so several
     /// subscriptions can be told apart. Empty when unset.
     public var note: String
@@ -163,17 +167,23 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
     public var liveEnabled: Bool = true
     public var id: String { address }
     public init(address: String, name: String = "", enabled: Bool = true, note: String = "",
-                sitesEnabled: Bool = true, liveEnabled: Bool = true) {
-        self.address = address; self.name = name; self.enabled = enabled; self.note = note
+                sitesEnabled: Bool = true, liveEnabled: Bool = true, addedAt: Date? = nil) {
+        self.address = address; self.name = name; self.enabled = enabled; self.addedAt = addedAt; self.note = note
         self.sitesEnabled = sitesEnabled; self.liveEnabled = liveEnabled
     }
-    private enum CodingKeys: String, CodingKey { case address, name, enabled, note, sitesEnabled, liveEnabled }
+    /// A subscription list entry created now, distinct from entries decoded from older saves with no known add date.
+    public static func newlyAdded(address: String, name: String = "", enabled: Bool = true,
+                                  at date: Date = Date()) -> SubscriptionEntry {
+        SubscriptionEntry(address: address, name: name, enabled: enabled, addedAt: date)
+    }
+    private enum CodingKeys: String, CodingKey { case address, name, enabled, addedAt, note, sitesEnabled, liveEnabled }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         address = try values.decode(String.self, forKey: .address)
         name = try values.decodeIfPresent(String.self, forKey: .name) ?? ""
         enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        addedAt = try values.decodeIfPresent(Date.self, forKey: .addedAt)
         // Entries saved before notes existed have no key; they must still load.
         note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
         sitesEnabled = try values.decodeIfPresent(Bool.self, forKey: .sitesEnabled) ?? true
@@ -231,6 +241,8 @@ public enum SubscriptionImport: Sendable {
     case feed(URL, FeedDocument)
     /// An OPML list of feeds (#6035): every feed it names, for the RSS section to add at once.
     case feedList([FeedOutline])
+    /// An M3U whose every entry is marked `radio="true"`: it goes to Music › Radio, not Live.
+    case radioPlaylist([RadioStation])
 }
 
 extension Subscription {
@@ -257,7 +269,9 @@ extension Subscription {
 extension HTTPClient {
     /// `fresh`: the viewer added the address by hand, so it reads what the address holds now, and a lone spider's script
     /// becomes the one its source runs. Adding a script again is how people get its new version (#1431).
-    public func subscriptionImport(_ address: URL, fresh: Bool = false, staging: ImportScript? = nil) async throws -> SubscriptionImport {
+    /// `radio`: false for a subscription already kept, so a live list added before radio playlists stays in Live.
+    public func subscriptionImport(_ address: URL, fresh: Bool = false, staging: ImportScript? = nil,
+                                   radio: Bool = true) async throws -> SubscriptionImport {
         let (url, headers) = Subscription.headerSuffix(address)
         // A public Telegram channel's address is a subscription of its own; its page is not fetched as one.
         if let channel = TelegramSource.channel(url) { return .subscription(TelegramSource.subscription(channel, origin: url)) }
@@ -276,6 +290,8 @@ extension HTTPClient {
         if let pages = NovelSourceIndex.pages(from: data) { return .novelIndex(try await NovelSourceIndex.offers(pages: pages, http: self)) }
         if let servers = AListServer.list(from: data) { return .alist(servers) }
         if let entries = Subscription.directory(data, origin: finalURL) { return .directory(entries) }
+        // Before the subscription parse, which reads any M3U as a live playlist.
+        if radio, let stations = RadioStation.marked(in: data, origin: finalURL, headers: headers) { return .radioPlaylist(stations) }
         // RSS/Atom and OPML are XML, so they are sniffed after every JSON kind above and confirmed
         // by parsing, before the page scan and the subscription parse: a feed's article HTML must
         // not read as a page of book source lists, and its commas and addresses must not read as a
