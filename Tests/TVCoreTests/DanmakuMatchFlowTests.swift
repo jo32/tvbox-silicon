@@ -132,3 +132,25 @@ private actor MatchServer {
     #expect(DanmakuResolver.seasonAgrees("别的节目 第三季", with: "现在就出发 第四季"))
     #expect(DanmakuResolver.seasonAgrees("", with: "现在就出发 第四季"))
 }
+
+/// iQIYI lists a series and a short drama of the same title and year (#10465, #10586).
+@Test func danmakuTellsASeriesFromAShortDramaOfItsName() {
+    func album(_ id: Int, _ channel: String, episodes: Int, host: String) -> [String: Any] {
+        ["albumInfo": ["title": "新聊斋", "qipuId": id, "channel": channel, "year": ["value": "2026"],
+                       "videos": (1...episodes).map { ["number": "\($0)", "title": "第\($0)集", "pageUrl": "\(host)\($0).html"] }] as [String: Any]]
+    }
+    let series = album(1, "电视剧,2", episodes: 30, host: "https://v.qq.com/x/cover/mzc002008mqkh7a/n4103wx1d")
+    let short = album(2, "短剧,35", episodes: 12, host: "https://www.iqiyi.com/v_1z3x45p6p")
+    func pages(_ title: String, _ episode: String, source: String = "S", works: [[String: Any]]) -> Int? {
+        let asked = PlaybackHistoryContext(origin: URL(string: "https://example.com/drive")!, sourceKey: "s", sourceName: source, videoID: "v", videoName: title,
+            episodeID: "e", episodeName: episode, episodeFlag: "f")
+        return OfficialDanmakuCatalog.parseIQiyi(["data": ["templates": works]], context: asked)?.tracks.count
+    }
+    #expect(pages("新聊斋2026", "第26集", works: [short, series]) == 30)
+    #expect(pages("新聊斋", "第2集", works: [short, series]) == 30)
+    // On a source of short dramas either could be playing.
+    #expect(pages("新聊斋", "第2集", source: "红果短剧", works: [short, series]) == nil)
+    #expect(pages("新聊斋", "第2集", works: [short]) == 12)
+    // Two series of one name stay ambiguous.
+    #expect(pages("新聊斋", "第2集", works: [series, album(3, "电视剧,2", episodes: 20, host: "https://www.iqiyi.com/v_1m9qq116l")]) == nil)
+}

@@ -50,6 +50,10 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     let original = Episode(id: "9", name: "Episode 1", address: "fresh-1", flag: "line")
     #expect(context.episode(in: [next, original])?.address == "fresh-1")
     #expect(context.episode(in: [next]) == nil)
+    // A server's version that now has its size after its name (#10533), by its id only.
+    let sized = Episode(id: context.episodeID, name: "Episode 1 [2.1 GB]", address: "fresh-1", flag: "line")
+    #expect(context.episode(in: [next, sized]) == sized)
+    #expect(context.episode(in: [Episode(id: "9", name: "Episode 1 [2.1 GB]", address: "fresh-1", flag: "line")]) == nil)
     #expect(context.episode(in: [Episode(id: "1", name: "Episode 1", address: "different-line", flag: "other")]) == nil)
     #expect(context.episode(in: [original, Episode(id: "10", name: "Episode 1", address: "ambiguous", flag: "line")]) == nil)
     // The details page opens on the line watched last even when it isn't the first line (#362).

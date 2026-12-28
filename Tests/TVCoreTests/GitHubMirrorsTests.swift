@@ -140,3 +140,77 @@ private final class BlockedGitHubProtocol: URLProtocol, @unchecked Sendable {
         #expect(first.absoluteString == (path == "blob/main/index.json" ? "https://raw.githubusercontent.com/o/r/main/index.json" : url.absoluteString))
     }
 }
+
+/// A fresh fetch (#10650) is the viewer asking for the file as it is now: the proxies, which fetch
+/// GitHub as they answer, go before jsDelivr's edge copy of a branch file, held for up to 12 hours.
+@Test func aFreshFetchPrefersLiveMirrorsOverTheCDNCopy() async throws {
+    let hosts = Hosts()
+    let load: @Sendable (URL, TimeInterval) async throws -> String = { url, _ in
+        await hosts.add(url)
+        if url.host() == "raw.githubusercontent.com" { throw URLError(.timedOut) }
+        return url.absoluteString
+    }
+    #expect(try await GitHubMirrors().fetch(URL(string: "https://raw.githubusercontent.com/o/r/main/index.json")!,
+                                            timeout: 25, fresh: true, load)
+            == "https://gh-proxy.org/https://raw.githubusercontent.com/o/r/main/index.json")
+    #expect(await hosts.list == ["raw.githubusercontent.com", "gh-proxy.org"])
+}
+
+/// Records the requests a fresh fetch makes, and answers each with the same small body.
+private final class FreshCaptureProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var requests: [URLRequest] = []
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        Self.requests.append(request)
+        let url = request.url!
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:])!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("[]".utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+/// Ignoring this device's cache is not enough on a refresh: a shared cache in front of the file
+/// must be asked to revalidate too, or it answers with its old copy (#10650). An ordinary fetch
+/// asks for neither.
+@Test func aFreshFetchAsksSharedCachesToRevalidate() async throws {
+    FreshCaptureProtocol.requests = []
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [FreshCaptureProtocol.self]
+    let http = HTTPClient(session: URLSession(configuration: configuration), mirrors: GitHubMirrors())
+    let list = URL(string: "https://example.com/comics/index.json")!
+    _ = try await http.get(list, fresh: true)
+    let staged = FileManager.default.temporaryDirectory.appendingPathComponent("fresh-\(UUID().uuidString).js")
+    defer { try? FileManager.default.removeItem(at: staged) }
+    _ = try await http.download(URL(string: "https://example.com/comics/source.js")!, to: staged, fresh: true, limit: 1_000_000)
+    _ = try await http.get(list)
+    let requests = FreshCaptureProtocol.requests
+    #expect(requests.count == 3)
+    for request in requests.prefix(2) {
+        #expect(request.cachePolicy == .reloadIgnoringLocalCacheData)
+        #expect(request.value(forHTTPHeaderField: "Cache-Control") == "no-cache")
+        #expect(request.value(forHTTPHeaderField: "Pragma") == "no-cache")
+    }
+    #expect(requests.last?.value(forHTTPHeaderField: "Cache-Control") == nil)
+    #expect(requests.last?.value(forHTTPHeaderField: "Pragma") == nil)
+}
+
+/// With every proxy silent, the first fresh fetch finds that out for the ones after it: they go to jsDelivr at once.
+@Test func freshFetchesDoNotWaitOnDeadProxiesTwice() async throws {
+    let hosts = Hosts()
+    let mirrors = GitHubMirrors()
+    let load: @Sendable (URL, TimeInterval) async throws -> String = { url, _ in
+        await hosts.add(url)
+        guard url.host()?.hasSuffix("jsdelivr.net") == true else { throw URLError(.timedOut) }
+        return url.absoluteString
+    }
+    let file = URL(string: "https://raw.githubusercontent.com/o/r/main/index.json")!
+    _ = try await mirrors.fetch(file, timeout: 25, fresh: true, load)
+    let first = await hosts.list.count
+    _ = try await mirrors.fetch(file, timeout: 25, fresh: true, load)
+    let second = await Array(hosts.list.dropFirst(first))
+    #expect(first == 5)
+    #expect(second.count <= 2 && second.last?.hasSuffix("jsdelivr.net") == true)
+}

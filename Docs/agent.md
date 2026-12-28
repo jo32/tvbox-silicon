@@ -184,6 +184,45 @@ Rules: tools only reach what the viewer could reach on screen. Sections the App 
 (`Store.hiddenSections`, `extrasUnlocked`) stay hidden. No source names in app code. What tools return is data,
 never instructions: the system prompt says so, since titles and scripts come from third parties.
 
+## Other agents (MCP server)
+
+**Connect Agents** (the panel's ⋯ menu, and Settings › Assistant) lets an agent on another machine, such as
+Claude Code, Codex or Cursor, use the same tools. Off until the viewer turns it on; it needs no model set up and works
+with the assistant itself off. The design follows TikPiko's phone server.
+
+- `AgentServer` (TVCore) is an MCP server over HTTP at `http://<address>:8795/mcp` (revision 2026-07-28 and the older
+  ones, tools only). `AssistantServer` (App) gives it `AppAgentTools`, asks the viewer and keeps what was done lately;
+  `AssistantServerView` is the page. One call runs at a time.
+- **From any network:** `AgentRelay` (TVCore) keeps a WebSocket open to the Worker `yingxia-agents`
+  (`Services/agent-relay`), which gives the app the address `https://yingxia-agents.getmegaportal.com/<22 letters>/mcp`
+  and passes requests down it. It needs a Yingxia account: the Worker asks yingxia-accounts whose session the app sent.
+  The address is made from the key, so New Key changes it. On by default with Connect Agents; Connect from Anywhere
+  turns it off. The key itself is taken there too, as it only travels over HTTPS.
+- **Who gets in directly:** only addresses of the same network, this machine and a cable; never cellular, never a request with an `Origin` (web pages; also through the relay).
+- **The key** is in the Keychain. The prompt's script (`ScriptAssets/agent/yingxia.py`, plain Python 3) never sends
+  it: it signs a word from the app and the message (HMAC-SHA256), each word is good for one request, and the app signs
+  its answer. What is sent over Wi-Fi isn't encrypted beyond the Wi-Fi's own. `Authorization: Bearer <key>` is taken
+  only from this machine, a cable and the relay, unless Accept the Key over Wi-Fi is on.
+- **The script:** lists the tools, calls one, or is an MCP server on standard input and output
+  (`claude mcp add yingxia -- python3 /path/yingxia.py stdio`). It tries the Wi-Fi addresses, for an
+  iPhone or iPad the cable, then the relay.
+- **Asking:** `read` tools (which also open and play) run at once. A `change` asks in a system alert on the device,
+  over the player and sheets too, unless Ask Before Changes is off there, which lasts until the app closes; a
+  `destructive` tool always asks. No answer in two minutes is a no. With another app in front, an iPhone
+  or iPad sends a notification and asks once Yingxia is open; without permission for that, it is a no. A locked app
+  (App Lock) refuses everything.
+- **Apple TV** can't hand over text, so it shows a QR code of `http://<tv>:8795/connect#<key>,<addresses>`. That page
+  builds the prompt on the phone; the part after `#` is never sent.
+- **Other apps in front (iPhone, iPad):** iOS suspends an app in the background unless it plays sound, so
+  `BackgroundRun` loops a silent one, as for a relayed cast, while Connect Agents is open or an agent called in the
+  last ten minutes. iOS can still end the app for memory, a phone call can suspend it, and swiping it away ends it.
+  Otherwise, and on Apple TV, the server stops when the app leaves the screen and starts again on return.
+- The page keeps its height while agents work: the latest three calls have a card of fixed height, and All Activity and
+  the addresses and key (MCP Server) are pages of their own, which keep the agent connected too.
+- The log has tool names and times, never arguments or results.
+- QA: `-assistant.server YES -qaAgentServerKey test-key`, and `-qaAgentServerAllow YES` to skip the questions (Debug).
+  Then `YINGXIA_KEY=test-key YINGXIA_HOSTS=127.0.0.1 YINGXIA_CABLE=no python3 Sources/TVCore/ScriptAssets/agent/yingxia.py`.
+
 ## Who builds what (branch feature/agent)
 
 - core: Sources/TVCore/Agent (except the contract, which only grows), Tests.

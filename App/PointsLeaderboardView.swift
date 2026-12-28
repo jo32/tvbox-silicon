@@ -254,13 +254,17 @@ struct PointsLeaderboardView: View {
     private func load(_ period: Leaderboard.Period) async {
         guard !loading.contains(period) else { return }
         loading.insert(period)
+        // A retry leaves the error behind at once, so the page shows it is loading again; keeping the
+        // failure up with only a disabled button read as a dead button for the whole request (#10486).
+        failures[period] = nil
         defer { loading.remove(period) }
         // Its own task: the page's task restarting (switching tabs) mustn't cancel the request halfway.
         // The store first: it drops a session a removed install left in the keychain before anything reads it.
         let accounts = AccountStore.shared
         let fetch = Task { try await Leaderboard.fetch(period, token: AccountKeychain.token()) }
         // Meanwhile the account (read at most every few minutes): the pinned row shows its name and picture.
-        await accounts.refresh()
+        // Not waited for: with the servers out of reach it kept Refresh and Try Again off long after the board had failed (#10486).
+        Task { await accounts.refresh() }
         do {
             let fetched = try await fetch.value
             withAnimation(.easeOut(duration: 0.2)) { boards[period] = fetched }

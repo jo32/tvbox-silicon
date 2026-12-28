@@ -1,0 +1,23 @@
+// Lets a viewer's own agent reach Yingxia from any network (Sources/TVCore/Agent/AgentRelay.swift). See README.md.
+// Deploy: ../../website/node_modules/.bin/wrangler deploy (from this folder).
+{
+  "$schema": "../../website/node_modules/wrangler/config-schema.json",
+  "name": "yingxia-agents",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-22",
+  "routes": [{ "pattern": "yingxia-agents.getmegaportal.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // One object per app that is connected; it sleeps while nothing is asked.
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "AgentHub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AgentHub"] }],
+  // Per IP address, in memory only. A call of the prompt's script is two requests.
+  "ratelimits": [
+    { "name": "ASK_LIMITER", "namespace_id": "4401", "simple": { "limit": 240, "period": 60 } },
+    { "name": "CONNECT_LIMITER", "namespace_id": "4402", "simple": { "limit": 30, "period": 60 } }
+  ],
+  // src/guard.ts: a private Worker, asked before an app may connect.
+  // yingxia-accounts: whether the app is signed in.
+  "services": [{ "binding": "GUARD", "service": "yingxia-guard" }, { "binding": "ACCOUNTS", "service": "yingxia-accounts" }],
+  "observability": { "enabled": false }
+}

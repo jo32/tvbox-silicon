@@ -22,7 +22,7 @@ struct NovelBookshelfView: View {
         let category = NovelBookshelf.offered(store.shelf).contains(category) ? category : .all
         let shelf = NovelBookshelf.entries(store.shelf, category: category, sort: sort)
         let entries = Dictionary(shelf.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        BookshelfStage(volumes: shelf.map(\.volume), style: style, filter: category == .all ? nil : category.title, clear: { self.category = .all }) { volume in
+        BookshelfStage(volumes: shelf.map(\.volume), style: style, filter: category == .all ? nil : category.title, clear: { self.category = .all }, refresh: { await store.refreshShelf() }) { volume in
             guard let entry = entries[volume.id] else { return }
             guard let next = await NovelShelf.open(entry, in: appStore, details: { showDetails(entry) }), reading == nil else { return }
             #if os(macOS)

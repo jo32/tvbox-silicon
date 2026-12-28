@@ -365,7 +365,7 @@ private struct SheetShareButton: View {
 private struct ShareButtonLook: ViewModifier {
     let prominent: Bool
     func body(content: Content) -> some View {
-        if prominent { content.buttonStyle(.borderedProminent).controlSize(.large) }
+        if prominent { content.prominentButton().controlSize(.large) }
         else { content.buttonStyle(.bordered).controlSize(.large) }
     }
 }

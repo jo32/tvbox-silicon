@@ -282,7 +282,7 @@ private struct FeedbackComposer: View {
         #else
         FeedbackPage(kind: kindBinding, message: messageBinding, context: contextBinding, includeDetails: includeDetailsBinding, freshContext: freshContext,
                      sending: isSending, sent: $sent, duplicate: alreadySent, error: displayedError, send: send, attachments: attachmentsBinding, attachLog: attachLogBinding,
-                     progress: progress, history: history, statuses: statuses, checking: !asking.isEmpty, checkFailed: checkFailed, read: read,
+                     progress: progress, history: history, statuses: statuses, checking: !asking.isEmpty, checkFailed: checkFailed, read: read, shown: shown,
                      refresh: { await check() })
         #endif
     }
@@ -353,6 +353,14 @@ private struct FeedbackComposer: View {
             return
         }
         markRead(item)
+    }
+
+    /// A row came on screen: one not asked about yet is, with the next ones of its kind, so every row looked at shows how
+    /// it is doing without being opened (#10315).
+    private func shown(_ item: Feedback.Sent) {
+        let numbers = Feedback.toCheck(opening: item.number, in: history, known: Set(statuses.keys).union(opened).union(asking))
+        guard !numbers.isEmpty else { return }
+        Task { if await ask(about: numbers) { opened.formUnion(numbers) } }
     }
 
     private func markRead(_ item: Feedback.Sent) {
@@ -458,6 +466,7 @@ private struct FeedbackPage: View {
     let checking: Bool
     let checkFailed: Bool
     let read: (Feedback.Sent) -> Void
+    let shown: (Feedback.Sent) -> Void
     /// Asks again how the issues are doing, after something was added to one.
     let refresh: () async -> Void
     /// Chosen files still being prepared.
@@ -507,7 +516,7 @@ private struct FeedbackPage: View {
                     form.transition(.opacity)
                 }
                 if !history.isEmpty {
-                    FeedbackHistory(history: history, statuses: statuses, checking: checking, failed: checkFailed, compact: compact, read: read,
+                    FeedbackHistory(history: history, statuses: statuses, checking: checking, failed: checkFailed, compact: compact, read: read, shown: shown,
                                     refresh: refresh)
                 }
                 // Signed in, what the account's other devices sent (#9435): this device keeps only its own above.
@@ -1060,6 +1069,7 @@ private struct FeedbackHistory: View {
     let failed: Bool
     let compact: Bool
     let read: (Feedback.Sent) -> Void
+    let shown: (Feedback.Sent) -> Void
     let refresh: () async -> Void
     @State private var open: Int?
     /// The kinds folded away, for this visit only.
@@ -1079,10 +1089,11 @@ private struct FeedbackHistory: View {
             ForEach(Feedback.grouped(history)) { group in
                 header(group)
                 if !folded.contains(group.kind) {
-                    VStack(spacing: 0) {
+                    // Lazy, so a row is asked about when it is scrolled to and not all hundred at once.
+                    LazyVStack(spacing: 0) {
                         ForEach(group.items) { item in
                             if item.id != group.items.first?.id { Divider().padding(.leading, compact ? 12 : 14) }
-                            row(item)
+                            row(item).onAppear { shown(item) }
                         }
                     }
                     #if os(iOS)
@@ -1092,10 +1103,6 @@ private struct FeedbackHistory: View {
                     .overlay { Self.card.strokeBorder(Color.primary.opacity(0.08)) }
                     #endif
                 }
-            }
-            if history.count > Feedback.checkedAtOpen {
-                Text(L10n.text("The newest %lld show how they're doing. Open an older one to check it.", Feedback.checkedAtOpen))
-                    .font(compact ? .footnote : .callout).foregroundStyle(.secondary).padding(.horizontal, 4)
             }
             if failed {
                 Text(L10n.text("Couldn't check for replies. Please try again later."))
@@ -1291,6 +1298,8 @@ private struct FeedbackDetailsComposer: View {
     @State private var progress: Double?
     @State private var error: String?
     @State private var added = false
+    /// The picture the viewer tapped in the strip, shown at full size, as in the first message (#10540).
+    @State private var previewing: Feedback.Attachment?
     #if os(iOS)
     @State private var picked: [PhotosPickerItem] = []
     #else
@@ -1321,6 +1330,9 @@ private struct FeedbackDetailsComposer: View {
             }
         }
         .onDisappear { if !sending { Feedback.discard(pictures) } }
+        .sheet(item: $previewing) { attachment in
+            FeedbackAttachmentPreview(attachment: attachment)
+        }
     }
 
     private var editor: some View {
@@ -1344,7 +1356,8 @@ private struct FeedbackDetailsComposer: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(pictures) { picture in
-                            FeedbackAttachmentTile(attachment: picture, side: 56, removable: !sending, preview: nil) {
+                            FeedbackAttachmentTile(attachment: picture, side: 56, removable: !sending,
+                                                   preview: picture.kind == .image ? { previewing = picture } : nil) {
                                 Feedback.discard([picture])
                                 pictures.removeAll { $0.id == picture.id }
                             }

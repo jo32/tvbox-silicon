@@ -74,4 +74,13 @@ import Testing
         #expect(saved("2026").track(for: context)?.id == "22")
         #expect(saved(nil).track(for: context) == nil && saved("2005").track(for: context) == nil)
     }
+
+    /// The search field starts without the source's year, and keeps one that is the title's own (#10416).
+    @Test func theSearchFieldLeavesOutTheReleaseYear() throws {
+        let now = try #require(DateComponents(calendar: Calendar(identifier: .gregorian), year: 2026, month: 12, day: 27).date)
+        func title(_ text: String, _ year: String? = nil) -> String { CatalogDanmakuMatcher.searchTitle(text, year: year, now: now) }
+        #expect(title("新聊斋2026") == "新聊斋" && title("新聊斋（2025）") == "新聊斋" && title("新聊斋2005", "2005") == "新聊斋")
+        for whole in ["请回答1988", "银翼杀手2049", "1917", "庆余年2"] { #expect(title(whole) == whole) }
+        #expect(title("请回答1988", "2015") == "请回答1988" && title("某剧（第二季）") == "某剧（第二季）")
+    }
 }

@@ -9,8 +9,21 @@ public struct QuarkTVAccount: Codable, Sendable, Equatable {
     public var accessToken: String
     /// When `accessToken` runs out; nil when the drive didn't say.
     public var expires: Date?
-    public init(deviceID: String, refreshToken: String, accessToken: String, expires: Date? = nil) {
+    /// When the tokens were issued, and for how long, as the drive's OAuth answer gave them. Older sign-ins omit
+    /// these; they stay decodable and are derived from `expires` when exported to a plugin.
+    public var startTime: Date?
+    public var expiresIn: TimeInterval?
+
+    public init(deviceID: String, refreshToken: String, accessToken: String, expires: Date? = nil,
+                startTime: Date? = nil, expiresIn: TimeInterval? = nil) {
         self.deviceID = deviceID; self.refreshToken = refreshToken; self.accessToken = accessToken; self.expires = expires
+        self.startTime = startTime; self.expiresIn = expiresIn
+    }
+
+    /// The sign-in's identity is its device and its tokens; the issuance timestamps are bookkeeping for sharing.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.deviceID == rhs.deviceID && lhs.refreshToken == rhs.refreshToken &&
+        lhs.accessToken == rhs.accessToken && lhs.expires == rhs.expires
     }
 }
 
@@ -104,9 +117,11 @@ public actor QuarkTV {
 
     // MARK: - The saved sign-ins
 
-    /// Kept in the Keychain apart from Cloud Drive Accounts: the plugin hosts get a file copy of those, and nothing
-    /// but Cloud Files uses this one.
+    /// Kept in the Keychain apart from Cloud Drive Accounts: the plugin hosts get a file copy of those, and this one
+    /// is shared only with subscriptions the viewer explicitly granted a TV drive (`DriveAccess`).
     static let vault = SecretVault(store: SecretStores.app, account: "drive-tv-sign-ins", legacyFile: nil)
+    /// Posted when a TV sign-in is saved, refreshed or adopted from a plugin, so granted plugin sessions can pick it up.
+    public static let tokensChanged = Notification.Name("QuarkTVTokensChanged")
 
     public static func account(_ service: Service) -> QuarkTVAccount? {
         vault.decoded([String: QuarkTVAccount].self)?[service.rawValue]
@@ -124,6 +139,62 @@ public actor QuarkTV {
         all[service.rawValue] = account
         try vault.encode(all.isEmpty ? nil : all)
         NotificationCenter.default.post(name: CloudFiles.drivesChanged, object: nil)
+        NotificationCenter.default.post(name: tokensChanged, object: nil)
+    }
+
+    /// The OAuth JSON the plugins' config centers write to `external/TVBox/uc_token.txt` (and the Quark equivalent).
+    /// Nil when this drive has no TV sign-in. Sent only to subscriptions the viewer explicitly allowed.
+    public static func exportOAuthJSON(_ service: Service, at date: Date = Date()) -> String? {
+        guard let account = account(service) else { return nil }
+        return exportOAuthJSON(account, at: date)
+    }
+
+    static func exportOAuthJSON(_ account: QuarkTVAccount, at date: Date = Date()) -> String? {
+        guard !account.deviceID.isEmpty, !account.refreshToken.isEmpty, !account.accessToken.isEmpty else { return nil }
+        let lifetime = account.expiresIn ?? 604_800
+        let start = account.startTime ?? account.expires.map { $0.addingTimeInterval(-lifetime) } ?? date
+        let object: [String: Any] = [
+            "req_id": requestID(deviceID: account.deviceID, time: milliseconds(date)),
+            "access_token": account.accessToken,
+            "refresh_token": account.refreshToken,
+            "start_time": Int(start.timeIntervalSince1970.rounded(.down)),
+            "errno": 0,
+            "error_info": "",
+            "device_id": account.deviceID,
+            "scope": "netdisk",
+            "expires_in": Int(lifetime.rounded(.down)),
+            "status": 0,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// Adopts the OAuth JSON a granted plugin refreshed itself, when it names the same device and a newer issue time.
+    /// The partner rotates `refresh_token` on every refresh, so two stale copies would sign the device out.
+    @discardableResult
+    public static func adoptOAuthJSON(_ service: Service, _ json: String) -> Bool {
+        adoptOAuthJSON(json, current: account(service)) { try? save($0, for: service) }
+    }
+
+    @discardableResult
+    static func adoptOAuthJSON(_ json: String, current: QuarkTVAccount?,
+                               save: (QuarkTVAccount?) -> Void) -> Bool {
+        guard let data = json.data(using: .utf8),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let deviceID = object["device_id"] as? String, !deviceID.isEmpty,
+              let access = object["access_token"] as? String, !access.isEmpty,
+              let refresh = object["refresh_token"] as? String, !refresh.isEmpty,
+              let current, current.deviceID == deviceID,
+              let started = (object["start_time"] as? NSNumber)?.doubleValue else { return false }
+        let start = Date(timeIntervalSince1970: started)
+        let previous = current.startTime ?? current.expires.map { $0.addingTimeInterval(-(current.expiresIn ?? 604_800)) } ?? .distantPast
+        guard start > previous else { return false }
+        let lifetime = (object["expires_in"] as? NSNumber)?.doubleValue
+        let adopted = QuarkTVAccount(deviceID: deviceID, refreshToken: refresh, accessToken: access,
+                                     expires: lifetime.map { start.addingTimeInterval($0) } ?? current.expires,
+                                     startTime: start, expiresIn: lifetime)
+        save(adopted)
+        return true
     }
 
     var signedIn: Bool { !(load()?.refreshToken.isEmpty ?? true) }
@@ -303,7 +374,8 @@ public actor QuarkTV {
         guard !refresh.isEmpty else { return nil }
         let lifetime = (fields["expires_in"] as? NSNumber)?.doubleValue ?? 0
         return QuarkTVAccount(deviceID: deviceID, refreshToken: refresh, accessToken: access,
-                              expires: lifetime > 0 ? now.addingTimeInterval(lifetime) : nil)
+                              expires: lifetime > 0 ? now.addingTimeInterval(lifetime) : nil,
+                              startTime: now, expiresIn: lifetime > 0 ? lifetime : nil)
     }
 
     /// Why a token answer gave no sign-in, for the log: its `errno` and `error_info`, or the partner's `code`.

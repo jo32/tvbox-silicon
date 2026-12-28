@@ -528,11 +528,45 @@ struct ThemeTint: ViewModifier {
     /// since its colors are only readable in it. Here, not on the app's scene, so the Mac's mini player window,
     /// which takes this modifier too, follows it as well.
     @StoredSetting("app.appearance") private var appearance = "system"
+    #if os(macOS)
+    @State private var system = SystemScheme.shared
+    #endif
+    /// What "system" asks for: nothing on iPhone, iPad and Apple TV, the Mac's own look by name (`SystemScheme`).
+    private var systemScheme: ColorScheme? {
+        #if os(macOS)
+        system.scheme
+        #else
+        nil
+        #endif
+    }
     func body(content: Content) -> some View {
         content.tint(Brand.accent)
-            .preferredColorScheme(ColorThemes.shared.customScheme ?? (appearance == "light" ? .light : appearance == "dark" ? .dark : nil))
+            .preferredColorScheme(ColorThemes.shared.customScheme ?? (appearance == "light" ? .light : appearance == "dark" ? .dark : systemScheme))
     }
 }
+
+#if os(macOS)
+/// The Mac's light or dark look, as it changes. Taking a window's preferred scheme away gives its frame the system's look
+/// but leaves its content in the last one: Dark, then System on a light Mac was a dark page under a light toolbar (#10478).
+@MainActor @Observable private final class SystemScheme {
+    static let shared = SystemScheme()
+    private(set) var scheme = SystemScheme.now
+    @ObservationIgnored private var observation: NSKeyValueObservation?
+
+    private init() {
+        observation = NSApplication.shared.observe(\.effectiveAppearance) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self, self.scheme != Self.now else { return }
+                self.scheme = Self.now
+            }
+        }
+    }
+
+    private static var now: ColorScheme {
+        NSApplication.shared.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
+    }
+}
+#endif
 
 extension ColorThemes {
     /// Whether the Mac's own chrome (sidebar, Settings pages) takes the theme; Classic keeps the system's, as before themes.
