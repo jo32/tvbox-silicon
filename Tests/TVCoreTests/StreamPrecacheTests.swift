@@ -133,6 +133,26 @@ import Testing
         #expect(most < 64 << 20, "\(most >> 20) MB ahead of \(read >> 20) MB read")
     }
 
+    /// A plugin's proxy that sends 1 MB of any range: AVPlayer refuses the short answer (-12939), and the rescue handed
+    /// it the same short answer again.
+    @Test func aRescuedFileOfAServerThatCapsRangesIsSentInFull() async throws {
+        let file = Data("\0\0\0\u{18}ftypmp42\0\0\0\0mp42isom".utf8) + Data((0..<1_000_000).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 3) })
+        let origin = try await PrecacheOrigin.start(routes: ["/file.mp4": .data(file, "video/mp4")], rangeCap: 300_000)
+        defer { origin.stop() }
+        let rescued = try await PlaybackRescue.open(origin.url.appending(path: "file.mp4"), headers: [:], trouble: .ignoredRange)
+        defer { PlaybackRescue.stop(rescued.url) }
+        #expect(rescued.rung == "rescue-file")
+        for (range, bytes) in [("bytes=0-", 0..<file.count), ("bytes=0-1", 0..<2), ("bytes=250000-899999", 250_000..<900_000)] {
+            var request = URLRequest(url: rescued.url)
+            request.setValue(range, forHTTPHeaderField: "Range")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let answer = try #require(response as? HTTPURLResponse)
+            #expect(answer.statusCode == 206)
+            #expect(answer.value(forHTTPHeaderField: "Content-Range") == "bytes \(bytes.lowerBound)-\(bytes.upperBound - 1)/\(file.count)")
+            #expect(data == file.subdata(in: bytes))
+        }
+    }
+
     @Test func aPlaylistsFirstSegmentsAreCopiedWhole() async throws {
         let first = Data((0..<(1 << 20)).map { UInt8(truncatingIfNeeded: $0 &+ 11) })
         let second = Data((0..<(1 << 20)).map { UInt8(truncatingIfNeeded: $0 &+ 97) })
@@ -487,7 +507,10 @@ private final class PrecacheOrigin: @unchecked Sendable {
     /// Connections the source has taken: one per request, each closed after its answer.
     var requests: Int { lock.withLock { connections.count } }
 
-    static func start(routes: [String: Route]) async throws -> PrecacheOrigin {
+    /// At most this many bytes per range, however many are asked for.
+    private var rangeCap: Int64?
+
+    static func start(routes: [String: Route], rangeCap: Int64? = nil) async throws -> PrecacheOrigin {
         let listener = try NWListener(using: .tcp, on: .any)
         let built = routes.mapValues { route -> (body: Data, type: String) in
             switch route {
@@ -497,6 +520,7 @@ private final class PrecacheOrigin: @unchecked Sendable {
             }
         }
         let server = PrecacheOrigin(listener, routes: built)
+        server.rangeCap = rangeCap
         listener.newConnectionHandler = { connection in
             server.lock.withLock { server.connections.append(connection) }
             connection.start(queue: .global())
@@ -533,7 +557,8 @@ private final class PrecacheOrigin: @unchecked Sendable {
         if route.type.hasPrefix("video/"), let range, range.hasPrefix("bytes=") {
             let spec = range.dropFirst(6).split(separator: "-", omittingEmptySubsequences: false)
             if spec.count == 2, let low = Int64(spec[0].trimmingCharacters(in: .whitespaces)), low >= 0 {
-                let end = min(Int64(spec[1].trimmingCharacters(in: .whitespaces)) ?? Int64(route.body.count) - 1, Int64(route.body.count) - 1)
+                let end = min(Int64(spec[1].trimmingCharacters(in: .whitespaces)) ?? Int64(route.body.count) - 1, Int64(route.body.count) - 1,
+                              rangeCap.map { low + $0 - 1 } ?? .max)
                 if low <= end {
                     head = "HTTP/1.1 206 Partial Content\r\nContent-Type: \(route.type)\r\nAccept-Ranges: bytes\r\nContent-Range: bytes \(low)-\(end)/\(route.body.count)\r\nContent-Length: \(end - low + 1)\r\nConnection: close\r\n\r\n"
                     body = route.body[Int(low)...Int(end)]

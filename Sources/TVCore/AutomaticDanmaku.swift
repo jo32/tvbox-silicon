@@ -164,17 +164,28 @@ public struct OfficialDanmakuCatalog: Sendable {
     }
     public static func parseIQiyi(_ root: [String: Any], context: PlaybackHistoryContext, matchingMode: DanmakuTitleMatchingMode = .smart) -> DanmakuMapping? {
         let candidates = iqiyiWorks(root)
-        let matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic, matchingMode: matchingMode,
+        let found = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic, matchingMode: matchingMode,
             in: candidates.map { $0.anime })
+        let matches = found.count > 1 ? likelier(found, among: candidates, context: context) : found
         guard matches.count == 1, let matchedAnime = matches.first else { return nil }
-        let matchedCandidates: [(anime: CatalogDanmakuAnime, tracks: [DanmakuTrack])] = candidates.filter { candidate in candidate.anime == matchedAnime }
-        let bestMatch: (anime: CatalogDanmakuAnime, tracks: [DanmakuTrack])? = matchedCandidates.max { lhs, rhs in lhs.tracks.count < rhs.tracks.count }
+        let matchedCandidates: [CatalogWork] = candidates.filter { candidate in candidate.anime == matchedAnime }
+        let bestMatch: CatalogWork? = matchedCandidates.max { lhs, rhs in lhs.tracks.count < rhs.tracks.count }
         guard let match = bestMatch else { return nil }
         let metadata = CatalogDanmakuMatcher.titleMetadata(match.anime.title)
         return DanmakuMapping(provider: "iqiyi", title: match.anime.title, year: match.anime.year ?? metadata.year, tracks: match.tracks, revision: revision)
     }
+    typealias CatalogWork = (anime: CatalogDanmakuAnime, tracks: [DanmakuTrack], short: Bool)
+    /// Of several works with one title and year, those that can be the one playing: a series of 30 episodes and a
+    /// 12-episode short drama are both 新聊斋 (2026), and the series was left without comments (#10465, #10586). The ones that
+    /// have the episode; then the series rather than the short drama, unless the video's own source is one of short dramas.
+    private static func likelier(_ found: [CatalogDanmakuAnime], among works: [CatalogWork], context: PlaybackHistoryContext) -> [CatalogDanmakuAnime] {
+        guard let number = CatalogDanmakuMatcher.explicitEpisodeNumber(context.episodeName) else { return found }
+        let having = found.filter { anime in works.contains { $0.anime == anime && $0.tracks.contains { $0.number == number } } }
+        guard having.count > 1, !context.sourceName.contains("短剧") else { return having }
+        return having.filter { anime in !works.contains { $0.anime == anime && $0.short } }
+    }
     /// The works an iQIYI search answers, with their episodes.
-    static func iqiyiWorks(_ root: [String: Any]) -> [(anime: CatalogDanmakuAnime, tracks: [DanmakuTrack])] {
+    static func iqiyiWorks(_ root: [String: Any]) -> [CatalogWork] {
         let templates = (root["data"] as? [String: Any])?["templates"] as? [[String: Any]] ?? []
         let albums = templates.flatMap { item -> [[String: Any]] in
             if let album = item["albumInfo"] as? [String: Any] { return [album] }
@@ -183,7 +194,7 @@ public struct OfficialDanmakuCatalog: Sendable {
         // Repeated templates for the same album are common; remakes remain ambiguous. Only an album with episodes (or a
         // movie's page) counts: a short clip titled like the show ("狂飙", 片花) has no usable comments (#3839, #3841).
         var seen = Set<String>()
-        return albums.enumerated().compactMap { entry -> (anime: CatalogDanmakuAnime, tracks: [DanmakuTrack])? in
+        return albums.enumerated().compactMap { entry -> CatalogWork? in
             let (index, album) = entry
             guard let rawTitle = album["title"] as? String else { return nil }
             // Channels of viewers' clips and trailers: a show's recap in 353 one-minute pieces stood beside the show.
@@ -210,7 +221,7 @@ public struct OfficialDanmakuCatalog: Sendable {
             let identityParts: [String] = [stableID ?? "", normalizedTitle, parsedYear, trackKeys.joined(separator: ",")]
             let identity: String = identityParts.joined(separator: "|")
             guard seen.insert(identity).inserted else { return nil }
-            return (CatalogDanmakuAnime(id: id, title: title, source: "iqiyi", year: year), tracks)
+            return (CatalogDanmakuAnime(id: id, title: title, source: "iqiyi", year: year), tracks, channel.hasPrefix("短剧"))
         }
     }
     private static func iqiyiTracks(_ album: [String: Any]) -> [DanmakuTrack] {
