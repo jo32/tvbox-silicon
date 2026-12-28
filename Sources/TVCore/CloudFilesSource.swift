@@ -438,11 +438,18 @@ public enum CloudFilesSource {
         sourceKey.hasPrefix(keyPrefix) ? CloudFiles.drive(key: String(sourceKey.dropFirst(keyPrefix.count))) : nil
     }
 
-    static func episode(_ file: CloudFile) -> String { lineName(title(file)) + "$" + Entry(file).token }
+    static func episode(_ file: CloudFile) -> String { lineName(sized(title(file), file)) + "$" + Entry(file).token }
     /// A version of a film, by what tells it apart: "4K" rather than the film's whole name again.
     static func versionEpisode(_ file: CloudFile) -> String {
         let label = title(file).components(separatedBy: " · ").last ?? title(file)
-        return lineName(label) + "$" + Entry(file).token
+        return lineName(sized(label, file)) + "$" + Entry(file).token
+    }
+    /// A version's name with its file size, "4K [2.1 GB]", so the episode pickers can show it under the version
+    /// (#10533): the size is on the file, not in the name the server gives. Only a version, named "… · 4K", and only
+    /// when the server gave a size and the name doesn't already say one.
+    static func sized(_ name: String, _ file: CloudFile) -> String {
+        guard file.size > 0, title(file).contains(" · "), EpisodeFileInfo.size(name) == nil else { return name }
+        return name + " [" + ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file) + "]"
     }
     /// A file's name without its extension.
     static func title(_ file: CloudFile) -> String { file.isFolder ? file.name : (file.name as NSString).deletingPathExtension }
