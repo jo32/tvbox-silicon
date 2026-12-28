@@ -5600,6 +5600,9 @@ struct TVSettingsView: View {
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
 
     @StoredSetting(DownloadLibrary.cachesNextKey) private var cachesNext = false
+    // The remote's skip buttons step by this much (#10694), as on iPhone, iPad and Mac; the player
+    // already reads it, this page just never showed it.
+    @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     var body: some View {
         TVSettingsLayout {
             TVSettingsHero()
@@ -5694,6 +5697,14 @@ struct TVSettingsView: View {
                     }
                 TVSettingsToggle(title: L10n.text("Skip Ad Segments"), isOn: $skipsAds)
                     .accessibilityIdentifier("settings.skipAds")
+                // Selecting the row moves to the next choice, as the other choice rows here do (#10694).
+                TVSettingsAction(title: L10n.text("Skip Interval"),
+                                 value: L10n.text("%lld s", Int(SkipInterval.seconds(skipInterval)))) {
+                    let all = SkipInterval.choices
+                    let current = SkipInterval.seconds(skipInterval)
+                    skipInterval = all[((all.firstIndex(of: current) ?? 0) + 1) % all.count]
+                }
+                .accessibilityIdentifier("settings.skipInterval")
                 TVSettingsToggle(title: L10n.text("Keep Controls Visible"), isOn: $keepsControlsVisible)
                     .accessibilityIdentifier("settings.keepControlsVisible")
                 TVSettingsToggle(title: L10n.text("Hide Fast Lines"), isOn: $hideFastLines)
