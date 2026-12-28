@@ -114,9 +114,13 @@ import Observation
 
     /// One source's search against the deadline. A source with no result for the word still answered.
     public nonisolated static let probe: @Sendable (NovelSource) async -> SourceCheck.Outcome = { source in
+        // A check of every source is a search in all but name: its Cloudflare checks stay out of
+        // sight (#8126), passing silently or failing that source's check.
+        await CloudflareRelay.shared.searchBegan()
         let outcome = await SourceCheck.probe(timeout: .seconds(deadline)) {
             _ = try await NovelRuntime.shared.search(source, keyword: keyword, page: 1)
         }
+        await CloudflareRelay.shared.searchEnded()
         // The source's script reports being offline in words of its own, so the network is asked instead.
         guard outcome.isFailure else { return outcome }
         return await isConnected() ? outcome : .skipped
