@@ -398,6 +398,7 @@ struct AssistantTVPage: View {
             .screenBackdrop()
             .routeDestinations()
             .navigationDestination(isPresented: $assistant.showsSettings) { AssistantSettingsView() }
+            .navigationDestination(isPresented: $assistant.showsServer) { AssistantServerView() }
             .onAppear { assistant.prepare() }
             .toolbar(.hidden, for: .navigationBar)
         }

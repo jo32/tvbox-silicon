@@ -357,6 +357,10 @@ extension MusicPlaybackSelection {
     /// What the relay names a copy of this song's stream fetched ahead (`StreamPrecache`), so AVPlayer reads it as the
     /// format it is: a song's address often names none (an API's `?id=`), and the relay would call it a video. Nil for a
     /// stream not fetched ahead: not on the web, a playlist, or a format whose container isn't known.
+    static let enhancedSuffix = "-enhanced.m4a"
+    /// Plays the copy Music Enhance made, not the file itself.
+    public var isEnhanced: Bool { stream.url.isFileURL && stream.url.lastPathComponent.hasSuffix(Self.enhancedSuffix) }
+
     public var precacheExtension: String? { Self.precacheExtension(url: stream.url, codec: probe.format.codec) }
 
     static func precacheExtension(url: URL, codec: MusicCodec) -> String? {

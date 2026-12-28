@@ -96,11 +96,13 @@ import Testing
     #expect(books.allSatisfy { $0.isAudio })
 }
 
-private func prepareNovelListeningTests() {
+/// Set once however many tests ask at the same time: they run in parallel, and two of them setting it crashed the run.
+private let novelListeningRoot: Void = {
     if NovelRuntime.profilesRoot == nil {
         NovelRuntime.profilesRoot = FileManager.default.temporaryDirectory.appendingPathComponent("novel-listening-tests-\(UUID().uuidString)")
     }
-}
+}()
+private func prepareNovelListeningTests() { novelListeningRoot }
 
 /// A saved table of contents' chapter, asked of its source again (#1840): played on from when its address there is new.
 @Test func audiobookChapterRenewedFromFreshChapters() {

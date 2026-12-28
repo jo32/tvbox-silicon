@@ -34,6 +34,11 @@ public enum ReadingCommunity {
                 && address?.isFileURL != true && ReadingCommunity.isPublic(host: address?.host ?? "source")
         }
 
+        /// A public book by name alone.
+        public init(title: String, author: String?, isNovel: Bool) {
+            self.isNovel = isNovel; self.title = title; self.author = author; cover = nil; isPublic = true
+        }
+
         /// One book from two sources has one key: a hash of its normalized title, and a novel's author.
         public var key: String {
             let text = isNovel ? "novel|" + NovelBook.normalized(title) + "|" + NovelBook.normalizedAuthor(author ?? "") : "comic|" + TitleMatch.normalize(title)

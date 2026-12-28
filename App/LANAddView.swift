@@ -405,7 +405,7 @@ private struct LANReceivedSection: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .keyboardShortcut(.defaultAction)
             }
             .disabled(session.adding)
