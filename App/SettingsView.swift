@@ -1415,6 +1415,7 @@ struct FormSettingsView: View {
     @StoredSetting(PlaybackSpeed.fineControlKey) private var fineSpeedControl = false
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    @StoredSetting(FingerprintSkip.enabledKey) private var detectsSkipTimes = false
     @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
     @StoredSetting(ObjectAudio.key) private var rendersObjectAudio = false
     @StoredSetting(HeadphoneSurround.key) private var surroundsHeadphones = false
@@ -1962,6 +1963,12 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("lookUpSkipTimes"))
+                // Off unless chosen: recognising reads each episode's opening and ending sound again.
+                Toggle(isOn: $detectsSkipTimes) {
+                    FormLabel(symbol: "waveform", tint: .mint, title: L10n.text("Detect Repeated Intros and Outros"), subtitle: L10n.text("Compares each episode's opening and ending sound with the previous episode on this device, and skips the part that repeats. Nothing is uploaded; the sound is read again from the source, which uses extra data."))
+                }
+                .settingsSwitch()
+                .settingsAnchor(.playbackRow("fingerprintSkip"))
                 FormLink(symbol: "circle.dotted", tint: .indigo, title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                 .settingsAnchor(.playbackRow("loadingAnimation"))
                 FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
@@ -3077,6 +3084,8 @@ private extension FormSettingsView {
             keywords: ["skip", "intro", "outro", "跳过", "片头", "片尾"])
         add(.playbackRow("lookUpTimes"), title: L10n.text("Look Up Intro and Outro Times Online"), section: secPlayback,
             keywords: ["intro", "outro", "online", "lookup", "片头", "片尾", "在线"])
+        add(.playbackRow("fingerprintSkip"), title: L10n.text("Detect Repeated Intros and Outros"), section: secPlayback,
+            keywords: ["intro", "outro", "detect", "recognise", "fingerprint", "片头", "片尾", "识别"])
         if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
             add(.playbackRow("dolbyVisionFEL"), title: L10n.text("Full Dolby Vision (FEL)"), section: secPlayback,
                 keywords: ["dolby vision", "dv", "fel", "profile 7", "hdr", "aetherengine", "杜比视界", "杜比", "双层"])
@@ -3292,6 +3301,8 @@ private extension FormSettingsView {
             keywords: ["speed", "step", "0.1", "倍速", "速度", "微调"])
         add(.playbackRow("lookUpSkipTimes"), title: L10n.text("Look Up Intro and Outro Times Online"), section: secPlayback,
             keywords: ["intro", "outro", "online", "lookup", "片头", "片尾", "在线"])
+        add(.playbackRow("fingerprintSkip"), title: L10n.text("Detect Repeated Intros and Outros"), section: secPlayback,
+            keywords: ["intro", "outro", "detect", "recognise", "fingerprint", "片头", "片尾", "识别"])
         add(.playbackRow("loadingAnimation"), title: L10n.text("Loading Animation"), section: secPlayback,
             keywords: ["loading", "spinner", "animation", "加载", "动画"])
         add(.playbackRow("liveLastChannel"), title: L10n.text("Play Last Channel"), section: secPlayback,
@@ -3580,6 +3591,7 @@ struct PlaybackSettingsView: View {
     /// The profile's switch for intros and outros, kept with its times rather than in the app's own defaults.
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    @StoredSetting(FingerprintSkip.enabledKey) private var detectsSkipTimes = false
     @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
     @StoredSetting(ObjectAudio.key) private var rendersObjectAudio = false
     @StoredSetting(HeadphoneSurround.key) private var surroundsHeadphones = false
@@ -3608,6 +3620,15 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.onlineSkipTimes")
                 .settingsAnchor(.playbackRow("lookUpTimes"))
+            }
+            // Off unless chosen: recognising reads each episode's opening and ending sound again.
+            SettingsGroup(footer: L10n.text("Compares each episode's opening and ending sound with the previous episode on this device, and skips the part that repeats. Nothing is uploaded; the sound is read again from the source, which uses extra data.")) {
+                Toggle(isOn: $detectsSkipTimes) {
+                    FormLabel(symbol: "waveform", tint: .mint, title: L10n.text("Detect Repeated Intros and Outros"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.fingerprintSkip")
+                .settingsAnchor(.playbackRow("fingerprintSkip"))
             }
             // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
             if DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) {
@@ -5648,6 +5669,7 @@ struct TVSettingsView: View {
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     @State private var skipsIntros = false
     @StoredSetting(PlaybackSkipLookup.enabledKey) private var looksUpSkipTimes = false
+    @StoredSetting(FingerprintSkip.enabledKey) private var detectsSkipTimes = false
     @StoredSetting(DolbyVisionFEL.key) private var composesDolbyVisionFEL = true
     @StoredSetting(ObjectAudio.key) private var rendersObjectAudio = false
     @StoredSetting(HeadphoneSurround.key) private var surroundsHeadphones = false
@@ -5843,6 +5865,10 @@ struct TVSettingsView: View {
             // Off unless chosen: each lookup tells three outside services what plays (#2653).
             TVSettingsSection(footer: L10n.text("Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.")) {
                 TVSettingsToggle(title: L10n.text("Look Up Intro and Outro Times Online"), isOn: $looksUpSkipTimes)
+            }
+            // Off unless chosen: recognising reads each episode's opening and ending sound again.
+            TVSettingsSection(footer: L10n.text("Compares each episode's opening and ending sound with the previous episode on this device, and skips the part that repeats. Nothing is uploaded; the sound is read again from the source, which uses extra data.")) {
+                TVSettingsToggle(title: L10n.text("Detect Repeated Intros and Outros"), isOn: $detectsSkipTimes)
             }
             TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") + " " + L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 TVSettingsLink(title: L10n.text("Subtitle Style")) { SubtitleStyleView() }

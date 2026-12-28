@@ -2856,6 +2856,8 @@
 
 // Online intro and outro times, opt-in (#2653).
 "Look Up Intro and Outro Times Online" = "オープニングとエンディングの時間をオンラインで調べる";
+"Detect Repeated Intros and Outros" = "繰り返されるオープニングとエンディングを検出";
+"Compares each episode's opening and ending sound with the previous episode on this device, and skips the part that repeats. Nothing is uploaded; the sound is read again from the source, which uses extra data." = "各話の冒頭と終わりの音をこの端末で前の話と比較し、繰り返される部分をスキップします。アップロードはされません。音はソースから再度読み込まれるため、追加のデータ通信が発生します。";
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "ドラマのエピソードや映画のオープニングとエンディングの時間を TheIntroDB、IntroDB、TheOtherDB で調べます。これらのサービスには再生中の作品が伝わります。その時間では「スキップ」ボタンが表示されるだけで、自動ではスキップしません。";
 
 // What the online intro and outro lookup found (#2653).

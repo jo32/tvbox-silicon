@@ -328,6 +328,8 @@ import TVCore
         #endif
         list.append(flag("online_skip_markers", PlaybackSkipLookup.enabledKey, "Look Up Intro and Outro Times Online", page: playback,
                          standard: false, anchor: "skipIntroOutro", keywords: ["intro", "outro", "片头"]))
+        list.append(flag("fingerprint_skip", FingerprintSkip.enabledKey, "Detect Repeated Intros and Outros", page: playback,
+                         standard: false, anchor: "skipIntroOutro", keywords: ["intro", "outro", "detect", "fingerprint", "片头", "片尾", "识别"]))
         list.append(AgentSetting(
             id: "start_speed", key: PlaybackSpeed.key, title: { L10n.text("Start Speed") }, titleKey: "Start Speed", page: playback, kind: .choice,
             choices: { PlaybackSpeed.menuSpeeds().map { .init(value: .number(Double($0)), label: PlaybackSpeed.speedLabel($0)) } },

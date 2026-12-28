@@ -108,6 +108,17 @@ import CoreAudio
     private(set) var restoredPosition: Double?
     private(set) var requestedResumePosition: Double?
     private(set) var skipSettings = EpisodeSkipSettings()
+    /// The intro and outro times recognised from this title's sound (`FingerprintSkip`), kept apart from the
+    /// viewer's own `skipSettings` so detection never overwrites or is saved as theirs.
+    private(set) var detectedSkipTimes = FingerprintSkipTimes()
+    @ObservationIgnored private var fingerprintTask: Task<Void, Never>?
+    @ObservationIgnored private var fingerprintStartedFor: String?
+    /// The times skipping actually uses: the viewer's, with a kind they have not set and the source has not
+    /// marked filled from the recognised ones. The viewer's own settings while recognition is off.
+    var effectiveSkipSettings: EpisodeSkipSettings {
+        guard FingerprintSkip.enabled else { return skipSettings }
+        return detectedSkipTimes.applying(to: skipSettings, sourceKinds: Set(sourceSkips.map(\.kind)))
+    }
     private(set) var position: Double = 0
     private(set) var duration: Double = 0
     private var skipScope: String?
@@ -252,7 +263,7 @@ import CoreAudio
         var notice = skipNotice
         if case .introSkipped = notice, (introNoticeUntil ?? .distantPast) <= Date() { notice = nil; introNoticeUntil = nil }
         if case .introSkipped = notice {} else {
-            notice = skipPass.outroCountdown(time: time, duration: duration, settings: skipSettings)
+            notice = skipPass.outroCountdown(time: time, duration: duration, settings: effectiveSkipSettings)
                 .map { .outroIn(seconds: max(1, Int($0.rounded(.up)))) }
         }
         if notice != skipNotice { skipNotice = notice }
@@ -267,10 +278,23 @@ import CoreAudio
 
     /// The source's credits: skipped by themselves when the viewer has intros and outros skipped and set no times of
     /// their own for this video; otherwise offered while they play.
-    private func updateSourceSkip(time: Double, playing: Bool) {
-        // A source's own markers take priority for each kind. Online markers only fill what it did not supply.
-        let online = remoteSkips.filter { skip in !sourceSkips.contains { $0.kind == skip.kind } }
-        let markers = sourceSkips + online
+    private func updateSourceSkip(time: Double, duration: Double, playing: Bool) {
+        // A source's own markers take priority for each kind. Online markers only fill what it did not supply,
+        // and recognised times outrank online ones. Recognised times skip by themselves through the pass below
+        // while automatic skipping is on, so they are offered as a button only while it is off.
+        let recognised = FingerprintSkip.enabled && !skipSettings.enabled
+            ? detectedSkipTimes.markers(duration: duration).filter { marker in
+                !sourceSkips.contains { $0.kind == marker.kind }
+                    && (marker.kind == .intro ? skipSettings.introEnd == 0 : skipSettings.outroLength == 0)
+              }
+            : []
+        let online = remoteSkips.filter { skip in
+            !sourceSkips.contains { $0.kind == skip.kind } && !recognised.contains { $0.kind == skip.kind }
+                && !(FingerprintSkip.enabled && skipSettings.enabled
+                     && (skip.kind == .intro ? effectiveSkipSettings.introEnd > 0 && skipSettings.introEnd == 0
+                                             : effectiveSkipSettings.outroLength > 0 && skipSettings.outroLength == 0))
+        }
+        let markers = sourceSkips + recognised + online
         let current = PlaybackSkip.current(markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
         #if os(tvOS)
         // Only the TV button expires. Automatic skipping still uses the active marker (#8293).
@@ -401,6 +425,39 @@ import CoreAudio
         settings.save(scope: skipScope, defaults: skipDefaults)
         skipSettings = settings
         skipPass = EpisodeSkipPass()
+        if settings.introEnd > 0, settings.outroLength > 0 { fingerprintTask?.cancel(); fingerprintTask = nil }
+    }
+
+    /// Once the playing item's duration is known, read its opening and ending windows in the background and
+    /// compare them with the previous episode's (`FingerprintSkipCollector`). Nothing is read while recognition
+    /// is off, for a live stream, or once both kinds are set or recognised.
+    private func loadFingerprintSkipIfNeeded(duration length: Double) {
+        guard FingerprintSkip.enabled, let scope = skipScope, let channel = skipChannel, let address = automatic,
+              length.isFinite, length > FingerprintSkip.minimumDuration else { return }
+        let episode = historyContext.map { SkippedPart.file(of: $0) } ?? channel.url.absoluteString
+        let key = scope + "|" + episode
+        guard fingerprintStartedFor != key else { return }
+        fingerprintStartedFor = key
+        detectedSkipTimes = FingerprintSkipStore.shared.load(scope: scope)?.times ?? FingerprintSkipTimes()
+        let manual = skipSettings
+        let sources = GeneratedSubtitles.sources(channel, address: address)
+        fingerprintTask?.cancel()
+        fingerprintTask = Task.detached(priority: .utility) { [weak self] in
+            await FingerprintSkipCollector.collect(scope: scope, episode: episode, sources: sources,
+                                                   duration: length, manual: manual) { times in
+                Task { @MainActor [weak self] in self?.applyDetectedSkipTimes(times, scope: scope) }
+            }
+        }
+    }
+
+    private func applyDetectedSkipTimes(_ times: FingerprintSkipTimes, scope: String) {
+        guard FingerprintSkip.enabled, skipScope == scope else { return }
+        detectedSkipTimes = times
+        // Recognised in time for this episode's opening, it skips this one too; otherwise the next episode,
+        // whose pass has not run yet, is the first it can skip.
+        if skipSettings.enabled, skipSettings.introEnd == 0, times.hasIntro, position < times.introEnd {
+            skipPass = EpisodeSkipPass()
+        }
     }
 
     /// Whether this video keeps skip times: one from a source, not a live channel or a lone address.
@@ -428,10 +485,11 @@ import CoreAudio
     private func updateSkipping(time: Double, duration length: Double, playing: Bool) {
         guard skipScope != nil, !editingSkip, !seekingSegment, pendingResume == nil, !restoringPosition else { return }
         loadRemoteSkipsIfNeeded(duration: length)
-        updateSourceSkip(time: time, playing: playing)
+        loadFingerprintSkipIfNeeded(duration: length)
+        updateSourceSkip(time: time, duration: length, playing: playing)
         updateSkipNotice(time: time, duration: length)
         var pass = skipPass
-        guard let target = pass.target(time: time, duration: length, playing: playing, settings: skipSettings, episode: skipEpisode) else {
+        guard let target = pass.target(time: time, duration: length, playing: playing, settings: effectiveSkipSettings, episode: skipEpisode) else {
             skipPass = pass
             return
         }
@@ -439,7 +497,7 @@ import CoreAudio
         if mpv == nil, item?.seekableTimeRanges.contains(where: { CMTimeRangeContainsTime($0.timeRangeValue, time: destination) }) != true { return }
         skipPass = pass
         // The intro skipped says so, with Undo, rather than jump without a word; the outro had its countdown.
-        if time < skipSettings.introEnd, target == skipSettings.introEnd { showIntroSkipped(from: time) } else { skipNotice = nil }
+        if time < effectiveSkipSettings.introEnd, target == effectiveSkipSettings.introEnd { showIntroSkipped(from: time) } else { skipNotice = nil }
         Diagnostics.shared.record(.info, "player", "skip segment from=\(Int(time)) to=\(Int(target))")
         if let mpv { return mpv.seek(to: target) }
         seekingSegment = true
@@ -4200,6 +4258,7 @@ import CoreAudio
         sync.end()
         requestedResumePosition = nil; restoredPosition = nil
         skipScope = nil; skipSettings = EpisodeSkipSettings(); skipPass = EpisodeSkipPass()
+        fingerprintTask?.cancel(); fingerprintTask = nil; fingerprintStartedFor = nil; detectedSkipTimes = FingerprintSkipTimes()
         skipNotice = nil; introNoticeUntil = nil; introNoticeScope = nil
         position = 0; duration = 0; editingSkip = false; resumeAfterEditing = false; seekingSegment = false
         skipLookup?.cancel(); skipLookup = nil; skipLookupRevision = UUID()
@@ -4368,6 +4427,10 @@ import CoreAudio
         skipScope = channel.skipScope
         sync.begin(scope: subtitleScope, showName: channel.historyContext?.videoName)
         skipSettings = skipScope.map { EpisodeSkipSettings.load(scope: $0, defaults: skipDefaults) } ?? EpisodeSkipSettings()
+        fingerprintTask?.cancel(); fingerprintTask = nil; fingerprintStartedFor = nil
+        detectedSkipTimes = FingerprintSkip.enabled
+            ? skipScope.flatMap { FingerprintSkipStore.shared.load(scope: $0)?.times } ?? FingerprintSkipTimes()
+            : FingerprintSkipTimes()
         #if DEBUG
         // `-qaSkipTimes <intro end>,<outro length>`: skipping on with those times for this video, not saved (#4420).
         if let times = UserDefaults.standard.string(forKey: "qaSkipTimes")?.split(separator: ",").compactMap({ Double($0) }), times.count == 2 {
