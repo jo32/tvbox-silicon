@@ -64,7 +64,7 @@ public enum AgentServerPrompt {
         // `</` would end the script element the text is in.
         let text = JSONValue.string(template(device: device, cable: false)).jsonText.replacingOccurrences(of: "</", with: "<\\/")
         var page = asset("connect.html")
-        for (name, words) in ["title": "Connect Agents", "about": "Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on a computer in the same Wi-Fi or Tailscale network. It holds the key to this app: give it only to your own agent.",
+        for (name, words) in ["title": "Connect Agents", "about": "Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on your computer. It holds the key to this app: give it only to your own agent.",
                               "copy": "Copy Prompt", "copied": "Copied"] {
             page = page.replacingOccurrences(of: "{{\(name)}}", with: LANDrop.escape(L10n.text(words)))
         }

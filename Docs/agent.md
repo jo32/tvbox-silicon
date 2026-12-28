@@ -193,15 +193,20 @@ with the assistant itself off. The design follows TikPiko's phone server.
 - `AgentServer` (TVCore) is an MCP server over HTTP at `http://<address>:8795/mcp` (revision 2026-07-28 and the older
   ones, tools only). `AssistantServer` (App) gives it `AppAgentTools`, asks the viewer and keeps what was done lately;
   `AssistantServerView` is the page. One call runs at a time.
-- **Who gets in:** only addresses of the same network, this machine, a cable, and Tailscale (100.64.0.0/10,
-  fd7a:115c:a1e0::/48); never cellular, never a request with an `Origin` (web pages). The app contains no VPN: from
-  elsewhere, Tailscale has to run on both devices.
+- **From any network:** `AgentRelay` (TVCore) keeps a WebSocket open to the Worker `yingxia-agents`
+  (`Services/agent-relay`), which gives the app the address `https://yingxia-agents.getmegaportal.com/<22 letters>/mcp`
+  and passes requests down it. It needs a Yingxia account: the Worker asks yingxia-accounts whose session the app sent.
+  The address is made from the key, so New Key changes it. On by default with Connect Agents; Connect from Anywhere
+  turns it off. The key itself is taken there too, as it only travels over HTTPS.
+- **Who gets in directly:** only addresses of the same network, this machine, a cable, and Tailscale (100.64.0.0/10,
+  fd7a:115c:a1e0::/48); never cellular, never a request with an `Origin` (web pages; also through the relay).
 - **The key** is in the Keychain. The prompt's script (`ScriptAssets/agent/yingxia.py`, plain Python 3) never sends
   it: it signs a word from the app and the message (HMAC-SHA256), each word is good for one request, and the app signs
   its answer. What is sent over Wi-Fi isn't encrypted beyond the Wi-Fi's own. `Authorization: Bearer <key>` is taken
-  only from this machine, a cable and Tailscale, unless Accept the Key over Wi-Fi is on.
+  only from this machine, a cable, Tailscale and the relay, unless Accept the Key over Wi-Fi is on.
 - **The script:** lists the tools, calls one, or is an MCP server on standard input and output
-  (`claude mcp add yingxia -- python3 /path/yingxia.py stdio`). For an iPhone or iPad it also tries the cable.
+  (`claude mcp add yingxia -- python3 /path/yingxia.py stdio`). It tries the Wi-Fi addresses, for an
+  iPhone or iPad the cable, then the relay.
 - **Asking:** `read` tools (which also open and play) run at once. A `change` asks in a system alert on the device,
   over the player and sheets too, unless Ask Before Changes is off there, which lasts until the app closes; a
   `destructive` tool always asks. No answer in two minutes is a no. With another app in front, an iPhone

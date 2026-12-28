@@ -15,7 +15,7 @@ import UserNotifications
 /// What reads, opens or plays runs at once; a change asks on this device first, and removing or overwriting always does.
 @MainActor @Observable final class AssistantServer {
     static let shared = AssistantServer()
-    private static let onKey = "assistant.server", wifiKey = "assistant.server.keyOnWiFi", secret = "server key"
+    private static let onKey = "assistant.server", wifiKey = "assistant.server.keyOnWiFi", relayKey = "assistant.server.relay", secret = "server key"
 
     private(set) var isOn = UserDefaults.standard.bool(forKey: AssistantServer.onKey)
     private(set) var state = AgentServer.State.off
@@ -25,6 +25,15 @@ import UserNotifications
     var takesKeyOnWiFi = UserDefaults.standard.bool(forKey: AssistantServer.wifiKey) {
         didSet { UserDefaults.standard.set(takesKeyOnWiFi, forKey: Self.wifiKey); server?.takesKeyOnWiFi = takesKeyOnWiFi }
     }
+    /// Whether agents can also come from other networks, through Yingxia's relay (`AgentRelay`).
+    var usesRelay = UserDefaults.standard.object(forKey: AssistantServer.relayKey) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(usesRelay, forKey: Self.relayKey); update() }
+    }
+    private(set) var relayState = AgentRelay.State.off
+    /// The address that works from any network.
+    var relayAddress: String? { usesRelay && !key.isEmpty && AccountStore.shared.signedIn ? AgentRelay.address(for: key) : nil }
+    /// An agent can get in one way or the other: with no Wi-Fi only the relay is left.
+    var isReady: Bool { if case .ready = state { true } else { relayState == .connected } }
     /// Whether a change asks first. Off only until the app closes or the server is turned off.
     var asks = true
 
@@ -43,6 +52,7 @@ import UserNotifications
 
     @ObservationIgnored private weak var store: Store?
     @ObservationIgnored private var server: AgentServer?
+    @ObservationIgnored private var relay: AgentRelay?
     @ObservationIgnored private var context: AgentToolContext?
     @ObservationIgnored private var question: AssistantServerQuestion?
     @ObservationIgnored private var wasAway = false
@@ -82,11 +92,11 @@ import UserNotifications
                 guard let self, self.wasAway else { return }
                 self.wasAway = false
                 #if os(iOS)
-                if BackgroundRun.shared.ranThroughout, case .ready = self.state { return }
+                if BackgroundRun.shared.ranThroughout, self.isReady { return }
                 #endif
                 Task {
                     while self.current != nil { try? await Task.sleep(for: .seconds(1)) }
-                    self.server?.stop()
+                    self.server?.stop(); self.relay?.stop()
                     self.update()
                 }
             }
@@ -99,7 +109,20 @@ import UserNotifications
         guard self.store !== store else { return }
         self.store = store
         context = AgentToolContext(store: store)
+        followAccount()
         update()
+    }
+
+    /// The relay comes and goes with the Yingxia account.
+    private func followAccount() {
+        let before = AccountStore.shared.signedIn
+        withObservationTracking { _ = AccountStore.shared.signedIn } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                if AccountStore.shared.signedIn != before { self.relay?.stop(); self.update() }
+                self.followAccount()
+            }
+        }
     }
 
     func turn(_ on: Bool) {
@@ -120,7 +143,7 @@ import UserNotifications
         leave()
         AgentKeychain().set(nil, Self.secret)
         key = Self.savedKey()
-        server?.stop()
+        server?.stop(); relay?.stop()
         server?.key = key
         update()
     }
@@ -147,7 +170,7 @@ import UserNotifications
     }
 
     private func update() {
-        guard isOn, store != nil else { server?.stop(); return }
+        guard isOn, store != nil else { server?.stop(); relay?.stop(); return }
         if key.isEmpty { key = Self.savedKey() }
         look()
         if server == nil {
@@ -161,8 +184,13 @@ import UserNotifications
             made.page = AgentServerPrompt.page(device: Self.device)
             #endif
             server = made
+            // Encrypted all the way to Yingxia's own relay, so the key itself is taken too.
+            relay = AgentRelay { [weak made] in await made?.reply(to: $0, isPrivate: true) ?? AgentHTTPReply(status: 503) }
+            relay?.onState = { [weak self] in self?.relayState = $0 }
         }
         server?.start()
+        // Only with a Yingxia account.
+        if usesRelay, let session = AccountKeychain.token(), AccountStore.shared.signedIn { relay?.start(key: key, session: session) } else { relay?.stop() }
     }
 
     // MARK: What the viewer hands over
@@ -172,9 +200,9 @@ import UserNotifications
     /// The addresses to try, the likeliest first. An agent on this Mac itself needs neither network.
     private var hosts: [String] {
         #if os(macOS)
-        ["127.0.0.1"] + addresses.local + [addresses.tailnet].compactMap { $0 }
+        ["127.0.0.1"] + addresses.local + [addresses.tailnet, relayAddress].compactMap { $0 }
         #else
-        addresses.local + [addresses.tailnet].compactMap { $0 }
+        addresses.local + [addresses.tailnet, relayAddress].compactMap { $0 }
         #endif
     }
 
