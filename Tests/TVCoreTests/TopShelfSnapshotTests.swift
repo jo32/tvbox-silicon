@@ -39,6 +39,27 @@ struct TopShelfSnapshotTests {
         #expect(!later.sameContent(as: nil))
     }
 
+    @Test func clearingHistoryReplacesTheWatchingRow() throws {
+        // #10455: after the history is cleared the next write holds no watching row, so the extension stops
+        // showing the deleted titles; a favorite row written alongside stays.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("topshelf-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let storage = TopShelfStorage(root: folder)
+        let watched = TopShelfItem(id: "a", title: "Title", link: .watch(id: "a", profile: "main"))
+        let favorite = TopShelfItem(id: "b", title: "Favorite", link: .favorite(id: "b", profile: "main"))
+        try storage.write(TopShelfSnapshot(profile: "main", sections: [
+            TopShelfSection(id: "watching", title: "Continue Watching", items: [watched]),
+            TopShelfSection(id: "favorites", title: "Favorites", items: [favorite]),
+        ]))
+        let cleared = TopShelfSnapshot(profile: "main", sections: [
+            TopShelfSection(id: "watching", title: "Continue Watching", items: []),
+            TopShelfSection(id: "favorites", title: "Favorites", items: [favorite]),
+        ])
+        #expect(!cleared.sameContent(as: storage.read()))
+        try storage.write(cleared)
+        #expect(storage.read()?.sections.map(\.id) == ["favorites"])
+    }
+
     @Test func rowsLiveInTheContainersCaches() throws {
         // An Apple TV refuses a folder at the App Group container's top level (NSCocoaErrorDomain 513); Caches is writable.
         let container = URL(fileURLWithPath: "/private/var/mobile/Containers/Shared/AppGroup/ABC", isDirectory: true)
