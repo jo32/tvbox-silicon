@@ -116,6 +116,7 @@ struct AssistantPanel: View {
         .sheet(isPresented: $assistant.showsServer) {
             NavigationStack {
                 AssistantServerView()
+                    .routeDestinations()
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { assistant.showsServer = false } }
                     }

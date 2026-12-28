@@ -5449,7 +5449,12 @@
 "Claude Code, Codex, Cursor and other agents can control Yingxia on this device: search, play, change settings and manage sources. They need no model set up here." = "Claude Code, Codex, Cursor 등의 에이전트가 이 기기의 映匣를 제어할 수 있습니다. 검색, 재생, 설정 변경, 소스 관리가 가능합니다. 여기에서 모델을 설정할 필요는 없습니다.";
 "An agent's changes are asked about on this device. When this is off, they aren't until Yingxia closes; removing things and overwriting scripts always is." = "에이전트가 변경하기 전에 이 기기에서 확인합니다. 끄면 映匣를 종료할 때까지 확인하지 않습니다. 삭제와 스크립트 덮어쓰기는 항상 확인합니다.";
 "Leave this page open and you can use other apps: the agent stays connected, which uses more battery." = "이 페이지를 열어 두면 다른 앱을 사용해도 에이전트 연결이 유지됩니다. 배터리는 더 많이 사용됩니다.";
-"For MCP clients that connect to the Wi-Fi address themselves. Others on the Wi-Fi could read the key, so turn this on only at home. The prompt works without it and never sends the key." = "Wi-Fi 주소로 직접 연결하는 MCP 클라이언트용입니다. 같은 Wi-Fi의 다른 사람이 키를 읽을 수 있으니 집에서만 켜세요. 프롬프트는 이 설정 없이도 작동하며 키를 보내지 않습니다.";
+"Activity" = "활동";
+"Nothing Yet" = "아직 없음";
+"The last 20 things agents did since Yingxia opened." = "Yingxia를 연 뒤 에이전트가 한 최근 작업 20개입니다.";
+"For MCP clients that take an address: send the key as a bearer token. The prompt needs none of this." = "주소를 입력하는 MCP 클라이언트용입니다. 키를 Bearer 토큰으로 보내세요. 프롬프트를 쓰면 필요 없습니다.";
+"Others on the Wi-Fi could read the key, so turn this on only at home. The prompt works without it and never sends the key." = "같은 Wi-Fi의 다른 사람이 키를 읽을 수 있으니 집에서만 켜세요. 프롬프트는 이 설정 없이도 작동하며 키를 보내지 않습니다.";
+"Agents that have the old key or address can no longer connect. Copy the prompt again for yours." = "이전 키나 주소를 쓰는 에이전트는 더 이상 연결할 수 없습니다. 내 에이전트에는 프롬프트를 다시 복사해 주세요.";
 "Accept the Key over Wi-Fi" = "Wi-Fi로 키 사용 허용";
 "MCP Server" = "MCP 서버";
 "New Key" = "새 키";
