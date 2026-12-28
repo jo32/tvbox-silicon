@@ -4390,6 +4390,8 @@ struct VideoDetailView: View {
     private var episodeCoverPoster: Video { video.poster != nil ? video : detail ?? video }
     /// Play takes over focus from the loading placeholder; otherwise nothing is focused once details load.
     @FocusState private var playFocused: Bool
+    /// This page's claim on Discover's headline Play, so a page leaving cannot withdraw its successor's.
+    @State private var embedPlayOwner = UUID()
     #if os(tvOS)
     /// Apple TV's page: scrolled past the hero (the backdrop frosts), the hero's other buttons, the full synopsis.
     @State private var tvScrolled = false
@@ -7061,6 +7063,21 @@ struct EpisodeDropdownLabel: View {
 #endif
 
 extension VideoDetailView {
+    /// What Discover's headline Play starts (#6941, #4597): the episode `playControl` picks for the full
+    /// page — watched last, or the next one once it is finished, else the active line's first.
+    private var headlineEpisode: (episode: Episode, continues: Bool)? {
+        guard let detail else { return nil }
+        let continuation = watchHistory?.continuation(in: detail.episodes)
+        guard let first = continuation ?? activeEpisodes.first ?? detail.episodes.first else { return nil }
+        return (first, first.id == continuation?.id)
+    }
+
+    /// The headline offer's identity: a new season, line or episode re-offers it.
+    private var headlineKey: String {
+        let headline = headlineEpisode
+        return "\(embed?.season ?? 0)|\(activeFlag)|\(headline?.episode.id ?? "")|\(headline?.continues ?? false)"
+    }
+
     /// Discover's title page (`DetailEmbed`): the source's episodes in the page's own rows. An episode opens the player,
     /// as on iPad, and plays as on this page: history, resume, lines, quality and the source's sign-ins are the same.
     @ViewBuilder func embedded(_ embed: DetailEmbed) -> some View {
@@ -7106,6 +7123,19 @@ extension VideoDetailView {
         // Its buttons are Liquid Glass, as on the watch page.
         .environment(\.glassControls, true)
         .task { if detail == nil { await loadDetail() } }
+        // The title page's main button becomes Play once there is an episode to start (#6941, #4597).
+        .onChange(of: headlineKey, initial: true) { _, _ in
+            if let headline = headlineEpisode { embed.play.offer(owner: embedPlayOwner, continues: headline.continues) }
+            else { embed.play.withdraw(owner: embedPlayOwner) }
+        }
+        .onChange(of: embed.play.requests) { _, _ in
+            if let headline = headlineEpisode { startRequest { await play(headline.episode) } }
+        }
+        // Back from a page pushed over this one: the offer was withdrawn as it left, and the key has not
+        // changed since, so offer it again.
+        .onAppear {
+            if let headline = headlineEpisode { embed.play.offer(owner: embedPlayOwner, continues: headline.continues) }
+        }
         // The season is part of the id (#3312): sources list a show's seasons under the same video id, so
         // switching seasons changes embed.season but not detail?.id — without it the stills task never re-ran
         // and kept the previous season's stills while the episode names (from the reloaded source detail)
@@ -7116,7 +7146,10 @@ extension VideoDetailView {
         .onChange(of: embed.season) { _, _ in
             if let flag = seasonFlag { preferenceChosenFlag = nil; selectedFlag = flag }
         }
-        .onDisappear { requestTask?.cancel() }
+        .onDisappear {
+            requestTask?.cancel()
+            embed.play.withdraw(owner: embedPlayOwner)
+        }
         #if os(tvOS)
         .fullScreenCover(item: $bundleSignIn) { pending in
             CatPawSignInView(client: client, provider: pending.provider) { retryAfterSignIn() }
@@ -7265,6 +7298,33 @@ extension VideoDetailView {
     }
 }
 
+/// Discover's headline Play (#6941, #4597): the embedded episode list offers what it would play, and the
+/// title page's main button asks for it, so a match the page already found is played instead of searched
+/// for again. Playing itself stays in `VideoDetailView.play`, with its quality choice, sign-ins and resume.
+/// One offer at a time: a source or season change replaces the embedded page, and the page leaving must
+/// not withdraw its successor's offer, so each offer carries its page's token.
+@MainActor @Observable final class DetailEmbedPlay {
+    private(set) var canPlay = false
+    private(set) var continues = false
+    @ObservationIgnored private var owner: UUID?
+    private(set) var requests = 0
+
+    func offer(owner: UUID, continues: Bool) {
+        self.owner = owner
+        if !canPlay { canPlay = true }
+        if self.continues != continues { self.continues = continues }
+    }
+
+    func withdraw(owner: UUID) {
+        guard self.owner == owner else { return }
+        self.owner = nil
+        if canPlay { canPlay = false }
+        if continues { continues = false }
+    }
+
+    func play() { if canPlay { requests += 1 } }
+}
+
 /// What Discover's title page asks of the video page whose episodes it shows (`DiscoverSourceEpisodes`).
 struct DetailEmbed {
     /// The title the page is about, so TMDB's stills need no lookup.
@@ -7274,6 +7334,8 @@ struct DetailEmbed {
     let catalogFallback: () -> AnyView
     /// Change Source in the episodes' heading.
     let changeSource: () -> Void
+    /// The title page's headline Play, offered by this page's episodes (#6941, #4597).
+    let play: DetailEmbedPlay
     /// The app's light or dark look. The page draws in its art's own (white text on dark art), and its sheets
     /// inherited that while their background follows the app: All Episodes went white on white at full height.
     let appColorScheme: ColorScheme

@@ -46,6 +46,8 @@ struct DiscoverDetailView: View {
     @State private var airCalendarShown = false
     /// The title on the viewer's sources, searched while the page is on screen.
     @State private var sources: DiscoverSources?
+    /// What the embedded episode list would play, for the main button (#6941, #4597).
+    @State private var embedPlay = DetailEmbedPlay()
     #if os(tvOS)
     /// Whether the page plays its trailer behind the title by itself (#6905).
     @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
@@ -318,7 +320,7 @@ struct DiscoverDetailView: View {
                         PosterImage(url: selection.value.still ?? details?.backdrop).aspectRatio(16.0 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 16))
                         Text(selection.value.name).font(.title2.bold())
                         Text(selection.value.overview).lineSpacing(4)
-                        sourceButton
+                        episodeSheetButton
                     }.padding(20)
                 }.navigationTitle(selection.value.name)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { episode = nil } } }
@@ -681,7 +683,31 @@ struct DiscoverDetailView: View {
     }
     #endif
 
+    /// The page's main button: Continue Playing where the viewer left off, else Play once the page's own
+    /// search has a match with episodes to play (#6941, #4597) — that search already found the source, so
+    /// the button no longer sends the viewer to search for it again. Until then it is Search Sources.
     @ViewBuilder private var sourceButton: some View {
+        #if os(iOS)
+        if let entry = resumeEntry { continueButton(entry) }
+        else if embedPlay.canPlay { playButton }
+        else { searchButton }
+        #else
+        if embedPlay.canPlay { playButton } else { searchButton }
+        #endif
+    }
+
+    /// Play, or Continue on the matched source, starting where the embedded episode list would.
+    private var playButton: some View {
+        Button { embedPlay.play() } label: {
+            Label(L10n.text(embedPlay.continues ? "Continue" : "Play"), systemImage: "play.fill")
+                .font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                .modifier(DiscoverSourcePlate(dark: dark))
+        }.buttonStyle(.plain).accessibilityIdentifier("discover.play")
+    }
+
+    /// In a catalog episode's sheet the button keeps its old job: the headline Play may start another
+    /// episode than the one the sheet is about.
+    @ViewBuilder private var episodeSheetButton: some View {
         #if os(iOS)
         if let entry = resumeEntry { continueButton(entry) } else { searchButton }
         #else
@@ -782,7 +808,7 @@ struct DiscoverDetailView: View {
         }
         #endif
         if let sources {
-            DiscoverSourceEpisodes(sources: sources, item: followItem, searchName: searchName, appColorScheme: appColorScheme, selectedSeason: $seasonNumber, changing: $changingSources,
+            DiscoverSourceEpisodes(sources: sources, item: followItem, searchName: searchName, appColorScheme: appColorScheme, selectedSeason: $seasonNumber, changing: $changingSources, play: embedPlay,
                                    seasonControl: { number in seasons.isEmpty ? nil : AnyView(catalogSeasonMenu(number)) }) { number in
                 if number == nil || number == catalogSeason {
                     catalogEpisodes(showsSeasonControl: number == nil)
@@ -1616,6 +1642,8 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
     @Binding var selectedSeason: Int?
     /// Change Source is presented by the detail page, not here (#9038); this only asks for it.
     @Binding var changing: Bool
+    /// The detail page's headline Play, offered by the embedded episode list (#6941, #4597).
+    let play: DetailEmbedPlay
     let seasonControl: (Int) -> AnyView?
     @ViewBuilder let catalogEpisodes: (Int?) -> CatalogEpisodes
     /// The keyword and source this title is searched by (#8141).
@@ -1644,7 +1672,7 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
                 VideoDetailView(video: chosen.video, client: CatalogClient(site: chosen.site, origin: config.origin, jarURL: config.spiderURL),
                                 embed: DetailEmbed(work: item, season: number, seasonControl: seasonControl(number),
                                                    catalogFallback: { AnyView(catalogEpisodes(number)) },
-                                                   changeSource: { changing = true }, appColorScheme: appColorScheme),
+                                                   changeSource: { changing = true }, play: play, appColorScheme: appColorScheme),
                                 onDetailFailed: { [sources, chosen] in sources.dropFailed(chosen) })
                     .id(chosen.id)
             } else {
@@ -2425,12 +2453,13 @@ extension DiscoverDetailView {
             }.shadow(color: .black.opacity(0.4), radius: 12)
             HStack(alignment: .top, spacing: 56) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Button { tvFindSources() } label: {
-                        Label(L10n.text(findSourcesTitle), systemImage: "magnifyingglass")
+                    Button { if embedPlay.canPlay { embedPlay.play() } else { tvFindSources() } } label: {
+                        Label(L10n.text(embedPlay.canPlay ? (embedPlay.continues ? "Continue" : "Play") : findSourcesTitle),
+                              systemImage: embedPlay.canPlay ? "play.fill" : "magnifyingglass")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(DiscoverTVActionStyle(height: 82, font: 30))
-                    .accessibilityIdentifier("discover.findSources")
+                    .accessibilityIdentifier(embedPlay.canPlay ? "discover.play" : "discover.findSources")
                     HStack(spacing: 6) {
                         if details?.trailer != nil {
                             tvIconButton("play.rectangle", "Trailer", "discover.detail.playTrailer") { trailerShown = true }
