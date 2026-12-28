@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Controls the app Yingxia on another device, over the Wi-Fi both are on, Tailscale or an iPhone's cable. Needs only Python 3.
+"""Controls the app Yingxia on another device, over the Wi-Fi both are on, an iPhone's cable or the internet. Needs only Python 3.
   python3 yingxia.py                             the tools and what they take
   python3 yingxia.py call TOOL ['{json}'|@file]  runs one and prints its answer
   python3 yingxia.py stdio                       an MCP server on standard input and output, for MCP clients"""
-import hashlib, hmac, http.client, json, os, plistlib, socket, struct, sys, threading
+import hashlib, hmac, http.client, json, os, plistlib, socket, ssl, struct, sys, threading, urllib.parse
 KEY, HOSTS = os.environ.get("YINGXIA_KEY", "{{key}}"), os.environ.get("YINGXIA_HOSTS", "{{hosts}}").split()
 CABLE, PORT = os.environ.get("YINGXIA_CABLE", "{{cable}}") == "yes", int(os.environ.get("YINGXIA_PORT", "8795"))
+LAST = [""]
 class Trouble(Exception): pass
 
 def mux():  # the system's own service for iPhones on a cable (usbmuxd)
@@ -30,26 +31,39 @@ def wired():
             if ask(s, MessageType="Connect", DeviceID=phone["DeviceID"], PortNumber=socket.htons(PORT)).get("Number") == 0: return s
             s.close()
     except (OSError, AttributeError): pass
-def connect():
-    for host in list(HOSTS):
-        try: s = socket.create_connection((host, PORT), 4)
-        except OSError: continue
-        HOSTS.remove(host); HOSTS.insert(0, host); s.settimeout(300); return s
-    s = wired() if CABLE else None
-    if s: s.settimeout(300); return s
-    raise Trouble("Yingxia doesn't answer. It has to be open, with Assistant > Connect Agents turned on (on an iPhone or iPad, leave that page open before going to another app), and on the same Wi-Fi or Tailscale network as this computer. If its network has changed since, copy the prompt again. If macOS asks whether this app may find devices on the local network, allow it (System Settings > Privacy & Security > Local Network). Some guest and office networks keep devices apart: then use Tailscale on both" + (", or plug in the cable and tap Trust." if CABLE else "."))
+def far(url):  # through Yingxia's server, which passes messages on to the app
+    link = urllib.parse.urlsplit(url); secure = link.scheme == "https"; s = socket.create_connection((link.hostname, link.port or (443 if secure else 80)), 10)
+    return ssl.create_default_context().wrap_socket(s, server_hostname=link.hostname) if secure else s
+def doors():  # the ways to the app, the last one that worked first: how to open it, its name and the path there
+    near, away = [h for h in HOSTS if "://" not in h], [h for h in HOSTS if "://" in h]; wait = 2 if away else 4
+    ways = [(h, lambda h=h: socket.create_connection((h, PORT), wait), "127.0.0.1", "/mcp") for h in near]
+    if CABLE: ways.append(("cable", wired, "127.0.0.1", "/mcp"))
+    ways += [(h, lambda h=h: far(h), urllib.parse.urlsplit(h).netloc, urllib.parse.urlsplit(h).path) for h in away]
+    return sorted(ways, key=lambda way: way[0] != LAST[0])
+def enter():  # a connection to the app, and its word to sign
+    why = ""
+    for name, open_it, host, path in doors():
+        link = http.client.HTTPConnection(host); link.auto_open = 0
+        try:
+            link.sock = open_it()
+            if not link.sock: continue
+            link.sock.settimeout(20); link.request("POST", path, b"", {"Authorization": "Signed", "User-Agent": "yingxia-agent"}); reply = link.getresponse(); said = reply.read()
+            kind, _, word = (reply.getheader("WWW-Authenticate") or "").partition(" ")
+            if kind == "Signed" and word: link.sock.settimeout(300); LAST[0] = name; return link, path, word
+            why = json.loads(said)["error"]["message"] if "://" in name and said.startswith(b"{") else "What answers at %s isn't Yingxia." % name
+        except (OSError, http.client.HTTPException, ValueError, KeyError) as error: why = "%s: %s" % (name, error)
+        link.close()
+    raise Trouble("Yingxia doesn't answer. It has to be open, with Assistant > Connect Agents turned on (on an iPhone or iPad, leave that page open before going to another app). On another network than this computer it also needs Connect from Anywhere on that page and a Yingxia account signed in. If the network or the key has changed since, or Connect from Anywhere was turned on later, copy the prompt again. If macOS asks whether this app may find devices on the local network, allow it." + (" (%s)" % why if why else ""))
 def mark(words): return hmac.new(KEY.encode(), words.encode(), "sha256").hexdigest()
 def send(body, headers={}):  # the key is never sent: it signs a word from the app and the message, and the app signs its answer
-    link = http.client.HTTPConnection("127.0.0.1"); link.auto_open = 0; link.sock = connect()
+    link, path, word = enter()
     try:
-        link.request("POST", "/mcp", b"", {"Authorization": "Signed"}); reply = link.getresponse(); reply.read()
-        kind, _, word = (reply.getheader("WWW-Authenticate") or "").partition(" ")
-        if kind != "Signed" or not word: raise Trouble("What answers there isn't Yingxia. Copy the prompt from the app again.")
         total = hashlib.sha256(body).hexdigest()
-        link.request("POST", "/mcp", body, dict(headers, **{"Authorization": "Signed %s.%s.%s" % (word, total, mark("ask %s %s" % (word, total))), "Content-Type": "application/json", "Connection": "close"}))
+        link.request("POST", path, body, dict(headers, **{"User-Agent": "yingxia-agent", "Authorization": "Signed %s.%s.%s" % (word, total, mark("ask %s %s" % (word, total))), "Content-Type": "application/json", "Connection": "close"}))
         reply = link.getresponse(); back = reply.read()
     except (OSError, http.client.HTTPException): raise Trouble("The connection was lost. Yingxia has to stay open. Check with app_state how things stand before trying again.")
     finally: link.close()
+    if reply.status in (413, 429, 502, 503, 504) and not reply.getheader("X-Signed"): raise Trouble(json.loads(back)["error"]["message"] if back.startswith(b"{") else "Yingxia's server answered %s." % reply.status)
     if reply.status == 401: raise Trouble("The key is no longer right. Copy the prompt from the app again.")
     if not hmac.compare_digest(reply.getheader("X-Signed") or "", mark("reply %s %s" % (word, hashlib.sha256(back).hexdigest()))): raise Trouble("The answer didn't come from this Yingxia, so it was thrown away. Copy the prompt from the app again.")
     return back

@@ -1,4 +1,4 @@
-Control Yingxia for me. It is a video app (sources, Live TV, music, comics, novels) that is open on my {{device}}, on the same Wi-Fi or Tailscale network as this computer. The app has tools to search, play, change settings and manage sources; the script below reaches them.
+Control Yingxia for me. It is a video app (sources, Live TV, music, comics, novels) that is open on my {{device}}. The app has tools to search, play, change settings and manage sources; the script below reaches them.
 
 1. Save the script at the end as `yingxia.py` in a new folder outside any repository. It holds the key to my app, so don't commit, upload or show it. It needs only Python 3 (on Windows use `py` instead of `python3`). If there is no Python here, tell me how to get it.
 2. Run `python3 yingxia.py`. It lists the tools and what they take. If it can't connect it says what I have to do: tell me, and try again when I say so.

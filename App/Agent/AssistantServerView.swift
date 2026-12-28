@@ -27,6 +27,12 @@ struct AssistantServerView: View {
     }
     private var asks: Binding<Bool> { Binding(get: { server.asks }, set: { server.asks = $0 }) }
 
+    /// Yingxia's server takes only people with an account.
+    private var needsSignIn: Bool { !AccountStore.shared.signedIn || server.relayState == .signedOut }
+    private var fromAnywhere: Binding<Bool> {
+        Binding(get: { server.usesRelay }, set: { on in withAnimation(ContinuousMotion.settle) { server.usesRelay = on } })
+    }
+
     private static var about: String {
         L10n.text("Claude Code, Codex, Cursor and other agents can control Yingxia on this device: search, play, change settings and manage sources. They need no model set up here.")
     }
@@ -34,26 +40,25 @@ struct AssistantServerView: View {
         L10n.text("An agent's changes are asked about on this device. When this is off, they aren't until Yingxia closes; removing things and overwriting scripts always is.")
     }
     private static var promptNote: String {
-        L10n.text("Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on a computer in the same Wi-Fi or Tailscale network. It holds the key to this app: give it only to your own agent.")
+        L10n.text("Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on your computer. It holds the key to this app: give it only to your own agent.")
     }
     private static var networkNote: String {
-        L10n.text("To connect from anywhere, install Tailscale on this device and on the computer, and sign in to the same account on both.")
+        L10n.text("With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi.")
     }
     private static var wifiNote: String {
         L10n.text("For MCP clients that connect to the Wi-Fi address themselves. Others on the Wi-Fi could read the key, so turn this on only at home. The prompt works without it and never sends the key.")
     }
 
     private var status: String {
-        switch server.state {
-        case .ready:
+        if server.isReady {
             if server.isAsking { return L10n.text("Waiting for Your Answer") }
             return server.current.map { AssistantActivity($0.call).running } ?? L10n.text("Ready")
-        case .failed: return L10n.text("Not Available")
-        case .off, .starting: return L10n.text("Starting…")
         }
+        if case .failed = server.state { return L10n.text("Not Available") }
+        return L10n.text("Starting…")
     }
     private var problem: String? {
-        guard case .failed(let why) = server.state else { return nil }
+        guard !server.isReady, case .failed(let why) = server.state else { return nil }
         return L10n.text("It couldn't start (%@). Turn it off and on again.", why)
     }
 
@@ -75,7 +80,9 @@ struct AssistantServerView: View {
                 TVSettingsSection(footer: Self.asksNote) {
                     TVSettingsToggle(title: L10n.text("Ask Before Changes"), isOn: asks)
                 }
-                TVSettingsSection(title: L10n.text("MCP Server"), footer: ([server.addresses.tailnet].compactMap { $0 } + server.addresses.local).map { AgentServerAddresses.url($0) }.joined(separator: "\n") + "\n" + Self.networkNote) {
+                TVSettingsSection(title: L10n.text("MCP Server"), footer: Self.networkNote) {
+                    TVSettingsToggle(title: L10n.text("Connect from Anywhere"), isOn: fromAnywhere)
+                    if server.usesRelay, needsSignIn { TVSettingsLink(title: L10n.text("Sign In to Yingxia")) { AccountView() } }
                     TVSettingsAction(title: L10n.text("New Key")) { server.renewKey() }
                 }
                 if !server.visits.isEmpty {
@@ -113,8 +120,15 @@ struct AssistantServerView: View {
                         .settingsSwitch()
                 }
                 SettingsGroup(title: L10n.text("MCP Server"), footer: Self.networkNote) {
+                    Toggle(isOn: fromAnywhere) { FormLabel(symbol: "globe", tint: .blue, title: L10n.text("Connect from Anywhere")) }
+                        .settingsSwitch()
+                        .accessibilityIdentifier("assistant.server.relay")
+                    if server.usesRelay, needsSignIn {
+                        FormLink(symbol: "person.crop.circle", tint: .blue, title: L10n.text("Sign In to Yingxia")) { AccountView() }
+                    } else if let url = server.relayAddress {
+                        copyRow("link", .indigo, L10n.text("Internet Address"), L10n.text(server.relayState == .connected ? "Connected" : "Connecting…"), url)
+                    }
                     if let host = server.addresses.tailnet { addressRow("network", .indigo, "Tailscale", host) }
-                    else { BackupActionLabel(symbol: "network", tint: .indigo, title: "Tailscale", value: L10n.text("Not Connected")) }
                     #if os(macOS)
                     addressRow("desktopcomputer", .blue, L10n.text("This Mac"), "127.0.0.1")
                     #endif

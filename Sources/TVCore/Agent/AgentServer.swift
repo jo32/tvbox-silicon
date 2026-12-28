@@ -3,8 +3,8 @@ import Foundation
 import Network
 
 /// Lets agents on other machines use the app's tools (Docs/agent.md "Other agents"): a small MCP server, reached over
-/// the Wi-Fi both are on, an iPhone's cable (the computer's usbmuxd, which arrives here as loopback) or the viewer's
-/// Tailscale network. Every request needs the key. The script in the prompt (ScriptAssets/agent) never sends it: it
+/// the Wi-Fi both are on, an iPhone's cable (the computer's usbmuxd, which arrives here as loopback), the viewer's
+/// Tailscale network, or from anywhere through Yingxia's relay (`AgentRelay`). Every request needs the key. The script in the prompt (ScriptAssets/agent) never sends it: it
 /// signs a word it gets here, good for one request, so nobody else on the Wi-Fi can read the key or repeat a request.
 /// The key itself is taken only from this machine, a cable and Tailscale, unless the viewer allows it on Wi-Fi.
 @MainActor public final class AgentServer {
@@ -170,7 +170,7 @@ import Network
         return .signed(word: parts[0], body: parts[1])
     }
 
-    func reply(to request: AgentHTTPRequest, isPrivate: Bool) async -> AgentHTTPReply {
+    public func reply(to request: AgentHTTPRequest, isPrivate: Bool) async -> AgentHTTPReply {
         // Web pages have no business here, whatever name they reached it by.
         guard request.headers["origin"] == nil else { return AgentHTTPReply(status: 403) }
         if request.path == "/connect", let page {
