@@ -114,6 +114,7 @@ $WIDGET_DEPENDENCIES
     sources:
       - path: ../../AppTests/PlaybackHistoryTests.swift
       - path: ../../AppTests/SubtitlePlaybackTests.swift
+      - path: ../../AppTests/DanmakuResizeTests.swift
       - path: ../../AppTests/DiscoverSearchNameTests.swift
       - path: ../../AppTests/DiscoverBackupTests.swift
       - path: ../../AppTests/HDRConversionTests.swift

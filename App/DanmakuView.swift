@@ -598,11 +598,17 @@ final class DanmakuEngine: @unchecked Sendable {
             // Changes restart at the player's current time; past comments never replay with a new style.
             // Moving back more than a moment, or a large forward jump between frames, also clears the old placements; the
             // player's clock can step back a few milliseconds after a stall or a rate change, and seeks reset it anyway.
-            let restarted = layout == nil || size != self.size || area != self.area || textScale != self.textScale || spacing != self.spacing
+            let restarted = layout == nil || area != self.area || textScale != self.textScale || spacing != self.spacing
                 || speed != self.speed || scroll != self.scroll || top != self.top || bottom != self.bottom
                 || time < lastTime - 0.3 || time > lastTime + 2
-            if restarted {
-                restart(at: time, size: size, area: area, textScale: textScale, spacing: spacing, speed: speed, scroll: scroll, top: top, bottom: bottom)
+            if restarted || size != self.size {
+                configure(size: size, area: area, textScale: textScale, spacing: spacing, speed: speed, scroll: scroll, top: top, bottom: bottom)
+                if restarted {
+                    active = []
+                    next = comments.partitioningIndex { $0.time >= time }
+                } else {
+                    reflow(at: time)
+                }
             }
             // Repeated paused frames draw the same placements without draining a dense track's queue.
             let advances = restarted || time > lastTime
@@ -692,17 +698,28 @@ final class DanmakuEngine: @unchecked Sendable {
         return image
     }
 
-    private func restart(at time: Double, size: CGSize, area: DanmakuArea, textScale: Double, spacing: Double,
-                         speed: Double, scroll: Bool, top: Bool, bottom: Bool) {
+    private func configure(size: CGSize, area: DanmakuArea, textScale: Double, spacing: Double,
+                           speed: Double, scroll: Bool, top: Bool, bottom: Bool) {
         self.size = size; self.area = area; self.textScale = textScale; self.spacing = spacing
         self.speed = speed; self.scroll = scroll; self.top = top; self.bottom = bottom
         fontSize = Self.fontSize(in: size, textScale: textScale)
         layout = DanmakuLayout(width: size.width, height: size.height * 0.96, laneHeight: fontSize * spacing, scrollArea: area.share,
                                lines: area.lines, scrollDuration: 9 * DanmakuStyle.scrollDurationMultiplier(speed))
-        active = []
-        var low = 0, high = comments.count
-        while low < high { let mid = (low + high) / 2; if comments[mid].time < time { low = mid + 1 } else { high = mid } }
-        next = low
+    }
+
+    /// Rotation changes the lanes, not the playback clock. Reserve the new lanes in arrival order at the
+    /// original start times. Fresh IDs replace the synchronized layers' old paths in the same transaction.
+    private func reflow(at time: Double) {
+        guard var layout else { return }
+        active = active.compactMap { item in
+            let old = item.placement
+            let duration = old.speed > 0 ? layout.scrollDuration : layout.fixedDuration
+            guard time - old.start <= duration,
+                  let placement = layout.place(old.comment, width: old.width, at: old.start) else { return nil }
+            serial += 1
+            return Active(id: serial, placement: placement, image: item.image, size: item.size)
+        }
+        self.layout = layout
     }
 }
 
