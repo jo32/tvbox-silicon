@@ -177,7 +177,10 @@ struct DouyinLoginView: View {
     }()
     @State private var error: String?
     @State private var loading = true
-    static let page = URL(string: "https://www.douyin.com/")!
+    // Douyin's home page now serves phones an app-download landing page with no sign-in
+    // entry, even with the desktop user agent. Its SSO page is the sign-in form itself
+    // (text-message code and QR), and it sets the session cookie on douyin.com.
+    static let page = URL(string: "https://sso.douyin.com/")!
 
     var body: some View {
         VStack(spacing: 0) {
