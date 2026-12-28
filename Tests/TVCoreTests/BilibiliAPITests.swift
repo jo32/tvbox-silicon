@@ -12,6 +12,18 @@ import Testing
         #expect(BilibiliAPI.pageURL(bvid: "BV1xx411c7mD/../x") == nil)
     }
 
+    /// A reply to a reply is sent into the same thread and names whom it answers.
+    @Test func commentsAreSentWhereTheyBelong() throws {
+        func made(_ id: Int, _ name: String) throws -> BilibiliAPI.Comment {
+            try #require(BilibiliAPI.comment(["rpid": .number(Double(id)), "mid": .number(7), "member": .object(["uname": .string(name)])]))
+        }
+        let root = try made(10, "甲"), answer = try made(11, "乙")
+        #expect(root.mid == 7)
+        #expect(BilibiliAPI.commentFields("好", aid: 5, root: nil, to: nil) == ["type": "1", "oid": "5", "plat": "1", "message": "好"])
+        #expect(BilibiliAPI.commentFields("好", aid: 5, root: root, to: root) == ["type": "1", "oid": "5", "plat": "1", "message": "好", "root": "10", "parent": "10"])
+        #expect(BilibiliAPI.commentFields("好", aid: 5, root: root, to: answer) == ["type": "1", "oid": "5", "plat": "1", "message": "回复 @乙 :好", "root": "10", "parent": "11"])
+    }
+
     @Test func creditLinksOpenTheirCategory() throws {
         let json: [String: JSONValue] = [
             "vod_id": .string("BV1"), "vod_name": .string("T"),

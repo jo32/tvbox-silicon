@@ -2087,6 +2087,14 @@
 "Most Favorited" = "お気に入り順";
 "Most Played" = "再生数順";
 "Newest" = "新着順";
+"Add a Comment" = "コメントを書く";
+"Comment as %@" = "%@としてコメント";
+"Reply to %@" = "%@に返信";
+"Reply" = "返信";
+"Sign in to Bilibili to comment" = "ビリビリにサインインしてコメント";
+"Delete this comment?" = "このコメントを削除しますか？";
+"It is deleted on Bilibili too." = "ビリビリからも削除されます。";
+"Bilibili wants to check it's you first. Post this one in the Bilibili app or on its website." = "ビリビリが本人確認を求めています。このコメントはビリビリのアプリかウェブサイトで投稿してください。";
 "No comments yet." = "まだコメントはありません。";
 "Rankings" = "ランキング";
 "Related Videos" = "関連動画";
