@@ -15,9 +15,10 @@ struct AssistantServerView: View {
             // The network changes while the page is open: Tailscale is turned on, another Wi-Fi is joined.
             .task { while !Task.isCancelled { server.look(); try? await Task.sleep(for: .seconds(3)) } }
             #if os(iOS)
-            // An iPhone that falls asleep drops the agent.
+            // While the page is open the agent stays connected, also with another app in front.
+            .onAppear { server.isShown = true }
             .onChange(of: server.isOn, initial: true) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
-            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; server.isShown = false }
             #endif
     }
 
@@ -135,10 +136,10 @@ struct AssistantServerView: View {
         .animation(ContinuousMotion.settle, value: server.visits.first?.id)
     }
 
-    /// iOS stops the server with the app; the Mac doesn't.
+    /// iOS stops the server with the app unless it is kept running (`BackgroundRun`); the Mac doesn't.
     private static var openNote: String {
         #if os(iOS)
-        " " + L10n.text("Keep Yingxia open on screen while the agent works.")
+        " " + L10n.text("Leave this page open and you can use other apps: the agent stays connected, which uses more battery.")
         #else
         ""
         #endif

@@ -5446,7 +5446,7 @@
 "Claude Code, Codex, Cursor and other agents can control Yingxia on this device: search, play, change settings and manage sources. They need no model set up here." = "Claude Code, Codex, Cursor 등의 에이전트가 이 기기의 映匣를 제어할 수 있습니다. 검색, 재생, 설정 변경, 소스 관리가 가능합니다. 여기에서 모델을 설정할 필요는 없습니다.";
 "An agent's changes are asked about on this device. When this is off, they aren't until Yingxia closes; removing things and overwriting scripts always is." = "에이전트가 변경하기 전에 이 기기에서 확인합니다. 끄면 映匣를 종료할 때까지 확인하지 않습니다. 삭제와 스크립트 덮어쓰기는 항상 확인합니다.";
 "Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on a computer in the same Wi-Fi or Tailscale network. It holds the key to this app: give it only to your own agent." = "같은 Wi-Fi 또는 Tailscale 네트워크에 있는 컴퓨터의 에이전트(Claude Code, Codex, Cursor 등)에 프롬프트를 붙여넣으세요. 이 앱을 제어하는 키가 들어 있으니 내 에이전트에게만 주세요.";
-"Keep Yingxia open on screen while the agent works." = "에이전트가 작업하는 동안 映匣를 화면에 열어 두세요.";
+"Leave this page open and you can use other apps: the agent stays connected, which uses more battery." = "이 페이지를 열어 두면 다른 앱을 사용해도 에이전트 연결이 유지됩니다. 배터리는 더 많이 사용됩니다.";
 "To connect from anywhere, install Tailscale on this device and on the computer, and sign in to the same account on both." = "어디서나 연결하려면 이 기기와 컴퓨터에 모두 Tailscale을 설치하고 같은 계정으로 로그인하세요.";
 "For MCP clients that connect to the Wi-Fi address themselves. Others on the Wi-Fi could read the key, so turn this on only at home. The prompt works without it and never sends the key." = "Wi-Fi 주소로 직접 연결하는 MCP 클라이언트용입니다. 같은 Wi-Fi의 다른 사람이 키를 읽을 수 있으니 집에서만 켜세요. 프롬프트는 이 설정 없이도 작동하며 키를 보내지 않습니다.";
 "Accept the Key over Wi-Fi" = "Wi-Fi로 키 사용 허용";
