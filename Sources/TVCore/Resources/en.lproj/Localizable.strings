@@ -5467,3 +5467,4 @@
 "Sends to Bilibili as %@" = "Sends to Bilibili as %@";
 "Sign in to Bilibili in Settings to send it there too." = "Sign in to Bilibili in Settings to send it there too.";
 "Sent to Yingxia, but not to Bilibili: %@" = "Sent to Yingxia, but not to Bilibili: %@";
+"Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged." = "Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged.";
