@@ -34,3 +34,41 @@ private func transportStream(packets: Int = 6) -> Data {
     let tagged = Data(Array("ID3".utf8) + Array(repeating: 0, count: 40)) + transportStream()
     #expect(MediaPayload.transportStream(tagged) == tagged)
 }
+
+private func videoPacket(_ payload: [UInt8]) -> Data {
+    // A video PES starting after a short adaptation field.
+    let header: [UInt8] = [0x47, 0x41, 0, 0x30, 1, 0, 0, 0, 1, 0xE0, 0, 0, 0x80, 0, 0]
+    return Data(header + payload + [UInt8](repeating: 0xFF, count: 188 - header.count - payload.count))
+}
+
+@Test func repeatedVideoDelimitersKeepPacketOffsets() {
+    let aud: [UInt8] = [0, 0, 0, 1, 9, 0xF0]
+    let parameters: [UInt8] = [0, 0, 1, 0x67, 0x64, 1, 0, 0, 0, 1, 0x68, 0xEB]
+    let slice: [UInt8] = [0, 0, 1, 0x65, 0x88]
+    let padding = [UInt8](repeating: 0, count: aud.count)
+    let normal = videoPacket(aud + slice)
+    let input = normal + videoPacket(aud + aud + slice) + normal + videoPacket(aud + parameters + aud + slice)
+    let expected = normal + videoPacket(aud + padding + slice) + normal + videoPacket(aud + parameters + padding + slice)
+    for split in 564...input.count {
+        var filter = HLSVideoDelimiters()
+        var result = filter.filter(input.prefix(split))
+        result.append(filter.filter(input.dropFirst(split), last: true))
+        #expect(result == expected)
+    }
+}
+
+@Test func leavesOtherPacketsAndTruncatedTailsAlone() {
+    let aud: [UInt8] = [0, 0, 1, 9, 0xF0]
+    let slice: [UInt8] = [0, 0, 1, 0x41, 0xAA]
+    let packet = videoPacket(aud + aud + slice)
+    var stream = videoPacket(aud + slice + aud + slice)
+    for (index, value) in [(1, 1), (3, 0xB0), (4, 255), (9, 0xC0), (12, 0xA0), (14, 255)] {
+        var other = packet
+        other[index] = UInt8(value)
+        stream.append(other)
+    }
+    stream.append(packet.prefix(85))
+    var filter = HLSVideoDelimiters()
+    let first = filter.filter(stream)
+    #expect(first + filter.filter(Data(), last: true) == stream)
+}

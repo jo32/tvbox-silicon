@@ -27,6 +27,10 @@ struct MangaBookshelfView: View {
     var body: some View {
         let entries = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }), shelf = self.entries.map(\.volume)
         BookshelfStage(volumes: shelf, style: style, filter: category == .all ? nil : category.title, clear: { category = .all },
+                       refresh: {
+                           // The check the toolbar's Check for Updates starts, waited for so the spinner stays while it runs.
+                           await store.refreshShelf()
+                       },
                        read: { open($0, entries, reads: true) }, details: { open($0, entries, reads: false) }) { volume, label in
             if let entry = entries[volume.id] { RouteLink { MangaDetailView(comic: entry.comic) } label: { label } }
         } menu: { volume in

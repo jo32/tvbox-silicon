@@ -505,6 +505,38 @@ private func temporaryCache() -> SubtitleResourceCache {
         #expect(SubtitleFileChoiceStore.latestChoice(for: "show", excluding: "ep5", defaults) == first)
     }
 
+    /// #10484: a cached film whose source left the subscription plays under an offline scope, and
+    /// the subtitle picked for it online comes back instead of asking for a manual add again.
+    @Test func anOfflineScopeFindsThePickKeptUnderTheOldAddress() throws {
+        let name = "SubtitleFileChoiceOfflineTests-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        let online = EpisodeSkipSettings.scope(origin: URL(string: "https://example.com/tv.json")!,
+                                               source: "wanou", video: "anora")
+        let offline = EpisodeSkipSettings.scope(origin: URL(string: "tvbox-offline://download/wanou")!,
+                                                source: "wanou", video: "anora")
+        let picked = candidate("assrt", "anora"), other = candidate("assrt", "other")
+        SubtitleFileChoiceStore.remember(picked, for: online, episode: "ep1", defaults)
+        SubtitleFileChoiceStore.remember(other, for: online, episode: "ep2", defaults)
+
+        #expect(SubtitleFileChoiceStore.choice(for: offline, episode: "ep1", defaults) == picked)
+        #expect(SubtitleFileChoiceStore.choice(for: offline, episode: "ep3", defaults) == nil)
+        #expect(SubtitleFileChoiceStore.latestChoice(for: offline, excluding: "ep3", defaults) == other)
+        // Another title, and a scope that is not offline, are not bridged.
+        let elsewhere = EpisodeSkipSettings.scope(origin: URL(string: "tvbox-offline://download/wanou")!,
+                                                  source: "wanou", video: "elsewhere")
+        #expect(SubtitleFileChoiceStore.choice(for: elsewhere, episode: "ep1", defaults) == nil)
+        let moved = EpisodeSkipSettings.scope(origin: URL(string: "https://other.example/tv.json")!,
+                                              source: "wanou", video: "anora")
+        #expect(SubtitleFileChoiceStore.choice(for: moved, episode: "ep1", defaults) == nil)
+
+        // Off picked offline wins over the online pick, and off online stops the reuse.
+        SubtitleFileChoiceStore.remember(nil, for: offline, episode: "ep1", defaults)
+        #expect(SubtitleFileChoiceStore.choice(for: offline, episode: "ep1", defaults) == nil)
+        SubtitleFileChoiceStore.remember(nil, for: online, episode: "ep3", defaults)
+        #expect(SubtitleFileChoiceStore.latestChoice(for: offline, excluding: "ep3", defaults) == nil)
+    }
+
     @Test func aReusedSourceNeedsAFileOfThisEpisode() {
         let previous = candidate("s", "old", title: "Show.S01E03")
         let hint = SubtitleHint(title: "Show", season: 1, episode: 4)

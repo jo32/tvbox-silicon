@@ -322,6 +322,8 @@ struct MoreView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                // Send Feedback, which otherwise sits at the bottom of Settings (#10044).
+                MoreFeedbackEntry(list: layout == .list)
             }
             .pageContainer()
         }
@@ -700,6 +702,8 @@ private struct TabBarEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tabs: PhoneTabs
     @State private var done = false
+    /// This editor hid the music strip, so leaving it brings the strip back exactly once.
+    @State private var hidStrip = false
     /// Edit Tab Bar › Icons (#5525), over the editor so leaving it doesn't end the editor's own Done or Cancel.
     @State private var showsIcons = false
     /// Edit Tab Bar › Long Press (#9361), over the editor for the same reason.
@@ -771,9 +775,11 @@ private struct TabBarEditor: View {
         // that while this page was still on More's path brought it back, or crashed when it was mid-pop (#1231).
         .onDisappear {
             if done { save(tabs) }
-            store.music.stripGivesWay = false
+            if hidStrip { hidStrip = false; store.music.showStrip() }
         }
-        .onAppear { if !sidebar { store.music.stripGivesWay = true } }
+        .onAppear {
+            if !sidebar, !hidStrip { hidStrip = true; store.music.hideStrip() }
+        }
         // The real tab bar covered Reset in the bottom toolbar, and a tap on it left the page mid-edit. The preview
         // above stands in for it; the iPad's sidebar has no tab bar to hide (#355).
         .toolbar(sidebar ? .automatic : .hidden, for: .tabBar)
@@ -1294,6 +1300,55 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
                 return IndexPath(item: 0, section: Section.bar.rawValue)
             }
             return proposedIndexPath
+        }
+    }
+}
+
+/// Send Feedback as a card at the foot of the More tab, so it is easy to find without going through Settings (#10044).
+private struct MoreFeedbackEntry: View {
+    let list: Bool
+    @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
+    private let tint = Brand.indigo
+
+    var body: some View {
+        RouteLink { FeedbackView() } label: {
+            if list {
+                HStack(spacing: 12) {
+                    glyph(30)
+                    Text(L10n.text("Send Feedback")).font(.body.weight(.medium)).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 14).frame(height: 52)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.06)) }
+                .contentShape(.rect(cornerRadius: 14))
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    glyph(42)
+                    Text(L10n.text("Send Feedback")).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
+                .background {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(LinearGradient(colors: [tint.opacity(0.24), tint.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
+                .contentPanel(cornerRadius: 22)
+                .contentShape(.rect(cornerRadius: 22))
+            }
+        }
+        .buttonStyle(LiftButtonStyle())
+        .accessibilityIdentifier("more.feedback")
+    }
+
+    @ViewBuilder private func glyph(_ size: CGFloat) -> some View {
+        if iconStyle == .kubai {
+            GlyphTile(symbol: "k-messages-square-indigo", tint: tint, size: size)
+        } else {
+            Image(systemName: "bubble.left.and.text.bubble.right.fill")
+                .font(.system(size: size * 0.6)).foregroundStyle(tint)
+                .frame(width: size, height: size, alignment: .topLeading)
         }
     }
 }

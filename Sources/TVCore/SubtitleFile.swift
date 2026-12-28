@@ -92,6 +92,14 @@ enum SubtitleFile {
     /// A subtitle file's bytes, counted as they arrive: one that grows past `limit` is dropped then, not once it has
     /// all been held in memory. A Content-Length over the limit is refused before the body.
     static func download(_ url: URL, headers: [String: String], session: URLSession = .shared, limit: Int = largest) async throws -> Data {
+        // A subtitle saved beside a cached video: read from disk, with no network or headers.
+        if url.isFileURL {
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+            guard size <= limit else { throw SubtitleLoadError.tooLarge }
+            let data = try Data(contentsOf: url)
+            guard data.count <= limit else { throw SubtitleLoadError.tooLarge }
+            return data
+        }
         // A file beside the video in Cloud Files: fetched from the drive with the drive's own headers.
         if CloudFiles.isFile(url) {
             let source = try await CloudFiles.source(url)

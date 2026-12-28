@@ -93,6 +93,9 @@ public actor CloudflareRelay {
     public func searchBegan() { searches += 1 }
     public func searchEnded() { searches = max(0, searches - 1) }
 
+    /// Whether a search is running, so its checks stay out of sight.
+    var searching: Bool { searches > 0 }
+
     // MARK: Clearances
 
     func clearance(for host: String) -> CloudflareClearance? {

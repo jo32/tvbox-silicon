@@ -960,15 +960,29 @@ struct NovelReaderView: View {
             if readingAway {
                 VStack {
                     Spacer()
-                    Button { returnToReading() } label: {
-                        Label(L10n.text("Back to Reading"), systemImage: "waveform")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 16).padding(.vertical, 10)
-                            .glassSurface(.regular, in: Capsule())
+                    HStack(spacing: 10) {
+                        Button { returnToReading() } label: {
+                            Label(L10n.text("Back to Reading"), systemImage: "waveform")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 16).padding(.vertical, 10)
+                                .glassSurface(.regular, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("novel.reader.backToReading")
+                        // Paused, the capsule covered the page with no visible way to end the reading (#10528):
+                        // stopping was only in the panel's long-press menu. This ends it and the capsule goes.
+                        Button { readAloud.stop() } label: {
+                            Image(systemName: "xmark")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(width: 40, height: 40)
+                                .glassSurface(.regular, in: Circle())
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("Stop Reading Aloud"))
+                        .accessibilityIdentifier("novel.reader.stopReading")
                     }
-                    .buttonStyle(.plain)
                     .foregroundStyle(controlColors.text)
-                    .accessibilityIdentifier("novel.reader.backToReading")
                     .padding(.bottom, chrome ? 120 : 28)
                 }
                 .transition(.opacity)

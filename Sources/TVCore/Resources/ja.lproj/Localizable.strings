@@ -1364,6 +1364,7 @@
 "Finding the live stream" = "ライブ配信を探しています";
 "Getting the file from the drive" = "ドライブからファイルを取得しています";
 "Repackaging the video for this device" = "このデバイス向けに動画を変換しています";
+"The video could not be converted for this device. Switch the player engine or try another line." = "この動画はこのデバイス向けに変換できませんでした。プレイヤーエンジンを切り替えるか、別の回線を試してください。";
 "Reading the video" = "動画を読み込んでいます";
 "Preparing the cached video for this device · %lld%%" = "このデバイス用にキャッシュを準備しています · %lld%%";
 "Opening the cached video" = "保存したキャッシュを開いています";
@@ -2138,8 +2139,6 @@
 "Start Over" = "最初から";
 "Hide Sources That Aren't Working (%lld)" = "動作していないソースを隠す（%lld）";
 "Sources come from your subscriptions, so a source is hidden rather than deleted. To delete a whole subscription, open it in Settings." = "ソースは配信設定から読み込まれるため、1つずつ削除はできず、非表示にします。配信設定ごと削除するには「設定」で開いてください。";
-"This Source Is Hidden" = "このソースは非表示です";
-"It stays out of Watch Now and search. Hidden sources are listed at the end of the Sources page." = "「今すぐ観る」と検索に表示されません。非表示のソースは「配信ソース」ページの最後に並びます。";
 
 /* Subtitle archives (#576 M1b) */
 "The archive is damaged." = "アーカイブが壊れています。";
@@ -4499,6 +4498,10 @@
 "Play Original Quality…" = "オリジナル画質で再生…";
 "Quark TV Sign-In" = "Quark TV サインイン";
 "UC TV Sign-In" = "UC TV サインイン";
+"Original Quality TV Sign-Ins" = "オリジナル画質の TV サインイン";
+"Lets this subscription's JAR sources play original quality with your UC TV or Quark TV sign-in. Other sign-ins stay in the source's own Config Center." = "この購読の JAR ソースが、UC TV または Quark TV のサインインでオリジナル画質を再生できるようにします。その他のサインインはソース自身の設定センターで行います。";
+"UC TV" = "UC TV";
+"Quark TV" = "Quark TV";
 "Full Dolby Vision (FEL)" = "完全な Dolby Vision（FEL）";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "Dolby Vision プロファイル 7 のフル拡張レイヤー（FEL、UHD ブルーレイの 2 層形式）を AetherEngine で 2 つのレイヤーを合成して、本来のグレーディングどおりに再生します。再生エンジンが「自動」のときも同じです。オフにするとベースレイヤーだけを再生します。";
 "Lossless Atmos & DTS:X" = "ロスレス Atmos と DTS:X";
@@ -5475,3 +5478,4 @@
 "Sends to Bilibili as %@" = "「%@」としてbilibiliに送信";
 "Sign in to Bilibili in Settings to send it there too." = "設定でbilibiliにサインインすると、そちらにも送信できます。";
 "Sent to Yingxia, but not to Bilibili: %@" = "Yingxiaには送信しましたが、bilibiliには送信できませんでした：%@";
+"Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged." = "自動では各ソースの宣言されたランタイムに従います。ここで選んだ種類はおすすめソース選択の種類フィルターだけを変更し、ソースの動作は変わりません。";

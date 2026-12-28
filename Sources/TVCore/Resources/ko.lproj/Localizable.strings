@@ -1364,6 +1364,7 @@
 "Finding the live stream" = "라이브 스트림을 찾는 중";
 "Getting the file from the drive" = "드라이브에서 파일을 가져오는 중";
 "Repackaging the video for this device" = "이 기기에 맞게 비디오를 다시 패키징하는 중";
+"The video could not be converted for this device. Switch the player engine or try another line." = "이 기기에 맞게 동영상을 변환하지 못했습니다. 재생 엔진을 바꾸거나 다른 회선을 사용해 보세요.";
 "Reading the video" = "비디오를 읽는 중";
 "Preparing the cached video for this device · %lld%%" = "이 기기에 맞게 캐시된 비디오를 준비하는 중 · %lld%%";
 "Opening the cached video" = "캐시된 비디오를 여는 중";
@@ -2138,8 +2139,6 @@
 "Start Over" = "처음부터";
 "Hide Sources That Aren't Working (%lld)" = "작동하지 않는 소스 숨기기(%lld)";
 "Sources come from your subscriptions, so a source is hidden rather than deleted. To delete a whole subscription, open it in Settings." = "소스는 구독에서 가져오므로 삭제하지 않고 숨깁니다. 구독 전체를 삭제하려면 설정에서 해당 구독을 여세요.";
-"This Source Is Hidden" = "이 소스는 숨겨져 있음";
-"It stays out of Watch Now and search. Hidden sources are listed at the end of the Sources page." = "‘지금 보기’와 검색에 표시되지 않습니다. 숨긴 소스는 ‘소스’ 페이지 맨 아래에 표시됩니다.";
 
 /* Subtitle archives (#576 M1b) */
 "The archive is damaged." = "압축 파일이 손상되었습니다.";
@@ -4499,6 +4498,10 @@
 "Play Original Quality…" = "원본 화질로 재생…";
 "Quark TV Sign-In" = "Quark TV 로그인";
 "UC TV Sign-In" = "UC TV 로그인";
+"UC TV" = "UC TV";
+"Quark TV" = "Quark TV";
+"Original Quality TV Sign-Ins" = "원본 화질 TV 로그인";
+"Lets this subscription's JAR sources play original quality with your UC TV or Quark TV sign-in. Other sign-ins stay in the source's own Config Center." = "이 구독의 JAR 소스가 UC TV 또는 Quark TV 로그인으로 원본 화질을 재생할 수 있게 합니다. 다른 로그인은 소스 자체 설정 센터에서 합니다.";
 "Full Dolby Vision (FEL)" = "완전한 돌비 비전(FEL)";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "돌비 비전 프로필 7의 풀 향상 레이어(FEL, UHD 블루레이의 2레이어 형식)를 AetherEngine에서 두 레이어를 합성해 원래 색보정대로 재생합니다. 재생 엔진이 '자동'일 때도 마찬가지입니다. 끄면 기본 레이어만 재생합니다.";
 "Lossless Atmos & DTS:X" = "무손실 Atmos 및 DTS:X";
@@ -5475,3 +5478,4 @@
 "Sends to Bilibili as %@" = "%@(으)로 Bilibili에 보내기";
 "Sign in to Bilibili in Settings to send it there too." = "설정에서 Bilibili에 로그인하면 거기에도 보낼 수 있습니다.";
 "Sent to Yingxia, but not to Bilibili: %@" = "Yingxia에는 보냈지만 Bilibili에는 보내지 못했습니다: %@";
+"Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged." = "자동은 각 소스의 선언된 런타임을 따릅니다. 여기서 선택한 유형은 추천 소스 선택기의 유형 필터만 바꾸며, 소스의 실행 방식은 바뀌지 않습니다.";

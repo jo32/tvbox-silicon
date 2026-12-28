@@ -658,6 +658,32 @@ public final class CloudDriveBridge implements AutoCloseable {
         }
     }
 
+    /**
+     * Original-quality TV OAuth tokens for plugins whose config center reads {@code TVBox/uc_token.txt} (and the Quark
+     * equivalent). Only subscriptions the viewer granted a TV drive pass {@code tvTokens} in their session input. A
+     * plugin's own newer sign-in is kept, so its refresh token rotation isn't overwritten with a stale copy.
+     */
+    public static void seedTVTokens(JSONObject tvTokens, Path files) {
+        if (tvTokens == null) return;
+        Path shared = files.resolveSibling("external").resolve("TVBox");
+        for (var entry : Map.of("uc_token.txt", "uc_tv_token", "quark_token.txt", "quark_tv_token").entrySet()) {
+            String offered = tvTokens.optString(entry.getValue()).trim();
+            if (offered.isEmpty()) continue;
+            try {
+                JSONObject fresh = new JSONObject(offered);
+                Path file = shared.resolve(entry.getKey());
+                JSONObject saved = null;
+                try { saved = new JSONObject(Files.readString(file, StandardCharsets.UTF_8)); }
+                catch (IOException | JSONException absent) { }
+                if (saved != null && saved.optLong("start_time", 0) > fresh.optLong("start_time", 0)) continue;
+                Files.createDirectories(shared);
+                Files.writeString(file, offered, StandardCharsets.UTF_8);
+            } catch (IOException | JSONException unwritable) {
+                System.err.println("CLOUD_TV_TOKEN_SEED_FAILED " + entry.getKey());
+            }
+        }
+    }
+
     /** The SharedPreferences where the Wex family (王二小's MyPan, 玩偶 and the other AiNew drive lines) keeps sign-ins. */
     public static final String WEX_PREFERENCES = "NewWexFnw_preferences";
 

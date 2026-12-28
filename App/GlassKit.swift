@@ -2151,6 +2151,8 @@ struct PosterCard: View {
     /// On Apple TV, a title longer than its two lines moves up through them while the card has focus, so the whole of
     /// it can be read (#6807). Only Global Search asks for it; everywhere else the card is as it was.
     var scrollsLongTitle = false
+    /// A small heart on the cover says the title is a favorite already (#10487). It is a mark, not a button.
+    var favorite = false
     /// A local video frame, used only when the actual poster is absent.
     var localThumbnail: CGImage? = nil
     init(name: String, poster: URL?, headers: [String: String] = [:], remarks: String = "", symbol: String = "film",
@@ -2206,6 +2208,13 @@ struct PosterCard: View {
                 // Two at most, the resolution and the range, as posters' quality corners do (Kometa, Emby's overlays).
                 .coverOverlay(alignment: .topLeading) {
                     if !badges.isEmpty { MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.poster, onPicture: true, limit: 2).padding(8) }
+                }
+                .coverOverlay(alignment: .topTrailing) {
+                    if favorite {
+                        Image(systemName: "heart.fill").font(.footnote.weight(.semibold)).foregroundStyle(Brand.rose)
+                            .artworkBadge().padding(6)
+                            .accessibilityLabel(L10n.text("Favorite"))
+                    }
                 }
                 .zoomCover(cornerRadius: 10)
             // Up to two lines: a long title wraps instead of being cut on one line (#4233), and a row whose titles all

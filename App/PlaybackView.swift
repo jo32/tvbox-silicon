@@ -20,6 +20,8 @@ import CoreAudio
     /// The engines that failed on this episode (`PlayerEngine.engine(after:)`): after AetherEngine it plays in mpv,
     /// after mpv converted, through AVPlayer, as before.
     @ObservationIgnored private var failedEngines: Set<PlayerEngine> = []
+    /// The playback generation whose failed repackaging already got one automatic reopen (#10532).
+    @ObservationIgnored private var remuxReopened: UUID?
     /// mpv plays this file only because Player Engine is set to mpv: AVPlayer would show it as it is.
     @ObservationIgnored private var mpvByChoice = false
     /// Automatic plays this file in AetherEngine for its Dolby Vision 7 FEL (`DolbyVisionFEL.playsInAether`).
@@ -3036,11 +3038,12 @@ import CoreAudio
               relayedForAirPlay != attached.url, CastRelay.airPlayReach(attached.url) == .relay,
               Self.airPlayRoute, !Self.screenCaptured else { return }
         let (channel, url, active) = attached
+        // Capture before the first await: once the system hands the route over, currentTime can read 0 (#10608).
+        let resumeAt = castPosition
         if canRetryDirectHLS, let adapter = proxy, adapter.serves(url), let upstream = proxyOrigin {
-            let position = player.currentTime().seconds
             let paused = item?.status == .readyToPlay && pendingResume == nil && player.timeControlStatus == .paused
-            if pendingResume == nil, !isLive, position.isFinite, position > 1 {
-                pendingResume = position; exactResume = true
+            if pendingResume == nil, let resumeAt {
+                pendingResume = resumeAt; exactResume = true
             }
             recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
             canRetryDirectHLS = false; proxy = nil; proxyOrigin = nil
@@ -3057,12 +3060,11 @@ import CoreAudio
             self.airPlayRelay = nil
             guard let address, self.generation == active, self.attached?.url == url, self.relayedForAirPlay != url,
                   Self.airPlayRoute else { return }
-            let position = self.player.currentTime().seconds
-            Diagnostics.shared.record(.info, "player", "airplay through relay host=\(url.host() ?? "-") at=\(position.isFinite ? Int(position) : -1)s")
+            Diagnostics.shared.record(.info, "player", "airplay through relay host=\(url.host() ?? "-") at=\(resumeAt.map { Int($0) } ?? -1)s")
             // Where it was, and paused if the viewer had paused it (not an item still opening): as a reconnect does.
             let paused = self.item?.status == .readyToPlay && self.pendingResume == nil && self.player.timeControlStatus == .paused
-            if self.pendingResume == nil, !self.isLive, position.isFinite, position > 1 {
-                self.pendingResume = position; self.exactResume = true
+            if self.pendingResume == nil, let resumeAt {
+                self.pendingResume = resumeAt; self.exactResume = true
             }
             self.recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
             self.relayAddress = (url, address)
@@ -3188,7 +3190,7 @@ import CoreAudio
 
     /// A file whose picture AVPlayer can't decode plays its sound alone: HEVC that an MP4 tags `hev1`, VP9 (#215), or
     /// Hongguo's ByteVC2 (#957, read clear through its decrypting stream). It opens again repackaged as HLS (`Remux.showsPicture`) and resumes where it was asked to. When it
-    /// can't be repackaged, the sound plays on as before.
+    /// can't be repackaged, Automatic reopens the source once (#10532); after that the sound plays on as before.
     private func repackage(_ item: AVPlayerItem, channel: Channel, url: URL, generation active: UUID) {
         player.pause(); loading = true; retrying(via: "repackage")
         note(L10n.text("Repackaging the video for this device"))
@@ -3213,6 +3215,19 @@ import CoreAudio
             }
             guard let remuxed else {
                 self.checkingPicture = false
+                // A drive proxy can answer one Range request with 200 and no length, so repackaging fails even
+                // though a fresh connection reads the whole file (#10532). Reopening the source re-registers the
+                // cloud stream and tries again; once it succeeds Automatic converts the HDR picture in mpv.
+                let isAutomatic = PlayerEngine.effective == .automatic
+                if isAutomatic, !self.isLive, channel.replay == nil, self.remuxReopened != active {
+                    self.remuxReopened = active
+                    Diagnostics.shared.record(.warning, "player", "remux failed; reopening once host=\(url.host() ?? "-")")
+                    self.reopenInPlace(channel)
+                    return
+                }
+                if isAutomatic, !self.isLive, channel.replay == nil {
+                    self.showNotice(L10n.text("The video could not be converted for this device. Switch the player engine or try another line."))
+                }
                 self.restorePositionIfNeeded(item)
                 self.loading = self.pendingResume != nil || self.restoringPosition
                 if self.pendingResume == nil, !self.recoveryPause.consumeStayPaused() { self.player.play() }
@@ -5974,6 +5989,14 @@ extension PlaybackSession {
 
     /// Where playback is now, in whichever engine plays.
     var currentSeconds: Double { mpv?.position ?? player.currentTime().seconds }
+
+    /// Where to hand the video over to another screen (AirPlay, DLNA, Play On). `currentSeconds` is 0 while the
+    /// video still opens or its engine or route changes: then it is where it is about to resume (#10608). Once it
+    /// plays, a 0 is the viewer's own: they went back to the start.
+    var castPosition: Double? {
+        CastResume.position(live: isLive, current: currentSeconds,
+                            fallbacks: loading ? [pendingResume, requestedResumePosition, playing?.resumePosition] : [pendingResume])
+    }
 
     func pausePlayback() {
         if let mpv {

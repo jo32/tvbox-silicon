@@ -52,6 +52,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// A source's category row in the viewer's order, with the chips they hid (#4157).
     private(set) var tabLayout: TabLayout
     private(set) var hiddenSources: HiddenSources
+    /// The viewer's own source types for the recommendation picker (#9092).
+    private(set) var sourceKindOverrides: SourceKindOverrides
     /// Sources whose titles stay out of Playback History and Continue Watching only (#4497).
     private(set) var hiddenHistorySources: HiddenHistorySources
     /// Which sources searches ask, apart from hiding (#1552).
@@ -545,8 +547,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
     }
     /// Whether Music's library lists Audiobooks: as the section, but for one on the shelf also while Novels is hidden.
+    /// A viewer who switched Audiobooks off in Hide or Show Sections doesn't see it revive in Music (#10600).
     var hasAudiobooksPage: Bool {
-        NovelLibrary.shown(NovelStore.shared.shelf).contains(where: \.book.isAudio)
+        guard !userHiddenSections.contains(.audiobooks) else { return false }
+        return NovelLibrary.shown(NovelStore.shared.shelf).contains(where: \.book.isAudio)
             || !hiddenSections.contains(.novels) && !NovelStore.shared.audioExplorable.isEmpty
     }
     /// The open profile's defaults: the main defaults for the main profile.
@@ -672,9 +676,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
-    /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825).
+    /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825), and favorite
+    /// channels in Live TV's Favorite Channels, so neither shows here (#10541).
     /// Of the folder chosen for the row, when one is (#8396).
-    var homeFavorites: [FavoriteItem] { Favorites.home(visibleFavorites.filter { $0.kind != .music }, folder: favorites.homeFolder) }
+    var homeFavorites: [FavoriteItem] {
+        Favorites.home(visibleFavorites.filter { $0.kind != .music && $0.kind != .live }, folder: favorites.homeFolder)
+    }
     /// That row's title: the folder's name while the row shows one.
     var homeFavoritesTitle: String {
         guard let folder = favorites.homeFolder, let first = homeFavorites.first, folder.keys.contains(first.key) else { return L10n.text("Favorites") }
@@ -775,6 +782,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         pinnedTabs = PinnedTabs(defaults: library.playback)
         tabLayout = TabLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
+        sourceKindOverrides = SourceKindOverrides(defaults: library.playback)
         hiddenHistorySources = HiddenHistorySources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
@@ -955,6 +963,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         pinnedTabs = PinnedTabs(defaults: library.playback)
         tabLayout = TabLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
+        sourceKindOverrides = SourceKindOverrides(defaults: library.playback)
         hiddenHistorySources = HiddenHistorySources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
@@ -1061,11 +1070,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
 
     /// Plays an audiobook's chapters from `index` in the music player (#1130), at `seconds` into that chapter.
-    func listen(to book: NovelBook, chapters: [NovelChapter], from index: Int, at seconds: Double?) {
+    func listen(to book: NovelBook, chapters: [NovelChapter], from index: Int, at seconds: Double?, stream: Channel? = nil) {
         let queue = NovelListening.queue(book: book, chapters: chapters, from: index)
         guard !queue.tracks.isEmpty else { return }
         Diagnostics.shared.record(.info, "music", "audiobook queue=\(queue.tracks.count)")
-        music.play(queue, at: seconds.flatMap { $0 > 1 ? $0 : nil })
+        music.play(queue, at: seconds.flatMap { $0 > 1 ? $0 : nil }, stream: stream)
         #if os(iOS)
         music.presentsPlayer = true
         #endif
@@ -1295,19 +1304,21 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // A file of a drive in Cloud Files downloads from the address its stream reads.
         if channel.url.scheme == CloudStreams.scheme, let media = await CloudStreams.source(for: channel.url) {
             CloudStreams.stop(channel.url)
-            return Channel(name: channel.name, group: channel.group, url: media.url, headers: media.headers)
+            return Channel(name: channel.name, group: channel.group, url: media.url, headers: media.headers, subtitles: channel.subtitles)
         }
         // A drive's HLS copy downloads with the headers its CDN wants.
         if let headers = CloudStreams.playlistHeaders(for: channel.url) {
             CloudStreams.stop(channel.url)
-            return Channel(name: channel.name, group: channel.group, url: channel.url, headers: channel.headers.merging(headers) { $1 })
+            return Channel(name: channel.name, group: channel.group, url: channel.url,
+                           headers: channel.headers.merging(headers) { $1 }, subtitles: channel.subtitles)
         }
         let address = try await EmbeddedJarHost.shared.recoverProxy(channel.url)
         if let media = await EmbeddedJarHost.shared.directMedia(address) {
             Diagnostics.shared.record(.info, "download", "cloud direct host=\(media.url.host() ?? "-") length=\(media.length)")
-            return Channel(name: channel.name, group: channel.group, url: media.url, headers: media.headers)
+            return Channel(name: channel.name, group: channel.group, url: media.url, headers: media.headers, subtitles: channel.subtitles)
         }
-        return address == channel.url ? channel : Channel(name: channel.name, group: channel.group, url: address, headers: channel.headers)
+        return address == channel.url ? channel : Channel(name: channel.name, group: channel.group, url: address,
+                                                          headers: channel.headers, subtitles: channel.subtitles)
     }
     /// Large subscriptions run to megabytes, past the defaults size limit that aborts tvOS apps,
     /// so each parsed subscription lives in a file. tvOS only offers Caches, which the system may purge;
@@ -3725,8 +3736,13 @@ extension Store {
     func savedChannel(_ item: DownloadItem) -> Channel {
         let resume = cachedProgress(item)?.resumePosition
         guard var context = item.historyContext(in: subscription) else { return DownloadLibrary.shared.channel(for: item, resumePosition: resume) }
+        // A source that left the subscription plays under an offline identity, so its online history
+        // entry is found by the episode it names, not by id: the year (and official page) it carries
+        // are what danmaku's saved match and the subtitle search are keyed by (#10484, #5663).
         let entry = playbackHistory.entries.first { $0.id == context.id }
+            ?? playbackHistory.entries.first { item.matchesHistory($0.context) }
         if context.year == nil { context.year = entry?.context.year }
+        if context.officialPage == nil { context.officialPage = entry?.context.officialPage }
         return DownloadLibrary.shared.channel(for: item, context: context, resumePosition: resume)
     }
 

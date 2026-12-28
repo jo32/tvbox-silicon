@@ -70,6 +70,54 @@ import Testing
         #expect(CloudDriveQRLogin.Drive.quarkTV.tv == .quark && CloudDriveQRLogin.Drive.ucTV.tv == .uc && CloudDriveQRLogin.Drive.quark.tv == nil)
     }
 
+    @Test func oauthJSONIsExportedForPluginsAndAdoptsOnlyNewerRefreshes() throws {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let account = QuarkTVAccount(deviceID: "0123456789abcdef0123456789abcdef", refreshToken: "r1", accessToken: "a1",
+                                     expires: start.addingTimeInterval(604_800), startTime: start, expiresIn: 604_800)
+        let json = try #require(QuarkTV.exportOAuthJSON(account, at: start))
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        #expect(object["access_token"] as? String == "a1" && object["refresh_token"] as? String == "r1")
+        #expect(object["device_id"] as? String == account.deviceID && object["scope"] as? String == "netdisk")
+        #expect(object["start_time"] as? Int == 1_700_000_000 && object["expires_in"] as? Int == 604_800)
+        #expect(object["errno"] as? Int == 0 && object["status"] as? Int == 0 && object["error_info"] as? String == "")
+        #expect(object["req_id"] as? String == QuarkTV.requestID(deviceID: account.deviceID, time: "1700000000000"))
+        // An older sign-in without timestamps still exports using expires - expires_in.
+        let legacy = QuarkTVAccount(deviceID: account.deviceID, refreshToken: "r1", accessToken: "a1",
+                                    expires: start.addingTimeInterval(604_800))
+        let legacyJSON = try #require(QuarkTV.exportOAuthJSON(legacy, at: start))
+        #expect((try JSONSerialization.jsonObject(with: Data(legacyJSON.utf8)) as? [String: Any])?["start_time"] as? Int == 1_700_000_000)
+
+        // Only a same-device, strictly newer refresh is adopted; the partner rotates refresh_token on each refresh.
+        var saved = account
+        let newer = #"{"device_id":"0123456789abcdef0123456789abcdef","access_token":"a2","refresh_token":"r2","start_time":1700003600,"expires_in":604800}"#
+        #expect(QuarkTV.adoptOAuthJSON(newer, current: saved) { saved = $0! })
+        #expect(saved.accessToken == "a2" && saved.refreshToken == "r2" && saved.startTime == Date(timeIntervalSince1970: 1_700_003_600))
+        let stale = #"{"device_id":"0123456789abcdef0123456789abcdef","access_token":"a0","refresh_token":"r0","start_time":1699999999,"expires_in":604800}"#
+        #expect(!QuarkTV.adoptOAuthJSON(stale, current: saved) { saved = $0! })
+        let otherDevice = #"{"device_id":"ffffffffffffffffffffffffffffffff","access_token":"a3","refresh_token":"r3","start_time":1700007200,"expires_in":604800}"#
+        #expect(!QuarkTV.adoptOAuthJSON(otherDevice, current: saved) { saved = $0! })
+        #expect(saved.accessToken == "a2")
+    }
+
+    @Test func aPluginHasTheSignInOnlyWhileItsSubscriptionMay() throws {
+        let profile = FileManager.default.temporaryDirectory.appendingPathComponent("tv-share-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: profile) }
+        let file = profile.appendingPathComponent("external/TVBox/uc_token.txt")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let account = QuarkTVAccount(deviceID: "0123456789abcdef0123456789abcdef", refreshToken: "r1", accessToken: "a1")
+        let held: (QuarkTV.Service) -> QuarkTVAccount? = { $0 == .uc ? account : nil }
+        let given = TVTokenShare.prepare(profile: profile, allowed: [.ucTV], account: held, adopt: { _, _ in })
+        #expect(Array(given.tokens.keys) == ["uc_tv_token"] && !given.revision.isEmpty)
+        // Taken back: the app's sign-in goes from the profile, a plugin's own stays.
+        try Data(try #require(given.tokens["uc_tv_token"]).utf8).write(to: file)
+        let none = TVTokenShare.prepare(profile: profile, allowed: [], account: held, adopt: { _, _ in Issue.record("adopted without leave") })
+        #expect(none.tokens.isEmpty && none.revision.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        try Data(#"{"device_id":"ffffffffffffffffffffffffffffffff"}"#.utf8).write(to: file)
+        _ = TVTokenShare.prepare(profile: profile, allowed: [], account: held, adopt: { _, _ in })
+        #expect(FileManager.default.fileExists(atPath: file.path))
+    }
+
     @Test func anApprovedCodeSavesTheDeviceItWasAskedWith() async throws {
         QuarkTVStub.reset()
         let saved = QuarkTVSaved(nil)

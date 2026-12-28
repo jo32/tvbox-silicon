@@ -1001,9 +1001,14 @@ typealias MusicTrack = TVCore.MusicTrack
     }
 
     #if os(iOS)
-    /// A page with buttons of its own where the tab bar was (Edit Tab Bar) is open: the system floats the mini player
-    /// there, over them (#9952). It comes back with the page's end; the music plays on.
-    var stripGivesWay = false
+    /// Pages with buttons of their own where the tab bar was (Edit Tab Bar, #9952), and a video's own pages
+    /// (#10490), are open: the system floats the mini player there, over them, so it gives way until the last
+    /// of them closes. Counted, since one such page can push another and the first to leave is not the last
+    /// to close. The music plays on; only the strip goes.
+    private var stripHiders = 0
+    var stripGivesWay: Bool { stripHiders > 0 }
+    func hideStrip() { stripHiders += 1 }
+    func showStrip() { stripHiders = max(0, stripHiders - 1) }
     #endif
 
     /// Cached songs were removed (#9913): one prepared ahead is dropped, and the song playing stops when it

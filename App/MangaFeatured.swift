@@ -408,15 +408,21 @@ struct MangaFeatured: View {
         .accessibilityIdentifier("manga.featured")
         .visualEffect { content, proxy in
             let away = (proxy.frame(in: .scrollView(axis: .horizontal)).midX - own / 2) / own
-            let near = max(-2.5, min(2.5, away))
-            return content
-                .scaleEffect(1 - min(abs(near), 2) * 0.13)
-                .rotation3DEffect(.degrees(flat ? 0 : -near * 14), axis: (0, 1, 0), perspective: 0.5)
-                .offset(x: -near * own * 0.42)
-                .opacity(abs(away) > 2.4 ? 0 : 1)
+            return coverFlowEffect(content, away: away, width: own, reduced: flat)
         }
         #endif
     }
+}
+
+/// The 3D turn of a Cover Flow card, shared by a source's featured books and the 3D bookshelf: the middle cover stands
+/// in front, its neighbours tuck in behind it, smaller and turned away.
+nonisolated func coverFlowEffect(_ content: some VisualEffect, away: CGFloat, width: CGFloat, reduced: Bool) -> some VisualEffect {
+    let near = max(-2.5, min(2.5, away))
+    return content
+        .scaleEffect(1 - min(abs(near), 2) * 0.13)
+        .rotation3DEffect(.degrees(reduced ? 0 : -near * 14), axis: (0, 1, 0), perspective: 0.5)
+        .offset(x: -near * width * 0.42)
+        .opacity(abs(away) > 2.4 ? 0 : 1)
 }
 
 #if !os(tvOS)

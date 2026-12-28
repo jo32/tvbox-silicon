@@ -158,9 +158,10 @@ struct SitesView: View {
                 #if !os(tvOS)
                 // The available kinds come from every eligible source, not the current group or search.
                 // A search without matches must not hide the filter that the viewer can clear.
-                let kinds = pick == nil ? [] : RecommendationSourceKind.available(in: eligible)
+                let kindOf = { store.sourceKindOverrides.kind(of: $0, origin: config.origin) }
+                let kinds = pick == nil ? [] : RecommendationSourceKind.available(in: eligible, kindOf: kindOf)
                 let activeKind = kindFilter.flatMap { kinds.contains($0) ? $0 : nil }
-                let groups = RecommendationSourceKind.filter(found, by: activeKind)
+                let groups = RecommendationSourceKind.filter(found, by: activeKind, kindOf: kindOf)
                 #else
                 let groups = found
                 #endif
@@ -1377,7 +1378,7 @@ private struct SitesTitle: ViewModifier {
 }
 
 #if !os(tvOS)
-private extension RecommendationSourceKind {
+extension RecommendationSourceKind {
     var title: String {
         switch self {
         case .api: "TVBox API"
@@ -1944,46 +1945,6 @@ struct TelegramPromosButton: View {
         Button { on.toggle(); TelegramPromoFilter.setHidesPromos(site, on) } label: {
             Label(L10n.text(on ? "Show Promo Posts" : "Hide Promo Posts"), systemImage: on ? "eye" : "eye.slash")
         }.accessibilityIdentifier("source.promos." + site.key)
-    }
-}
-
-/// Over a hidden source's own page: it says so, and Unhide Source brings it back. Hiding is a single tap in the page's
-/// toolbar or a source's menu, so a mistaken one is undone where it happened rather than on another page (#704).
-struct HiddenSourceBanner: View {
-    @Environment(Store.self) private var store
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    let site: Site
-    let origin: URL
-    var body: some View {
-        let text = VStack(alignment: .leading, spacing: 4) {
-            Text(L10n.text("This Source Is Hidden")).font(.headline)
-            Text(L10n.text("It stays out of Watch Now and search. Hidden sources are listed at the end of the Sources page."))
-                .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-        let button = Button { withAnimation(.smooth) { store.hiddenSources.toggle(site, origin: origin) } } label: { Text(L10n.text("Unhide Source")) }
-            .controlButton(prominent: true)
-            .accessibilityIdentifier("source.unhide." + site.key)
-        Group {
-            if sizeClass == .compact {
-                // An iPhone's width: the button under the words, which beside it wrapped to five short lines.
-                VStack(alignment: .trailing, spacing: 12) {
-                    HStack(alignment: .top, spacing: 14) {
-                        IconTile(symbol: "eye.slash", tint: Brand.teal, size: 44)
-                        text.frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    button
-                }
-            } else {
-                HStack(spacing: 16) {
-                    IconTile(symbol: "eye.slash", tint: Brand.teal, size: 44)
-                    text
-                    Spacer(minLength: 12)
-                    button
-                }
-            }
-        }
-        .padding(16)
-        .contentPanel()
     }
 }
 
@@ -2884,7 +2845,6 @@ private struct SiteContentView: View {
                         }
                         #endif
                         if site.isBilibili && !isBilibiliSpace && !BilibiliAccount.load().signedIn { BilibiliSignInBanner() }
-                        if folder == nil, store.hiddenSources.contains(site, origin: origin) { HiddenSourceBanner(site: site, origin: origin) }
                         // An UP主's space (#256): who they are, Follow, and their uploads by order or their collections.
                         if site.isBilibili, let folder, let mid = BilibiliAPI.creator(category: folder.id) {
                             BilibiliSpaceHeader(mid: mid, name: folder.name, client: client,
@@ -3210,7 +3170,12 @@ private struct SiteContentView: View {
     #endif
     private func cover(_ video: Video, shape: Double) -> PosterCard {
         let key = coverKey, listed = browser.videos.count, covers = covers
-        return PosterCard(video: video, shape: shape) { aspect in covers.add(aspect, id: video.id, listed: listed, key: key) }
+        var card = PosterCard(video: video, shape: shape) { aspect in covers.add(aspect, id: video.id, listed: listed, key: key) }
+        // Which titles are favorites already, seen while browsing (#10487). An index source only names titles.
+        if !(isIndex && video.namesTitle) {
+            card.favorite = store.favorites.contains(.video(FavoriteVideo(origin: client.origin, site: client.site, video: video)))
+        }
+        return card
     }
     #if os(iOS)
     private var sourceSwitchLabel: some View {
@@ -4390,6 +4355,12 @@ struct VideoDetailView: View {
     private var episodeCoverPoster: Video { video.poster != nil ? video : detail ?? video }
     /// Play takes over focus from the loading placeholder; otherwise nothing is focused once details load.
     @FocusState private var playFocused: Bool
+    /// This page's claim on Discover's headline Play, so a page leaving cannot withdraw its successor's.
+    @State private var embedPlayOwner = UUID()
+    #if os(iOS)
+    /// This page hid the music strip (#10490), so leaving it brings the strip back exactly once.
+    @State private var hidMusicStrip = false
+    #endif
     #if os(tvOS)
     /// Apple TV's page: scrolled past the hero (the backdrop frosts), the hero's other buttons, the full synopsis.
     @State private var tvScrolled = false
@@ -4476,6 +4447,17 @@ struct VideoDetailView: View {
     var body: some View {
         // The scores' badges open the title's page on their sites (#8751); on Apple TV, without a browser, they stay inert.
         Group { if let embed { embedded(embed) } else { fullPage } }
+            #if os(iOS)
+            // A video's own page: the music strip gives way while it is up (#10490), as it already does
+            // while the video plays. The music plays on, and the strip returns when the page closes.
+            // Discover's title page hides it itself, whether this page is embedded there or not.
+            .onAppear {
+                if embed == nil, !hidMusicStrip { hidMusicStrip = true; store.music.hideStrip() }
+            }
+            .onDisappear {
+                if hidMusicStrip { hidMusicStrip = false; store.music.showStrip() }
+            }
+            #endif
             .environment(\.ratingLinkContext, ratingLinkContext)
             .modifier(FavoriteTypeKeeper(item: videoFavorite(), category: currentVideo().category, details: tmdb.details))
     }
@@ -7061,6 +7043,21 @@ struct EpisodeDropdownLabel: View {
 #endif
 
 extension VideoDetailView {
+    /// What Discover's headline Play starts (#6941, #4597): the episode `playControl` picks for the full
+    /// page — watched last, or the next one once it is finished, else the active line's first.
+    private var headlineEpisode: (episode: Episode, continues: Bool)? {
+        guard let detail else { return nil }
+        let continuation = watchHistory?.continuation(in: detail.episodes)
+        guard let first = continuation ?? activeEpisodes.first ?? detail.episodes.first else { return nil }
+        return (first, first.id == continuation?.id)
+    }
+
+    /// The headline offer's identity: a new season, line or episode re-offers it.
+    private var headlineKey: String {
+        let headline = headlineEpisode
+        return "\(embed?.season ?? 0)|\(activeFlag)|\(headline?.episode.id ?? "")|\(headline?.continues ?? false)"
+    }
+
     /// Discover's title page (`DetailEmbed`): the source's episodes in the page's own rows. An episode opens the player,
     /// as on iPad, and plays as on this page: history, resume, lines, quality and the source's sign-ins are the same.
     @ViewBuilder func embedded(_ embed: DetailEmbed) -> some View {
@@ -7106,6 +7103,19 @@ extension VideoDetailView {
         // Its buttons are Liquid Glass, as on the watch page.
         .environment(\.glassControls, true)
         .task { if detail == nil { await loadDetail() } }
+        // The title page's main button becomes Play once there is an episode to start (#6941, #4597).
+        .onChange(of: headlineKey, initial: true) { _, _ in
+            if let headline = headlineEpisode { embed.play.offer(owner: embedPlayOwner, continues: headline.continues) }
+            else { embed.play.withdraw(owner: embedPlayOwner) }
+        }
+        .onChange(of: embed.play.requests) { _, _ in
+            if let headline = headlineEpisode { startRequest { await play(headline.episode) } }
+        }
+        // Back from a page pushed over this one: the offer was withdrawn as it left, and the key has not
+        // changed since, so offer it again.
+        .onAppear {
+            if let headline = headlineEpisode { embed.play.offer(owner: embedPlayOwner, continues: headline.continues) }
+        }
         // The season is part of the id (#3312): sources list a show's seasons under the same video id, so
         // switching seasons changes embed.season but not detail?.id — without it the stills task never re-ran
         // and kept the previous season's stills while the episode names (from the reloaded source detail)
@@ -7116,7 +7126,10 @@ extension VideoDetailView {
         .onChange(of: embed.season) { _, _ in
             if let flag = seasonFlag { preferenceChosenFlag = nil; selectedFlag = flag }
         }
-        .onDisappear { requestTask?.cancel() }
+        .onDisappear {
+            requestTask?.cancel()
+            embed.play.withdraw(owner: embedPlayOwner)
+        }
         #if os(tvOS)
         .fullScreenCover(item: $bundleSignIn) { pending in
             CatPawSignInView(client: client, provider: pending.provider) { retryAfterSignIn() }
@@ -7265,6 +7278,33 @@ extension VideoDetailView {
     }
 }
 
+/// Discover's headline Play (#6941, #4597): the embedded episode list offers what it would play, and the
+/// title page's main button asks for it, so a match the page already found is played instead of searched
+/// for again. Playing itself stays in `VideoDetailView.play`, with its quality choice, sign-ins and resume.
+/// One offer at a time: a source or season change replaces the embedded page, and the page leaving must
+/// not withdraw its successor's offer, so each offer carries its page's token.
+@MainActor @Observable final class DetailEmbedPlay {
+    private(set) var canPlay = false
+    private(set) var continues = false
+    @ObservationIgnored private var owner: UUID?
+    private(set) var requests = 0
+
+    func offer(owner: UUID, continues: Bool) {
+        self.owner = owner
+        if !canPlay { canPlay = true }
+        if self.continues != continues { self.continues = continues }
+    }
+
+    func withdraw(owner: UUID) {
+        guard self.owner == owner else { return }
+        self.owner = nil
+        if canPlay { canPlay = false }
+        if continues { continues = false }
+    }
+
+    func play() { if canPlay { requests += 1 } }
+}
+
 /// What Discover's title page asks of the video page whose episodes it shows (`DiscoverSourceEpisodes`).
 struct DetailEmbed {
     /// The title the page is about, so TMDB's stills need no lookup.
@@ -7274,6 +7314,8 @@ struct DetailEmbed {
     let catalogFallback: () -> AnyView
     /// Change Source in the episodes' heading.
     let changeSource: () -> Void
+    /// The title page's headline Play, offered by this page's episodes (#6941, #4597).
+    let play: DetailEmbedPlay
     /// The app's light or dark look. The page draws in its art's own (white text on dark art), and its sheets
     /// inherited that while their background follows the app: All Episodes went white on white at full height.
     let appColorScheme: ColorScheme

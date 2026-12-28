@@ -1298,6 +1298,8 @@ private struct FeedbackDetailsComposer: View {
     @State private var progress: Double?
     @State private var error: String?
     @State private var added = false
+    /// The picture the viewer tapped in the strip, shown at full size, as in the first message (#10540).
+    @State private var previewing: Feedback.Attachment?
     #if os(iOS)
     @State private var picked: [PhotosPickerItem] = []
     #else
@@ -1328,6 +1330,9 @@ private struct FeedbackDetailsComposer: View {
             }
         }
         .onDisappear { if !sending { Feedback.discard(pictures) } }
+        .sheet(item: $previewing) { attachment in
+            FeedbackAttachmentPreview(attachment: attachment)
+        }
     }
 
     private var editor: some View {
@@ -1351,7 +1356,8 @@ private struct FeedbackDetailsComposer: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(pictures) { picture in
-                            FeedbackAttachmentTile(attachment: picture, side: 56, removable: !sending, preview: nil) {
+                            FeedbackAttachmentTile(attachment: picture, side: 56, removable: !sending,
+                                                   preview: picture.kind == .image ? { previewing = picture } : nil) {
                                 Feedback.discard([picture])
                                 pictures.removeAll { $0.id == picture.id }
                             }

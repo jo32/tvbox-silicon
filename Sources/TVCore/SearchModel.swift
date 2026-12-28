@@ -301,6 +301,13 @@ import Observation
         suspended = unfinished
     }
 
+    /// Ends a search when the viewer leaves its tab (#10614): what came in stays, and Continue Search still offers the
+    /// sources that had not answered, also when the search was paused or stopped before.
+    public func leave() {
+        suspend()
+        suspended = false
+    }
+
     public func resumeSuspended(config: Subscription) {
         resultsVisible = true
         guard suspended else { return }

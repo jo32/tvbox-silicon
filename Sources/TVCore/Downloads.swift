@@ -48,7 +48,9 @@ extension DownloadItem {
                                              poster: poster, episodeID: source.episodeID,
                                              episodeName: source.episodeName, episodeFlag: source.flag)
         context.posterHeaders = posterHeaders.isEmpty ? nil : posterHeaders
-        context.officialPage = nil
+        // The episode's official page is saved with the download, as online: danmaku matching asks it
+        // directly, and a source leaving the subscription does not unname the page (#5663).
+        context.officialPage = OfficialVideoPage.validated(source.address)
         return context
     }
 
@@ -238,6 +240,8 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     }
     /// Resolves an episode to its current media address; set by the app, which knows the sources.
     @ObservationIgnored public var resolver: (@MainActor @Sendable (DownloadItem) async throws -> Channel)?
+    /// Failures of offline subtitle backfill, backed off so an unavailable source isn't retried on every play.
+    @ObservationIgnored private var subtitleFailures: [String: Date] = [:]
     /// Called after download rows are deleted, so cached-only history can be cleaned too.
     @ObservationIgnored public var onRemove: (@MainActor ([DownloadItem]) -> Void)?
     /// Called each time a download starts running. The iOS app uses it to keep downloads going in the background.
@@ -645,7 +649,50 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// (`DownloadItem.historyContext(in:)`), so it records progress and opens where it stopped.
     public func channel(for item: DownloadItem, context: PlaybackHistoryContext? = nil, resumePosition: Double? = nil) -> Channel {
         Channel(name: item.displayName, group: L10n.text("Offline Cache"), url: URL(string: "\(Self.scheme)://\(item.id)")!,
-                skipScope: context?.id, historyContext: context, resumePosition: resumePosition)
+                skipScope: context?.id, historyContext: context, resumePosition: resumePosition,
+                subtitles: savedSubtitles(for: item.id))
+    }
+
+    /// The source subtitles saved beside `id`, as local files the subtitle player reads directly (#10484).
+    public func savedSubtitles(for id: String) -> [ExternalSubtitle] {
+        let folder = folder(id)
+        guard let data = try? Data(contentsOf: folder.appending(path: "plan.json")),
+              let plan = try? JSONDecoder().decode(TransferPlan.self, from: data) else { return [] }
+        return (plan.subtitles ?? []).compactMap { saved in
+            let url = folder.appending(path: saved.file)
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            return ExternalSubtitle(name: saved.name, url: url, language: saved.language, format: saved.format)
+        }
+    }
+
+    /// For a video cached before subtitles were kept, resolve its source once and fetch only the matching
+    /// subtitles into its folder — the media itself is never fetched again. Failures stay quiet and back off
+    /// for ten minutes, so offline playback or a vanished source is unaffected.
+    public func fetchSubtitlesIfNeeded(for url: URL) async -> [ExternalSubtitle] {
+        guard url.scheme == Self.scheme, let id = url.host(), let item = item(id: id), item.status == .completed,
+              savedSubtitles(for: id).isEmpty else { return [] }
+        let file = folder(id).appending(path: "plan.json")
+        var plan = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(TransferPlan.self, from: $0) }
+            ?? TransferPlan(kind: .file, headers: [:])
+        // Asked already, and the source had none: it isn't opened again on every play.
+        guard plan.subtitles == nil else { return [] }
+        if let failed = subtitleFailures[id], Date().timeIntervalSince(failed) < 600 { return [] }
+        guard let resolver else { return [] }
+        let folder = folder(id)
+        do {
+            let channel = try await resolver(item)
+            let saved = await Task.detached { await Transfer.saveSubtitles(from: channel, in: folder) }.value
+            // The source offered some and none came: asked again later, not taken for a source without any.
+            guard !saved.isEmpty || channel.subtitles.isEmpty else { subtitleFailures[id] = Date(); return [] }
+            plan.subtitles = saved
+            try? JSONEncoder().encode(plan).write(to: file, options: .atomic)
+            subtitleFailures[id] = nil
+            return savedSubtitles(for: id)
+        } catch {
+            subtitleFailures[id] = Date()
+            Diagnostics.shared.record(.info, "download", "subtitle backfill failed id=\(id) \(error.localizedDescription)")
+            return []
+        }
     }
 
     /// The file (or, for HLS, the loopback address) that plays a `tvbox-download://` address. An HDR MKV saved

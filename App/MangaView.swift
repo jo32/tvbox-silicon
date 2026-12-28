@@ -1518,25 +1518,31 @@ struct MangaFlow: SwiftUI.Layout {
 private struct MangaSourceSwitch: View {
     let name: String
     @State private var store = MangaStore.shared
+    @State private var choosing = false
     private static func color(_ key: String) -> Color { Color(hue: MangaBookshelf.build(key, salt: 5), saturation: 0.55, brightness: 0.68) }
     var body: some View {
+        #if os(iOS)
+        // A list rather than a menu, as the Novels page has (#4020): a menu of many sources cannot be opened on the
+        // one in use, and the list can (#10511).
+        Button { choosing = true } label: { capsule }
+            .buttonStyle(.plain).tint(.primary)
+            .layoutPriority(1)
+            .accessibilityValue(name)
+            .accessibilityLabel(L10n.text("Switch Source"))
+            .accessibilityIdentifier("manga.source.switch")
+            .sheet(isPresented: $choosing) { MangaSourcePicker() }
+        #else
+        menu
+        #endif
+    }
+
+    private var menu: some View {
         Menu {
             Picker(L10n.text("Comic Sources"), selection: Binding(get: { store.currentSource?.key ?? "" }, set: { store.selectedSource = $0 })) {
                 ForEach(store.visibleSources) { Text(ContentText.display($0.name)).tag($0.key) }
             }
             .pickerStyle(.inline)
-        } label: {
-            HStack(spacing: 7) {
-                // Sources carry no picture of their own: a round letter in a colour that is always theirs.
-                Text(verbatim: String(name.first ?? "?")).font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 24, height: 24).background(Self.color(store.currentSource?.key ?? name), in: Circle())
-                Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-            }
-            .padding(.leading, 8).padding(.trailing, 14).frame(height: SourceStrip.controlSize)
-            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
-            .contentShape(Capsule())
-        }
+        } label: { capsule }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).tint(.primary)
         .layoutPriority(1)
         .accessibilityValue(name)
@@ -1546,7 +1552,85 @@ private struct MangaSourceSwitch: View {
         .accessibilityLabel(L10n.text("Switch Source"))
         .accessibilityIdentifier("manga.source.switch")
     }
+
+    private var capsule: some View {
+        HStack(spacing: 7) {
+            // Sources carry no picture of their own: a round letter in a colour that is always theirs.
+            Text(verbatim: String(name.first ?? "?")).font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                .frame(width: 24, height: 24).background(Self.color(store.currentSource?.key ?? name), in: Circle())
+            Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
+            Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+        }
+        .padding(.leading, 8).padding(.trailing, 14).frame(height: SourceStrip.controlSize)
+        .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+        .contentShape(Capsule())
+    }
 }
+
+#if os(iOS)
+/// iPhone and iPad's Switch Source: every visible comic source as a row, the one being browsed ticked, opening on it
+/// rather than at the top of a long list (#10511).
+private struct MangaSourcePicker: View {
+    @State private var store = MangaStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    /// The source in use has been on screen since the list opened.
+    @State private var currentShown = false
+
+    private var shown: [MangaInstalledSource] {
+        store.visibleSources.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+    }
+
+    var body: some View {
+        let current = store.currentSource?.key
+        let target = query.isEmpty ? SourcePickerScroll.target(picked: current, visibleKeys: shown.map(\.key)) : nil
+        MusicSheet(title: L10n.text("Comic Sources"), symbol: "books.vertical") {
+            ScrollViewReader { proxy in
+                List {
+                    Section {
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                            TextField(L10n.text("Search Sources"), text: $query)
+                                .textFieldStyle(.plain)
+                                .autocorrectionDisabled()
+                                .submitLabel(.search)
+                                .accessibilityIdentifier("manga.source.search")
+                        }
+                    }
+                    Section {
+                        ForEach(shown) { source in
+                            Button {
+                                store.selectedSource = source.key
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    Text(ContentText.display(source.name))
+                                    Spacer()
+                                    if source.key == current { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .id(source.key)
+                            .onAppear { if source.key == current { currentShown = true } }
+                        }
+                    }
+                }
+                // As in the video source picker (#9625): ask again until the lazy rows are laid out.
+                .task(id: target) {
+                    guard let target, !currentShown else { return }
+                    for _ in 0..<12 {
+                        await Task.yield()
+                        proxy.scrollTo(target, anchor: .center)
+                        try? await Task.sleep(for: .milliseconds(100))
+                        if currentShown || Task.isCancelled { return }
+                    }
+                }
+            }
+        }
+    }
+}
+#endif
 #endif
 
 /// One source's search failure in the combined comic search, as the message shown under the results: `Result`

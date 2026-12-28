@@ -213,9 +213,18 @@ public actor EmbeddedJarHost {
         input["cloudAccounts"] = .string(CloudDriveAccounts.pluginFileURL.path)
         #if !os(macOS)
         // The embedded JVM cannot restart, so a new sign-in opens a fresh session for the source.
-        let accounts = CloudDriveAccounts.revision
-        if !accounts.isEmpty { input["session"] = .string(key + "-" + accounts) }
+        var accounts = CloudDriveAccounts.revision
+        #else
+        var accounts = ""
         #endif
+        // The UC TV and Quark TV sign-ins this subscription may use (#10496); allowed, renewed or taken back, they open
+        // a fresh session too.
+        let shared = await TVTokenShare.prepare(profile: runtime.appendingPathComponent("profile"),
+                                                allowed: await DriveAccess.shared.allowedTV(config: configurationOrigin),
+                                                elsewhere: await DriveAccess.shared.allowedTV())
+        if !shared.tokens.isEmpty { input["tvTokens"] = .object(shared.tokens.mapValues(JSONValue.string)) }
+        accounts += shared.revision
+        if !accounts.isEmpty { input["session"] = .string(key + "-" + accounts) }
         progress?.report(.queued)
         let monitor = progress?.observe(job.appendingPathComponent("preparation-progress.json"))
         defer { monitor?.cancel() }

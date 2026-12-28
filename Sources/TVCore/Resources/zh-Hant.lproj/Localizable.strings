@@ -1364,6 +1364,7 @@
 "Finding the live stream" = "正在尋找直播串流";
 "Getting the file from the drive" = "正在從雲端硬碟取得檔案";
 "Repackaging the video for this device" = "正在為此裝置轉封裝影片";
+"The video could not be converted for this device. Switch the player engine or try another line." = "此影片無法為此裝置轉封裝。請切換播放器引擎或換一條線路。";
 "Reading the video" = "正在讀取影片";
 "Preparing the cached video for this device · %lld%%" = "正在為這台裝置整理已快取的影片 · %lld%%";
 "Opening the cached video" = "正在開啟已快取的影片";
@@ -2138,8 +2139,6 @@
 "Start Over" = "從頭開始";
 "Hide Sources That Aren't Working (%lld)" = "隱藏失效的來源（%lld）";
 "Sources come from your subscriptions, so a source is hidden rather than deleted. To delete a whole subscription, open it in Settings." = "來源來自你的訂閱，所以單一來源只能隱藏，不能刪除。若要刪除整個訂閱，請在「設定」中打開它。";
-"This Source Is Hidden" = "此來源已隱藏";
-"It stays out of Watch Now and search. Hidden sources are listed at the end of the Sources page." = "它不會出現在「立即觀看」和搜尋中。已隱藏的來源列在「隨選來源」頁面的最後。";
 
 /* Subtitle archives (#576 M1b) */
 "The archive is damaged." = "壓縮檔已損壞。";
@@ -4505,6 +4504,10 @@
 "Play Original Quality…" = "播放原畫…";
 "Quark TV Sign-In" = "夸克 TV 登入";
 "UC TV Sign-In" = "UC TV 登入";
+"Original Quality TV Sign-Ins" = "原畫 TV 登入授權";
+"Lets this subscription's JAR sources play original quality with your UC TV or Quark TV sign-in. Other sign-ins stay in the source's own Config Center." = "允許此訂閱的 JAR 來源用你的 UC TV 或夸克 TV 登入播放原畫。其他登入仍在來源自己的設定中心完成。";
+"UC TV" = "UC TV";
+"Quark TV" = "夸克 TV";
 "Full Dolby Vision (FEL)" = "完整杜比視界（FEL）";
 "Dolby Vision profile 7 with a full enhancement layer (FEL, the two-layer format of UHD Blu-ray discs) plays in AetherEngine with both layers put together, as it was graded, also when the Player Engine is Automatic. Off, only its base layer plays." = "杜比視界 Profile 7 的完整增強層（FEL，UHD 藍光原盤的雙層格式）會在 AetherEngine 中合成兩層播放，呈現原本的調色；播放核心為「自動」時也是如此。關閉後只播放基礎層。";
 "Lossless Atmos & DTS:X" = "無損全景聲與 DTS:X";
@@ -5473,3 +5476,4 @@
 "Sends to Bilibili as %@" = "以「%@」發到嗶哩嗶哩";
 "Sign in to Bilibili in Settings to send it there too." = "在設定中登入嗶哩嗶哩，即可同時發到那裡。";
 "Sent to Yingxia, but not to Bilibili: %@" = "已發到映匣，但沒能發到嗶哩嗶哩：%@";
+"Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged." = "自動按每個來源宣告的執行環境判定。這裡選擇的類型只改變推薦來源選擇的類型篩選，不改變來源的執行方式。";
