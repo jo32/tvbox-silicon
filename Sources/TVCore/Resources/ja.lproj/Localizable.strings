@@ -5450,6 +5450,7 @@
 "An agent's changes are asked about on this device. When this is off, they aren't until Yingxia closes; removing things and overwriting scripts always is." = "エージェントが変更を行う前に、このデバイスで確認します。オフにすると、映匣を終了するまで確認しません。削除とスクリプトの上書きは常に確認します。";
 "Leave this page open and you can use other apps: the agent stays connected, which uses more battery." = "このページを開いたままにすれば、ほかの App を使ってもエージェントは接続されたままです。バッテリーの消費は増えます。";
 "Activity" = "アクティビティ";
+"All Activity" = "すべてのアクティビティ";
 "Nothing Yet" = "まだありません";
 "The last 20 things agents did since Yingxia opened." = "Yingxiaの起動後にエージェントが行った最近の20件です。";
 "For MCP clients that take an address: send the key as a bearer token. The prompt needs none of this." = "アドレスを指定するMCPクライアント用です。キーはBearerトークンとして送信してください。プロンプトを使う場合は不要です。";

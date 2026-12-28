@@ -40,7 +40,7 @@ struct AssistantServerView: View {
             #if os(tvOS)
             return server.current.map { AssistantActivity($0.call).running } ?? L10n.text("Ready")
             #else
-            // What an agent is doing is in the Activity row, on one line: here it could wrap and move the page.
+            // What an agent is doing is under Activity, on one line: here it could wrap and move the page.
             return L10n.text("Ready")
             #endif
         }
@@ -84,7 +84,8 @@ struct AssistantServerView: View {
         }
     }
     #else
-    /// Every row here keeps its place while agents work: what they did and the server's details are pages of their own.
+    /// Every row here keeps its place while agents work: the latest activity has room for three from the start, and all of
+    /// it and the server's details are pages of their own.
     private var page: some View {
         SettingsPage(title: L10n.text("Connect Agents"), glassCards: true) {
             SettingsGroup(footer: Self.about) {
@@ -102,15 +103,15 @@ struct AssistantServerView: View {
                     ShareLink(item: server.prompt) { BackupActionLabel(symbol: "square.and.arrow.up", tint: .green, title: L10n.text("Share…")) }
                         .tint(.primary)
                 }
-                SettingsGroup {
-                    FormLink(symbol: "clock.arrow.circlepath", tint: .orange, title: L10n.text("Activity"), value: latest) { AssistantServerActivityView() }
+                SettingsGroup(title: L10n.text("Activity")) {
+                    AssistantServerLatest()
+                    FormLink(symbol: "clock.arrow.circlepath", tint: .orange, title: L10n.text("All Activity")) { AssistantServerActivityView() }
                         .accessibilityIdentifier("assistant.server.activity")
-                    FormLink(symbol: "server.rack", tint: .blue, title: L10n.text("MCP Server")) { AssistantServerDetailsView() }
-                        .accessibilityIdentifier("assistant.server.details")
                 }
                 SettingsGroup(footer: Self.asksNote) {
                     Toggle(isOn: asks) { FormLabel(symbol: "hand.raised.fill", tint: .orange, title: L10n.text("Ask Before Changes")) }
                         .settingsSwitch()
+                        .accessibilityIdentifier("assistant.server.asks")
                 }
                 SettingsGroup(footer: Self.networkNote) {
                     Toggle(isOn: fromAnywhere) { FormLabel(symbol: "globe", tint: .blue, title: L10n.text("Connect from Anywhere"), subtitle: reach) }
@@ -119,16 +120,13 @@ struct AssistantServerView: View {
                     if server.usesRelay, needsSignIn {
                         FormLink(symbol: "person.crop.circle", tint: .blue, title: L10n.text("Sign In to Yingxia")) { AccountView() }
                     }
+                    FormLink(symbol: "server.rack", tint: .blue, title: L10n.text("MCP Server")) { AssistantServerDetailsView() }
+                        .accessibilityIdentifier("assistant.server.details")
                 }
             }
         }
     }
 
-    /// The Activity row's value: what an agent is doing, or did last.
-    private var latest: String {
-        guard let visit = server.visits.first else { return L10n.text("None") }
-        return AssistantServerVisit.words(visit)
-    }
     private var reach: String {
         if !server.usesRelay { return L10n.text("Off") }
         if needsSignIn { return L10n.text("Not Signed In") }
@@ -161,6 +159,30 @@ private struct AssistantServerPage: ViewModifier {
 }
 
 #if !os(tvOS)
+/// What agents did last, newest first, always as tall as three: a new one comes in at the top and the oldest leaves.
+private struct AssistantServerLatest: View {
+    private let server = AssistantServer.shared
+    private static let count = 3
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 40
+
+    var body: some View {
+        let visits = Array(server.visits.prefix(Self.count))
+        VStack(spacing: 0) {
+            ForEach(visits) { visit in
+                AssistantServerVisit(visit: visit).frame(height: height)
+                    .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+        .frame(height: height * CGFloat(Self.count), alignment: .top)
+        .clipped()
+        .overlay { if visits.isEmpty { Text(L10n.text("Nothing Yet")).foregroundStyle(.secondary).transition(.opacity) } }
+        .animation(ContinuousMotion.rows, value: visits.map(\.id))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("assistant.server.latest")
+    }
+}
+
 /// Connect Agents › Activity: what agents did since Yingxia opened, newest first.
 private struct AssistantServerActivityView: View {
     private let server = AssistantServer.shared

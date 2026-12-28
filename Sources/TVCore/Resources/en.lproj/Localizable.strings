@@ -5450,6 +5450,7 @@
 "An agent's changes are asked about on this device. When this is off, they aren't until Yingxia closes; removing things and overwriting scripts always is." = "An agent's changes are asked about on this device. When this is off, they aren't until Yingxia closes; removing things and overwriting scripts always is.";
 "Leave this page open and you can use other apps: the agent stays connected, which uses more battery." = "Leave this page open and you can use other apps: the agent stays connected, which uses more battery.";
 "Activity" = "Activity";
+"All Activity" = "All Activity";
 "Nothing Yet" = "Nothing Yet";
 "The last 20 things agents did since Yingxia opened." = "The last 20 things agents did since Yingxia opened.";
 "For MCP clients that take an address: send the key as a bearer token. The prompt needs none of this." = "For MCP clients that take an address: send the key as a bearer token. The prompt needs none of this.";
