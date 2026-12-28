@@ -2139,8 +2139,6 @@
 "Start Over" = "從頭開始";
 "Hide Sources That Aren't Working (%lld)" = "隱藏失效的來源（%lld）";
 "Sources come from your subscriptions, so a source is hidden rather than deleted. To delete a whole subscription, open it in Settings." = "來源來自你的訂閱，所以單一來源只能隱藏，不能刪除。若要刪除整個訂閱，請在「設定」中打開它。";
-"This Source Is Hidden" = "此來源已隱藏";
-"It stays out of Watch Now and search. Hidden sources are listed at the end of the Sources page." = "它不會出現在「立即觀看」和搜尋中。已隱藏的來源列在「隨選來源」頁面的最後。";
 
 /* Subtitle archives (#576 M1b) */
 "The archive is damaged." = "壓縮檔已損壞。";
@@ -5472,3 +5470,4 @@
 "Sends to Bilibili as %@" = "以「%@」發到嗶哩嗶哩";
 "Sign in to Bilibili in Settings to send it there too." = "在設定中登入嗶哩嗶哩，即可同時發到那裡。";
 "Sent to Yingxia, but not to Bilibili: %@" = "已發到映匣，但沒能發到嗶哩嗶哩：%@";
+"Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged." = "自動按每個來源宣告的執行環境判定。這裡選擇的類型只改變推薦來源選擇的類型篩選，不改變來源的執行方式。";

@@ -2142,8 +2142,6 @@
 "Start Over" = "Start Over";
 "Hide Sources That Aren't Working (%lld)" = "Hide Sources That Aren't Working (%lld)";
 "Sources come from your subscriptions, so a source is hidden rather than deleted. To delete a whole subscription, open it in Settings." = "Sources come from your subscriptions, so a source is hidden rather than deleted. To delete a whole subscription, open it in Settings.";
-"This Source Is Hidden" = "This Source Is Hidden";
-"It stays out of Watch Now and search. Hidden sources are listed at the end of the Sources page." = "It stays out of Watch Now and search. Hidden sources are listed at the end of the Sources page.";
 
 /* Subtitle archives (#576 M1b) */
 "The archive is damaged." = "The archive is damaged.";
@@ -5474,3 +5472,4 @@
 "Sends to Bilibili as %@" = "Sends to Bilibili as %@";
 "Sign in to Bilibili in Settings to send it there too." = "Sign in to Bilibili in Settings to send it there too.";
 "Sent to Yingxia, but not to Bilibili: %@" = "Sent to Yingxia, but not to Bilibili: %@";
+"Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged." = "Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged.";

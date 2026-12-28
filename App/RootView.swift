@@ -302,7 +302,9 @@ struct RootView: View {
         // page they were on, the settings page they chose the language on included, drawn again in the new language.
         .id(languageWatch.language)
         .onChange(of: store.section) { _, section in
-            if section != .search { store.searchModel.suspend() }
+            // Leaving Global Search for another tab ends the search instead of pausing it to carry on later (#10614):
+            // what came in stays, and Continue search asks the rest if the viewer wants it.
+            if section != .search { store.searchModel.leave() }
         }
         // The holiday ended, or Holiday Page moved it out of the tabs, while its tab was open.
         .onChange(of: Festivals.shared.tab) { _, tab in

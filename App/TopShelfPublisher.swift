@@ -9,7 +9,8 @@ import UniformTypeIdentifiers
 /// Apple TV's Top Shelf (#3686): the open profile's Continue Watching and favorite videos, written into the App Group
 /// container for the Top Shelf extension (TopShelf/), which shows them while Yingxia is in the Home Screen's top row.
 /// The Top Shelf only shows while the app is in the background, so the rows are written as it leaves; and after a
-/// title closes, a favorite changes or the subscription loads, so the posters are saved by then.
+/// title closes, the history or a favorite changes or the subscription loads, so the posters are saved by then and
+/// a cleared history is already gone from the rows before the app leaves (#10455).
 @MainActor enum TopShelfPublisher {
     /// Posters per row.
     static let rowLimit = 12
@@ -152,6 +153,10 @@ private struct TopShelfHost: ViewModifier {
         content
             .onChange(of: scenePhase) { _, phase in if phase == .background { TopShelfPublisher.publish(store, delay: .zero) } }
             .onChange(of: store.playing == nil) { _, closed in if closed { TopShelfPublisher.publish(store) } }
+            // A history line removed or cleared while the app is open (#10455): written now, not left to the
+            // background write racing suspension. While a title plays its progress bumps the revision every few
+            // seconds, so those wait for the close above.
+            .onChange(of: store.playbackHistory.revision) { if store.playing == nil { TopShelfPublisher.publish(store) } }
             .onChange(of: store.hiddenHistorySources.revision) { TopShelfPublisher.publish(store) }
             .onChange(of: store.historyMergingRevision) { TopShelfPublisher.publish(store) }
             .onChange(of: store.hiddenSources.revision) { TopShelfPublisher.publish(store) }

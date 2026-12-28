@@ -20,6 +20,11 @@ struct EmbyVersionsTests {
         #expect(Emby.split(files[1].id) == ("m1", "s2") && Emby.split("m1") == ("m1", nil))
         // On the film's page each is an episode by its label alone.
         #expect(CloudFilesSource.versionEpisode(files[1]).hasPrefix("1080P$f|m1%40s2|"))
+        // With the file's size, once it has a real one (#10533); what was watched under the plain name still resumes.
+        let sized = Emby.files(["Id": "m1", "Name": "Heat", "Type": "Movie", "IsFolder": false,
+                                "MediaSources": [source("m1", width: 3840, height: 1600, size: 21_460_000_000), source("s2", width: 1920, height: 800, size: 850_000_000)]], server: server)
+        #expect(CloudFilesSource.versionEpisode(sized[0]).hasPrefix("4K [21.5 GB]$") && CloudFilesSource.versionEpisode(sized[1]).hasPrefix("1080P [850 MB]$"))
+        #expect(EpisodeFileInfo.size("4K [21.5 GB]") == "21.5G")
     }
 
     /// A season's episodes, each in several files (#9643): a line per version, every line with every episode.

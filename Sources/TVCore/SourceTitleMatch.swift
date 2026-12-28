@@ -3,12 +3,17 @@ import Foundation
 /// A Discover title among the answers to a search of every source: the results that are that work, best first.
 /// Discover's title page shows the best one's episodes and lists the rest under Change Source.
 public enum SourceTitleMatch {
-    /// How a result's year sits with the work's. A year a year off counts as the same: a release in one country and a
-    /// source's listing of it often differ by one.
-    public enum Year: Int, Comparable, Sendable {
+    /// How a result sits with the work, in its year or its kind: the same, not said, or another. A year a year off
+    /// counts as the same: a release in one country and a source's listing of it often differ by one.
+    public enum Fit: Int, Comparable, Sendable {
         case same, unknown, other
-        public static func < (lhs: Year, rhs: Year) -> Bool { lhs.rawValue < rhs.rawValue }
+        public static func < (lhs: Fit, rhs: Fit) -> Bool { lhs.rawValue < rhs.rawValue }
     }
+    public typealias Year = Fit
+
+    /// Whether the work is a film or a series, when the page asking knows (#4770): a film and a series can share a
+    /// name (傲慢与偏见), and matching on the name and year alone mixes their copies together.
+    public enum Kind: Sendable { case movie, series }
 
     /// A result that is the work.
     public struct Candidate: Identifiable, Equatable, Sendable {
@@ -18,13 +23,15 @@ public enum SourceTitleMatch {
         /// that names none.
         public let laterSeason: Int?
         public let year: Year
+        /// How its kind sits with the work's: a result the source calls a film is not the series of that name.
+        public let kind: Fit
         /// Its place among its source's results.
         public let position: Int
         public var id: String { site.key + "\u{1F}" + video.id }
         public static func == (lhs: Candidate, rhs: Candidate) -> Bool { lhs.id == rhs.id }
 
         /// The work itself in the year it came out: nothing better can turn up, so it can show at once.
-        public var decisive: Bool { laterSeason == nil && year == .same }
+        public var decisive: Bool { laterSeason == nil && year == .same && kind != .other }
     }
 
     /// The work's names (TMDB's and the original), normalized once for every result.
@@ -34,8 +41,11 @@ public enum SourceTitleMatch {
         /// A series, whose sources may number its later seasons with a bare number after the name (种地吧 3, #7865).
         /// Not for a film, where 复仇者联盟5 is another film.
         let numberedSeasons: Bool
-        public init(names: [String], year: Int?, numberedSeasons: Bool = false) {
+        /// The work's kind, when known; nil matches either, as the player's Change Source asks.
+        let kind: Kind?
+        public init(names: [String], year: Int?, numberedSeasons: Bool = false, kind: Kind? = nil) {
             self.numberedSeasons = numberedSeasons
+            self.kind = kind
             var normalized = Set<String>()
             for name in names {
                 for form in [name, SeasonTitles.parse(name).core] {
@@ -66,6 +76,7 @@ public enum SourceTitleMatch {
         var seen = Set<String>()
         for (position, video) in videos.enumerated() where video.action == nil && !video.isFolder && seen.insert(video.id).inserted {
             let laterSeason: Int?
+            var bareNumber = false
             if wanted.names.contains(TitleMatch.normalize(video.name)) {
                 laterSeason = nil
             } else {
@@ -75,11 +86,13 @@ public enum SourceTitleMatch {
                 } else if wanted.numberedSeasons, parsed.season == nil, let numbered = numberedSeason(parsed.core),
                           wanted.names.contains(TitleMatch.normalize(numbered.core)) {
                     laterSeason = numbered.season
+                    bareNumber = true
                 } else {
                     continue
                 }
             }
-            found.append(Candidate(site: site, video: video, laterSeason: laterSeason, year: fit(video.year, wanted.year), position: position))
+            found.append(Candidate(site: site, video: video, laterSeason: laterSeason, year: fit(video.year, wanted.year),
+                                   kind: kindFit(video, wanted: wanted.kind, numberedSeason: bareNumber), position: position))
         }
         return found
     }
@@ -94,13 +107,14 @@ public enum SourceTitleMatch {
         return (core, season)
     }
 
-    /// Best first: the work itself before its later seasons (those in season order), then a matching year before none
-    /// given before another year, then the sources in the viewer's Watch Now order (`sourceOrder`, by source key;
-    /// unlisted ones last), then each source's own order.
+    /// Best first: the work itself before its later seasons (those in season order), then the work's own kind
+    /// before a kind not said before the other kind (#4770), then a matching year before none given before another
+    /// year, then the sources in the viewer's Watch Now order (`sourceOrder`, by source key; unlisted ones last),
+    /// then each source's own order. Nothing is dropped: the other kind's copies stay, under Change Source.
     public static func ranked(_ candidates: [Candidate], sourceOrder: [String: Int]) -> [Candidate] {
         candidates.sorted { lhs, rhs in
-            let left = (lhs.laterSeason ?? 0, lhs.year.rawValue, sourceOrder[lhs.site.key] ?? .max, lhs.position)
-            let right = (rhs.laterSeason ?? 0, rhs.year.rawValue, sourceOrder[rhs.site.key] ?? .max, rhs.position)
+            let left = (lhs.laterSeason ?? 0, lhs.kind.rawValue, lhs.year.rawValue, sourceOrder[lhs.site.key] ?? .max, lhs.position)
+            let right = (rhs.laterSeason ?? 0, rhs.kind.rawValue, rhs.year.rawValue, sourceOrder[rhs.site.key] ?? .max, rhs.position)
             return left == right ? lhs.site.key < rhs.site.key : left < right
         }
     }
@@ -131,6 +145,32 @@ public enum SourceTitleMatch {
         }
         if pickedByViewer, let chosen, isWholeSeries(chosen) { return chosen }
         return finished ? matches.first { Self.season(of: $0) == season } : nil
+    }
+
+    /// How a result's kind sits with the work's. The source's own category says it when it names one
+    /// (`FavoriteType`: 电影, 电视剧, 综艺, 短剧); anime and documentary say neither, a film and a series both
+    /// being either. Failing that, a season in the name (第一季, Season 1), a bare season number the match read,
+    /// or episodes in the remarks (更新至第12集) make it a series. Anything else is not said, never guessed a film:
+    /// a film's remarks (HD, 正片) are also a series copy's.
+    static func kindFit(_ video: Video, wanted: Kind?, numberedSeason: Bool = false) -> Fit {
+        guard let wanted else { return .unknown }
+        let found: Kind?
+        switch FavoriteType(category: video.category) {
+        case .movie: found = .movie
+        case .series, .variety, .short: found = .series
+        case .anime, .documentary, nil:
+            // The season as the match reads it, not any 季 (四季); and one episode in all (全1集) is how some sources list a film.
+            found = numberedSeason || SeasonTitles.parse(video.name).season != nil || namesEpisodes(video.remarks) ? .series : nil
+        }
+        guard let found else { return .unknown }
+        return found == wanted ? .same : .other
+    }
+
+    /// Remarks that count episodes: 更新至第12集, 全24集; not 全1集 or 合集.
+    private static func namesEpisodes(_ remarks: String) -> Bool {
+        guard let range = remarks.range(of: #"[0-9]+\s*集"#, options: .regularExpression) else { return false }
+        let number = Int(remarks[range].prefix { $0.isASCII && $0.isNumber }) ?? 0
+        return number > 1 || (number == 1 && !remarks.contains("全") && !remarks.contains("共"))
     }
 
     /// The first four-digit year in a source's year field ("2008", "2008-01-20", "2008年").

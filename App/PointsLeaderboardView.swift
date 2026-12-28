@@ -254,6 +254,9 @@ struct PointsLeaderboardView: View {
     private func load(_ period: Leaderboard.Period) async {
         guard !loading.contains(period) else { return }
         loading.insert(period)
+        // A retry leaves the error behind at once, so the page shows it is loading again; keeping the
+        // failure up with only a disabled button read as a dead button for the whole request (#10486).
+        failures[period] = nil
         defer { loading.remove(period) }
         // Its own task: the page's task restarting (switching tabs) mustn't cancel the request halfway.
         // The store first: it drops a session a removed install left in the keychain before anything reads it.

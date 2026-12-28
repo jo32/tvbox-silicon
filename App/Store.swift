@@ -52,6 +52,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// A source's category row in the viewer's order, with the chips they hid (#4157).
     private(set) var tabLayout: TabLayout
     private(set) var hiddenSources: HiddenSources
+    /// The viewer's own source types for the recommendation picker (#9092).
+    private(set) var sourceKindOverrides: SourceKindOverrides
     /// Sources whose titles stay out of Playback History and Continue Watching only (#4497).
     private(set) var hiddenHistorySources: HiddenHistorySources
     /// Which sources searches ask, apart from hiding (#1552).
@@ -674,9 +676,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
-    /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825).
+    /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825), and favorite
+    /// channels in Live TV's Favorite Channels, so neither shows here (#10541).
     /// Of the folder chosen for the row, when one is (#8396).
-    var homeFavorites: [FavoriteItem] { Favorites.home(visibleFavorites.filter { $0.kind != .music }, folder: favorites.homeFolder) }
+    var homeFavorites: [FavoriteItem] {
+        Favorites.home(visibleFavorites.filter { $0.kind != .music && $0.kind != .live }, folder: favorites.homeFolder)
+    }
     /// That row's title: the folder's name while the row shows one.
     var homeFavoritesTitle: String {
         guard let folder = favorites.homeFolder, let first = homeFavorites.first, folder.keys.contains(first.key) else { return L10n.text("Favorites") }
@@ -777,6 +782,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         pinnedTabs = PinnedTabs(defaults: library.playback)
         tabLayout = TabLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
+        sourceKindOverrides = SourceKindOverrides(defaults: library.playback)
         hiddenHistorySources = HiddenHistorySources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
@@ -957,6 +963,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         pinnedTabs = PinnedTabs(defaults: library.playback)
         tabLayout = TabLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
+        sourceKindOverrides = SourceKindOverrides(defaults: library.playback)
         hiddenHistorySources = HiddenHistorySources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)

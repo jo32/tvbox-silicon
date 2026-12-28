@@ -131,6 +131,8 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         let matches = episodes.filter { $0.flag == episodeFlag && $0.name == episodeName }
         if let exact = matches.first(where: { $0.id == episodeID }) { return exact }
         if !matches.isEmpty { return matches.count == 1 ? matches.first : nil }
+        // A media server's version now has its size after its name (#10533): "4K" watched before is "4K [2.1 GB]".
+        if let sized = episodes.first(where: { $0.flag == episodeFlag && $0.id == episodeID && $0.name.hasPrefix(episodeName + " [") }) { return sized }
         // Drive aggregators (CatPaw 玩偶, 花卷, 观影...) number a drive's lines by the shares that answered this time:
         // 百度原画 with one share, 百度原画#01 and #02 once the page lists another, or once one share fails on this
         // device or this time. The same file then sits on a line of another number (#2994, #2922). Its name, with the

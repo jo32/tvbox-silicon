@@ -36,9 +36,8 @@ struct SearchSourcesEditor: View {
     /// (owner, 12-20: taking it only once left subscriptions short or missing). `unique` counts each source once.
     private var groups: [SourceGroup] {
         store.sourceGroups(includeHidden: false).compactMap { group in
-            // Pinned sources live only in the pinned group: `SourceGroups.make` keeps them out of their
-            // subscription's group, so skipping it here hid them from this editor — and a switch of the
-            // rule rebuilt the list from these groups alone, silently dropping them from search (#4594).
+            // The pinned group stays: pinned built-in sources are only there. Skipping it hid them from this editor — and a
+            // switch of the rule rebuilt the list from these groups alone, silently dropping them from search (#4594).
             // Hidden sources are never searched, so their group stays out.
             guard group.kind != .hidden else { return nil }
             var group = group

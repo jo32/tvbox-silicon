@@ -49,7 +49,8 @@ private func document(_ origin: String, keys: [String]) throws -> Subscription {
     // The hidden source leaves its subscription's group for the Hidden group at the end.
     #expect(hidden.map(\.id) == ["pinned", "https://one.example/a.json", "hidden"])
     #expect(hidden[0].sites.map(\.key) == ["secret"])
-    #expect(hidden[1].sites.map(\.key) == ["show"])
+    // A pinned source stays in its subscription's group as well (#10613).
+    #expect(hidden[1].sites.map(\.key) == ["show", "secret"])
     #expect(hidden[2].sites.map(\.key) == ["other"])
     let shown = SourceGroups.make(entries: entries, documents: documents, builtIns: [], builtInOrigin: first.origin, mergedSites: merged.sites, pinOrder: [secret], userHidden: { $0.key == "other" }, includeHidden: true, jarURL: nil)
     #expect(shown.map(\.id) == ["pinned", "https://one.example/a.json", "https://two.example/b.json"])

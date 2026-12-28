@@ -4820,6 +4820,10 @@ struct SubscriptionDetailView: View {
                         SubscriptionSourceVisibilityView(address: current.address, owner: origin)
                     }
                     .accessibilityIdentifier("subscription.sourceVisibility")
+                    FormLink(symbol: "line.3.horizontal.decrease", tint: .purple, title: L10n.text("Source Type"), value: L10n.text("%lld sources", sources.count)) {
+                        SubscriptionSourceKindView(address: current.address, owner: origin)
+                    }
+                    .accessibilityIdentifier("subscription.sourceKind")
                 }
             }
             #endif
@@ -4906,6 +4910,70 @@ struct SubscriptionDetailView: View {
 }
 
 #if !os(tvOS)
+/// Settings › a subscription › Source Type (#9092): file each source under the type the viewer counts it as,
+/// for the recommendation source picker's type filter. Automatic is the detected kind, from the declared
+/// runtime; choosing another type changes only that filter, never how the source runs.
+private struct SubscriptionSourceKindView: View {
+    @Environment(Store.self) private var store
+    let address: String
+    let owner: SubscriptionImportCheck.Origin
+    @State private var filter = ""
+    @State private var page = 0
+
+    var body: some View {
+        Form { Group {
+            if store.importOrigin == owner, let copy = store.documents[address] {
+                let sources = SubscriptionSourceVisibility.sources(in: copy).map { site in
+                    store.sourceAliases.alias(for: site, origin: copy.origin).map { site.aliased($0) } ?? site
+                }
+                let matches = sources.filter {
+                    filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter)
+                        || $0.subscriptionName.localizedCaseInsensitiveContains(filter)
+                        || $0.sourceKey.localizedCaseInsensitiveContains(filter)
+                }
+                let slice = SubscriptionSourceVisibility.page(of: matches, index: page)
+                Section {
+                    if matches.isEmpty { Text(L10n.text("No Results")).foregroundStyle(.secondary) }
+                    if slice.count > 1 {
+                        HStack {
+                            Button(L10n.text("Previous")) { page = slice.index - 1 }.disabled(slice.index == 0)
+                            Spacer()
+                            Text(L10n.text("%lld of %lld pages", slice.index + 1, slice.count)).foregroundStyle(.secondary)
+                            Spacer()
+                            Button(L10n.text("Next")) { page = slice.index + 1 }.disabled(slice.index + 1 == slice.count)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    ForEach(slice.sites, id: \.sourceKey) { site in
+                        Picker(selection: Binding(
+                            get: { store.sourceKindOverrides.override(for: site, origin: copy.origin) },
+                            set: { store.sourceKindOverrides.set($0, for: site, origin: copy.origin) })) {
+                            Text(L10n.text("Automatic") + " · " + RecommendationSourceKind.kind(of: site).title)
+                                .tag(RecommendationSourceKind?.none)
+                            ForEach(RecommendationSourceKind.allCases, id: \.self) { kind in
+                                Text(kind.title).tag(Optional(kind))
+                            }
+                        } label: {
+                            Text(site.name)
+                        }
+                        .disabled(store.importing)
+                        .accessibilityIdentifier("subscription.sourceKind." + SourceLists.accessibilityID(SourceFolders.key(site, origin: copy.origin)))
+                    }
+                } header: {
+                    Text(L10n.text("%lld of %lld", matches.count, sources.count))
+                } footer: {
+                    Text(L10n.text("Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged."))
+                }
+            } else {
+                Text(L10n.text("Not loaded yet")).foregroundStyle(.secondary)
+            }
+        }.settingsRows() }
+        .settingsForm(L10n.text("Source Type"))
+        .pageSearchable(text: $filter, prompt: L10n.text("Filter Sources"))
+        .onChange(of: filter) { _, _ in page = 0 }
+    }
+}
+
 /// Edit the existing hide choices for one cached subscription. This does not change its on/off switch, its
 /// priority over duplicates, or the document it fetched. Filters and pages are local to the open view.
 private struct SubscriptionSourceVisibilityView: View {
