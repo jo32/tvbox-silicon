@@ -68,7 +68,7 @@ struct PlayerControlsState: Equatable {
 
 @MainActor struct PlayerControlsActions {
     var close = {}, keep = {}, settings = {}, favorite = {}, pip = {}, playPause = {}, previous = {}, next = {}, episodes = {}, channels = {}
-    var guide = {}, backToLive = {}, danmaku = {}, danmakuPanel = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}, unmute = {}
+    var guide = {}, backToLive = {}, danmaku = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}, unmute = {}
     var source = {}, skipSettings = {}, audio = {}
     var pickAspect: (PictureAspect) -> Void = { _ in }
     var pickFill: (VideoFill) -> Void = { _ in }
@@ -77,6 +77,7 @@ struct PlayerControlsState: Equatable {
     /// A system picker (AirPlay) is presenting (true) or done (false): hold the controls as a sheet does.
     var holdChrome: (Bool) -> Void = { _ in }
     var speedMenu: () -> [UIMenuElement] = { [] }
+    var danmakuMenu: () -> [UIMenuElement] = { [] }
     /// The top row's height, and where it ends on the screen.
     var topRow: (CGFloat, CGFloat) -> Void = { _, _ in }
 }
@@ -558,19 +559,12 @@ final class PlayerControlsController: UIViewController {
                 UIAction(title: choice.title, state: choice == self?.state.fill ? .on : .off) { _ in self?.actions.pickFill(choice) }
             }
         }
-        for button in [speed, aspect, fill] {
+        for button in [speed, aspect, fill, danmaku] {
             button.addAction(UIAction { [weak self] _ in self?.actions.keep() }, for: .menuActionTriggered)
         }
-        // Held, the panel opens on its Danmaku page; the button's own tap is called off.
-        let hold = UILongPressGestureRecognizer(target: self, action: #selector(danmakuHeld(_:)))
-        hold.minimumPressDuration = 0.45
-        danmaku.addGestureRecognizer(hold)
-        danmaku.accessibilityCustomActions = [UIAccessibilityCustomAction(name: L10n.text("Danmaku Settings…")) { [weak self] _ in
-            guard let self else { return true }
-            self.danmaku.activationFeedback()
-            self.actions.danmakuPanel(); self.actions.keep()
-            return true
-        }]
+        // A tap shows or hides the comments; held, a menu: sending one, finding others, the list and their settings.
+        danmaku.preferredMenuElementOrder = .fixed
+        danmaku.menu = menu { [weak self] in self?.actions.danmakuMenu() ?? [] }
         fill.accessibilityLabel = L10n.text("Picture Size")
         aspect.set(symbol: "aspectratio"); aspect.accessibilityLabel = L10n.text("Picture Aspect Ratio")
         pip.accessibilityLabel = L10n.text("Picture in Picture")
@@ -608,12 +602,6 @@ final class PlayerControlsController: UIViewController {
             self?.actions.keep()
             done(elements())
         }])
-    }
-
-    @objc private func danmakuHeld(_ hold: UILongPressGestureRecognizer) {
-        guard hold.state == .began else { return }
-        danmaku.activationFeedback()
-        actions.danmakuPanel(); actions.keep()
     }
 
     // MARK: State
