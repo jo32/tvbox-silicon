@@ -797,6 +797,7 @@ struct SourcesLibraryView: View {
                 RouteLink { SourcesLibraryView(page: .manage) } label: {
                     OverviewRow(symbol: SourcesPage.manage.icon, title: SourcesPage.manage.title)
                         .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+                        .growsIntoPage(cornerRadius: OverviewMetrics.tileRadius)
                 }
                 .buttonStyle(OverviewPressStyle())
                 .accessibilityIdentifier("sources.row.manage")
@@ -807,6 +808,7 @@ struct SourcesLibraryView: View {
             RouteLink { DiagnosticsView() } label: {
                 OverviewRow(symbol: "k-sliders-indigo", title: L10n.text("Diagnostic Logs"))
                     .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+                    .growsIntoPage(cornerRadius: OverviewMetrics.tileRadius)
             }
             .buttonStyle(OverviewPressStyle())
             .accessibilityIdentifier("sources.row.diagnostics")
@@ -2708,6 +2710,7 @@ private struct SubscriptionCover: View {
         .overlay { shape.strokeBorder(.white.opacity(0.14), lineWidth: 1) }
         .saturation(entry.enabled ? 1 : 0)
         .opacity(entry.enabled ? 1 : 0.6)
+        .growsIntoPage(cornerRadius: OverviewMetrics.coverRadius, panel: false)
         .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
         #if os(iOS)
         .contentShape(.contextMenuPreview, shape)
@@ -2761,6 +2764,7 @@ private struct LibraryTile: View {
         .frame(height: OverviewMetrics.tileHeight(roomy: roomy), alignment: .topLeading)
         // The page's plain panel: the Kubai artwork carries the colour, as on the Manage row under the tiles.
         .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+        .growsIntoPage(cornerRadius: OverviewMetrics.tileRadius)
         .contentShape(shape)
         .accessibilityElement(children: .combine)
     }
@@ -3121,6 +3125,15 @@ struct LibrarySurface: View {
     var focused: Bool
     var radius: CGFloat = LibraryMetrics.cardRadius
     var strength: Double = 1
+    #if os(macOS)
+    @Environment(\.cardFlies) private var flies
+    #endif
+    #if !os(tvOS)
+    private func panel(_ shape: RoundedRectangle) -> some View {
+        Color.clear.contentPanel(cornerRadius: radius)
+            .overlay { shape.strokeBorder(.white.opacity(0.08), lineWidth: 1) }
+    }
+    #endif
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         #if os(tvOS)
@@ -3129,8 +3142,11 @@ struct LibrarySurface: View {
         }
         .overlay { shape.strokeBorder(.white.opacity(focused ? 0 : 0.08), lineWidth: 1) }
         #else
-        Color.clear.contentPanel(cornerRadius: radius)
-            .overlay { shape.strokeBorder(.white.opacity(0.08), lineWidth: 1) }
+        #if os(macOS)
+        if flies { Color.clear } else { panel(shape) }
+        #else
+        panel(shape)
+        #endif
         #endif
     }
 }
@@ -3165,6 +3181,7 @@ private struct SubscriptionCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: .clear, focused: focused) }
         .opacity(entry.enabled ? 1 : 0.7)
+        .growsIntoPage(cornerRadius: LibraryMetrics.cardRadius)
         .accessibilityElement(children: .combine)
     }
 
@@ -3424,6 +3441,7 @@ private struct CollectionCard: View {
         .padding(LibraryMetrics.padding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: style.tint, focused: focused) }
+        .growsIntoPage(cornerRadius: LibraryMetrics.cardRadius)
         .accessibilityElement(children: .combine)
     }
     #if os(tvOS)
@@ -3804,6 +3822,7 @@ struct ConnectTile<Icon: View>: View {
         .padding(.horizontal, LibraryMetrics.padding * 0.8).padding(.vertical, LibraryMetrics.padding * 0.7)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: tint, focused: focused, strength: connected ? 1.2 : 0.45) }
+        .growsIntoPage(cornerRadius: LibraryMetrics.cardRadius)
         .accessibilityElement(children: .combine)
     }
     private func name(_ ink: FocusInk) -> some View {
@@ -3859,6 +3878,7 @@ private struct LibraryRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: tint, focused: focused, strength: 0.6) }
         .opacity(dimmed ? 0.7 : 1)
+        .growsIntoPage(cornerRadius: LibraryMetrics.cardRadius)
         .accessibilityElement(children: .combine)
     }
     #if os(tvOS)

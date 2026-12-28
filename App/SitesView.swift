@@ -1810,6 +1810,7 @@ struct SiteCard: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .opacity(dimmed ? 0.45 : 1)
+        .growsIntoPage(cornerRadius: radius)
     }
 
     /// Which engine runs a source is an implementation detail; only built-in sources say so. A drive or media server
@@ -1821,12 +1822,17 @@ struct SiteCard: View {
 struct TileSurface: View {
     var focused: Bool
     var radius: CGFloat
+    #if os(macOS)
+    @Environment(\.cardFlies) private var flies
+    #endif
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         #if os(tvOS)
         // Like the system's focused buttons: a quiet tile at rest, a bright plate under focus.
         shape.fill(focused ? Color.white : Color.white.opacity(0.07))
             .overlay { shape.strokeBorder(.white.opacity(focused ? 0 : 0.06), lineWidth: 1) }
+        #elseif os(macOS)
+        if flies { Color.clear } else { Color.clear.contentPanel(cornerRadius: radius) }
         #else
         Color.clear.contentPanel(cornerRadius: radius)
         #endif

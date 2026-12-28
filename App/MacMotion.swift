@@ -29,8 +29,9 @@ import QuartzCore
     private var current: (layer: CALayer, picture: CGImage, landed: () -> Void)?
 
     /// False when it can't fly (Reduce Motion, no window): `landed` isn't called then.
+    /// `panel`: a card with its own surface, whose panel grows while what is on it keeps its size and its corner.
     @discardableResult
-    func fly(_ picture: CGImage, from: CGRect, radius: CGFloat, to: CGRect, radius end: CGFloat, fade: Fade = .none, landed: @escaping () -> Void = {}) -> Bool {
+    func fly(_ picture: CGImage, from: CGRect, radius: CGFloat, to: CGRect, radius end: CGFloat, fade: Fade = .none, panel: NSColor? = nil, landed: @escaping () -> Void = {}) -> Bool {
         guard !MacMotion.reduced, let stage, stage.window != nil, from.width > 1, to.width > 1 else { return false }
         // Turned round on its way: it goes on from where it is.
         var from = from, opacity: Float?
@@ -41,6 +42,12 @@ import QuartzCore
         let layer = CALayer()
         layer.contents = picture
         layer.contentsGravity = .resizeAspectFill
+        if let panel {
+            layer.backgroundColor = panel.cgColor
+            // The layers here are y down, and a gravity is named as if they weren't.
+            layer.contentsGravity = .bottomLeft
+            layer.contentsScale = CGFloat(picture.width) / max(1, fade == .away ? from.width : to.width)
+        }
         layer.masksToBounds = true
         layer.cornerCurve = .continuous
         layer.minificationFilter = .trilinear
@@ -153,6 +160,10 @@ private extension NSView {
     @ObservationIgnored var picture: CGImage?
     /// The same, large, for a small cover that grows a lot.
     @ObservationIgnored var large: CGImage?
+    /// A card without a picture draws itself when it is needed (`growsIntoPage`), and says what its panel looks like.
+    @ObservationIgnored fileprivate var drawing: ((CGSize) -> CGImage?)?
+    @ObservationIgnored fileprivate var panel: NSColor?
+    fileprivate var flies: Bool { picture != nil || drawing != nil }
     @ObservationIgnored fileprivate var place: (@MainActor () -> CGRect)?
     @ObservationIgnored fileprivate var radius: CGFloat = 0
     @ObservationIgnored fileprivate var landing: (frame: CGRect, radius: CGFloat)?
@@ -170,16 +181,16 @@ private extension NSView {
         guard route != page else { return }
         route = page
         landing = nil
-        coming = picture != nil && !MacMotion.reduced
+        coming = flies && !MacMotion.reduced
     }
 
     fileprivate func arrive(over page: CGRect) {
         guard coming else { return }
-        guard let picture = large ?? picture, let start = place?(), MacCoverFlights.shared.sees(start) else { arrived(); return }
+        guard let start = place?(), MacCoverFlights.shared.sees(start), let picture = large ?? picture ?? drawing?(start.size) else { arrived(); return }
         let flies = if let landing, MacCoverFlights.shared.sees(landing.frame) {
             MacCoverFlights.shared.fly(picture, from: start, radius: radius, to: landing.frame, radius: landing.radius) { [weak self] in self?.arrived() }
         } else {
-            MacCoverFlights.shared.fly(picture, from: start, radius: radius, to: Self.fit(picture, in: page), radius: radius, fade: .away) { [weak self] in self?.arrived() }
+            MacCoverFlights.shared.fly(picture, from: start, radius: radius, to: fit(picture, in: page), radius: radius, fade: .away, panel: panel) { [weak self] in self?.arrived() }
         }
         if !flies { arrived() }
     }
@@ -187,20 +198,21 @@ private extension NSView {
 
     fileprivate func leave(from page: CGRect) {
         route = nil
-        guard !MacMotion.reduced, let picture = large ?? picture else { return }
+        guard !MacMotion.reduced, flies else { return }
         let landing = landing
         // The page scrolled its cover away: there is nothing to go back from.
         if let landing, !MacCoverFlights.shared.sees(landing.frame) { return }
         // Once the list is back in its place.
         DispatchQueue.main.async {
-            guard let end = self.place?(), MacCoverFlights.shared.sees(end) else { return }
-            self.away = MacCoverFlights.shared.fly(picture, from: landing?.frame ?? Self.fit(picture, in: page), radius: landing?.radius ?? self.radius,
-                                                   to: end, radius: self.radius, fade: landing == nil ? .back : .none) { [weak self] in self?.away = false }
+            guard let end = self.place?(), MacCoverFlights.shared.sees(end), let picture = self.large ?? self.picture ?? self.drawing?(end.size) else { return }
+            self.away = MacCoverFlights.shared.fly(picture, from: landing?.frame ?? self.fit(picture, in: page), radius: landing?.radius ?? self.radius,
+                                                   to: end, radius: self.radius, fade: landing == nil ? .back : .none, panel: self.panel) { [weak self] in self?.away = false }
         }
     }
 
-    /// The picture whole in the page, for a page with no cover of its own.
-    private static func fit(_ picture: CGImage, in page: CGRect) -> CGRect {
+    /// The picture whole in the page, for a page with no cover of its own. A card becomes the page.
+    private func fit(_ picture: CGImage, in page: CGRect) -> CGRect {
+        if self.picture == nil { return page }
         let scale = min(page.width / CGFloat(max(1, picture.width)), page.height / CGFloat(max(1, picture.height)))
         let size = CGSize(width: CGFloat(picture.width) * scale, height: CGFloat(picture.height) * scale)
         return CGRect(x: page.midX - size.width / 2, y: page.midY - size.height / 2, width: size.width, height: size.height)
@@ -212,6 +224,8 @@ extension EnvironmentValues {
     @Entry var coverPicture: CoverZoom? = nil
     /// The cover this page was opened from.
     @Entry var coverLanding: CoverZoom? = nil
+    /// The card is drawn to fly, over a panel that grows: it leaves its own surface out.
+    @Entry var cardFlies = false
 }
 
 extension View {
@@ -240,6 +254,31 @@ struct MacCoverMark: ViewModifier {
                     }
                 }
             }
+    }
+}
+
+/// A card that opens a page and has no cover: the card itself grows into the page, and the page goes back into it. It is drawn
+/// once, when it is clicked or returned to.
+struct MacGrowingCard<Card: View>: View {
+    let card: Card, cornerRadius: CGFloat, hasPanel: Bool
+    @Environment(\.self) private var environment
+    var body: some View {
+        if let zoom = environment.coverZoom {
+            let _ = prepare(zoom)
+            card.modifier(MacCoverMark(zoom: zoom, cornerRadius: cornerRadius))
+        } else {
+            card
+        }
+    }
+    private func prepare(_ zoom: CoverZoom) {
+        let dark = environment.colorScheme == .dark
+        zoom.panel = hasPanel ? NSColor(white: dark ? 0.17 : 0.98, alpha: 1) : nil
+        zoom.drawing = { [card, environment] size in
+            let renderer = ImageRenderer(content: card.frame(width: size.width, height: size.height)
+                .environment(\.coverZoom, nil).environment(\.iconActive, false).environment(\.cardFlies, true).environment(\.self, environment))
+            renderer.scale = 2
+            return renderer.cgImage
+        }
     }
 }
 
@@ -327,7 +366,7 @@ private struct MacPageMark: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard window != nil else { return }
-            if fades { MacPages.turn(self, hasCover: cover?.picture != nil) }
+            if fades { MacPages.turn(self, hasCover: cover?.flies == true) }
             // Not from inside this pass: the page is still being placed.
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.window != nil else { return }
