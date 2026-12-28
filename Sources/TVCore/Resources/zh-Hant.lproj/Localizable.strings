@@ -5445,6 +5445,7 @@
 "An agent's changes are asked about on this device. When this is off, they aren't until Yingxia closes; removing things and overwriting scripts always is." = "AI 助理要更改內容時，會先在這部裝置上問你。關閉後，在映匣結束前不再詢問；移除內容和覆寫腳本一律會問。";
 "Leave this page open and you can use other apps: the agent stays connected, which uses more battery." = "讓此頁面保持開啟，就可以去用其他 App：AI 助理會一直保持連線，但會更耗電。";
 "Activity" = "活動紀錄";
+"All Activity" = "全部活動";
 "Nothing Yet" = "還沒有活動";
 "The last 20 things agents did since Yingxia opened." = "顯示映匣啟動後 AI 助理最近的 20 次操作。";
 "For MCP clients that take an address: send the key as a bearer token. The prompt needs none of this." = "供需要填寫位址的 MCP 用戶端使用：把金鑰作為 Bearer Token 傳送。使用提示詞時不需要這些。";

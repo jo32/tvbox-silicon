@@ -217,8 +217,8 @@ with the assistant itself off. The design follows TikPiko's phone server.
   `BackgroundRun` loops a silent one, as for a relayed cast, while Connect Agents is open or an agent called in the
   last ten minutes. iOS can still end the app for memory, a phone call can suspend it, and swiping it away ends it.
   Otherwise, and on Apple TV, the server stops when the app leaves the screen and starts again on return.
-- The page keeps its height while agents work: what they did (Activity) and the addresses and key (MCP Server) are pages
-  of their own, which keep the agent connected too.
+- The page keeps its height while agents work: the latest three calls have a card of fixed height, and All Activity and
+  the addresses and key (MCP Server) are pages of their own, which keep the agent connected too.
 - The log has tool names and times, never arguments or results.
 - QA: `-assistant.server YES -qaAgentServerKey test-key`, and `-qaAgentServerAllow YES` to skip the questions (Debug).
   Then `YINGXIA_KEY=test-key YINGXIA_HOSTS=127.0.0.1 YINGXIA_CABLE=no python3 Sources/TVCore/ScriptAssets/agent/yingxia.py`.
