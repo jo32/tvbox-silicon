@@ -2087,6 +2087,14 @@
 "Most Favorited" = "즐겨찾기 많은 순";
 "Most Played" = "재생 많은 순";
 "Newest" = "최신순";
+"Add a Comment" = "댓글 쓰기";
+"Comment as %@" = "%@(으)로 댓글 쓰기";
+"Reply to %@" = "%@에게 답글";
+"Reply" = "답글";
+"Sign in to Bilibili to comment" = "댓글을 쓰려면 비리비리에 로그인하세요";
+"Delete this comment?" = "이 댓글을 삭제할까요?";
+"It is deleted on Bilibili too." = "비리비리에서도 삭제됩니다.";
+"Bilibili wants to check it's you first. Post this one in the Bilibili app or on its website." = "비리비리에서 먼저 본인 확인이 필요합니다. 이 댓글은 비리비리 앱이나 웹사이트에서 작성해 주세요.";
 "No comments yet." = "아직 댓글이 없습니다.";
 "Rankings" = "순위";
 "Related Videos" = "관련 동영상";

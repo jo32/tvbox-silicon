@@ -2090,6 +2090,14 @@
 "Most Favorited" = "最多收藏";
 "Most Played" = "最多播放";
 "Newest" = "最新";
+"Add a Comment" = "写评论";
+"Comment as %@" = "以“%@”评论";
+"Reply to %@" = "回复 %@";
+"Reply" = "回复";
+"Sign in to Bilibili to comment" = "登录哔哩哔哩后即可评论";
+"Delete this comment?" = "删除这条评论？";
+"It is deleted on Bilibili too." = "在哔哩哔哩上也会删除。";
+"Bilibili wants to check it's you first. Post this one in the Bilibili app or on its website." = "哔哩哔哩需要先验证是你本人。请在哔哩哔哩 App 或网站上发表这条评论。";
 "No comments yet." = "还没有评论。";
 "Rankings" = "排行榜";
 "Related Videos" = "相关推荐";

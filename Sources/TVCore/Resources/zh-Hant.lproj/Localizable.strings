@@ -2087,6 +2087,14 @@
 "Most Favorited" = "最多收藏";
 "Most Played" = "最多播放";
 "Newest" = "最新";
+"Add a Comment" = "寫評論";
+"Comment as %@" = "以「%@」評論";
+"Reply to %@" = "回覆 %@";
+"Reply" = "回覆";
+"Sign in to Bilibili to comment" = "登入嗶哩嗶哩後即可評論";
+"Delete this comment?" = "刪除這則評論？";
+"It is deleted on Bilibili too." = "在嗶哩嗶哩上也會刪除。";
+"Bilibili wants to check it's you first. Post this one in the Bilibili app or on its website." = "嗶哩嗶哩需要先驗證是你本人。請在嗶哩嗶哩 App 或網站上發表這則評論。";
 "No comments yet." = "還沒有評論。";
 "Rankings" = "排行榜";
 "Related Videos" = "相關推薦";
