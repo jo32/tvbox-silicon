@@ -6,7 +6,7 @@ import Security
 /// as the client. Its first request is the control stream, on which the app registers the tunnel over Cap'n Proto RPC;
 /// every other one is a request from an agent.
 actor AgentTunnelLink {
-    struct Refusal: Error { let why: String; let mayRetry: Bool }
+    struct Refusal: Error { let why: String; let mayRetry: Bool; var after: Double? = nil }
     private struct Broken: LocalizedError { let why: String; var errorDescription: String? { why } }
 
     private static let bodyLimit = 1 << 20, frameLimit = 16_384

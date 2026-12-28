@@ -5472,7 +5472,10 @@
 "Internet Address" = "網際網路位址";
 "Sign In to Yingxia" = "登入映匣帳號";
 "With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi." = "登入映匣帳號後，電腦在任何網路都能連線。訊息經映匣的伺服器轉送，不會儲存。否則電腦要在同一個 Wi-Fi 裡。";
-"The computer can be on any network. Messages go through Cloudflare's free tunnel. A new address can take 20 minutes to work; if it changes, copy the prompt again. With Cloudflare Tunnel off, they go through Yingxia's server, which needs your Yingxia account." = "電腦在任何網路都能連線。訊息經 Cloudflare 的免費通道轉送。新位址可能要等 20 分鐘才能用；位址變了，請重新拷貝提示詞。關閉「Cloudflare 通道」後，訊息改經映匣的伺服器轉送，需要登入映匣帳號。";
+"The computer can be on any network. Messages go through Cloudflare's free tunnel, whose address can take 20 minutes to work. Whenever the tunnel doesn't work, they go through Yingxia's server, if you're signed in to your Yingxia account." = "電腦在任何網路都能連線。訊息經 Cloudflare 的免費通道轉送，新位址可能要等 20 分鐘才能用。通道不能用時，如果已登入映匣帳號，訊息會改經映匣的伺服器轉送。";
+"New address: copy the prompt again" = "位址已更換：請重新拷貝提示詞";
+"Cloudflare has no address for now. Trying again at %@." = "Cloudflare 暫時不給新位址，將於 %@ 重試。";
+"Connected through Yingxia for now" = "暫時透過映匣連線";
 "Cloudflare Tunnel" = "Cloudflare 通道";
 "Getting an address…" = "正在取得位址…";
 "Connecting to Cloudflare…" = "正在連線 Cloudflare…";

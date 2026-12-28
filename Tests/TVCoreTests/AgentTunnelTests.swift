@@ -51,7 +51,70 @@ import Testing
         #expect(AgentTunnelTrust.names(in: mark + part(4, names).dropLast(6)).isEmpty && AgentTunnelTrust.names(in: [6, 3]).isEmpty)
     }
 
+    @Test func givesAnAddressUpOnlyWhenItIsGone() {
+        let start = Date()
+        func run(_ answers: [Bool?], every seconds: Double, wasThere: Bool) -> [AgentTunnelHealth.Verdict] {
+            var health = AgentTunnelHealth()
+            return answers.enumerated().map { health.take($1, wasThere: wasThere, made: start, now: start.addingTimeInterval(Double($0) * seconds)) }
+        }
+        // One miss is nothing; one that worked is given up after two minutes.
+        #expect(run([true, false, true, false, false], every: 10, wasThere: true) == [.fine, .unsure, .fine, .unsure, .lost])
+        let dead = run(Array(repeating: false, count: 14), every: 10, wasThere: true)
+        #expect(dead.firstIndex(of: .gone) == 12)
+        // A few quick misses don't do it, nor does having no network.
+        #expect(!run(Array(repeating: false, count: 30), every: 3, wasThere: true).contains(.gone))
+        #expect(run(Array(repeating: nil, count: 500), every: 10, wasThere: true).allSatisfy { $0 == .unsure })
+        // A new one can take 20 minutes.
+        #expect(run(Array(repeating: false, count: 300), every: 10, wasThere: false).firstIndex(of: .gone) == 240)
+    }
+
     #if os(macOS)
+    /// Cloudflare turns a network away for longer the more it asks.
+    @Test func waitsAsLongAsCloudflareSays() async throws {
+        var asked = 0
+        let tunnel = AgentTunnel(kept: nil, save: { _ in }, ask: {
+            asked += 1
+            throw AgentTunnelLink.Refusal(why: "429", mayRetry: true, after: 3000)
+        }) { _ in AgentHTTPReply(status: 401) }
+        func rests() -> Bool { if case .resting(let until) = tunnel.step { until.timeIntervalSinceNow > 2900 } else { false } }
+        // Nor does turning it off and on ask again.
+        for _ in 0..<2 {
+            tunnel.start()
+            for _ in 0..<50 where !rests() { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(rests() && asked == 1 && tunnel.state == .connecting && tunnel.address == nil)
+            try await Task.sleep(for: .seconds(3))
+            #expect(asked == 1)
+            tunnel.stop()
+        }
+    }
+
+    /// With the tunnel in YINGXIA_TUNNEL, which has to be alive. Takes over two minutes.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["YINGXIA_TUNNEL"] != nil), .serialized, arguments: [true, false])
+    func aDeadTunnelIsReplaced(isRefused: Bool) async throws {
+        let file = URL(filePath: try #require(ProcessInfo.processInfo.environment["YINGXIA_TUNNEL"]))
+        var alive = try JSONDecoder().decode(AgentTunnel.Pass.self, from: Data(contentsOf: file))
+        // As Cloudflare gives it.
+        alive.made = nil; alive.wasThere = nil; alive.wasUsed = nil; alive.isReplacement = nil; alive.isGone = nil
+        let given = alive
+        var pass = alive
+        pass.made = Date(); pass.wasThere = true; pass.wasUsed = true
+        // Cloudflare doesn't know the tunnel; or takes it, though its address is in no DNS.
+        if isRefused { pass.id = UUID().uuidString } else { pass.hostname = "yingxia-\(UUID().uuidString.lowercased()).trycloudflare.com" }
+        var asked = 0
+        let tunnel = AgentTunnel(kept: try JSONEncoder().encode(pass), save: { _ in }, ask: { asked += 1; return given }) { _ in
+            AgentHTTPReply(status: 401, headers: ["WWW-Authenticate": "Bearer"])
+        }
+        tunnel.start()
+        defer { tunnel.stop() }
+        let start = Date()
+        for _ in 0..<2400 where tunnel.state != .connected { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(tunnel.state == .connected, "\(String(describing: tunnel.step))")
+        #expect(asked == 1)
+        #expect(tunnel.isNew)
+        #expect(tunnel.address?.contains(given.hostname) == true)
+        print("replaced", isRefused, Int(-start.timeIntervalSinceNow), "s")
+    }
+
     /// Through Cloudflare: YINGXIA_TUNNEL=<file>, which keeps the tunnel, as a new one can take 20 minutes to work.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["YINGXIA_TUNNEL"] != nil))
     func theScriptReachesTheAppThroughCloudflare() async throws {
@@ -86,7 +149,7 @@ import Testing
             request.httpBody = Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.utf8)
             return (try await URLSession.shared.data(for: request).1 as? HTTPURLResponse)?.statusCode
         }
-        #expect(try await post(key) == 200)
+        #expect(try await post(key) == 200 && tunnel.isUsed)
         #expect(try await post("wrong") == 401)
     }
     #endif
