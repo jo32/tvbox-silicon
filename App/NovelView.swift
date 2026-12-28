@@ -1385,6 +1385,11 @@ struct NovelShelfView: View {
     /// (#2168, #6181, #7369). They appear only on a shelf that holds both kinds.
     private enum ShelfKind { case all, books, audio }
     @State private var kind = ShelfKind.all
+    /// Narrowing the shelf by the source a book came from or when it was last read, so a batch
+    /// removal can take one source's or one span's books at once. Display only: nothing is
+    /// deleted by filtering, and Select All reaches only what the filter shows.
+    @State private var sourceFilter: String?
+    @State private var timeFilter = ReadingHistoryTime.all
     /// The shelf's order (#8490), kept across visits.
     @StoredSetting("novel.shelfSort") private var sort = NovelLibrary.ShelfSort.recent
     private var shelf: [NovelLibrary.ShelfBook] { NovelLibrary.sorted(store.shelf, by: sort) }
@@ -1392,7 +1397,9 @@ struct NovelShelfView: View {
         let all = shelf, audio = all.filter(\.book.isAudio).count
         // With one kind left the chips go, so its choice goes with them.
         let mixed = audio > 0 && audio < all.count
-        let entries = all.filter { onlyAudio ? $0.book.isAudio : (!mixed || kind == .all || $0.book.isAudio == (kind == .audio)) }
+        let kinded = all.filter { onlyAudio ? $0.book.isAudio : (!mixed || kind == .all || $0.book.isAudio == (kind == .audio)) }
+        let entries = ReadingHistoryFilter.filter(kinded, source: sourceFilter, time: timeFilter,
+                                                  key: { $0.book.sourceKey }, updated: { $0.updated })
         let typed = SourceNameMatch.Query(query)
         guard !typed.isEmpty else { return entries }
         SourceNameMatch.warm(entries.flatMap { [$0.book.name, $0.book.author] })
@@ -1441,6 +1448,16 @@ struct NovelShelfView: View {
                 .padding(.top, Layout.gutter)
             }
             #endif
+            #if !os(tvOS)
+            if !all.isEmpty {
+                ReadingHistoryFilterBar(
+                    sources: ReadingHistoryFilter.sourceKeys(all) { $0.book.sourceKey }
+                        .map { (key: $0, name: store.name(of: $0)) },
+                    source: $sourceFilter, time: $timeFilter)
+                    .padding(.horizontal, Layout.gutter)
+                    .padding(.top, Layout.gutter)
+            }
+            #endif
             if shown.isEmpty && query.isEmpty && onlyAudio {
                 EmptyResults(symbol: "headphones", title: L10n.text("No Audiobooks Yet"),
                              message: L10n.text("Audiobooks you add to the Bookshelf from a book source appear here.")) { EmptyView() }
@@ -1466,6 +1483,11 @@ struct NovelShelfView: View {
                 if editing {
                     HStack(spacing: 14) {
                         Button(L10n.text("Done")) { editing = false; selected = [] }
+                        Button(L10n.text(!shown.isEmpty && selected.isSuperset(of: shown.map(\.id)) ? "Deselect All" : "Select All")) {
+                            selected = !shown.isEmpty && selected.isSuperset(of: shown.map(\.id)) ? [] : Set(shown.map(\.id))
+                        }
+                        .disabled(shown.isEmpty)
+                        .accessibilityIdentifier("novel.shelf.selectAll")
                         Button(L10n.text("Remove %lld books", selected.count), role: .destructive) { confirming = true }
                             .disabled(selected.isEmpty)
                             .accessibilityIdentifier("novel.shelf.removeSelection")

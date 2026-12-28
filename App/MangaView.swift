@@ -221,10 +221,66 @@ struct MangaBarScheme: ViewModifier {
 }
 #endif
 
-/// What was read, the latest first, each where it was left.
+extension ReadingHistoryTime {
+    var title: String {
+        switch self {
+        case .all: L10n.text("All")
+        case .today: L10n.text("Today")
+        case .week: L10n.text("This Week")
+        case .month: L10n.text("This Month")
+        case .earlier: L10n.text("Earlier")
+        }
+    }
+}
+
+/// Narrowing a reading-history list by source or by when it was last read, shared by the comic
+/// history page and the novel shelf's select page. The source names come from the caller, since
+/// each store resolves its own keys.
+struct ReadingHistoryFilterBar: View {
+    let sources: [(key: String, name: String)]
+    @Binding var source: String?
+    @Binding var time: ReadingHistoryTime
+    var body: some View {
+        ChipRow {
+            HStack(spacing: 10) {
+                Menu {
+                    Button(L10n.text("All Sources")) { source = nil }
+                    ForEach(sources, id: \.key) { entry in
+                        Button(entry.name) { source = entry.key }
+                    }
+                } label: {
+                    Label(source.flatMap { key in sources.first { $0.key == key }?.name } ?? L10n.text("All Sources"),
+                          systemImage: "line.3.horizontal.decrease.circle")
+                        .lineLimit(1)
+                }
+                .accessibilityIdentifier("history.filter.source")
+                ForEach(ReadingHistoryTime.allCases, id: \.self) { span in
+                    Chip(title: span.title, selected: time == span) { withAnimation(ContinuousMotion.rows) { time = span } }
+                        .accessibilityIdentifier("history.filter." + span.rawValue)
+                }
+            }
+        }
+    }
+}
+
+/// What was read, the latest first, each where it was left. Off Apple TV the list can be narrowed
+/// by source or time and several entries removed at once, as Playback History already allows;
+/// on Apple TV it keeps the long-press menu alone.
 private struct MangaHistoryPage: View {
     @State private var store = MangaStore.shared
+    #if !os(tvOS)
+    @State private var editing = false
+    @State private var selected: Set<String> = []
+    @State private var source: String?
+    @State private var time = ReadingHistoryTime.all
+    @State private var confirming = false
+    private var shown: [MangaLibrary.Progress] {
+        ReadingHistoryFilter.filter(store.history, source: source, time: time,
+                                    key: { $0.comic.sourceKey }, updated: { $0.updated })
+    }
+    #endif
     var body: some View {
+        #if os(tvOS)
         ScrollView {
             if store.history.isEmpty {
                 EmptyResults(symbol: "clock", title: L10n.text("No Comics"), message: L10n.text("Comics you read show here.")).padding(.top, 60)
@@ -239,7 +295,96 @@ private struct MangaHistoryPage: View {
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
         .background { Backdrop() }
+        #else
+        let shown = shown
+        ScrollView {
+            VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                if !store.history.isEmpty {
+                    HStack(spacing: 10) {
+                        ReadingHistoryFilterBar(
+                            sources: ReadingHistoryFilter.sourceKeys(store.history) { $0.comic.sourceKey }
+                                .map { (key: $0, name: store.name(of: $0)) },
+                            source: $source, time: $time)
+                        Spacer(minLength: 0)
+                        Button(L10n.text(editing ? "Done" : "Select")) {
+                            editing.toggle()
+                            if !editing { selected = [] }
+                        }
+                        .accessibilityIdentifier("manga.history.select")
+                    }
+                    .padding(.horizontal, Layout.gutter)
+                }
+                if store.history.isEmpty {
+                    EmptyResults(symbol: "clock", title: L10n.text("No Comics"), message: L10n.text("Comics you read show here.")).padding(.top, 60)
+                } else if shown.isEmpty {
+                    EmptyResults(symbol: "line.3.horizontal.decrease.circle", title: L10n.text("No Comics"),
+                                 message: L10n.text("Comics you read show here.")).padding(.top, 60)
+                }
+                LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
+                    ForEach(shown) { progress in
+                        if editing {
+                            Button {
+                                if !selected.insert(progress.id).inserted { selected.remove(progress.id) }
+                            } label: {
+                                MangaCard(comic: progress.comic, caption: MangaProgressText.short(progress),
+                                          remainingChapters: progress.remainingChapters)
+                                    .overlay(alignment: .topLeading) {
+                                        Image(systemName: selected.contains(progress.id) ? "checkmark.circle.fill" : "circle")
+                                            .font(.title3).foregroundStyle(selected.contains(progress.id) ? Brand.accent : .secondary)
+                                            .padding(6)
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("manga.history.entry." + progress.id)
+                        } else {
+                            MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress), remainingChapters: progress.remainingChapters)
+                                .contextMenu { MangaShelfMenu(entry: .init(comic: progress.comic, progress: progress)) }
+                        }
+                    }
+                }
+                .padding(.horizontal, Layout.gutter)
+            }
+            .padding(.vertical, Layout.gutter)
+            .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+        }
+        .background { Backdrop() }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if editing { selectionBar(shown) } }
+        .confirmationDialog(L10n.text("Delete %lld selected items?", selected.count), isPresented: $confirming, titleVisibility: .visible) {
+            Button(L10n.text("Delete"), role: .destructive) {
+                withAnimation(ContinuousMotion.rows) {
+                    store.forgetAll(store.history.filter { selected.contains($0.id) })
+                }
+                selected = []
+                editing = false
+            }
+            .accessibilityIdentifier("manga.history.confirmDelete")
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        }
+        #endif
     }
+
+    #if !os(tvOS)
+    /// Select all (of what the filter shows) and delete, floating over the grid while selecting.
+    private func selectionBar(_ shown: [MangaLibrary.Progress]) -> some View {
+        let all = !shown.isEmpty && selected.isSuperset(of: shown.map(\.id))
+        return GlassGroup(spacing: 12) {
+            HStack(spacing: 12) {
+                Button(L10n.text(all ? "Deselect All" : "Select All")) {
+                    selected = all ? [] : Set(shown.map(\.id))
+                }
+                .controlButton().accessibilityIdentifier("manga.history.selectAll")
+                Button { confirming = true } label: {
+                    Label(L10n.text("Delete selected (%lld)", selected.count), systemImage: "trash").lineLimit(1).fixedSize()
+                }
+                .controlButton(prominent: true).disabled(selected.isEmpty)
+                .accessibilityIdentifier("manga.history.deleteSelected")
+            }
+        }
+        .appControlSize(.large)
+        .padding(.horizontal, Layout.gutter).padding(.top, 10).padding(.bottom, 14)
+        .frame(maxWidth: .infinity)
+    }
+    #endif
 }
 
 /// Nothing to read yet: sources are managed in Settings (the section shows once one is installed).
