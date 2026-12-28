@@ -99,6 +99,25 @@ import Testing
         #expect(saved.accessToken == "a2")
     }
 
+    @Test func aPluginHasTheSignInOnlyWhileItsSubscriptionMay() throws {
+        let profile = FileManager.default.temporaryDirectory.appendingPathComponent("tv-share-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: profile) }
+        let file = profile.appendingPathComponent("external/TVBox/uc_token.txt")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let account = QuarkTVAccount(deviceID: "0123456789abcdef0123456789abcdef", refreshToken: "r1", accessToken: "a1")
+        let held: (QuarkTV.Service) -> QuarkTVAccount? = { $0 == .uc ? account : nil }
+        let given = TVTokenShare.prepare(profile: profile, allowed: [.ucTV], account: held, adopt: { _, _ in })
+        #expect(Array(given.tokens.keys) == ["uc_tv_token"] && !given.revision.isEmpty)
+        // Taken back: the app's sign-in goes from the profile, a plugin's own stays.
+        try Data(try #require(given.tokens["uc_tv_token"]).utf8).write(to: file)
+        let none = TVTokenShare.prepare(profile: profile, allowed: [], account: held, adopt: { _, _ in Issue.record("adopted without leave") })
+        #expect(none.tokens.isEmpty && none.revision.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        try Data(#"{"device_id":"ffffffffffffffffffffffffffffffff"}"#.utf8).write(to: file)
+        _ = TVTokenShare.prepare(profile: profile, allowed: [], account: held, adopt: { _, _ in })
+        #expect(FileManager.default.fileExists(atPath: file.path))
+    }
+
     @Test func anApprovedCodeSavesTheDeviceItWasAskedWith() async throws {
         QuarkTVStub.reset()
         let saved = QuarkTVSaved(nil)

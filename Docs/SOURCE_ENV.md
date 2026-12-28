@@ -106,11 +106,12 @@ old value until the next call.
 
 `uc_tv_token` and `quark_tv_token` are the OAuth JSON that the drives' TV apps use, kept in their own Keychain item
 (`drive-tv-sign-ins`) rather than in the plugin accounts file. They are read-only (`ENV.set` cannot renew them), never
-included in subscription exports, and sent only to subscriptions the viewer explicitly allowed. When a granted
-subscription has a JAR or CatPawOpen source, the OAuth JSON is also seeded into that session's
-`external/TVBox/uc_token.txt` (or `quark_token.txt`) if the plugin has no newer sign-in of its own. Both sides share
-one `device_id`; because the partner rotates `refresh_token` on every refresh, the app adopts a granted plugin's newer
-refresh and re-seeds idle sessions after its own refresh. Revoking the grant removes the token from later sessions.
+included in subscription exports, and sent only to subscriptions the viewer explicitly allowed. An allowed
+subscription's JAR sources also find the OAuth JSON in `external/TVBox/uc_token.txt` (or `quark_token.txt`), written as
+the plugin starts, unless the plugin has a newer sign-in of its own there. CatPawOpen bundles don't get a file. Both
+sides share one `device_id`; because the partner rotates `refresh_token` on every refresh, the app takes over the
+plugin's newer refresh, and hands on its own when the plugin next starts. Taking the permission back removes the app's
+token from the plugin's profile. One JAR has one profile, so subscriptions that list the same JAR share what it holds.
 
 ### Your own keys
 

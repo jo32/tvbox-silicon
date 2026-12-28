@@ -14,12 +14,6 @@ public enum CastResume {
         return nil
     }
 
-    /// Whether a renderer is far enough behind `resumeAt` to need a seek. The tolerance avoids seeking for a
-    /// small difference after the seek has landed or while the TV buffers.
-    public static func needsSeek(renderer position: Double, resumeAt: Double, tolerance: Double = 5) -> Bool {
-        resumeAt > 1 && position < resumeAt - tolerance
-    }
-
     private static func valid(_ value: Double?) -> Double? {
         guard let value, value.isFinite, value > 1 else { return nil }
         return value

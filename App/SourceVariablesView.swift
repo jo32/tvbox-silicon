@@ -13,6 +13,7 @@ struct SourceVariablesView: View {
     @State private var current: Set<String> = []
     @State private var deleting: String?
     @State private var sent: [String: Int] = [:]
+    @State private var hasTVSignIn = false
     @State private var configCenterSubs: [(entry: SubscriptionEntry, document: Subscription)] = []
     @State private var error: String?
 
@@ -63,12 +64,15 @@ struct SourceVariablesView: View {
                 SettingsGroup(title: L10n.text("Uses Source Config Center"),
                               footer: L10n.text("JAR and CatPawOpen subscriptions don't read Source Variables or unified cloud drive sign-ins. Sign in through the source's own Config Center instead.")) {
                     ForEach(configCenterSubs, id: \.entry.address) { item in
-                        RouteLink { SubscriptionVariablesView(config: item.entry.address, tvOnly: true) } label: {
-                            SourceVariableRowLabel(symbol: "4k.tv.fill", tint: .orange, title: item.entry.title,
-                                                   subtitle: L10n.text("Original-Quality TV Token Access"))
+                        // Only with a UC TV or Quark TV sign-in to share, and only for JAR sources, which read it.
+                        if hasTVSignIn, item.document.sites.contains(where: { $0.type == 3 && $0.api.hasPrefix("csp_") }) {
+                            RouteLink { SubscriptionVariablesView(config: item.document.origin.absoluteString, tvOnly: true) } label: {
+                                SourceVariableRowLabel(symbol: "4k.tv.fill", tint: .orange, title: item.entry.title,
+                                                       subtitle: L10n.text("Original Quality TV Sign-Ins"))
+                            }
+                            .sourceVariableRow()
+                            .accessibilityIdentifier("sourceVariables.tvToken.\(item.entry.address)")
                         }
-                        .sourceVariableRow()
-                        .accessibilityIdentifier("sourceVariables.tvToken.\(item.entry.address)")
                         if let center = SubscriptionAuthMode.configCenterSite(in: item.document.sites) {
                             RouteLink { SiteView(site: center, origin: item.document.origin, jarURL: item.document.spiderURL) } label: {
                                 SourceVariableRowLabel(symbol: "gearshape", tint: .indigo, title: item.entry.title,
@@ -133,11 +137,16 @@ struct SourceVariablesView: View {
             live.insert(document.origin.absoluteString)
             for site in document.sites { live.insert(site.origin(or: document.origin).absoluteString) }
         }
-        for grant in await DriveAccess.shared.grants() where !found.contains(grant.config) { found.append(grant.config) }
+        for grant in await DriveAccess.shared.grants() where !found.contains(grant.config) {
+            // JAR sources' TV sign-ins have their own row below, while the subscription is still there.
+            if live.contains(grant.config), grant.allowed.union(grant.denied).isSubset(of: [.ucTV, .quarkTV]) { continue }
+            found.append(grant.config)
+        }
         for case let config? in variables.map(\.config) + cookies.map(\.config) where !found.contains(config) { found.append(config) }
         var counts: [String: Int] = [:]
         for config in found { counts[config] = await DriveAccess.shared.entries(config: config).filter(\.sent).count }
         configs = found
+        hasTVSignIn = QuarkTV.account(.uc) != nil || QuarkTV.account(.quark) != nil
         current = live
         sent = counts
         let listed = Set(found)
@@ -154,7 +163,7 @@ struct SourceVariablesView: View {
 /// One subscription's `ENV`: every value its sources get, and the sign-ins they don't, with their answers.
 struct SubscriptionVariablesView: View {
     let config: String
-    /// For a JAR / CatPawOpen subscription, only the original-quality TV tokens apply; the rest of its sign-ins
+    /// For a subscription of JAR sources, only the original-quality TV sign-ins apply; the rest of its sign-ins
     /// live in the source's own Config Center.
     var tvOnly = false
     @State private var entries: [SourceVariableEntry] = []
@@ -164,7 +173,7 @@ struct SubscriptionVariablesView: View {
         SettingsPage(title: DriveAccess.title(config), symbol: "curlybraces") {
             SettingsGroup(title: L10n.text("Variables"),
                           footer: tvOnly
-                          ? L10n.text("Original-quality TV tokens are granted per subscription here. Other sign-ins use the source's Config Center.")
+                          ? L10n.text("Lets this subscription's JAR sources play original quality with your UC TV or Quark TV sign-in. Other sign-ins stay in the source's own Config Center.")
                           : L10n.text("Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one.")) {
                 ForEach(entries) { entry in
                     switch entry.origin {

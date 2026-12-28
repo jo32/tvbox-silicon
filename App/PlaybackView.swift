@@ -5990,11 +5990,12 @@ extension PlaybackSession {
     /// Where playback is now, in whichever engine plays.
     var currentSeconds: Double { mpv?.position ?? player.currentTime().seconds }
 
-    /// Where to hand the video over to another screen (AirPlay, DLNA, Play On). `currentSeconds` can briefly be 0
-    /// while an engine or route changes, so fall back to the resume positions already known for this episode (#10608).
+    /// Where to hand the video over to another screen (AirPlay, DLNA, Play On). `currentSeconds` is 0 while the
+    /// video still opens or its engine or route changes: then it is where it is about to resume (#10608). Once it
+    /// plays, a 0 is the viewer's own: they went back to the start.
     var castPosition: Double? {
         CastResume.position(live: isLive, current: currentSeconds,
-                            fallbacks: [pendingResume, restoredPosition, requestedResumePosition, playing?.resumePosition])
+                            fallbacks: loading ? [pendingResume, requestedResumePosition, playing?.resumePosition] : [pendingResume])
     }
 
     func pausePlayback() {
