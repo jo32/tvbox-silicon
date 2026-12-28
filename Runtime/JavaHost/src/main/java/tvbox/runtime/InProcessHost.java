@@ -357,6 +357,7 @@ public final class InProcessHost {
                 makeRoom(input);
             }
             checkCancelled(input);
+            HeapBudget.requireClassBlock();
             Runtime runtime = open(shared, input);
             synchronized (InProcessHost.class) {
                 runtimes.put(id, runtime);

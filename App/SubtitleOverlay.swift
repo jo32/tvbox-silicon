@@ -793,12 +793,20 @@ extension View {
 /// The same explicit track choices on Mac, iPhone and iPad, including same-language renditions.
 struct EmbeddedSubtitlePicker: View {
     let session: PlaybackSession
+    var title = L10n.text("Subtitles")
+
+    /// Whether it draws anything, and so names the set.
+    static func shows(_ session: PlaybackSession) -> Bool {
+        if let mpv = session.mpv, !mpv.subtitleTracks.isEmpty { return true }
+        if let group = session.mediaTracks.legible, !group.options.isEmpty { return true }
+        return false
+    }
 
     var body: some View {
         if let mpv = session.mpv, !mpv.subtitleTracks.isEmpty {
             // The mpv engine's own tracks (`MPVPlayback`); it draws them itself.
             let tracks = mpv.subtitleTracks, names = MPVTrack.names(tracks)
-            Picker(L10n.text("Subtitles"), selection: Binding(
+            Picker(title, selection: Binding(
                 get: { session.externalSubtitles.selected == nil ? mpv.selectedSubtitle : nil },
                 set: { session.chooseMPVSubtitle($0) }
             )) {
@@ -807,7 +815,7 @@ struct EmbeddedSubtitlePicker: View {
             }
             .pickerStyle(.inline)
         } else if let group = session.mediaTracks.legible, !group.options.isEmpty {
-            Picker(L10n.text("Subtitles"), selection: Binding(
+            Picker(title, selection: Binding(
                 get: { session.externalSubtitles.selected == nil ? session.mediaTracks.selected(in: group) : nil },
                 set: { session.chooseSubtitle($0, in: group.group) }
             )) {

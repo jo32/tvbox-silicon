@@ -73,6 +73,12 @@ import TVCore
                 }
             }
         }
+        // `-qaNovelFakeShelf 1`: made-up books of three sources, for the shelf's filter and Edit.
+        if defaults.bool(forKey: "qaNovelFakeShelf"), store.shelf.isEmpty {
+            for (index, title) in ["旧巷的银杏", "北境的雪", "月下茶馆", "青石桥", "海上回声", "长夜将尽"].enumerated() {
+                store.toggleShelf(NovelBook(sourceKey: ["https://a.example", "https://b.example", "https://c.example"][index % 3], url: "qa\(index)", name: title), count: 100)
+            }
+        }
         guard let openRoute else { return }
         // The section is still settling in: a page pushed now is lost on iPhone.
         try? await Task.sleep(for: .seconds(1.5))

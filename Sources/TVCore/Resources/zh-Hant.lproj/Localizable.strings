@@ -5477,3 +5477,8 @@
 "Sign in to Bilibili in Settings to send it there too." = "在設定中登入嗶哩嗶哩，即可同時發到那裡。";
 "Sent to Yingxia, but not to Bilibili: %@" = "已發到映匣，但沒能發到嗶哩嗶哩：%@";
 "Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged." = "自動按每個來源宣告的執行環境判定。這裡選擇的類型只改變推薦來源選擇的類型篩選，不改變來源的執行方式。";
+"Any Time" = "不限時間";
+"Last 7 Days" = "近 7 天";
+"Last Read" = "最近閱讀";
+"From Source" = "來源";
+"Removes this filter" = "取消此篩選";

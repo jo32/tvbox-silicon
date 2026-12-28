@@ -284,6 +284,19 @@ import TVCore
         // Removing a comic from the history removes what was read of it too.
         if readChapters.forget(progress.id) { shelfStore.save(read: readChapters) }
     }
+    /// Removing several at once from the history page's selection: each comic goes the way
+    /// `forget` takes it, with the save and the sync notice sent once for the batch.
+    func forgetAll(_ progresses: [MangaLibrary.Progress]) {
+        guard !progresses.isEmpty else { return }
+        let ids = Set(progresses.map(\.id))
+        for progress in progresses { YearLogStore.shared.forget(ReadingCommunity.Book(progress.comic)) }
+        history.removeAll { ids.contains($0.id) }
+        shelfStore.save(history: history)
+        NotificationCenter.default.post(name: Self.historyChanged, object: nil)
+        var readChanged = false
+        for id in ids { readChanged = readChapters.forget(id) || readChanged }
+        if readChanged { shelfStore.save(read: readChapters) }
+    }
     func clearHistory() {
         YearLogStore.shared.forgetAll(.comic)
         history = []

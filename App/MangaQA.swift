@@ -86,6 +86,15 @@ import TVCore
         }
         if let key = defaults.string(forKey: "qaMangaSource") { store.selectedSource = key }
         if let mode = defaults.string(forKey: "qaMangaMode").flatMap(MangaReaderMode.init(rawValue:)) { store.readerMode = mode }
+        // `-qaMangaHistory 1`: made-up comics of three sources in the history, read today to two months ago, for its filter.
+        if defaults.bool(forKey: "qaMangaHistory"), store.history.isEmpty {
+            let titles = ["海边的灯塔", "星期日侦探", "猫与钢琴", "夜行列车", "山谷来信", "纸飞机", "冬日厨房", "云端书店", "蓝色自行车"]
+            for (index, title) in titles.enumerated().reversed() {
+                let comic = MangaComic(id: "qa\(index)", sourceKey: ["晴天漫画", "星光漫画", "海风漫画"][index % 3], title: title, subtitle: "", cover: "", tags: [], description: "")
+                store.record(.init(comic: comic, chapterID: "1", chapterTitle: "", chapterIndex: 3, chapterCount: 20, page: 2, pageCount: 20,
+                                   updated: Date(timeIntervalSinceNow: -Double(index * index) * 86_400)))
+            }
+        }
         // `-qaMangaShelf <n>`: n comics of the current source's first page go on the shelf, some read, some with new chapters.
         if let count = defaults.string(forKey: "qaMangaShelf").flatMap({ Int($0) }), store.favorites.isEmpty, let source = store.currentSource {
             var comics: [MangaComic] = [], cursor: MangaCursor?

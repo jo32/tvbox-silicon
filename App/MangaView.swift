@@ -47,6 +47,11 @@ struct MangaView: View {
     @StoredSetting(MangaFeaturedStyle.key) private var featured = MangaFeaturedStyle.hero
     @State private var tint = MangaFeaturedTint()
     @State private var confirmsClear = false
+    #if !os(tvOS)
+    /// The history's filter and ticks: the bar and the page share them.
+    @State private var picks = ReadingPicks()
+    private var historySources: [String] { ReadingHistoryFilter.sourceKeys(store.history) { $0.comic.sourceKey } }
+    #endif
     #if os(iOS)
     @State private var roomy = false
     #endif
@@ -108,7 +113,12 @@ struct MangaView: View {
         switch section {
         case .library: MangaBookshelfView { chosen = .browse }
         case .browse: browse
-        case .history: MangaHistoryPage()
+        case .history:
+            #if os(tvOS)
+            MangaHistoryPage()
+            #else
+            MangaHistoryPage(picks: picks)
+            #endif
         }
     }
 
@@ -155,18 +165,31 @@ struct MangaView: View {
         #else
         ToolbarItem(placement: .principal) { sectionSwitch }
         #endif
-        ToolbarItem(placement: .primaryAction) {
-            Menu {
-                switch section {
-                case .library: libraryItems
-                case .browse: browseItems
-                case .history:
-                    Button(L10n.text("Search History"), menuIcon: "magnifyingglass") { openLibrarySearch(.reading) }
-                    Button(L10n.text("Clear Reading History"), menuIcon: "trash", role: .destructive) { confirmsClear = true }.disabled(store.history.isEmpty)
-                }
-            } label: { Image(systemName: "ellipsis") }
-            .menuIndicator(.hidden)
-            .accessibilityLabel(L10n.text("More")).accessibilityIdentifier("manga.page.more")
+        if section == .history, picks.editing {
+            ToolbarItem(placement: .primaryAction) { ReadingFilterButton(picks: picks, sources: historySources, name: store.name(of:)) }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.text("Done")) { picks.finish() }.accessibilityIdentifier("manga.history.done")
+            }
+        } else {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    switch section {
+                    case .library: libraryItems
+                    case .browse: browseItems
+                    case .history:
+                        Menu(L10n.text("Filter"), menuIcon: "line.3.horizontal.decrease") {
+                            ReadingFilterItems(picks: picks, sources: historySources, name: store.name(of:))
+                        }
+                        .disabled(store.history.isEmpty)
+                        Button(L10n.text("Select"), menuIcon: "checklist") { picks.editing = true }.disabled(store.history.isEmpty)
+                            .accessibilityIdentifier("manga.history.select")
+                        Button(L10n.text("Search History"), menuIcon: "magnifyingglass") { openLibrarySearch(.reading) }
+                        Button(L10n.text("Clear Reading History"), menuIcon: "trash", role: .destructive) { confirmsClear = true }.disabled(store.history.isEmpty)
+                    }
+                } label: { Image(systemName: "ellipsis") }
+                .menuIndicator(.hidden)
+                .accessibilityLabel(L10n.text("More")).accessibilityIdentifier("manga.page.more")
+            }
         }
     }
 
@@ -221,24 +244,65 @@ struct MangaBarScheme: ViewModifier {
 }
 #endif
 
-/// What was read, the latest first, each where it was left.
+/// What was read, the latest first, each where it was left. Off Apple TV the page's menu narrows it by time or source
+/// and selects several to remove.
 private struct MangaHistoryPage: View {
+    #if !os(tvOS)
+    let picks: ReadingPicks
+    #endif
     @State private var store = MangaStore.shared
+    private var shown: [MangaLibrary.Progress] {
+        #if os(tvOS)
+        store.history
+        #else
+        picks.filter(store.history, key: { $0.comic.sourceKey }, updated: { $0.updated })
+        #endif
+    }
     var body: some View {
+        let shown = shown
         ScrollView {
+            #if !os(tvOS)
+            ReadingFilterTags(picks: picks, name: store.name(of:)).padding(.top, Layout.gutter)
+                .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+            #endif
             if store.history.isEmpty {
                 EmptyResults(symbol: "clock", title: L10n.text("No Comics"), message: L10n.text("Comics you read show here.")).padding(.top, 60)
             }
+            #if !os(tvOS)
+            if shown.isEmpty, !store.history.isEmpty {
+                EmptyResults(symbol: "line.3.horizontal.decrease", title: L10n.text("No Matches"), action: L10n.text("Show All"),
+                             actionSymbol: "xmark") { withAnimation(ContinuousMotion.rows) { picks.showAll() } }
+            }
+            #endif
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(store.history) { progress in
+                ForEach(shown) { progress in
                     MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress), remainingChapters: progress.remainingChapters)
                         .contextMenu { MangaShelfMenu(entry: .init(comic: progress.comic, progress: progress)) }
+                        #if !os(tvOS)
+                        .modifier(ReadingTick(picks: picks, id: progress.id, title: progress.comic.title))
+                        #endif
                 }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
         .background { Backdrop() }
+        #if !os(tvOS)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if picks.editing {
+                ReadingSelectionBar(picks: picks, shown: shown.map(\.id), action: L10n.text("Delete selected (%lld)", picks.selected.count),
+                                    question: L10n.text("Delete %lld selected items?", picks.selected.count), confirm: L10n.text("Delete")) {
+                    withAnimation(ContinuousMotion.rows) { store.forgetAll(store.history.filter { picks.selected.contains($0.id) }) }
+                    picks.finish()
+                }
+            }
+        }
+        .animation(.smooth(duration: 0.25), value: picks.editing)
+        .onChange(of: shown.map(\.id)) { _, ids in picks.keep(ids) }
+        .onChange(of: ReadingHistoryFilter.sourceKeys(store.history) { $0.comic.sourceKey }) { _, keys in picks.keepSource(among: keys) }
+        .onChange(of: store.history.isEmpty) { _, empty in if empty { picks.finish(); picks.showAll() } }
+        .onDisappear { picks.finish() }
+        #endif
     }
 }
 

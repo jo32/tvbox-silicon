@@ -5479,3 +5479,8 @@
 "Sign in to Bilibili in Settings to send it there too." = "設定でbilibiliにサインインすると、そちらにも送信できます。";
 "Sent to Yingxia, but not to Bilibili: %@" = "Yingxiaには送信しましたが、bilibiliには送信できませんでした：%@";
 "Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged." = "自動では各ソースの宣言されたランタイムに従います。ここで選んだ種類はおすすめソース選択の種類フィルターだけを変更し、ソースの動作は変わりません。";
+"Any Time" = "すべての期間";
+"Last 7 Days" = "過去7日間";
+"Last Read" = "最後に読んだ日";
+"From Source" = "ソース";
+"Removes this filter" = "このフィルターを解除します";

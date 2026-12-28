@@ -246,7 +246,21 @@ enum CastStream {
     static func resolve(_ channel: Channel) async throws -> Resolved {
         var address = await CatPawOpen.recoverProxy(try await EmbeddedJarHost.shared.recoverProxy(channel.url))
         var headers = channel.headers
-        if CloudFiles.isFile(address) { address = try await CloudFiles.prepare(address) }
+        var prepared = false
+        if CloudFiles.isFile(address) { address = try await CloudFiles.prepare(address); prepared = true }
+        // A Cloud Files drive (Emby, Plex, AList, ...) prepares to a `tvbox-cloud:` stream this app reads
+        // itself; the file behind it is what a TV is given, with the headers its server wants (#10468), as a
+        // download takes it. A source signed afresh for every request (飞牛影视) can't go through the relay's
+        // fixed headers, so it stays on this device. A drive's HLS copy likewise wants its headers sent.
+        if address.scheme == CloudStreams.scheme, let media = await CloudStreams.source(for: address) {
+            if prepared { CloudStreams.stop(address) }
+            guard media.freshHeaders == nil else {
+                throw TVError.unsupported(L10n.text("This video plays only on this device and can't be sent to a TV."))
+            }
+            address = media.url; headers = media.headers
+        } else if let playlistHeaders = CloudStreams.playlistHeaders(for: address) {
+            headers = headers.merging(playlistHeaders) { $1 }
+        }
         // A drive file the plugin only proxies goes from the drive itself, as it plays here (PlaybackSession.prepare).
         if let media = await EmbeddedJarHost.shared.directMedia(address) {
             address = media.url; headers = media.headers
