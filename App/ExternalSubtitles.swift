@@ -728,11 +728,13 @@ struct SecondarySubtitlePicker: View {
             get: { session.secondarySubtitleTrack == nil && session.externalSubtitles.secondarySelected == nil },
             set: { if $0 { session.chooseSecondarySubtitleTrack(nil) } }
         ))
+        .settingsSwitch()
         ForEach(session.secondarySubtitleTracks) { track in
             Toggle(track.title, isOn: Binding(
                 get: { session.secondarySubtitleTrack == track.id },
                 set: { session.chooseSecondarySubtitleTrack($0 ? track.id : nil) }
             ))
+            .settingsSwitch()
         }
     }
 }
@@ -756,6 +758,7 @@ struct ExternalSubtitleMenu: View {
                     switch entry.state {
                     case .ready:
                         Toggle(entry.title, isOn: Binding(get: { subtitles.selected(in: slot) == entry.id }, set: { subtitles.select($0 ? entry.id : nil, in: slot) }))
+                            .settingsSwitch()
                     case .loading:
                         Text(L10n.text("%@ (loading)", entry.title))
                     case .failed(let reason):
@@ -775,6 +778,7 @@ struct ExternalSubtitleMenu: View {
                 Section {
                     let engine = SubtitleTranslationEngine.current ?? .assistant
                     Toggle(isOn: .constant(false)) { Label(engine.toggleTitle, systemImage: engine == .onDevice ? "translate" : "sparkles") }
+                        .settingsSwitch()
                         .disabled(true)
                     Text(L10n.text(hasEmbeddedSelection
                                    ? "Subtitles the video draws itself can't be translated. Search online or add a subtitle file."
@@ -831,6 +835,7 @@ struct AssistantSubtitleToggle: View {
             Toggle(isOn: Binding(get: { renderer.translates }, set: { renderer.setTranslates($0) })) {
                 Label(engine.toggleTitle, systemImage: engine == .onDevice ? "translate" : "sparkles")
             }
+            .settingsSwitch()
             .accessibilityIdentifier("player.subtitles.translate")
             if renderer.translates, let status = AssistantSubtitles.status(renderer.translationState) {
                 Text(status)
