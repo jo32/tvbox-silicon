@@ -378,15 +378,18 @@ struct DiscoverDetailView: View {
                                          active: onScreen && scenePhase == .active && !trailerShown && !searchShown && still == nil && !overviewShown && !seasonsShown && !changingSources)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 30) {
-                        if leads {
-                            wideIdentity(width: width, height: min(geometry.size.height * 0.86, coverHeight + 60))
-                        } else {
-                            identity(width: width)
+                        // One block: Play at the top asks the episodes below it, which a lazy stack drops once they are off screen (#6941).
+                        VStack(alignment: .leading, spacing: 30) {
+                            if leads {
+                                wideIdentity(width: width, height: min(geometry.size.height * 0.86, coverHeight + 60))
+                            } else {
+                                identity(width: width)
+                            }
+                            if let failure = model.failure {
+                                DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, 20)
+                            }
+                            discoverEpisodes(showsCalendar: !leads)
                         }
-                        if let failure = model.failure {
-                            DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, 20)
-                        }
-                        discoverEpisodes(showsCalendar: !leads)
                         if let details {
                             if !details.cast.isEmpty { people(details.cast, title: L10n.text("Cast")) }
                             if details.crew.contains(where: { $0.profile != nil }) { people(details.crew, title: L10n.text("Crew")) }
@@ -2407,11 +2410,14 @@ extension DiscoverDetailView {
     var tvPage: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 60) {
-                tvHero
-                if let failure = model.failure {
-                    DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, Self.tvGutter)
+                // One block: Play at the top asks the episodes below it, which a lazy stack drops once they are off screen (#6941).
+                VStack(alignment: .leading, spacing: 60) {
+                    tvHero
+                    if let failure = model.failure {
+                        DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, Self.tvGutter)
+                    }
+                    discoverEpisodes()
                 }
-                discoverEpisodes()
                 if let details {
                     if !details.cast.isEmpty { tvPeople(details.cast, title: L10n.text("Cast")) }
                     if details.crew.contains(where: { $0.profile != nil }) { tvPeople(details.crew, title: L10n.text("Crew")) }

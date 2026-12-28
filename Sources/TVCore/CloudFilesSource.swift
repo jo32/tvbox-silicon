@@ -445,11 +445,12 @@ public enum CloudFilesSource {
         return lineName(sized(label, file)) + "$" + Entry(file).token
     }
     /// A version's name with its file size, "4K [2.1 GB]", so the episode pickers can show it under the version
-    /// (#10533): the size is on the file, not in the name the server gives. Only a version, named "… · 4K", and only
-    /// when the server gave a size and the name doesn't already say one.
+    /// (#10533): the size is on the file, not in the name the server gives. Only a server's version, named "… · 4K", and
+    /// only when the name doesn't already say one. History goes by this name, so it is written the same in every region.
     static func sized(_ name: String, _ file: CloudFile) -> String {
-        guard file.size > 0, title(file).contains(" · "), EpisodeFileInfo.size(name) == nil else { return name }
-        return name + " [" + ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file) + "]"
+        guard file.size >= 1_000_000, Emby.split(file.id).1 != nil, title(file).contains(" · "), EpisodeFileInfo.size(name) == nil else { return name }
+        let size = file.size >= 1_000_000_000 ? String(format: "%.1f GB", Double(file.size) / 1e9) : "\(file.size / 1_000_000) MB"
+        return name + " [" + size + "]"
     }
     /// A file's name without its extension.
     static func title(_ file: CloudFile) -> String { file.isFolder ? file.name : (file.name as NSString).deletingPathExtension }

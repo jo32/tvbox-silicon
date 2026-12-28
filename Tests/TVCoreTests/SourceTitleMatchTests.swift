@@ -159,6 +159,10 @@ private func video(_ name: String, year: String? = nil, id: String? = nil) -> Vi
     #expect(SourceTitleMatch.kindFit(Video(id: "b", name: "x", category: "纪录片"), wanted: .movie) == .unknown)
     #expect(SourceTitleMatch.kindFit(Video(id: "c", name: "x", remarks: "HD"), wanted: .movie) == .unknown)
     #expect(SourceTitleMatch.kindFit(Video(id: "d", name: "x", category: "电影"), wanted: nil) == .unknown)
+    // A film named for the seasons, or listed as one episode in all, is not taken for a series.
+    #expect(SourceTitleMatch.kindFit(Video(id: "e", name: "四季"), wanted: .movie) == .unknown)
+    #expect(SourceTitleMatch.kindFit(Video(id: "g", name: "x", remarks: "全1集"), wanted: .movie) == .unknown)
+    #expect(SourceTitleMatch.kindFit(Video(id: "h", name: "x", remarks: "全24集"), wanted: .movie) == .other)
     // Widening to TMDB's other names keeps the kind.
     let wanted = SourceTitleMatch.Wanted(names: ["傲慢与偏见"], year: 1995, kind: .series)
     let widened = wanted.widened(with: ["Pride and Prejudice"])

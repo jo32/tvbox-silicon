@@ -2138,8 +2138,6 @@
 "Start Over" = "처음부터";
 "Hide Sources That Aren't Working (%lld)" = "작동하지 않는 소스 숨기기(%lld)";
 "Sources come from your subscriptions, so a source is hidden rather than deleted. To delete a whole subscription, open it in Settings." = "소스는 구독에서 가져오므로 삭제하지 않고 숨깁니다. 구독 전체를 삭제하려면 설정에서 해당 구독을 여세요.";
-"This Source Is Hidden" = "이 소스는 숨겨져 있음";
-"It stays out of Watch Now and search. Hidden sources are listed at the end of the Sources page." = "‘지금 보기’와 검색에 표시되지 않습니다. 숨긴 소스는 ‘소스’ 페이지 맨 아래에 표시됩니다.";
 
 /* Subtitle archives (#576 M1b) */
 "The archive is damaged." = "압축 파일이 손상되었습니다.";
@@ -5469,4 +5467,4 @@
 "Sends to Bilibili as %@" = "%@(으)로 Bilibili에 보내기";
 "Sign in to Bilibili in Settings to send it there too." = "설정에서 Bilibili에 로그인하면 거기에도 보낼 수 있습니다.";
 "Sent to Yingxia, but not to Bilibili: %@" = "Yingxia에는 보냈지만 Bilibili에는 보내지 못했습니다: %@";
-"Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged." = "자동은 각 소스의 선언된 런타임을 따릅니다. 여기서 선택한 유형은 추천 소스 선택기의 유형 필터만 바꾸며, 소스의 실행 방식은変わ지 않습니다。";
+"Automatic follows each source's declared runtime. A type you choose here only changes the recommendation source picker's type filter; how the source runs is unchanged." = "자동은 각 소스의 선언된 런타임을 따릅니다. 여기서 선택한 유형은 추천 소스 선택기의 유형 필터만 바꾸며, 소스의 실행 방식은 바뀌지 않습니다.";

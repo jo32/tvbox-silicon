@@ -3150,12 +3150,6 @@ private struct SiteContentView: View {
                         CloudPosterLink(file: file, client: client, parent: folder?.name) { CatalogDestination(video: video, client: client) }
                     } else {
                         RouteLink { CatalogDestination(video: video, client: client) } label: { cover(video, shape: shape) }.cardButton()
-                            #if !os(tvOS)
-                            // A heart on the cover while browsing, filled once the title is a favorite (#10487).
-                            .overlay(alignment: .topTrailing) {
-                                BrowseFavoriteHeart(item: .video(FavoriteVideo(origin: client.origin, site: client.site, video: video)))
-                            }
-                            #endif
                     }
                 }
                 .onAppear { loadMore(after: video) }
@@ -3176,7 +3170,12 @@ private struct SiteContentView: View {
     #endif
     private func cover(_ video: Video, shape: Double) -> PosterCard {
         let key = coverKey, listed = browser.videos.count, covers = covers
-        return PosterCard(video: video, shape: shape) { aspect in covers.add(aspect, id: video.id, listed: listed, key: key) }
+        var card = PosterCard(video: video, shape: shape) { aspect in covers.add(aspect, id: video.id, listed: listed, key: key) }
+        // Which titles are favorites already, seen while browsing (#10487). An index source only names titles.
+        if !(isIndex && video.namesTitle) {
+            card.favorite = store.favorites.contains(.video(FavoriteVideo(origin: client.origin, site: client.site, video: video)))
+        }
+        return card
     }
     #if os(iOS)
     private var sourceSwitchLabel: some View {
@@ -9202,27 +9201,6 @@ extension View {
     /// `enabled` must not change while the view lives: the scroll view would be made anew.
     @ViewBuilder func refreshable(if enabled: Bool, action: @escaping @MainActor @Sendable () async -> Void) -> some View {
         if enabled { refreshable { await action() } } else { self }
-    }
-}
-#endif
-
-/// A heart on a browsed title's cover: filled when it is a favorite, and a tap adds or removes it (#10487).
-#if !os(tvOS)
-private struct BrowseFavoriteHeart: View {
-    @Environment(Store.self) private var store
-    let item: FavoriteItem
-    var body: some View {
-        let saved = store.favorites.contains(item)
-        Button { withAnimation(.smooth) { store.favorites.toggle(item) } } label: {
-            Image(systemName: saved ? "heart.fill" : "heart")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(saved ? Brand.rose : .white)
-                .artworkBadge()
-        }
-        .buttonStyle(.plain)
-        .padding(6)
-        .accessibilityLabel(L10n.text(saved ? "Saved" : "Favorite"))
-        .accessibilityIdentifier("browse.favorite")
     }
 }
 #endif

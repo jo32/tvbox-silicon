@@ -76,7 +76,7 @@ public enum SourceTitleMatch {
         var seen = Set<String>()
         for (position, video) in videos.enumerated() where video.action == nil && !video.isFolder && seen.insert(video.id).inserted {
             let laterSeason: Int?
-            var numberedSeason = false
+            var bareNumber = false
             if wanted.names.contains(TitleMatch.normalize(video.name)) {
                 laterSeason = nil
             } else {
@@ -86,13 +86,13 @@ public enum SourceTitleMatch {
                 } else if wanted.numberedSeasons, parsed.season == nil, let numbered = numberedSeason(parsed.core),
                           wanted.names.contains(TitleMatch.normalize(numbered.core)) {
                     laterSeason = numbered.season
-                    numberedSeason = true
+                    bareNumber = true
                 } else {
                     continue
                 }
             }
             found.append(Candidate(site: site, video: video, laterSeason: laterSeason, year: fit(video.year, wanted.year),
-                                   kind: kindFit(video, wanted: wanted.kind, numberedSeason: numberedSeason), position: position))
+                                   kind: kindFit(video, wanted: wanted.kind, numberedSeason: bareNumber), position: position))
         }
         return found
     }
@@ -159,11 +159,18 @@ public enum SourceTitleMatch {
         case .movie: found = .movie
         case .series, .variety, .short: found = .series
         case .anime, .documentary, nil:
-            found = numberedSeason || video.name.contains("季") || video.name.lowercased().contains("season")
-                || video.remarks.contains("集") ? .series : nil
+            // The season as the match reads it, not any 季 (四季); and one episode in all (全1集) is how some sources list a film.
+            found = numberedSeason || SeasonTitles.parse(video.name).season != nil || namesEpisodes(video.remarks) ? .series : nil
         }
         guard let found else { return .unknown }
         return found == wanted ? .same : .other
+    }
+
+    /// Remarks that count episodes: 更新至第12集, 全24集; not 全1集 or 合集.
+    private static func namesEpisodes(_ remarks: String) -> Bool {
+        guard let range = remarks.range(of: #"[0-9]+\s*集"#, options: .regularExpression) else { return false }
+        let number = Int(remarks[range].prefix { $0.isASCII && $0.isNumber }) ?? 0
+        return number > 1 || (number == 1 && !remarks.contains("全") && !remarks.contains("共"))
     }
 
     /// The first four-digit year in a source's year field ("2008", "2008-01-20", "2008年").
