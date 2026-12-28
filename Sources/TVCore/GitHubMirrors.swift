@@ -16,6 +16,9 @@ final class GitHubMirrors: @unchecked Sendable {
     private let lock = NSLock()
     private var preferred = 0
     private var gitHubFailed: Date?
+    /// Every proxy stayed silent for a fresh fetch then: for ten minutes the everyday order holds, so refreshing many
+    /// lists doesn't wait on the same dead proxies for each.
+    private var proxiesFailed: Date?
 
     /// The file on raw.githubusercontent.com, also when a configuration wraps it in its own proxy
     /// (`https://proxy.example/https://raw.githubusercontent.com/...`, or without the inner `https://` as
@@ -77,7 +80,8 @@ final class GitHubMirrors: @unchecked Sendable {
         let mirrors = Self.mirrors(of: file)
         let (start, skipGitHub) = lock.withLock { (preferred, gitHubFailed.map { Date().timeIntervalSince($0) < 600 } ?? false) }
         let starting = mirrors.indices.map { mirrors[(start + $0) % mirrors.count] }
-        let rotated = fresh ? starting.filter { !Self.cdns.contains($0.host() ?? "") }
+        let live = fresh && !lock.withLock { proxiesFailed.map { Date().timeIntervalSince($0) < 600 } ?? false }
+        let rotated = live ? starting.filter { !Self.cdns.contains($0.host() ?? "") }
             + starting.filter { Self.cdns.contains($0.host() ?? "") } : starting
         // A github.com file page is never fetched as itself: a `blob` page answers 200 with the
         // page's HTML, which would be taken for the file (a Tachiyomi repository's `index.json`
@@ -93,6 +97,7 @@ final class GitHubMirrors: @unchecked Sendable {
             do {
                 let value = try await load(candidate, min(timeout, Self.patience))
                 lock.withLock {
+                    if live, Self.cdns.contains(candidate.host() ?? "") { proxiesFailed = Date() }
                     // A fresh fetch answering through a proxy does not make it the everyday mirror.
                     if candidate == file { gitHubFailed = nil }
                     else if !fresh, let index = mirrors.firstIndex(of: candidate) { preferred = index }

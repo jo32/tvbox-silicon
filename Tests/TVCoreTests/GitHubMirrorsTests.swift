@@ -196,3 +196,21 @@ private final class FreshCaptureProtocol: URLProtocol, @unchecked Sendable {
     #expect(requests.last?.value(forHTTPHeaderField: "Cache-Control") == nil)
     #expect(requests.last?.value(forHTTPHeaderField: "Pragma") == nil)
 }
+
+/// With every proxy silent, the first fresh fetch finds that out for the ones after it: they go to jsDelivr at once.
+@Test func freshFetchesDoNotWaitOnDeadProxiesTwice() async throws {
+    let hosts = Hosts()
+    let mirrors = GitHubMirrors()
+    let load: @Sendable (URL, TimeInterval) async throws -> String = { url, _ in
+        await hosts.add(url)
+        guard url.host()?.hasSuffix("jsdelivr.net") == true else { throw URLError(.timedOut) }
+        return url.absoluteString
+    }
+    let file = URL(string: "https://raw.githubusercontent.com/o/r/main/index.json")!
+    _ = try await mirrors.fetch(file, timeout: 25, fresh: true, load)
+    let first = await hosts.list.count
+    _ = try await mirrors.fetch(file, timeout: 25, fresh: true, load)
+    let second = await Array(hosts.list.dropFirst(first))
+    #expect(first == 5)
+    #expect(second.count <= 2 && second.last?.hasSuffix("jsdelivr.net") == true)
+}
