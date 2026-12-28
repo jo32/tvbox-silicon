@@ -470,6 +470,7 @@ struct MangaRepositoryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var entries: [MangaRepositoryEntry]?
     @State private var failure: String?
+    @State private var refreshing = false
     @State private var busy: Set<String> = []
     @State private var errors: [String: String] = [:]
     @State private var filter = ""
@@ -544,7 +545,8 @@ struct MangaRepositoryView: View {
                     }
                     TVSettingsColumns { ForEach(shown) { tvRow($0) } }
                 }
-                SettingsGroup {
+                SettingsGroup(footer: failure) {
+                    TVSettingsAction(title: L10n.text("Refresh List"), busy: refreshing) { refresh() }.disabled(refreshing)
                     TVSettingsAction(title: L10n.text("Remove Source List"), destructive: true) { store.removeRepository(url); dismiss() }
                 }
             } else if entries != nil {
@@ -656,10 +658,14 @@ struct MangaRepositoryView: View {
                         }
                     }
                     Section {
+                        SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Refresh List"), busy: refreshing) { refresh() }
+                            .disabled(refreshing)
                         SettingsActionRow(symbol: "trash", title: L10n.text("Remove Source List"), destructive: true) {
                             store.removeRepository(url); dismiss()
                         }
                         .disabled(!busy.isEmpty || selecting)
+                    } footer: {
+                        if let failure { Text(failure) }
                     }
                 }
                     .pageSearchable(text: $filter, prompt: L10n.text("Filter comic sources"))
@@ -767,6 +773,18 @@ struct MangaRepositoryView: View {
         failure = nil
         do { entries = try await MangaSources.shared.entries(of: url) }
         catch { failure = error.mangaMessage }
+    }
+
+    /// Re-downloads this list in place, as the novel source list page does: the shown
+    /// entries, filter and selection stay until the fresh list lands, and a failure
+    /// keeps the old list with the reason under it.
+    private func refresh() {
+        guard !refreshing else { return }
+        refreshing = true
+        Task {
+            await load()
+            refreshing = false
+        }
     }
 }
 
