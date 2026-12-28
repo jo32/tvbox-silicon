@@ -169,6 +169,8 @@ final class RemuxSession: @unchecked Sendable {
     private var segments: [Key: RemuxSegment] = [:]
     /// When AVPlayer last asked for each audio track: the one it plays is produced along with the picture.
     private var asked: [Int: Date] = [:]
+    /// The segments whose picture was made once. Asked again for their sound or subtitles alone, they don't make it again.
+    private var pictured: Set<Int> = []
     private var latest = 0
     private var producing: Int?
     private var abandon = false
@@ -568,17 +570,43 @@ final class RemuxSession: @unchecked Sendable {
         next <= latest + 1 || bounds[next] < bounds[min(latest + 1, bounds.count - 1)] + ahead
     }
 
+    /// Whether a segment is made with its picture and sound: the first time, and when the picture itself is asked for
+    /// again. A subtitle or a sound asked for long after its picture was played doesn't bring back the picture.
+    static func makesWhole(_ index: Int, pictured: Set<Int>, asked: Bool) -> Bool { asked || !pictured.contains(index) }
+
+    /// Seconds of picture made past `end`, where what AVPlayer loaded stops on the item's clock: segments ready to play
+    /// that it hasn't asked for yet. The seek bar left them out, and jumped once a seek had them read (#10249).
+    func madeAhead(after end: Double) -> Double {
+        condition.withLock {
+            guard !closed, let plan, end.isFinite, abs(end) < 1e9, let picture = plan.tracks.firstIndex(where: { $0.kind == .video }) else { return 0 }
+            return Double(Self.made(after: Int64(end * 1_000_000) &+ startTime, bounds: plan.bounds) { segments[Key(track: picture, segment: $0)]?.state == .done }) / 1_000_000
+        }
+    }
+
+    /// How far the unbroken run of finished segments from `end` on reaches past it. AVPlayer's loaded range stops about
+    /// where a segment does, not exactly there.
+    static func made(after end: Int64, bounds: [Int64], done: (Int) -> Bool) -> Int64 {
+        guard bounds.count > 1, var index = bounds.dropLast().lastIndex(where: { $0 <= end + 500_000 }) else { return 0 }
+        var reached = end
+        while index < bounds.count - 1, done(index) { reached = max(reached, bounds[index + 1]); index += 1 }
+        return reached - end
+    }
+
     /// The tracks a segment is made for: those asked for, the picture, the audio AVPlayer plays, the subtitles
     /// (which cost nothing). Tracks it already has are left out.
     private func job(_ index: Int) -> Job? {
         var active = [UInt8](repeating: 0, count: plan.tracks.count)
         let recent = asked.filter { Date().timeIntervalSince($0.value) < 30 }.map(\.key)
-        let audio = recent.isEmpty ? [plan.defaultAudio].compactMap { $0 } : recent
+        // None lately (AVPlayer has its sound far ahead): the one it plays, else the file's default. Made for the default
+        // while another was chosen, each segment was read twice.
+        let audio = recent.isEmpty ? [asked.max { $0.value < $1.value }?.key ?? plan.defaultAudio].compactMap { $0 } : recent
+        let picture = plan.tracks.firstIndex { $0.kind == .video }
+        let whole = Self.makesWhole(index, pictured: pictured, asked: picture.map { segments[Key(track: $0, segment: index)]?.readers ?? 0 > 0 } ?? true)
         writing = [:]
         for (track, kind) in plan.tracks.map(\.kind).enumerated() where external[track] == nil && translations[track] == nil {
             let key = Key(track: track, segment: index)
             let existing = segments[key]
-            let wanted = existing?.readers ?? 0 > 0 || kind == .video || kind == .subtitle || audio.contains(track)
+            let wanted = existing?.readers ?? 0 > 0 || kind == .subtitle || whole && (kind == .video || audio.contains(track))
             guard wanted, existing == nil || existing?.state == .waiting || existing?.state == .failed else { continue }
             let segment = existing?.state == .waiting ? existing! : RemuxSegment()
             segment.state = .producing
@@ -629,6 +657,7 @@ final class RemuxSession: @unchecked Sendable {
                     segment.append(Data(RemuxPlan.webVTT(carried, offset: Self.offset).utf8))
                     if translations.values.contains(where: { $0.source == track }) { sourceCues[key] = carried }
                 }
+                if plan.tracks[track].kind == .video { pictured.insert(index) }
                 segment.finish()
             } else if gaveWay {
                 // Made again from the start when someone asks for it.
@@ -641,7 +670,7 @@ final class RemuxSession: @unchecked Sendable {
         writing = [:]
         var released = 0
         if outOfMemory {
-            for (key, segment) in segments where segment.state == .done && segment.readers == 0 {
+            for (key, segment) in segments where segment.state == .done && segment.readers == 0 && plan.tracks[key.track].kind != .subtitle {
                 released += segment.count
                 segments[key] = nil
             }
@@ -680,17 +709,24 @@ final class RemuxSession: @unchecked Sendable {
         Diagnostics.shared.record(.debug, "subtitles", "looked back segment=\(index) cues=\(found.values.map(\.count).reduce(0, +)) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
     }
 
-    /// Keeps the segments near where AVPlayer reads within the memory budget; read ones go first.
+    /// Keeps the segments near where AVPlayer reads within the memory budget; read ones go first, and pictures before
+    /// sound. Subtitles stay: they are a few hundred bytes each, and AVPlayer asks for them minutes after the picture. Let
+    /// go with it, each cost reading its stretch of the film again, 20 MB of a 4K one, until playback ran dry (#10328).
     private func evict() {
         var total = storedBytes
         guard total > budget else { return }
-        let candidates = segments.filter { $0.value.state == .done && $0.value.readers == 0 }
-            .sorted { ($0.value.served ? 0 : 1, -abs($0.key.segment - latest)) < ($1.value.served ? 0 : 1, -abs($1.key.segment - latest)) }
-        for (key, segment) in candidates where total > budget {
+        let candidates = segments.filter { $0.value.state == .done && $0.value.readers == 0 && plan.tracks[$0.key.track].kind != .subtitle }
+            .map { (key: $0.key, value: $0.value, order: Self.evictionOrder(served: $0.value.served, sound: plan.tracks[$0.key.track].kind == .audio,
+                                                                           distance: abs($0.key.segment - latest))) }
+            .sorted { $0.order < $1.order }
+        for (key, segment, _) in candidates where total > budget {
             total -= segment.count
             segments[key] = nil
         }
     }
+
+    /// What goes first (the lowest): read before unread, picture before sound, far before near.
+    static func evictionOrder(served: Bool, sound: Bool, distance: Int) -> (Int, Int, Int) { (served ? 0 : 1, sound ? 1 : 0, -distance) }
 
     // MARK: - Callbacks from FFmpeg
 

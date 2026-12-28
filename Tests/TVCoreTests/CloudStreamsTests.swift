@@ -135,8 +135,9 @@ struct CloudStreamsTests {
         // A low bitrate: 8 chunks ahead, and far more than the video's in memory.
         await stream.setDuration(100_000)
         for index in 0..<30 { #expect(try await stream.read(at: index * chunk, count: 16) == bytes[index * chunk..<index * chunk + 16]) }
-        // The next one, read ahead, arrives.
+        // The next one, read ahead, arrives. A peek answers once its own bytes are here, before the whole chunk is.
         _ = try await stream.peek(at: 30 * chunk, count: 16)
+        for _ in 0..<500 where await !stream.chunksInMemory.contains(30) { try await Task.sleep(for: .milliseconds(10)) }
         #expect(await stream.chunksInMemory.isSuperset(of: 0...30))
         await stream.releasePlayed()
         // The first one, 27 and 28 behind the player, 29 under it and those ahead.

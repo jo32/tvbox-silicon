@@ -39,14 +39,14 @@ public actor EmbeddedNodeHost {
             throw TVError.unsupported(L10n.text("This device can't run CatPawOpen sources."))
         }
         async let settings = PluginDownloads.shared.settings(beside: bundleURL, http: http)
-        let data = try await PluginDownloads.shared.data(at: bundleURL, http: http)
+        let (data, md5) = try await PluginDownloads.shared.plugin(at: bundleURL, http: http)
         let settingsData = await settings
         try Task.checkCancellation()
         // Each address runs its own copy and settings: Node keeps a started bundle for the app's lifetime.
         let key = PluginChecksum.sha256(Data((bundleURL.absoluteString + "\n" + origin.absoluteString).utf8))
         let root = Self.storageRoot
         PreparedPlugins.shared.use(key)
-        let bundle = root.appendingPathComponent("Bundles/" + key + "-" + PluginChecksum.sha256(data) + ".js")
+        let bundle = root.appendingPathComponent("Bundles/" + key + "-" + md5 + ".js")
         try FileManager.default.createDirectory(at: bundle.deletingLastPathComponent(), withIntermediateDirectories: true)
         if !FileManager.default.fileExists(atPath: bundle.path) { try data.write(to: bundle, options: .atomic) }
         var settingsPath = ""

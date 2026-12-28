@@ -26,11 +26,13 @@ Neither model ships in the app. Each one is downloaded from the CDN the first ti
 
 `https://download.getmegaportal.com/yingxia/models/v1/` is in the R2 bucket `megaportal-downloads`, under `yingxia/models/v1/`.
 
-- `models.json` lists each model: `{id, kind: "anime4k"|"coreml", files: [{path, name, size, sha256}]}`. It is cached for 10 minutes.
+- `models.json` lists each model: `{id, kind: "anime4k"|"coreml"|"onnx", files: [{path, name, size, sha256}]}`. It is cached for 10 minutes.
 - Model files are immutable and cached for 1 year. To change a model, add a new file name; never overwrite one.
 - `anime4k/<name>.a4k` is one file per Anime4K model.
 - `waifu2x/<id>/…` holds a Core ML package's files (`Manifest.json`, `Data/com.apple.CoreML/model.mlmodel`, `…/weights/weight.bin`).
-- Each folder has a `LICENSE` file.
+- `manga/manga-colorizer-int8.onnx` is AI Coloring's network, copied unchanged from [lookx2/manga-colorization](https://huggingface.co/lookx2/manga-colorization) (revision `9b421e3e`), as Hugging Face is blocked in mainland China. Its author states no license.
+- `manga/text/` holds what Translate Page reads comic pages with (`Sources/TVCore/MangaTextModel.swift`): PaddleOCR's reader, its text finder and its list of characters, copied unchanged from [lookx2/cbook-manga-ocr](https://huggingface.co/lookx2/cbook-manga-ocr) (revision `f3b843b2`; PaddleOCR is Apache-2.0). A model's first file is its network; the others are kept beside it under their own names.
+- Each other folder has a `LICENSE` file.
 
 Cloudflare refuses Python's default user agent (403). Check with `curl`.
 

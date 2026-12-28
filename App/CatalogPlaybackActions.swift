@@ -105,6 +105,13 @@ struct CatalogPlaybackItems<Middle: View>: View {
                             ForEach(StreamPrecache.minuteChoices, id: \.self) { minutes in Text(L10n.text("%lld min", minutes)).tag(minutes) }
                         } label: { Label(L10n.text("Precache Size"), menuIcon: "internaldrive") }
                         .pickerStyle(.menu)
+                        Picker(selection: Binding(get: { store.precacheCapMegabytes },
+                                                  set: { store.precacheCapMegabytes = $0 })) {
+                            ForEach(StreamPrecache.capChoices, id: \.self) { cap in
+                                Text(cap == 0 ? L10n.text("No Limit") : L10n.text("%lld MB", cap)).tag(cap)
+                            }
+                        } label: { Label(L10n.text("Precache Limit"), menuIcon: "internaldrive") }
+                        .pickerStyle(.menu)
                         Picker(selection: Binding(get: { store.precacheProgress }, set: { store.precacheProgress = $0 })) {
                             ForEach(Store.precacheProgressOptions, id: \.self) { percent in
                                 Text(L10n.text("When %@ has played", "\(percent)%")).tag(percent)
@@ -129,6 +136,22 @@ struct CatalogPlaybackItems<Middle: View>: View {
                             .pickerStyle(.inline)
                         } label: {
                             Label { Text(L10n.text("Precache Size")); Text(L10n.text("%lld min", store.precacheMinutes)) } icon: { MenuIcon.image("internaldrive") }
+                        }
+                        Menu {
+                            Picker(L10n.text("Precache Limit"),
+                                   selection: Binding(get: { store.precacheCapMegabytes },
+                                                      set: { store.precacheCapMegabytes = $0 })) {
+                                ForEach(StreamPrecache.capChoices, id: \.self) { cap in
+                                    Text(cap == 0 ? L10n.text("No Limit") : L10n.text("%lld MB", cap)).tag(cap)
+                                }
+                            }
+                            .pickerStyle(.inline)
+                        } label: {
+                            Label {
+                                Text(L10n.text("Precache Limit"))
+                                Text(store.precacheCapMegabytes == 0 ? L10n.text("No Limit")
+                                     : L10n.text("%lld MB", store.precacheCapMegabytes))
+                            } icon: { MenuIcon.image("internaldrive") }
                         }
                         Menu {
                             Picker(L10n.text("Start Precaching"), selection: Binding(get: { store.precacheProgress }, set: { store.precacheProgress = $0 })) {

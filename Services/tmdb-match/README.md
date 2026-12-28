@@ -8,7 +8,7 @@ TMDB request). Worker `yingxia-tmdb` at https://yingxia-tmdb.getmegaportal.com, 
 
 - `POST /v1/match` takes what the source knows about the video: `title`, and optionally `year`, `type` (`tv`|`movie`),
   `remarks`, `synopsis`, `area`, `category` (the source's category and genre tags), `episodes` (names, in order),
-  `language` (`zh-CN`, `zh-TW`, `zh-HK`, `en-US`, `ja-JP`), and `source` (`{key, name}`) + `item` (the video's ID there).
+  `language` (`zh-CN`, `zh-TW`, `zh-HK`, `en-US`, `ja-JP`, `ko-KR`), and `source` (`{key, name}`) + `item` (the video's ID there).
   It answers with JSON lines: `{"type":"progress","step":"search","query":"…"}` while the agent works, then one
   `{"type":"result",…}` or `{"type":"error","code":"upstream|model|busy|internal",…}`.
 - A result is `matched` (with `match` and `details`), `ambiguous` (with `candidates` to choose from) or `notFound`.
