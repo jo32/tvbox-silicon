@@ -393,7 +393,6 @@ struct AIModelStatus: View {
     }
 }
 
-#if !os(tvOS)
 /// Over the comic reader while Upscale Pages waits for its model: how far the download has got, why it failed with Try
 /// Again, and for a moment once the model is here, that the pages are being upscaled with it. Before, a model that didn't
 /// download only left pages as they were, and nothing said so.
@@ -401,7 +400,10 @@ struct MangaUpscaleModelBanner: View {
     @StoredSetting(MangaPageUpscaling.key) private var stored = MangaPageUpscaling.off.rawValue
     /// AI Coloring's model is spoken for here too, once the viewer switched it on.
     var colors = false
+    /// And what reads pages for Translate Page.
+    var translates = false
     @State private var wantsColors = false
+    @State private var wantsText = false
     var body: some View {
         VStack(spacing: 8) {
             if let upscaler = (MangaPageUpscaling(rawValue: stored) ?? .off).upscaler {
@@ -411,8 +413,12 @@ struct MangaUpscaleModelBanner: View {
             if wantsColors {
                 MangaModelBanner(ids: [MangaColorModel.modelID], name: L10n.text("AI Coloring"), ready: L10n.text("Coloring pages on this device"))
             }
+            if wantsText {
+                MangaModelBanner(ids: [MangaTextModel.modelID], name: L10n.text("Text Recognition"), ready: L10n.text("Reading pages on this device"))
+            }
         }
         .onChange(of: colors, initial: true) { _, on in if on, MangaColoringEngine.current == .device { wantsColors = true } }
+        .onChange(of: translates, initial: true) { _, on in if on { wantsText = true } }
     }
 }
 
@@ -446,6 +452,8 @@ private struct MangaModelBanner: View {
                             Text(L10n.text("Couldn't download the %@ model", name))
                             Text(message).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
                         }
+                        // On Apple TV the remote stays with the page and its bar: switching the feature on again tries again.
+                        #if !os(tvOS)
                         Button { retry(ids) } label: {
                             Label(L10n.text("Try Again"), systemImage: "arrow.clockwise").fixedSize()
                         }
@@ -458,7 +466,11 @@ private struct MangaModelBanner: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(L10n.text("Close"))
+                        #endif
                     }
+                    #if os(tvOS)
+                    .task { try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled { dismissed = true } }
+                    #endif
                 default:
                     if arrived {
                         banner {
@@ -497,15 +509,28 @@ private struct MangaModelBanner: View {
     private func banner<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 10) { content() }
             .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+            #if os(tvOS)
+            .padding(.horizontal, 28).padding(.vertical, 14).frame(minHeight: 66)
+            #else
             .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).frame(minHeight: 40)
+            #endif
             // Dark glass: white words stay readable over a white page.
+            #if os(tvOS)
+            .glassSurface(GlassStyle.regular.tint(.black.opacity(0.45)), in: Capsule())
+            #else
             .glassOrFill(.regular.tint(.black.opacity(0.45)), Color.black.opacity(0.75), in: Capsule())
+            #endif
             .environment(\.colorScheme, .dark)
+            #if os(tvOS)
+            .frame(maxWidth: 1000)
+            #else
             .frame(maxWidth: 440)
+            #endif
             .padding(.horizontal, 16)
     }
 }
 
+#if !os(tvOS)
 /// Settings › Picture, under Sharper Picture: which upscaler (iPhone, iPad, Mac).
 struct VideoUpscalerPicker: View {
     @AppStorage(VideoUpscaler.key) private var stored = ""
@@ -584,6 +609,16 @@ struct TVMangaUpscalingRow: View {
                 if let upscaler = next.upscaler { Task { try? await AIUpscaleModels.shared.prepare(upscaler.chosenModels(for: .pages), retry: true) } }
             }
             if current == .waifu2x { TVWaifu2xDenoiseRow() }
+        }
+    }
+}
+
+/// What colours pages on Apple TV, for the same reason: a network on it, or the viewer's own API key.
+struct TVMangaColoringRow: View {
+    @StoredSetting(MangaColoringEngine.key) private var engine = MangaColoringEngine.device
+    var body: some View {
+        TVSettingsAction(title: L10n.text("AI Coloring"), value: engine.title, busy: TVUpscalerRows.busy([MangaColorModel.modelID])) {
+            engine = engine == .device ? .service : .device
         }
     }
 }

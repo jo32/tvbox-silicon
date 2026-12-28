@@ -113,11 +113,22 @@ struct AssistantPanel: View {
                 .frame(minWidth: 520, minHeight: 560)
                 #endif
         }
+        .sheet(isPresented: $assistant.showsServer) {
+            NavigationStack {
+                AssistantServerView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { assistant.showsServer = false } }
+                    }
+            }
+            #if os(macOS)
+            .frame(minWidth: 520, minHeight: 560)
+            #endif
+        }
         #endif
     }
 }
 
-/// Export Conversation, Clear Conversation, and Assistant Settings.
+/// Export Conversation, Clear Conversation, Connect Agents, and Assistant Settings.
 private struct AssistantMoreMenu<Icon: View>: View {
     @Environment(AssistantController.self) private var assistant
     @ViewBuilder let icon: () -> Icon
@@ -129,6 +140,9 @@ private struct AssistantMoreMenu<Icon: View>: View {
             #endif
             Button(role: .destructive) { assistant.clear() } label: { Label(L10n.text("Clear Conversation"), menuIcon: "trash") }
                 .disabled(assistant.messages.isEmpty)
+            #if !os(tvOS)
+            Button { assistant.showsServer = true } label: { Label(L10n.text("Connect Agents"), menuIcon: "point.3.connected.trianglepath.dotted") }
+            #endif
             Button { assistant.showsSettings = true } label: { Label(L10n.text("Assistant Settings"), menuIcon: "gearshape") }
         } label: {
             icon()
@@ -923,6 +937,9 @@ private struct AssistantSetupState: View {
                 .fixedSize(horizontal: false, vertical: true)
             Button { assistant.showsSettings = true } label: { Label(L10n.text("Assistant Settings"), systemImage: "gearshape") }
                 .controlButton(prominent: true)
+            // Needs no model: the other agent brings its own.
+            Button { assistant.showsServer = true } label: { Label(L10n.text("Connect Agents"), systemImage: "point.3.connected.trianglepath.dotted") }
+                .controlButton()
         }
         .padding(.horizontal, AssistantMetrics.gutter + 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

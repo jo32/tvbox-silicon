@@ -367,6 +367,10 @@ import TVCore
         keep(try await withSession { try await AccountService.setSharing(sharing, token: $0) })
     }
 
+    func setName(_ name: String) async throws {
+        keep(try await withSession { try await AccountService.setName(name, token: $0) })
+    }
+
     func setHistoryShown(_ shown: Bool) async throws {
         keep(try await withSession { try await AccountService.setHistoryShown(shown, token: $0) })
     }
@@ -385,6 +389,13 @@ import TVCore
     func recaps() async throws -> [Recap.Page] { try await withSession(busy: false) { try await Recap.mine(token: $0) } }
     func shareRecap(_ body: Recap.Body) async throws -> Recap.Page { try await withSession(busy: false) { try await Recap.share(body, token: $0) } }
     func removeRecap(_ id: String) async throws { try await withSession(busy: false) { try await Recap.remove(id, token: $0) } }
+
+    // Danmaku viewers send each other (ViewerDanmaku.swift).
+    func sendDanmaku(_ text: String, at time: Double, color: UInt32, to video: ViewerDanmaku.Video) async throws -> ViewerDanmaku.Comment {
+        try await withSession(busy: false) { try await ViewerDanmaku.send(text, at: time, color: color, to: video, token: $0) }
+    }
+    func deleteDanmaku(_ id: String) async throws { try await withSession(busy: false) { try await ViewerDanmaku.delete(id, token: $0) } }
+    func reportDanmaku(_ id: String) async throws { try await withSession(busy: false) { try await ViewerDanmaku.report(id, token: $0) } }
 
     func deleteRecommendation(_ id: String) async throws {
         try await withSession(busy: false) { try await AccountService.deleteRecommendation(id, token: $0) }

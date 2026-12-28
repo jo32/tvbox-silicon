@@ -65,12 +65,22 @@ struct MangaSpineRow<Link: View, Items: View>: View {
     var body: some View {
         GeometryReader { proxy in
             let slots = Self.slots(entries, out: hand.out, room: proxy.size.width)
+            #if os(tvOS)
+            let still = Self.slots(entries, out: nil, room: proxy.size.width)
+            #endif
             ZStack(alignment: .topLeading) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                     let slot = slots[index]
-                    book(entry, slot: slot)
-                        .frame(width: slot.size.width, height: slot.size.height, alignment: .bottomLeading)
-                        .offset(x: slot.x, y: proxy.size.height - slot.size.height)
+                    #if os(tvOS)
+                    // The remote finds each book where its spine stands, whichever one is turned out: the turned book lay over
+                    // the ones before it, and pressing left then found nothing and opened the sidebar.
+                    let place = still[index]
+                    #else
+                    let place = slot
+                    #endif
+                    book(entry, slot: slot, aside: slot.x - place.x)
+                        .frame(width: place.size.width, height: place.size.height, alignment: .bottomLeading)
+                        .offset(x: place.x, y: proxy.size.height - place.size.height)
                         .zIndex(slot.out ? 1 : 0)
                         .opacity(entry.id == taken ? 0 : 1)
                 }
@@ -104,10 +114,13 @@ struct MangaSpineRow<Link: View, Items: View>: View {
         .frame(height: MangaSpineLayout.height)
     }
 
-    @ViewBuilder private func book(_ entry: ShelfVolume, slot: Slot) -> some View {
+    @ViewBuilder private func book(_ entry: ShelfVolume, slot: Slot, aside: CGFloat) -> some View {
         let face = MangaSpineBook(entry: entry, own: MangaSpineLayout.size(entry), out: slot.out, squeeze: slot.squeeze)
         #if os(tvOS)
-        link(entry, AnyView(face))
+        let own = MangaSpineLayout.size(entry)
+        link(entry, AnyView(Color.clear.frame(width: own.width, height: own.height).overlay(alignment: .bottomLeading) {
+            face.frame(width: slot.size.width, height: slot.size.height, alignment: .bottomLeading).offset(x: aside)
+        }))
             .buttonStyle(MangaSpineButtonStyle())
             .focused($focused, equals: entry.id)
             .contextMenu { menu(entry) }
@@ -139,7 +152,7 @@ struct MangaSpineRow<Link: View, Items: View>: View {
         var squeeze: CGFloat = 1
     }
 
-    /// The books from the shelf's leading end; with one turned out, those on each side lean into what room is left.
+    /// The books from the shelf's leading end; with one turned out, the others lean into what room is left.
     static func slots(_ entries: [ShelfVolume], out: String?, room: CGFloat) -> [Slot] {
         let gap = MangaSpineLayout.gap
         var x: CGFloat = 0
@@ -151,17 +164,16 @@ struct MangaSpineRow<Link: View, Items: View>: View {
         guard let out, let index = entries.firstIndex(where: { $0.id == out }) else { return slots }
         let old = slots[index], wide = (old.size.height / 1.5).rounded(), end = x
         let limit = min(room, max(end + wide - old.size.width, 0))
-        let centre = old.x + old.size.width / 2
-        let start = max(0, min(centre - wide / 2, limit - wide))
-        // Never pushed further than where they stood: a shelf with room lets its later books move along instead.
-        let before = old.x > 0 ? min(1, start / old.x) : 1
-        let after = end - (old.x + old.size.width), left = limit - start - wide
-        let behind = after > 0 ? min(1, max(0.1, left / after)) : 1
+        // With room left on the shelf no other book is squeezed: the later ones move along. On a full one they all give way
+        // alike, so those before a book near the shelf's start are never crushed behind its cover.
+        let others = end - old.size.width
+        let lean = others > 0 ? min(1, max(0.1, (limit - wide) / others)) : 1
+        let start = old.x * lean
         for at in slots.indices where at != index {
             if at < index {
-                slots[at].x *= before; slots[at].squeeze = before
+                slots[at].x *= lean; slots[at].squeeze = lean
             } else {
-                slots[at].x = start + wide + gap + (slots[at].x - old.x - old.size.width) * behind; slots[at].squeeze = behind
+                slots[at].x = start + wide + gap + (slots[at].x - old.x - old.size.width) * lean; slots[at].squeeze = lean
             }
         }
         slots[index] = Slot(x: start, size: CGSize(width: wide, height: old.size.height), out: true)
@@ -188,7 +200,7 @@ private struct MangaSpineBook: View {
     @State private var tint: MangaTint?
 
     var body: some View {
-        let tint = tint ?? MangaTints.kept(entry.cover) ?? MangaTints.cloth(entry.id)
+        let tint = tint ?? MangaTints.kept(entry.cover) ?? DrawnCover.Cloth.of(entry.title).ground
         ZStack(alignment: .bottomLeading) {
             MangaSpineFace(entry: entry, tint: tint.spine, size: own)
                 .overlay(Color.black.opacity(out ? 0.45 : (1 - squeeze) * 0.35))
@@ -215,7 +227,7 @@ private struct MangaSpineBook: View {
     /// Built only while the book is out: a wall of books would otherwise hold a wall of covers.
     @ViewBuilder private var cover: some View {
         if out {
-            Color.clear.overlay { ShelfCover(cover: entry.cover) }
+            Color.clear.overlay { ShelfCover(entry: entry) }
                 .overlay(alignment: .topLeading) { if entry.newChapters > 0 { MangaRibbon() } }
                 .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
                 .shadow(color: .black.opacity(0.5), radius: 10, x: 3, y: 4)
@@ -240,7 +252,7 @@ private struct MangaSpineFace: View {
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .bottom) {
             Color.clear.frame(width: thumb, height: thumb * 1.3)
-                .overlay { ShelfCover(cover: entry.cover, small: true) }
+                .overlay { ShelfCover(entry: entry, small: true) }
                 .clipShape(RoundedRectangle(cornerRadius: 1.5))
                 .padding(.bottom, 6)
         }

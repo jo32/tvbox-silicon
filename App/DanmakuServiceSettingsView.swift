@@ -15,6 +15,9 @@ struct DanmakuServiceSettings: View {
     @AppStorage(DanmakuService.officialLookupKey) private var officialLookup = true
     /// The servers asked in order (#1408), and an address being added. Adding saves without a forced test (#4492).
     @State private var servers = DanmakuService.servers()
+    @AppStorage(ViewerDanmaku.enabledKey) private var viewers = true
+    @AppStorage(ViewerDanmaku.openKey) private var viewersOpen = false
+    @State private var hiddenPeople = ViewerDanmaku.hiddenPeople.count
     /// The names given to them (#5546): read again with the list, since renaming leaves the list as it was.
     @State private var names = DanmakuService.names()
     @State private var address = ""
@@ -58,6 +61,24 @@ struct DanmakuServiceSettings: View {
             .accessibilityIdentifier("danmaku.preferredSource")
         } header: { Text(L10n.text("Danmaku Service")) }
           footer: { Text(L10n.text("Matching comments appear automatically. If none match or the service is unavailable, the video stays clear.")) }
+
+        // Only once the server has said it is open.
+        if viewersOpen {
+            SettingsCardSection {
+                Toggle(isOn: $viewers) {
+                    FormLabel(symbol: "person.2.fill", tint: .teal, title: L10n.text("Comments from Yingxia Viewers"))
+                }
+                    .settingsSwitch().accessibilityIdentifier("danmaku.viewers")
+                if hiddenPeople > 0 {
+                    Button {
+                        ViewerDanmaku.hiddenPeople = []
+                        withAnimation(ContinuousMotion.rows) { hiddenPeople = 0 }
+                    } label: {
+                        FormLabel(symbol: "eye.slash", tint: .teal, title: L10n.text("Show Hidden People Again: %lld", hiddenPeople))
+                    }
+                }
+            } header: { EmptyView() } footer: { Text(ViewerDanmaku.note) }
+        }
 
         // The official server's fallback sends episode pages to other services; say so, and let it be turned off.
         if servers.contains(CatalogDanmakuClient.defaultServer) {

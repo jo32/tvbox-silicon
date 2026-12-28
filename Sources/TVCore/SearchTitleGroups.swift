@@ -113,6 +113,14 @@ public enum SearchTitleGroups {
         return firstToken(title) == wanted
     }
 
+    /// How near a result is to what was searched for: 0 the title itself, 1 a title with the words in it, 2 the rest (an
+    /// alias, an author's other works, or whatever a source answers when it has nothing).
+    public static func distance(title: String, keyword: String) -> Int {
+        if isExact(title: title, keyword: keyword) { return 0 }
+        let wanted = TitleMatch.normalize(keyword)
+        return !wanted.isEmpty && TitleMatch.normalize(title).contains(wanted) ? 1 : 2
+    }
+
     /// A work code, normalized: at least two letters then at least two digits, nothing else ("sivr059").
     private static func isCode(_ normalized: String) -> Bool {
         let letters = normalized.prefix { $0.isASCII && $0.isLetter }

@@ -46,7 +46,7 @@ public enum DanmakuService {
     /// With the official server: whether iQIYI and Tencent Video episode pages are looked up and sent to dmku.
     public static let officialLookupKey = "danmakuOfficialLookup"
     public static var officialLookupNote: String {
-        L10n.text("Uses Dandanplay first, then tries iQIYI and Tencent Video if no comments are found or the service is unavailable. Official public episode pages are sent to dmku, or to danmu.zxz.ee when dmku has none; stream URLs and playback headers are never sent.")
+        L10n.text("Finds the episode on iQIYI and Tencent Video by its title and reads its comments from the platform itself. Only when that has none is the public episode page sent to dmku or danmu.zxz.ee, and the title to Dandanplay last. Stream URLs and playback headers are never sent.")
     }
         public static func titleMatchingMode(defaults: UserDefaults = .standard) -> DanmakuTitleMatchingMode {
             DanmakuTitleMatchingMode(rawValue: defaults.string(forKey: titleMatchingModeKey) ?? "") ?? .smart

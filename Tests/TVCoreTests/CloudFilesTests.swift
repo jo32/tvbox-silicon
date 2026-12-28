@@ -312,7 +312,7 @@ import Testing
         EmbyStub.reset()
         let emby = AListServer(id: "e", name: "Home", address: "http://emby.test/emby", username: "me", password: "pw", kind: .emby)
         let films = try await Emby(session: EmbyStub.session).search(emby, "Pilot", page: 2, size: 50)
-        #expect(films.files.count == 3 && films.total == 3)
+        #expect(films.files.count == 3 && films.total == 53)
         #expect(EmbyStub.calls.last == "GET /emby/Users/u1/Items?Fields=Path,MediaSources&IncludeItemTypes=Movie,Series,Video,MusicVideo&Limit=50&Recursive=true&SearchTerm=Pilot&StartIndex=50 tok-1")
     }
 
@@ -904,6 +904,9 @@ import Testing
         let source = try await Emby(session: EmbyStub.session).source(server, id: "e2", name: "2. Pilot.mp4")
         #expect(source.url.absoluteString == "http://emby.test/emby/Videos/e2/stream?static=true&MediaSourceId=ms2" && source.length == 1_048_576)
         #expect(source.headers["X-Emby-Token"] == "tok-1" && source.headers["Authorization"]?.contains(#"Token="tok-1""#) == true)
+        // A subtitle kept beside it comes from the server's own address for it.
+        let subtitle = try await Emby(session: EmbyStub.session).source(server, id: "e2#ms2#3", name: "subtitle.ass")
+        #expect(subtitle.url.absoluteString == "http://emby.test/emby/Videos/e2/ms2/Subtitles/3/Stream.ass" && subtitle.headers["X-Emby-Token"] == "tok-2")
         // Its history entry goes back to the server.
         let channel = CloudFiles.channel(CloudFile(id: "e2", name: "2. Pilot.mp4", isFolder: false), in: .alist(server), folder: "season", folderName: "Season 1")
         #expect(channel.historyContext?.episodeFlag == "alist.e" && channel.historyContext?.videoID == "season")
