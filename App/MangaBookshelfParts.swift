@@ -320,6 +320,9 @@ struct MangaShelfMenu: View {
         Button(saved ? L10n.text("Remove from Favorites") : L10n.text("Add to Favorites"), menuIcon: "heart", role: saved ? .destructive : nil) {
             withAnimation(ContinuousMotion.rows) { store.toggleFavorite(comic) }
         }
+        Button(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle") {
+            Task { await store.markComicRead(comic) }
+        }
         if let progress = entry.progress {
             Button(L10n.text("Remove from History"), menuIcon: "trash", role: .destructive) {
                 withAnimation(ContinuousMotion.rows) { store.forget(progress) }
