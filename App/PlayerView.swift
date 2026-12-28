@@ -1127,12 +1127,15 @@ extension PlaybackWaitContent {
         #if os(tvOS)
         if session.mpv != nil { stallAfter = 0.8 }
         #endif
-        return PlaybackWaitContent(artwork: artwork, starting: starting, showsWords: session.error == nil, appearAfter: starting ? 0.6 : stallAfter,
-                                   since: since, linesInChannelList: channelLines) { [session] elapsed in
+        var content = PlaybackWaitContent(artwork: artwork, starting: starting, showsWords: session.error == nil, appearAfter: starting ? 0.6 : stallAfter,
+                                          since: since, linesInChannelList: channelLines) { [session] elapsed in
             var wait = session.wait(elapsed: elapsed, resume: resume, linesHint: hint)
             wait.linesInChannelList = channelLines
             return wait
         }
+        // A start's words leave with its dots (`PlaybackWaitLayer`), after the player has stopped waiting.
+        if !starting { content.waits = { [session] in session.buffering || session.loading || !session.showsPicture } }
+        return content
     }
 }
 

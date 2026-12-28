@@ -2101,12 +2101,15 @@ struct TVCoverImage: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.tileCoverSize) private var tileSize
+    /// The size it was laid out at, told once the layout is done. A GeometryReader drew the picture, and painted its
+    /// overlays, inside the layout: in a grid of episodes turning from chips into pictures that asked for the grid's own
+    /// layout again, and SwiftUI stopped the app (#10460; the player's row before it, #9456).
+    @State private var measured: CGSize?
     var body: some View {
-        if let tileSize {
-            artwork(tileSize)
-        } else {
-            GeometryReader { proxy in artwork(proxy.size) }
-        }
+        artwork(tileSize ?? measured ?? .zero)
+            // As a GeometryReader takes its room: all of what is offered, never the picture's own pixels.
+            .frame(minWidth: 0, idealWidth: 10, maxWidth: .infinity, minHeight: 0, idealHeight: 10, maxHeight: .infinity)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { if measured != $0 { measured = $0 } }
     }
 
     private func artwork(_ size: CGSize) -> some View {

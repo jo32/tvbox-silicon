@@ -210,7 +210,8 @@ import TVCore
                 try await Task.sleep(for: .seconds(3))
                 throw URLError(.timedOut)
             }
-            return MangaQA.localPages()
+            try await MangaQA.waitAsASite()
+            return MangaQA.localPages().map { "\($0)#\(chapter)" }
         }
         #endif
         return try await MangaRuntime.shared.pages(comic.sourceKey, comic: comic.id, chapter: chapters.indices.contains(chapter) ? chapters[chapter].id : nil)
@@ -333,7 +334,10 @@ import TVCore
     /// A page's bytes, as its source asks for them.
     func pageData(_ url: String, chapter: Int) async throws -> Data {
         #if DEBUG
-        if comic.sourceKey == MangaQA.localSource { return try Data(contentsOf: URL(fileURLWithPath: url)) }
+        if comic.sourceKey == MangaQA.localSource {
+            try await MangaQA.waitAsASite()
+            return try Data(contentsOf: URL(fileURLWithPath: String(url.prefix { $0 != "#" })))
+        }
         #endif
         return try await MangaImages.shared.data(source: comic.sourceKey, url: url, kind: .page, comic: comic.id, chapter: chapterID(chapter))
     }

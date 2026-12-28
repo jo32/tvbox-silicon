@@ -629,11 +629,19 @@ enum SystemSpeech {
         return kept
     }
 
-    /// A reader opened. With the kept book in it the bar goes; the same book opened anew (its chapter list grew) has no
-    /// hold on the old reading, which stops. Apple TV has no bar inside a reader, so any other book ends it there.
+    /// A reader opened. With the kept book in it the bar goes; the same book opened anew (its chapter list grew) takes the
+    /// reading over where the chapter being read is the same one in both, and ends it otherwise (#10525). Apple TV has no
+    /// bar inside a reader, so any other book ends it there.
     func opened(_ model: NovelReaderModel) {
         guard let kept else { return }
         if kept === model { self.kept = nil; return }
+        if kept.book.id == model.book.id, isActive, let chapter = current?.chapter,
+           kept.chapters.indices.contains(chapter), model.chapters.indices.contains(chapter),
+           kept.chapters[chapter].url == model.chapters[chapter].url {
+            reader = model
+            self.kept = nil
+            return
+        }
         #if os(tvOS)
         stop()
         #else

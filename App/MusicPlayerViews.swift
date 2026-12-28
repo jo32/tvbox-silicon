@@ -1465,6 +1465,8 @@ struct MusicSheet<Content: View>: View {
         // on white (#8407). Read the window's appearance back in.
         // `AppColorScheme`, as `.primary` alone is the inherited white again.
         .modifier(AppColorScheme(scheme: Self.windowScheme))
+        // And the player's white tint, which a form's menus and buttons are written in (#10581).
+        .tint(Brand.accent)
         #else
         NavigationStack {
             content

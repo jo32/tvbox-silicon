@@ -1307,8 +1307,9 @@ import CoreAudio
     /// A link its server refused (HTTP 401, 403, 404 or 410), before it played or while it played. For a catalog episode
     /// that is usually a signed link that expired: an "interrupted" 403 is one that played first. The source is asked for
     /// a fresh link, which plays from where this one was, at most once a minute, so a source whose links are refused at
-    /// once still ends in its error. When the source gives no link, the same one, or one that can't be prepared,
-    /// `otherwise` goes on as the failure would have.
+    /// once still ends in its error. The same link again is opened once more when it is a playlist that played: its pieces
+    /// are signed each time it is read, and Retry by hand played on from it (#10518). When the source gives no link, any
+    /// other link again, or one that can't be prepared, `otherwise` goes on as the failure would have.
     private func renewRefusedLink(after failure: Error?, refused: Bool, channel: Channel, generation active: UUID,
                                   otherwise: @escaping @MainActor () -> Void) -> Bool {
         guard refused || [401, 403, 404, 410].contains(transfer.httpStatus ?? 0),
@@ -1324,7 +1325,8 @@ import CoreAudio
             guard let self else { return }
             let renewed = await self.renewLink?(channel)
             guard self.generation == active, !Task.isCancelled else { return }
-            if let renewed, renewed.url != channel.url {
+            if let renewed, renewed.url != channel.url || (position > 1 && channel.url.pathExtension.lowercased() == "m3u8") {
+                if renewed.url == channel.url { Diagnostics.shared.record(.info, "player", "the source gave the same playlist: read again") }
                 if await self.reopen(channel, renewed: renewed, at: position, generation: active, context: "refused renew prepare") { return }
             } else {
                 Diagnostics.shared.record(.warning, "player", "refused link not renewed: the source gave \(renewed == nil ? "no link" : "the same link")")
@@ -1466,6 +1468,9 @@ import CoreAudio
               loopbackRecovered.map({ $0.duration(to: .now) > .seconds(60) }) ?? true else { return false }
         recoveryPause.noteReconnect(currentlyPaused: player.timeControlStatus == .paused, fromFailure: fromFailure, at: ProcessInfo.processInfo.systemUptime)
         loopbackRecovered = .now; retrying(via: "loopback")
+        // The next episode queued behind this one was opened on listeners the system took back with this one's: the queue
+        // moved on to it as this one failed, and it never loaded (#10452). It is queued again, freshly opened, near the end.
+        discardUpcoming(); upcomingAttempted = false
         let current = player.currentTime().seconds
         let position = current.isFinite && current > 0 ? current : (pendingResume ?? 0)
         detachItem(); observation = nil; loading = true

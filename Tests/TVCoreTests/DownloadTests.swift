@@ -138,6 +138,22 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(Transfer.fileExtension(URL(string: "https://drive.example/movie.rmvb")!, mime: "") == "rmvb")
 }
 
+/// Saved as media.mp4 by a build before #5179: named for what it is when it is next played (#10557).
+@Test func aCachedDiscImageNamedMP4TakesItsOwnName() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "renamed-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let saved = folder.appending(path: "media.mp4")
+    try Data([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D]).write(to: saved)
+    #expect(DownloadLibrary.renamed("media.mp4", in: folder) == nil)
+    var disc = Data(count: DiscImage.headLength + 10)
+    disc.replaceSubrange(32_769..<32_774, with: Data("BEA01".utf8))
+    try disc.write(to: saved)
+    #expect(DownloadLibrary.renamed("media.mp4", in: folder) == "media.iso")
+    #expect(try Data(contentsOf: folder.appending(path: "media.iso")) == disc)
+    #expect(!FileManager.default.fileExists(atPath: saved.path))
+}
+
 @Test func savedLyricsReadBackTheSame() throws {
     let lyrics = try #require(MusicLyrics.parse("[00:01.00]故事的小黄花\n[00:05.50]从出生那年就飘着", platform: .qq))
     let decoded = try JSONDecoder().decode(MusicLyrics.self, from: JSONEncoder().encode(lyrics))

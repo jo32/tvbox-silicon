@@ -28,6 +28,28 @@ private struct SearchSourceItem: Identifiable {
     }
 }
 
+/// The sources a search may ask, kept until the subscription or the hidden sources change (not observed, as
+/// `SubscriptionOwnersCache`). The search page reads them several times each time it is drawn, and it is drawn each time a
+/// source answers: with 2,900 sources every reading went through all of them and the page stopped answering (#10470).
+@MainActor final class SearchableSitesCache {
+    private struct Key: Equatable {
+        let origin: URL, importedAt: Date, spider: URL?, count: Int, merged: Int, hidden: Int
+        let store: ObjectIdentifier
+    }
+    private var key: Key?
+    private var value: [Site] = []
+
+    func sites(_ config: Subscription, store: Store) -> [Site] {
+        // Reading the revision here also has the page drawn again when a source is hidden or shown.
+        let now = Key(origin: config.origin, importedAt: config.importedAt, spider: config.spiderURL, count: config.sites.count,
+                      merged: store.subscriptionRevision, hidden: store.hiddenSources.revision, store: ObjectIdentifier(store.hiddenSources))
+        if key == now { return value }
+        value = SearchModel.eligible(config.sites, jarURL: config.spiderURL) { store.hiddenSources.contains($0, origin: config.origin) }
+        key = now
+        return value
+    }
+}
+
 /// The funnel's menu of the sources a search asks (#3307, #3400). An open SwiftUI menu was rebuilt each time a source
 /// answered and jumped back to its top, so a source lower down could not be picked while a search ran (#3759, #3570).
 /// On iPhone and iPad it is UIKit's menu, built as it opens and left alone while it is open.
@@ -225,6 +247,7 @@ struct GlobalSearchView: View {
     @State private var cardCache = SearchCardCache()
     /// Which subscription each source came from (#7895), worked out once per change of the subscriptions.
     @State private var ownersCache = SubscriptionOwnersCache()
+    @State private var searchableSites = SearchableSitesCache()
     /// The results' cover shape (#3622): wide covers (one source's, or most results') make the grid landscape.
     @State private var covers = CoverShapes()
     /// Settings › Appearance › Cover Shape (#4948): Landscape lays wide covers out whatever the list says.
@@ -391,10 +414,9 @@ struct GlobalSearchView: View {
         let all = SearchSourceItem(id: "", name: L10n.text("All Sources"), count: model.videoCount)
         guard let config = store.subscription else { return [all] }
         let answered = Set(model.results.map(\.id))
-        let sites = SearchModel.eligible(config.sites, jarURL: config.spiderURL) {
-            store.hiddenSources.contains($0, origin: config.origin)
-        }.filter {
-            !SourceHealth.shared.paused($0, origin: config.origin, now: Date())
+        let now = Date()
+        let sites = searchableSites.sites(config, store: store).filter {
+            !SourceHealth.shared.paused($0, origin: config.origin, now: now)
                 && (answered.contains($0.id) || store.searchSources.includes($0, origin: config.origin))
         }
         // The viewer's own order, while it is on: the search asks sources in it, so the chips show it too (#3565).
