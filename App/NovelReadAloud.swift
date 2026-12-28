@@ -118,6 +118,17 @@ enum NovelVoice: Hashable, Identifiable {
         listed = found
         return found
     }
+    /// The system voice that reads while Kokoro can't (the screen is locked, or memory is short): for one of its men an
+    /// installed Chinese man's voice, the best one, where there is one. The system's own choice is a woman's, so a book
+    /// set to a man's voice went on in a woman's with the screen off (#10605).
+    @MainActor var standIn: NovelVoice {
+        guard case .kokoro(let speaker) = self, Kokoro.speakers.indices.contains(speaker), Kokoro.speakers[speaker].hasPrefix("zm_") else { return .system }
+        let men = Self.systemVoices.compactMap { voice -> AVSpeechSynthesisVoice? in
+            guard case .systemVoice(let identifier) = voice else { return nil }
+            return AVSpeechSynthesisVoice(identifier: identifier)
+        }.filter { $0.language == "zh-CN" && $0.gender == .male }
+        return men.max { $0.quality.rawValue < $1.quality.rawValue }.map { .systemVoice($0.identifier) } ?? .system
+    }
     @MainActor private static var listed: [NovelVoice]?
     @MainActor private static let voicesObserver = NotificationCenter.default.addObserver(
         forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: .main) { _ in
@@ -931,7 +942,7 @@ enum SystemSpeech {
             return cached
         }
         // Not tried again for each sentence: loading the model takes time, and more of the memory it ran out of.
-        if voice.isKokoro, kokoroFailed { return try await sound(for: utterance, voice: .system) }
+        if voice.isKokoro, kokoroFailed { return try await sound(for: utterance, voice: voice.standIn) }
         let run = generation
         do {
             let made = try await NovelSpeechMaker.shared.audio(utterance.text, voice: voice)
@@ -950,13 +961,13 @@ enum SystemSpeech {
                 systemVoiceStandsIn = true
                 Diagnostics.shared.record(.debug, "readaloud", "in the background: the system voice reads until the app is in front")
             }
-            return try await sound(for: utterance, voice: .system)
+            return try await sound(for: utterance, voice: voice.standIn)
         } catch let error as KokoroError where voice.isKokoro {
             // Reading stopped here, two or three sentences in, on a phone short of memory (#7007).
             guard run == generation else { throw error }
             kokoroFailed = true
             Diagnostics.shared.record(.warning, "readaloud", "the system voice reads on")
-            return try await sound(for: utterance, voice: .system)
+            return try await sound(for: utterance, voice: voice.standIn)
         }
     }
 
