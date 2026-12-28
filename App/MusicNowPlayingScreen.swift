@@ -143,9 +143,10 @@ struct MusicNowPlayingScreen: View {
                         .mask { lyricsMask }
                         .ignoresSafeArea(.container, edges: .vertical)
                     VStack(spacing: 0) {
+                        // The small cover and the song's name stay while the controls fade, so the song being sung is
+                        // still named (#10020).
                         header(music, compact: true)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { lyricsHeader = $0 }
-                            .modifier(MusicChromeFade(hidden: lyricsAlone))
                         Spacer(minLength: 0)
                         VStack(spacing: 0) { controls(music) }
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { lyricsControls = $0 }
@@ -157,7 +158,7 @@ struct MusicNowPlayingScreen: View {
             } else {
                 VStack(spacing: 0) {
                     if let panel {
-                        header(music, compact: true).modifier(MusicChromeFade(hidden: lyricsAlone))
+                        header(music, compact: true).modifier(MusicChromeFade(hidden: lyricsAlone && panel != .lyrics))
                         panelView(panel, music)
                     } else {
                         Spacer(minLength: 12)
@@ -174,7 +175,7 @@ struct MusicNowPlayingScreen: View {
         }
         // Over a whole iPad the scrubber, the buttons and the lines would run from edge to edge: they keep a column.
         .frame(maxWidth: sideways ? nil : Self.column)
-        .overlay { artwork(music).opacity(lyricsAlone ? 0 : 1) }
+        .overlay { artwork(music).opacity(lyricsAlone && panel != .lyrics ? 0 : 1) }
         .frame(maxWidth: .infinity)
         // Any touch on the page wakes the faded controls, the buttons under it still taking theirs.
         // The whole page is the tap area, blank ground included, not only the lines and buttons.
