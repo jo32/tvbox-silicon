@@ -174,7 +174,7 @@ struct PlayerPanel: View {
     }
 
     private func headerGlyph(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
+        PlayerIcon.image(symbol).font(.system(size: 14, weight: .semibold))
             .frame(width: 30, height: 30)
             .background(.white.opacity(0.14), in: Circle())
             .contentShape(Circle())
@@ -293,7 +293,7 @@ struct PlayerPanel: View {
         }
         if PlayerAudioPicker.offered(session) { panelRow(symbol: "speaker.wave.2", tint: .pink, page: .audio) }
         panelRow(symbol: "captions.bubble", tint: .orange, page: .subtitles, value: L10n.text(subtitlesShowing ? "On" : "Off"))
-        panelRow(symbol: "text.bubble", tint: .teal, page: .danmaku, value: L10n.text(showsDanmaku ? "On" : "Off"))
+        panelRow(symbol: DanmakuPreference.symbol, tint: .teal, page: .danmaku, value: L10n.text(showsDanmaku ? "On" : "Off"))
         panelRow(symbol: "photo", tint: .blue, page: .picture, value: videoFill.title)
         if session.canSkip && !session.isLive {
             panelRow(symbol: "arrow.right.to.line", tint: .mint, page: .skip, value: session.skipSettings.summary)
@@ -456,7 +456,7 @@ struct PlayerPanel: View {
     private var danmakuPage: some View {
         form {
             Section {
-                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
+                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: DanmakuPreference.symbol) }
                     .settingsSwitch()
                     .accessibilityIdentifier("player.panel.showDanmaku")
                 SendDanmakuButton(model: session.viewerDanmaku) { perform(.sendDanmaku) }
@@ -734,7 +734,7 @@ struct PlayerPanelRow: View {
             FormLabel(symbol: symbol, tint: tint, title: title).lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
             if let value, !value.isEmpty { Text(value).lineLimit(1).foregroundStyle(.secondary) }
-            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            PlayerIcon.image("chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
         .foregroundStyle(.primary)
         .contentShape(Rectangle())
@@ -858,7 +858,7 @@ struct PlayerFineSpeedSlider: View {
                     Rectangle().fill(.white).frame(height: length * CGFloat(FineSpeedSlider.fraction(for: shown)))
                 }
                 .overlay(alignment: .bottom) {
-                    Image(systemName: "speedometer")
+                    PlayerIcon.image("speedometer")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.black.opacity(0.55))
                         .padding(.bottom, 14)
