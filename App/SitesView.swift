@@ -6668,8 +6668,11 @@ extension VideoDetailView {
     /// The row itself, edge to edge. On the Mac, whose mouse wheel doesn't scroll sideways, a `ScrollStrip` with arrows.
     @ViewBuilder private func episodeRow(_ items: [Episode], tile: CGFloat?, stills: [Episode.ID: TMDBMatch.EpisodeInfo]) -> some View {
         let marks = watchMarks(items), overviews = TMDBEpisodeTile.hasOverviews(stills.values)
-        let cards = LazyHStack(alignment: .top, spacing: stills.isEmpty && (showsCompactEpisodes || !showsEpisodeCovers) ? 8 : 12) {
-            ForEach(shownOrder(items)) { watchEpisodeCard($0, tile: tile, info: stills[$0.id], overviews: overviews, watch: marks.state($0.id)) }
+        // Once any episode in the row shows a TMDB still, every episode uses the same tile so unmatched
+        // items (intros, extras) never leave a 54pt card ahead of 200pt stills (#10681).
+        let pictures = !showsCompactEpisodes && (!stills.isEmpty || showsEpisodeCovers)
+        let cards = LazyHStack(alignment: .top, spacing: pictures ? 12 : 8) {
+            ForEach(shownOrder(items)) { watchEpisodeCard($0, tile: tile, info: stills[$0.id], overviews: overviews, pictures: pictures, watch: marks.state($0.id)) }
         }
             .scrollTargetLayout()
             .padding(.horizontal, rowInset)
@@ -6834,7 +6837,7 @@ extension VideoDetailView {
 
     /// `card`: the expanded picker's picture card (`EpisodePickerCard`, iPhone and iPad, #6279).
     private func watchEpisodeCard(_ episode: Episode, tile: CGFloat?, fill: Bool = false, info: TMDBMatch.EpisodeInfo? = nil, overviews: Bool = false,
-                                  card: Bool = false, list: Bool = false, watch: EpisodeWatchState = .unwatched, chosen: (() -> Void)? = nil) -> some View {
+                                  pictures: Bool = false, card: Bool = false, list: Bool = false, watch: EpisodeWatchState = .unwatched, chosen: (() -> Void)? = nil) -> some View {
         let compact = tile != nil
         let current = episode.id == currentEpisodeID
         let saved = download(episode)
@@ -6854,12 +6857,13 @@ extension VideoDetailView {
                 EpisodePickerCard(name: episodeTitle(episode), source: episode.name, label: episodeLabels[episode.id], info: info, detail: detail, current: current, loading: loadingEpisode == episode.id,
                                   downloaded: saved?.status == .completed, watch: watch, backdrops: tmdb.episodeBackdrops,
                                   poster: pickerPoster.poster, posterHeaders: pickerPoster.posterHeaders)
-            } else if !showsCompactEpisodes && (info != nil || showsEpisodeCovers) {
+            } else if !showsCompactEpisodes && (info != nil || pictures || showsEpisodeCovers) {
+                let fallback = tmdb.episodeBackdrops.isEmpty && (pictures || showsEpisodeCovers)
                 TMDBEpisodeTile(name: episodeTitle(episode), info: info, detail: detail, current: current, loading: loadingEpisode == episode.id,
                                 width: fill ? nil : 168,
-                                backdrops: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
-                                    ? [pickerPoster.poster].compactMap { $0 } : tmdb.episodeBackdrops,
-                                backdropHeaders: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
+                                backdrops: fallback
+                                    ? [embed?.work.backdrop ?? pickerPoster.poster].compactMap { $0 } : tmdb.episodeBackdrops,
+                                backdropHeaders: fallback && embed?.work.backdrop == nil
                                     ? pickerPoster.posterHeaders : [:],
                                 showsOverview: embed != nil && overviews, watch: watch, source: episode.name)
                     .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
@@ -6982,7 +6986,7 @@ extension VideoDetailView {
                         : [GridItem(.adaptive(minimum: pictures ? 160 : tile ?? 150), spacing: pictures ? 12 : 8, alignment: .top)]
                     LazyVGrid(columns: columns, spacing: pictures ? 14 : 8) {
                         ForEach(shownOrder(shown)) {
-                            watchEpisodeCard($0, tile: tile, fill: true, info: stills[$0.id], overviews: TMDBEpisodeTile.hasOverviews(stills.values), card: cards, list: sheetListOnly,
+                            watchEpisodeCard($0, tile: tile, fill: true, info: stills[$0.id], overviews: TMDBEpisodeTile.hasOverviews(stills.values), pictures: pictures, card: cards, list: sheetListOnly,
                                              watch: marks.state($0.id)) { showsAllEpisodes = false }
                                 .accessibilityIdentifier("episodes.sheet.item.\($0.id)")
                         }
