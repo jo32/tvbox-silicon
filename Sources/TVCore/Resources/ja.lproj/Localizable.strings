@@ -5511,3 +5511,12 @@
 "From Source" = "ソース";
 "Removes this filter" = "このフィルターを解除します";
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "同じ信頼できるネットワークでスマートフォンからスキャンしてください。サイトを有効にして保存し、テレビで「完了」を選ぶと更新されます。コードは10分間有効です。";
+
+/* Saved and downloaded badge packs (#6240) */
+"Saved Badge Packs" = "保存したバッジパック";
+"Save this pack to switch back to it later." = "このパックを保存すると、あとでいつでも切り替えられます。";
+"Save Badge Pack" = "バッジパックを保存";
+"Remove from Saved Packs" = "保存したパックから削除";
+"Download Badge Pack" = "バッジパックをダウンロード";
+"Delete Downloaded Badges" = "ダウンロードしたバッジを削除";
+"%1$@ of %2$@ badge pictures downloaded" = "バッジ画像 %2$@ 枚中 %1$@ 枚をダウンロード済み";
