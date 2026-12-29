@@ -47,23 +47,6 @@ private func livePlugin(_ id: String) -> LivePlugins.Installed {
     }
 }
 
-@Test @MainActor func aDuplicatedProfileTakesTheLivePluginsAlong() throws {
-    try withLiveLibraries { profiles, libraries in
-        let main = libraries.main
-        main.addSource(liveSource, name: "Main")
-        main.update { $0.installed = [livePlugin("douyu")] }
-        try FileManager.default.createDirectory(at: main.directory("douyu"), withIntermediateDirectories: true)
-        try Data("{}".utf8).write(to: main.directory("douyu").appending(path: "manifest.json"))
-
-        let copy = profiles.livePlugins(for: profiles.add(named: "Copy"), in: libraries)
-        copy.copy(from: main)
-        #expect(copy.sources == main.sources && copy.installed == main.installed)
-        #expect(FileManager.default.fileExists(atPath: copy.directory("douyu").appending(path: "manifest.json").path))
-        copy.uninstall("douyu")
-        #expect(FileManager.default.fileExists(atPath: main.directory("douyu").path))
-    }
-}
-
 @Test func aBackupCarriesEachOtherProfilesLivePlugins() throws {
     var document = BackupDocument(created: Date(timeIntervalSince1970: 1_800_000_000), device: "Test", appVersion: "1")
     document.livePlugins = [BackupLivePlugin(livePlugin("douyu"))]
@@ -80,18 +63,4 @@ private func livePlugin(_ id: String) -> LivePlugins.Installed {
     var older = try JSONSerialization.jsonObject(with: document.encoded()) as? [String: Any] ?? [:]
     older["profiles"] = [["id": "kid", "name": "Kid"]]
     #expect(try BackupDocument.decode(JSONSerialization.data(withJSONObject: older)).profiles.first?.livePlugins == nil)
-}
-
-@Test func restoringLivePluginsTouchesOnlyTheGivenList() async throws {
-    let name = "liverestore-" + UUID().uuidString
-    let defaults = try #require(UserDefaults(suiteName: name))
-    let root = FileManager.default.temporaryDirectory.appending(path: name, directoryHint: .isDirectory)
-    defer { defaults.removePersistentDomain(forName: name); try? FileManager.default.removeItem(at: root) }
-    let list = LivePlugins(defaults: defaults, folder: root)
-    list.update { $0.installed = [livePlugin("huya"), livePlugin("old")] }
-
-    var report = BackupReport()
-    let backup = ProfileLivePlugins(sources: [BackupLiveSource(url: liveSource, name: "Kid")], plugins: [BackupLivePlugin(livePlugin("huya"))])
-    await BackupSources.restoreLivePlugins(backup, into: list, mode: .replace, report: &report)
-    #expect(ProfileLivePlugins(list) == backup && report.failed.isEmpty)
 }

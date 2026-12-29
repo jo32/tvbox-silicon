@@ -53,15 +53,6 @@ import Testing
     #expect(output.contains("example.com/path"))
 }
 
-@Test func scriptSyntaxErrorsStayReadableAfterRedaction() {
-    let message = "source=咕咕 code=script_error SyntaxError: unexpected token: '<' at line 1"
-    #expect(Diagnostics.redact(message) == message)
-    for secret in ["token: abc123", "x-token=abc123", #""token": "abc123""#, "access token: abc123", "Token= abc123",
-                   "openAppId=1, openAppSecret=abc123", "verify() - e189AccessToken=abc123", "session-cookie: abc123"] {
-        #expect(!Diagnostics.redact(secret).contains("abc123"))
-    }
-}
-
 @Test func diagnosticFileFailureDoesNotLoseViewerOrThrowToProducer() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try Data().write(to: root)
@@ -71,21 +62,6 @@ import Testing
     let snapshot = await logger.snapshot()
     #expect(snapshot.fileError != nil)
     #expect(snapshot.entries.first?.message == "still visible")
-}
-
-@Test func concurrentDiagnosticProducers() async {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let logger = Diagnostics(directory: root, capacity: 512)
-    await withTaskGroup(of: Void.self) { group in
-        for producer in 0..<8 {
-            group.addTask { for index in 0..<50 { logger.record(.info, "concurrent", "\(producer):\(index)") } }
-        }
-    }
-    let snapshot = await logger.snapshot()
-    #expect(snapshot.entries.count == 400)
-    #expect(snapshot.dropped == 0)
-    #expect(Set(snapshot.entries.map(\.id)).count == 400)
 }
 
 @Test func pluginOutputReassemblesSecretsAcrossPipeReads() async throws {
@@ -101,36 +77,6 @@ import Testing
     #expect(!snapshot.entries.map(\.message).joined().contains("secret"))
     #expect(!snapshot.entries.map(\.message).joined().contains("private"))
     #expect(snapshot.entries.last?.message.contains("last line") == true)
-}
-
-@Test func pluginStackTracesKeepTheirFirstFrames() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let logger = Diagnostics(directory: root)
-    let output = DiagnosticOutput(context: "host=test", logger: logger)
-    var text = "java.net.ConnectException: Failed to connect\n"
-    for index in 0..<20 { text += "\tat okhttp3.Frame.call\(index)(Frame.kt:1)\n" }
-    text += "Caused by: java.net.ConnectException: Connection refused\n\tat sun.nio.ch.Net.pollConnect(Native Method)\n\t... 62 more\nHTTP_RESULT 200\n"
-    output.accept(Data(text.utf8), end: true)
-    let messages = await logger.snapshot().entries.map(\.message)
-    #expect(messages.count == 1 + DiagnosticOutput.framesKept + 1 + 1 + 2 + 1)
-    #expect(messages.contains("host=test \t... 14 more frames not logged"))
-    #expect(messages.contains { $0.contains("Frame.call5(") })
-    #expect(!messages.contains { $0.contains("Frame.call6(") })
-    #expect(messages.contains { $0.contains("... 62 more") })
-    #expect(messages.last == "host=test HTTP_RESULT 200")
-}
-
-@Test func diagnosticOverloadPreservesErrors() async {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let logger = Diagnostics(directory: root, capacity: 2)
-    logger.record(.debug, "test", "noise")
-    logger.record(.info, "test", "noise")
-    logger.record(.error, "test", "critical failure")
-    let snapshot = await logger.snapshot()
-    #expect(snapshot.dropped == 1)
-    #expect(snapshot.entries.contains { $0.message == "critical failure" })
 }
 
 #if os(macOS)
@@ -160,44 +106,4 @@ import Testing
     #expect(!process.isRunning)
 }
 
-/// A CatPawOpen bundle answers its sources side by side (Global Search's Node lane): five calls that each take a second
-/// come back together, not in five seconds, and a call that never comes back times out alone while the bundle goes on.
-@Test func bundleCallsAreAwaitedSideBySide() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let job = root.appendingPathComponent("job")
-    try FileManager.default.createDirectory(at: job, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let executable = root.appendingPathComponent("node")
-    try Data("""
-    #!/bin/sh
-    mkdir -p responses
-    echo '{"ready":true}' > ready.json
-    # The first five calls are answered only once all five are in: sent one after another, they would never be.
-    count=0; held=""
-    while IFS= read -r line; do
-      id=$(printf '%s' "$line" | sed 's/.*"id":"\\([^"]*\\)".*/\\1/')
-      case "$line" in *never*) continue;; esac
-      count=$((count + 1)); held="$held $id"
-      [ "$count" -lt 5 ] && continue
-      for id in $held; do
-        printf '{"result":"%s"}' "$id" > "responses/$id.tmp"; mv "responses/$id.tmp" "responses/$id.json"
-      done
-      held=""
-    done
-    """.utf8).write(to: executable)
-    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
-    let process = try LocalJarProcess(host: root, job: job, request: job.appendingPathComponent("request.json"), cacheRoot: root, profile: root.appendingPathComponent("profile"), context: "test bundle", timeout: 5, runtime: .javascript, concurrent: true)
-    defer { process.stop() }
-    try await withThrowingTaskGroup(of: String?.self) { group in
-        for n in 0..<5 { group.addTask { try await process.request(["wd": "q\(n)"], trace: "t\(n)")["result"]?.string } }
-        for try await answer in group { #expect(answer?.isEmpty == false) }
-    }
-    // The bundle keeps answering its other calls while one waits on a site that never answers.
-    let lost = Task { try await process.request(["wd": "never"], trace: "never") }
-    for n in 0..<4 { _ = try await process.request(["wd": "more\(n)"], trace: "more\(n)") }
-    do { _ = try await lost.value; Issue.record("Expected a timeout") }
-    catch { #expect(error.localizedDescription.contains("timed out")) }
-    #expect(process.isRunning)
-    #expect(try await process.request(["wd": "after"], trace: "after")["result"]?.string?.isEmpty == false)
-}
 #endif

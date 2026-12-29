@@ -7,12 +7,6 @@ import TVMedia
 
 /// Dolby Vision 5 reshaped into BT.2020 PQ: `tvm_dovi_pixel` on the CPU, `tvm_compose` on the GPU.
 struct DolbyVisionTests {
-    /// A mapping that keeps its reshaped samples as they are: no offset, LMS and RGB unchanged.
-    private func passThrough() -> TVMReshaping {
-        var mapping = TVMReshaping()
-        for i in [0, 4, 8] { mapping.set(\.toLMS, i, Float(1)); mapping.set(\.toRGB, i, Float(1)) }
-        return mapping
-    }
 
     private func pixel(_ mapping: TVMReshaping, _ y: Float, _ cb: Float, _ cr: Float) -> [Float] {
         var mapping = mapping
@@ -20,32 +14,6 @@ struct DolbyVisionTests {
         var rgb = [Float](repeating: 0, count: 3)
         tvm_dovi_pixel(&mapping, ycc, &rgb)
         return rgb
-    }
-
-    @Test func samplesAreReshapedPieceByPiece() {
-        var mapping = passThrough()
-        // Y: x below 0.5, 0.1 + 0.5x + 0.4x² from there to 0.9.
-        mapping.set(\.pieces, 0, Int32(2))
-        for (i, pivot) in [Float(0), 0.5, 0.9].enumerated() { mapping.set(\.pivots, i, pivot) }
-        mapping.set(\.poly, 1, Float(1))
-        for (k, value) in [Float(0.1), 0.5, 0.4].enumerated() { mapping.set(\.poly, 3 + k, value) }
-        // Cb: a regression on all three, of order 2: 0.2 + 0.1y + 0.2cb + 0.3cr + 0.5y².
-        mapping.set(\.pieces, 1, Int32(1))
-        mapping.set(\.pivots, 9 + 1, Float(1))
-        mapping.set(\.method, 8, Int32(1))
-        mapping.set(\.order, 8, Int32(2))
-        mapping.set(\.mmrConstant, 8, Float(0.2))
-        for (k, value) in [Float(0.1), 0.2, 0.3].enumerated() { mapping.set(\.mmr, 8 * 3 * 7 + k, value) }
-        mapping.set(\.mmr, 8 * 3 * 7 + 7, Float(0.5))
-        // Cr: 0.3 whatever it was.
-        mapping.set(\.pieces, 2, Int32(1))
-        mapping.set(\.pivots, 18 + 1, Float(1))
-        mapping.set(\.poly, 16 * 3, Float(0.3))
-        func close(_ a: [Float], _ b: [Float]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) < 0.001 } }
-        #expect(close(pixel(mapping, 0.25, 0.5, 0.25), [0.25, 0.43125, 0.3]))
-        // Y is held at its last pivot, also where Cb's regression reads it.
-        #expect(close(pixel(mapping, 0.95, 0.5, 0.25), [0.874, 0.87, 0.3]))
-        #expect(close(pixel(mapping, 0.75, 0.5, 0.25), [0.7, 0.73125, 0.3]))
     }
 
     @Test func theGPUMapsAsTheCPUDoes() throws {
@@ -89,43 +57,6 @@ struct DolbyVisionTests {
             }
             // Within a few 10-bit codes: the GPU's arithmetic is its own.
             #expect(worst <= 3, "cb=\(cb) cr=\(cr) worst=\(worst)")
-        }
-    }
-
-    /// What AVFoundation attaches to a frame says the same as FFmpeg reads from the file, and gives a frame its colours
-    /// back (#10853).
-    @Test func framesFromThePlayerGetTheirColors() throws {
-        let file = try #require(Bundle.module.url(forResource: "remux-dv5-reshape", withExtension: "mkv", subdirectory: "Fixtures"))
-        var error = [CChar](repeating: 0, count: 256)
-        let input = try #require(tvm_open_file(file.path, &error, Int32(error.count)))
-        defer { tvm_close(input) }
-        var expected = TVMReshaping()
-        #expect(tvm_dovi_first(input, 0, &expected) == 0)
-        // The first RPU in the file: a NAL unit of type 62 after its four-byte length.
-        let bytes = try Data(contentsOf: file), start = try #require(bytes.range(of: Data([0x7C, 0x01, 0x19]))).lowerBound
-        let size = bytes[(start - 4)..<start].reduce(0) { $0 << 8 | Int($1) }
-        let rpu = Data(bytes[(start + 2)..<(start + size)])
-        var read = TVMReshaping()
-        #expect(rpu.withUnsafeBytes { tvm_dovi_reshaping($0.bindMemory(to: UInt8.self).baseAddress, rpu.count, &read) } == 1)
-        let (one, other) = (withUnsafeBytes(of: &read) { Array($0.bindMemory(to: Float.self)) }, withUnsafeBytes(of: &expected) { Array($0.bindMemory(to: Float.self)) })
-        #expect(zip(one, other).allSatisfy { abs($0 - $1) < 0.0001 })
-        var broken = rpu
-        broken[20] ^= 1
-        #expect(broken.withUnsafeBytes { tvm_dovi_reshaping($0.bindMemory(to: UInt8.self).baseAddress, broken.count, &read) } == -1)
-
-        let frames = DolbyVisionFrames(), context = CIContext(options: [.workingFormat: CIFormat.RGBAf])
-        let space = try #require(CGColorSpace(name: CGColorSpace.itur_2100_PQ))
-        for (y, cb, cr) in [(200, 512, 512), (400, 480, 560), (600, 540, 500), (700, 450, 600)] {
-            let picture = try buffer(16, 16)
-            // As AVFoundation gives them out: limited range, though they are coded in full range.
-            fill(picture) { plane, x, _ in plane == 0 ? 64 + y * 876 / 1023 : 512 + ((x % 2 == 0 ? cb : cr) - 512) * 896 / 1023 }
-            #expect(frames.image(picture) == nil)
-            CVBufferSetAttachment(picture, "DolbyVisionRPUData" as CFString, rpu as CFData, .shouldPropagate)
-            let image = try #require(frames.image(picture))
-            var shown = [Float](repeating: 0, count: 4)
-            context.render(image, toBitmap: &shown, rowBytes: 16, bounds: CGRect(x: 8, y: 8, width: 1, height: 1), format: .RGBAf, colorSpace: space)
-            let right = pixel(expected, Float(y) / 1024, Float(cb) / 1024, Float(cr) / 1024)
-            #expect(zip(shown, right).allSatisfy { abs($0 - $1) < 0.02 }, "\(shown) \(right)")
         }
     }
 

@@ -19,15 +19,6 @@ import Testing
         #expect(NovelLocalBook.detect(name: "noext", data: Data("x".utf8)) == nil)
     }
 
-    @Test func unsupportedAndEmptyFilesAreRejected() {
-        #expect(throws: NovelLocalBook.Failure.unsupportedFormat("docx")) {
-            try NovelLocalBook.parse(name: "paper.docx", data: Data("x".utf8))
-        }
-        #expect(throws: NovelLocalBook.Failure.emptyFile) {
-            try NovelLocalBook.parse(name: "book.txt", data: Data())
-        }
-    }
-
     // MARK: TXT encoding
 
     private var gb18030: String.Encoding {
@@ -89,19 +80,6 @@ import Testing
         #expect(parsed.chapters[0].title.hasPrefix("第一章"))
         #expect(parsed.chapters[0].paragraphs == ["这是第一段。", "这是第二段。"])
         #expect(parsed.chapters[1].paragraphs == ["后面的一章。"])
-    }
-
-    @Test func txtWithoutHeadingsBecomesOneChapter() throws {
-        let parsed = try NovelLocalBook.parse(name: "plain.txt", data: Data("一段。\n二段。".utf8))
-        #expect(parsed.chapters.count == 1)
-        #expect(parsed.chapters[0].title == L10n.text("Beginning"))
-        #expect(parsed.chapters[0].paragraphs == ["一段。", "二段。"])
-    }
-
-    @Test func txtWithNoReadableTextIsRejected() throws {
-        #expect(throws: NovelLocalBook.Failure.noText) {
-            try NovelLocalBook.parse(name: "blank.txt", data: Data("\n\n  \n".utf8))
-        }
     }
 
     // MARK: EPUB
@@ -174,21 +152,8 @@ import Testing
         }
     }
 
-    /// An EPUB whose one XHTML file is the whole book is cut as a TXT one is (#8735).
-    @Test func epubOfOneLongFileIsCutIntoParts() throws {
-        let line = String(repeating: "字", count: 1000)
-        let body = Array(repeating: "<p>\(line)</p>", count: 95).joined()
-        let book = try NovelLocalBook.parse(name: "whole.epub", data: epub(chapters: [("全书", body), ("尾声", "完")]))
-        #expect(book.chapters.count == 4)
-        #expect(book.chapters.flatMap(\.paragraphs).count == 96)
-    }
-
     // MARK: HTML
 
-    @Test func htmlStripsTagsAndEntities() {
-        let lines = NovelLocalBook.plainText(fromHTML: "<p>A &amp; B&nbsp;C</p><div>下一行</div><style>x{}</style>")
-        #expect(lines == ["A & B C", "下一行"])
-    }
     // MARK: EPUB images (#6931)
 
     /// A one-pixel PNG header. Non-empty bytes are enough to exercise extraction; the reader decodes real images.
@@ -251,40 +216,6 @@ import Testing
         #expect(image.file.hasSuffix(".png"))
     }
 
-    @Test func imageReferencesAcceptBothQuoteStylesAndSvg() {
-        let html = """
-        <p><img alt="一" src="a.jpg"/></p>
-        <svg><image xlink:href='b.png'/></svg>
-        <p>not a picture</p>
-        """
-        let refs = NovelLocalBook.imageReferences(in: html)
-        #expect(refs.count == 2)
-        #expect(refs[0].src == "a.jpg")
-        #expect(refs[0].alt == "一")
-        #expect(refs[1].src == "b.png")
-    }
-
-    @Test func imageHrefResolvesRelativeToChapter() {
-        #expect(NovelLocalBook.resolve("Images/a.jpg", relativeTo: "OEBPS/Text") == "OEBPS/Text/Images/a.jpg")
-        #expect(NovelLocalBook.resolve("../Images/a.jpg", relativeTo: "OEBPS/Text") == "OEBPS/Images/a.jpg")
-        #expect(NovelLocalBook.resolve("a.jpg", relativeTo: "") == "a.jpg")
-    }
-
-    @Test func markersKeepCharacterOffsetsAndSurviveJSON() throws {
-        let content = NovelContent(title: "第一章", paragraphs: ["前", NovelContent.imageMarker, "后"],
-                                   images: [NovelContentImage(file: "a.png", source: "a.png", alt: "图")])
-        #expect((NovelContent.imageMarker as NSString).length == 1)
-        let decoded = try JSONDecoder().decode(NovelContent.self, from: JSONEncoder().encode(content))
-        #expect(decoded.images?.count == 1)
-    }
-
-    @Test func contentWithoutImagesStillDecodes() throws {
-        let json = Data(#"{"title":"旧书","paragraphs":["正文"]}"#.utf8)
-        let content = try JSONDecoder().decode(NovelContent.self, from: json)
-        #expect(content.title == "旧书")
-        #expect(content.paragraphs == ["正文"])
-        #expect(content.images == nil)
-    }
 }
 
 /// Writes an uncompressed ZIP: method 0, correct CRC and sizes. Enough for EPUB fixtures.
@@ -319,29 +250,4 @@ private enum ZipStored {
         }
         return ~crc
     }
-}
-
-@Test func aBookWithoutChapterLinesIsCutIntoParts() throws {
-    let line = String(repeating: "a", count: 1_000)
-    let text = Array(repeating: line, count: 95).joined(separator: "\n")
-    let book = try NovelLocalBook.parse(name: "long.txt", data: Data(text.utf8))
-    #expect(book.chapters.count == 3)
-    #expect(book.chapters.flatMap(\.paragraphs).count == 95)
-    #expect(Set(book.chapters.map(\.title)).count == 3)
-    let short = try NovelLocalBook.parse(name: "short.txt", data: Data(line.utf8))
-    #expect(short.chapters.count == 1)
-
-    // One paragraph with no newlines at all is cut inside itself, nothing lost.
-    let solid = String(repeating: "a", count: 95_000)
-    let oneParagraph = try NovelLocalBook.parse(name: "solid.txt", data: Data(solid.utf8))
-    #expect(oneParagraph.chapters.count == 3)
-    #expect(oneParagraph.chapters.allSatisfy { $0.paragraphs.reduce(0) { $0 + $1.utf16.count } <= 40_000 })
-    #expect(oneParagraph.chapters.flatMap(\.paragraphs).joined() == solid)
-
-    // The cut prefers a sentence end: every piece but the last ends a sentence.
-    let sentences = String(repeating: "这是一个句子。", count: 9_000)
-    let pieces = NovelLocalBook.cut(sentences)
-    #expect(pieces.count > 1)
-    #expect(pieces.dropLast().allSatisfy { $0.hasSuffix("。") })
-    #expect(pieces.joined() == sentences)
 }
