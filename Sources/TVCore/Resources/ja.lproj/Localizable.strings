@@ -1294,6 +1294,7 @@
 "Choose what Watch Now shows in Settings." = "「今すぐ観る」に表示する内容は設定で選べます。";
 "Name" = "名前";
 "Name (optional)" = "名前（省略可）";
+"User-Agent (optional)" = "User-Agent（省略可）";
 "Telegram Group" = "Telegram グループ";
 "Chat with the developer and other users" = "開発者やほかのユーザーと話せます";
 "Prefer to chat? Join the Telegram group." = "チャットで話したいときは、Telegram グループへどうぞ。";
@@ -1610,6 +1611,7 @@
 "Bitrate %@" = "ビットレート %@";
 
 "Download %@" = "ダウンロード %@";
+"Local" = "ローカル";
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "Dandanplay公式サービスを使用します。独自の互換サーバーも指定できます。";
 "This build is missing its Dandanplay API configuration." = "このビルドにはDandanplay API設定がありません。";
@@ -1622,6 +1624,7 @@
 "New Albums" = "ニューアルバム";
 "More Charts" = "その他のランキング";
 "Add from File…" = "ファイルから追加…";
+"A Legado book source list file (.json). Adding a file with the same name again replaces its list." = "Legado のブックソースリストファイル（.json）。同じ名前のファイルを再度追加すると、そのリストが置き換わります。";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、または Python（.py）か JavaScript（.js）のスパイダー 1 つ。";
 "This source needs %@, a file next to its config. Only the config file itself was added, so add the config by its web address instead." = "このソースには設定ファイルの隣にある %@ が必要ですが、追加されたのは設定ファイルだけです。設定を URL で追加してください。";
 "LX Music Sources" = "LX Music カスタムソース";
@@ -2990,6 +2993,7 @@
 "Read the script" = "スクリプトを読みました";
 "Reading %@…" = "%@ を読んでいます…";
 "Read %@" = "%@ を読みました";
+"Read %lld%%" = "読了 %lld%%";
 "Editing the script…" = "スクリプトを編集しています…";
 "Edited the script" = "スクリプトを編集しました";
 "Editing %@…" = "%@ を編集しています…";
@@ -3655,6 +3659,7 @@
 "Thumbnails" = "サムネイル";
 "Play Music Video" = "MV を再生";
 "No music video was found for this song." = "この曲の MV は見つかりませんでした。";
+"None of these songs has a music video." = "これらの曲にはミュージックビデオがありません。";
 "Play Similar Songs" = "似た曲を再生";
 "Similar Songs" = "似た曲";
 "Finding similar songs…" = "似た曲を探しています…";
@@ -5506,3 +5511,4 @@
 "Last Read" = "最後に読んだ日";
 "From Source" = "ソース";
 "Removes this filter" = "このフィルターを解除します";
+"Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "同じ信頼できるネットワークでスマートフォンからスキャンしてください。サイトを有効にして保存し、テレビで「完了」を選ぶと更新されます。コードは10分間有効です。";

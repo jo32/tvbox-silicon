@@ -1294,6 +1294,7 @@
 "Choose what Watch Now shows in Settings." = "‘지금 보기’에 표시할 항목은 ‘설정’에서 선택하세요.";
 "Name" = "이름";
 "Name (optional)" = "이름(선택 사항)";
+"User-Agent (optional)" = "User-Agent(선택 사항)";
 "Telegram Group" = "Telegram 그룹";
 "Chat with the developer and other users" = "개발자 및 다른 사용자와 대화하기";
 "Prefer to chat? Join the Telegram group." = "채팅을 원하시나요? Telegram 그룹에 참여하세요.";
@@ -1610,6 +1611,7 @@
 "Bitrate %@" = "비트레이트 %@";
 
 "Download %@" = "다운로드 %@";
+"Local" = "로컬";
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "Dandanplay 공식 서비스를 사용합니다. 호환되는 자체 서버를 입력할 수도 있습니다.";
 "This build is missing its Dandanplay API configuration." = "이 빌드에는 Dandanplay API 구성이 없습니다.";
@@ -1622,6 +1624,7 @@
 "New Albums" = "최신 앨범";
 "More Charts" = "차트 더 보기";
 "Add from File…" = "파일에서 추가…";
+"A Legado book source list file (.json). Adding a file with the same name again replaces its list." = "Legado 책 소스 목록 파일(.json)입니다. 같은 이름의 파일을 다시 추가하면 해당 목록이 교체됩니다.";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider." = "TVBox JSON 구독, M3U 또는 TXT 라이브 재생목록, 또는 Python(.py)이나 JavaScript(.js) 스파이더 1개.";
 "This source needs %@, a file next to its config. Only the config file itself was added, so add the config by its web address instead." = "이 소스에는 구성 파일 옆에 있는 %@ 파일이 필요합니다. 구성 파일만 추가되었으므로 웹 주소로 구성을 추가하세요.";
 "LX Music Sources" = "LX Music 소스";
@@ -2990,6 +2993,7 @@
 "Read the script" = "스크립트를 읽었습니다";
 "Reading %@…" = "%@ 읽는 중…";
 "Read %@" = "%@을(를) 읽었습니다";
+"Read %lld%%" = "읽음 %lld%%";
 "Editing the script…" = "스크립트를 편집하는 중…";
 "Edited the script" = "스크립트를 편집함";
 "Editing %@…" = "%@ 편집 중…";
@@ -3655,6 +3659,7 @@
 "Thumbnails" = "썸네일";
 "Play Music Video" = "뮤직비디오 재생";
 "No music video was found for this song." = "이 노래의 뮤직비디오를 찾지 못했습니다.";
+"None of these songs has a music video." = "이 곡들에는 뮤직비디오가 없습니다.";
 "Play Similar Songs" = "비슷한 곡 재생";
 "Similar Songs" = "비슷한 곡";
 "Finding similar songs…" = "비슷한 곡을 찾는 중…";
@@ -5506,3 +5511,4 @@
 "Last Read" = "마지막으로 읽은 날";
 "From Source" = "소스";
 "Removes this filter" = "이 필터를 해제합니다";
+"Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "신뢰할 수 있는 같은 네트워크에서 휴대폰으로 스캔하세요. 사이트를 활성화하고 저장한 후 TV에서 완료를 선택해 새로 고치세요. 코드는 10분간 유효합니다.";

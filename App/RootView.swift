@@ -40,7 +40,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .home: "play.rectangle.fill"
         case .discover: "safari.fill"
         case .search: "magnifyingglass"
-        case .live: "dot.radiowaves.left.and.right"
+        case .live: "antenna.radiowaves.left.and.right"
         case .music: "music.note"
         case .podcasts: "dot.radiowaves.left.and.right"
         case .audiobooks: "headphones"

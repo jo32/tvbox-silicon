@@ -38,6 +38,13 @@ import UIKit
     @ObservationIgnored private var operation = UUID()
     /// A seek just sent: the TV's old position isn't shown meanwhile, so the bar doesn't jump back.
     @ObservationIgnored private var heldUntil = Date.distantPast
+    /// Where the TV reached, for the player that sent it to record (#10755): position, duration, whether the TV
+    /// is paused, and whether the cast is ending (stopped, or the player closed over it). Called at most every
+    /// ten seconds while it plays, on each pause and resume, and once at the end, so history and a media
+    /// server hear a cast as they hear local playback instead of the place this device paused at.
+    @ObservationIgnored private var onProgress: ((Double, Double, Bool, Bool) -> Void)?
+    @ObservationIgnored private var reportedAt = Date.distantPast
+    @ObservationIgnored private var reportedPaused: Bool?
     #if os(iOS)
     @ObservationIgnored private var idleBefore: Bool?
     #endif
@@ -65,10 +72,13 @@ import UIKit
     }
 
     /// Sends `channel` to the TV and starts it there, from `start` when the TV allows seeking.
-    func cast(_ channel: Channel, title: String, from start: Double?, to target: DLNADevice) async throws {
+    func cast(_ channel: Channel, title: String, from start: Double?, to target: DLNADevice,
+              onProgress: @escaping (Double, Double, Bool, Bool) -> Void) async throws {
         let pending = enqueueStop().work
         let active = operation
         await pending.value
+        // After the previous cast's end was reported to its own callback, which `end` cleared.
+        self.onProgress = onProgress; reportedAt = .distantPast; reportedPaused = nil
         try Task.checkCancellation()
         guard operation == active else { throw CancellationError() }
         do {
@@ -163,6 +173,10 @@ import UIKit
     }
 
     private func end() {
+        // The last place the TV reached, once: stopping, detaching over a playing TV, and a new cast
+        // replacing this one all pass here. A cast still being sent never started, and reports nothing.
+        if device != nil { onProgress?(position, duration, paused, true) }
+        onProgress = nil; reportedAt = .distantPast; reportedPaused = nil
         operation = UUID()
         loading?.cancel(); loading = nil; loadingTarget = nil
         for control in controls.values { control.cancel() }
@@ -223,6 +237,12 @@ import UIKit
                             catch { Diagnostics.shared.record(.info, "cast", "resume seek refused: \(error.localizedDescription)") }
                         }
                     } else if !started, Date() > deadline { started = true }
+                    // Where the TV is, for history and the server (#10755): only once the resume seek has
+                    // settled, so the TV still opening at the start is not recorded over the viewer's place.
+                    if started, self.paused != reportedPaused || Date().timeIntervalSince(reportedAt) >= 10 {
+                        reportedAt = Date(); reportedPaused = self.paused
+                        onProgress?(self.position, self.duration, self.paused, false)
+                    }
                 } catch {
                     guard operation == active, !Task.isCancelled else { return }
                     misses += 1

@@ -220,18 +220,7 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
             .overlay { flowArrows(entries, index: index) }
             #endif
             if let shown {
-                VStack(spacing: 6) {
-                    Text(ContentText.display(shown.title)).font(.title3.weight(.bold))
-                        .multilineTextAlignment(.center).lineLimit(2)
-                    if !shown.detail.isEmpty {
-                        Text(ContentText.display(shown.detail)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    if shown.count != nil {
-                        MangaShelfProgress(entry: shown).frame(width: min(190, room * 0.6)).padding(.top, 4)
-                    }
-                }
-                .frame(maxWidth: min(520, room))
-                .id(shown.id).transition(.opacity)
+                flowWords(shown, room: room)
             }
             flowDots(entries.count, index: index)
         }
@@ -249,6 +238,72 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
             else if flowCurrent.map({ !ids.contains($0) }) ?? true { flowCurrent = ids.first }
         }
     }
+
+    /// What stands under Cover Flow's middle cover. A novel says how far it is read, the chapter it stopped in and what
+    /// it is about, then offers the way back in (#10782); a comic keeps its chapter progress.
+    @ViewBuilder private func flowWords(_ entry: ShelfVolume, room: CGFloat) -> some View {
+        if case .book = entry.cover {
+            VStack(spacing: 5) {
+                Text(ContentText.display(entry.title)).font(.title3.weight(.bold))
+                    .multilineTextAlignment(.center).lineLimit(2)
+                if !entry.detail.isEmpty {
+                    Text(ContentText.display(entry.detail)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Text(L10n.text("Read %lld%%", entry.percent)).font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary).monospacedDigit()
+                if !entry.chapter.isEmpty {
+                    Text(ContentText.display(entry.chapter)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                }
+                if !entry.blurb.isEmpty {
+                    Text(ContentText.display(entry.blurb)).font(.footnote).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).lineLimit(2).padding(.horizontal, 4).padding(.top, 2)
+                }
+                #if !os(tvOS)
+                Button { Task { await read(entry) } } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: entry.isAudio ? "headphones" : "book.fill")
+                            .font(.system(size: 17, weight: .semibold)).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(flowReadTitle(entry)).font(.headline)
+                            Text(ContentText.display(entry.title)).font(.caption.weight(.medium)).opacity(0.7).lineLimit(1)
+                        }
+                        .lineLimit(1).multilineTextAlignment(.leading)
+                    }
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 20).frame(maxWidth: .infinity).frame(height: 54)
+                    .glassOrFill(.regular.interactive(), Color.primary.opacity(0.08), in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("manga.shelf.continue")
+                .frame(maxWidth: min(420, room * 0.84))
+                .padding(.top, 10)
+                #endif
+            }
+            .frame(maxWidth: min(520, room))
+            .id(entry.id).transition(.opacity)
+        } else {
+            VStack(spacing: 6) {
+                Text(ContentText.display(entry.title)).font(.title3.weight(.bold))
+                    .multilineTextAlignment(.center).lineLimit(2)
+                if !entry.detail.isEmpty {
+                    Text(ContentText.display(entry.detail)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if entry.count != nil {
+                    MangaShelfProgress(entry: entry).frame(width: min(190, room * 0.6)).padding(.top, 4)
+                }
+            }
+            .frame(maxWidth: min(520, room))
+            .id(entry.id).transition(.opacity)
+        }
+    }
+
+    #if !os(tvOS)
+    private func flowReadTitle(_ entry: ShelfVolume) -> String {
+        if entry.isAudio { return entry.started ? L10n.text("Continue Listening") : L10n.text("Listen") }
+        return entry.started ? L10n.text("Continue Reading") : L10n.text("Read")
+    }
+    #endif
 
     @ViewBuilder private func flowCard(_ entry: ShelfVolume, at: Int, index: Int, width: CGFloat, high: CGFloat) -> some View {
         #if os(tvOS)

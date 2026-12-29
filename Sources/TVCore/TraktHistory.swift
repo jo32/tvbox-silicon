@@ -83,15 +83,28 @@ extension TraktAccount {
         // One after the other: both may need the token refreshed, and signed out is told by the first.
         let settings = try await send("users/settings", method: "GET", json: nil)
         var overview = TraktOverview()
-        if let user = Self.object(settings.data)?["user"] as? [String: Any], let images = user["images"] as? [String: Any],
-           let avatar = images["avatar"] as? [String: Any] {
+        let user = Self.object(settings.data)?["user"] as? [String: Any]
+        if let images = user?["images"] as? [String: Any], let avatar = images["avatar"] as? [String: Any] {
             overview.avatar = Trakt.picture(avatar["full"] as? String)
         }
-        if let (data, status) = try? await send("users/me/stats", method: "GET", json: nil), status == 200, let stats = Self.object(data) {
+        // Trakt documents the totals under the account's own name (`users/{username}/stats`); `me` is not a
+        // documented alias there, and the all-zero answer it gave is #10775. The settings just read carry the
+        // name, so ask under it and keep `me` only for an answer without one. The log line (path shape, status,
+        // counts; no name, no token) tells an alias that answers zeros from totals Trakt has yet to catch up.
+        let name = (user?["username"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let path = name.map { "users/\($0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? $0)/stats" } ?? "users/me/stats"
+        let shape = name == nil ? "users/me/stats" : "users/{username}/stats"
+        let answer = try? await send(path, method: "GET", json: nil)
+        if let answer, answer.status == 200, let stats = Self.object(answer.data) {
             func watched(_ key: String) -> Int? { (stats[key] as? [String: Any])?["watched"] as? Int }
             overview.movies = watched("movies")
             overview.shows = watched("shows")
             overview.episodes = watched("episodes")
+            func count(_ value: Int?) -> String { value.map(String.init) ?? "-" }
+            Diagnostics.shared.record(.info, "trakt",
+                "stats \(shape) status=200 movies=\(count(overview.movies)) shows=\(count(overview.shows)) episodes=\(count(overview.episodes))")
+        } else {
+            Diagnostics.shared.record(.warning, "trakt", "stats \(shape) status=\(answer.map { String($0.status) } ?? "none")")
         }
         return overview
     }

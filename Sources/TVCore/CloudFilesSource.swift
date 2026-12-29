@@ -445,10 +445,12 @@ public enum CloudFilesSource {
         return lineName(sized(label, file)) + "$" + Entry(file).token
     }
     /// A version's name with its file size, "4K [2.1 GB]", so the episode pickers can show it under the version
-    /// (#10533): the size is on the file, not in the name the server gives. Only a server's version, named "… · 4K", and
-    /// only when the name doesn't already say one. History goes by this name, so it is written the same in every region.
+    /// (#10533): the size is on the file, not in the name the server gives. Only a server's version, known by its
+    /// version id, and only when the name doesn't already say one: a season's version lines keep the episode's own
+    /// name ("1. Part"), with no " · " in it to tell them by. The folder's own line keeps its names, so what was
+    /// watched on it resumes. History goes by this name, so it is written the same in every region.
     static func sized(_ name: String, _ file: CloudFile) -> String {
-        guard file.size >= 1_000_000, Emby.split(file.id).1 != nil, title(file).contains(" · "), EpisodeFileInfo.size(name) == nil else { return name }
+        guard file.size >= 1_000_000, Emby.split(file.id).1 != nil, EpisodeFileInfo.size(name) == nil else { return name }
         let size = file.size >= 1_000_000_000 ? String(format: "%.1f GB", Double(file.size) / 1e9) : "\(file.size / 1_000_000) MB"
         return name + " [" + size + "]"
     }

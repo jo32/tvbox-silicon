@@ -52,8 +52,17 @@ struct NovelBookshelfView: View {
 
 extension NovelLibrary.ShelfBook {
     var volume: ShelfVolume {
-        ShelfVolume(id: id, title: book.name, detail: book.author, cover: .book(displayBook), newChapters: newChapters, read: count?.read, total: count?.total,
-                    fraction: fraction, started: started, isAudio: book.isAudio)
+        // What Cover Flow says under the middle cover: the chapter being read (or the latest before starting), how far
+        // it is read and what it is about.
+        let chapter: String
+        if started {
+            chapter = chapterTitle.isEmpty ? L10n.text("Chapter %lld", chapterIndex + 1) : chapterTitle
+        } else {
+            chapter = book.lastChapter.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let blurb = book.intro.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+        return ShelfVolume(id: id, title: book.name, detail: book.author, cover: .book(displayBook), newChapters: newChapters, read: count?.read, total: count?.total,
+                           fraction: fraction, started: started, isAudio: book.isAudio, chapter: chapter, blurb: blurb, percent: percent)
     }
 }
 

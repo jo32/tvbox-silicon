@@ -272,6 +272,21 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     // Half watched: Continue picks that episode up. Finished: the next one on its line, not the first (#593).
     #expect(entry("2", at: 163).continuation(in: episodes) == watched)
     #expect(entry("2", at: 327).continuation(in: episodes) == next)
+    // #10620: stopped in the credits of a 24:30 episode (22:48, the reporter's own record) is
+    // finished, though `completed` is not; stopped well before them, or near the end of a short
+    // video, is not.
+    func long(_ position: Double, of duration: Double) -> PlaybackHistoryEntry {
+        PlaybackHistoryEntry(context: historyContext(episode: "2"), position: position, duration: duration,
+                             updatedAt: Date(timeIntervalSince1970: 0))
+    }
+    #expect(!long(1368, of: 1470).completed && long(1368, of: 1470).finished())
+    #expect(long(1368, of: 1470).continuation(in: episodes) == next)
+    #expect(!long(1200, of: 1470).finished())
+    #expect(!long(200, of: 327).finished())
+    // A marked outro is taken at its word; a marked scene after the credits still has to be watched.
+    let outro = EpisodeSkipSettings(outroLength: 180)
+    #expect(long(1300, of: 1470).finished(outro: outro))
+    #expect(!long(1300, of: 1470).finished(outro: EpisodeSkipSettings(outroLength: 180, outroTail: 60)))
     // The line's last episode finished, or the episode gone from the details: Play starts the line instead.
     #expect(entry("3", at: 327).continuation(in: episodes) == nil)
     #expect(entry("2", at: 163).continuation(in: [first, next]) == nil)

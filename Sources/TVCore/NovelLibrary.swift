@@ -496,28 +496,30 @@ public struct NovelSearchHit: Sendable, Identifiable, Hashable {
     }
 }
 
-/// What a novel search matches: the title, or the author (#2974).
-public enum NovelSearchDimension: String, CaseIterable, Sendable {
+/// What a book or comic search matches: the title, or the author (#2974, #10039).
+public enum CatalogSearchDimension: String, CaseIterable, Sendable {
     case title, author
 }
 
-/// How closely a novel search filters the answers a source returns.
-public enum NovelSearchMode: String, CaseIterable, Sendable {
+/// How closely a book or comic search filters the answers a source returns.
+public enum CatalogSearchMode: String, CaseIterable, Sendable {
     case fuzzy, exact
 }
 
-/// Pure matching policy shared by novel search and its tests.
-public struct NovelSearchMatcher: Sendable {
+/// Pure matching policy shared by the book and comic searches and their tests (#10039): the comic search
+/// page offers the same Title/Author and Fuzzy/Exact choices as the book one, and a comic's subtitle
+/// (often its author) stands where a book's author does.
+public struct CatalogSearchMatcher: Sendable {
     private let keyword: String
     private let normalizedKeyword: String
-    private let dimension: NovelSearchDimension
-    private let mode: NovelSearchMode
+    private let dimension: CatalogSearchDimension
+    private let mode: CatalogSearchMode
 
-    public init(keyword: String, dimension: NovelSearchDimension, mode: NovelSearchMode) {
+    public init(keyword: String, dimension: CatalogSearchDimension, mode: CatalogSearchMode) {
         self.init(keyword: keyword, normalizedKeyword: NovelBook.normalized(keyword), dimension: dimension, mode: mode)
     }
 
-    init(keyword: String, normalizedKeyword: String, dimension: NovelSearchDimension, mode: NovelSearchMode) {
+    init(keyword: String, normalizedKeyword: String, dimension: CatalogSearchDimension, mode: CatalogSearchMode) {
         self.keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         self.normalizedKeyword = normalizedKeyword
         self.dimension = dimension
@@ -674,12 +676,12 @@ public actor NovelBooks {
     /// dimension (#2974), only answers whose author matches are kept, and the rank is by author match instead: a
     /// source's search takes only one keyword, so the client can only filter what the sources return for it.
     public nonisolated static func merge(_ found: [NovelBook], into hits: inout [NovelSearchHit], keyword: String,
-                                         dimension: NovelSearchDimension = .title, mode: NovelSearchMode = .fuzzy) {
+                                         dimension: CatalogSearchDimension = .title, mode: CatalogSearchMode = .fuzzy) {
         // This runs on the main thread after every source's answer. Each title is normalized once, not again for every
         // comparison: with a few thousand results from a few hundred sources that took seconds per answer, and the
         // watchdog ended the app (1b60dff9c5c8).
         let wanted = NovelBook.normalized(keyword)
-        let matcher = NovelSearchMatcher(keyword: keyword, normalizedKeyword: wanted, dimension: dimension, mode: mode)
+        let matcher = CatalogSearchMatcher(keyword: keyword, normalizedKeyword: wanted, dimension: dimension, mode: mode)
         var position = Dictionary(hits.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         for book in found where !book.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !book.url.isEmpty
             && matcher.matches(name: book.name, author: book.author) {

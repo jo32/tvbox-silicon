@@ -129,8 +129,15 @@ typealias MusicTrack = TVCore.MusicTrack
             tail?.volume = Float(volume); incoming?.player.volume = Float(volume)
         }
     }
-    /// How fast listening chapters play; songs always play at 1× (#2540). Remembered across launches.
+    /// How fast the listening book playing goes; songs always play at 1× (#2540). Each book keeps its
+    /// own speed (#10682), loaded as its chapters start (`loadCurrent`); a book with none of its own
+    /// starts at the speed chosen last. Remembered across launches.
     private(set) var audiobookSpeed = MusicListeningSpeed.load()
+    /// The book `audiobookSpeed` belongs to, by its playback-history identity; nil for a song or radio.
+    private var speedBook: String? {
+        guard let source = track?.source, !source.isRadio else { return nil }
+        return source.context.id
+    }
     /// Whether the track playing is a novel audiobook's chapter (a Legado book source's).
     var isAudiobook: Bool { track?.source.map { NovelListening.isAudiobook($0.context) } ?? false }
     /// Whether the track playing offers a speed: everything a source sent here — an audiobook's chapter,
@@ -171,7 +178,8 @@ typealias MusicTrack = TVCore.MusicTrack
         let rate = MusicListeningSpeed.normalized(speed)
         guard audiobookSpeed != rate else { return }
         audiobookSpeed = rate
-        MusicListeningSpeed.save(rate)
+        // The book's own speed, and the last chosen one a book without its own starts from (#10682).
+        if let speedBook { MusicListeningSpeed.save(rate, book: speedBook) } else { MusicListeningSpeed.save(rate) }
         player.defaultRate = Float(rate)
         if player.rate != 0 { player.rate = Float(rate) }
     }
@@ -1143,6 +1151,9 @@ typealias MusicTrack = TVCore.MusicTrack
         guard let track else { return }
         refillRadioIfDue()
         lyricsChoiceRevision += 1
+        // This book's own speed, or the one chosen last for a book with none (#10682). Chapter to
+        // chapter of one book it is the same speed, so nothing changes under the listener.
+        if let speedBook { audiobookSpeed = MusicListeningSpeed.load(book: speedBook) ?? MusicListeningSpeed.load() }
         // Listening chapters play at the chosen speed, songs at 1× (#2540): play() takes
         // defaultRate, so set it before the new item is set.
         player.defaultRate = offersSpeed ? Float(audiobookSpeed) : 1

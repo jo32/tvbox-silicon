@@ -45,6 +45,10 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     #expect(info.network(language: "en") == "Download 640 KB/s")
     info.bitrate = 120_400_000; info.download = nil
     #expect(info.network(language: "en") == "Bitrate 120 Mb/s")
+    // A download or local file reads off disk: the line says Local, never a download speed (#10704).
+    info.bitrate = 1_700_000; info.download = 9_100_000; info.local = true
+    #expect(info.network(language: "en") == "Bitrate 1.7 Mb/s · Local")
+    #expect(info.network(language: "zh-Hans") == "码率 1.7 Mb/s · 本地")
     for language in L10n.supportedLanguages where language != "en" {
         #expect(L10n.text("Show Video Info", language: language) != "Show Video Info")
         #expect(L10n.text("Bitrate %@", "x", language: language) != "Bitrate x")

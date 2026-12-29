@@ -4401,6 +4401,7 @@ struct AppearanceSettingsView: View {
 struct SectionVisibilitySettingsView: View {
     @Environment(Store.self) private var store
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
+    @AppStorage(MoreFeedbackPlacement.hiddenKey) private var feedbackHidden = false
     var body: some View {
         let tabs = PhoneTabs(stored: storedTabs)
         let listed = (tabs.bar + tabs.more).filter { $0 != .settings && !store.automaticHiddenSections.contains($0) }
@@ -4417,6 +4418,12 @@ struct SectionVisibilitySettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.sections." + section.rawValue)
                 }
+                // Send Feedback is only in More, but hides and returns with the sections (#10735).
+                Toggle(isOn: Binding(get: { !feedbackHidden }, set: { feedbackHidden = !$0 })) {
+                    FormLabel(symbol: "bubble.left.and.text.bubble.right.fill", tint: Brand.indigo, title: L10n.text("Send Feedback"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.sections.feedback")
                 // The website's tabs on now: hiding one is remembered for that tab, not for the next one.
                 ForEach(Array(zip(AppSection.activities, Festivals.shared.activities)), id: \.1.id) { section, activity in
                     Toggle(isOn: Binding(get: { Festivals.shared.isShown(activity) }, set: { Festivals.shared.show(activity, $0) })) {
@@ -4486,6 +4493,9 @@ struct AddSubscriptionSheet: View {
     @FocusState private var focused: Bool
     @State private var choosesFile = false
     @State private var adding: Task<Void, Never>?
+    /// A user agent for a live playlist that answers only one (#10729), written after the address as the
+    /// `url|User-Agent=…` suffix the import already reads (`Subscription.headerSuffix`).
+    @State private var userAgent = ""
     /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
     @State private var conflictPresenter = UUID()
     /// Check Before Importing (#3216), shared with Add a Source: off unless the viewer turns it on.
@@ -4510,6 +4520,13 @@ struct AddSubscriptionSheet: View {
                         .labelsHidden()
                         .submitLabel(.done)
                         .onSubmit(add)
+                    TextField(L10n.text("User-Agent (optional)"), text: $userAgent, prompt: Text(L10n.text("User-Agent (optional)")))
+                        .labelsHidden()
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .submitLabel(.done)
+                        .onSubmit(add)
+                        .accessibilityIdentifier("subscription.userAgent")
                 } footer: {
                     if let error = store.importError { Text(error).foregroundStyle(Brand.amber) }
                     else { Text(L10n.text("Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server.")) }
@@ -4573,6 +4590,16 @@ struct AddSubscriptionSheet: View {
 
     private func add() {
         guard canAdd else { return }
+        // The user agent rides after the address (`url|User-Agent=…`, #10729): the import sends it, a bare
+        // playlist's channels keep it, and a refresh sends it again, as a suffix typed by hand already does.
+        // Encoded, so spaces and separators in it survive the address; an address that already names its
+        // headers is left as typed, and a second tap after a failure doesn't append it twice.
+        let agent = userAgent.trimmingCharacters(in: .whitespacesAndNewlines)
+        let address = store.subscriptionAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !agent.isEmpty, !address.lowercased().contains("|user-agent="), !address.lowercased().contains("%7cuser-agent="),
+           let encoded = agent.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) {
+            store.subscriptionAddress = address + "|User-Agent=" + encoded
+        }
         // The profile open at the tap (#3216): the import is for it, or nothing is added.
         let askingPage = presenter, startedIn = store.importOrigin
         adding = Task {

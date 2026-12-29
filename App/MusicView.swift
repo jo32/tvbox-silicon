@@ -559,7 +559,28 @@ private struct MusicHome: View {
     let source: MusicHomeSource
     let openSettings: () -> Void
 
+    #if os(tvOS)
+    @FocusState private var homeFocus: HomeFocus?
+    private enum HomeFocus { case song, book, library }
+
+    private var initialFocus: HomeFocus? {
+        // Now Playing already comes first, above the shelves.
+        guard store.music.track == nil else { return nil }
+        if store.music.library.musicResumePoint?.queue.current != nil { return .song }
+        if store.music.library.listeningResumePoint?.queue.current != nil { return .book }
+        return .library
+    }
+    #endif
+
     var body: some View {
+        #if os(tvOS)
+        shelves.defaultFocus($homeFocus, initialFocus, priority: .userInitiated)
+        #else
+        shelves
+        #endif
+    }
+
+    @ViewBuilder private var shelves: some View {
         let library = store.music.library
         let browse = store.musicHomes.model(source)
         let resumable = store.music.track == nil ? library.musicResumePoint : nil
@@ -596,15 +617,22 @@ private struct MusicHome: View {
         // Its space closes as it goes, and its cover travels into the player's bar (`MusicCoverFlight`).
         if let point = continuing ?? resumable, let track = point.queue.current {
             MusicContinueCard(point: point, track: track).padding(.bottom, 20).transition(ContinuousMotion.panelTransition)
+                #if os(tvOS)
+                .focused($homeFocus, equals: .song)
+                #endif
         }
         // Where a book stopped, its own card under the songs' (#10353): playing music no longer buries it.
         if let point = listening, let track = point.queue.current {
             MusicContinueCard(point: point, track: track, listening: true).padding(.bottom, 20).transition(ContinuousMotion.panelTransition)
+                #if os(tvOS)
+                .focused($homeFocus, equals: .book)
+                #endif
         }
         #if os(tvOS)
         // The iPhone's My Library places (#7951) as one row of tiles: liked songs, albums and artists, playlists (always:
         // the way to make the first one, #7711), podcasts (#7406), music videos, cached songs, servers and the folder.
         MusicLibraryShelf(items: MusicLibraryItem.current(store)).padding(.bottom, 20)
+            .focused($homeFocus, equals: .library)
         // The newest MVs a music source lists, and nothing when none does.
         MusicVideoShelf().padding(.bottom, 20)
         // What the most people on Yingxia played this week (#7893), whatever source the shelves below come from.
@@ -808,6 +836,19 @@ private struct MusicContinueCard: View {
             .contentShape(Rectangle())
         }
         .panelCardButton(cornerRadius: 20)
+        // Each card can be taken off the page on its own (#10600): the song's card only forgets the song, and the
+        // listening card only forgets where a book or episode stopped.
+        .contextMenu {
+            Button(L10n.text("Remove"), menuIcon: "trash", role: .destructive) {
+                withAnimation(.snappy(duration: 0.25)) {
+                    if listening {
+                        store.music.library.removeListeningResumePoint()
+                    } else {
+                        store.music.library.removeMusicResumePoint()
+                    }
+                }
+            }
+        }
     }
 }
 

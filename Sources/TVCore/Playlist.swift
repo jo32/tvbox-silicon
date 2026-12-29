@@ -59,7 +59,10 @@ public enum Playlist {
                 if !m3u {
                     let parts = line.split(separator: ",", maxSplits: 1).map(String.init)
                     guard parts.count == 2 else { continue }
-                    if parts[1].trimmingCharacters(in: .whitespaces) == "#genre#" { group = parts[0]; continue }
+                    // Some lists annotate the group line (`抖音K歌,#genre#,DE=3`, #10750); what
+                    // follows `#genre#,` is not part of the group name.
+                    let marker = parts[1].trimmingCharacters(in: .whitespaces)
+                    if marker == "#genre#" || marker.hasPrefix("#genre#,") { group = parts[0]; continue }
                     name = parts[0]; address = parts[1]; entryHeaders = headers
                 }
                 let lines = addresses(address).compactMap { Self.channelLine($0, headers: entryHeaders, origin: origin, catchup: catchup) }

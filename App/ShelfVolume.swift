@@ -22,6 +22,10 @@ struct ShelfVolume: Identifiable, Hashable {
     var isAudio = false
     /// Set to show its Bangumi score.
     var scored: ReadingCommunity.Book?
+    /// For a novel: the chapter being read, how far it is read in whole percent and what it is about (#10782).
+    var chapter = ""
+    var blurb = ""
+    var percent = 0
     var count: (read: Int, total: Int)? { if let read, let total { (read, total) } else { nil } }
 }
 
