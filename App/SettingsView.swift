@@ -4401,6 +4401,7 @@ struct AppearanceSettingsView: View {
 struct SectionVisibilitySettingsView: View {
     @Environment(Store.self) private var store
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
+    @AppStorage(MoreFeedbackPlacement.hiddenKey) private var feedbackHidden = false
     var body: some View {
         let tabs = PhoneTabs(stored: storedTabs)
         let listed = (tabs.bar + tabs.more).filter { $0 != .settings && !store.automaticHiddenSections.contains($0) }
@@ -4417,6 +4418,12 @@ struct SectionVisibilitySettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.sections." + section.rawValue)
                 }
+                // Send Feedback is only in More, but hides and returns with the sections (#10735).
+                Toggle(isOn: Binding(get: { !feedbackHidden }, set: { feedbackHidden = !$0 })) {
+                    FormLabel(symbol: "bubble.left.and.text.bubble.right.fill", tint: Brand.indigo, title: L10n.text("Send Feedback"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.sections.feedback")
                 // The website's tabs on now: hiding one is remembered for that tab, not for the next one.
                 ForEach(Array(zip(AppSection.activities, Festivals.shared.activities)), id: \.1.id) { section, activity in
                     Toggle(isOn: Binding(get: { Festivals.shared.isShown(activity) }, set: { Festivals.shared.show(activity, $0) })) {
