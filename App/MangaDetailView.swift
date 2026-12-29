@@ -58,9 +58,14 @@ struct MangaDetailView: View {
     /// Read was pressed before the chapters loaded.
     @State private var waitsToRead = false
     #endif
-    #if !os(macOS)
     /// The hero's cover, which the reader grows out of.
     @State private var heroZoom = CoverZoom()
+    #if os(macOS)
+    @Environment(\.coverLanding) private var landing
+    /// The book swings in from its spine, unless its cover comes flying from the list.
+    private var swingsIn: Bool { landing?.waits != true }
+    #else
+    private let swingsIn = true
     @Environment(\.coverZoomSpace) private var covers
     #endif
     /// The cover, loaded once for the hero.
@@ -79,7 +84,7 @@ struct MangaDetailView: View {
             .task { if details == nil { await load() } }
             #if os(macOS)
             .onChange(of: reading?.id) { _, _ in
-                if let reading { openRoute?(Route { AnyView(MangaReaderView(reading: reading)) }); self.reading = nil }
+                if let reading { openRoute?(Route(cover: heroZoom) { AnyView(MangaReaderView(reading: reading)) }); self.reading = nil }
             }
             #else
             .fullScreenCover(item: $reading) {
@@ -975,12 +980,14 @@ struct MangaDetailView: View {
     }
 
     private func book(width: CGFloat) -> some View {
-        MangaBook3D(cover: heroCover ?? MangaCoverCache.shared.image(comic.sourceKey + "\n" + coverURL), title: current.title, synopsis: ContentText.display(synopsisText), width: width, chapters: chapters.count)
+        MangaBook3D(cover: heroCover ?? MangaCoverCache.shared.image(comic.sourceKey + "\n" + coverURL), title: current.title, synopsis: ContentText.display(synopsisText), width: width, chapters: chapters.count, swingsIn: swingsIn)
             #if os(iOS)
             // The zoom keeps only what is inside its frame: room for the turned book's corners and its shadow.
             .padding(44)
             .readerCover(heroZoom, cornerRadius: 0)
             .padding(-44)
+            #elseif os(macOS)
+            .modifier(MacBookCover(reader: heroZoom, picture: heroCover ?? MangaCoverCache.shared.image(comic.sourceKey + "\n" + coverURL)))
             #endif
             .simultaneousGesture(TapGesture().onEnded { if details != nil { readOn() } })
     }
