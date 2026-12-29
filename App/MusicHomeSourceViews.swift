@@ -96,14 +96,26 @@ struct MusicHomeSourceBar: View {
     }
 }
 
+private func musicHomeExtraIDs(choosing next: MusicHomeSource, from current: MusicHomeSource, saved: String) -> String {
+    var extras = MusicHomeSource.extras(saved, besides: current)
+    guard next != current else { return extras.map(\.id).joined(separator: "\n") }
+
+    // Replace a selected extra in place; otherwise preserve extra order and evict the last at the cap.
+    let position = extras.firstIndex(of: next) ?? extras.endIndex
+    extras.removeAll { $0 == next }
+    if extras.count >= MusicHomeSource.extraLimit { extras.removeLast() }
+    extras.insert(current, at: min(position, extras.count))
+    return extras.map(\.id).joined(separator: "\n")
+}
+
 #if !os(tvOS)
 /// The chosen source and the extra sources, sharing one row with the source picker and refresh controls.
 struct MusicHomeSourceCapsules: View {
     @Environment(\.openRoute) private var openRoute
     @Binding var chosenID: String
+    @Binding var extraIDs: String
     let source: MusicHomeSource
     let model: MusicBrowseModel
-    let extraIDs: String
 
     var body: some View {
         let sources = [source] + MusicHomeSource.extras(extraIDs, besides: source)
@@ -155,7 +167,7 @@ struct MusicHomeSourceCapsules: View {
     }
 
     private func capsule(_ source: MusicHomeSource, selected: Bool) -> some View {
-        Button { chosenID = source.id } label: {
+        Button {} label: {
             Text(source.name)
                 .font(.subheadline.weight(selected ? .bold : .regular))
                 .foregroundStyle(Color.primary.opacity(selected ? 1 : 0.62))
@@ -166,14 +178,32 @@ struct MusicHomeSourceCapsules: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .highPriorityGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in
-            openRoute?(Route { AnyView(MusicSourcePage(source: source)) })
-        })
+        .highPriorityGesture(
+            LongPressGesture(minimumDuration: 0.5)
+                .exclusively(before: TapGesture())
+                .onEnded { gesture in
+                    switch gesture {
+                    case .first(true):
+                        openRoute?(Route { AnyView(MusicSourcePage(source: source)) })
+                    case .first(false):
+                        break
+                    case .second(_):
+                        choose(source)
+                    }
+                }
+        )
+        .accessibilityAction(.default) { choose(source) }
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("music.home.source." + source.id)
         #if os(macOS)
         .help(source.name)
         #endif
+    }
+
+    private func choose(_ source: MusicHomeSource) {
+        guard source != self.source else { return }
+        extraIDs = musicHomeExtraIDs(choosing: source, from: self.source, saved: extraIDs)
+        chosenID = source.id
     }
 }
 #endif
@@ -210,7 +240,7 @@ struct MusicHomeSourcePicker: View {
                         .padding(.horizontal, 4).padding(.top, 6)
                     #if !os(tvOS)
                     if all.count > 1 {
-                        Text(L10n.text("Tap the plus beside another source to show its lists under the chosen one's, up to %lld.", MusicHomeSource.extraLimit))
+                        Text(L10n.text("Tap the plus beside another source to add it to the Music page's capsule row, up to %lld.", MusicHomeSource.extraLimit))
                             .font(.footnote).foregroundStyle(.secondary)
                             .padding(.horizontal, 4)
                     }
@@ -232,6 +262,9 @@ struct MusicHomeSourcePicker: View {
                 SectionHeader(title: title).padding(.bottom, 6)
                 ForEach(sources) { source in
                     let choose = Button {
+                        #if !os(tvOS)
+                        extraIDs = musicHomeExtraIDs(choosing: source, from: chosen, saved: extraIDs)
+                        #endif
                         chosenID = source.id
                         dismiss()
                     } label: {
@@ -254,7 +287,7 @@ struct MusicHomeSourcePicker: View {
     }
 
     #if !os(tvOS)
-    /// Adds the source's lists under the chosen one's, or takes them out (#7816).
+    /// Adds the source to the Music page's capsule row, or takes it out (#7816).
     private func extraButton(_ source: MusicHomeSource, chosen: MusicHomeSource) -> some View {
         let extras = MusicHomeSource.extras(extraIDs, besides: chosen), added = extras.contains(source)
         return Button {
