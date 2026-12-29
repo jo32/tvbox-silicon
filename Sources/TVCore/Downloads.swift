@@ -148,6 +148,12 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         }.map(\.item)
     }
 
+    /// Whether two saved copies are the same episode from different lines: the cleaned name
+    /// `inEpisodeOrder` sorts by, so copies of one episode already sit together.
+    func isSameEpisode(as other: DownloadItem) -> Bool {
+        EpisodeLabels.clean(episode) == EpisodeLabels.clean(other.episode)
+    }
+
     /// What a cached show's Play goes on with (#4484), as Continue does on a video's page: the episode watched last, or
     /// once that one is finished, the one saved after it. Nil when none has been watched, or the last one watched is
     /// finished and was the last saved, so Play starts from the first. `episodes` are in episode order; `progress` is
@@ -156,7 +162,12 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         let watched = episodes.indices.compactMap { index in progress(episodes[index]).map { (index: index, progress: $0) } }
         guard let last = watched.max(by: { $0.progress.updatedAt < $1.progress.updatedAt }) else { return nil }
         if !last.progress.completed { return episodes[last.index] }
-        return episodes.indices.contains(last.index + 1) ? episodes[last.index + 1] : nil
+        // The same episode saved from another line is not the next episode (#10864): skip its copies,
+        // and keep the finished episode's line for the next one when it was saved from there too.
+        let finished = episodes[last.index]
+        guard let next = episodes[(last.index + 1)...].firstIndex(where: { !$0.isSameEpisode(as: finished) }) else { return nil }
+        let copies = episodes[next...].prefix { $0.isSameEpisode(as: episodes[next]) }
+        return copies.first { $0.source.flag == finished.source.flag } ?? episodes[next]
     }
 }
 
@@ -640,9 +651,27 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// order Downloads lists them: what the player's Previous and Next reach, and what plays on after it.
     public func neighbor(of url: URL, offset: Int) -> DownloadItem? {
         let show = completedEpisodes(inShowOf: url)
-        guard let id = url.host() else { return nil }
-        guard let index = show.firstIndex(where: { $0.id == id }), show.indices.contains(index + offset) else { return nil }
-        return show[index + offset]
+        guard offset != 0, let id = url.host(), let index = show.firstIndex(where: { $0.id == id }) else { return nil }
+        // Step by episode, not by saved copy (#10864): the same episode from another line is not the
+        // next episode. Copies of one episode sit together; the target keeps the current line when saved.
+        let current = show[index], step = offset > 0 ? 1 : -1
+        var remaining = abs(offset), place = index
+        while remaining > 0 {
+            let leaving = show[place]
+            var next = place + step
+            while show.indices.contains(next), show[next].isSameEpisode(as: leaving) { next += step }
+            guard show.indices.contains(next) else { return nil }
+            place = next; remaining -= 1
+            if remaining == 0 {
+                var copies = [show[place]]
+                var other = place + step
+                while show.indices.contains(other), show[other].isSameEpisode(as: show[place]) { copies.append(show[other]); other += step }
+                other = place - step
+                while show.indices.contains(other), show[other].isSameEpisode(as: show[place]) { copies.append(show[other]); other -= step }
+                return copies.first { $0.source.flag == current.source.flag } ?? show[place]
+            }
+        }
+        return nil
     }
 
     /// What the player opens for a finished download: under the episode's history entry when there is one
