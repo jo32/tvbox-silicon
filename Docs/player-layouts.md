@@ -5,7 +5,8 @@ address and add that address in **Sources › Player Layouts**. It needs New Pla
 unless turned off). The Mac's and Apple TV's players don't use layouts.
 
 The template is the standard layout written this way: `Sources/TVCore/ScriptAssets/player/standard.js`, or **Copy
-Template** on that page.
+Template** on that page. It starts with a list of every size, glass, colour and gap, so much can be changed without touching
+the arrangement below it.
 
 ## A layout
 
@@ -79,14 +80,21 @@ The script isn't told what is playing.
 They do what they do in the standard layout, menus included. A part the video doesn't offer, or that is turned off in
 Settings › Player Buttons, takes no room, so there is no need to check for it. Each part can be placed once.
 
-- `.size(44)`: a round button's size.
-- `.color("#fff")`: its symbol's colour; the played part of `SeekBar`.
-- `.plain()`: without its glass circle (`Back`, `PlayPause`, `SkipBack`, `SkipForward`, `FullScreen`, `Lock`, `SaveFrame` have one).
+- `.size(44)`: a button's size. For `Next`, `Episodes`, `Channels`, `Guide`, `BackToLive`, `Unmute`, `Danmaku`, `Subtitles`, `Speed`
+  and `Rotate` its height (36), with the symbol and the name in proportion; for `Tags` (13) and `LiveBadge` (12) their type.
+- `.color("#fff")`: its symbol's colour; `Title`'s; the played part of `SeekBar`; what is behind `LiveBadge`.
+- `.glass(false)`: without the glass it comes with (`Back`, `PlayPause`, `SkipBack`, `SkipForward`, `FullScreen`, `Lock`, `SaveFrame`,
+  the time of `SeekBar`, each badge of `Tags`) or, for `LiveBadge`, without its red. `.glass({ style: "clear" })` puts yours in its place.
+- `.font(17, "semibold")`: `Title`, and the time of `SeekBar`. It grows with the system's text size.
+- `SeekBar({ thickness: 4, knob: 14, track: "#ffffff40" })`: how thick the bar is, its handle (0: only while held) and what hasn't played.
+- `Tags({ look: "capsules", show: ["resolution", "range"] })`: `look` is `"badges"`, `"plain"`, `"capsules"` or `"colors"`; `show` picks
+  from `decoding`, `range`, `codec`, `resolution`, `frameRate`, `bitrate`, `fileSize` (not in a badge pack's pictures). What you leave out
+  stays as chosen in Settings.
 - `.keepsPlace()`: keeps its room while it isn't offered.
 - `Episodes({ names: false })`: the symbol alone; `Channels`, `Guide` and `BackToLive` too.
 - `SeekBar({ timeRow: false })`: without the row over the bar where the time stands.
 
-`Lock` and `SaveFrame` fade on their own, so `opacity` and `hidesWhileScrubbing` do nothing to them.
+`Lock` and `SaveFrame` fade on their own, so `opacity`, `scale` and `hidesWhileScrubbing` do nothing to them.
 
 ## Views
 
@@ -106,7 +114,9 @@ In order, as in SwiftUI: `.padding(8).glass()` has glass around the padding.
 - `.width()`, `.height()`, `.minWidth()`, `.maxWidth()`, `.minHeight()`, `.maxHeight()`, `.frame({ … })`: points, `"50%"` or `"fill"`
 - `.align("bottomTrailing")`: takes all the room and stands there.
 - `.offset(x, y)`, `.opacity(0.8)`
-- `.background("#0008", 12)` (a colour or gradient and its corners, or a view), `.overlay(view)`, `.glass()`, `.glass(12)`
+- `.scale(1.2)`: any view or part larger or smaller as a whole, with the room it takes. For parts with a `size`, that one is sharper.
+- `.background("#0008", 12)` (a colour or gradient and its corners, or a view), `.overlay(view)`, `.glass()`, `.glass(12)`,
+  `.glass({ radius: 12, style: "clear", tint: "#ff5a5f55" })`. With Classic controls there is no glass.
 - `.font(14, "semibold")`, `.color("#fff")`, `.shadow(4)`
 - `.onTap(fn)`, `.onLongPress(fn)`, `.onDrag(player.scrub)` or `.onDrag(fraction => …)`, called when the finger lifts
 - `.hidesWhileScrubbing()`: makes way while the seek bar is held.

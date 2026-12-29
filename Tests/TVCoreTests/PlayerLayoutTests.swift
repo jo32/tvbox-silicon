@@ -124,6 +124,36 @@ private let base = PlayerLayoutScript.samples[0]
         await #expect(throws: PlayerLayoutError.self) { _ = try await PlayerLayoutScript.load(layout("return HStack(Back(), Text(player.progress * 2))")).render(base) }
     }
 
+    @Test func scaleTakesItsRoom() async throws {
+        let answer = try await PlayerLayoutScript.load(layout("return HStack({ spacing: 0 }, Back(), Rectangle().width(20).height(10).scale(2), Circle().width(5).height(5)).align('topLeading')")).render(base)
+        let items = PlayerLayoutEngine.arrange(answer.view, in: CGRect(x: 0, y: 0, width: 700, height: 300), host: Sizes(there: film)).items.filter { $0.content == .shape }
+        #expect(items.map(\.scale) == [2, 1])
+        #expect(items[0].frame.size == CGSize(width: 40, height: 20))
+        #expect(items[1].frame.minX == items[0].frame.maxX)
+    }
+
+    @Test func glassCanBeOffOrYourOwn() async throws {
+        let answer = try await PlayerLayoutScript.load(layout("""
+            return HStack(Back().glass(false), PlayPause().glass(), FullScreen().glass({ style: 'clear', tint: '#ff0000' }), HStack(Speed()).glass(false), HStack(Rotate()).glass(12));
+            """)).render(base)
+        let parts = answer.view.children
+        #expect(parts[0].options["plain"] == .bool(true) && parts[0].modifiers.isEmpty)
+        #expect(parts[1].options["plain"] == .bool(false) && parts[1].modifiers.isEmpty)
+        #expect(parts[2].options["plain"] == .bool(true) && parts[2].modifiers.map(\.name) == ["glass"])
+        #expect(parts[3].modifiers.isEmpty)
+        #expect(parts[4].modifiers.map(\.name) == ["glass"])
+    }
+
+    @Test func tagsChangeOnlyWhatIsAsked() {
+        #expect(PlaybackTagStyle.Change(["look": .null, "show": .null]) == nil)
+        let viewers = PlaybackTagStyle(look: .colors, size: .large, hidden: [.bitrate])
+        #expect(viewers.changed(by: nil) == viewers)
+        let larger = viewers.changed(by: .init(["size": .number(26)]))
+        #expect(larger.scale == 2 && larger.look == .colors && larger.hidden == [.bitrate])
+        let picked = viewers.changed(by: .init(["show": .array([.string("range")]), "look": .string("badges"), "plain": .bool(true)]))
+        #expect(picked.shown(PlaybackTagStyle.samples).map(\.kind) == [.range] && !picked.badgeTiles && picked.scale == 1.25)
+    }
+
     @Test func anyNumberIsSafe() async throws {
         for number in ["1e308", "-1e308", "-5", "0", "1e9"] {
             let answer = try await PlayerLayoutScript.load(layout("""

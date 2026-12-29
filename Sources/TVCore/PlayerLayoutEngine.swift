@@ -86,6 +86,8 @@ public struct PlayerLayoutItem: Sendable, Equatable, Identifiable {
     public var liveOffset: PlayerLayoutLive?
     /// How far a live offset of 1 moves it: from one end of the room it has to the other.
     public var travel: CGFloat = 0
+    /// It is drawn this many times its size; `frame` is what that takes.
+    public var scale: CGFloat = 1
 }
 
 public struct PlayerLayoutResult: Sendable, Equatable {
@@ -145,6 +147,10 @@ public struct PlayerLayoutEngine {
             let frame = Frame(modifier.value)
             guard let inner = size(node, level - 1, frame.horizontal.proposal(width), frame.vertical.proposal(height)) else { return nil }
             return CGSize(width: frame.horizontal.answer(inner.width, width), height: frame.vertical.answer(inner.height, height))
+        case "scale":
+            let scale = Self.scale(modifier.value)
+            guard let inner = size(node, level - 1, width.map { $0 / scale }, height.map { $0 / scale }) else { return nil }
+            return CGSize(width: inner.width * scale, height: inner.height * scale)
         default: return size(node, level - 1, width, height)
         }
     }
@@ -283,6 +289,17 @@ public struct PlayerLayoutEngine {
                 result.items[index].liveOffset = live
                 result.items[index].travel = max(0, (offer.width ?? rect.width) - rect.width)
             } }
+        case "scale":
+            let scale = Self.scale(modifier.value), first = result.items.count
+            set(node, level - 1, CGRect(x: rect.minX, y: rect.minY, width: rect.width / scale, height: rect.height / scale),
+                (offer.width.map { $0 / scale }, offer.height.map { $0 / scale }), context)
+            for index in first..<result.items.count {
+                let inner = result.items[index].frame
+                result.items[index].frame = CGRect(x: rect.minX + (inner.minX - rect.minX) * scale, y: rect.minY + (inner.minY - rect.minY) * scale,
+                                                   width: inner.width * scale, height: inner.height * scale)
+                result.items[index].scale *= scale
+                result.items[index].travel *= scale
+            }
         case "opacity":
             context.opacity *= CGFloat(min(1, max(0, modifier.value.number ?? 1)))
             set(node, level - 1, rect, offer, context)
@@ -372,6 +389,8 @@ public struct PlayerLayoutEngine {
     }
 
     // MARK: Values
+
+    private static func scale(_ value: JSONValue) -> CGFloat { CGFloat(min(5, max(0.1, value.number ?? 1))) }
 
     struct Alignment {
         private let horizontal: CGFloat, vertical: CGFloat

@@ -86,10 +86,16 @@ struct PlayerControlsState: Equatable {
 
 /// A capsule of the player's glass, sized by its frame. Its shape is set once: set again with each new second, the glass
 /// on iOS 26 started over.
-@MainActor func playerGlass() -> UIView {
+@MainActor func playerGlass(clear: Bool = false, tint: UIColor? = nil) -> UIView {
     let effect: UIVisualEffect
-    if #available(iOS 26, *), LiquidGlassSupport.current { effect = UIGlassEffect(style: .regular) } else { effect = UIBlurEffect(style: .systemUltraThinMaterialDark) }
+    var painted = false
+    if #available(iOS 26, *), LiquidGlassSupport.current {
+        let glass = UIGlassEffect(style: clear ? .clear : .regular)
+        if let tint { glass.tintColor = tint; painted = true }
+        effect = glass
+    } else { effect = UIBlurEffect(style: .systemUltraThinMaterialDark) }
     let view = UIVisualEffectView(effect: effect)
+    if let tint, !painted { view.contentView.backgroundColor = tint }
     if #available(iOS 26, *) { view.cornerConfiguration = .capsule() } else { view.clipsToBounds = true }
     return view
 }
@@ -99,17 +105,17 @@ final class PlayerSurfaceView: UIView {
     /// Nil is a capsule.
     var radius: CGFloat? { didSet { if radius != oldValue { setNeedsLayout() } } }
     private var glass: UIView?
-    private var kind: (classic: Bool, backed: Bool)?
+    private var kind: (classic: Bool, backed: Bool, clear: Bool)?, tint: UIColor?
     init() { super.init(frame: .zero); isUserInteractionEnabled = false; overrideUserInterfaceStyle = .dark }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func set(classic: Bool, backed: Bool = false) {
-        guard kind == nil || kind! != (classic, backed) else { return }
-        kind = (classic, backed)
+    func set(classic: Bool, backed: Bool = false, clear: Bool = false, tint: UIColor? = nil) {
+        guard kind == nil || kind! != (classic, backed, clear) || tint != self.tint else { return }
+        kind = (classic, backed, clear); self.tint = tint
         glass?.removeFromSuperview(); glass = nil
         backgroundColor = classic && backed ? .black.withAlphaComponent(0.55) : .clear
         guard !classic else { return }
-        let view = playerGlass()
+        let view = playerGlass(clear: clear, tint: tint)
         view.frame = bounds
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(view)
@@ -204,7 +210,7 @@ final class PlayerButton: UIButton {
         // Classic, with no circle around it, the symbol itself is the button, a size up.
         case .round(let own):
             UIImage.SymbolConfiguration(pointSize: (side ?? own) * (classic && !grouped && (side ?? own) > 40 ? 0.52 : 0.4), weight: .semibold)
-        case .label: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+        case .label: UIImage.SymbolConfiguration(pointSize: 14 * (side ?? 36) / 36, weight: .semibold)
         }
     }
 
@@ -227,20 +233,24 @@ final class PlayerButton: UIButton {
         surface?.isHidden = plain
         if color != painted { painted = color; glyph.tintColor = color ?? tint; words.textColor = color ?? .white }
         var side = side.map { min(200, max(16, $0)) }
-        if case .label = look { side = nil }
+        // The size it has anyway.
+        let usual: CGFloat = switch look { case .bar: 44; case .round(let own): own; case .label: 36 }
+        if side == usual { side = nil }
         guard side != self.side else { return }
         self.side = side
-        let own: CGFloat = if case .round(let own) = look { own } else { 44 }
-        if case .label = look {} else { size = CGSize(width: side ?? own, height: side ?? own) }
+        if case .label = look { size.height = side ?? 36; showWords() } else { size = CGSize(width: side ?? usual, height: side ?? usual) }
+        measure()
         if let symbol { self.symbol = nil; set(symbol: symbol) }
     }
+    var resized: Bool { side != nil }
     /// How large it is as `restyle` would make it, with or without its name.
     func size(side: CGFloat?, names: Bool) -> CGSize {
         let named = words.attributedText?.length ?? 0 > 0
         switch look {
         case .label(let minimum, let inset):
             guard named, !names, symbol != nil else { return size }
-            return CGSize(width: max(minimum, ceil(glyph.intrinsicContentSize.width)) + inset * 2, height: size.height)
+            let scale = (self.side ?? 36) / 36
+            return CGSize(width: max(minimum * scale, ceil(glyph.intrinsicContentSize.width)) + inset * scale * 2, height: size.height)
         case .bar where named: return size
         case .bar: return CGSize(width: side ?? 44, height: side ?? 44)
         case .round(let own): return CGSize(width: side ?? own, height: side ?? own)
@@ -248,9 +258,22 @@ final class PlayerButton: UIButton {
     }
 
     func set(words text: NSAttributedString?) {
-        guard text != words.attributedText else { return }
-        words.attributedText = text
+        guard text != given else { return }
+        given = text
+        showWords()
         measure()
+    }
+    /// The words as they were given; a player layout can show them larger.
+    private var given: NSAttributedString?
+    private func showWords() {
+        if case .label = look, let given, let side {
+            let text = NSMutableAttributedString(attributedString: given)
+            given.enumerateAttribute(.font, in: NSRange(location: 0, length: given.length)) { font, range, _ in
+                if let font = font as? UIFont { text.addAttribute(.font, value: font.withSize(font.pointSize * side / 36), range: range) }
+            }
+            words.attributedText = text
+        } else { words.attributedText = given }
+        if let painted { words.textColor = painted }
     }
 
     private func measure() {
@@ -258,8 +281,8 @@ final class PlayerButton: UIButton {
         let text = words.attributedText?.length ?? 0 > 0 ? ceil(words.intrinsicContentSize.width) : 0
         switch look {
         case .label(let minimum, let inset):
-            let mark = symbol == nil ? 0 : ceil(glyph.intrinsicContentSize.width)
-            size.width = max(minimum, mark + (mark > 0 && text > 0 ? 6 : 0) + text) + inset * 2
+            let mark = symbol == nil ? 0 : ceil(glyph.intrinsicContentSize.width), scale = (side ?? 36) / 36
+            size.width = max(minimum * scale, mark + (mark > 0 && text > 0 ? 6 : 0) + text) + inset * scale * 2
         case .bar: size.width = text > 0 ? 24 + 8 + text + 28 : side ?? 44
         case .round: break
         }
@@ -520,7 +543,7 @@ final class PlayerControlsController: UIViewController {
         liveBadge.textAlignment = .center
         liveBadge.backgroundColor = .systemRed
         liveBadge.clipsToBounds = true
-        liveBadge.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12, weight: .bold))
+        liveBadge.font = Self.liveFont(12)
         for view in [back, titleView, toolbar, audioOverflow, liveBadge, seekBar, lists, choices, fullScreen, backward, play, forward] as [UIView] {
             chrome.addSubview(view)
         }
@@ -688,7 +711,7 @@ final class PlayerControlsController: UIViewController {
         var bar: [UIView] = []
         if s.showsStatus, !s.inline, !s.upright { bar.append(host("status", leaves.status)) } else { drop("status") }
         if s.showsStatus, !s.inline, s.upright { place(host("titleStatus", leaves.titleStatus)) } else { drop("titleStatus") }
-        if s.devices { bar.append(host("playOn", leaves.playOn)) } else { drop("playOn"); if s.airPlay { bar.append(airPlay) } }
+        if s.devices { bar.append(host("playOn", playOn(leaves))) } else { drop("playOn"); if s.airPlay { bar.append(airPlay) } }
         if let value = s.fill { fill.set(symbol: value.symbol); fill.accessibilityValue = value.title; bar.append(fill) }
         if let value = s.aspect { aspect.accessibilityValue = value.title; bar.append(aspect) }
         if let value = s.favorite {
@@ -727,7 +750,7 @@ final class PlayerControlsController: UIViewController {
 
         let row = s.transport && !s.inline
         if row { place(host("logo", leaves.logo)) } else { drop("logo") }
-        if row, s.showsTags { place(host("tags", leaves.tags)) } else { drop("tags") }
+        if row, s.showsTags { place(host("tags", tags(leaves))) } else { drop("tags") }
         if case .replay = s.bottom { place(host("replay", leaves.replay)) } else { drop("replay") }
         liveBadge.isHidden = s.bottom != .live
         seekBar.isHidden = s.bottom != .timeline
@@ -856,7 +879,7 @@ final class PlayerControlsController: UIViewController {
         for (_, part) in allParts {
             style(part, [:])
             part.isHidden = false
-            if part !== lock, part !== saveFrame { part.alpha = 1 }
+            if part !== lock, part !== saveFrame { part.alpha = 1; part.transform = .identity }
         }
         for shade in [topScrim, bottomScrim] { shade.isHidden = false }
         guard applied, let leaves else { return }
@@ -936,8 +959,11 @@ final class PlayerControlsController: UIViewController {
 
     private func measure(_ name: String, _ view: UIView, _ node: PlayerLayoutNode, _ width: CGFloat?, _ height: CGFloat?) -> CGSize {
         if let button = view as? PlayerButton {
+            // A named button's size follows its type.
+            if node.options["size"] != nil || button.resized { style(button, node.options) }
             return button.size(side: node.options["size"]?.number.map { CGFloat($0) }, names: node.options["names"] != .bool(false))
         }
+        if ["Title", "LiveBadge", "Tags", "AirPlay"].contains(name) { style(view, node.options) }
         switch name {
         case "Title": return CGSize(width: min(titleView.whole.width, width ?? .infinity), height: titleView.whole.height)
         case "SeekBar": return CGSize(width: width ?? 200, height: node.options["timeRow"] == .bool(false) ? SeekBarView.barRow : SeekBar<EmptyView>.height)
@@ -945,8 +971,11 @@ final class PlayerControlsController: UIViewController {
             let room = width.map { $0.isFinite && $0 > 0 ? $0 : 1000 } ?? 1000
             return CGSize(width: width ?? 200, height: hosts["replay"]?.sizeThatFits(in: CGSize(width: room, height: 1000)).height ?? 0)
         case "LiveBadge":
-            let text = liveBadge.intrinsicContentSize
-            return CGSize(width: ceil(text.width) + 20, height: ceil(text.height) + 10)
+            let text = liveBadge.intrinsicContentSize, scale = Self.liveScale(node.options)
+            return CGSize(width: ceil(text.width) + 20 * scale, height: ceil(text.height) + 10 * scale)
+        case "AirPlay" where view is AirPlayMarkView:
+            let side = AirPlayMarkView.side(node.options["size"]?.number.map { CGFloat($0) })
+            return CGSize(width: side, height: side)
         default: return PlayerButtonGroup.size(of: view)
         }
     }
@@ -956,12 +985,46 @@ final class PlayerControlsController: UIViewController {
         switch view {
         case let button as PlayerButton:
             button.restyle(side: options["size"]?.number.map { CGFloat($0) }, plain: options["plain"] == .bool(true), color: color)
-        case seekBar: seekBar.set(tint: color ?? .white)
+        case seekBar:
+            seekBar.restyle(tint: color, rail: UIColor(layout: options["track"]?.string), thickness: options["thickness"]?.number.map { CGFloat($0) },
+                            knob: options["knob"]?.number.map { CGFloat($0) }, font: Self.type(options), plain: options["plain"] == .bool(true))
+        case let mark as AirPlayMarkView: mark.restyle(side: options["size"]?.number.map { CGFloat($0) }, color: color)
+        case titleView: titleView.restyle(font: Self.type(options), color: color)
         case liveBadge:
-            liveBadge.backgroundColor = color ?? .systemRed
-            liveBadge.layer.cornerRadius = (ceil(liveBadge.intrinsicContentSize.height) + 10) / 2
+            let scale = Self.liveScale(options), plain = options["plain"] == .bool(true)
+            liveBadge.font = Self.liveFont(12 * scale)
+            liveBadge.backgroundColor = plain ? .clear : color ?? .systemRed
+            liveBadge.textColor = plain ? color ?? .white : .white
+            liveBadge.layer.cornerRadius = (ceil(liveBadge.intrinsicContentSize.height) + 10 * scale) / 2
+        case hosts["playOn"]?.view:
+            let side = options["size"]?.number.map { AirPlayMarkView.side(CGFloat($0)) } ?? 44
+            guard side != playOnLook.side || color != playOnLook.color, let leaves else { return }
+            playOnLook = (side, color)
+            _ = host("playOn", playOn(leaves))
+        case hosts["tags"]?.view:
+            let change = PlaybackTagStyle.Change(options)
+            guard change != tagChange, let leaves else { return }
+            tagChange = change
+            _ = host("tags", tags(leaves))
         default: break
         }
+    }
+    /// The devices' menu in AirPlay's place, as a player layout wants it.
+    private var playOnLook: (side: CGFloat, color: UIColor?) = (44, nil)
+    private func playOn(_ leaves: Leaves) -> AnyView {
+        let (side, color) = playOnLook
+        guard side != 44 || color != nil else { return leaves.playOn }
+        // Its symbol is white, which takes the colour as it is.
+        return AnyView(leaves.playOn.colorMultiply(color.map(Color.init(uiColor:)) ?? .white).scaleEffect(side / 44).frame(width: side, height: side))
+    }
+    private var tagChange: PlaybackTagStyle.Change?
+    private func tags(_ leaves: Leaves) -> AnyView { AnyView(leaves.tags.environment(\.playbackTagChange, tagChange)) }
+    private static func liveFont(_ size: CGFloat) -> UIFont { UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: size, weight: .bold)) }
+    private static func liveScale(_ options: [String: JSONValue]) -> CGFloat { CGFloat(min(40, max(8, options["size"]?.number ?? 12))) / 12 }
+    /// The type `.font(size, weight)` gave a part of the player.
+    private static func type(_ options: [String: JSONValue]) -> (size: CGFloat, weight: UIFont.Weight)? {
+        guard let font = options["font"]?.object, let size = font["size"]?.number else { return nil }
+        return (CGFloat(min(60, max(8, size))), UIFont.Weight(layout: font["weight"]?.string))
     }
 
     /// What a layout's own button asks for: only what the player's buttons do.
@@ -1319,13 +1382,28 @@ final class PlayerTitleView: UIView {
         update()
     }
 
+    private var own: (size: CGFloat, weight: UIFont.Weight)?, color: UIColor?
+    /// As a player layout wants it; nil is as it always is.
+    func restyle(font: (size: CGFloat, weight: UIFont.Weight)?, color: UIColor?) {
+        guard font?.size != own?.size || font?.weight != own?.weight || color != self.color else { return }
+        own = font; self.color = color
+        style()
+        restart()
+        measure()
+    }
+
     /// The episode or file name after the video's name, smaller and gray, so the video's name leads (#9446, #9621).
     private func style() {
+        // A player layout's own type; the second part keeps its proportion to the first.
+        func type(_ style: UIFont.TextStyle, _ share: CGFloat, _ weight: UIFont.Weight) -> UIFont {
+            guard let own else { return .preferredFont(forTextStyle: style, compatibleWith: traitCollection) }
+            return UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: own.size * share, weight: weight), compatibleWith: traitCollection)
+        }
+        let color = color ?? .white
         let text = NSMutableAttributedString(string: title.name, attributes: [
-            .font: UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection), .foregroundColor: UIColor.white])
+            .font: type(.headline, 1, own?.weight ?? .semibold), .foregroundColor: color])
         text.append(NSAttributedString(string: title.tail, attributes: [
-            .font: UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection),
-            .foregroundColor: UIColor.white.withAlphaComponent(0.65)]))
+            .font: type(.subheadline, 15 / 17, .regular), .foregroundColor: color.withAlphaComponent(0.65)]))
         label.attributedText = text
         label.lineBreakMode = .byTruncatingTail
     }

@@ -138,6 +138,9 @@ import UIKit
         var used: Set<String> = [], placed: Set<String> = [], order: [UIView] = []
         for item in result.items {
             let view: UIView
+            // How it is scaled; nil where something else moves it.
+            var turn: CGAffineTransform? = CGAffineTransform(scaleX: item.scale, y: item.scale)
+            var drawn = item.scale
             switch item.content {
             case .shade:
                 let height = CGFloat(item.options["height"]?.number ?? 150), bottom = item.options["edge"]?.string == "bottom"
@@ -151,7 +154,7 @@ import UIKit
                 view = part.view
                 view.isHidden = !part.offered
                 hooks.style(view, item.options)
-                if !apart.contains(name) {
+                if apart.contains(name) { turn = nil; drawn = 1 } else {
                     if view.superview !== chrome { chrome.addSubview(view) }
                     order.append(view)
                 }
@@ -166,13 +169,15 @@ import UIKit
                     made[item.id] = own
                 }
                 own.apply(item, classic: classic)
+                if item.liveOffset != nil { turn = nil }
                 view = own
                 order.append(own)
             }
             // Bounds and centre: a pressed button is scaled.
-            let set = {
-                view.bounds = CGRect(origin: .zero, size: item.frame.size)
+            let set = { [turn, drawn] in
+                view.bounds = CGRect(x: 0, y: 0, width: item.frame.width / drawn, height: item.frame.height / drawn)
                 view.center = CGPoint(x: item.frame.midX, y: item.frame.midY)
+                if let turn, view.transform != turn { view.transform = turn }
             }
             if let motion = item.motion, !first, let before = old[item.id], before.frame != item.frame, view.window != nil, !UIAccessibility.isReduceMotionEnabled {
                 // The controls lay out without animation; this move is asked for.
@@ -291,11 +296,13 @@ private final class LayoutItemView: UIView, UIGestureRecognizerDelegate {
         item = next
         let options = next.options
         surface?.radius = options["radius"]?.number.map { CGFloat(min(1000, max(0, $0))) }
-        surface?.set(classic: classic)
+        surface?.set(classic: classic, clear: options["style"]?.string == "clear", tint: UIColor(layout: options["tint"]?.string))
         if let label {
             label.font = Self.font(options)
             label.textColor = UIColor(layout: options["color"]?.string) ?? .white
             label.textAlignment = .center
+            // Drawn at the size it shows at, not stretched.
+            label.contentScaleFactor = max(1, traitCollection.displayScale) * max(1, next.scale)
             if let text = options["text"]?.string { label.text = text }
         }
         if let picture { picture.image = Self.symbol(options); picture.tintColor = UIColor(layout: options["color"]?.string) ?? .white }
@@ -346,7 +353,8 @@ private final class LayoutItemView: UIView, UIGestureRecognizerDelegate {
             if next != fraction { distance = abs(next - fraction) * bounds.width; fraction = next; moves = { self.placeFill() } }
         }
         if let live = item.liveOffset {
-            let next = CGAffineTransform(translationX: min(4, max(-4, value(live))) * min(item.travel, 20_000), y: 0)
+            let next = CGAffineTransform(scaleX: item.scale, y: item.scale).concatenating(
+                CGAffineTransform(translationX: min(4, max(-4, value(live))) * min(item.travel, 20_000), y: 0))
             if next != transform { distance = max(distance, abs(next.tx - transform.tx)); let before = moves; moves = { before?(); self.transform = next } }
         }
         guard let moves else { return }
@@ -383,9 +391,8 @@ private final class LayoutItemView: UIView, UIGestureRecognizerDelegate {
 
     static func font(_ options: [String: JSONValue]) -> UIFont {
         let font = options["font"]?.object
-        let weights: [String: UIFont.Weight] = ["light": .light, "regular": .regular, "medium": .medium, "semibold": .semibold, "bold": .bold, "heavy": .heavy]
         let size = min(200, max(6, CGFloat(font?["size"]?.number ?? 14)))
-        return .monospacedDigitSystemFont(ofSize: size, weight: weights[font?["weight"]?.string ?? ""] ?? .regular)
+        return .monospacedDigitSystemFont(ofSize: size, weight: UIFont.Weight(layout: font?["weight"]?.string))
     }
     static func size(text options: [String: JSONValue], width: CGFloat?) -> CGSize {
         // A time keeps the room of a long one, so its neighbours stay where they are.
@@ -443,6 +450,13 @@ extension UIColor {
         guard digits.count == 8, let value = UInt32(digits, radix: 16) else { return nil }
         func part(_ shift: UInt32) -> CGFloat { CGFloat((value >> shift) & 0xff) / 255 }
         self.init(red: part(24), green: part(16), blue: part(8), alpha: part(0))
+    }
+}
+
+extension UIFont.Weight {
+    /// The weight a layout names; regular for one it doesn't.
+    init(layout name: String?) {
+        self = switch name { case "light": .light; case "medium": .medium; case "semibold": .semibold; case "bold": .bold; case "heavy": .heavy; default: .regular }
     }
 }
 #endif

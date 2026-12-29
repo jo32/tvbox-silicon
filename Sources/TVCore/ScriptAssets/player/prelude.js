@@ -37,6 +37,9 @@
     valueOf() { throw new TypeError("A live value has no number in the script. Give it to a view: Capsule().width(player.progress)"); }
   }
 
+  // The parts with glass of their own.
+  const PLATED = new Set(["Back", "PlayPause", "SkipBack", "SkipForward", "FullScreen", "Lock", "SaveFrame", "SeekBar", "Tags"]);
+
   class View {
     constructor(kind, options, children) {
       if (++counted > LIMIT) throw new RangeError("A layout can have at most " + LIMIT + " views");
@@ -63,20 +66,34 @@
     /// Takes all the room there is and stands at one side or corner of it: "top", "bottomTrailing", "center"…
     align(where) { return this.frame({ minWidth: 0, minHeight: 0, maxWidth: "fill", maxHeight: "fill", align: where }); }
     /// A part of the player or a symbol: its size across.
-    size(value) { this.o.size = number(value, "size()"); return this; }
+    size(value) { if (value !== null && value !== undefined) this.o.size = number(value, "size()"); return this; }
+    /// Larger or smaller as a whole, with the room it takes.
+    scale(value) { return this.with("scale", number(value, "scale()")); }
     offset(x, y = 0) { return this.with("offset", { x: x instanceof Live ? x : number(x, "offset()"), y: number(y, "offset()") }); }
     opacity(value) { return this.with("opacity", number(value, "opacity()")); }
     background(fill, radius) { return this.with("background", { view: fill instanceof View ? fill : Rectangle().fill(fill).cornerRadius(radius ?? 0) }); }
     overlay(view) { return this.with("overlay", { view }); }
-    /// The player's glass behind it, a capsule unless given a corner radius.
-    glass(radius) { return this.with("glass", radius === undefined ? {} : { radius: number(radius, "glass()") }); }
+    /// The player's glass behind it: `glass()`, `glass(12)` for its corners, `glass({ radius, style: "clear", tint: "#ff5a5f55" })`,
+    /// or `glass(false)` for none. A part that comes with glass of its own keeps that one, or has yours in its place.
+    glass(value = true) {
+      if (value === null) value = true;
+      const own = this.k === "part" && PLATED.has(this.o.name);
+      if (value === false) { this.o.plain = true; return this; }
+      if (value === true) { if (own) { this.o.plain = false; return this; } return this.with("glass"); }
+      if (own) this.o.plain = true;
+      if (!plain(value)) return this.with("glass", { radius: number(value, "glass()") });
+      const out = { style: value.style === "clear" ? "clear" : "regular" };
+      if (value.radius !== undefined && value.radius !== null) out.radius = number(value.radius, "glass()");
+      if (value.tint) out.tint = String(value.tint);
+      return this.with("glass", out);
+    }
     fill(value) { this.o.fill = value; return this; }
     stroke(color, width = 1) { this.o.stroke = { color, width: number(width, "stroke()") }; return this; }
     cornerRadius(value) { this.o.radius = number(value, "cornerRadius()"); return this; }
     shadow(radius = 4, color = "#00000099") { this.o.shadow = { radius: number(radius, "shadow()"), color }; return this; }
     color(value) { this.o.color = value; return this; }
     font(size, weight) { this.o.font = { size: number(size, "font()"), weight: weight || "regular" }; return this; }
-    /// One of the player's own parts without its glass circle.
+    /// One of the player's own parts without its glass, as `glass(false)`.
     plain() { this.o.plain = true; return this; }
     /// Keeps the part's room while the video doesn't offer it.
     keepsPlace() { this.o.keepsPlace = true; return this; }
