@@ -29,6 +29,7 @@ struct NovelView: View {
     @State private var importMessage: String?
     @State private var addedMessage: String?
     @State private var showingSettings = false
+    @StoredSetting(NovelBookshelf.hidesAudiobooksKey) private var hidesAudiobooks = false
     #endif
     #if os(iOS)
     @State private var roomy = false
@@ -186,6 +187,11 @@ struct NovelView: View {
                         Menu(L10n.text("Category"), menuIcon: "tag") { NovelShelfCategoryPicker() }
                         Menu(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down") { NovelShelfSortPicker() }
                         Menu(L10n.text("Bookshelf Style"), menuIcon: "books.vertical") { MangaShelfStylePicker(key: NovelShelfKeys.style) }
+                        // Audiobooks already have a page of their own; this keeps them off this shelf (#10740).
+                        if hidesAudiobooks || store.enabledSources.contains(where: \.isAudio) || store.shelf.contains(where: \.book.isAudio) {
+                            Toggle(L10n.text("Hide Audiobooks on Bookshelf"), menuIcon: "eye.slash", isOn: $hidesAudiobooks)
+                                .accessibilityIdentifier("novel.shelf.hideAudiobooks")
+                        }
                     } else {
                         Menu(L10n.text("Featured Books"), menuIcon: "rectangle.portrait") {
                             MangaFeaturedPicker(key: NovelShelfKeys.featured, standard: .cards, title: L10n.text("Featured Books"))
@@ -197,10 +203,16 @@ struct NovelView: View {
                         Button(L10n.text("Search Books"), menuIcon: "magnifyingglass") { openRoute?(Route { AnyView(NovelSearchView()) }) }
                             .accessibilityIdentifier("novel.search")
                     }
-                    if chosen == .library, !store.shelf.isEmpty {
-                        Button(L10n.text("Search Bookshelf"), menuIcon: "text.magnifyingglass") { openRoute?(Route { AnyView(NovelShelfView()) }) }
-                        Button(L10n.text("Select Books"), menuIcon: "checklist") { openRoute?(Route { AnyView(NovelShelfView(startsEditing: true)) }) }
+                    if chosen == .library, !NovelBookshelf.kept(store.shelf, hidingAudiobooks: hidesAudiobooks).isEmpty {
+                        let hide = hidesAudiobooks
+                        Button(L10n.text("Search Bookshelf"), menuIcon: "text.magnifyingglass") { openRoute?(Route { AnyView(NovelShelfView(hidesAudio: hide)) }) }
+                        Button(L10n.text("Select Books"), menuIcon: "checklist") { openRoute?(Route { AnyView(NovelShelfView(hidesAudio: hide, startsEditing: true)) }) }
                             .accessibilityIdentifier("novel.shelf.edit")
+                    }
+                    // Hidden audiobooks stay within reach even with Music's library or the Audiobooks section switched off.
+                    if chosen == .library, hidesAudiobooks {
+                        Button(L10n.text("Audiobooks"), menuIcon: "waveform") { openRoute?(Route { AnyView(NovelShelfView(onlyAudio: true)) }) }
+                            .accessibilityIdentifier("novel.shelf.audiobooks")
                     }
                 }
                 Section {
@@ -1370,6 +1382,8 @@ private struct ShelfReader: ViewModifier {
 struct NovelShelfView: View {
     /// From Music's Audiobooks tile (#8044): the shelf's audiobooks only, under their own title.
     var onlyAudio = false
+    /// From the Novels page with audiobooks hidden on its shelf (#10740).
+    var hidesAudio = false
     /// Opened to choose books: with the ticks out.
     var startsEditing = false
     @State private var store = NovelStore.shared
@@ -1398,7 +1412,7 @@ struct NovelShelfView: View {
     #endif
     /// The shelf's order (#8490), kept across visits.
     @StoredSetting("novel.shelfSort") private var sort = NovelLibrary.ShelfSort.recent
-    private var shelf: [NovelLibrary.ShelfBook] { NovelLibrary.sorted(store.shelf, by: sort) }
+    private var shelf: [NovelLibrary.ShelfBook] { NovelLibrary.sorted(NovelBookshelf.kept(store.shelf, hidingAudiobooks: hidesAudio), by: sort) }
     private var shown: [NovelLibrary.ShelfBook] {
         let all = shelf, audio = all.filter(\.book.isAudio).count
         // With one kind left the chips go, so its choice goes with them.
@@ -1421,7 +1435,7 @@ struct NovelShelfView: View {
     }
     #if !os(tvOS)
     private var sources: [String] {
-        ReadingHistoryFilter.sourceKeys(store.shelf.filter { !onlyAudio || $0.book.isAudio }) { $0.book.sourceKey }
+        ReadingHistoryFilter.sourceKeys(store.shelf.filter { onlyAudio ? $0.book.isAudio : !(hidesAudio && $0.book.isAudio) }) { $0.book.sourceKey }
     }
     #endif
     var body: some View {
