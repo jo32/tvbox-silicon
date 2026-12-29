@@ -4851,7 +4851,9 @@ private struct ClipboardSubscriptions: ViewModifier {
     private func check() async {
         guard !store.importing, let link = await Self.copiedLink(), let url = URL(string: link),
               // A copied Telegram link is a chat being shared; a channel is added on purpose, in Add a Source (#6652).
-              !TelegramSource.isTelegramAddress(url) else { return }
+              !TelegramSource.isTelegramAddress(url),
+              // Connect Agents' own address, in the prompt just copied for an agent (fd35ffdc7592).
+              !AgentServerAddresses.isAgentAddress(url) else { return }
         let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
         guard !tried.contains(link),
               !store.subscriptions.contains(where: { $0.address == link }),
