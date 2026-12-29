@@ -324,6 +324,8 @@ struct MoreView: View {
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
     /// Tiles or one list of rows (#2849); remembered.
     @AppStorage(Self.layoutKey) private var layout = MoreLayout.tiles
+    @AppStorage(MoreFeedbackPlacement.hiddenKey) private var feedbackHidden = false
+    @AppStorage(MoreFeedbackPlacement.positionKey) private var feedbackPosition = ""
     // These two libraries notify about changes but are not Observable. Keep only their counts, not copies of the entries.
     @State private var musicExtensionCount = 0
     @State private var musicServerCount = 0
@@ -337,31 +339,40 @@ struct MoreView: View {
 
     var body: some View {
         let tabs = Festivals.shared.placing(PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
+        let items = MoreFeedbackPlacement.items(tabs.more, position: feedbackPosition, hidden: feedbackHidden)
         ScrollView {
             VStack(spacing: 12) {
                 if layout == .list {
                     // One list of rows: name, state, chevron — for those who find the tiles' two columns hard to scan (#2849).
                     LazyVStack(spacing: 12) {
-                        ForEach(tabs.more) { section in
-                            MoreRow(section: section, count: count(section), badge: badge(section))
+                        ForEach(items) { item in
+                            switch item {
+                            case .section(let section):
+                                MoreRow(section: section, count: count(section), badge: badge(section))
+                            case .feedback:
+                                MoreFeedbackEntry(list: true)
+                            }
                         }
                     }
                     .padding(.horizontal, 2)
                 } else {
-                    // Pairs; an odd last tile spans the row instead of leaving a hole.
-                    ForEach(Array(stride(from: 0, to: tabs.more.count, by: 2)), id: \.self) { start in
+                    // Pairs; an odd last tile spans the row instead of leaving a hole. Send Feedback is one of them (#10735).
+                    ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { start in
                         HStack(spacing: 12) {
-                            let row = tabs.more[start..<min(start + 2, tabs.more.count)]
-                            ForEach(row) { section in
-                                MoreTile(section: section, count: count(section),
-                                         badge: badge(section), wide: row.count == 1)
+                            let row = items[start..<min(start + 2, items.count)]
+                            ForEach(row) { item in
+                                switch item {
+                                case .section(let section):
+                                    MoreTile(section: section, count: count(section),
+                                             badge: badge(section), wide: row.count == 1)
+                                case .feedback:
+                                    MoreFeedbackEntry(list: false)
+                                }
                             }
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                // Send Feedback, which otherwise sits at the bottom of Settings (#10044).
-                MoreFeedbackEntry(list: layout == .list)
             }
             .pageContainer()
         }
@@ -1342,9 +1353,11 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
     }
 }
 
-/// Send Feedback as a card at the foot of the More tab, so it is easy to find without going through Settings (#10044).
+/// Send Feedback among More's sections, so it is easy to find without going through Settings (#10044).
 private struct MoreFeedbackEntry: View {
     let list: Bool
+    @Environment(\.openRoute) private var openRoute
+    @AppStorage(MoreFeedbackPlacement.hiddenKey) private var feedbackHidden = false
     @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
     private let tint = Brand.indigo
 
@@ -1364,10 +1377,12 @@ private struct MoreFeedbackEntry: View {
             } else {
                 VStack(alignment: .leading, spacing: 14) {
                     glyph(42)
+                    Spacer(minLength: 0)
                     Text(L10n.text("Send Feedback")).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
                 .padding(14)
-                .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .leading)
                 .background {
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .fill(LinearGradient(colors: [tint.opacity(0.24), tint.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -1378,6 +1393,16 @@ private struct MoreFeedbackEntry: View {
         }
         .buttonStyle(LiftButtonStyle())
         .accessibilityIdentifier("more.feedback")
+        .contextMenu {
+            Button { openRoute?(Route { AnyView(TabBarEditorPage()) }) } label: {
+                Label(L10n.text("Edit Tab Bar"), menuIcon: "arrow.up.arrow.down")
+            }
+            Button {
+                withAnimation(ContinuousMotion.rows) { feedbackHidden = true }
+            } label: {
+                Label(L10n.text("Hide"), menuIcon: "eye.slash")
+            }
+        }
     }
 
     @ViewBuilder private func glyph(_ size: CGFloat) -> some View {
