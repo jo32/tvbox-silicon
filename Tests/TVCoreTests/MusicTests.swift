@@ -464,6 +464,16 @@ private final class Counter: @unchecked Sendable {
     #expect(response.retryAfter(now: now) == now.addingTimeInterval(120))
 }
 
+/// Each LX source has a service of its own: one that used up its requests leaves the others free (#10753).
+@Test func oneLXSourcesRequestsLeaveTheOthersFree() async throws {
+    let health = MusicHealth(file: nil), now = Date()
+    let busy = MusicProviderID.lxSource("a").rawValue, idle = MusicProviderID.lxSource("b").rawValue
+    for _ in 0..<MusicHealth.lxSourceBudget { try await health.admit(busy, now: now) }
+    #expect(await health.remaining(busy, now: now) == 0)
+    await #expect(throws: MusicProviderError.self) { try await health.admit(busy, now: now) }
+    try await health.admit(idle, now: now)
+}
+
 // MARK: - Search
 
 private struct FakeCatalog: MusicCatalogSource {

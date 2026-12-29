@@ -26,12 +26,16 @@ public actor MusicHealth {
     static let longestCooldown: TimeInterval = 30 * 60
     /// Risk control on the provider's upstream account rarely clears within minutes.
     static let riskCooldown: TimeInterval = 10 * 60
-    /// Requests allowed per service in `window`, for what the app asks itself: GD Studio's search, and the LX Music
-    /// sources (third-party scripts with services of their own: at most one lookup every few seconds). A channel of
-    /// the subscription brings its own number (`CloudMusic.Channel.budget`); a service with neither is unlimited here.
-    static let budgets: [String: Int] = ["gdstudio": 50, "lx": 60]
+    /// Requests allowed per service in `window`, for what the app asks itself: GD Studio's search, and each LX Music
+    /// source (a third-party script with a service of its own: at most one lookup every few seconds). One budget for
+    /// all the LX sources ran out after three or four songs with eighteen of them, and none could play (#10753). A
+    /// channel of the subscription brings its own number (`CloudMusic.Channel.budget`); a service with neither is
+    /// unlimited here.
+    static let budgets: [String: Int] = ["gdstudio": 50]
+    static let lxSourceBudget = 60
     static func budget(_ service: String) -> Int? {
-        budgets[service] ?? CloudMusic.current?.channel(MusicProviderID(rawValue: service))?.budget
+        if MusicProviderID(rawValue: service).lxSourceID != nil { return lxSourceBudget }
+        return budgets[service] ?? CloudMusic.current?.channel(MusicProviderID(rawValue: service))?.budget
     }
     static let window: TimeInterval = 5 * 60
 
