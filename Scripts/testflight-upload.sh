@@ -104,7 +104,14 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
   if [ "$GROUP_ACTIVITIES" = 1 ]; then
     [ -n "$ICLOUD_SETTING" ] || { echo "GROUP_ACTIVITIES=1 needs ICLOUD=1 or APPLE_SIGN_IN=1 on the Apple TV" >&2; exit 1; }
     entitlements=$PWD/$OUT/$platform.entitlements
-    cp "${ICLOUD_SETTING#ICLOUD_ENTITLEMENTS=}" "$entitlements"
+    source=${ICLOUD_SETTING#ICLOUD_ENTITLEMENTS=}
+    # The Apple TV project reads the file of the same name in Config/tvOS (it adds the Top Shelf's App Group), so the
+    # copy goes there, git-ignored, and only its name counts.
+    if [ "$platform" = tvOS ]; then
+      source=Config/tvOS/$(basename "$source")
+      entitlements=$PWD/Config/tvOS/SharePlay.generated.entitlements
+    fi
+    cp "$source" "$entitlements"
     /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.group-session bool true' "$entitlements"
     ICLOUD_SETTING=ICLOUD_ENTITLEMENTS=$entitlements
   fi
