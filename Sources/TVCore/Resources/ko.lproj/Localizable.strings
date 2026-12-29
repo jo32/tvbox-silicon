@@ -5268,6 +5268,7 @@
 "Someone opened the link to your Year in Review." = "누군가 올해 돌아보기 링크를 열었습니다.";
 "+%lld points" = "+%lld포인트";
 "Recent Channels" = "최근 채널";
+"Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again." = "여기서 숨기면 라이브 TV 페이지에만 '최근 채널'이 보이지 않습니다. 채널은 그대로 유지되며, 다시 켜면 다시 표시됩니다.";
 "Edit Search Words…" = "검색어 편집…";
 "Edit Search Words" = "검색어 편집";
 "Read-Aloud Voices" = "읽어주기 음성";
