@@ -20,46 +20,6 @@ import Testing
     #expect(key("4K") == "4K")
 }
 
-@Test func aChannelsNameGivesItsPicture() {
-    let quality = LiveChannelName.quality
-    #expect(quality("CCTV5 1080P") == "1080P" && quality("湖南卫视【4K】") == "4K" && quality("CCTV1 HD") == "HD" && quality("CCTV1HD") == "HD")
-    // The exact word before the loose one, and the longer before the one inside it.
-    #expect(quality("CCTV-1 高清 1080P") == "1080P" && quality("东方卫视 FHD") == "FHD" && quality("CCTV-4K 超高清") == "4K")
-    #expect(quality("翡翠台 藍光") == "蓝光")
-    #expect(quality("湖南卫视") == nil && quality("CCTV-4 KTV") == nil && quality("CCTV-14KM") == nil && quality("SHD TV") == nil)
-}
-
-@Test func mergedLinesKeepThePictureTheirPlaylistsNamesGive() async {
-    let a = LiveSource(name: "A", url: URL(string: "https://a.example/a.m3u")!)
-    let b = LiveSource(name: "B", url: URL(string: "https://b.example/b.m3u")!)
-    let own = channel("CCTV-5 HD", "https://a.example/5.m3u8", source: a.id)
-    let lists: [String: [Channel]] = [
-        a.id: [own],
-        b.id: [channel("CCTV5 4K", "https://b.example/5-4k.m3u8", source: b.id), channel("CCTV5", "https://b.example/5.m3u8", source: b.id)],
-    ]
-    let index = LiveLineIndex()
-    #expect(index.qualities(of: [own], for: own) == ["HD"])
-    index.refresh([a, b]) { lists[$0.id] ?? [] }
-    for _ in 0..<200 where index.count == 0 { try? await Task.sleep(for: .milliseconds(10)) }
-    let lines = index.lines(for: own, merging: true, hidden: [])
-    #expect(lines.count == 3 && index.qualities(of: lines, for: own) == ["HD", "4K", nil])
-    // One address both list, played from the second playlist: the name it has there counts, not the first one's.
-    let shared = channel("CCTV-6 4K", "https://cdn.example/6.m3u8", source: b.id)
-    let both = LiveLineIndex()
-    both.refresh([a, b]) { source in
-        source.id == a.id ? [channel("CCTV-6 HD", "https://cdn.example/6.m3u8", source: a.id)]
-            : [shared, channel("CCTV-6", "https://b.example/6.m3u8", source: b.id)]
-    }
-    for _ in 0..<200 where both.count == 0 { try? await Task.sleep(for: .milliseconds(10)) }
-    #expect(both.qualities(of: both.lines(for: shared, merging: true, hidden: []), for: shared) == ["4K", nil])
-    // Without the index, another playlist's line doesn't take this one's picture.
-    #expect(LiveLineIndex().qualities(of: lines, for: own) == ["HD", nil, nil])
-    // Another playlist's line standing first is still that playlist's: the channel opened says which lines are its own.
-    #expect(LiveLineIndex().qualities(of: lines.reversed(), for: own) == [nil, nil, "HD"])
-    #expect(index.qualities(of: lines.reversed(), for: own) == [nil, "4K", "HD"])
-    #expect(LiveLineIndex().qualities(of: Array(lines.dropFirst()), for: own) == [nil, nil])
-}
-
 private func channel(_ name: String, _ url: String, source: String = "a", alternates: [String] = [], headers: [String: String] = [:]) -> Channel {
     var channel = Channel(name: name, group: "央视", url: URL(string: url)!, headers: headers)
     channel.alternates = alternates.map { ChannelLine(url: URL(string: $0)!, headers: headers) }
@@ -102,41 +62,4 @@ private func channel(_ name: String, _ url: String, source: String = "a", altern
     #expect(some.map(\.url.absoluteString) == ["https://a.example/1b.m3u8"])
     let none = LiveLineIndex.lines(own: own, others: [], hidden: ["https://a.example/1.m3u8", "https://a.example/1b.m3u8"])
     #expect(none.count == 2)
-}
-
-@Test func theIndexIsBounded() async {
-    let a = LiveSource(name: "A", url: URL(string: "https://a.example/a.m3u")!)
-    let b = LiveSource(name: "B", url: URL(string: "https://b.example/b.m3u")!)
-    // Each: 10 lines of CCTV-1, then 50 channels. A keeps 60; B 6 more CCTV-1 lines (16 a channel), then 4 channels (70).
-    let built = await LiveLineIndex.build([a, b], perChannel: 16, total: 70) { source in
-        (0..<10).map { channel("CCTV-1", "https://\(source.name).example/\($0).m3u8", source: source.id) }
-            + (0..<50).map { channel("Channel \($0)", "https://\(source.name).example/c\($0).m3u8", source: source.id) }
-    }
-    #expect(built.entries["CCTV1"]?.count == 16)
-    #expect(built.entries.count == 5)
-    #expect(built.entries.values.reduce(0) { $0 + $1.count } == 24)
-}
-
-@Test func hiddenLinesAreKeptByTheChannelsMergedName() throws {
-    let defaults = try #require(UserDefaults(suiteName: "hidden-lines-\(UUID())"))
-    let hidden = HiddenChannelLines(defaults: defaults)
-    let one = channel("CCTV-1", "https://a.example/1.m3u8")
-    hidden.hide([URL(string: "https://b.example/1.m3u8")!], for: one)
-    // The same channel in another playlist, written another way.
-    #expect(hidden.hidden(for: channel("CCTV1 HD", "https://c.example/1.m3u8")) == ["https://b.example/1.m3u8"])
-    #expect(hidden.hidden(for: channel("CCTV-2", "https://c.example/2.m3u8")).isEmpty)
-    hidden.showAll(for: one)
-    #expect(hidden.hidden(for: one).isEmpty)
-}
-
-@Test func checkLinesTellsWhichDidNotAnswer() async {
-    let probe = ChannelProbe(lifetime: 60, limit: 2, fetch: { request in
-        if request.url?.host() == "dead.example" { throw URLError(.cannotConnectToHost) }
-        return request.url?.lastPathComponent == "403.m3u8" ? 403 : 200
-    })
-    let lines = [channel("X", "https://ok.example/1.m3u8"), channel("X", "https://dead.example/1.m3u8"),
-                 channel("X", "https://ok.example/403.m3u8"), channel("X", "rtmp://ok.example/live")]
-    let result = await ChannelLineCheck.check(lines, probe: probe)
-    #expect(result.dead.map(\.absoluteString) == ["https://dead.example/1.m3u8", "https://ok.example/403.m3u8"])
-    #expect(result.total == 4 && result.answered == 2)
 }

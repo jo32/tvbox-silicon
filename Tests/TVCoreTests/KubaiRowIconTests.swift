@@ -33,8 +33,8 @@ private func source(_ path: String) throws -> String {
     try String(contentsOf: root.appending(path: path), encoding: .utf8)
 }
 
-private func matches(_ pattern: String, in text: String) -> [[String]] {
-    let regex = try! NSRegularExpression(pattern: pattern)
+private func matches(_ pattern: String, in text: String, lines: Bool = false) -> [[String]] {
+    let regex = try! NSRegularExpression(pattern: pattern, options: lines ? .anchorsMatchLines : [])
     let ns = text as NSString
     return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { match in
         (0..<match.numberOfRanges).map { match.range(at: $0).location == NSNotFound ? "" : ns.substring(with: match.range(at: $0)) }
@@ -221,6 +221,20 @@ private func blocks(_ opener: String, in text: String) -> [(offset: Int, body: S
                 Issue.record("\(path):\(line): a menu draws \"\(m[1])\" with systemImage:; use menuIcon: (and add the symbol to MenuIcon.kubai)")
             }
         }
+    }
+}
+
+/// The players' buttons draw their Kubai icons through `PlayerIcon` (App/PlayerIcons.swift).
+@Test func playerButtonsDrawKubaiIcons() throws {
+    let table = try source("App/PlayerIcons.swift")
+    let icons = matches(#"^ +"([^"]+)": "([^"]+)",$"#, in: table, lines: true)
+    #expect(icons.count > 40)
+    for icon in icons {
+        #expect(FileManager.default.fileExists(atPath: root.appending(path: "App/Assets.xcassets/KubaiPlayer/p-\(icon[2]).symbolset/p-\(icon[2]).svg").path),
+                "PlayerIcon names p-\(icon[2]), which is missing from App/Assets.xcassets/KubaiPlayer")
+    }
+    for path in ["MobilePlayer", "PlayerView", "PlayerControls", "PlayerPanel", "PlayerEpisodes", "PlayerChannels", "TVPlayerEpisodes"] {
+        #expect(try !source("App/\(path).swift").contains("Image(systemName:"), "App/\(path).swift: draw the player's pictures with PlayerIcon")
     }
 }
 

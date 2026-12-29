@@ -21,7 +21,10 @@ public struct MangaComic: Codable, Hashable, Sendable, Identifiable {
     public var carriesPythonProxy: Bool { id.contains("/py-proxy") || cover.contains("/py-proxy") }
 
     public init(id: String, sourceKey: String, title: String, subtitle: String = "", cover: String = "", tags: [String] = [], description: String = "", stars: Double? = nil) {
-        self.id = id; self.sourceKey = sourceKey; self.title = title; self.subtitle = subtitle; self.cover = cover
+        self.id = id; self.sourceKey = sourceKey; self.subtitle = subtitle; self.cover = cover
+        // As a page's markup has it, a title starts with a line break and tabs: the card's first line was blank and its
+        // second only "..." (#10941).
+        self.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         self.tags = tags; self.description = description; self.stars = stars
     }
 
@@ -345,7 +348,14 @@ public struct MangaSourceInfo: Sendable {
         let account = item["account"] as? [String: Any]
         canSignIn = account?["login"] as? Bool ?? false
         cookieFields = MangaValue.strings(account?["cookieFields"])
-        signInPage = account.flatMap { MangaValue.string($0["webview"]) }
+        // The page website sign-in opens (#10508): `loginWithWebview`'s, or failing that the source's
+        // `registerWebsite`, which the prelude already hands over as `register`. A source that only
+        // declares where to register still names a page on its own site, and signing in there keeps
+        // the same cookies; without this it got no website sign-in at all, however the account page
+        // downstream (`signInOnWebsite`) asks for no declaration. A source declaring neither page
+        // still has none.
+        signInPage = [account?["webview"], account?["register"]]
+            .compactMap { MangaValue.string($0) }.first { !$0.isEmpty }
         let comic = item["comic"] as? [String: Any] ?? [:]
         hasClickTag = comic["clickTag"] as? Bool ?? false
         hasImageConfig = comic["imageConfig"] as? Bool ?? false

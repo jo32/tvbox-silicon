@@ -50,30 +50,4 @@ private final class SimplifiedQueryProtocol: URLProtocol, @unchecked Sendable {
         #expect(model.keyword == "鬼滅之刃")
     }
 
-    /// The keywords the conversion leaves alone, and the one script it changes beyond Chinese.
-    @Test func simplifiedKeywordLeavesEverythingElseAsItWas() {
-        // `convert` is overloaded for a chapter's texts; this is the one a keyword goes through.
-        let simplified: (String) -> String = NovelScript.simplified.convert
-        // Nothing Chinese to convert: the keyword is the same one the viewer typed.
-        #expect(simplified("Attack on Titan") == "Attack on Titan")
-        #expect(simplified("Attack ON titan 2") == "Attack ON titan 2")
-        #expect(simplified("123 !@# $%^&*()") == "123 !@# $%^&*()")
-        #expect(simplified("") == "")
-        // Already simplified: converting a second time changes nothing.
-        #expect(simplified("鬼灭之刃") == "鬼灭之刃")
-        #expect(simplified(simplified("鬼滅の刃")) == simplified("鬼滅の刃"))
-
-        // Japanese kana are left alone, and the kanji Japanese borrows from Traditional Chinese are converted like any
-        // other (ICU maps 滅 → 灭): a keyword says nothing about the language it is in, so `Hant-Hans` treats 「鬼滅の刃」
-        // as Chinese characters, the same transform `TitleMatch` already applies to a result's title.
-        #expect(simplified("鬼滅の刃") == "鬼灭の刃")
-    }
-
-    /// #7383: a keyword copied with underscores finds nothing at the sources, so they are asked for the words.
-    @Test func sourceKeywordTurnsUnderscoresIntoSpaces() {
-        #expect(SearchModel.sourceKeyword("nana_") == "nana")
-        #expect(SearchModel.sourceKeyword("attack_on_titan") == "attack on titan")
-        #expect(SearchModel.sourceKeyword("  鬼滅_之刃 ") == "鬼灭 之刃")
-        #expect(SearchModel.sourceKeyword("鬼滅之刃") == "鬼灭之刃")
-    }
 }

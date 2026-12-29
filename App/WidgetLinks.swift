@@ -223,6 +223,9 @@ import WidgetData
             // As Settings › Play a URL: `AppLink` let only an http or https address through.
             store.playing = Channel(name: L10n.text("URL Playback"), url: url)
             return .done
+        case let .watch(code):
+            WatchTogether.shared.join(code, store: store)
+            return .done
         case .continueWatching:
             _ = await subscription(store)
             guard let entry = store.visibleHistory.first else {
