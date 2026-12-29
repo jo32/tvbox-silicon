@@ -1821,6 +1821,7 @@ struct FormSettingsView: View {
                         FormLabel(symbol: "tv.and.mediabox.fill", tint: BilibiliMark.blue, title: L10n.text("Cast from the Bilibili App"),
                             subtitle: L10n.text("With your phone on the same network, tap the TV button in a Bilibili video and choose %@.", L10n.text("Yingxia")))
                     }
+                    .settingsSwitch()
                     .onChange(of: receivesCasts) { _, on in
                         if on { BilibiliCastController.shared.start(store) } else { BilibiliCastController.shared.stop() }
                     }
@@ -4535,6 +4536,7 @@ struct AddSubscriptionSheet: View {
                     Toggle(isOn: $checksBeforeImport) {
                         FormLabel(symbol: SubscriptionImportCheck.symbol, tint: .green, title: L10n.text("Check Before Importing"))
                     }
+                    .settingsSwitch()
                     .disabled(store.importing)
                 } footer: { Text(L10n.text("Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are.")) }
                 Section {
