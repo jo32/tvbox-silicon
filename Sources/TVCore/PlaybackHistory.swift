@@ -216,6 +216,23 @@ public struct PlaybackHistoryEntry: Identifiable, Codable, Hashable, Sendable {
     public var watchedEpisodes: [String]?
     public var id: String { context.id }
     public var completed: Bool { duration > 0 && position >= duration - 1 }
+    /// Played into the credits, so Continue goes on to the next episode (#10620): `completed` alone
+    /// wanted the last second, and stopping at the credit roll — the usual place to stop — resumed
+    /// the same episode a minute or two from its end. A marked outro is taken at its word, unless a
+    /// scene after the credits was marked too (`outroTail`), which still has to be watched. With no
+    /// mark, only a long video in its last two minutes and past 92% counts, so a short episode or
+    /// one stopped well before its credits is never called finished. This does not replace
+    /// `completed`: progress, watched marks and resume positions keep the strict meaning.
+    public func finished(outro: EpisodeSkipSettings? = nil) -> Bool {
+        guard duration.isFinite, duration > 0, position.isFinite, position > 0 else { return false }
+        if completed { return true }
+        let remaining = duration - position
+        guard remaining > 0 else { return true }
+        if let outro, outro.outroTail == 0, let range = outro.outro(in: duration) {
+            return position >= range.lowerBound
+        }
+        return duration >= 600 && remaining <= 120 && position / duration >= 0.92
+    }
     public var isWatched: Bool { watched == true && completed }
     public var resumePosition: Double { completed ? 0 : position }
     public var progress: Double { duration > 0 ? min(1, max(0, position / duration)) : 0 }
@@ -275,8 +292,8 @@ public struct PlaybackHistoryEntry: Identifiable, Codable, Hashable, Sendable {
     /// What Continue plays on the video's page: the episode watched last, or, once that one is finished, the next
     /// one on its line. Nil when the details no longer list it or a finished episode was the line's last, so
     /// Play starts the line instead.
-    public func continuation(in episodes: [Episode]) -> Episode? {
-        completed ? EpisodePlaylist(episodes).next(after: context) : context.episode(in: episodes)
+    public func continuation(in episodes: [Episode], outro: EpisodeSkipSettings? = nil) -> Episode? {
+        finished(outro: outro) ? EpisodePlaylist(episodes).next(after: context) : context.episode(in: episodes)
     }
 
     public init(context: PlaybackHistoryContext, position: Double, duration: Double, updatedAt: Date) {
