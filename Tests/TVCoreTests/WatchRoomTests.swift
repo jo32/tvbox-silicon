@@ -1,0 +1,143 @@
+import Foundation
+import Testing
+@testable import TVCore
+
+struct WatchRoomTests {
+    private func episode(_ name: String, flag: String = "L1") -> Episode { Episode(id: flag + name, name: name, address: "a://" + name, flag: flag) }
+
+    @Test func aTitleNeverSaysWhereItPlaysFrom() throws {
+        let title = WatchTitle(name: "X", poster: URL(string: "https://source.example/c.jpg"), backdrop: URL(string: "https://image.tmdb.org/t/p/w1280/b.jpg"))
+        #expect(title.poster == nil)
+        #expect(!String(decoding: try JSONEncoder().encode(title), as: UTF8.self).contains("source.example"))
+    }
+
+    @Test func theSameEpisodeIsFoundInEachViewersSource() {
+        let host = Video(id: "1", name: "Show", episodes: [episode("第1集"), episode("第2集"), episode("第3集")])
+        let title = WatchTitle(name: "Show", season: 1).at(host.episodes[1], in: host)
+        #expect(title.episode == 2 && title.episodeName == nil)
+        #expect(title.episode(in: [episode("EP01"), episode("EP02")])?.name == "EP02")
+        #expect(title.episode(in: [episode("first"), episode("second")])?.name == "second")
+        #expect(title.episode(in: [episode("第1集")]) == nil)
+        // A source that keeps every season under one title has a line for each.
+        let seasons = [episode("第2集", flag: "第1季"), episode("第2集", flag: "第2季")]
+        #expect(WatchTitle(name: "Show", season: 2, episode: 2).episode(in: seasons)?.flag == "第2季")
+        // A film: every source names its one file differently.
+        let film = Video(id: "2", name: "Film", episodes: [episode("HD国语")])
+        let shown = WatchTitle(name: "Film").at(film.episodes[0], in: film)
+        #expect(shown.episode == nil && shown.episodeName == nil)
+        #expect(shown.episode(in: [episode("正片")])?.name == "正片")
+    }
+
+    @Test func aCodeIsReadFromWhatPeoplePaste() {
+        #expect(WatchRoom.code(in: " k7pq 2m9x ") == "K7PQ2M9X")
+        #expect(WatchRoom.code(in: "https://yingxia-watch.getmegaportal.com/K7PQ2M9X") == "K7PQ2M9X")
+        #expect(WatchRoom.code(in: "yingxia://watch/K7PQ2M9X") == "K7PQ2M9X")
+        #expect(WatchRoom.code(in: "https://other.example/K7PQ2M9X") == nil)
+        #expect(WatchRoom.code(in: "K7PQ2M9") == nil)
+        #expect(WatchRoom.code(in: "K7PQ2M90") == nil)
+        #expect(AppLink(url: URL(string: "yingxia://watch/k7pq2m9x")!) == .watch("K7PQ2M9X"))
+        #expect(AppLink(url: AppLink.watch("K7PQ2M9X").url) == .watch("K7PQ2M9X"))
+    }
+
+    @Test func messagesFromTheServerAreRead() throws {
+        let hello = #"{"type":"hello","you":"a","now":5,"room":{"code":"K7PQ2M9X","pass":"p","title":{"name":"X"},"host":"b","locked":false,"started":true,"play":{"playing":true,"position":3,"at":1000},"people":[{"id":"a","name":"A","status":"dancing","joined":1},{"id":"b","name":"B","status":"ready","joined":2,"away":9}],"messages":[]}}"#
+        guard case .hello(let you, let room)? = try #require(WatchEvent.read(hello)).event else { Issue.record("no hello"); return }
+        #expect(you == "a" && room.seated.map(\.id) == ["b", "a"] && room.people[0].status == .choosing && room.people[1].isAway)
+        #expect(try #require(WatchEvent.read(#"{"type":"party"}"#)).event == nil)
+        #expect(WatchEvent.read("pong") == nil)
+    }
+
+    @Test func theFastestAnswerSetsTheClock() {
+        var clock = WatchClock()
+        clock.heard(sent: 0, server: 10_400, received: 800)
+        clock.heard(sent: 1000, server: 11_020, received: 1040)
+        #expect(clock.offset == 10_000)
+        clock.heard(sent: 2000, server: 12_900, received: 3000)
+        #expect(clock.offset == 10_000)
+    }
+}
+
+struct WatchSyncTests {
+    private typealias Player = WatchSync.Player
+    private let room = WatchPlay(playing: true, position: 100, at: 0)
+    private func at(_ position: Double, paused: Bool = false, buffering: Bool = false, active: Bool = true) -> Player {
+        Player(position: position, duration: 3600, paused: paused, buffering: buffering, active: active)
+    }
+
+    @Test func aViewersPauseIsToldOnce() {
+        var sync = WatchSync()
+        #expect(sync.step(at(110), room: room, at: 10_000) == [])
+        #expect(sync.step(at(110.4, paused: true), room: room, at: 10_500) == [.speed(nil), .tell(playing: false, position: 110.4, seek: false)])
+        #expect(sync.step(at(110.4, paused: true), room: WatchPlay(playing: false, position: 110.4, at: 10_500), at: 11_000) == [])
+    }
+
+    @Test func theRoomsPauseIsFollowedAndNotToldBack() {
+        var sync = WatchSync()
+        _ = sync.step(at(110), room: room, at: 10_000)
+        let paused = WatchPlay(playing: false, position: 110.2, at: 10_200)
+        sync.roomChanged(at: 10_200)
+        #expect(sync.step(at(110.5), room: paused, at: 10_500) == [.pause])
+        #expect(sync.step(at(110.5, paused: true), room: paused, at: 11_000) == [])
+        #expect(sync.step(at(110.5, paused: true), room: paused, at: 13_000) == [])
+    }
+
+    @Test func aViewersSkipIsToldAndASlowConnectionIsNot() {
+        var sync = WatchSync()
+        _ = sync.step(at(110), room: room, at: 10_000)
+        #expect(sync.step(at(125.5), room: room, at: 10_500) == [.speed(nil), .tell(playing: true, position: 125.5, seek: true)])
+        var slow = WatchSync()
+        _ = slow.step(at(110), room: room, at: 10_000)
+        #expect(slow.step(at(110, buffering: true), room: room, at: 10_500) == [])
+        #expect(slow.step(at(110, buffering: true), room: room, at: 14_000) == [])
+        #expect(slow.step(at(110.1), room: room, at: 14_500) == [.seek(114.8)])
+    }
+
+    @Test func aSmallLagIsCaughtUpWithoutAJump() {
+        var sync = WatchSync()
+        #expect(sync.step(at(109), room: room, at: 10_000) == [.speed(1.05)])
+        #expect(sync.step(at(109.88), room: room, at: 10_000) == [.speed(1.05)])
+        #expect(sync.step(at(110.45), room: room, at: 10_500) == [.speed(nil)])
+        #expect(sync.step(at(110.75), room: room, at: 11_000) == [])
+        #expect(sync.step(at(112), room: room, at: 11_500) == [.speed(0.95)])
+    }
+
+    @Test func nothingRunsBeforeTheCountdownEnds() {
+        var sync = WatchSync()
+        let start = WatchPlay(playing: true, position: 0, at: 5000)
+        #expect(sync.step(at(0.1), room: start, at: 3000) == [.pause])
+        #expect(sync.step(at(0.2, paused: true), room: start, at: 4800) == [])
+        #expect(sync.step(at(0.2, paused: true), room: start, at: 5100) == [.play])
+    }
+
+    @Test func leavingTheAppPausesNobodyElse() {
+        var sync = WatchSync()
+        _ = sync.step(at(110), room: room, at: 10_000)
+        #expect(sync.step(at(110.2, paused: true, active: false), room: room, at: 10_500) == [])
+        #expect(sync.step(at(110.2, paused: true), room: room, at: 60_000) == [.seek(160), .play])
+    }
+
+    @Test func jumpsThatDontLandWaitLonger() {
+        var sync = WatchSync(), jumps: [Double] = []
+        for tick in 0..<60 {
+            let now = 100_000 + Double(tick) * 500
+            // A line so slow that every jump leaves it where it was, playing a little.
+            if sync.step(at(100 + Double(tick) * 0.1), room: room, at: now).contains(where: { if case .seek = $0 { true } else { false } }) { jumps.append(now) }
+        }
+        #expect(jumps.count < 9)
+        #expect(zip(jumps, jumps.dropFirst()).map { $1 - $0 }.last! >= 7500)
+    }
+
+    @Test func aCopyWithItsOwnIntroStaysLinedUp() {
+        var sync = WatchSync()
+        sync.ahead = 12
+        #expect(sync.step(at(122), room: room, at: 10_000) == [])
+        #expect(sync.step(at(122.2, paused: true), room: room, at: 10_500).last == .tell(playing: false, position: 110.2, seek: false))
+    }
+
+    @Test func theEndOfAnEpisodeIsNotAPause() {
+        var sync = WatchSync()
+        let late = WatchPlay(playing: true, position: 3590, at: 0)
+        _ = sync.step(at(3599), room: late, at: 9000)
+        #expect(sync.step(at(3600, paused: true), room: late, at: 10_000) == [])
+    }
+}
