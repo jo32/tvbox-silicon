@@ -6120,7 +6120,7 @@ struct VideoDetailView: View {
         // The clock and battery stay above the player, light on its black as iOS picks in either appearance (#514);
         // in Full Screen the player shows them with its controls (#901).
         .toolbar(.hidden, for: .navigationBar)
-        .background { EdgeSwipeBack(enabled: !fullScreen, pictureHeight: playerHeight, goBack: { dismiss() }) }
+        .background { EdgeSwipeBack(enabled: !fullScreen, pictureHeight: playerHeight, goBack: leaveWatchPage) }
         .toolbar(.hidden, for: .tabBar)
         .background { HoldTabBarHidden(givesStripToPage: true) }
         .onAppear {
@@ -6139,7 +6139,10 @@ struct VideoDetailView: View {
             let unfolded = WatchPage.unfolded
             // Leaving the page ends its playback, as the full-screen player's Back does. Unfolding iPhone Duo to its
             // inner display hands playback over to the full-screen cover instead (#1967, #1528, #2103).
-            if !unfolded, watchChannel != nil { store.playing = nil }
+            if !unfolded {
+                if watchChannel != nil { store.playing = nil }
+                if let id = store.resumingHistoryID, watchScopes.contains(id) { store.cancelResume() }
+            }
             store.watchPageScopes.subtract(watchScopes)
             store.watchPageScopes.subtract(store.switchedSourceScopes.filter { watchScopes.contains($0.value) }.map(\.key))
             if fullScreen {
@@ -6294,6 +6297,14 @@ struct VideoDetailView: View {
     @MainActor private static var qaOpenedAll = false
     #endif
 
+    /// Stops any in-flight load, history resume, or active playback right away when leaving the watch page (#10937).
+    private func leaveWatchPage() {
+        requestTask?.cancel()
+        if let id = store.resumingHistoryID, watchScopes.contains(id) { store.cancelResume() }
+        if watchChannel != nil { store.playing = nil }
+        dismiss()
+    }
+
     @ViewBuilder private var watchPlayer: some View {
         // One cover from opening the page to the first picture: the player's own wait stays under it, so nothing
         // swaps or flickers on the way.
@@ -6301,7 +6312,7 @@ struct VideoDetailView: View {
         ZStack {
             if let channel = watchChannel {
                 PlaybackView(channel: channel, watch: WatchPlayback(fullScreen: fullScreen, toggleFullScreen: setFullScreen,
-                                                                    leave: { if showsPadPage { stopPadPlayer() } else { dismiss() } }, stops: showsPadPage,
+                                                                    leave: { if showsPadPage { stopPadPlayer() } else { leaveWatchPage() } }, stops: showsPadPage,
                                                                     started: { playerStarted = $0 }, opened: { playerSession = $0 }))
             }
             if covered { watchCover.transition(.opacity) }
@@ -6385,7 +6396,7 @@ struct VideoDetailView: View {
                 // Always there, while an episode starts too: hidden until a tap, Back took two (#801). An iPad's page
                 // has the navigation bar's Back, so its player only offers to stop what is starting.
                 if !showsPadPage {
-                    Button { dismiss() } label: { Image(systemName: "chevron.backward").font(.headline).frame(width: 22, height: 22) }
+                    Button { leaveWatchPage() } label: { Image(systemName: "chevron.backward").font(.headline).frame(width: 22, height: 22) }
                         .chromeButton()
                         .accessibilityLabel(L10n.text("Back"))
                         .padding(8)
@@ -7822,7 +7833,10 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         Controller(usesPresentingTabBar: usesPresentingTabBar, givesStripToPage: givesStripToPage)
     }
     func updateUIViewController(_ controller: Controller, context: Context) {}
-    static func dismantleUIViewController(_ controller: Controller, coordinator: Coordinator) { controller.handBack() }
+    static func dismantleUIViewController(_ controller: Controller, coordinator: Coordinator) {
+        controller.handBack()
+        if #available(iOS 26, *) { controller.showBarLeftHidden() }
+    }
 
     final class Controller: UIViewController {
         private let usesPresentingTabBar: Bool
@@ -7842,6 +7856,8 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
 
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
+            if let tabs = tabBarController { leftTabs = tabs }
+            if let stack = navigationController { leftStack = stack }
             // Not while a finger drags the page back into view: it may let go, and the page on top keep its bar.
             if #available(iOS 26, *), transitionCoordinator?.isInteractive != true { hideBarShownEarly() }
         }
@@ -7869,7 +7885,8 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
             handBack()
-            leftTabs = tabBarController; leftStack = navigationController
+            if let tabs = tabBarController { leftTabs = tabs }
+            if let stack = navigationController { leftStack = stack }
             if #available(iOS 26, *) { showBarAsPageShrinks() }
         }
 
@@ -7887,25 +7904,44 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
             } else {
                 tabs.setTabBarHidden(false, animated: true)
             }
-            coordinator.animate(alongsideTransition: nil) { [weak tabs] context in
-                if context.isCancelled { tabs?.setTabBarHidden(true, animated: false) }
+            coordinator.animate(alongsideTransition: nil) { [weak tabs, weak stack] context in
+                if context.isCancelled {
+                    tabs?.setTabBarHidden(true, animated: false)
+                } else {
+                    DispatchQueue.main.async { Self.restoreBarIfNeeded(tabs: tabs, stack: stack) }
+                }
             }
         }
 
         private weak var leftTabs: UITabBarController?
         private weak var leftStack: UINavigationController?
 
-        /// Gone back from before it had finished opening, the page's hide could land after it had left, and the page behind
-        /// stayed without its bar until another was opened (#10355). Looked at again once everything has settled.
-        @available(iOS 26, *) private func showBarLeftHidden() {
+        /// Gone back from before it had finished opening or loading, the page's hide could land after it had left, and the
+        /// page behind stayed without its bar until another was opened (#10355, #10937). Looked at again once everything has
+        /// settled, including after the zoom transition completes.
+        @available(iOS 26, *) func showBarLeftHidden() {
             guard let tabs = leftTabs, let stack = leftStack else { return }
             leftTabs = nil; leftStack = nil
-            for wait in [0.1, 0.6, 1.5] {
+            for wait in [0.1, 0.5, 1.0, 1.8, 2.8, 4.0] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak tabs, weak stack] in
-                    guard let tabs, tabs.isTabBarHidden, let stack, stack.viewIfLoaded?.window != nil, stack.transitionCoordinator == nil,
-                          let page = stack.topViewController, !Self.holdsBar(page) else { return }
-                    tabs.setTabBarHidden(false, animated: true)
+                    Self.restoreBarIfNeeded(tabs: tabs, stack: stack)
                 }
+            }
+        }
+
+        @available(iOS 26, *) private static func restoreBarIfNeeded(tabs: UITabBarController?, stack: UINavigationController?) {
+            guard let tabs, let stack, stack.viewIfLoaded?.window != nil,
+                  let page = stack.topViewController, !holdsBar(page) else { return }
+            if let coordinator = stack.transitionCoordinator {
+                coordinator.animate(alongsideTransition: nil) { [weak tabs, weak stack] _ in
+                    DispatchQueue.main.async { restoreBarIfNeeded(tabs: tabs, stack: stack) }
+                }
+                return
+            }
+            if tabs.isTabBarHidden {
+                tabs.setTabBarHidden(false, animated: true)
+            } else if tabs.tabBar.isHidden {
+                tabs.tabBar.isHidden = false
             }
         }
 
