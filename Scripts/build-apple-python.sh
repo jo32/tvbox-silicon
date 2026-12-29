@@ -53,7 +53,7 @@ rm -rf "$DEST/Frameworks/Python.framework/Headers"
 
 # The standard library, without what an app never runs (tests, GUI, installers, the REPL's docs).
 EXCLUDES=(--exclude '__pycache__' --exclude 'test/' --exclude 'idlelib/' --exclude 'tkinter/' --exclude 'turtledemo/'
-  --exclude 'ensurepip/' --exclude 'pydoc_data/' --exclude '_pyrepl/' --exclude 'venv/' --exclude '/python*/turtle.py' --exclude 'site-packages/' --exclude 'config-*/' --exclude 'libpython*.dylib'
+  --exclude 'ensurepip/' --exclude 'pydoc_data/' --exclude 'venv/' --exclude '/python*/turtle.py' --exclude 'site-packages/' --exclude 'config-*/' --exclude 'libpython*.dylib'
   --exclude '_test*' --exclude '_ctypes_test*' --exclude 'xxlimited*' --exclude 'xxsubtype*' --exclude '_xxtestfuzz*')
 rsync -a "${EXCLUDES[@]}" "$XCFRAMEWORK/lib/" "$DEST/python/lib/"
 rsync -a "${EXCLUDES[@]}" "$XCFRAMEWORK/$SLICE/lib-arm64/" "$DEST/python/lib/"
