@@ -80,3 +80,27 @@ extension LivePlugins {
         update { saved in saved.sources = sources; saved.installed = installed }
     }
 }
+
+/// A profile's live plugins in a backup (#10320). The main profile's are the document's own `livePluginSources` and
+/// `livePlugins`, where every build reads them; another profile's ride in its `ProfileBackup.livePlugins`.
+public struct ProfileLivePlugins: Codable, Sendable, Equatable {
+    public var sources: [BackupLiveSource] = []
+    public var plugins: [BackupLivePlugin] = []
+
+    public init(sources: [BackupLiveSource] = [], plugins: [BackupLivePlugin] = []) {
+        self.sources = sources; self.plugins = plugins
+    }
+
+    public init(_ library: LivePlugins) {
+        self.init(sources: library.sources.map { BackupLiveSource(url: $0.url, name: $0.name) }, plugins: library.installed.map(BackupLivePlugin.init))
+    }
+
+    enum CodingKeys: String, CodingKey { case sources, plugins }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sources = c.lossy(.sources); plugins = c.lossy(.plugins)
+    }
+
+    public var count: Int { sources.count + plugins.count }
+}

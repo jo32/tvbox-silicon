@@ -38,7 +38,7 @@ extension BackupDocument {
         case .musicSources: musicSources.count + musicExtensions.count
         case .bookSources: bookLists.count
         case .comicSources: comicSourceCount
-        case .liveSources: livePluginSources.count + livePlugins.count
+        case .liveSources: liveSourceCount
         case .subtitleSources: subtitleSources?.count ?? 0
         case .danmakuServers: danmakuServers.count
         case .servers: servers.count
@@ -101,6 +101,7 @@ extension ProfileBackup {
         if picked.contains(.settings) { copy.settings = settings; copy.settingsKeys = settingsKeys } else { copy.settingsKeys = [] }
         // The profile's own comics (#7714, #7700) go with the Comics and Comic Sources parts, as the main profile's do.
         copy.comics = comics?.only(picked)
+        if picked.contains(.liveSources) { copy.livePlugins = livePlugins }
         return copy
     }
 }
