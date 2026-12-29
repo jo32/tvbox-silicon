@@ -1,7 +1,7 @@
 // The host API of Listenify / XPTV music extensions, over the TVBox prelude (which this runs after and
 // which supplies `req`, `local`, `md5X`, timers and the console). See MusicExtensions.swift.
 // An extension is a plain script: its functions (getConfig, getSongs, getPlaylists, getAlbums, getArtists,
-// search, getSongInfo) take and return JSON text.
+// search, getSongInfo, getMusicVideo, getMusicVideos) take and return JSON text.
 const host = globalThis.__host;
 
 const argsify = value => {
