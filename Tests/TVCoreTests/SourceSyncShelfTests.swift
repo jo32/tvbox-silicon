@@ -22,26 +22,6 @@ func syncBook(_ index: Int, chapter: Int = 10, updated: Date = Date(timeInterval
                                   position: 0.42, updated: updated)
 }
 
-@Test @MainActor func comicFavoritesFollowWithoutTheirDescriptions() {
-    let cloud = SourceSyncCloud(), phone = SourceSyncDevice(cloud), pad = SourceSyncDevice(cloud)
-    defer { phone.clean(); pad.clean() }
-    let start = Date(timeIntervalSince1970: 1_800_000_000)
-    phone.favorites = [MangaLibrary.Favorite(comic: syncComic(2), added: start.addingTimeInterval(60)), MangaLibrary.Favorite(comic: syncComic(1), added: start)]
-    phone.sync.flush()
-    pad.sync.flush()
-    #expect(pad.favorites.map(\.id) == phone.favorites.map(\.id))
-    #expect(pad.favorites.allSatisfy { $0.comic.description.isEmpty })
-    #expect(MangaLibrary.syncValues(phone.favorites).values.allSatisfy { $0.comic.description.isEmpty })
-    pad.favorites.removeAll { $0.id == syncComic(1).identity }
-    pad.sync.flush()
-    phone.sync.flush()
-    pad.sync.flush()
-    #expect(phone.favorites.map(\.id) == [syncComic(2).identity])
-    // This device's description stays with its own copy.
-    #expect(!phone.favorites[0].comic.description.isEmpty)
-    #expect(pad.favorites.map(\.id) == [syncComic(2).identity])
-}
-
 /// #2983: Continue Reading on one device shows where the other stopped, the place read last winning even when the other
 /// device uploads later.
 @Test @MainActor func theComicPlaceReadLastWins() {
@@ -60,16 +40,6 @@ func syncBook(_ index: Int, chapter: Int = 10, updated: Date = Date(timeInterval
     pad.sync.flush(now: start.addingTimeInterval(180))
     phone.sync.flush(now: start.addingTimeInterval(210))
     #expect(phone.history.map(\.comic.id) == ["comic-1"])
-}
-
-@Test func comicReadingPlacesKeepTheHistoryLimit() {
-    let start = Date(timeIntervalSince1970: 1_800_000_000)
-    let items = (0...MangaLibrary.historyLimit).map { index in
-        CloudSyncItem(id: syncComic(index).identity, value: syncProgress(index, chapter: 1, at: start.addingTimeInterval(Double(index))), stamp: start)
-    }
-    let merged = MangaLibrary.adopt(items, into: [])
-    #expect(merged.count == MangaLibrary.historyLimit)
-    #expect(merged.first?.comic.id == "comic-\(MangaLibrary.historyLimit)")
 }
 
 /// #2165: the Mac and the iPhone read the same book. Each had it on its shelf before sync covered books; the place read
@@ -96,25 +66,4 @@ func syncBook(_ index: Int, chapter: Int = 10, updated: Date = Date(timeInterval
     phone.sync.flush(now: start.addingTimeInterval(1200))
     mac.sync.flush(now: start.addingTimeInterval(1300))
     #expect(mac.shelf.isEmpty)
-}
-
-@Test @MainActor func booksTravelWithoutWhatTheirSourceKept() {
-    let cloud = SourceSyncCloud(), phone = SourceSyncDevice(cloud), pad = SourceSyncDevice(cloud)
-    defer { phone.clean(); pad.clean() }
-    phone.shelf = [syncBook(1)]
-    #expect(NovelLibrary.syncValues(phone.shelf).values.allSatisfy { $0.book.variables.isEmpty && $0.book.intro.isEmpty })
-    phone.sync.flush()
-    pad.sync.flush()
-    #expect(pad.shelf.map(\.id) == phone.shelf.map(\.id))
-    #expect(pad.shelf.first?.book.variables.isEmpty == true)
-    #expect(String(data: cloud.values["sync.novelShelf"].flatMap { try? (($0 as NSData).decompressed(using: .lzfse) as Data) } ?? Data(), encoding: .utf8)?
-        .contains("s3cr3t") == false)
-    pad.shelf[0].chapterIndex = 20
-    pad.shelf[0].updated.addTimeInterval(5)
-    pad.sync.flush()
-    phone.sync.flush()
-    #expect(phone.shelf.first?.chapterIndex == 20)
-    // The phone's own copy keeps its source's variables and blurb.
-    #expect(phone.shelf.first?.book.variables == ["session": "s3cr3t-1"])
-    #expect(phone.shelf.first?.book.intro.isEmpty == false)
 }

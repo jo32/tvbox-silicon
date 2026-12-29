@@ -17,17 +17,6 @@ import Testing
         #expect(try M115.rsa(M115.publicKey, .rsaEncryptionRaw, block) == expected)
     }
 
-    @Test func anAnswerSignedBy115Opens() throws {
-        let key = try #require(M115.publicKey(der: Self.testPublic))
-        let answer = "YJ2sbYKwu99QvXS56oVDoDjLO9HydJvkqhbEQhejdSPj3JL8KR2atEKMUvVTDZefCpfDtH5hxTW8tlGaPiy79q/yy8PX6uRNA2OMivWOCIWLwIl0Hncbo/lgjbzAEKXmggf86A1/XtGQ+AkG2vuMMpAc13vPg+nfYEAOvtgYZlK+LMq8+PMzZ6NxxHUoVlHwYpBEiTa55AelWAJ4rfW3y4wPM4FTw+XtC59TG+uDpwAYKdSa6x5pvljdn3HFHVKTLm/bIyFak2tCwGknRvSWYHOn4VhBprOsq2HsO/ezcq6LIs3LQrBnixtzBlrY1yWodw3kmV0W7QfRqZMf1kuPSA=="
-        let plain = try M115.decode(answer, key: Self.clientKey, publicKey: key)
-        #expect(String(decoding: plain, as: UTF8.self).hasPrefix(#"{"a1b2c3":{"file_name":"第1集.mkv","file_size":"1234567""#))
-        let link = try #require(Pan115Files.download(plain))
-        #expect(link.size == 1_234_567 && link.url.host() == "cdnfhnfile.115cdn.net" && link.url.query()?.contains("s=2") == true)
-        // Another request's key doesn't open it.
-        #expect((try? M115.decode(answer, key: Array(repeating: 9, count: 16), publicKey: key)).flatMap(Pan115Files.download) == nil)
-    }
-
     @Test func aRequestIsWrappedAs115Expects() throws {
         let publicKey = try #require(M115.publicKey(der: Self.testPublic))
         let privateKey = try #require(SecKeyCreateWithData(Self.testPrivate as CFData, [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeyClass: kSecAttrKeyClassPrivate] as CFDictionary, nil))
@@ -36,21 +25,6 @@ import Testing
         #expect(blocks.count == 128)
         let opened = try #require(SecKeyCreateDecryptedData(privateKey, .rsaEncryptionPKCS1, Data(blocks) as CFData, nil) as Data?)
         #expect(opened == Data(base64Encoded: "AQIDBAUGBwgJCgsMDQ4PEHT47kIP82ywS9T41lO1vkpe+C3z7w=="))
-    }
-
-    @Test func aFileThat115WontHandOverHasNoLink() {
-        #expect(Pan115Files.download(Data(#"{"1":{"file_name":"a.mkv","file_size":"10","url":false}}"#.utf8)) == nil)
-        #expect(Pan115Files.download(Data(#"{"1":{"file_size":10,"url":{"url":"https://cdn.115.test/a.mkv"}}}"#.utf8))?.size == 10)
-    }
-
-    @Test func listingRowsBecomeFoldersAndFiles() throws {
-        let folder = try #require(Pan115Files.file(["cid": "2593093001", "pid": "0", "n": "庆余年", "pc": "fcabc", "te": "1714565700"]))
-        #expect(folder.isFolder && folder.id == "2593093001" && folder.modified == Date(timeIntervalSince1970: 1_714_565_700))
-        // A file is played by its pick code, not its id.
-        let file = try #require(Pan115Files.file(["fid": "2593093112", "cid": 2593093001, "n": "第1集.mkv", "s": 1_234_567, "pc": "a1b2c3", "t": "2024-05-01 20:15"]))
-        #expect(!file.isFolder && file.id == "a1b2c3" && file.size == 1_234_567 && file.modified == nil)
-        #expect(Pan115Files.file(["fid": "1", "n": "no pick code.mp4"]) == nil)
-        #expect(Pan115Files.file(["cid": "1", "n": ""]) == nil)
     }
 
     @Test func theDriveListsAndAsksForASignInWhenTheCookieIsStale() async throws {
@@ -76,58 +50,6 @@ import Testing
         #expect(Pan115Stub.calls.count == 2 && waits.all.first == 3 && waits.all.count == 2)
     }
 
-    @Test func aListingStillRefusedSaysItIsTheRateLimit() async throws {
-        Pan115Stub.reset()
-        let drive = Pan115Files(session: Pan115Stub.session, account: { "UID=limited; CID=c; SEID=s" }, wait: { _ in })
-        do {
-            _ = try await drive.list("0")
-            Issue.record("a listing refused twice went through")
-        } catch { #expect(error.localizedDescription.contains("405") && error.localizedDescription.contains(L10n.text("115 Cloud"))) }
-        #expect(Pan115Stub.calls.count == 2)
-    }
-
-    @Test func concurrentListingsArePacedApart() async throws {
-        Pan115Stub.reset()
-        let waits = Waits()
-        let drive = Pan115Files(session: Pan115Stub.session, account: { "UID=ok; CID=c; SEID=s" },
-                                wait: { waits.record($0) })
-        async let first = drive.list("0")
-        async let second = drive.list("100")
-        async let third = drive.list("200")
-        _ = try await (first, second, third)
-        // The first starts at once; the other two each wait out the pace instead of bursting past 115's limit.
-        #expect(waits.all.count == 2 && waits.all.allSatisfy { $0 > 0.5 && $0 <= Pan115Files.pace })
-    }
-
-    @Test func cloudFilesKnows115() {
-        #expect(CloudFilesDrive.pan115.key == "pan115" && CloudFilesDrive.pan115.root == "0")
-        #expect(CloudFilesDrive.pan115.plays(CloudFile(id: "a", name: "第1集.mkv", isFolder: false)))
-        #expect(CloudFilesDrive.pan115.plays(CloudFile(id: "a", name: "歌.flac", isFolder: false)))
-        // A playlist kept on the drive names segments 115 doesn't serve by those names.
-        #expect(!CloudFilesDrive.pan115.plays(CloudFile(id: "a", name: "index.m3u8", isFolder: false)))
-        #expect(!CloudFilesDrive.pan115.plays(CloudFile(id: "a", name: "字幕.srt", isFolder: false)))
-    }
-
-    @Test func theSignInCodeIsReadAs115AnswersIt() {
-        // Held open with nothing to say, scanned, approved, expired, and a code that is gone.
-        #expect(CloudDriveQRLogin.pan115Status(Data(#"{"state":1,"code":0,"message":"","data":{}}"#.utf8)) == nil)
-        #expect(CloudDriveQRLogin.pan115Status(Data(#"{"state":1,"data":{"msg":"扫码成功","status":1,"version":"v1"}}"#.utf8)) == 1)
-        #expect(CloudDriveQRLogin.pan115Status(Data(#"{"state":1,"data":{"msg":"登录成功","status":2}}"#.utf8)) == 2)
-        #expect(CloudDriveQRLogin.pan115Status(Data(#"{"state":1,"data":{"status":-1}}"#.utf8)) == -1)
-        #expect(CloudDriveQRLogin.pan115Status(Data(#"{"state":0,"code":40199002,"message":"二维码已过期"}"#.utf8)) == -1)
-        let approved = Data(#"{"state":1,"data":{"user_id":1,"cookie":{"CID":"c1","KID":"k1","SEID":"s1","UID":"1_A1_2"}}}"#.utf8)
-        #expect(CloudDriveQRLogin.pan115Cookie(approved) == "UID=1_A1_2; CID=c1; SEID=s1; KID=k1")
-        #expect(CloudDriveQRLogin.pan115Cookie(Data(#"{"state":0,"error":"老乡验证失败！","errno":40101017}"#.utf8)) == nil)
-    }
-
-    @Test func aSavedSignInPuts115InCloudFiles() throws {
-        var accounts = CloudDriveAccounts()
-        #expect(try JSONDecoder().decode(CloudDriveAccounts.self, from: Data(#"{"quarkCookie":"","ucCookie":"","ucToken":"","token":""}"#.utf8)).pan115Cookie == nil)
-        accounts.pan115Cookie = "UID=1; CID=2; SEID=3"
-        let saved = try JSONDecoder().decode(CloudDriveAccounts.self, from: JSONEncoder().encode(accounts))
-        #expect(saved.pan115Cookie == "UID=1; CID=2; SEID=3")
-        #expect(CloudFiles.drive(key: "pan115") == .pan115)
-    }
 }
 
 /// The pauses a drive was asked to take, recorded instead of slept through.

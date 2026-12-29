@@ -65,7 +65,7 @@ public enum SubscriptionAutoUpdate: Int, CaseIterable, Identifiable, Sendable {
 public enum SourceRefresh {
     /// What kind of item an update was for. The order is the order the failure list shows them in.
     public enum Kind: Int, Sendable, Comparable, CaseIterable {
-        case subscription, bookSourceList, lxSource, musicExtension, comicSource, comicSourceList, livePlugin, livePluginSource
+        case subscription, bookSourceList, lxSource, musicExtension, comicSource, comicSourceList, livePlugin, livePluginSource, playerLayout
 
         /// The heading the item is listed under; a source list goes with the sources it serves.
         public var title: String {
@@ -76,6 +76,7 @@ public enum SourceRefresh {
             case .musicExtension: L10n.text("Music Extensions")
             case .comicSource, .comicSourceList: L10n.text("Comic Sources")
             case .livePlugin, .livePluginSource: L10n.text("Live Plugins")
+            case .playerLayout: L10n.text("Player Layouts")
             }
         }
 
@@ -106,7 +107,8 @@ public enum SourceRefresh {
             { await LXSourceLibrary.shared.refreshAll(mode) },
             { await MusicExtensionLibrary.shared.refreshAll(mode) },
             { await MangaSources.shared.refreshAll(mode) },
-            { await LivePlugins.shared.refreshAll(mode) }
+            { await LivePlugins.shared.refreshAll(mode) },
+            { await PlayerLayoutLibrary.shared.refreshAll(mode) }
         ]
         return await withTaskGroup(of: [Failure].self) { group in
             var failures: [Failure] = []

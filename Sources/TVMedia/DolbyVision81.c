@@ -314,6 +314,45 @@ static int64_t coefficient(Bits *b, int coefType, int denom, int isSigned) {
     return (int64_t)((double)number.value * (double)((int64_t)1 << denom));
 }
 
+/// The mapping curves of a frame, from its `mapping_color_space` on: a curve in pieces per component. With `residual` the
+/// quantizer of an enhancement layer is declared among them. Returns 0, or -1 when they cannot be read.
+static int rpu_curves(Bits *b, int coefType, int denom, int blDepth, int residual, TVMEnhancement *out) {
+    get_ue(b); get_ue(b);
+    for (int c = 0; c < 3; c++) {
+        uint64_t pivots = get_ue(b) + 2;
+        if (pivots > 9) return -1;
+        out->pivots[c] = (int)pivots;
+        unsigned sum = 0;
+        for (uint64_t i = 0; i < pivots; i++) { sum += (unsigned)get(b, blDepth); out->pivot[c][i] = (uint16_t)sum; }
+    }
+    if (residual) {
+        if (get(b, 3) != 0) return -1;
+        get(b, blDepth); get(b, blDepth);
+    }
+    get_ue(b); get_ue(b);
+    for (int c = 0; c < 3; c++) {
+        for (int piece = 0; piece < out->pivots[c] - 1; piece++) {
+            uint64_t method = get_ue(b);
+            if (method == 0) {
+                uint64_t order = get_ue(b);
+                if (order > 1 || (order == 0 && get(b, 1))) return -1;
+                out->order[c][piece] = (int)order + 1;
+                for (uint64_t i = 0; i < order + 2; i++) out->poly[c][piece][i] = coefficient(b, coefType, denom, 1);
+            } else if (method == 1) {
+                uint64_t order = get(b, 2);
+                if (order > 2) return -1;
+                out->regression[c][piece] = 1;
+                out->order[c][piece] = (int)order + 1;
+                out->mmrConstant[c][piece] = coefficient(b, coefType, denom, 1);
+                for (uint64_t o = 0; o <= order; o++)
+                    for (int i = 0; i < 7; i++) out->mmr[c][piece][o][i] = coefficient(b, coefType, denom, 1);
+            } else return -1;
+            if (b->bad) return -1;
+        }
+    }
+    return b->bad ? -1 : 0;
+}
+
 static int rpu_enhancement(const uint8_t *rpu, size_t size, TVMEnhancement *out) {
     size_t end = size;
     while (end > 0 && rpu[end - 1] == 0) end--;
@@ -340,37 +379,8 @@ static int rpu_enhancement(const uint8_t *rpu, size_t size, TVMEnhancement *out)
     memset(out, 0, sizeof *out);
     out->blDepth = (int)blDepth; out->elDepth = (int)elDepth; out->vdrDepth = (int)vdrDepth; out->denom = (int)denom;
     const int coefBits = (int)denom;
-    get_ue(&b); get_ue(&b); get_ue(&b);
-    for (int c = 0; c < 3; c++) {
-        uint64_t pivots = get_ue(&b) + 2;
-        if (pivots > 9) return -1;
-        out->pivots[c] = (int)pivots;
-        unsigned sum = 0;
-        for (uint64_t i = 0; i < pivots; i++) { sum += (unsigned)get(&b, (int)blDepth); out->pivot[c][i] = (uint16_t)sum; }
-    }
-    if (get(&b, 3) != 0) return -1;
-    get(&b, (int)blDepth); get(&b, (int)blDepth);
-    get_ue(&b); get_ue(&b);
-    for (int c = 0; c < 3; c++) {
-        for (int piece = 0; piece < out->pivots[c] - 1; piece++) {
-            uint64_t method = get_ue(&b);
-            if (method == 0) {
-                uint64_t order = get_ue(&b);
-                if (order > 1 || (order == 0 && get(&b, 1))) return -1;
-                out->order[c][piece] = (int)order + 1;
-                for (uint64_t i = 0; i < order + 2; i++) out->poly[c][piece][i] = coefficient(&b, (int)coefType, coefBits, 1);
-            } else if (method == 1) {
-                uint64_t order = get(&b, 2);
-                if (order > 2) return -1;
-                out->regression[c][piece] = 1;
-                out->order[c][piece] = (int)order + 1;
-                out->mmrConstant[c][piece] = coefficient(&b, (int)coefType, coefBits, 1);
-                for (uint64_t o = 0; o <= order; o++)
-                    for (int i = 0; i < 7; i++) out->mmr[c][piece][o][i] = coefficient(&b, (int)coefType, coefBits, 1);
-            } else return -1;
-            if (b.bad) return -1;
-        }
-    }
+    get_ue(&b);
+    if (rpu_curves(&b, (int)coefType, coefBits, (int)blDepth, 1, out) < 0) return -1;
     int minimal = 1;
     for (int c = 0; c < 3; c++) {
         out->offset[c] = (int)get(&b, (int)elDepth);
@@ -395,6 +405,98 @@ int tvm_dovi_enhancement(const uint8_t *nal, size_t size, TVMEnhancement *out) {
     int result = rpu_enhancement(plain, length, out);
     free(plain);
     return result;
+}
+
+// MARK: Dolby Vision 5
+
+/// The profile 5 mapping of an RPU without emulation prevention: vdr_rpu_profile 0 on a full-range picture, as FFmpeg
+/// tells it too. The colour matrices follow the curves (vdr_dm_data).
+static int rpu_reshaping(const uint8_t *rpu, size_t size, TVMReshaping *out) {
+    size_t end = size;
+    while (end > 0 && rpu[end - 1] == 0) end--;
+    if (end < 7 || rpu[0] != 0x19 || rpu[end - 1] != 0x80) return -1;
+    const size_t crcAt = end - 5;
+    const uint32_t crc = (uint32_t)rpu[crcAt] << 24 | (uint32_t)rpu[crcAt + 1] << 16 | (uint32_t)rpu[crcAt + 2] << 8 | rpu[crcAt + 3];
+    if (rpu_crc(rpu + 1, crcAt - 1) != crc) return -1;
+    Bits b = {rpu, crcAt * 8, 8, 0};
+    unsigned type = (unsigned)get(&b, 6), format = (unsigned)get(&b, 11), profile = (unsigned)get(&b, 4);
+    get(&b, 4);
+    if (type != 2 || !get(&b, 1) || (format & 0x700) || profile != 0) return b.bad ? -1 : 0;
+    get(&b, 1);
+    const unsigned coefType = (unsigned)get(&b, 2);
+    const uint64_t denom = coefType == 0 ? get_ue(&b) : 23;
+    get(&b, 2);
+    const unsigned fullRange = (unsigned)get(&b, 1);
+    const uint64_t blDepth = get_ue(&b) + 8;
+    get_ue(&b); get_ue(&b);
+    get(&b, 4);
+    get(&b, 1);
+    const unsigned noResidual = (unsigned)get(&b, 1), dmPresent = (unsigned)get(&b, 1), usePrevious = (unsigned)get(&b, 1);
+    if (b.bad || coefType > 1 || denom > 23 || blDepth > 16) return -1;
+    if (!fullRange) return 0;
+    if (usePrevious) return 2;
+    if (!noResidual || !dmPresent) return -1;
+    TVMEnhancement curves;
+    memset(&curves, 0, sizeof curves);
+    get_ue(&b);
+    if (rpu_curves(&b, (int)coefType, (int)denom, (int)blDepth, 0, &curves) < 0) return -1;
+    get_ue(&b); get_ue(&b); get_ue(&b);
+    float matrix[9], offset[3], lms[9];
+    for (int i = 0; i < 9; i++) matrix[i] = (float)(int16_t)get(&b, 16) / 8192;
+    for (int i = 0; i < 3; i++) offset[i] = (float)((double)get(&b, 32) / (1 << 28));
+    for (int i = 0; i < 9; i++) lms[i] = (float)(int16_t)get(&b, 16) / 16384;
+    if (b.bad) return -1;
+    memset(out, 0, sizeof *out);
+    const float sample = 1.0f / (float)(1 << blDepth), unit = 1.0f / (float)(1 << denom);
+    for (int c = 0; c < 3; c++) {
+        out->pieces[c] = curves.pivots[c] - 1;
+        for (int i = 0; i < curves.pivots[c]; i++) out->pivots[c][i] = curves.pivot[c][i] * sample;
+        for (int i = 0; i < out->pieces[c]; i++) {
+            out->method[c][i] = curves.regression[c][i];
+            if (curves.regression[c][i]) {
+                out->order[c][i] = curves.order[c][i];
+                out->mmrConstant[c][i] = curves.mmrConstant[c][i] * unit;
+                for (int j = 0; j < curves.order[c][i]; j++)
+                    for (int k = 0; k < 7; k++) out->mmr[c][i][j][k] = curves.mmr[c][i][j][k] * unit;
+            } else {
+                for (int k = 0; k <= curves.order[c][i]; k++) out->poly[c][i][k] = curves.poly[c][i][k] * unit;
+            }
+        }
+    }
+    memcpy(out->offset, offset, sizeof offset);
+    memcpy(out->toLMS, matrix, sizeof matrix);
+    tvm_dovi_to_rgb(lms, out->toRGB);
+    return 1;
+}
+
+int tvm_dovi_reshaping(const uint8_t *rpu, size_t size, TVMReshaping *out) {
+    int result = rpu_reshaping(rpu, size, out);
+    if (result >= 0 || size < 3) return result;
+    // As it lies in the stream, with emulation prevention.
+    uint8_t *plain = malloc(size);
+    if (!plain) return -1;
+    size_t length = 0;
+    for (size_t i = 0; i < size; i++) {
+        if (i + 2 < size && rpu[i] == 0 && rpu[i + 1] == 0 && rpu[i + 2] == 3) { plain[length++] = 0; plain[length++] = 0; i += 2; }
+        else plain[length++] = rpu[i];
+    }
+    result = rpu_reshaping(plain, length, out);
+    free(plain);
+    return result;
+}
+
+void tvm_dovi_to_rgb(const float lms[9], float rgb[9]) {
+    // Dolby's LMS is BT.2020-referred Hunt-Pointer-Estevez LMS after the RPU's own matrix; this is its way back to RGB.
+    static const double hpe[9] = {3.064396767855625, -2.165961226711146, 0.1015574148869036,
+                                  -0.65613130540261551, 1.7855694129834121, -0.12943951030147041,
+                                  0.017360633500538487, -0.047244531564539943, 1.0298894699757705};
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            double sum = 0;
+            for (int k = 0; k < 3; k++) sum += hpe[i * 3 + k] * lms[k * 3 + j];
+            rgb[i * 3 + j] = (float)sum;
+        }
+    }
 }
 
 int tvm_enhancement_predict(const TVMEnhancement *m, int c, int bl, int y, int u, int v) {

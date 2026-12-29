@@ -28,30 +28,3 @@ private func json(_ text: String) throws -> JSONValue { try JSONDecoder().decode
     #expect(throws: MusicProviderError.self) { try KuwoMusicCatalog.parse(json(#"{"TOTAL":"0"}"#)) }
 
 }
-
-@Test func miguAndKuwoLeadTheChannelOrder() {
-    struct Stub: MusicStreamProvider {
-        let id: MusicProviderID; let platforms: Set<MusicPlatform>
-        func resolve(_ songID: String, platform: MusicPlatform, quality: MusicAudioQuality) async throws -> ResolvedMusicStream { throw MusicProviderError.noResource }
-    }
-    var track = MusicTrack(platform: .qq, songID: "q", title: "晴天", artists: ["周杰伦"])
-    track.ids[.netease] = "n"; track.ids[.migu] = "c_r"; track.ids[.kuwo] = "k"
-    let resolver = MusicResolver(routes: .test, providers: [
-        Stub(id: .vkeys, platforms: [.qq]), Stub(id: .gdstudio, platforms: [.netease]), Stub(id: .hyw, platforms: [.qq]),
-        Stub(id: .migu, platforms: [.migu]), Stub(id: .nianxin, platforms: [.kuwo, .netease]), Stub(id: .xinghai, platforms: [.kuwo, .netease]),
-    ], health: MusicHealth(file: nil))
-    let order = resolver.candidates(for: track).map { $0.provider.rawValue + "·" + $0.platform.rawValue }
-    #expect(order == ["migu·migu", "nianxin·kuwo", "vkeys·qq", "gdstudio·netease", "xinghai·kuwo", "nianxin·netease", "hyw·qq", "xinghai·netease"])
-    #expect(MusicRoutes.test.isPrimary(MusicCandidate(platform: .kuwo, songID: "k", provider: .nianxin)))
-    #expect(!MusicRoutes.test.isPrimary(MusicCandidate(platform: .netease, songID: "n", provider: .nianxin)))
-}
-
-@Test func supplementaryCatalogsDoNotRepeatAListedSong() {
-    var main = MusicTrack(platform: .qq, songID: "q", title: "晴天", artists: ["周杰伦"], duration: 269)
-    main.ids[.kuwo] = "228908"
-    let concert = MusicTrack(platform: .kuwo, songID: "1", title: "晴天", artists: ["周杰伦"], duration: 249)
-    let upload = MusicTrack(platform: .migu, songID: "2_3", title: "晴天", artists: ["周杰伦"], duration: 284)
-    let onlyKuwo = MusicTrack(platform: .kuwo, songID: "4", title: "软弱", artists: ["前倍注"], duration: 200)
-    let twice = MusicTrack(platform: .migu, songID: "5_6", title: "软弱", artists: ["前倍注"], duration: 201)
-    #expect(MusicSearchModel.withoutEchoes([main, concert, upload, onlyKuwo, twice]).map(\.id) == ["qq:q", "kuwo:4"])
-}

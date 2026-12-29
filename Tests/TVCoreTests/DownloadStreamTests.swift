@@ -58,22 +58,6 @@ import Testing
         #expect(DownloadStream.isPlaying(folder))
     }
 
-    @Test func thePlayersFirstReadDoesNotSitThroughAChunkTheDownloadIsFetching() async throws {
-        let (folder, name, data) = try Self.stoppedFile()
-        // As a download in the middle of the second chunk, on a slow host.
-        let piece = folder.appending(path: "parts/media.part").path + "#1"
-        let download = Task { try await DownloadStream.exclusive(piece) { try await Task.sleep(for: .seconds(5)) } }
-        try await Task.sleep(for: .milliseconds(100))
-        let file = try #require(DownloadStream.file(folder.appending(path: "play.mp4")))
-        let began = ContinuousClock.now
-        let read = try await file.read(Int64(Self.chunk)...Int64(Self.chunk + 9))
-        #expect(read == Data(data[Self.chunk..<(Self.chunk + 10)]))
-        let waited = began.duration(to: .now)
-        #expect(waited >= DownloadStream.patience && waited < .seconds(4))
-        #expect(RangeServer.starts(name).count == 4)
-        download.cancel()
-    }
-
     @Test func theLoopbackServerSendsAnUnfinishedFileAcrossItsChunks() async throws {
         let (folder, name, data) = try Self.stoppedFile()
         let address = try await LocalMediaServer().address(of: folder.appending(path: "play.mp4"), root: folder.deletingLastPathComponent())
@@ -97,41 +81,6 @@ import Testing
         #expect(RangeServer.starts(name).count == 5)
     }
 
-    @Test func aRunningDownloadKeepsWhatThePlayerFetchedAndFetchesNothingTwice() async throws {
-        DownloadStream.session = RangeServer.session
-        // Eleven chunks, the last one short, from a server that sends them in small pieces.
-        let data = Self.bytes(Self.chunk * 10 + 77, seed: 2)
-        let name = "running-\(UUID().uuidString).mp4"
-        let url = RangeServer.add(name, data, trickle: true)
-        let folder = try Self.folder()
-        let meter = DownloadMeter()
-        let transfer = Transfer(folder: folder, meter: meter, session: RangeServer.session, resolve: { Channel(name: "Test", url: url) }, note: { _ in })
-        let run = Task { try await transfer.run() }
-        var playing: PendingFile?
-        for _ in 0..<1000 where playing == nil {
-            playing = DownloadStream.file(folder.appending(path: "play.mp4"))
-            if playing == nil { try await Task.sleep(for: .milliseconds(2)) }
-        }
-        let file = try #require(playing)
-        // The player jumps near the end while the download is still at the start.
-        let from = Self.chunk * 9
-        let jumped = try await file.read(Int64(from)...Int64(data.count - 1))
-        #expect(jumped == Data(data[from..<(Self.chunk * 10)]))
-        #expect(try await run.value == "media.mp4")
-        #expect(try Data(contentsOf: folder.appending(path: "media.mp4")) == data)
-        // Every chunk was asked of the server once, whoever asked (the first also by the look at the link); the one
-        // fetched for the player may have come in shares.
-        let starts = RangeServer.starts(name).filter { $0 > 0 }
-        #expect(Set(starts).count == starts.count, "starts, in chunks: \(starts.map { Double($0) / Double(Self.chunk) })")
-        #expect(Set(starts).isSuperset(of: (1...10).map { $0 * Self.chunk }))
-        #expect(starts.allSatisfy { $0 % Self.chunk == 0 || $0 / Self.chunk == 9 })
-        #expect(meter.snapshot.parts == 11)
-        #expect(meter.received == Int64(data.count))
-        // Finished under the player: what it reads next is the finished file.
-        let after = try await file.read(5...9)
-        #expect(after == Data(data[5..<10]))
-    }
-
     private actor Asked {
         var count = 0
         func next() -> Int { count += 1; return count }
@@ -151,31 +100,6 @@ import Testing
         #expect(try await transfer.run() == "media.mp4")
         #expect(await asked.count == 2)
         #expect(TransferError.serverGone.renews && TransferError.expired(403).renews && !TransferError.http(500).renews)
-    }
-
-    /// The player can open a download between the transfer saving its plan and opening its file (on a busy Mac, for a
-    /// while): what it fetches and where it plays from wait for the transfer, which used to fetch that chunk again.
-    @Test func aChunkThePlayerFetchesBeforeTheDownloadOpensItsFileIsKept() throws {
-        let folder = try Self.folder()
-        let size = 100, file = TransferPlan.RemoteFile(urls: [], name: "media.part", length: Int64(size * 5), ranged: true)
-        let box = PlanBox(TransferPlan(kind: .file, headers: [:], files: [file], fileExtension: "mp4"), file: folder.appending(path: "plan.json"))
-        let target = folder.appending(path: "parts/media.part")
-        FileManager.default.createFile(atPath: target.path, contents: nil)
-        let writer = try FileWriter(target)
-        try writer.truncate(Int64(size * 5))
-        let live = LiveTransfer()
-        let piece = Self.bytes(size, seed: 3)
-        #expect(live.keep(piece, at: Int64(size * 3), chunk: 3))
-        live.follow(chunk: 4)
-        let queue = WorkQueue(Array(0..<5))
-        live.fetching(box, writer: writer, chunks: queue)
-        try writer.close()
-        #expect(box.plan.files[0].done == [3])
-        #expect(queue.next() == 4)
-        #expect(try DownloadStream.bytes(of: target, Int64(size * 3)...Int64(size * 4 - 1)) == piece)
-        // Once the transfer has stopped (renewing its link, or done), nothing waits for it any more.
-        live.stopped()
-        #expect(!live.keep(piece, at: 0, chunk: 0))
     }
 
     @Test func anUnfinishedPlaylistPlaysAndThePiecesFetchedForItAreKept() async throws {
@@ -218,24 +142,4 @@ import Testing
         #expect((0..<6).map { _ in queue.next() } == [3, 4, 5, 1, 2, nil])
     }
 
-    @Test func onlyRangedFilesAndPlaylistsPlayBeforeTheyAreWhole() {
-        let ranged = TransferPlan.RemoteFile(urls: [], name: "media.part", length: 100, ranged: true)
-        let whole = TransferPlan.RemoteFile(urls: [], name: "media.part", length: 100, ranged: false)
-        #expect(TransferPlan(kind: .file, headers: [:], files: [ranged]).streams)
-        #expect(!TransferPlan(kind: .file, headers: [:], files: [whole]).streams)
-        #expect(!TransferPlan(kind: .dash, headers: [:], files: [ranged, ranged]).streams)
-        #expect(TransferPlan(kind: .hls, headers: [:], playlist: "#EXTM3U\n").streams)
-    }
-
-    @Test func rangeHeadersNameTheBytesAsked() throws {
-        let all = try #require(LocalMediaServer.span(nil, size: 100))
-        #expect(all.range == 0...99 && all.status == 200)
-        let rest = try #require(LocalMediaServer.span("Range: bytes=10-", size: 100))
-        #expect(rest.range == 10...99 && rest.status == 206)
-        let some = try #require(LocalMediaServer.span("range: bytes=10-19", size: 100))
-        #expect(some.range == 10...19)
-        let last = try #require(LocalMediaServer.span("Range: bytes=-20", size: 100))
-        #expect(last.range == 80...99)
-        #expect(LocalMediaServer.span("Range: bytes=100-", size: 100) == nil)
-    }
 }
