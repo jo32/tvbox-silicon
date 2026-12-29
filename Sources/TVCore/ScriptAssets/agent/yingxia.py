@@ -31,7 +31,7 @@ def wired():
             if ask(s, MessageType="Connect", DeviceID=phone["DeviceID"], PortNumber=socket.htons(PORT)).get("Number") == 0: return s
             s.close()
     except (OSError, AttributeError): pass
-def far(url):  # through Yingxia's server, which passes messages on to the app
+def far(url):  # through Cloudflare or Yingxia's server, which passes messages on to the app
     link = urllib.parse.urlsplit(url); secure = link.scheme == "https"; s = socket.create_connection((link.hostname, link.port or (443 if secure else 80)), 10)
     return ssl.create_default_context().wrap_socket(s, server_hostname=link.hostname) if secure else s
 def doors():  # the ways to the app, the last one that worked first: how to open it, its name and the path there
@@ -53,7 +53,7 @@ def enter():  # a connection to the app, and its word to sign
             why = json.loads(said)["error"]["message"] if "://" in name and said.startswith(b"{") else "What answers at %s isn't Yingxia." % name
         except (OSError, http.client.HTTPException, ValueError, KeyError) as error: why = "%s: %s" % (name, error)
         link.close()
-    raise Trouble("Yingxia doesn't answer. It has to be open, with Assistant > Connect Agents turned on (on an iPhone or iPad, leave that page open before going to another app). On another network than this computer it also needs Connect from Anywhere on that page and a Yingxia account signed in. If the network or the key has changed since, or Connect from Anywhere was turned on later, copy the prompt again. If macOS asks whether this app may find devices on the local network, allow it." + (" (%s)" % why if why else ""))
+    raise Trouble("Yingxia doesn't answer. It has to be open, with Assistant > Connect Agents turned on (on an iPhone or iPad, leave that page open before going to another app). On another network than this computer it also needs Connect from Anywhere on that page, connected. If the network, the key or the internet address has changed since, or Connect from Anywhere was turned on later, copy the prompt again. If macOS asks whether this app may find devices on the local network, allow it." + (" (%s)" % why if why else ""))
 def mark(words): return hmac.new(KEY.encode(), words.encode(), "sha256").hexdigest()
 def send(body, headers={}):  # the key is never sent: it signs a word from the app and the message, and the app signs its answer
     link, path, word = enter()

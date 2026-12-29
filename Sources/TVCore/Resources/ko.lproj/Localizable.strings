@@ -5479,10 +5479,9 @@
 "Internet Address" = "인터넷 주소";
 "Sign In to Yingxia" = "Yingxia 로그인";
 "With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi." = "Yingxia 계정이 있으면 컴퓨터가 어느 네트워크에 있어도 연결할 수 있습니다. 메시지는 Yingxia 서버를 거치지만 저장되지 않습니다. 계정이 없으면 같은 Wi-Fi에 있어야 합니다.";
-"The computer can be on any network. Messages go through Cloudflare's free tunnel, whose address can take 20 minutes to work. Whenever the tunnel doesn't work, they go through Yingxia's server, if you're signed in to your Yingxia account." = "컴퓨터가 어느 네트워크에 있어도 연결할 수 있습니다. 메시지는 Cloudflare의 무료 터널을 거치며, 새 주소는 사용할 수 있을 때까지 20분이 걸릴 수 있습니다. 터널이 작동하지 않을 때는 Yingxia 계정으로 로그인되어 있으면 Yingxia 서버를 거칩니다.";
+"The computer can be on any network. Messages go through Cloudflare's free tunnel, whose address can take 20 minutes to work. Copy the prompt once it's connected, and again if the address changes. With Cloudflare Tunnel off, messages go through Yingxia's server, which needs your Yingxia account." = "컴퓨터가 어느 네트워크에 있어도 연결할 수 있습니다. 메시지는 Cloudflare의 무료 터널을 거치며, 새 주소는 사용할 수 있을 때까지 20분이 걸릴 수 있습니다. 프롬프트는 연결된 뒤에 복사하고, 주소가 바뀌면 다시 복사하세요. Cloudflare 터널을 끄면 Yingxia 서버를 거치며 Yingxia 계정이 필요합니다.";
 "New address: copy the prompt again" = "주소가 바뀌었습니다. 프롬프트를 다시 복사하세요";
 "Cloudflare has no address for now. Trying again at %@." = "지금은 Cloudflare에서 주소를 받을 수 없습니다. %@에 다시 시도합니다.";
-"Connected through Yingxia for now" = "임시로 Yingxia를 통해 연결됨";
 "Cloudflare Tunnel" = "Cloudflare 터널";
 "Getting an address…" = "주소를 받는 중…";
 "Connecting to Cloudflare…" = "Cloudflare에 연결 중…";

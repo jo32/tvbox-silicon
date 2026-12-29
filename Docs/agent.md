@@ -194,9 +194,8 @@ with the assistant itself off. The design follows TikPiko's phone server.
   ones, tools only). `AssistantServer` (App) gives it `AppAgentTools`, asks the viewer and keeps what was done lately;
   `AssistantServerView` is the page. One call runs at a time.
 - **From any network:** Connect from Anywhere, on by default with Connect Agents. It goes through Cloudflare's free tunnel,
-  or through Yingxia's relay with Cloudflare Tunnel off. The prompt has both addresses, and the script takes the first
-  that answers. The relay also stands in while the tunnel doesn't work, and until an agent has used the tunnel's address
-  (`AssistantServer.balance`), with a Yingxia account.
+  or through Yingxia's relay with Cloudflare Tunnel off. The relay costs money, so it never stands in for the tunnel (the
+  owner's decision), and the prompt has only the address of the one in use.
 - **Cloudflare's tunnel:** `AgentTunnel` (TVCore) does what `cloudflared tunnel --url` does: it asks trycloudflare.com for
   an address, `https://<words>.trycloudflare.com/mcp`, and dials Cloudflare on port 7844. `AgentTunnelLink` answers the
   HTTP/2 requests that come back, after registering over Cap'n Proto RPC. No account, nothing on our servers. Cloudflare
@@ -205,7 +204,7 @@ with the assistant itself off. The design follows TikPiko's phone server.
   address arrived here, which is checked again every five minutes. An address that worked is given up after two minutes
   without it, one that never did after 40, and a tunnel Cloudflare no longer knows at once
   (measured 2026-12-28: one still worked after 8 minutes without its app and was forgotten after 16) or, for other refusals, after five tries; the app then
-  gets another by itself, and without a Yingxia account the page asks to copy the prompt again. A network that asks for
+  gets another by itself, and the page asks to copy the prompt again. A network that asks for
   too many tunnels gets none for up to an hour (429, `Retry-After`), which the app waits out. Cloudflare gives up on an answer after 125 seconds, so there the viewer is asked for 100 seconds, not two minutes.
 - **Yingxia's relay:** `AgentRelay` (TVCore) keeps a WebSocket open to the Worker `yingxia-agents`
   (`Services/agent-relay`), which gives the app the address `https://yingxia-agents.getmegaportal.com/<22 letters>/mcp`
