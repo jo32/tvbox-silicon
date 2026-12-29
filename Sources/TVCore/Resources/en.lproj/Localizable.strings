@@ -1613,6 +1613,7 @@
 "Bitrate %@" = "Bitrate %@";
 
 "Download %@" = "Download %@";
+"Local" = "Local";
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "Uses the official Dandanplay service. You can also enter your own compatible server.";
 "This build is missing its Dandanplay API configuration." = "This build is missing its Dandanplay API configuration.";

@@ -1610,6 +1610,7 @@
 "Bitrate %@" = "비트레이트 %@";
 
 "Download %@" = "다운로드 %@";
+"Local" = "로컬";
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "Dandanplay 공식 서비스를 사용합니다. 호환되는 자체 서버를 입력할 수도 있습니다.";
 "This build is missing its Dandanplay API configuration." = "이 빌드에는 Dandanplay API 구성이 없습니다.";

@@ -54,6 +54,9 @@ public struct PlaybackInfo: Equatable, Sendable {
     public var bitrate: Double?
     /// What arrives over the network, in bytes per second.
     public var download: Double?
+    /// The video plays from a file on this device (a download, a local file): its bytes are read from disk,
+    /// not downloaded, so the network line says Local instead of a download speed (#10704).
+    public var local = false
     /// The Dolby Vision profile the playing picture carries (its dvcC/dvvC box: 5, 8, …), else nil.
     public var dolbyVisionProfile: Int?
     /// The source's Dolby Vision profile when the repackager served its picture without it or as another profile:
@@ -125,7 +128,9 @@ public struct PlaybackInfo: Equatable, Sendable {
     public func network(language: String? = nil) -> String? {
         var parts: [String] = []
         if let bitrate, bitrate.isFinite, bitrate > 0 { parts.append(L10n.text("Bitrate %@", Self.bits(bitrate), language: language)) }
-        if let download, download.isFinite, download >= 0, bitrate != nil || download > 0 {
+        if local {
+            parts.append(L10n.text("Local", language: language))
+        } else if let download, download.isFinite, download >= 0, bitrate != nil || download > 0 {
             parts.append(L10n.text("Download %@", Self.bytes(download), language: language))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -368,10 +373,11 @@ public enum NetworkSpeedReadout {
     }
 
     /// "Bitrate 4.2 Mb/s · Download 1.3 MB/s", from what the player measures: nil until there is something to show.
-    public static func text(bitrate: Double?, download: Double?, language: String? = nil) -> String? {
+    public static func text(bitrate: Double?, download: Double?, local: Bool = false, language: String? = nil) -> String? {
         var info = PlaybackInfo()
         info.bitrate = bitrate
         info.download = download
+        info.local = local
         return info.network(language: language)
     }
 }

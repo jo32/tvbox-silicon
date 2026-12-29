@@ -1613,6 +1613,7 @@
 "Bitrate %@" = "码率 %@";
 
 "Download %@" = "下载 %@";
+"Local" = "本地";
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "使用弹弹play官方服务，也可填入自建兼容服务地址。";
 "This build is missing its Dandanplay API configuration." = "此版本缺少弹弹play API 配置。";
