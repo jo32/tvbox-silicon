@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.69",
+          "buildVersion": "108",
+          "date": "2026-12-29",
+          "localizedDescription": "• 按声音自动跳过片头片尾\n• 让你的 AI 助手操控映匣\n• 弹幕也能发到哔哩哔哩\n• 漫画与小说\n• Trakt 观看记录\n• 网盘文件也能投屏\n• 修复\n\n• Skip Intros by Their Sound\n• Let Your AI Agent Use Yingxia\n• Send Danmaku to Bilibili Too\n• Comics and Novels\n• Your Trakt History\n• Cast Videos from Cloud Files\n• Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.69/Yingxia-1.8.69-ios.ipa",
+          "size": 276145291,
+          "sha256": "6caacfc09b50bb7d9c3aff86d57fc22c085d8bab81614352b5315f251b2ff014",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.68",
           "buildVersion": "107",
           "date": "2026-12-28",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.65/Yingxia-1.8.65-ios.ipa",
           "size": 262319751,
           "sha256": "2a1fcd2af09d9d8c43dbdac80e9a2f15745ef0e8543709f7cd414db8cbd51e6c",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.64",
-          "buildVersion": "103",
-          "date": "2026-12-24",
-          "localizedDescription": "• iPhone 和 iPad 换上新播放器控件\n• 为大屏重新设计：iPad 和 Mac\n• 直播：边看边换台\n• 收藏更好整理\n• 点播源和搜索\n• 下载、网盘视频和弹幕更快\n• 小说、漫画和音乐\n• 节日不再占位置\n• 修复\n\n• New Player Controls on iPhone and iPad\n• Made for Big Screens: iPad and Mac\n• Live TV: Change Channels Without Leaving\n• Favorites, Better Organized\n• Sources and Search\n• Faster Downloads, Drive Videos and Danmaku\n• Novels, Comics and Music\n• Holidays, Out of the Way\n• Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.64/Yingxia-1.8.64-ios.ipa",
-          "size": 261774001,
-          "sha256": "f4526bb2e9528e247bdbe5f418e562cb4a662ff7113e4083c5fea05f666c8bb4",
           "minOSVersion": "17.0"
         }
       ],
