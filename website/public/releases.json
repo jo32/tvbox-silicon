@@ -7,7 +7,8 @@
       "links": {
         "macos": "https://download.getmegaportal.com/yingxia/1.8.70/Yingxia-1.8.70-macos-arm64.dmg",
         "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.70/Yingxia-1.8.70-macos-x86_64.dmg",
-        "ios": "https://yingxia.getmegaportal.com/#install-ios"
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
       },
       "features": [
         {
@@ -155,6 +156,26 @@
             "ja": "ミニプレーヤーを開くとクラッシュする問題と、クラウドの動画がいつまでも始まらない問題を修正しました。キャストを終えるとテレビで観た位置が残り、観終わったエピソードは次の話に続き、画質の回線を切り替えても同じエピソードのままです。Guangya Cloud の動画と WebDAV 上の .strm ファイルも再生できます。",
             "ko": "미니 플레이어를 열 때 충돌하던 문제와 클라우드 영상이 시작되지 않던 문제를 고쳤습니다. 전송을 끝내면 TV에서 본 위치가 유지되고, 다 본 회차는 다음 회차로 이어지며, 화질 회선을 바꿔도 같은 회차가 유지됩니다. Guangya Cloud 영상과 WebDAV의 .strm 파일도 재생됩니다."
           }
+        },
+        {
+          "symbol": "arrow.clockwise",
+          "title": {
+            "en": "Apple TV: Discover Crash Fixed",
+            "zh-Hans": "Apple TV：修复发现页闪退",
+            "zh-Hant": "Apple TV：修正探索頁閃退",
+            "ja": "Apple TV：「見つける」のクラッシュを修正",
+            "ko": "Apple TV: 둘러보기 충돌 수정"
+          },
+          "detail": {
+            "en": "Discover could quit while covers were loading. If you installed 1.8.70 on Apple TV before this fix came out, install 1.8.70 again.",
+            "zh-Hans": "发现页加载封面时可能闪退，现已修复。如果您在此修复发布前已在 Apple TV 上安装 1.8.70，请重新安装一次 1.8.70。",
+            "zh-Hant": "探索頁載入封面時可能閃退，現已修正。如果您在此修正發布前已在 Apple TV 上安裝 1.8.70，請重新安裝一次 1.8.70。",
+            "ja": "カバーの読み込み中に「見つける」が終了することがある問題を修正しました。この修正の公開前に Apple TV に 1.8.70 をインストールした場合は、1.8.70 をもう一度インストールしてください。",
+            "ko": "표지를 불러오는 동안 둘러보기가 종료될 수 있던 문제를 고쳤습니다. 이 수정이 나오기 전에 Apple TV에 1.8.70을 설치했다면 1.8.70을 다시 설치하세요."
+          },
+          "platforms": [
+            "tvos"
+          ]
         }
       ]
     },
@@ -165,7 +186,8 @@
       "links": {
         "macos": "https://download.getmegaportal.com/yingxia/1.8.69/Yingxia-1.8.69-macos-arm64.dmg",
         "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.69/Yingxia-1.8.69-macos-x86_64.dmg",
-        "ios": "https://yingxia.getmegaportal.com/#install-ios"
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
       },
       "features": [
         {
