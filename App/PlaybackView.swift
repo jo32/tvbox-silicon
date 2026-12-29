@@ -826,7 +826,7 @@ import CoreAudio
                 self.error = L10n.text("Playback was interrupted.")
                 return
             }
-            self.rangeRetried = false; self.rung = nil; self.rungTried = false; self.rescues = 0; self.pictureLookedAt = false
+            self.rangeRetried = false; self.rung = nil; self.rungTried = false; self.rescues = 0; self.pictureLookedAt = false; self.detailRefresh.reset()
             self.loopbackRecovered = nil; self.dropRecovery = PlaybackDropRecovery(); self.reopenedAfterDrop = false
             self.adoptHLSAdapter(prepared, channel: reopened, generation: active)
             self.playing = reopened; self.automatic = prepared.url
@@ -913,6 +913,9 @@ import CoreAudio
     private var pictureLookedAt = false
     /// An episode resolved again by its source, for a fresh link when the one playing expires; set for catalog episodes.
     var renewLink: (@MainActor (Channel) async -> Channel?)?
+    /// The episode resolved again from a detail list read afresh, for a plugin source whose cached link bound to a
+    /// share token the plugin has since replaced (`PlaybackDetailRefresh`); set for plugin sources (types 3 and 4).
+    var detailLinkRefresh: (@MainActor (Channel) async -> Channel?)?
     /// Starts the episode's plugin afresh, for one whose own local playback server stays dead (`recoverLoopback`).
     var restartPlugin: (@MainActor (Channel) async -> Bool)?
     /// When a plugin was last started afresh for its dead local server. Kept across lines: every line of such a source
@@ -929,6 +932,8 @@ import CoreAudio
     private var reopenedAfterDrop = false
     /// When the episode last asked its source for a fresh link after the server refused the one playing (`renewRefusedLink`).
     private var refusalRenewedAt: ContinuousClock.Instant?
+    /// Whether this playback already read its title's detail list again after a plugin link it held couldn't be opened.
+    private var detailRefresh = PlaybackDetailRefresh()
     /// How long a drive file has waited with no bytes coming (`reopenIfSilent`, #2109).
     @ObservationIgnored private var silentStall = SilentStall()
     /// How long the player has waited for a drive's original lately (`playCopyIfSlow`, #10035).
@@ -1293,6 +1298,10 @@ import CoreAudio
         if renewRefusedLink(after: failure, refused: refused, channel: channel, generation: generation, otherwise: { [weak self] in
             self?.giveUp(failure, item: item, channel: channel, url: url, refused: refused, network: network, proxyReason: proxyReason)
         }) { return }
+        let staleDetailStatus = transfer.httpStatus ?? item.errorLog()?.events.last?.errorStatusCode
+        if refreshStaleDetail(after: failure, httpStatus: staleDetailStatus, refused: refused, channel: channel, generation: generation, otherwise: { [weak self] in
+            self?.giveUp(failure, item: item, channel: channel, url: url, refused: refused, network: network, proxyReason: proxyReason)
+        }) { return }
         // AVPlayer can reject even the repackaged file before reading a segment (#8023). Automatic
         // can still give the original bytes to mpv, without declaring HDR unusable for every file.
         if !showsPicture, !isLive, channel.replay == nil, PlayerEngine.effective == .automatic,
@@ -1368,6 +1377,33 @@ import CoreAudio
             Diagnostics.shared.failure("player", context, error)
             return false
         }
+    }
+
+    /// A plugin source's cached detail list can name a link bound to a share token the plugin has since replaced
+    /// (Quark's `fids_token` in 哈吉米's 夸克无限 line, for one: `PlaybackDetailRefresh`). The link then can't be opened
+    /// (AVFoundation -11828/-11829) or is refused, and renewing from the cached list sends the same stale address.
+    /// Once per playback, read the title's detail list again and play this episode from the link that comes with it.
+    /// When the source gives no link or the same one, `otherwise` goes on as the failure would have.
+    private func refreshStaleDetail(after failure: Error?, httpStatus: Int?, refused: Bool, channel: Channel, generation active: UUID,
+                                    otherwise: @escaping @MainActor () -> Void) -> Bool {
+        guard !isLive, detailLinkRefresh != nil, channel.historyContext != nil, !LiveCatalog.isRoom(channel.url),
+              detailRefresh.claim(after: failure, httpStatus: httpStatus, refused: refused) else { return false }
+        retrying(via: "detail")
+        let current = player.currentTime().seconds
+        let position = current.isFinite && current > 1 ? current : (pendingResume ?? 0)
+        detachItem(); observation = nil; loading = true
+        Diagnostics.shared.record(.warning, "player", "link failed at=\(Int(position))s \(failure.map(Self.describe) ?? "-"); reading the title's detail list again")
+        preparation = Task { [weak self] in
+            guard let self else { return }
+            let renewed = await self.detailLinkRefresh?(channel)
+            guard self.generation == active, !Task.isCancelled else { return }
+            if let renewed, renewed.url != channel.url,
+               await self.reopen(channel, renewed: renewed, at: position, generation: active, context: "detail refresh prepare") { return }
+            guard self.generation == active, !Task.isCancelled else { return }
+            Diagnostics.shared.record(.warning, "player", "detail list read again: the source gave \(renewed == nil ? "no link" : "the same link")")
+            otherwise()
+        }
+        return true
     }
 
     /// A link its server refused (HTTP 401, 403, 404 or 410), before it played or while it played. For a catalog episode
@@ -2857,7 +2893,7 @@ import CoreAudio
         isLive = live
         // Live: a live room, or a channel of a live playlist (only on-demand episodes have a history context).
         attempt = PlayAttempt(live: live || channel.historyContext == nil, address: channel.url)
-        liveRoom = LiveCatalog.isRoom(channel.url) ? channel : nil; liveReopen = LiveReopen(); liveRetrying = false; rangeRetried = false; rung = nil; rungTried = false; rescues = 0; pictureLookedAt = false; refusalRenewedAt = nil
+        liveRoom = LiveCatalog.isRoom(channel.url) ? channel : nil; liveReopen = LiveReopen(); liveRetrying = false; rangeRetried = false; rung = nil; rungTried = false; rescues = 0; pictureLookedAt = false; refusalRenewedAt = nil; detailRefresh.reset()
         stopRescue(); rescueAttempt = PlaybackRescue.Attempt()
         loopbackRecovered = nil; dropRecovery = PlaybackDropRecovery(); reopenedAfterDrop = false; recoveryPause.clear(); silentStall.reset(); stuckPlayback.reset()
         ErrorReports.shared.playing(live: isLive, format: channel.url.pathExtension, source: channel.historyContext?.sourceKey,

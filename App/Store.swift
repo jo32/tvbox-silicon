@@ -3002,6 +3002,32 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
     }
 
+    /// The episode `channel` plays, resolved from a detail list read afresh (`PlaybackDetailRefresh`). For plugin
+    /// sources (types 3 and 4) the cached list can name links bound to a share token the plugin has since replaced;
+    /// reading the list again gives links bound to the token it holds now, replaces the cached list and the episode
+    /// menu's copy, and clears the old list so opening the title page again reads it too. Nil for other sources, or
+    /// when the source answers nothing.
+    func refreshedDetailChannel(for channel: Channel) async -> Channel? {
+        guard let context = channel.historyContext, let catalog = catalog(for: channel),
+              catalog.client.site.type == 3 || catalog.client.site.type == 4 else { return nil }
+        // Drop the cached list first, so a later visit to the title page reads it again even when this fails.
+        MediaCache.shared.remove(kind: .catalog, scope: context.id)
+        do {
+            let fresh = try await catalog.client.detail(catalog.video.id, cached: false)
+            guard let episode = context.episode(in: fresh.episodes) else {
+                Diagnostics.shared.record(.warning, "catalog", "refresh detail \(catalog.client.reportContext) flag=\(context.episodeFlag): episode not listed")
+                return nil
+            }
+            let resolved = try await catalog.client.playback(episode)
+            if self.catalog(for: channel) != nil { remember(fresh, client: catalog.client, for: channel) }
+            Diagnostics.shared.record(.warning, "catalog", "refresh detail \(catalog.client.reportContext) flag=\(episode.flag): link read again")
+            return episodeChannel(resolved, video: fresh, episode: episode, client: catalog.client)
+        } catch {
+            if !(error is CancellationError) { Diagnostics.shared.failure("catalog", "refresh detail \(catalog.client.reportContext) flag=\(context.episodeFlag)", error) }
+            return nil
+        }
+    }
+
     /// Starts the plugin behind the episode `channel` plays afresh (`CatalogClient.restartPlugin`). False when there is
     /// nothing to restart.
     func restartPlugin(for channel: Channel) async -> Bool {
