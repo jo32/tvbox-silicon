@@ -7612,6 +7612,9 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
+            // A page with a zoom transition (CoverZoom.swift) owns its own interactive dismiss gesture;
+            // re-enabling the stack's slide-pop recognizers on top of it causes the two to fight (#10693).
+            if #available(iOS 18, *), navigationController?.topViewController?.preferredTransition != nil { return }
             guard EdgeSwipeBack.followsFinger else {
                 if edgeSwipe == nil, let stack = navigationController?.view {
                     let swipe = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwiped(_:)))
@@ -7653,8 +7656,26 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
                   let to = coordinator.viewController(forKey: .to), stack.viewControllers.last === to else { return }
             // A page that grew out of its cover shrinks back into it (CoverZoom.swift), and its own view stays where it is
             // while the system moves a picture of it: a mask beside it hid the whole bar until the animation had come to
-            // rest, and at times for seconds after (#9274). The system brings the bar in with that animation itself.
-            if #available(iOS 18, *), from.preferredTransition != nil { return }
+            // rest, and at times for seconds after (#9274). Keep the bar masked only while the finger drags so the
+            // previous page's navigation bar and search field do not float over the video (#10693), then clear the mask
+            // as soon as the finger lets go.
+            if #available(iOS 18, *), from.preferredTransition != nil {
+                guard coordinator.isInteractive else { return }
+                let bar = stack.navigationBar
+                // UIKit's own bar transition overwrites `alpha`/`isHidden`; a zero-size mask stays intact while dragging
+                // and is cleared the moment the finger lets go, avoiding the delayed reappear of #9274.
+                let mask = UIView()
+                mask.backgroundColor = .black
+                bar.mask = mask
+                coordinator.notifyWhenInteractionChanges { [weak bar, weak mask] context in
+                    guard !context.isInteractive, !context.isCancelled, let bar, bar.mask === mask else { return }
+                    bar.mask = nil
+                }
+                coordinator.animate(alongsideTransition: nil) { [weak bar, weak mask] _ in
+                    if let bar, bar.mask === mask { bar.mask = nil }
+                }
+                return
+            }
             let bar = stack.navigationBar
             let mask = UIView()
             mask.backgroundColor = .black
