@@ -53,7 +53,7 @@ rm -rf "$DEST/Frameworks/Python.framework/Headers"
 
 # The standard library, without what an app never runs (tests, GUI, installers, the REPL's docs).
 EXCLUDES=(--exclude '__pycache__' --exclude 'test/' --exclude 'idlelib/' --exclude 'tkinter/' --exclude 'turtledemo/'
-  --exclude 'ensurepip/' --exclude 'pydoc_data/' --exclude 'site-packages/' --exclude 'config-*/' --exclude 'libpython*.dylib'
+  --exclude 'ensurepip/' --exclude 'pydoc_data/' --exclude 'venv/' --exclude '/python*/turtle.py' --exclude 'site-packages/' --exclude 'config-*/' --exclude 'libpython*.dylib'
   --exclude '_test*' --exclude '_ctypes_test*' --exclude 'xxlimited*' --exclude 'xxsubtype*' --exclude '_xxtestfuzz*')
 rsync -a "${EXCLUDES[@]}" "$XCFRAMEWORK/lib/" "$DEST/python/lib/"
 rsync -a "${EXCLUDES[@]}" "$XCFRAMEWORK/$SLICE/lib-arm64/" "$DEST/python/lib/"
@@ -72,7 +72,7 @@ for name in lxml pycryptodome; do
   unzip -qo "$WORK/wheels/$PLATFORM/$name-$version-"*.whl -d "$DEST/PythonHost/site-packages"
 done
 # Cython sources, C headers and type stubs only matter when building against them.
-rm -rf "$DEST/PythonHost/site-packages/lxml/includes"
+rm -rf "$DEST/PythonHost/site-packages/lxml/includes" "$DEST/PythonHost/site-packages/Crypto/SelfTest"
 find "$DEST/PythonHost/site-packages/lxml" "$DEST/PythonHost/site-packages/Crypto" \
   \( -name '*.pyx' -o -name '*.pxd' -o -name '*.pxi' -o -name '*.h' -o -name '*.c' -o -name '*.pyi' \) -delete
 # pycryptodome opens its C code with ctypes from .so files beside its modules. Those become frameworks

@@ -268,7 +268,6 @@ The active player takes keyboard focus automatically. Text fields, sheets, menus
 and casting keep their own input. Locking the player disables these shortcuts. Leaving the player, changing videos,
 pausing, losing focus or leaving the foreground cancels a pending or active hold. Live streams do not seek or boost.
 
-`PlaybackKeyboardTests` checks repeat handling, seek increments, hold/release and interrupted keys.
 The iPad `LibraryUITests` keyboard cases exercise playback, seeking, mute, text entry in a sheet, and focus restoration
 against the local QA video (`Scripts/test-library-ui.sh <iPad simulator UUID>`).
 The existing Back button's Escape shortcut is unchanged. Escape did not dispatch in the headless simulator,

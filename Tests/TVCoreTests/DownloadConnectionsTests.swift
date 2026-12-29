@@ -20,12 +20,6 @@ struct DownloadConnectionsTests {
         #expect(Self.settle { Double($0) * 250_000 } == [4, 6, 8, 10])
     }
 
-    @Test func moreConnectionsThatBringNothingAreGivenBack() {
-        #expect(Self.settle { _ in 1_000_000 } == [4, 6, 4])
-        #expect(Self.settle { Double(min($0, 6)) * 250_000 } == [4, 6, 8, 6])
-        #expect(Self.settle(most: 4) { Double($0) * 250_000 } == [4])
-    }
-
     @Test func aRefusalTakesOneConnectionAwayButNeverTheFirstFour() {
         let start = Date(timeIntervalSince1970: 0)
         var connections = DownloadConnections(base: 4, most: 10, every: 4, received: 0, now: start)

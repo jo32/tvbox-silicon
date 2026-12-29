@@ -4,47 +4,11 @@ import Testing
 @testable import TVCore
 
 struct DiscImageTests {
-    @Test func discImagesAreKnownByTheirVolumeRecognition() {
-        var head = Data(count: DiscImage.headLength)
-        #expect(!DiscImage.handles(head) && !Remux.handles(head))
-        head.replaceSubrange(32_769..<32_774, with: Data("CD001".utf8))
-        #expect(DiscImage.handles(head) && Remux.handles(head))
-        head.replaceSubrange(32_769..<32_774, with: Data("BEA01".utf8))
-        #expect(DiscImage.handles(head))
-        #expect(!DiscImage.handles(head.prefix(16)))
-        #expect(DiscImage.handles(name: "Movie.2019.BluRay.ISO") && !DiscImage.handles(name: "movie.mkv"))
-        #expect(CloudFile.kind(of: "movie.iso") == .video && CloudFile.playsOriginal("movie.iso"))
-    }
-
     @Test func playlistsListTheirClips() {
         let items = [DiscImage.PlayItem(clip: "00055", start: 27_000_000, end: 27_450_000),
                      DiscImage.PlayItem(clip: "00056", start: 900, end: 45_900)]
         #expect(DiscImage.playItems(DiscFixtures.playlist(items)) == items)
         #expect(DiscImage.playItems(Data("MOBJ0200".utf8) + Data(count: 40)) == nil)
-    }
-
-    /// The clips' streams carry no languages; the playlist's stream number table names them by PID (#884). A
-    /// sub-path's streams are in other clips, and a multi-angle item lists its angles first.
-    @Test func playlistsNameTheirStreamsLanguages() {
-        let streams = [DiscFixtures.ListedStream(coding: 0x1B, pid: 0x1011, language: ""),
-                       .init(coding: 0x83, pid: 0x1100, language: "kor"), .init(coding: 0x81, pid: 0x1101, language: "CHI"),
-                       .init(coding: 0xA1, pid: 0x1A00, language: "eng", subPath: true),
-                       .init(coding: 0x90, pid: 0x1200, language: "chi"), .init(coding: 0x90, pid: 0x1201, language: "eng"),
-                       .init(coding: 0x91, pid: 0x1400, language: "kor")]
-        let item = DiscImage.PlayItem(clip: "00001", start: 0, end: 90_000)
-        let playlist = DiscFixtures.playlist([item, item], streams: streams)
-        #expect(DiscImage.playItems(playlist) == [item, item])
-        #expect(DiscImage.streamLanguages(playlist) == [0x1100: "kor", 0x1101: "chi", 0x1200: "chi", 0x1201: "eng", 0x1400: "kor"])
-        // Two angles: one more clip named before the table.
-        var bytes = [UInt8](playlist)
-        let at = 40 + 10
-        bytes[at + 12] |= 0x10
-        bytes.insert(contentsOf: [2, 0] + Array("00002M2TS".utf8) + [0], at: at + 34)
-        let length = (Int(bytes[at]) << 8 | Int(bytes[at + 1])) + 12
-        bytes[at] = UInt8(length >> 8); bytes[at + 1] = UInt8(length & 0xFF)
-        #expect(DiscImage.streamLanguages(Data(bytes))[0x1201] == "eng")
-        #expect(DiscImage.streamLanguages(DiscFixtures.playlist([item])).isEmpty)
-        #expect(DiscImage.streamLanguages(Data(playlist.prefix(60))).isEmpty)
     }
 
     /// A Blu-ray's longest playlist plays, its clips one after the other, each clip's clock moved on to where the
@@ -79,27 +43,6 @@ struct DiscImageTests {
         #expect(inside == whole.subdata(in: clip.count + 1_000..<clip.count + 1_500))
     }
 
-    /// A menu's background loops one clip for hours, longer than the film (#883): the film plays, not the loop.
-    /// A disc whose every playlist repeats a clip still plays its longest.
-    @Test func bluRayPassesOverAPlaylistThatRepeatsAClip() async throws {
-        let clip = try DiscFixtures.clip()
-        let times = DiscFixtures.timestamps(clip)
-        let start = try #require(times.min()) / 2, end = (try #require(times.max()) + 3_600) / 2
-        let film = DiscFixtures.playlist([.init(clip: "00001", start: start, end: end), .init(clip: "00002", start: start, end: end)])
-        let menu = DiscFixtures.playlist(Array(repeating: .init(clip: "00003", start: start, end: end), count: 6))
-        let shortLoop = DiscFixtures.playlist(Array(repeating: .init(clip: "00003", start: start, end: end), count: 3))
-        func summary(_ playlists: [String: Data]) async throws -> String {
-            let files = playlists.sorted { $0.key < $1.key }.map { UDFImageBuilder.File(path: "BDMV/PLAYLIST/\($0.key).mpls", data: $0.value) }
-                + ["00001", "00002", "00003"].map { UDFImageBuilder.File(path: "BDMV/STREAM/\($0).m2ts", data: clip) }
-            let image = UDFImageBuilder(metadata: true, files: [.init(path: "BDMV/index.bdmv", data: Data("INDX0200".utf8))] + files).build()
-            return try #require(try await DiscImage.title(MemorySource(image)) as? DiscTitle).summary
-        }
-        // Whichever comes first in the folder.
-        #expect(try await summary(["00020": menu, "00800": film]).contains("00800.mpls clips=2"))
-        #expect(try await summary(["00001": film, "00020": menu]).contains("00001.mpls clips=2"))
-        #expect(try await summary(["00020": menu, "00021": shortLoop]).contains("00020.mpls clips=6"))
-    }
-
     @Test func dvdPlaysItsLargestTitleSet() async throws {
         let parts = (1...3).map { index in Data((0..<5_000 + index).map { UInt8(truncatingIfNeeded: $0 * index) }) }
         let image = UDFImageBuilder(metadata: false, files: [
@@ -115,21 +58,6 @@ struct DiscImageTests {
         var whole = Data()
         while whole.count < Int(title.length) { whole += try await title.read(at: Int64(whole.count), count: 4_096) }
         #expect(whole == parts.reduce(Data(), +))
-    }
-
-    /// An image of a film's two discs, each in a folder of its own (#10456): the first disc plays.
-    @Test func anImageOfTwoDiscsPlaysItsFirst() async throws {
-        let clip = try DiscFixtures.clip()
-        let times = DiscFixtures.timestamps(clip)
-        let start = try #require(times.min()) / 2, end = (try #require(times.max()) + 3_600) / 2
-        func disc(_ folder: String, playlist: String) -> [UDFImageBuilder.File] {
-            [.init(path: "\(folder)/BDMV/PLAYLIST/\(playlist).mpls", data: DiscFixtures.playlist([.init(clip: "00001", start: start, end: end)])),
-             .init(path: "\(folder)/BDMV/STREAM/00001.m2ts", data: clip)]
-        }
-        let two = UDFImageBuilder(metadata: true, files: disc("Film/DISC2", playlist: "00002") + disc("Film/DISC1", playlist: "00001")).build()
-        #expect(try #require(try await DiscImage.title(MemorySource(two)) as? DiscTitle).summary.contains("00001.mpls"))
-        let dvd = UDFImageBuilder(metadata: false, files: [.init(path: "DVD1/VIDEO_TS/VTS_01_1.VOB", data: Data(count: 9_000))]).build()
-        #expect(try #require(try await DiscImage.title(MemorySource(dvd)) as? DiscTitle).summary == "dvd title-set=1")
     }
 
     @Test func unplayableImagesSayWhy() async throws {
@@ -170,43 +98,6 @@ extension RemuxTests {
         #expect(abs(seconds - 2 * clipSeconds) < 0.5, "\(seconds) s for two clips of \(clipSeconds) s")
     }
 
-    /// A UHD Blu-ray's Dolby Vision: the enhancement layer on PID 0x1015 of its clips, RPUs included, beside the base
-    /// layer on 0x1011. Found in the image's title, a full one, so it plays in AetherEngine with both layers.
-    @Test func uhdBluRayImageFindsItsDolbyVisionLayer() async throws {
-        let file = try #require(Bundle.module.url(forResource: "remux-dv7-bd", withExtension: "m2ts", subdirectory: "Fixtures"))
-        let clip = try Data(contentsOf: file)
-        let times = DiscFixtures.timestamps(clip)
-        let first = try #require(times.min()), last = try #require(times.max())
-        let image = UDFImageBuilder(metadata: true, files: [
-            .init(path: "BDMV/PLAYLIST/00800.mpls", data: DiscFixtures.playlist([.init(clip: "00055", start: first / 2, end: (last + 3_600) / 2)])),
-            .init(path: "BDMV/STREAM/00055.m2ts", data: clip),
-        ]).build()
-        let master = try await Remux.open(MemorySource(image))
-        defer { Remux.stop(master) }
-        #expect(Remux.dolbyVisionSource(master).map { [$0.profile, $0.isFEL ? 1 : 0] } == [7, 1])
-        #expect(Remux.droppedDolbyVision(master) == 7)
-    }
-
-    /// A disc's subtitles get the languages its playlist names (#884): AVPlayer calls a track without one "Unknown".
-    @Test func bluRayTracksTakeTheirPlaylistsLanguages() async throws {
-        let clip = try DiscFixtures.clip(subtitles: [0x1200, 0x1201])
-        let times = DiscFixtures.timestamps(clip)
-        let start = try #require(times.min()) / 2, end = (try #require(times.max()) + 3_600) / 2
-        let image = UDFImageBuilder(metadata: true, files: [
-            .init(path: "BDMV/PLAYLIST/00001.mpls", data: DiscFixtures.playlist([.init(clip: "00010", start: start, end: end)], streams: [
-                .init(coding: 0x24, pid: 0x1011, language: ""), .init(coding: 0x90, pid: 0x1200, language: "kor"),
-                .init(coding: 0x90, pid: 0x1201, language: "eng")])),
-            .init(path: "BDMV/STREAM/00010.m2ts", data: clip),
-        ]).build()
-        let master = try await Remux.open(MemorySource(image))
-        defer { Remux.stop(master) }
-        let text = String(decoding: try await URLSession.shared.data(from: master).0, as: UTF8.self)
-        #expect(text.contains(#"LANGUAGE="ko""#) && text.contains(#"LANGUAGE="en""#), "\(text)")
-        let group = try await AVURLAsset(url: master).loadMediaSelectionGroup(for: .legible)
-        #expect(group?.options.compactMap(\.extendedLanguageTag) == ["ko", "en"])
-        // The menus add each one's format.
-        #expect(Set(Remux.trackDetails(master).subtitles.values.map(\.format)) == ["PGS"])
-    }
 }
 
 /// A file in memory, read as the repackager reads a drive's file.

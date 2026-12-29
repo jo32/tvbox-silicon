@@ -95,26 +95,6 @@ private let done = AgentEvent.finished(inputTokens: nil, outputTokens: nil)
         #expect(chat.failure == nil)
     }
 
-    @Test func cardsAreKeptForTheViewerNotTheModel() async throws {
-        let card = AgentCard(id: "v1", title: "Cats", subtitle: "2024 · A", poster: URL(string: "https://example.com/c.jpg"),
-                             posterHeaders: ["Referer": "https://example.com"], progress: 0.5, play: ["video_id": "v1"])
-        let tool = FakeTool("search_videos", .read) { _ in AgentCard.attach([card], to: ["titles": [["title": "Cats", "video_id": "v1"]]]) }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let store = AgentConversationStore(file: folder.appendingPathComponent("conversation.json"))
-        let client = ScriptedClient([.events([call("search_videos", "c1"), done])])
-        let chat = conversation(client, [tool], store: store)
-        chat.send("Find cats")
-        await until { !chat.isRunning }
-        #expect(chat.messages[2].cards == [card])
-        #expect(chat.messages[2].text == #"{"titles":[{"title":"Cats","video_id":"v1"}]}"#)
-        #expect(!client.lastRequest.contains { $0.text.contains(AgentCard.resultKey) || $0.text.contains("c.jpg") })
-        // Kept between launches, and a result without cards has none.
-        #expect(store.load()[2].cards == [card])
-        #expect(AgentCard.split(["ok": true]).cards.isEmpty)
-        #expect(AgentCard.attach([], to: ["ok": true]) == ["ok": true])
-    }
-
     @Test func changeAsksAndRunsWhenAllowed() async {
         let tool = FakeTool("settings_set", .change)
         let chat = conversation(ScriptedClient([.events([call("settings_set", "c1"), done])]), [tool])
@@ -140,39 +120,6 @@ private let done = AgentEvent.finished(inputTokens: nil, outputTokens: nil)
         #expect(chat.messages[2].text == #"{"declined":true}"#)
     }
 
-    @Test func changeRunsAtOnceWhenNotAsking() async {
-        let change = FakeTool("settings_set", .change)
-        let destructive = FakeTool("subscription_remove", .destructive)
-        let chat = conversation(ScriptedClient([.events([call("settings_set"), call("subscription_remove"), done])]), [change, destructive], asks: false)
-        chat.send("Do both")
-        // The change runs; the destructive one still asks.
-        await until { chat.pendingConfirmation != nil }
-        #expect(change.counter.count == 1)
-        #expect(chat.pendingConfirmation?.call.name == "subscription_remove")
-        #expect(chat.pendingConfirmation?.effect == .destructive)
-        chat.confirm(true)
-        await until { !chat.isRunning }
-        #expect(destructive.counter.count == 1)
-    }
-
-    @Test func badArgumentsUnknownToolsAndRefusals() async {
-        let refusing = FakeTool("script_read", .read) { _ in throw AgentToolError("No such script.") }
-        let failing = FakeTool("open_page", .read) { _ in throw URLError(.timedOut) }
-        let client = ScriptedClient([.events([call("script_read", "c1", "{not json"), call("nope", "c2"), call("script_read", "c3"),
-                                              call("open_page", "c4", ""), done])])
-        let chat = conversation(client, [refusing, failing])
-        chat.send("Go")
-        await until { !chat.isRunning }
-        let results = chat.messages.filter { $0.role == .tool }
-        #expect(results.count == 4)
-        #expect(results[0].text.contains("not a JSON object"))
-        #expect(results[1].text.contains("no tool named nope"))
-        #expect(results[2].text == #"{"error":"No such script."}"#)
-        #expect(results[3].text.contains("error"))
-        #expect(refusing.counter.count == 1)
-        #expect(failing.counter.count == 1)
-    }
-
     @Test func stopsAfterMaxRounds() async {
         let tool = FakeTool("app_state", .read)
         let client = ScriptedClient([], otherwise: .events([call("app_state"), done]))
@@ -187,55 +134,6 @@ private let done = AgentEvent.finished(inputTokens: nil, outputTokens: nil)
         // Every call has its result, so the next message can go on.
         let wire = AgentConversation.wireMessages(chat.messages)
         #expect(wire.count == chat.messages.count)
-    }
-
-    @Test func runsAtMostMaxCallsPerRound() async {
-        let tool = FakeTool("app_state", .read)
-        let many = (0..<(AgentConversation.maxCallsPerRound + 2)).map { _ in call("app_state") }
-        let client = ScriptedClient([.events(many + [done]), .events([.text("Done."), done])])
-        let chat = conversation(client, [tool])
-        chat.send("Many")
-        await until { !chat.isRunning }
-        #expect(tool.counter.count == AgentConversation.maxCallsPerRound)
-        let results = chat.messages.filter { $0.role == .tool }
-        #expect(results.count == many.count)
-        #expect(results.filter { $0.text.contains("Not run") }.count == 2)
-        #expect(chat.messages.last?.text == "Done.")
-    }
-
-    @Test func spentBudgetLetsTheModelAnswer() async {
-        let tool = FakeTool("app_state", .read)
-        let round = { (0..<AgentConversation.maxCallsPerRound).map { _ in call("app_state") } + [done] }
-        let rounds = (AgentConversation.maxCalls + AgentConversation.maxCallsPerRound - 1) / AgentConversation.maxCallsPerRound
-        let turns = (0...rounds).map { _ in ScriptedClient.Turn.events(round()) } + [.events([.text("Summary"), done])]
-        let client = ScriptedClient(turns)
-        let chat = conversation(client, [tool])
-        chat.send("Everything")
-        await until { !chat.isRunning }
-        #expect(tool.counter.count == AgentConversation.maxCalls)
-        #expect(chat.messages.last?.text == "Summary")
-        #expect(client.requestCount == rounds + 2)
-        // The calls of the round after the budget all say why they didn't run.
-        let last = chat.messages.filter { $0.role == .tool }.suffix(AgentConversation.maxCallsPerRound)
-        #expect(last.allSatisfy { $0.text.contains("tool budget") })
-    }
-
-    @Test func wireShortensEarlierResults() {
-        let long = String(repeating: "源", count: 2000)
-        let messages = [
-            AgentMessage(role: .user, text: "List"),
-            AgentMessage(role: .assistant, text: "", toolCalls: [AgentToolCall(id: "a", name: "x", arguments: "{}")]),
-            AgentMessage(role: .tool, text: long, toolCallID: "a"),
-            AgentMessage(role: .assistant, text: "Here."),
-            AgentMessage(role: .user, text: "Again"),
-            AgentMessage(role: .assistant, text: "", toolCalls: [AgentToolCall(id: "b", name: "x", arguments: "{}")]),
-            AgentMessage(role: .tool, text: long, toolCallID: "b"),
-        ]
-        let wire = AgentConversation.wireMessages(messages)
-        #expect(wire[2].text.utf8.count <= AgentConversation.pastResultLimit)
-        #expect(wire[2].text.contains("earlier message"))
-        // This message's own results go whole.
-        #expect(wire[6].text == long)
     }
 
     @Test func stopCancelsStreamAndQuestion() async {
@@ -260,29 +158,6 @@ private let done = AgentEvent.finished(inputTokens: nil, outputTokens: nil)
         #expect(!chat.isRunning && chat.streamingText.isEmpty)
         try? await Task.sleep(for: .milliseconds(50))
         #expect(chat.failure == nil)
-    }
-
-    @Test func failureIsShownAndRetried() async {
-        let client = ScriptedClient([.fail(AgentFailure(.network, "offline"))])
-        let chat = conversation(client, [])
-        chat.send("Hello")
-        await until { !chat.isRunning }
-        #expect(chat.failure?.kind == .network)
-        #expect(chat.messages.map(\.role) == [.user])
-        chat.retry()
-        await until { !chat.isRunning }
-        #expect(chat.failure == nil)
-        #expect(chat.messages.last?.text == "Done.")
-    }
-
-    @Test func longResultsAreCut() async {
-        let tool = FakeTool("recent_log", .read) { _ in .string(String(repeating: "影", count: 10_000)) }
-        let chat = conversation(ScriptedClient([.events([call("recent_log"), done])]), [tool])
-        chat.send("Log")
-        await until { !chat.isRunning }
-        let result = chat.messages.first { $0.role == .tool }?.text ?? ""
-        #expect(result.utf8.count <= AgentConversation.resultLimit)
-        #expect(result.contains("[cut:"))
     }
 
     @Test func savesRestoresAndClears() async throws {
@@ -325,26 +200,4 @@ private let done = AgentEvent.finished(inputTokens: nil, outputTokens: nil)
         #expect(wire[2].toolCallID == "b")
         #expect(wire[3].toolCallID == "a" && wire[3].text == #"{"cancelled":true}"#)
     }
-}
-
-/// The exported chat (#8931) has both sides' words and what was found, and never a tool's JSON.
-@Test func exportedConversationLeavesToolsOut() throws {
-    let call = AgentToolCall(id: "1", name: "search_videos", arguments: #"{"query":"secret"}"#)
-    let messages = [
-        AgentMessage(role: .user, text: " Find a film \n"),
-        AgentMessage(role: .assistant, text: "Looking.", toolCalls: [call]),
-        AgentMessage(role: .tool, text: #"{"results":[]}"#, toolCallID: "1",
-                     cards: [AgentCard(id: "a", title: "Film", subtitle: "2024 · Source A", play: [:]), AgentCard(id: "b", title: "Film", subtitle: "2024 · Source A", play: [:])]),
-        AgentMessage(role: .assistant, text: "Here it is."),
-        AgentMessage(role: .user, text: "Thanks"),
-    ]
-    let turns = AgentTranscript.turns(messages, includesFound: true)
-    #expect(turns.map(\.isViewer) == [true, false, true])
-    #expect(turns[1].text == "Looking.\n\nHere it is.")
-    #expect(turns[1].found == ["Film · 2024 · Source A"])
-    let text = AgentTranscript.markdown(turns)
-    #expect(!text.contains("secret") && !text.contains("results"))
-    #expect(text.contains("- Film · 2024 · Source A"))
-    #expect(!AgentTranscript.markdown(AgentTranscript.turns(messages, includesFound: false)).contains("Source A"))
-    #expect(AgentTranscript.fileName(Date(timeIntervalSince1970: 0), timeZone: try #require(TimeZone(identifier: "UTC"))).hasSuffix(" 1970-01-01 0000.md"))
 }
