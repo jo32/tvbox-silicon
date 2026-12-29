@@ -96,6 +96,19 @@ struct MusicView: View {
         historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 
+    /// Past searches matching what is typed, as Global Search offers them (#10563): the video side
+    /// suggests titles from a service as well, but no music service here has been shown to answer
+    /// with suggestions, so this is the listener's own history only. Nothing for an empty field:
+    /// Recent Searches already lists those under it. The exact words typed are left out, as picking
+    /// them would change nothing.
+    private var historySuggestions: [String] {
+        let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return [] }
+        return Array(history.filter {
+            $0.localizedCaseInsensitiveContains(typed) && $0.caseInsensitiveCompare(typed) != .orderedSame
+        }.prefix(6))
+    }
+
     /// The searches this profile ran, one tap each: a song found yesterday is found again without
     /// typing it (#1362). Shown while the field is empty: on the search page, and on the Mac above the shelves.
     @ViewBuilder private var recentSearches: some View {
@@ -147,6 +160,14 @@ struct MusicView: View {
         .scrolledDown(past: 120, into: $scrolled)
         .screenBackdrop()
         .modifier(MusicSearchField(query: $query, isSearchPage: isSearchPage))
+        .searchSuggestions {
+            // A completion only fills the field, as on the video side: on iPhone and the Mac the
+            // filled query then searches as typing does, and on Apple TV the Search button above
+            // the results still starts it.
+            ForEach(historySuggestions, id: \.self) { past in
+                Text(past).searchCompletion(past)
+            }
+        }
         #if os(macOS)
         .searchBackButton(!search.query.isEmpty) { query = ""; search.clear() }
         #endif
