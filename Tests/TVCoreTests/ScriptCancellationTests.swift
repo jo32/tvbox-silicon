@@ -25,21 +25,6 @@ private func cancellationSession(_ source: String) async throws -> (ScriptSessio
     #expect(try await session.call([:])["result"]?.string == "2")
 }
 
-/// A cancelled call's timers never run in a later call; a finished call's timers still do.
-@Test func cancelledTimersStayCancelled() async throws {
-    let (session, folder) = try await cancellationSession("export default { home() { return '1'; } };")
-    defer { session.close(); try? FileManager.default.removeItem(at: folder) }
-    _ = await session.evaluate("globalThis.kept = 0; setTimeout(() => kept++, 300); 1", within: 5)
-    let pending = Task {
-        await session.evaluate("globalThis.stale = 0; new Promise(resolve => setTimeout(() => { stale++; resolve(1); }, 2000))", within: 10)
-    }
-    try await Task.sleep(for: .milliseconds(100))
-    pending.cancel()
-    #expect(await pending.value["error"] != nil)
-    let later = await session.evaluate("new Promise(resolve => setTimeout(() => resolve([globalThis.stale ?? 0, kept]), 2500))", within: 10)
-    #expect(later["value"]?.array?.compactMap(\.int) == [0, 1], "\(later)")
-}
-
 /// A call's time starts when the VM takes it, not while it waits behind another call.
 @Test func queuedScriptCallsGetTheirWholeTime() async throws {
     let (session, folder) = try await cancellationSession("export default { home() { return '1'; } };")

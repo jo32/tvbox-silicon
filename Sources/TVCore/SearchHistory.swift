@@ -20,6 +20,18 @@ public enum SearchHistory {
         "videoSearchHistory.site." + String(PluginChecksum.sha256(Data((origin.absoluteString + "|" + siteKey).utf8)).prefix(16))
     }
 
+    /// The past searches `query` could be completed to, newest first, at most `limit` of them:
+    /// those containing what is typed, ignoring case. Nothing for an empty field — "Recent
+    /// Searches" already lists those — and not the exact words typed, as picking them would
+    /// change nothing. Shown in the page, never as a system suggestion list over live results.
+    public static func matching(_ query: String, in history: [String], limit: Int = 6) -> [String] {
+        let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty, limit > 0 else { return [] }
+        return Array(history.filter {
+            $0.localizedCaseInsensitiveContains(typed) && $0.caseInsensitiveCompare(typed) != .orderedSame
+        }.prefix(limit))
+    }
+
     public static func decode(_ data: Data) -> [String] { (try? JSONDecoder().decode([String].self, from: data)) ?? [] }
     public static func encode(_ history: [String]) -> Data { (try? JSONEncoder().encode(history)) ?? Data() }
 

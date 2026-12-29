@@ -10,19 +10,34 @@ public struct MusicQueue: Codable, Equatable, Sendable {
     public var source: String?
     /// The album or playlist it plays, which the history records instead of each song.
     public var collection: MusicCollection?
+    /// The listener's own playlist (`MusicPlaylist.id`) it was started from, to go back to (#9627). Unlike
+    /// `collection`, it leaves the history recording each song.
+    public var playlistID: String?
 
-    public init(tracks: [MusicTrack], start: Int = 0, source: String? = nil, collection: MusicCollection? = nil) {
+    public init(tracks: [MusicTrack], start: Int = 0, source: String? = nil, collection: MusicCollection? = nil, playlistID: String? = nil) {
         self.tracks = tracks
         index = tracks.isEmpty ? 0 : min(max(0, start), tracks.count - 1)
         self.source = source ?? collection?.title
         self.collection = collection
+        self.playlistID = playlistID
+    }
+
+    /// The playlist a queue plays, as Go to Playlist opens it.
+    public enum Origin: Equatable, Sendable {
+        case playlist(String), collection(MusicCollection)
+    }
+    /// Nil for a queue from anything else. An album is left out: Go to Album opens each song's own.
+    public var playlistOrigin: Origin? {
+        if let playlistID { return .playlist(playlistID) }
+        if let collection, collection.kind == .playlist { return .collection(collection) }
+        return nil
     }
 
     /// The same tracks in random order, starting with `first` when given.
-    public static func shuffled(_ tracks: [MusicTrack], first: MusicTrack? = nil, source: String? = nil, collection: MusicCollection? = nil) -> MusicQueue {
+    public static func shuffled(_ tracks: [MusicTrack], first: MusicTrack? = nil, source: String? = nil, collection: MusicCollection? = nil, playlistID: String? = nil) -> MusicQueue {
         var order = tracks.shuffled()
         if let first, let at = order.firstIndex(of: first) { order.swapAt(0, at) }
-        return MusicQueue(tracks: order, start: 0, source: source, collection: collection)
+        return MusicQueue(tracks: order, start: 0, source: source, collection: collection, playlistID: playlistID)
     }
 
     public var current: MusicTrack? { tracks.indices.contains(index) ? tracks[index] : nil }
