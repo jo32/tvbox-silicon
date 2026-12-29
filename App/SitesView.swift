@@ -8135,7 +8135,9 @@ struct EpisodeRow: View {
                     }
                     .foregroundStyle(.secondary).layoutPriority(1)
                 } else if let detail = parts.detail {
+                    // A size keeps its room beside a long name, which left it one digit (#10924); a long note gives way.
                     Text(detail).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                        .fixedSize(horizontal: detail.count < 16, vertical: false)
                 }
                 if let download { DownloadState(item: download) }
             }

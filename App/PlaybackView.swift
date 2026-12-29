@@ -684,6 +684,9 @@ import CoreAudio
         let channel: Channel
         let item: AVPlayerItem
         let prepared: Prepared
+        /// The stream the item plays: `prepared`'s, or the one of the remembered quality (`quality`).
+        let url: URL
+        let quality: Int?
     }
     private var upcoming: Upcoming?
     private var upcomingTask: Task<Void, Never>?
@@ -5169,11 +5172,14 @@ extension PlaybackSession {
                   !prepared.matroska, !prepared.pluginProxy, self.player.currentItem === item else {
                 return Self.release(next, prepared)
             }
-            let queued = self.makeItem(next, url: prepared.url)
+            // In the quality the viewer last picked, as `applyRememberedQuality` would choose it.
+            let picked = PreferredQuality.label.flatMap { label in DashStreams.qualities(for: prepared.url).first { $0.label == label } }
+            let address = picked?.url ?? prepared.url
+            let queued = self.makeItem(next, url: address)
             guard self.player.canInsert(queued, after: item) else { return Self.release(next, prepared) }
             self.player.insert(queued, after: item)
             self.player.actionAtItemEnd = SleepTimer.shared.endsWithItem || self.sleepFadeRevision != nil ? .pause : .advance
-            self.upcoming = Upcoming(channel: next, item: queued, prepared: prepared)
+            self.upcoming = Upcoming(channel: next, item: queued, prepared: prepared, url: address, quality: picked?.id)
             Diagnostics.shared.record(.info, "player", "upcoming queued name=\(next.name) left=\(Int(length - item.currentTime().seconds))s")
             // The next episode starts past its intro when that is skipped, rather than jumping there once it plays.
             let intro = next.skipScope.map { EpisodeSkipSettings.load(scope: $0, defaults: self.skipDefaults) }
@@ -5309,15 +5315,18 @@ extension PlaybackSession {
         playing = channel; automatic = upcoming.prepared.url
         externalSubtitles.begin(channel, playing: upcoming.prepared.url)
         loadPartExtras(channel, generation: activeGeneration)
-        player.allowsExternalPlayback = Self.allowsExternalPlayback(upcoming.prepared.url, relayed: false)
+        player.allowsExternalPlayback = Self.allowsExternalPlayback(upcoming.url, relayed: false)
+        // The queued item is in the remembered quality already. Chosen here, that quality replaced the item in the player
+        // while the session went on to watch the queued one: the wait's words stayed over the playing picture, and the
+        // episode's place was never saved (#10975).
         qualities = DashStreams.qualities(for: upcoming.prepared.url)
-        applyRememberedQuality()
-        watch(upcoming.item, channel: channel, url: upcoming.prepared.url, generation: activeGeneration)
+        quality = upcoming.quality
+        watch(upcoming.item, channel: channel, url: upcoming.url, generation: activeGeneration)
         #if os(iOS)
         airPlayRelay?.cancel(); airPlayRelay = nil
         airPlayRestore?.cancel(); airPlayRestore = nil; airPlayRestoreID = nil
         wasOnAirPlay = Self.airPlayRoute; restoreAfterAirPlay = false
-        attached = (channel, upcoming.prepared.url, activeGeneration); relayedForAirPlay = nil
+        attached = (channel, upcoming.url, activeGeneration); relayedForAirPlay = nil
         followAirPlay()
         #endif
         if DanmakuSource.has(channel.url) {
