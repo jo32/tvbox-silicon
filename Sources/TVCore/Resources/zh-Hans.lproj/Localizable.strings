@@ -699,6 +699,7 @@
 "Hidden" = "已隐藏";
 "Hide or Show Sources" = "隐藏或显示源";
 "Hide or Show Sections" = "隐藏或显示栏目";
+"Show All Sections" = "显示全部栏目";
 "Switch sections off to keep them out of the tab bar and More." = "关闭栏目，使其不出现在标签栏和“更多”里。";
 "Choose the sections the tab bar and More show. Settings always stays." = "选择标签栏和“更多”里显示哪些栏目。设置始终保留。";
 "Appearance & Tab Bar" = "外观与标签栏";

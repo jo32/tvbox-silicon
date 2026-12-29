@@ -4433,6 +4433,20 @@ struct SectionVisibilitySettingsView: View {
                     .accessibilityIdentifier("settings.sections." + section.rawValue)
                 }
             }
+            // More can hold a long list of entries; after hiding several, one tap brings them all back
+            // instead of hunting each switch. The Holidays and website tabs keep their own placement.
+            SettingsGroup {
+                Button {
+                    withAnimation(.smooth) {
+                        store.userHiddenSections = []
+                        feedbackHidden = false
+                    }
+                } label: {
+                    FormLabel(symbol: "eye.fill", tint: .indigo, title: L10n.text("Show All Sections"))
+                }
+                .disabled(store.userHiddenSections.isEmpty && !feedbackHidden)
+                .accessibilityIdentifier("settings.sections.showAll")
+            }
         }
     }
     /// The Holidays switch is Holiday Page (Settings › Color Theme), which places its tab: off, or back where it was in
