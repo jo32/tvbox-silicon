@@ -701,7 +701,7 @@ private struct MusicHome: View {
             .lingers(resumable, in: $continuing)
             .padding(.bottom, 24)
         #else
-        MusicHomeSourceCapsules(source: source, model: browse, extraIDs: $extraSourceIDs, chosenID: $chosenID)
+        MusicHomeSourceCapsules(chosenID: $chosenID, extraIDs: $extraSourceIDs, source: source, model: browse)
             .lingers(resumable, in: $continuing)
             .onAppear { MusicCoverFlight.shared.showsHome = true }
             .onDisappear { MusicCoverFlight.shared.showsHome = false }
