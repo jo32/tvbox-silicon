@@ -183,25 +183,36 @@ public struct HTTPClient: Sendable {
         // Every guide the header names, in order (#3810): the next one answers when one is down.
         let guides = Playlist.guideAddress(in: text).map { GuideAddress.pieces($0).compactMap { try? WebAddress.resolve($0, relativeTo: finalURL).absoluteString } }
         let guide = guides.flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") }
-        var channels = try Playlist.parse(text, origin: finalURL, headers: source.headers)
+        var channels = try Playlist.parse(text, origin: finalURL, headers: Self.playlistHeaders(source))
         for index in channels.indices { channels[index].sourceID = source.id }
         return (channels, guide)
+    }
+
+    /// The headers a playlist is fetched and its channels play with: the source's own, and any written
+    /// after its address (`url|User-Agent=…`, #10729) that the source itself doesn't name. A bare playlist
+    /// added with that suffix already carries them in `headers`; one a subscription lists with the suffix
+    /// in its address carried them nowhere, so its fetch went out with the browser agent and was refused.
+    static func playlistHeaders(_ source: LiveSource) -> [String: String] {
+        Subscription.headerSuffix(source.url).headers.merging(source.headers) { $1 }
     }
 
     /// A live source's playlist, also one that Android TVBox players serve from their own local server
     /// (`LoopbackPlaylist`), and where its relative addresses resolve: the address it came from, never the
     /// Android server's 127.0.0.1:9978. A list given inline or answered by a plugin has none (nil).
     func playlistData(_ source: LiveSource) async throws -> (Data, URL?) {
-        switch LoopbackPlaylist.route(source.url) {
-        case nil: return try await get(source.url, headers: source.headers)
-        case .playlist(let url)?: return try await get(url, headers: source.headers)
+        // The address without its header suffix: the suffix is headers, not part of where the list lives.
+        let address = Subscription.headerSuffix(source.url).url
+        let headers = Self.playlistHeaders(source)
+        switch LoopbackPlaylist.route(address) {
+        case nil: return try await get(address, headers: headers)
+        case .playlist(let url)?: return try await get(url, headers: headers)
         case .text(let text)?: return (Data(text.utf8), nil)
         case .deviceFile?: throw LoopbackPlaylist.deviceFileError
         case .spider(let query)?:
             guard let spider = source.spider else { throw LoopbackPlaylist.needsPlugin }
             let answer = try await CatalogClient(site: spider.site, origin: spider.origin, http: self, jarURL: spider.archive).spiderProxy(query)
             if let location = answer.location, (300..<400).contains(answer.status) || answer.body.isEmpty {
-                return try await get(location, headers: source.headers)
+                return try await get(location, headers: headers)
             }
             guard (200..<300).contains(answer.status) else { throw TVError.http(answer.status) }
             return (answer.body, nil)
