@@ -92,7 +92,8 @@ struct MusicView: View {
 
     /// Notes a search the viewer asked for, newest first, once each, twenty deep: as on the video side.
     private func remember(_ text: String) {
-        guard Incognito.remembers else { return }
+        // A music search is music's, not video's (#10870): covering video alone keeps it.
+        guard Incognito.remembers(.music) else { return }
         historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 
@@ -106,6 +107,31 @@ struct MusicView: View {
                 remember(item)
                 store.musicSearch.search(item, kind: Self.searchKind, immediately: true)
             }
+        }
+    }
+
+    /// Past searches matching what is typed, as a chip row in the page above the results
+    /// (#10563): not the system suggestion list, which would cover the results music search
+    /// shows while typing (#10771). Picking a chip fills the field; on iPhone, iPad and the
+    /// Mac that searches as typing does, and on Apple TV the Search button above the results
+    /// still starts it, as with a typed query. At most six chips, from this profile's own
+    /// history only — no music service here has been shown to answer with suggestions.
+    @ViewBuilder private var historyMatches: some View {
+        let matches = SearchHistory.matching(query, in: history)
+        if !matches.isEmpty {
+            // The clock on each chip says what they are: no heading over a row that comes and goes with the typing.
+            ChipRow {
+                GlassGroup(spacing: 8) {
+                    HStack(spacing: 8) {
+                        ForEach(matches, id: \.self) { item in
+                            Chip(title: item, symbol: "clock.arrow.circlepath") { query = item }
+                        }
+                    }
+                }.padding(.vertical, 4)
+            }
+            .tvFocusSection()
+            .padding(.bottom, 8)
+            .transition(.opacity)
         }
     }
 
@@ -133,6 +159,7 @@ struct MusicView: View {
                 if searchesHere {
                     MusicImportSuggestion(text: query).padding(.bottom, 12)
                     recentSearches
+                    historyMatches
                     #if !os(macOS)
                     if !search.query.isEmpty { kinds(search) }
                     #endif
@@ -141,6 +168,8 @@ struct MusicView: View {
                 // The shelves fade into the results and back, where a search takes their place (the Mac).
                 Group { content(search) }.animation(.easeInOut(duration: 0.2), value: showsHome)
             }
+            // The results slide as the matching past searches come and go, instead of jumping.
+            .animation(ContinuousMotion.rows, value: SearchHistory.matching(query, in: history).isEmpty)
             .glassRowInsets()
             .pageContainer()
         }
@@ -1134,6 +1163,32 @@ struct MusicAlbumMenu: View {
 
     static func route(for track: MusicTrack) -> Route {
         Route { AnyView(MusicTrackAlbumView(track: track)) }
+    }
+}
+
+/// "Go to Playlist" in Now Playing's menu (#9627): the page of the playlist the queue plays, the listener's own or a
+/// catalog's. Left out when the queue plays anything else, or its playlist was deleted since.
+struct MusicQueuePlaylistMenu: View {
+    @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
+
+    var body: some View {
+        if let openRoute, let target = Self.target(store) {
+            Button { openRoute(target.route) } label: { Label(L10n.text("Go to Playlist"), menuIcon: "music.note.list") }
+                .accessibilityIdentifier("music.goToPlaylist")
+        }
+    }
+
+    @MainActor static func target(_ store: Store) -> (title: String, route: Route)? {
+        switch store.music.queue?.playlistOrigin {
+        case .playlist(let id)?:
+            guard let playlist = store.playlists.playlist(id) else { return nil }
+            return (playlist.name, Route { AnyView(MusicPlaylistView(id: id)) })
+        case .collection(let collection)?:
+            return (ContentText.display(collection.title), Route { AnyView(MusicCollectionView(collection: collection)) })
+        case nil:
+            return nil
+        }
     }
 }
 
