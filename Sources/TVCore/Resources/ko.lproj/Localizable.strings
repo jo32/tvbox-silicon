@@ -1624,6 +1624,7 @@
 "New Albums" = "최신 앨범";
 "More Charts" = "차트 더 보기";
 "Add from File…" = "파일에서 추가…";
+"A Legado book source list file (.json). Adding a file with the same name again replaces its list." = "Legado 책 소스 목록 파일(.json)입니다. 같은 이름의 파일을 다시 추가하면 해당 목록이 교체됩니다.";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider." = "TVBox JSON 구독, M3U 또는 TXT 라이브 재생목록, 또는 Python(.py)이나 JavaScript(.js) 스파이더 1개.";
 "This source needs %@, a file next to its config. Only the config file itself was added, so add the config by its web address instead." = "이 소스에는 구성 파일 옆에 있는 %@ 파일이 필요합니다. 구성 파일만 추가되었으므로 웹 주소로 구성을 추가하세요.";
 "LX Music Sources" = "LX Music 소스";

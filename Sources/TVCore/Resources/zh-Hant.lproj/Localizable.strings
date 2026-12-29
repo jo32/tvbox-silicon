@@ -1624,6 +1624,7 @@
 "New Albums" = "新碟上架";
 "More Charts" = "更多榜單";
 "Add from File…" = "從檔案加入…";
+"A Legado book source list file (.json). Adding a file with the same name again replaces its list." = "Legado 書源列表檔案（.json）。再次加入同名檔案會取代它的列表。";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider." = "TVBox JSON 訂閱、M3U / TXT 直播清單，或單一 Python（.py）或 JavaScript（.js）爬蟲。";
 "This source needs %@, a file next to its config. Only the config file itself was added, so add the config by its web address instead." = "此來源需要設定檔旁邊的 %@，但加入時只匯入了設定檔本身。請改用網址加入此設定。";
 "LX Music Sources" = "洛雪音樂自訂源";
