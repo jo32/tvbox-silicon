@@ -3657,6 +3657,7 @@
 "Thumbnails" = "サムネイル";
 "Play Music Video" = "MV を再生";
 "No music video was found for this song." = "この曲の MV は見つかりませんでした。";
+"None of these songs has a music video." = "これらの曲にはミュージックビデオがありません。";
 "Play Similar Songs" = "似た曲を再生";
 "Similar Songs" = "似た曲";
 "Finding similar songs…" = "似た曲を探しています…";

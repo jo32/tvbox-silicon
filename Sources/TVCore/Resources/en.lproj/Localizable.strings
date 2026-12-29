@@ -3657,6 +3657,7 @@
 "Thumbnails" = "Thumbnails";
 "Play Music Video" = "Play Music Video";
 "No music video was found for this song." = "No music video was found for this song.";
+"None of these songs has a music video." = "None of these songs has a music video.";
 "Play Similar Songs" = "Play Similar Songs";
 "Similar Songs" = "Similar Songs";
 "Finding similar songs…" = "Finding similar songs…";

@@ -3657,6 +3657,7 @@
 "Thumbnails" = "썸네일";
 "Play Music Video" = "뮤직비디오 재생";
 "No music video was found for this song." = "이 노래의 뮤직비디오를 찾지 못했습니다.";
+"None of these songs has a music video." = "이 곡들에는 뮤직비디오가 없습니다.";
 "Play Similar Songs" = "비슷한 곡 재생";
 "Similar Songs" = "비슷한 곡";
 "Finding similar songs…" = "비슷한 곡을 찾는 중…";
