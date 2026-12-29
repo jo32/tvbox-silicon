@@ -5520,3 +5520,6 @@
 
 /* Launch Page opens where the viewer left off (#10550) */
 "Last Opened Page" = "前回開いたページ";
+
+/* Keep audiobooks off the Novels bookshelf (#10740) */
+"Hide Audiobooks on Bookshelf" = "本棚でオーディオブックを非表示";

@@ -5518,3 +5518,6 @@
 
 /* Launch Page opens where the viewer left off (#10550) */
 "Last Opened Page" = "上次開啟的頁面";
+
+/* Keep audiobooks off the Novels bookshelf (#10740) */
+"Hide Audiobooks on Bookshelf" = "在書架上隱藏聽書";

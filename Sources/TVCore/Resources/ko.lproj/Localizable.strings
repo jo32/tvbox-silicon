@@ -5520,3 +5520,6 @@
 
 /* Launch Page opens where the viewer left off (#10550) */
 "Last Opened Page" = "마지막으로 연 페이지";
+
+/* Keep audiobooks off the Novels bookshelf (#10740) */
+"Hide Audiobooks on Bookshelf" = "책장에서 오디오북 숨기기";
