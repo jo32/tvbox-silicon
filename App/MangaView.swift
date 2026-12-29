@@ -1064,6 +1064,11 @@ private struct MangaSearchMissesView: View {
 /// never holds back the others.
 struct MangaSearchView: View {
     @State private var store = MangaStore.shared
+    /// Exact titles only, as video search has it: off (the default) shows every source's answer, as before;
+    /// on keeps the titles that are the keyword or hold it (`SearchTitleGroups.distance` 0 or 1), so the
+    /// loosely related titles sources pad their answers with stay out (#10512). Its own key, not video
+    /// search's: turning it on there must not silently filter comic results here.
+    @AppStorage("mangaSearchExactTitles") private var exactTitles = false
     @AppStorage("mangaSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     @State private var query = ""
     @State private var submitted = ""
@@ -1085,6 +1090,10 @@ struct MangaSearchView: View {
     private let searchSpacing = Layout.sectionSpacing
     #endif
     private var searchID: String { "\(submitted)|\(attempt)" }
+    /// The results on show: every answer, or only the titles that match the keyword itself.
+    private var shownComics: [MangaComic] {
+        exactTitles ? comics.filter { SearchTitleGroups.distance(title: $0.title, keyword: submitted) <= 1 } : comics
+    }
     private var allFailed: Bool { total > 0 && searched >= total && comics.isEmpty && failures.count == total }
 
     /// `asked`: words to search for as it opens (a book on someone's profile).
@@ -1121,6 +1130,14 @@ struct MangaSearchView: View {
                     EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                  message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                 } else {
+                    HStack(spacing: 8) {
+                        Chip(title: L10n.text("Exact Titles"), selected: exactTitles) { exactTitles.toggle() }
+                            .accessibilityAddTraits(exactTitles ? [.isSelected] : [])
+                            .accessibilityIdentifier("manga.search.exact")
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, Layout.gutter)
+                    .tvFocusSection()
                     #if !os(tvOS)
                     if !failures.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
@@ -1148,6 +1165,11 @@ struct MangaSearchView: View {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comics"),
                                          message: L10n.text("No results"))
                         }
+                    } else if shownComics.isEmpty, !loading {
+                        // Answers came, but none is the title searched for: say so instead of an empty grid,
+                        // with the Exact Titles chip above still there to turn the filter off.
+                        EmptyResults(symbol: "books.vertical", title: L10n.text("No Exact Matches"),
+                                     message: L10n.text("No results"))
                     } else {
                         #if !os(tvOS)
                         // How far the search is stays in sight once covers are there (#10304).
@@ -1163,7 +1185,7 @@ struct MangaSearchView: View {
                         }
                         #endif
                         LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                            ForEach(comics, id: \.listID) { comic in
+                            ForEach(shownComics, id: \.listID) { comic in
                                 MangaComicLink(comic: comic, showsSource: true)
                             }
                         }
