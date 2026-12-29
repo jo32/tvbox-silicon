@@ -5523,3 +5523,6 @@
 
 /* Keep audiobooks off the Novels bookshelf (#10740) */
 "Hide Audiobooks on Bookshelf" = "本棚でオーディオブックを非表示";
+
+/* Open the playlist being played (#9627) */
+"Go to Playlist" = "プレイリストを表示";

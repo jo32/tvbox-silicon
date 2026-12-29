@@ -5523,3 +5523,6 @@
 
 /* Keep audiobooks off the Novels bookshelf (#10740) */
 "Hide Audiobooks on Bookshelf" = "책장에서 오디오북 숨기기";
+
+/* Open the playlist being played (#9627) */
+"Go to Playlist" = "재생목록으로 이동";
