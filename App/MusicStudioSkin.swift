@@ -734,6 +734,9 @@ private struct StudioTurntable: View {
                     .rotationEffect(.degrees((seconds.isFinite ? seconds : 0) * Self.spin))
             }
             .frame(width: diameter, height: diameter)
+            #if os(macOS)
+            .coverLanding(cornerRadius: diameter / 2)
+            #endif
             .offset(x: place(Self.centre).x - diameter / 2, y: place(Self.centre).y - diameter / 2)
             // The grain, over the cover.
             Image("VinylNoise").resizable()

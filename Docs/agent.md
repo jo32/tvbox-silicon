@@ -193,22 +193,36 @@ with the assistant itself off. The design follows TikPiko's phone server.
 - `AgentServer` (TVCore) is an MCP server over HTTP at `http://<address>:8795/mcp` (revision 2026-07-28 and the older
   ones, tools only). `AssistantServer` (App) gives it `AppAgentTools`, asks the viewer and keeps what was done lately;
   `AssistantServerView` is the page. One call runs at a time.
-- **From any network:** `AgentRelay` (TVCore) keeps a WebSocket open to the Worker `yingxia-agents`
+- **From any network:** Connect from Anywhere, on by default with Connect Agents. It goes through Cloudflare's free tunnel,
+  or through Yingxia's relay with Cloudflare Tunnel off. The prompt has both addresses, and the script takes the first
+  that answers. The relay also stands in while the tunnel doesn't work, and until an agent has used the tunnel's address
+  (`AssistantServer.balance`), with a Yingxia account.
+- **Cloudflare's tunnel:** `AgentTunnel` (TVCore) does what `cloudflared tunnel --url` does: it asks trycloudflare.com for
+  an address, `https://<words>.trycloudflare.com/mcp`, and dials Cloudflare on port 7844. `AgentTunnelLink` answers the
+  HTTP/2 requests that come back, after registering over Cap'n Proto RPC. No account, nothing on our servers. Cloudflare
+  means it for testing and promises nothing. A new address can take 20 minutes to get into the DNS, so the tunnel is
+  kept in the Keychain and used again after a restart; New Key keeps it too. Connected means that a request to the
+  address arrived here, which is checked again every five minutes. An address that worked is given up after two minutes
+  without it, one that never did after 40, and a tunnel Cloudflare no longer knows at once
+  (measured 2026-12-28: one still worked after 8 minutes without its app and was forgotten after 16) or, for other refusals, after five tries; the app then
+  gets another by itself, and without a Yingxia account the page asks to copy the prompt again. A network that asks for
+  too many tunnels gets none for up to an hour (429, `Retry-After`), which the app waits out. Cloudflare gives up on an answer after 125 seconds, so there the viewer is asked for 100 seconds, not two minutes.
+- **Yingxia's relay:** `AgentRelay` (TVCore) keeps a WebSocket open to the Worker `yingxia-agents`
   (`Services/agent-relay`), which gives the app the address `https://yingxia-agents.getmegaportal.com/<22 letters>/mcp`
   and passes requests down it. It needs a Yingxia account: the Worker asks yingxia-accounts whose session the app sent.
-  The address is made from the key, so New Key changes it. On by default with Connect Agents; Connect from Anywhere
-  turns it off. The key itself is taken there too, as it only travels over HTTPS.
+  The address is made from the key, so New Key changes it.
+  The key itself is taken both ways, as it only travels over HTTPS.
 - **Who gets in directly:** only addresses of the same network, this machine and a cable; never cellular, never a request with an `Origin` (web pages; also through the relay).
 - **The key** is in the Keychain. The prompt's script (`ScriptAssets/agent/yingxia.py`, plain Python 3) never sends
   it: it signs a word from the app and the message (HMAC-SHA256), each word is good for one request, and the app signs
   its answer. What is sent over Wi-Fi isn't encrypted beyond the Wi-Fi's own. `Authorization: Bearer <key>` is taken
-  only from this machine, a cable and the relay, unless Accept the Key over Wi-Fi is on.
+  only from this machine, a cable, the tunnel and the relay, unless Accept the Key over Wi-Fi is on.
 - **The script:** lists the tools, calls one, or is an MCP server on standard input and output
   (`claude mcp add yingxia -- python3 /path/yingxia.py stdio`). It tries the Wi-Fi addresses, for an
-  iPhone or iPad the cable, then the relay.
+  iPhone or iPad the cable, then the tunnel or the relay.
 - **Asking:** `read` tools (which also open and play) run at once. A `change` asks in a system alert on the device,
   over the player and sheets too, unless Ask Before Changes is off there, which lasts until the app closes; a
-  `destructive` tool always asks. No answer in two minutes is a no. With another app in front, an iPhone
+  `destructive` tool always asks. No answer in two minutes (less through the tunnel) is a no. With another app in front, an iPhone
   or iPad sends a notification and asks once Yingxia is open; without permission for that, it is a no. A locked app
   (App Lock) refuses everything.
 - **Apple TV** can't hand over text, so it shows a QR code of `http://<tv>:8795/connect#<key>,<addresses>`. That page
