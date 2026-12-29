@@ -34,4 +34,19 @@ struct TopShelfSnapshotTests {
         #expect(TopShelfSnapshot.write(incognito: false, locked: false, gated: true) == .empty)
         #expect(TopShelfSnapshot.write(incognito: false, locked: false, gated: false) == .rows)
     }
+
+    @Test func carouselKeepsArtworkAndProfileAndReadsLegacyRows() throws {
+        let link = TopShelfLink.discover(id: "movie:42", profile: "kids")
+        #expect(TopShelfLink(url: link.url) == link)
+        let slide = TopShelfItem(id: "movie:42", title: "A", image: "wide", link: link)
+        let snapshot = TopShelfSnapshot(profile: "kids", sections: [], carousel: [slide])
+        let data = try JSONEncoder().encode(snapshot)
+        let decoded = try JSONDecoder().decode(TopShelfSnapshot.self, from: data)
+        #expect(decoded.carousel == [slide])
+        #expect(decoded.images == ["wide"])
+        let old = Data(#"{"profile":"kids","sections":[],"updated":0}"#.utf8)
+        let legacy = try JSONDecoder().decode(TopShelfSnapshot.self, from: old)
+        #expect(legacy.carousel == nil)
+        #expect(!snapshot.sameContent(as: legacy))
+    }
 }
