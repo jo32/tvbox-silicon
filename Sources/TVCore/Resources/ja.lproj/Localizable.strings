@@ -5511,3 +5511,11 @@
 "From Source" = "ソース";
 "Removes this filter" = "このフィルターを解除します";
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "同じ信頼できるネットワークでスマートフォンからスキャンしてください。サイトを有効にして保存し、テレビで「完了」を選ぶと更新されます。コードは10分間有効です。";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "AngelLive のお気に入りバックアップではありません。";
+"Import AngelLive Favorites" = "AngelLive のお気に入りを読み込む";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "AngelLive から書き出したお気に入りバックアップの配信ルームを追加します。先に対応するプラットフォームのプラグインをインストールしてください。";
+"Added: %1$lld. Already in Favorites: %2$lld." = "追加：%1$lld 件。すでにお気に入りにあるもの：%2$lld 件。";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "%1$lld 件のルームに対応するプラグインがありません（%2$@）。インストールしてからもう一度読み込んでください。";
+"Skipped: %lld." = "スキップ：%lld 件。";

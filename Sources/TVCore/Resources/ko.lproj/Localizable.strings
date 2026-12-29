@@ -5511,3 +5511,11 @@
 "From Source" = "소스";
 "Removes this filter" = "이 필터를 해제합니다";
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "신뢰할 수 있는 같은 네트워크에서 휴대폰으로 스캔하세요. 사이트를 활성화하고 저장한 후 TV에서 완료를 선택해 새로 고치세요. 코드는 10분간 유효합니다.";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "AngelLive 즐겨찾기 백업 파일이 아닙니다.";
+"Import AngelLive Favorites" = "AngelLive 즐겨찾기 가져오기";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "AngelLive에서 내보낸 즐겨찾기 백업의 방송 방을 추가합니다. 먼저 해당 플랫폼의 플러그인을 설치하세요.";
+"Added: %1$lld. Already in Favorites: %2$lld." = "추가됨: %1$lld개. 이미 즐겨찾기에 있음: %2$lld개.";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "방 %1$lld개에 해당하는 플러그인이 없습니다(%2$@). 설치한 후 다시 가져오세요.";
+"Skipped: %lld." = "건너뜀: %lld개.";

@@ -5511,3 +5511,11 @@
 "From Source" = "From Source";
 "Removes this filter" = "Removes this filter";
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes.";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "This isn't an AngelLive favorites backup.";
+"Import AngelLive Favorites" = "Import AngelLive Favorites";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first.";
+"Added: %1$lld. Already in Favorites: %2$lld." = "Added: %1$lld. Already in Favorites: %2$lld.";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "No plugin installed for %1$lld rooms (%2$@). Install it and import again.";
+"Skipped: %lld." = "Skipped: %lld.";
