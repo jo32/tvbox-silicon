@@ -192,16 +192,22 @@ public struct HTTPClient: Sendable {
     /// (`LoopbackPlaylist`), and where its relative addresses resolve: the address it came from, never the
     /// Android server's 127.0.0.1:9978. A list given inline or answered by a plugin has none (nil).
     func playlistData(_ source: LiveSource) async throws -> (Data, URL?) {
+        // As in `subscription`: a playlist host may answer a browser agent with a landing page
+        // (#10750), so the subscription agent is the default unless the source names its own.
+        var headers = source.headers
+        if !headers.keys.contains(where: { $0.lowercased() == "user-agent" }) {
+            headers["User-Agent"] = Self.subscriptionUserAgent
+        }
         switch LoopbackPlaylist.route(source.url) {
-        case nil: return try await get(source.url, headers: source.headers)
-        case .playlist(let url)?: return try await get(url, headers: source.headers)
+        case nil: return try await get(source.url, headers: headers)
+        case .playlist(let url)?: return try await get(url, headers: headers)
         case .text(let text)?: return (Data(text.utf8), nil)
         case .deviceFile?: throw LoopbackPlaylist.deviceFileError
         case .spider(let query)?:
             guard let spider = source.spider else { throw LoopbackPlaylist.needsPlugin }
             let answer = try await CatalogClient(site: spider.site, origin: spider.origin, http: self, jarURL: spider.archive).spiderProxy(query)
             if let location = answer.location, (300..<400).contains(answer.status) || answer.body.isEmpty {
-                return try await get(location, headers: source.headers)
+                return try await get(location, headers: headers)
             }
             guard (200..<300).contains(answer.status) else { throw TVError.http(answer.status) }
             return (answer.body, nil)
