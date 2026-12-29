@@ -26,9 +26,14 @@ struct NovelDetailView: View {
     /// Read was pressed before the chapters loaded.
     @State private var waitsToRead = false
     #endif
-    #if !os(macOS)
     /// The hero's cover, which the reader grows out of.
     @State private var heroZoom = CoverZoom()
+    #if os(macOS)
+    @Environment(\.coverLanding) private var landing
+    /// The book swings in from its spine, unless its cover comes flying from the list.
+    private var swingsIn: Bool { landing?.waits != true }
+    #else
+    private let swingsIn = true
     @Environment(\.coverZoomSpace) private var covers
     #endif
     @State private var heroCover: CGImage?
@@ -85,7 +90,7 @@ struct NovelDetailView: View {
             }
             #if os(macOS)
             .onChange(of: reading?.id) { _, _ in
-                if let reading { openRoute?(Route { AnyView(NovelReaderView(reading: reading)) }); self.reading = nil }
+                if let reading { openRoute?(Route(cover: heroZoom) { AnyView(NovelReaderView(reading: reading)) }); self.reading = nil }
             }
             #else
             .fullScreenCover(item: $reading) {
@@ -314,12 +319,14 @@ struct NovelDetailView: View {
     }
 
     private func volume(width: CGFloat) -> some View {
-        MangaBook3D(cover: heroCover, title: current.name, width: width, chapters: readable.count)
+        MangaBook3D(cover: heroCover, title: current.name, width: width, chapters: readable.count, swingsIn: swingsIn)
             #if os(iOS)
             // The zoom keeps only what is inside its frame: room for the turned book's corners and its shadow.
             .padding(44)
             .readerCover(heroZoom, cornerRadius: 0)
             .padding(-44)
+            #elseif os(macOS)
+            .modifier(MacBookCover(reader: heroZoom, picture: heroCover))
             #endif
             .simultaneousGesture(TapGesture().onEnded { if !chapters.isEmpty { readOn() } })
     }
