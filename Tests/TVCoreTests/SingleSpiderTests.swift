@@ -109,13 +109,15 @@ import Testing
     }
 }
 
-// #4408: several scripts picked at once are each added as a spider; a JSON picked with its scripts is still the one
-// subscription, and the scripts sit beside it (#2902).
+// #4408: several scripts picked at once are each added as a spider; a JSON picked with its scripts is the
+// subscription, and the scripts sit beside it (#2902). Several subscriptions picked at once are each added
+// (#10799: only one of them was imported, the rest silently dropped).
 @Test func pickedScriptsEachBecomeASubscription() {
     let file = { (name: String) in URL(fileURLWithPath: "/picked/" + name) }
     let scripts = [file("a.py"), file("b.PY"), file("c.js"), file("d.mjs")]
     #expect(ImportedFiles.subscriptions(among: scripts) == scripts)
-    #expect(ImportedFiles.subscriptions(among: [file("a.py"), file("sub.json"), file("c.js"), file("live.m3u")]) == [file("sub.json")])
+    #expect(ImportedFiles.subscriptions(among: [file("a.py"), file("sub.json"), file("c.js"), file("live.m3u")]) == [file("sub.json"), file("live.m3u")])
+    #expect(ImportedFiles.subscriptions(among: [file("one.json"), file("two.json")]) == [file("one.json"), file("two.json")])
     #expect(ImportedFiles.subscriptions(among: [file("only.py")]) == [file("only.py")])
     #expect(ImportedFiles.subscriptions(among: [file("list.txt")]) == [file("list.txt")])
     #expect(ImportedFiles.subscriptions(among: []).isEmpty)

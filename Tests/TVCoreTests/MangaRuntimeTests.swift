@@ -467,3 +467,16 @@ private actor MangaPluginGate {
     #expect(MangaCookieJar.shared.cookies(for: site).contains { $0.name == "session" && $0.value == "kept" })
     MangaCookieJar.shared.remove(for: site)
 }
+
+/// A source declaring only `registerWebsite` (#10508): the prelude hands it over as `register`, and
+/// it becomes the website sign-in page, so the account section offers signing in there. A declared
+/// `loginWithWebview` page still wins, an empty one falls through, and neither means no page.
+@Test func mangaRegisterWebsiteBecomesTheSignInPage() throws {
+    func page(_ account: [String: Any]) throws -> String? {
+        try MangaSourceInfo(["key": "registeronly", "account": account]).signInPage
+    }
+    #expect(try page(["register": "https://example.com/register"]) == "https://example.com/register")
+    #expect(try page(["webview": "https://example.com/login", "register": "https://example.com/register"]) == "https://example.com/login")
+    #expect(try page(["webview": "", "register": "https://example.com/register"]) == "https://example.com/register")
+    #expect(try page([:]) == nil)
+}

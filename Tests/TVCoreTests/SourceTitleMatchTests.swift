@@ -170,3 +170,19 @@ private func video(_ name: String, year: String? = nil, id: String? = nil) -> Vi
         [Video(id: "f", name: "Pride and Prejudice", category: "电影")], site: site("s"), wanted: widened!)
     #expect(found.first?.kind == .other)
 }
+
+/// With the viewer's own order on, a source that gives no year or kind keeps its place (#10777).
+@Test func sourceTitleMatchFollowsTheViewersOwnOrder() {
+    let wanted = SourceTitleMatch.Wanted(names: ["傲慢与偏见"], year: 1995, kind: .series)
+    func found(_ key: String, _ videos: Video...) -> [SourceTitleMatch.Candidate] {
+        SourceTitleMatch.candidates(videos, site: site(key), wanted: wanted)
+    }
+    let all = found("other", Video(id: "other", name: "傲慢与偏见", year: "1995", category: "电影"))
+        + found("old", Video(id: "old", name: "傲慢与偏见", year: "2005", category: "电视剧"))
+        + found("top", Video(id: "top", name: "傲慢与偏见"))
+        + found("second", Video(id: "bare", name: "傲慢与偏见"), Video(id: "full", name: "傲慢与偏见", year: "1995", category: "电视剧"))
+    let order = ["other": 0, "old": 1, "top": 2, "second": 3]
+    let ranked = SourceTitleMatch.ranked(all, sourceOrder: order, followsOwnOrder: true)
+    #expect(ranked.map(\.video.id) == ["top", "full", "bare", "old", "other"])
+    #expect(SourceTitleMatch.ranked(all, sourceOrder: order).first?.video.id == "full")
+}

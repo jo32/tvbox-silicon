@@ -5268,6 +5268,7 @@
 "Someone opened the link to your Year in Review." = "누군가 올해 돌아보기 링크를 열었습니다.";
 "+%lld points" = "+%lld포인트";
 "Recent Channels" = "최근 채널";
+"Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again." = "여기서 숨기면 라이브 TV 페이지에만 '최근 채널'이 보이지 않습니다. 채널은 그대로 유지되며, 다시 켜면 다시 표시됩니다.";
 "Edit Search Words…" = "검색어 편집…";
 "Edit Search Words" = "검색어 편집";
 "Read-Aloud Voices" = "읽어주기 음성";
@@ -5313,6 +5314,9 @@
 "Featured Books" = "추천 도서";
 "Search Bookshelf" = "책장 검색";
 "Select Books" = "도서 선택";
+"Select Comics" = "만화 선택";
+"Remove %lld comics" = "만화 %lld개 제거";
+"Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "책장에서 만화 %lld개를 제거하겠습니까? 즐겨찾기, 읽기 기록, 북마크도 함께 제거됩니다. 캐시된 회차는 남습니다.";
 "Imported Books" = "가져온 도서";
 "Books you add stand on this shelf." = "추가한 책이 이 책장에 꽂힙니다.";
 "No books in “%@”." = "“%@”에 책이 없습니다.";
@@ -5591,3 +5595,36 @@
 "This room has closed. Ask for a new link, or start a room of your own." = "방이 닫혔습니다. 새 링크를 받거나 직접 방을 여세요.";
 "Couldn't reach the room. Check your connection and try again." = "방에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.";
 "Find a Channel" = "채널 찾기";
+
+/* Watch Now recently read comics and novels (#10787) */
+"Recently Read Comics" = "최근 읽은 만화";
+"Recently Read Novels" = "최근 읽은 소설";
+
+/* Launch Page opens where the viewer left off (#10550) */
+"Last Opened Page" = "마지막으로 연 페이지";
+
+/* Keep audiobooks off the Novels bookshelf (#10740) */
+"Hide Audiobooks on Bookshelf" = "책장에서 오디오북 숨기기";
+
+/* Open the playlist being played (#9627) */
+"Go to Playlist" = "재생목록으로 이동";
+
+/* Saved and downloaded badge packs (#6240) */
+"Saved Badge Packs" = "저장된 배지 팩";
+"Save this pack to switch back to it later." = "이 팩을 저장하면 나중에 다시 전환할 수 있습니다.";
+"Save Badge Pack" = "배지 팩 저장";
+"Remove from Saved Packs" = "저장된 팩에서 제거";
+"Download Badge Pack" = "배지 팩 다운로드";
+"Delete Downloaded Badges" = "다운로드한 배지 삭제";
+"%1$@ of %2$@ badge pictures downloaded" = "배지 이미지 %2$@개 중 %1$@개 다운로드됨";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "AngelLive 즐겨찾기 백업 파일이 아닙니다.";
+"Import AngelLive Favorites" = "AngelLive 즐겨찾기 가져오기";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "AngelLive에서 내보낸 즐겨찾기 백업의 방송 방을 추가합니다. 먼저 해당 플랫폼의 플러그인을 설치하세요.";
+"Added: %1$lld. Already in Favorites: %2$lld." = "추가됨: %1$lld개. 이미 즐겨찾기에 있음: %2$lld개.";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "방 %1$lld개에 해당하는 플러그인이 없습니다(%2$@). 설치한 후 다시 가져오세요.";
+"Skipped: %lld." = "건너뜀: %lld개.";
+
+/* Several subscriptions picked from files at once (#10799) */
+"Imported %lld subscriptions." = "구독 %lld개를 가져왔습니다.";

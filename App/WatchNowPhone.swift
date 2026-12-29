@@ -212,6 +212,32 @@ struct WatchNowPhonePage: View {
                 }
                 .contextMenu { jumpMenu(in: section, jump: jump) }
             }
+        case .mangaRecent:
+            let comics = MangaStore.shared.history
+            if !comics.isEmpty {
+                WatchNowPhoneShelf(title: HomeSection.mangaRecent.title, action: { openSection(.manga) }) {
+                    ForEach(Array(comics.prefix(20))) { progress in
+                        RouteLink { MangaDetailView(comic: progress.comic) } label: {
+                            WatchNowPhoneCover(title: progress.comic.title, detail: MangaProgressText.short(progress), poster: nil, comic: progress.comic)
+                        }
+                        .tmdbCardButton()
+                    }
+                }
+                .contextMenu { jumpMenu(in: section, jump: jump) }
+            }
+        case .novelRecent:
+            let novels = NovelLibrary.recentlyRead(NovelStore.shared.shelf)
+            if !novels.isEmpty {
+                WatchNowPhoneShelf(title: HomeSection.novelRecent.title, action: { openSection(.novels) }) {
+                    ForEach(Array(novels.prefix(20))) { entry in
+                        RouteLink { NovelDetailView(book: entry.book) } label: {
+                            WatchNowPhoneCover(title: entry.book.name, detail: NovelProgressText.short(entry), poster: nil, book: entry.book)
+                        }
+                        .tmdbCardButton()
+                    }
+                }
+                .contextMenu { jumpMenu(in: section, jump: jump) }
+            }
         case .mangaFavorites:
             let comics = MangaStore.shared.favorites
             if !comics.isEmpty {

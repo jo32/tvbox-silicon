@@ -7,6 +7,13 @@ public enum NovelBookshelf {
         public var id: String { rawValue }
     }
 
+    /// Whether the Novels page's bookshelf leaves audiobooks to the Audiobooks page (#10740). Off unless chosen.
+    public static let hidesAudiobooksKey = "novel.shelfHidesAudiobooks"
+    /// The books the Novels page's bookshelf holds. Nothing is removed: the Audiobooks page still lists them all.
+    public static func kept(_ shelf: [NovelLibrary.ShelfBook], hidingAudiobooks: Bool) -> [NovelLibrary.ShelfBook] {
+        hidingAudiobooks ? shelf.filter { !$0.book.isAudio } : shelf
+    }
+
     public static func entries(_ shelf: [NovelLibrary.ShelfBook], category: Category, sort: NovelLibrary.ShelfSort) -> [NovelLibrary.ShelfBook] {
         NovelLibrary.sorted(shelf, by: sort).filter { holds($0, category) }
     }

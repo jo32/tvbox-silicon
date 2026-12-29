@@ -5266,6 +5266,7 @@
 "Someone opened the link to your Year in Review." = "有人打开了你的年度回顾链接。";
 "+%lld points" = "+%lld 积分";
 "Recent Channels" = "最近频道";
+"Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again." = "这里只是不在直播页显示“最近频道”这一栏。频道记录都会保留，重新打开开关后会再次显示。";
 "Edit Search Words…" = "修改搜索词…";
 "Edit Search Words" = "修改搜索词";
 "Read-Aloud Voices" = "朗读语音";
@@ -5311,6 +5312,9 @@
 "Featured Books" = "精选图书";
 "Search Bookshelf" = "搜索书架";
 "Select Books" = "选择图书";
+"Select Comics" = "选择漫画";
+"Remove %lld comics" = "移除 %lld 部漫画";
+"Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "要从书架移除 %lld 部漫画？它们的收藏、阅读历史和书签会一并移除；缓存章节会保留。";
 "Imported Books" = "导入的图书";
 "Books you add stand on this shelf." = "加入的图书会放在这个书架上。";
 "No books in “%@”." = "“%@”里没有图书。";
@@ -5589,3 +5593,36 @@
 "This room has closed. Ask for a new link, or start a room of your own." = "房间已关闭。请朋友再发一个链接，或自己开一个房间。";
 "Couldn't reach the room. Check your connection and try again." = "连不上房间，检查网络后再试一次。";
 "Find a Channel" = "查找频道";
+
+/* Watch Now recently read comics and novels (#10787) */
+"Recently Read Comics" = "最近阅读的漫画";
+"Recently Read Novels" = "最近阅读的小说";
+
+/* Launch Page opens where the viewer left off (#10550) */
+"Last Opened Page" = "上次打开的页面";
+
+/* Keep audiobooks off the Novels bookshelf (#10740) */
+"Hide Audiobooks on Bookshelf" = "在书架上隐藏听书";
+
+/* Open the playlist being played (#9627) */
+"Go to Playlist" = "查看歌单";
+
+/* Saved and downloaded badge packs (#6240) */
+"Saved Badge Packs" = "已保存的徽章包";
+"Save this pack to switch back to it later." = "保存这个徽章包，之后可以随时切换回来。";
+"Save Badge Pack" = "保存徽章包";
+"Remove from Saved Packs" = "从已保存的徽章包中移除";
+"Download Badge Pack" = "下载徽章包";
+"Delete Downloaded Badges" = "删除已下载的徽章";
+"%1$@ of %2$@ badge pictures downloaded" = "已下载 %2$@ 张徽章图片中的 %1$@ 张";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "这不是 AngelLive 的收藏备份文件。";
+"Import AngelLive Favorites" = "导入 AngelLive 收藏";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "添加 AngelLive 导出的收藏备份中的直播间。请先安装对应平台的插件。";
+"Added: %1$lld. Already in Favorites: %2$lld." = "已添加：%1$lld。已在收藏中：%2$lld。";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "%1$lld 个直播间缺少对应插件（%2$@）。安装后请重新导入。";
+"Skipped: %lld." = "已跳过：%lld。";
+
+/* Several subscriptions picked from files at once (#10799) */
+"Imported %lld subscriptions." = "已导入 %lld 个订阅。";

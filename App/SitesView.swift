@@ -3864,9 +3864,8 @@ struct PluginActionPage: View {
 /// has to keep running to answer it; other links open as links do. Apple TV has no browser: its codes are scanned.
 private struct PluginCodeLink: View {
     let image: Data
-    @State private var link: URL?
-    @State private var showsPage = false
-    @Environment(\.openURL) private var openURL
+    @Binding var link: URL?
+    let open: (URL) -> Void
 
     var body: some View {
         #if os(tvOS)
@@ -3880,19 +3879,6 @@ private struct PluginCodeLink: View {
             }
         }
         .task(id: image) { link = await Self.decode(image) }
-        #if os(iOS)
-        .sheet(isPresented: $showsPage) {
-            if let link { ConfigCenterView { ConfigCenter.local(link) ?? link } }
-        }
-        #endif
-        #endif
-    }
-
-    private func open(_ url: URL) {
-        #if os(iOS)
-        if ConfigCenter.local(url) != nil { showsPage = true } else { openURL(url) }
-        #else
-        openURL(ConfigCenter.local(url) ?? url)
         #endif
     }
 
@@ -4015,11 +4001,28 @@ private struct PluginNodeView: View {
     }
     let node: PluginNode
     let context: Context
+    /// The address a QR-code picture carries, decoded by `PluginCodeLink`; tapping the picture opens it too.
+    @State private var codeLink: URL?
+    @State private var showsConfigPage = false
+    @Environment(\.openURL) private var openURL
     private var scale: Double { PluginWindowView.scale }
 
     var body: some View {
         content
             .opacity(node.enabled ? (node.alpha ?? 1) : 0.45)
+            #if os(iOS) || os(macOS)
+            .sheet(isPresented: $showsConfigPage) {
+                if let codeLink { ConfigCenterView { ConfigCenter.local(codeLink) ?? codeLink } }
+            }
+            #endif
+    }
+
+    /// A QR code's link opens in the app when it points at this device's config center; other links open as links do.
+    private func openCodeLink(_ url: URL) {
+        #if os(iOS) || os(macOS)
+        if ConfigCenter.local(url) != nil { showsConfigPage = true; return }
+        #endif
+        openURL(url)
     }
 
     @ViewBuilder private var content: some View {
@@ -4046,7 +4049,17 @@ private struct PluginNodeView: View {
             if node.indeterminate { ProgressView().frame(maxWidth: .infinity) }
             else { ProgressView(value: Double(node.progress - node.minimum), total: Double(max(1, node.maximum - node.minimum))) }
         case .slider: slider
-        case .image: tappable(picture)
+        case .image:
+            #if os(iOS) || os(macOS)
+            if !node.touch, let codeLink, ConfigCenter.local(codeLink) != nil {
+                // Tapping the QR code itself opens the config center this device serves.
+                Button { openCodeLink(codeLink) } label: { picture }.buttonStyle(.plain)
+            } else {
+                tappable(picture)
+            }
+            #else
+            tappable(picture)
+            #endif
         case .view: spacer
         }
     }
@@ -4165,7 +4178,7 @@ private struct PluginNodeView: View {
                     .overlay { touchArea }
                     .frame(maxWidth: width, maxHeight: height)
                     .clipped()
-                if !node.touch { PluginCodeLink(image: data) }
+                if !node.touch { PluginCodeLink(image: data, link: $codeLink, open: openCodeLink) }
             }
             .frame(maxWidth: .infinity)
         } else {
@@ -4313,6 +4326,8 @@ struct VideoDetailView: View {
     @State private var fullScreenOnStart = false
     /// iPad: the page's room, inside the safe area (`padPage`).
     @State private var padSize = CGSize.zero
+    #endif
+    #if os(iOS) || os(macOS)
     /// The source's config center, open in the app (`ConfigCenterView`).
     @State private var showsConfigCenter = false
     #endif
@@ -4615,7 +4630,7 @@ struct VideoDetailView: View {
         }
         #endif
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
         .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress()) } }) { ConfigCenterView { await configCenterAddress() } }
         #endif
         // The source's own sign-in where playback failed, then the episode that needed the account plays. Plugins that
@@ -5018,7 +5033,7 @@ struct VideoDetailView: View {
     }
     /// A video without episodes. A config center entry (a CatPawOpen bundle's, #311, or a Wex plugin's, #360) opens its page in the app.
     @ViewBuilder private func noEpisodes(_ detail: Video) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
         if ConfigCenter.page(of: detail, site: client.site) != nil {
             Button { showsConfigCenter = true } label: { Label(L10n.text("Open Config Center"), systemImage: "gearshape") }
                 .prominentButton()
@@ -5028,22 +5043,18 @@ struct VideoDetailView: View {
         }
         #else
         if let page = ConfigCenter.page(of: detail, site: client.site) {
-            #if os(tvOS)
             if client.site.isCatPawOpen && ["/website", "/website/"].contains(page.path()) {
                 PhonePanelButton(client: client, videoID: video.id)
             } else {
                 driveFallback
             }
-            #else
-            driveFallback
-            #endif
         } else {
             Text(L10n.text("No playable sources were found for this video.")).foregroundStyle(.secondary)
         }
         #endif
     }
 
-    #if !os(iOS)
+    #if os(tvOS)
     private var driveFallback: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(L10n.text("This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins."))
@@ -5054,7 +5065,7 @@ struct VideoDetailView: View {
         }
     }
     #endif
-    #if os(iOS)
+    #if os(iOS) || os(macOS)
     /// The config center's address now. Asking the bundle again gives its current port, which changes when iOS took
     /// back its socket while the app was suspended; the page's details can be older than that, or cached.
     private func configCenterAddress() async -> URL? {
@@ -7205,7 +7216,7 @@ extension VideoDetailView {
         }
         #else
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
         .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress()) } }) { ConfigCenterView { await configCenterAddress() } }
         #endif
         .sheet(item: $bundleSignIn) { pending in
