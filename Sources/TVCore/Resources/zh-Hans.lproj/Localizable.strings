@@ -5510,3 +5510,6 @@
 "From Source" = "来源";
 "Removes this filter" = "取消此筛选";
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "请在同一可信局域网内用手机扫码。启用站点并保存后，在电视上选择“完成”刷新。二维码 10 分钟内有效。";
+
+/* Launch Page opens where the viewer left off (#10550) */
+"Last Opened Page" = "上次打开的页面";

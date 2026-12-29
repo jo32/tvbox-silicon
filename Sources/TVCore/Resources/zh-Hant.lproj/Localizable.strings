@@ -5510,3 +5510,6 @@
 "From Source" = "來源";
 "Removes this filter" = "取消此篩選";
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "請在同一個可信任的區域網路內用手機掃碼。啟用站點並儲存後，在電視上選擇「完成」以重新整理。QR 碼 10 分鐘內有效。";
+
+/* Launch Page opens where the viewer left off (#10550) */
+"Last Opened Page" = "上次開啟的頁面";
