@@ -5513,3 +5513,7 @@
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "同じ信頼できるネットワークでスマートフォンからスキャンしてください。サイトを有効にして保存し、テレビで「完了」を選ぶと更新されます。コードは10分間有効です。";
 "Show in One Row" = "1行で表示";
 "Show as Cards" = "カードで表示";
+
+/* Watch Now recently read comics and novels (#10787) */
+"Recently Read Comics" = "最近読んだ漫画";
+"Recently Read Novels" = "最近読んだ小説";

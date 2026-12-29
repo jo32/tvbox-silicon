@@ -450,3 +450,21 @@ private func settle(_ check: @MainActor () -> Bool) async {
     layout.setShows("favorites", true)
     #expect(!layout.shows("mangaFavorites") && layout.shows("favorites") && layout.hiddenSections.isEmpty)
 }
+
+/// The recently read rows (#10787) wait to be switched on too, and list started books by when they were read.
+@MainActor @Test func recentlyReadRowsAreOffUntilSwitchedOnAndNewestFirst() throws {
+    let suite = "WatchNowRecent-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let layout = WatchNowLayout(defaults: defaults)
+    #expect(!layout.shows("mangaRecent") && !layout.shows("novelRecent"))
+    layout.setShows("mangaRecent", true)
+    #expect(layout.shows("mangaRecent") && !layout.shows("novelRecent") && !layout.shows("mangaFavorites"))
+
+    func book(_ name: String, chapters read: Int = 3, at seconds: Double) -> NovelLibrary.ShelfBook {
+        NovelLibrary.ShelfBook(book: NovelBook(sourceKey: "s", url: "https://s.test/" + name, name: name), chapterIndex: read,
+                               updated: Date(timeIntervalSince1970: seconds))
+    }
+    let shelf = [book("older", at: 100), book("unread", chapters: 0, at: 300), book("newer", at: 200)]
+    #expect(NovelLibrary.recentlyRead(shelf).map(\.book.name) == ["newer", "older"])
+}
