@@ -323,8 +323,15 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     let mp3 = try cached("mp3", head: [0xFF, 0xFB, 0x90])
     #expect(MusicDownloadLibrary.mergedPackedMP3(in: mp3) == "media.mp3")
     #expect(try Data(contentsOf: mp3.appending(path: "media.mp3")) == Data([0xFF, 0xFB, 0x90, 1, 2, 3, 0xFF, 0xFB, 0x90, 4, 5]))
+    // The playlist stays until the list names the new file.
+    #expect(FileManager.default.fileExists(atPath: mp3.appending(path: "index.m3u8").path))
+    MusicDownloadLibrary.dropPlaylist(in: mp3)
     #expect(!FileManager.default.fileExists(atPath: mp3.appending(path: "index.m3u8").path))
     #expect(!FileManager.default.fileExists(atPath: mp3.appending(path: "parts").path))
+    // Both kinds may start with the ID3 tag HLS keeps the time in.
+    let tag: [UInt8] = [0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 2, 9, 9]
+    #expect(MusicDownloadLibrary.mergedPackedMP3(in: try cached("tagged-mp3", head: tag + [0xFF, 0xFB, 0x90])) == "media.mp3")
+    #expect(MusicDownloadLibrary.mergedPackedMP3(in: try cached("tagged-aac", head: tag + [0xFF, 0xF1, 0x50])) == nil)
     let aac = try cached("aac", head: [0xFF, 0xF1, 0x50])
     #expect(MusicDownloadLibrary.mergedPackedMP3(in: aac) == nil)
     let encrypted = try cached("encrypted", head: [0xFF, 0xFB, 0x90], key: true)

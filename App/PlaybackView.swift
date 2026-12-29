@@ -1429,8 +1429,7 @@ import CoreAudio
     /// ignores the byte range AVPlayer asks for first after `retryRange`'s one more try (-12939), or a certificate
     /// AVPlayer refuses. A live channel whose address names no playlist and whose format AVPlayer refuses
     /// ('fmt?', #10749) is read the same way: what it sends decides — a continuous MPEG-TS or FLV stream is cut
-    /// into live HLS, a playlist relayed — where `retryConvertingAudio` could only ask it for a playlist it
-    /// never named and then report the refusal. Once per episode, before anything of it played, for a failure
+    /// into live HLS, a playlist relayed, whose sound `retryConvertingAudio` then converts if that is what was refused. Once per episode, before anything of it played, for a failure
     /// no other rung reopened yet. A link that can't be rescued — a web page among them, which the sniff
     /// refuses — opens as it was, so it fails and is reported exactly as before.
     private func rescueLink(after failure: Error?, channel: Channel, url: URL, generation active: UUID) -> Bool {
@@ -1829,12 +1828,9 @@ import CoreAudio
 
     /// MPEG-TS HLS whose sound AVPlayer can't decode, the MPEG-1 Layer II of many IPTV channels, fails at once with
     /// 'fmt?'. It opens again repackaged (`HLSRemux`): the picture copied, the sound converted to AAC. When that doesn't
-    /// work either, the channel's next line, or the error. A live channel whose address names no playlist is not
-    /// this rung's (#10749): `rescueLink` has already read what it sends, and asking it for a playlist here
-    /// would only replace its own refusal with this rung's.
+    /// work either, the channel's next line, or the error.
     private func retryConvertingAudio(after failure: Error?, channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard Self.unsupportedFormat(failure), !Remux.isRemuxed(url), ["http", "https"].contains(url.scheme),
-              !(isLive && LiveStreamKinds.reads(url)) else { return false }
+        guard Self.unsupportedFormat(failure), !Remux.isRemuxed(url), ["http", "https"].contains(url.scheme) else { return false }
         retrying(via: "audio")
         detachItem(); observation = nil
         Diagnostics.shared.record(.warning, "player", "format refused; repackaging host=\(url.host() ?? "-") \(Self.describe(failure!))")

@@ -305,6 +305,8 @@ struct PlayOnButton: View {
             do {
                 // The TV's place goes to the session that sent it, as local playback's does (#10755).
                 try await cast.cast(playing, title: title, from: position, to: device) { position, duration, paused, final in
+                    // Another video may have opened here by the time the cast ends: the TV's place isn't that one's.
+                    guard session.castChannel?.id == playing.id else { return }
                     session.castProgress(position: position, duration: duration, paused: paused, final: final)
                 }
                 sent(device.name)

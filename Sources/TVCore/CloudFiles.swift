@@ -116,7 +116,7 @@ public enum CloudFilesDrive: Hashable, Identifiable, Sendable {
             if case .alist(let server) = self { return server.isWebDAV }
             return false
         }
-        switch self {
+        return switch self {
         case .quark, .uc, .baidu, .aliyun: file.kind == .video || (file.kind == .audio && CloudFile.playsNatively(file.name))
         case .pan115, .tianyi, .pan123, .guangya, .yun139, .xunlei, .alist:
             file.isPlayable && (CloudFile.playsNatively(file.name) || (file.kind == .video && CloudFile.playsOriginal(file.name)))

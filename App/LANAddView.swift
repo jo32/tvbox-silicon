@@ -442,7 +442,8 @@ struct PhonePanelButton: View {
         }
         .controlButton(prominent: true)
         .accessibilityIdentifier("detail.configCenter")
-        .sheet(isPresented: $showing) {
+        // Over the whole screen: on Apple TV a sheet from a pushed page never settles.
+        .fullScreenCover(isPresented: $showing) {
             VStack(spacing: 36) {
                 Text(L10n.text("Source Config Center")).font(.title)
                 if let error {
@@ -456,6 +457,8 @@ struct PhonePanelButton: View {
                 }
                 Button(L10n.text("Done")) { showing = false }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { Backdrop() }
             .onChange(of: scene) { _, phase in if phase != .active { showing = false } }
             .task { await share() }
         }

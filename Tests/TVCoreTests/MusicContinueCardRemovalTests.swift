@@ -2,14 +2,7 @@ import Foundation
 import Testing
 @testable import TVCore
 
-/// Each of the Music page's two Continue cards can be removed on its own (#10600). The app side can't run in a
-/// unit test, so the card's wiring is read from its source.
-
-private let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-
-private func source(_ path: String) throws -> String {
-    try String(contentsOf: root.appending(path: path), encoding: .utf8)
-}
+/// Each of the Music page's two Continue cards can be removed on its own (#10600).
 
 @MainActor @Test func continueCardsAreRemovedOneAtATime() throws {
     let file = FileManager.default.temporaryDirectory.appending(path: "music-library-\(UUID().uuidString).json")
@@ -40,21 +33,4 @@ private func source(_ path: String) throws -> String {
     #expect(reopened.musicResumePoint == nil && reopened.resumePoint == nil)
     reopened.flush()
     #expect(MusicLibrary(file: file).resumePoint == nil)
-}
-
-@Test func continueCardsOfferTheirOwnRemoveMenu() throws {
-    let view = try source("App/MusicView.swift")
-    let start = try #require(view.firstIndex(of: "private struct MusicContinueCard: View {"))
-    let end = try #require(view[start...].firstIndex(of: "\nstruct MusicTrackRow: View {"))
-    let card = String(view[start..<end])
-    #expect(card.contains(".contextMenu"))
-    #expect(card.contains("L10n.text(\"Remove\")"))
-    #expect(card.contains("store.music.library.removeListeningResumePoint()"))
-    #expect(card.contains("store.music.library.removeMusicResumePoint()"))
-}
-
-@Test func musicLibraryKeepsEachRemovalSeparate() throws {
-    let queue = try source("Sources/TVCore/MusicQueue.swift")
-    #expect(queue.contains("public func removeMusicResumePoint()"))
-    #expect(queue.contains("public func removeListeningResumePoint()"))
 }

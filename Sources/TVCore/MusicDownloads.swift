@@ -314,7 +314,10 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
                 var media = try await transfer.run(), mergedMP3 = false
                 // An HLS song whose segments are packed MP3 (labelled AAC in the playlist, #10483)
                 // plays as silence from index.m3u8; merged into one MP3 it plays at once.
-                if media == "index.m3u8", let merged = Self.mergedPackedMP3(in: folder) { media = merged; mergedMP3 = true }
+                if media == "index.m3u8", let merged = await Self.mergingPackedMP3(in: folder) {
+                    media = merged; mergedMP3 = true
+                    Self.dropPlaylist(in: folder)
+                }
                 // Lyrics and the cover are extras: the song is saved without them if they fail. Talk has no lyrics to look for.
                 let platform = self?.item(id: id)?.candidate?.platform
                 if track.source?.podcastKey == nil, let lyrics = await MusicLyricsLoader().lyrics(for: track, playing: platform), let data = try? JSONEncoder().encode(lyrics) {
@@ -482,8 +485,7 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
             segments.append(line)
         }
         guard let first = segments.first,
-              let head = try? FileHandle(forReadingFrom: folder.appending(path: first)).read(upToCount: 3),
-              HLSPicture.isPackedAudio(head), Self.isMP3(head) else { return nil }
+              Self.isMP3(folder.appending(path: first)) else { return nil }
         let merged = folder.appending(path: "media.mp3"), partial = folder.appending(path: "media.mp3.partial")
         try? manager.removeItem(at: partial)
         guard manager.createFile(atPath: partial.path, contents: nil),
@@ -502,17 +504,31 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         }
         try? manager.removeItem(at: merged)
         do { try manager.moveItem(at: partial, to: merged) } catch { try? manager.removeItem(at: partial); return nil }
-        try? manager.removeItem(at: folder.appending(path: "index.m3u8"))
-        try? manager.removeItem(at: folder.appending(path: "parts"))
         return "media.mp3"
     }
 
-    /// MP3 rather than ADTS AAC: an ID3 tag, or a frame header whose layer bits are not ADTS's 00.
-    nonisolated static func isMP3(_ head: Data) -> Bool {
-        let bytes = [UInt8](head.prefix(3))
-        guard bytes.count == 3 else { return false }
-        if bytes == [0x49, 0x44, 0x33] { return true }
-        return bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0 && bytes[1] & 0x06 != 0
+    private nonisolated static func mergingPackedMP3(in folder: URL) async -> String? {
+        await Task.detached(priority: .utility) { mergedPackedMP3(in: folder) }.value
+    }
+
+    /// The playlist and its segments, once `media.mp3` stands in for them.
+    nonisolated static func dropPlaylist(in folder: URL) {
+        try? FileManager.default.removeItem(at: folder.appending(path: "index.m3u8"))
+        try? FileManager.default.removeItem(at: folder.appending(path: "parts"))
+    }
+
+    /// MP3 rather than ADTS AAC, by the layer bits of the first frame. HLS starts packed segments of both kinds with an
+    /// ID3 tag holding the time, so the frame is looked for after it.
+    nonisolated static func isMP3(_ file: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
+        defer { try? handle.close() }
+        guard var head = try? handle.read(upToCount: 10).map({ [UInt8]($0) }) else { return false }
+        if head.count == 10, head.starts(with: [0x49, 0x44, 0x33]) {
+            let length = head[6...9].reduce(0) { $0 << 7 | Int($1 & 0x7F) } + 10 + (head[5] & 0x10 != 0 ? 10 : 0)
+            guard (try? handle.seek(toOffset: UInt64(length))) != nil, let frame = try? handle.read(upToCount: 3) else { return false }
+            head = [UInt8](frame)
+        }
+        return head.count >= 3 && head[0] == 0xFF && head[1] & 0xE0 == 0xE0 && head[1] & 0x06 != 0
     }
 
     /// The saved file on this device, for exporting it.
@@ -597,25 +613,33 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
             }
             return item
         }
-        // Songs cached before #10483 as packed-MP3 HLS merge into media.mp3 once, here.
-        var migrated = false
-        for index in items.indices where items[index].status == .completed && items[index].media == "index.m3u8" {
-            let folder = folder(items[index].id)
-            if let merged = Self.mergedPackedMP3(in: folder) {
-                items[index].media = merged
-                items[index].probe?.format.codec = .mp3
-                items[index].size = DownloadLibrary.allocatedSize(folder)
-                items[index].received = items[index].size
-                migrated = true
-            }
-        }
         let kept = Set(items.map(\.id))
         collections = collections.compactMap { entry in
             var entry = entry
             entry.trackIDs.removeAll { !kept.contains($0) }
             return entry.trackIDs.isEmpty ? nil : entry
         }
-        if migrated { save() }
+        mergeOldPackedMP3()
+    }
+
+    /// Songs cached before #10483 as packed-MP3 HLS, merged one after another away from the main thread: a large library
+    /// is gigabytes to copy, which must not hold up the launch. The playlist goes only once the list names the new file.
+    private func mergeOldPackedMP3() {
+        let old = items.filter { $0.status == .completed && $0.media == "index.m3u8" }.map(\.id)
+        guard !old.isEmpty else { return }
+        Task { [weak self] in
+            for id in old {
+                guard let folder = self?.folder(id), let merged = await Self.mergingPackedMP3(in: folder) else { continue }
+                guard let self, let index = self.items.firstIndex(where: { $0.id == id && $0.status == .completed && $0.media == "index.m3u8" }) else { continue }
+                self.items[index].media = merged
+                self.items[index].probe?.format.codec = .mp3
+                self.save()
+                Self.dropPlaylist(in: folder)
+                let size = DownloadLibrary.allocatedSize(folder)
+                self.items[index].size = size; self.items[index].received = size
+                self.save()
+            }
+        }
     }
 
     /// The songs that changed since the last save, as rows; without the index file, the whole list as JSON.
