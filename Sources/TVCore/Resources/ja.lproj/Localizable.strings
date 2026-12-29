@@ -4966,6 +4966,9 @@
 "Use Source Cover" = "ソースの表紙を使う";
 "Show Chapter Title" = "章のタイトルを表示";
 "Show Page Count" = "ページ数を表示";
+"Header/Footer Font Size" = "ヘッダー/フッターの文字サイズ";
+"Header/Footer Color" = "ヘッダー/フッターの色";
+"Header/Footer Margins" = "ヘッダー/フッターの余白";
 "Look Up" = "辞書で調べる";
 "Press and Hold" = "長押し";
 "Press and Hold to Read Aloud" = "長押しで読み上げ";

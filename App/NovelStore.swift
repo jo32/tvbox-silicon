@@ -71,6 +71,14 @@ import TVCore
     var alwaysShowStatusBar: Bool { didSet { UserDefaults.standard.set(alwaysShowStatusBar, forKey: "novel.alwaysShowStatusBar") } }
     /// Shows the current time (and battery on iPhone/iPad) in the reader's running head (#7956, #8153).
     var showTimeAndBattery: Bool { didSet { UserDefaults.standard.set(showTimeAndBattery, forKey: "novel.showTimeAndBattery") } }
+    var chromeFontSize: Double { didSet { UserDefaults.standard.set(chromeFontSize, forKey: "novel.chromeFontSize") } }
+    var chromeColor: NovelTextColor { didSet { UserDefaults.standard.set(chromeColor.rawValue, forKey: "novel.chromeColor") } }
+    var chromeMargin: Double? {
+        didSet {
+            if let chromeMargin { UserDefaults.standard.set(chromeMargin, forKey: "novel.chromeMargin") }
+            else { UserDefaults.standard.removeObject(forKey: "novel.chromeMargin") }
+        }
+    }
     /// The theme to follow when Automatic turns to dark (#3230); nil keeps `theme` for both halves of the day.
     var darkTheme: NovelTheme? {
         didSet {
@@ -173,6 +181,13 @@ import TVCore
     fileprivate static let defaultMargin = 26.0
     static let verticalMarginRange: ClosedRange<Double> = 0...80
     #endif
+    #if os(tvOS)
+    static let chromeFontSizeRange: ClosedRange<Double> = 16...48
+    fileprivate static let defaultChromeFontSize = 24.0
+    #else
+    static let chromeFontSizeRange: ClosedRange<Double> = 8...30
+    fileprivate static let defaultChromeFontSize = 12.0
+    #endif
 
     /// Reads the saved background picture once, off the main thread.
     func loadBackground() async {
@@ -216,6 +231,9 @@ import TVCore
         theme = reader.theme
         alwaysShowStatusBar = reader.alwaysShowStatusBar
         showTimeAndBattery = reader.showTimeAndBattery
+        chromeFontSize = reader.chromeFontSize
+        chromeColor = reader.chromeColor
+        chromeMargin = reader.chromeMargin
         darkTheme = reader.darkTheme
         appearance = reader.appearance
         pageTurn = reader.pageTurn
@@ -255,6 +273,9 @@ import TVCore
         theme = reader.theme
         alwaysShowStatusBar = reader.alwaysShowStatusBar
         showTimeAndBattery = reader.showTimeAndBattery
+        chromeFontSize = reader.chromeFontSize
+        chromeColor = reader.chromeColor
+        chromeMargin = reader.chromeMargin
         darkTheme = reader.darkTheme
         appearance = reader.appearance
         pageTurn = reader.pageTurn
@@ -1295,6 +1316,7 @@ private struct NovelReaderSettings {
     /// Every reader setting's key: Reset removes these.
     static let keys = ["novel.fontSize", "novel.lineHeight", "novel.autoAdvancePagesPerMinute", "novel.margin", "novel.font",
                        "novel.theme", "novel.alwaysShowStatusBar", "novel.showTimeAndBattery", "novel.darkTheme", "novel.appearance", "novel.pageTurn",
+                       "novel.chromeFontSize", "novel.chromeColor", "novel.chromeMargin",
                        "novel.paragraphSpacing", "novel.verticalMargin", "novel.curl", "novel.turnStyle", "novel.tapToTurn", "novel.tapTurnMode",
                        "novel.script", "novel.backgroundOpacity", "novel.textColor", "novel.pageColor",
                        "novel.darkTextColor", "novel.darkPageColor",
@@ -1308,6 +1330,9 @@ private struct NovelReaderSettings {
     var theme: NovelTheme
     var alwaysShowStatusBar: Bool
     var showTimeAndBattery: Bool
+    var chromeFontSize: Double
+    var chromeColor: NovelTextColor
+    var chromeMargin: Double?
     var darkTheme: NovelTheme?
     var appearance: NovelAppearance
     var pageTurn: NovelPageTurn
@@ -1344,6 +1369,15 @@ private struct NovelReaderSettings {
         theme = NovelTheme(rawValue: defaults.string(forKey: "novel.theme") ?? "") ?? .sepia
         alwaysShowStatusBar = defaults.bool(forKey: "novel.alwaysShowStatusBar")
         showTimeAndBattery = defaults.object(forKey: "novel.showTimeAndBattery") as? Bool ?? false
+        let savedChromeFontSize = defaults.object(forKey: "novel.chromeFontSize") as? Double ?? NovelStore.defaultChromeFontSize
+        chromeFontSize = NovelStore.chromeFontSizeRange.contains(savedChromeFontSize) ? savedChromeFontSize : NovelStore.defaultChromeFontSize
+        chromeColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.chromeColor") ?? "") ?? .theme
+        if let savedChromeMargin = defaults.object(forKey: "novel.chromeMargin") as? Double,
+           NovelStore.marginRange.contains(savedChromeMargin) {
+            chromeMargin = savedChromeMargin
+        } else {
+            chromeMargin = nil
+        }
         darkTheme = defaults.string(forKey: "novel.darkTheme").flatMap { NovelTheme(rawValue: $0) }
         appearance = NovelAppearance(rawValue: defaults.string(forKey: "novel.appearance") ?? "") ?? .automatic
         pageTurn = NovelPageTurn(rawValue: defaults.string(forKey: "novel.pageTurn") ?? "") ?? .pages
