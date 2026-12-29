@@ -1422,11 +1422,19 @@ import CoreAudio
 
     /// A link AVPlayer gave up on at once that this device can still read (`PlaybackRescue`): a server that still
     /// ignores the byte range AVPlayer asks for first after `retryRange`'s one more try (-12939), or a certificate
-    /// AVPlayer refuses. Once per episode, before anything of it played, for a failure no other rung reopened yet. A
-    /// link that can't be rescued opens as it was, so it fails and is reported exactly as before.
+    /// AVPlayer refuses. A live channel whose address names no playlist and whose format AVPlayer refuses
+    /// ('fmt?', #10749) is read the same way: what it sends decides — a continuous MPEG-TS or FLV stream is cut
+    /// into live HLS, a playlist relayed — where `retryConvertingAudio` could only ask it for a playlist it
+    /// never named and then report the refusal. Once per episode, before anything of it played, for a failure
+    /// no other rung reopened yet. A link that can't be rescued — a web page among them, which the sniff
+    /// refuses — opens as it was, so it fails and is reported exactly as before.
     private func rescueLink(after failure: Error?, channel: Channel, url: URL, generation active: UUID) -> Bool {
         let proxied = proxy?.serves(url) == true
-        let found = PlaybackRescue.trouble(failure) ?? (proxied && HLSProxy.certificate(proxy?.stats.snapshot.code) ? .insecure : nil)
+        let formatRefused = isLive && LiveStreamKinds.reads(url) && Self.unsupportedFormat(failure)
+        // The sniff reads the first bytes either way; `.ignoredRange` is its read-it-here trouble, and noting
+        // the kind for the server's next channel (`LiveStreamKinds.note` below) is wanted here too.
+        let found = PlaybackRescue.trouble(failure) ?? (formatRefused ? .ignoredRange : nil)
+            ?? (proxied && HLSProxy.certificate(proxy?.stats.snapshot.code) ? .insecure : nil)
         guard !rescueAttempt.tried, !rescueAttempt.ready, !reopenedAfterDrop, loopbackRecovered == nil,
               let trouble = found, trouble == .insecure || rangeRetried || isLive && LiveStreamKinds.reads(url), ["http", "https"].contains(url.scheme),
               !Remux.isRemuxed(url), !LocalMediaServer.shared.serves(url) else { return false }
@@ -1434,7 +1442,7 @@ import CoreAudio
         let source = proxied && trouble == .insecure ? proxyOrigin ?? url : url
         rescueAttempt.tried = true
         detachItem(); observation = nil; loading = true
-        Diagnostics.shared.record(.warning, "player", "rescue trouble=\(trouble.rawValue) host=\(url.host() ?? "-") \(failure.map(Self.describe) ?? "-")")
+        Diagnostics.shared.record(.warning, "player", "rescue trouble=\(formatRefused ? "format" : trouble.rawValue) host=\(url.host() ?? "-") \(failure.map(Self.describe) ?? "-")")
         let began = ContinuousClock.now, live = isLive
         preparation = Task { [weak self] in
             var rescued: PlaybackRescue.Rescued?
@@ -1816,9 +1824,12 @@ import CoreAudio
 
     /// MPEG-TS HLS whose sound AVPlayer can't decode, the MPEG-1 Layer II of many IPTV channels, fails at once with
     /// 'fmt?'. It opens again repackaged (`HLSRemux`): the picture copied, the sound converted to AAC. When that doesn't
-    /// work either, the channel's next line, or the error.
+    /// work either, the channel's next line, or the error. A live channel whose address names no playlist is not
+    /// this rung's (#10749): `rescueLink` has already read what it sends, and asking it for a playlist here
+    /// would only replace its own refusal with this rung's.
     private func retryConvertingAudio(after failure: Error?, channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard Self.unsupportedFormat(failure), !Remux.isRemuxed(url), ["http", "https"].contains(url.scheme) else { return false }
+        guard Self.unsupportedFormat(failure), !Remux.isRemuxed(url), ["http", "https"].contains(url.scheme),
+              !(isLive && LiveStreamKinds.reads(url)) else { return false }
         retrying(via: "audio")
         detachItem(); observation = nil
         Diagnostics.shared.record(.warning, "player", "format refused; repackaging host=\(url.host() ?? "-") \(Self.describe(failure!))")
