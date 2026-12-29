@@ -22,6 +22,14 @@ import TVCore
             self.selectedSource = visibleSources.first?.key
         }
     }
+    /// What a comic search matches: the title, or the author in the subtitle, as book search offers (#10039).
+    var searchDimension: CatalogSearchDimension = CatalogSearchDimension(rawValue: UserDefaults.standard.string(forKey: "manga.searchDimension") ?? "") ?? .title {
+        didSet { UserDefaults.standard.set(searchDimension.rawValue, forKey: "manga.searchDimension") }
+    }
+    /// How closely a comic search filters source answers, as book search offers (#10039).
+    var searchMode: CatalogSearchMode = CatalogSearchMode(rawValue: UserDefaults.standard.string(forKey: "manga.searchMode") ?? "") ?? .fuzzy {
+        didSet { UserDefaults.standard.set(searchMode.rawValue, forKey: "manga.searchMode") }
+    }
     private(set) var cloudLibraries = CloudComicLibraries()
     private(set) var repositories: [URL] = MangaSources.shared.repositories
     /// Where the open profile keeps its comics; the main profile's until the store opens another (`open`).
