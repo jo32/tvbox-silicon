@@ -4319,7 +4319,7 @@
 "“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";
 "Music Sources" = "Music Sources";
 "Tap the plus beside another source to add it to the Music page's capsule row, up to %lld." = "Tap the plus beside another source to add it to the Music page's capsule row, up to %lld.";
-"Also Show on the Music Page" = "Also Show on the Music Page";
+"Add to Music Page Capsule Row" = "Add to Music Page Capsule Row";
 "%lld servers" = "%lld servers";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music sources, music extensions and music servers are on the Sources page, with your other sources.";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources.";

@@ -4325,7 +4325,7 @@
 "“%@” could not be refreshed; its saved articles stay." = "「%@」重新整理失敗，繼續使用已儲存的文章。";
 "Music Sources" = "音樂來源";
 "Tap the plus beside another source to add it to the Music page's capsule row, up to %lld." = "點其他來源旁的加號，將它加入音樂頁的膠囊列，最多 %lld 個。";
-"Also Show on the Music Page" = "同時顯示在音樂頁";
+"Add to Music Page Capsule Row" = "加入音樂頁膠囊列";
 "%lld servers" = "%lld 個伺服器";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "洛雪音樂自訂源、音樂擴充和音樂伺服器都在「隨選來源」頁面，和你的其他來源放在一起。";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "洛雪音樂自訂源、音樂擴充、音樂伺服器和本機音樂都在「隨選來源」頁面，和你的其他來源放在一起。";

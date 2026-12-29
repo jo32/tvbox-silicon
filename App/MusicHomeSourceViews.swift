@@ -1,16 +1,14 @@
 import SwiftUI
 import TVCore
 
+#if os(tvOS)
 /// Apple TV's Music source row: the name opens its page, the switch opens source selection, and Refresh asks it again
-/// (#10720, as Watch Now's in #9918 and the comics page's in #9914). Other platforms use MusicHomeSourceCapsules.
+/// (#10720, as Watch Now's in #9918 and the comics page's in #9914).
 struct MusicHomeSourceBar: View {
     let source: MusicHomeSource
     let model: MusicBrowseModel
-    /// Off over an added source's lists (#7816): the switch is the chosen source's.
-    var switches = true
 
     var body: some View {
-        #if os(tvOS)
         HStack(spacing: 24) {
             RouteLink { MusicSourcePage(source: source) } label: {
                 Label(source.name, systemImage: "chevron.right").lineLimit(1)
@@ -28,73 +26,9 @@ struct MusicHomeSourceBar: View {
                 .accessibilityLabel(L10n.text("Refresh"))
         }
         .focusSection()
-        #else
-        HStack(spacing: 8) {
-            // The name switches and Details opens the page, as Watch Now's source bar does (#10720): the name used
-            // to open the page and switching sat beside it as a bare icon, so the first button did not do what its
-            // name promised. An added source's bar (`switches` off) has nothing to switch to, so its name still
-            // opens its page and no Details repeats it.
-            RouteLink { if switches { MusicHomeSourcePicker() } else { MusicSourcePage(source: source) } } label: {
-                HStack(spacing: 6) {
-                    Text(source.name).lineLimit(1)
-                    Image(systemName: switches ? "chevron.up.chevron.down" : "chevron.right")
-                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
-                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .layoutPriority(1)
-            .accessibilityLabel(switches ? L10n.text("Switch Music Source") : source.name)
-            .accessibilityValue(switches ? source.name : "")
-            .accessibilityIdentifier(switches ? "music.home.switch" : "music.home.open")
-            #if os(macOS)
-            .help(switches ? L10n.text("Switch Music Source") : source.name)
-            #endif
-            if switches {
-                RouteLink { MusicSourcePage(source: source) } label: {
-                    HStack(spacing: 6) {
-                        Text(L10n.text("Details")).lineLimit(1)
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
-                    .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .fixedSize()
-                .accessibilityIdentifier("music.home.open")
-            }
-            Spacer(minLength: 8)
-            Button { Task { await model.load(refresh: true) } } label: {
-                ZStack {
-                    if model.loading {
-                        ProgressView().appControlSize(.small)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
-                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Circle())
-                .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .disabled(model.loading)
-            .accessibilityLabel(L10n.text(model.loading ? "Loading…" : "Refresh"))
-            #if os(macOS)
-            .help(L10n.text("Refresh"))
-            #endif
-        }
-        #endif
     }
 }
+#endif
 
 private func musicHomeExtraIDs(choosing next: MusicHomeSource, from current: MusicHomeSource, saved: String) -> String {
     var extras = MusicHomeSource.extras(saved, besides: current)
@@ -192,6 +126,8 @@ struct MusicHomeSourceCapsules: View {
                     }
                 }
         )
+        .onKeyPress(.space) { choose(source); return .handled }
+        .onKeyPress(.return) { choose(source); return .handled }
         .accessibilityAction(.default) { choose(source) }
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("music.home.source." + source.id)
@@ -299,11 +235,11 @@ struct MusicHomeSourcePicker: View {
         }
         .buttonStyle(.plain)
         .disabled(!added && extras.count >= MusicHomeSource.extraLimit)
-        .accessibilityLabel(L10n.text("Also Show on the Music Page") + " · " + source.name)
+        .accessibilityLabel(L10n.text("Add to Music Page Capsule Row") + " · " + source.name)
         .accessibilityAddTraits(added ? .isSelected : [])
         .accessibilityIdentifier("music.home.extra." + source.id)
         #if os(macOS)
-        .help(L10n.text("Also Show on the Music Page"))
+        .help(L10n.text("Add to Music Page Capsule Row"))
         #endif
     }
     #endif
