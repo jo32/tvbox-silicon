@@ -323,7 +323,8 @@ struct PlaybackView: View {
             .onDisappear { transportBar.backDeadline = nil }
             #elseif os(iOS)
             MobilePlayerView(channel: channel, session: session, pip: pip, showsDanmaku: $showsDanmaku, upscalesVideo: $upscalesVideo, smoothsVideo: $smoothsVideo,
-                             waiting: waitContent, chromeVisible: chromeVisible, toggleChrome: toggleChrome, poke: poke, hold: holdChrome,
+                             // The Watch Together chat has the screen to itself, beside the picture.
+                             waiting: waitContent, chromeVisible: chromeVisible && !WatchTogether.shared.chatOpen, toggleChrome: toggleChrome, poke: poke, hold: holdChrome,
                              close: exit, layout: playerLayout, toggleFullScreen: watch.map { _ in toggleFullScreen },
                              stopsInline: watch?.stops == true)
             #else
@@ -332,6 +333,13 @@ struct PlaybackView: View {
             chrome.opacity(chromeVisible ? 1 : 0).allowsHitTesting(chromeVisible)
             #endif
             status
+            #if os(tvOS)
+            WatchTogetherPlayer(channel: channel, session: session, controls: transportBar.visible, top: 0, bottom: 330)
+            #elseif os(iOS)
+            if playerLayout != .inline {
+                WatchTogetherPlayer(channel: channel, session: session, controls: chromeVisible && session.error == nil)
+            }
+            #endif
             #if !os(tvOS)
             #if os(iOS)
             // Full screen: the phone's title row and playback badges sit low; keep the skip capsule above them
@@ -2367,6 +2375,10 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 more.insert(audioMenu, at: 0)
             }
         }
+        // Watch Together: a word to the others without leaving the picture.
+        if let room = WatchTogether.transportMenu() {
+            if items.count + 2 <= 8 { items.append(room) } else { more.insert(room, at: 0) }
+        }
         // One button for all of them: the bar keeps at most eight of its own, so AVKit's Subtitles and Audio stay on it.
         if !more.isEmpty {
             items.append(UIMenu(title: L10n.text("More"), image: UIImage(systemName: "ellipsis.circle"), children: more))
@@ -3678,6 +3690,7 @@ private struct DesktopPlaybackView: View {
             controls
                 .opacity(showsChrome ? 1 : 0)
                 .allowsHitTesting(showsChrome)
+            WatchTogetherPlayer(channel: channel, session: session, controls: showsChrome, top: 60, bottom: 170)
         }
         .preferredColorScheme(.dark)
         .ignoresSafeArea()
@@ -4177,6 +4190,10 @@ private struct DesktopOptionsMenu: View, Equatable {
         if session.canSkip, !session.isLive {
             SkipTimesMenuButton(session: session) { showsSkip = true }
             Toggle(L10n.text("Look Up Intro and Outro Times Online"), isOn: $session.looksUpSkipsOnline)
+        }
+        if WatchTogether.shared.offers(channel, store: store) || WatchTogether.shared.covers(channel) {
+            Button(L10n.text("Watch Together")) { WatchTogether.shared.open(playing: channel, at: session.currentSeconds, store: store) }
+                .accessibilityIdentifier("player.watchTogether")
         }
         SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
         Toggle(L10n.text("Fill Window"), isOn: $fillsFrame)

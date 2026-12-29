@@ -5327,10 +5327,10 @@ struct VideoDetailView: View {
                 ViewThatFits(in: .horizontal) {
                     #if os(iOS)
                     // Change Source named where there is room (an iPad): the bare magnifying glass wasn't found (#3728).
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton(labeled: true) }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); watchTogetherButton(first); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton(labeled: true) }
                     #endif
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton() }
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton() }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); watchTogetherButton(first); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton() }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); watchTogetherButton(first); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton() }
                 }
             } else {
                 // No episodes to play, but the title can still be saved and sought on another source (#5490, #2434).
@@ -5465,6 +5465,18 @@ struct VideoDetailView: View {
     }
     #endif
 
+    /// A room for this title, from this source for the viewer and from their own for everyone else.
+    private func watchTogetherButton(_ episode: Episode) -> some View {
+        let title = L10n.text("Watch Together")
+        return Button { watchTogether(episode) } label: { Text(Image(systemName: watchTogetherSymbol)).font(.headline).lineLimit(1).fixedSize() }
+            .controlButton().appControlSize(.large)
+            .accessibilityLabel(title).help(title)
+            .accessibilityIdentifier("detail.watchTogether")
+    }
+    private func watchTogether(_ episode: Episode) {
+        let video = currentVideo()
+        WatchTogether.shared.open(WatchTitle(video, details: tmdb.details).at(episode, in: video), copy: WatchCopy(client: client, video: video, episode: episode), store: store)
+    }
     /// Change Source beside Play, Cache and the heart (`changeSource`).
     /// `labeled`: with its name, Change Source, where the row has room.
     private func searchOtherSourcesButton(labeled: Bool = false) -> some View {
@@ -6528,6 +6540,10 @@ struct VideoDetailView: View {
                 Button { choosingDownloads = true } label: { WatchPlateLabel(symbol: "arrow.down.circle", caption: L10n.text("Cache")) }
                     .accessibilityLabel(L10n.text("Cache")).accessibilityIdentifier("detail.download")
             }
+            if let episode = headlineEpisode?.episode {
+                Button { watchTogether(episode) } label: { WatchPlateLabel(symbol: "person.2", caption: L10n.text("Together")) }
+                    .accessibilityLabel(L10n.text("Watch Together")).accessibilityIdentifier("detail.watchTogether")
+            }
             Button { store.favorites.toggle(videoFavorite()) } label: {
                 WatchPlateLabel(symbol: "heart", caption: saved ? L10n.text("Saved") : L10n.text("Favorite"), on: saved)
             }
@@ -6551,7 +6567,7 @@ extension VideoDetailView {
     /// owns playback (for example after folding iPhone Duo from its inner display to its outer display).
     private var watchChannel: Channel? {
         #if os(iOS)
-        guard !store.fullScreenPlayerPresented else { return nil }
+        guard !store.fullScreenPlayerPresented, !store.watchLobbyPresented else { return nil }
         #endif
         // Its own episodes, or the same title switched to another source in its player (#3981).
         return store.playing.flatMap { channel in
@@ -8267,6 +8283,10 @@ extension VideoDetailView {
                 VStack(alignment: .leading, spacing: 22) {
                     bilibiliTVPlay
                     HStack(alignment: .top, spacing: 16) {
+                        tvPlate("person.2", caption: L10n.text("Together"), id: "detail.watchTogether", focus: .together) {
+                            if let episode = headlineEpisode?.episode { watchTogether(episode) }
+                        }
+                        .disabled(headlineEpisode == nil)
                         tvPlate("arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download", focus: .download) {
                             choosingDownloads = true
                         }
@@ -8489,7 +8509,7 @@ struct HeroTitleArt: View {
 #if os(tvOS)
 /// The cover behind Apple TV's loading page, as the Bilibili page's: a landscape cover across the screen, sharp; a
 /// poster, which would crop to a few enlarged pixels, as a soft blur of its colours. Darker toward the text.
-enum TVHeroItem: Hashable { case download, favorite, search, synopsis }
+enum TVHeroItem: Hashable { case together, download, favorite, search, synopsis }
 
 private enum TVDetailMetrics {
     static let gutter: CGFloat = 96
@@ -8630,6 +8650,10 @@ extension VideoDetailView {
             VStack(alignment: .leading, spacing: 18) {
                 macPlay
                 HStack(alignment: .top, spacing: 6) {
+                    MacPlate(symbol: "person.2", caption: L10n.text("Together"), id: "detail.watchTogether") {
+                        if let episode = headlineEpisode?.episode { watchTogether(episode) }
+                    }
+                    .disabled(headlineEpisode == nil).help(L10n.text("Watch Together"))
                     MacPlate(symbol: "arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download") { choosingDownloads = true }
                         .disabled(detail?.episodes.isEmpty ?? true)
                     // The heart needs no episodes (#5490): a title whose source gave no lines can still be

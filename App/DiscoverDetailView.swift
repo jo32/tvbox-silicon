@@ -48,6 +48,7 @@ struct DiscoverDetailView: View {
     @State private var sources: DiscoverSources?
     /// What the embedded episode list would play, for the main button (#6941, #4597).
     @State private var embedPlay = DetailEmbedPlay()
+    @Environment(\.discoverCompactActions) private var compactActions
     #if os(iOS)
     /// This page hid the music strip (#10490), so leaving it brings the strip back exactly once.
     @State private var hidMusicStrip = false
@@ -574,8 +575,10 @@ struct DiscoverDetailView: View {
             }.buttonStyle(.plain).accessibilityLabel(L10n.text("Trailer"))
                 .accessibilityIdentifier("discover.detail.playTrailer")
         }
-        // Write a note about it: the Recommend page, one tap from the title (the Share menu has it too).
-        if AccountStore.shared.signedIn {
+        watchTogetherButton
+        // Write a note about it: the Recommend page, one tap from the title (the Share menu has it too, which is where a
+        // phone finds it when a trailer takes the room beside Play).
+        if AccountStore.shared.signedIn, compactActions || Self.roomy || details?.trailer?.site != "IMDb" {
             Button { recommendShown = true } label: {
                 Image(systemName: "quote.bubble").modifier(DiscoverRoundPlate())
                     .glassSurface(.regular, in: Circle())
@@ -585,6 +588,23 @@ struct DiscoverDetailView: View {
         if item.mediaType == .tv { DiscoverFollowButton(item: followItem) }
         else if item.mediaType == .movie { DiscoverFavoriteButton(item: followItem) }
     }
+
+    private static var roomy: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        true
+        #endif
+    }
+    /// A room for this title: friends join by link, and everyone plays it from their own sources.
+    private var watchTogetherButton: some View {
+        Button { watchTogether() } label: {
+            Image(systemName: watchTogetherSymbol).modifier(DiscoverRoundPlate(size: 19))
+                .glassSurface(.regular, in: Circle())
+        }.buttonStyle(.plain).help(L10n.text("Watch Together")).accessibilityLabel(L10n.text("Watch Together"))
+            .accessibilityIdentifier("discover.detail.watchTogether")
+    }
+    private func watchTogether() { WatchTogether.shared.open(WatchTitle(followItem, details: details, season: seasonNumber), copy: nil, store: store) }
 
     #if !os(tvOS)
     private var plainTitle: String {
@@ -2473,6 +2493,7 @@ extension DiscoverDetailView {
             }.shadow(color: .black.opacity(0.4), radius: 12)
             HStack(alignment: .top, spacing: 56) {
                 VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 12) {
                     Button { if embedPlay.canPlay { embedPlay.play() } else { tvFindSources() } } label: {
                         Label(L10n.text(embedPlay.canPlay ? (embedPlay.continues ? "Continue" : "Play") : findSourcesTitle),
                               systemImage: embedPlay.canPlay ? "play.fill" : "magnifyingglass")
@@ -2480,6 +2501,10 @@ extension DiscoverDetailView {
                     }
                     .buttonStyle(DiscoverTVActionStyle(height: 82, font: 30))
                     .accessibilityIdentifier(embedPlay.canPlay ? "discover.play" : "discover.findSources")
+                        Button { watchTogether() } label: { Image(systemName: watchTogetherSymbol) }
+                            .buttonStyle(DiscoverTVActionStyle(height: 82, font: 28, padding: 24))
+                            .accessibilityLabel(L10n.text("Watch Together")).accessibilityIdentifier("discover.detail.watchTogether")
+                    }
                     HStack(spacing: 6) {
                         if details?.trailer != nil {
                             tvIconButton("play.rectangle", "Trailer", "discover.detail.playTrailer") { trailerShown = true }

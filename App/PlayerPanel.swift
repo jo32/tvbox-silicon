@@ -219,6 +219,13 @@ struct PlayerPanel: View {
             page = .size
         }
         .accessibilityIdentifier("player.panel.aspect")
+        if WatchTogether.shared.offers(channel, store: store) || WatchTogether.shared.covers(channel) {
+            PlayerPanelTile(symbol: watchTogetherSymbol, tint: .pink, title: L10n.text("Watch Together"), on: WatchTogether.shared.covers(channel)) {
+                close()
+                WatchTogether.shared.open(playing: channel, at: session.currentSeconds, store: store)
+            }
+            .accessibilityIdentifier("player.watchTogether")
+        }
         sleepTimerTile
         if VideoEnhancement.offered && VideoEnhancement.canSmooth {
             PlayerPanelTile(symbol: "film.stack", tint: .indigo, title: L10n.text("Smooth Motion"), toggle: smoothsVideo) {
@@ -238,12 +245,14 @@ struct PlayerPanel: View {
             PlayerPanelTile(symbol: "arrow.clockwise", tint: .green, title: L10n.text("Refresh")) { session.refreshLive() }
                 .disabled(session.loading)
                 .accessibilityIdentifier("player.liveRefresh")
-            let on = store.isFavorite(channel)
-            PlayerPanelTile(symbol: on ? "heart.fill" : "heart", tint: .pink, title: L10n.text("Like"), toggle: on) {
-                store.toggleFavorite(channel)
+            if !WatchTogether.shared.isLent(channel) {
+                let on = store.isFavorite(channel)
+                PlayerPanelTile(symbol: on ? "heart.fill" : "heart", tint: .pink, title: L10n.text("Like"), toggle: on) {
+                    store.toggleFavorite(channel)
+                }
+                .accessibilityIdentifier("player.favoriteOption")
             }
-            .accessibilityIdentifier("player.favoriteOption")
-        } else if !inline, let context = channel.historyContext {
+        } else if !inline, let context = channel.historyContext, !LentSubscriptions.shared.contains(context.origin) {
             // The title's own Like (#6428), as the history row saves it.
             let item = context.favoriteItem()
             let on = store.favorites.contains(item)
