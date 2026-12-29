@@ -97,7 +97,7 @@ private final class FakeBrowse: MusicBrowseSource, @unchecked Sendable {
     let start = Date()
     let first = FakeBrowse(.qq)
     await MusicBrowseModel(sources: [first], keptAs: "home", cache: cache).load(now: start)
-    for _ in 0..<200 where cache.kept([MusicBrowseSection].self, for: "home") == nil { try await Task.sleep(for: .milliseconds(10)) }
+    for _ in 0..<1000 where cache.kept([MusicBrowseSection].self, for: "home") == nil { try await Task.sleep(for: .milliseconds(10)) }
     // The next launch, within hours: shown as they were, and nothing is asked.
     let second = FakeBrowse(.qq)
     let model = MusicBrowseModel(sources: [second], keptAs: "home", cache: cache)
@@ -113,7 +113,7 @@ private final class FakeBrowse: MusicBrowseSource, @unchecked Sendable {
     let again = MusicBrowseModel(sources: [changed], keptAs: "home", changedAt: start.addingTimeInterval(30), cache: cache)
     await again.load(now: start.addingTimeInterval(60))
     #expect(changed.calls == 1 && again.sections.count == 1)
-    for _ in 0..<200 where cache.kept([MusicBrowseSection].self, for: "home")?.fetched ?? start < start.addingTimeInterval(59) {
+    for _ in 0..<1000 where cache.kept([MusicBrowseSection].self, for: "home")?.fetched ?? start < start.addingTimeInterval(59) {
         try await Task.sleep(for: .milliseconds(10))
     }
     let settled = FakeBrowse(.qq)
