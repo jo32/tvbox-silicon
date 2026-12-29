@@ -97,7 +97,7 @@ globalThis.ENV = Object.freeze({
     delete(key) { ownENV.delete(key); },
 });
 
-const functions = ['getConfig', 'getSongs', 'getPlaylists', 'getAlbums', 'getArtists', 'search', 'getSongInfo'];
+const functions = ['getConfig', 'getSongs', 'getPlaylists', 'getAlbums', 'getArtists', 'search', 'getSongInfo', 'getMusicVideo', 'getMusicVideos'];
 globalThis.__music = {
     // Runs the extension as a classic script, so its function declarations become globals.
     load(config, values) {
