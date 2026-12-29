@@ -9,8 +9,11 @@ public struct WatchTitle: Codable, Hashable, Sendable {
     public var year: Int?
     /// TMDB's, when the title is known there.
     public var tmdb: Int?
-    /// `movie` or `tv`.
+    /// `movie`, `tv`, or `live` for a live channel.
     public var kind: String?
+    /// A live channel that is a streaming platform's public room (`huya-live://room/123`). A playlist's own address is
+    /// never here: each viewer's playlists are asked for the channel by its name.
+    public var room: String?
     public var original: String?
     public var poster: URL?
     public var backdrop: URL?
@@ -25,11 +28,26 @@ public struct WatchTitle: Codable, Hashable, Sendable {
         self.season = season; self.episode = episode; self.episodeName = episodeName
     }
 
+    /// A live channel.
+    public init(_ channel: Channel) {
+        self.init(name: channel.name, kind: "live")
+        if LiveCatalog.isRoomAddress(channel.url), let scheme = channel.url.scheme?.lowercased() { room = "\(scheme)://room/\(channel.url.lastPathComponent)" }
+    }
+    /// Live TV: everyone watches it as it is broadcast, so nothing is paused or wound back together.
+    public var isLive: Bool { kind == "live" }
+    /// Whether a channel of the viewer's own is the room's: the same platform room, or the same name as playlists write it.
+    public func isChannel(_ channel: Channel) -> Bool {
+        let other = WatchTitle(channel)
+        if room != nil || other.room != nil { return room == other.room }
+        return LiveChannelName.key(name) == LiveChannelName.key(channel.name)
+    }
+
     /// Only TMDB's pictures: a source's own cover would tell everyone which source the host uses.
     static func shareable(_ url: URL?) -> URL? { url?.host()?.lowercased() == "image.tmdb.org" ? url : nil }
 
     /// The same title and the same episode, whatever each source calls it.
     public func isSame(as other: WatchTitle) -> Bool {
+        if isLive || other.isLive { return isLive == other.isLive && room == other.room && (room != nil || LiveChannelName.key(name) == LiveChannelName.key(other.name)) }
         let work = tmdb != nil && other.tmdb != nil ? tmdb == other.tmdb && kind == other.kind : name == other.name
         return work && (season ?? 0) == (other.season ?? 0) && (episode ?? 0) == (other.episode ?? 0)
             && (episode != nil || (episodeName ?? "") == (other.episodeName ?? ""))
@@ -145,6 +163,7 @@ public struct WatchRoom: Codable, Equatable, Sendable {
         let code = text.uppercased().filter { !$0.isWhitespace && $0 != "-" }
         return code.wholeMatch(of: /[2-9A-HJKMNP-Z]{8}/) == nil ? nil : code
     }
+    public var link: URL { Self.link(code) }
     public static func link(_ code: String) -> URL { WatchRoomService.home.appending(path: code) }
 }
 

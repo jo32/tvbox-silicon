@@ -59,7 +59,12 @@ public struct WatchSync: Equatable, Sendable {
         guard player.showing, player.position.isFinite else { last = nil; return [] }
         guard player.active else { last = nil; return [] }
         defer { last = (player, now) }
-        if let told = viewerDid(player, room: room, at: now) { quiet = now + 1200; nudging = false; return [.speed(nil), told] }
+        if let told = viewerDid(player, room: room, at: now) {
+            // A skip still has to land. A pause has happened already, and may be taken back at once.
+            if case .tell(_, _, true) = told { quiet = now + 1200 }
+            nudging = false
+            return [.speed(nil), told]
+        }
 
         let target = room.position(at: now) + ahead, runs = room.runs(at: now)
         // This copy is shorter than where the others are.

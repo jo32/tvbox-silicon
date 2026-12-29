@@ -772,7 +772,7 @@ struct MobilePlayerView: View {
     private var keyboardEnabled: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && scenePhase == .active && !locked && !pip.active && playingOn == nil
             && !importsSubtitleFile && !asksSubtitleAddress && !searchesSubtitles && !showsEpisodes && !showsChannels && !showsGuide
-            && !showsDanmakuList && !writesDanmaku && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip && !showsSync && !showsPanel && !showsSources
+            && !showsDanmakuList && !writesDanmaku && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip && !showsSync && !showsPanel && !showsSources && !WatchTogether.shared.chatOpen
     }
 
     /// A sheet or prompt opened from the controls: the controls stay until it closes, then count down again (#2341).

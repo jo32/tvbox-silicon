@@ -286,8 +286,9 @@ struct RootView: View {
             }
             // Now Playing fades in over the window while the bar's cover grows into its place.
             .macCrossfade(nowPlayingShown)
+            .overlay { WatchLobbyOverlay() }
             .overlay { MacFlightLayer().ignoresSafeArea() }
-            .background { NowPlayingWindowChrome(active: hidesToolbar, store: store) }
+            .background { NowPlayingWindowChrome(active: hidesToolbar || store.watchLobbyPresented, store: store) }
             .background { MusicMiniPlayerTrigger() }
             .onChange(of: store.music.presentsPlayer && store.music.track != nil) { _, show in
                 // Hiding the toolbar moves the page under it. The player covers the window first and
@@ -343,6 +344,17 @@ struct RootView: View {
         // doesn't stay over the video and every page after it (#289); where it was stays saved, and
         // Music's Continue Playing picks it up.
         .onChange(of: store.playing) { _, channel in if channel != nil { store.music.stop() } }
+        .task {
+            WatchSharePlay.shared.listen(store)
+            #if DEBUG
+            await WatchTogether.shared.launchForQA(store)
+            #endif
+        }
+        #if !os(tvOS)
+        .overlay(alignment: .bottomTrailing) {
+            WatchTogetherPill().padding(.trailing, 16).padding(.bottom, store.music.track == nil ? 66 : 126)
+        }
+        #endif
         .modifier(NovelListeningHost(covers: covers))
         .modifier(PlayerPresentation(playing: $store.playing))
         #if os(tvOS) || os(macOS)

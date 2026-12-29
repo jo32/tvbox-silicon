@@ -5316,10 +5316,10 @@ struct VideoDetailView: View {
                 ViewThatFits(in: .horizontal) {
                     #if os(iOS)
                     // Change Source named where there is room (an iPad): the bare magnifying glass wasn't found (#3728).
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton(labeled: true) }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); watchTogetherButton(first); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton(labeled: true) }
                     #endif
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton() }
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton() }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); watchTogetherButton(first); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton() }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); watchTogetherButton(first); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton() }
                 }
             } else {
                 // No episodes to play, but the title can still be saved and sought on another source (#5490, #2434).
@@ -5456,6 +5456,18 @@ struct VideoDetailView: View {
 
     /// Change Source beside Play, Cache and the heart (`changeSource`).
     /// `labeled`: with its name, Change Source, where the row has room.
+    /// A room for this title, from this source for the viewer and from their own for everyone else.
+    private func watchTogetherButton(_ episode: Episode) -> some View {
+        let title = L10n.text("Watch Together")
+        return Button { watchTogether(episode) } label: { Text(Image(systemName: watchTogetherSymbol)).font(.headline).lineLimit(1).fixedSize() }
+            .controlButton().appControlSize(.large)
+            .accessibilityLabel(title).help(title)
+            .accessibilityIdentifier("detail.watchTogether")
+    }
+    private func watchTogether(_ episode: Episode) {
+        let video = currentVideo()
+        WatchTogether.shared.open(WatchTitle(video, details: tmdb.details).at(episode, in: video), copy: WatchCopy(client: client, video: video, episode: episode), store: store)
+    }
     private func searchOtherSourcesButton(labeled: Bool = false) -> some View {
         let title = L10n.text("Change Source")
         return Button { changeSource() } label: {
@@ -6517,6 +6529,10 @@ struct VideoDetailView: View {
                 Button { choosingDownloads = true } label: { WatchPlateLabel(symbol: "arrow.down.circle", caption: L10n.text("Cache")) }
                     .accessibilityLabel(L10n.text("Cache")).accessibilityIdentifier("detail.download")
             }
+            if let episode = headlineEpisode?.episode {
+                Button { watchTogether(episode) } label: { WatchPlateLabel(symbol: "person.2", caption: L10n.text("Together")) }
+                    .accessibilityLabel(L10n.text("Watch Together")).accessibilityIdentifier("detail.watchTogether")
+            }
             Button { store.favorites.toggle(videoFavorite()) } label: {
                 WatchPlateLabel(symbol: "heart", caption: saved ? L10n.text("Saved") : L10n.text("Favorite"), on: saved)
             }
@@ -6540,7 +6556,7 @@ extension VideoDetailView {
     /// owns playback (for example after folding iPhone Duo from its inner display to its outer display).
     private var watchChannel: Channel? {
         #if os(iOS)
-        guard !store.fullScreenPlayerPresented else { return nil }
+        guard !store.fullScreenPlayerPresented, !store.watchLobbyPresented else { return nil }
         #endif
         // Its own episodes, or the same title switched to another source in its player (#3981).
         return store.playing.flatMap { channel in

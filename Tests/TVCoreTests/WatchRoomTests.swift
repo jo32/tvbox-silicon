@@ -3,6 +3,16 @@ import Testing
 @testable import TVCore
 
 struct WatchRoomTests {
+    @Test func liveChannelsAreFoundByName() {
+        let mine = Channel(name: "CCTV1 HD", url: URL(string: "http://mine.example/1.m3u8")!)
+        let title = WatchTitle(Channel(name: "CCTV-1 \u{7EFC}\u{5408}", url: URL(string: "http://theirs.example/key/1")!))
+        #expect(title.isLive && title.room == nil && title.isChannel(mine))
+        #expect(!title.isChannel(Channel(name: "CCTV-5", url: mine.url)))
+        #expect(!String(decoding: try! JSONEncoder().encode(title), as: UTF8.self).contains("theirs"))
+        let room = WatchTitle(Channel(name: "Ann", url: URL(string: "huya-live://room/123")!))
+        #expect(room.room == "huya-live://room/123" && !room.isChannel(mine))
+        #expect(room.isSame(as: WatchTitle(Channel(name: "Ann is on", url: URL(string: "huya-live://room/123")!))))
+    }
     private func episode(_ name: String, flag: String = "L1") -> Episode { Episode(id: flag + name, name: name, address: "a://" + name, flag: flag) }
 
     @Test func aTitleNeverSaysWhereItPlaysFrom() throws {

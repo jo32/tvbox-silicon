@@ -2041,6 +2041,16 @@ import CoreAudio
         if let skipScope, !isLive { TitleSpeed.remember(speed, for: skipScope, defaults: skipDefaults) }
     }
 
+    /// The speed a Watch Together room keeps this player at, whatever was chosen for the title: everyone at one speed, a
+    /// little faster or slower while it catches up. Nil outside a room. Quiet: no label, and nothing is remembered.
+    private(set) var roomSpeed: Float?
+    func followRoom(at speed: Float?) {
+        if roomSpeed != speed { roomSpeed = speed }
+        let rate = speed ?? chosenSpeed
+        if let mpv { if mpv.speed != rate { mpv.setSpeed(rate) } }
+        else if player.rate != 0, player.rate != rate { player.rate = rate }
+    }
+
     /// The fastest the item plays (`PlaybackSpeed.withoutFastForward` for one that can't fast-forward), or nil.
     private(set) var speedLimit: Float?
     /// The speed chosen in the menu while the item plays slower (`speedLimit`); nil while it plays as chosen.

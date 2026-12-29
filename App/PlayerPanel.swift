@@ -218,6 +218,13 @@ struct PlayerPanel: View {
             page = .size
         }
         .accessibilityIdentifier("player.panel.aspect")
+        if WatchTogether.shared.offers(channel, store: store) || WatchTogether.shared.covers(channel) {
+            PlayerPanelTile(symbol: watchTogetherSymbol, tint: .pink, title: L10n.text("Watch Together"), on: WatchTogether.shared.covers(channel)) {
+                close()
+                WatchTogether.shared.open(playing: channel, at: session.currentSeconds, store: store)
+            }
+            .accessibilityIdentifier("player.watchTogether")
+        }
         sleepTimerTile
         if VideoEnhancement.offered && VideoEnhancement.canSmooth {
             PlayerPanelTile(symbol: "film.stack", tint: .indigo, title: L10n.text("Smooth Motion"), toggle: smoothsVideo) {

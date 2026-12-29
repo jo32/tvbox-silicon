@@ -22,7 +22,9 @@ export interface Title {
   year?: number;
   /// TMDB's, when the title is known there.
   tmdb?: number;
-  kind?: "movie" | "tv";
+  kind?: "movie" | "tv" | "live";
+  /// A live channel that is a streaming platform's public room: `<platform>-live://room/<id>`.
+  room?: string;
   original?: string;
   poster?: string;
   backdrop?: string;
@@ -87,7 +89,8 @@ export function readTitle(value: unknown): Title | undefined {
   const given = value as Record<string, unknown>, name = text(given.name, 120);
   if (!name) return undefined;
   const title: Title = {
-    name, year: whole(given.year, 3000), tmdb: whole(given.tmdb, 1e9), kind: given.kind === "tv" || given.kind === "movie" ? given.kind : undefined,
+    name, year: whole(given.year, 3000), tmdb: whole(given.tmdb, 1e9), kind: given.kind === "tv" || given.kind === "movie" || given.kind === "live" ? given.kind : undefined,
+    room: given.kind === "live" && typeof given.room === "string" && /^[a-z0-9]{2,20}-live:\/\/room\/[\w.-]{1,64}$/.test(given.room) ? given.room : undefined,
     original: text(given.original, 120), poster: picture(given.poster), backdrop: picture(given.backdrop),
     season: whole(given.season, 200), episode: whole(given.episode, 10_000), episodeName: text(given.episodeName, 120),
   };
@@ -132,7 +135,7 @@ export function drop(room: Room, id: string, now: number): Out[] {
 
 /// Nobody is at the picture any more: it waits where it is, rather than running on without them.
 export function rest(room: Room, now: number): Out[] {
-  if (!room.play.playing || now < room.play.at + 20_000) return [];
+  if (room.title.kind === "live" || !room.play.playing || now < room.play.at + 20_000) return [];
   if (room.people.some((person) => ["watching", "paused", "buffering"].includes(person.status))) return [];
   room.play = { playing: false, position: room.play.position + (now - room.play.at) / 1000, at: now };
   return [{ to: "all", message: { type: "play", play: room.play, now } }];
@@ -188,6 +191,8 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
     case "play": {
       const where = position(message.position);
       if (where === undefined || typeof message.playing !== "boolean") return [];
+      // Live TV is live: nobody stops it or winds it back for the others.
+      if (room.title.kind === "live") return [];
       if (!controls || !room.started) return refused;
       const seek = message.seek === true;
       room.play = { playing: message.playing, position: where, at: now, by: id };

@@ -69,6 +69,19 @@ test("with nobody at the picture it waits where it is", () => {
   assert.deepEqual([room.play.playing, room.play.position], [false, 60]);
 });
 
+test("live TV: nobody pauses it, and a new channel takes everyone along", () => {
+  const room = filled("a", "b");
+  const news = readTitle({ name: "CCTV-1", kind: "live", room: "https://secret.example/key" })!;
+  assert.equal(news.room, undefined);
+  assert.equal(readTitle({ name: "Ann plays", kind: "live", room: "huya-live://room/123" })!.room, "huya-live://room/123");
+  act(room, "a", { type: "title", title: news }, 0);
+  act(room, "a", { type: "start" }, 0);
+  assert.deepEqual(act(room, "b", { type: "play", playing: false, position: 5 }, 9000), []);
+  assert.equal(room.play.playing, true);
+  act(room, "b", { type: "title", title: { name: "CCTV-5", kind: "live" } }, 9000);
+  assert.equal(room.title.name, "CCTV-5");
+});
+
 test("ten seats, and someone removed stays out", () => {
   const room = filled(...Array.from({ length: SEATS }, (_, index) => `p${index}`));
   assert.equal(join(room, who("late"), 100), "full");

@@ -151,6 +151,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 lineFallback.reset()
             }
             if let playing { rememberLiveChannel(playing); countRecentLive(playing); loadRoomsAhead(of: playing) }
+            // A Watch Together room follows what plays, and is there again when the player closes. Not from a page's
+            // onChange: the pages under the room and its player are asleep.
+            Task { [weak self] in if let self { WatchTogether.shared.playingChanged(self.playing) } }
         }
     }
     /// Set while a listening source's episode goes to the video player on purpose.
@@ -296,8 +299,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Counted, not a flag: a cover replacing another can appear before the old one disappears (#1967).
     var fullScreenPlayers = 0
     var fullScreenPlayerPresented: Bool { fullScreenPlayers > 0 }
+    /// Watch Together's lobby is on screen: it presents the player itself, full screen.
+    var watchLobbyPresented = false
     func playsInWatchPage(_ channel: Channel?) -> Bool {
-        guard !fullScreenPlayerPresented, let scope = channel?.historyContext?.id else { return false }
+        guard !fullScreenPlayerPresented, !watchLobbyPresented, let scope = channel?.historyContext?.id else { return false }
         return watchPageScopes.contains(scope)
     }
     /// The catalog search sheets on screen, the topmost last: a video picked in one plays in that sheet, so the
