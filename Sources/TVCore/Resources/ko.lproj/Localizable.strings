@@ -5512,3 +5512,7 @@
 "From Source" = "소스";
 "Removes this filter" = "이 필터를 해제합니다";
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "신뢰할 수 있는 같은 네트워크에서 휴대폰으로 스캔하세요. 사이트를 활성화하고 저장한 후 TV에서 완료를 선택해 새로 고치세요. 코드는 10분간 유효합니다.";
+
+/* Watch Now recently read comics and novels (#10787) */
+"Recently Read Comics" = "최근 읽은 만화";
+"Recently Read Novels" = "최근 읽은 소설";
