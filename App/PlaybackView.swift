@@ -3416,9 +3416,24 @@ import CoreAudio
     /// alone otherwise (#585). Only frames count, watched for a minute so a slow 4K stream isn't given up on.
     private func checkSegmentedPicture(_ item: AVPlayerItem, channel: Channel, url: URL, generation active: UUID) {
         let upstream = LiveRepair.upstream(url) ?? url
+        // First-frame diagnostics (#10267, #10444): live rooms play sound with no picture, at random, and the log
+        // held nothing between opening and the picture line to say which exit this check took — every return below
+        // was silent, and whether the playlist listed a picture was never recorded. At most three lines an item:
+        // one at the start, one for that listing, and one naming the decision every exit reaches. Host only, never
+        // the room, the address or its credentials; logging only, no behaviour changes.
+        let host = upstream.host() ?? "-"
+        func decision(_ text: String) {
+            Diagnostics.shared.record(.info, "player", "first-frame decision=\(text) host=\(host)")
+        }
         // Not an ad-skipped stream: HLSRemux would read the source's own playlist and play the ads it skips again.
         guard checkingSegments != ObjectIdentifier(item), !Remux.isRemuxed(url), !LiveRepair.skipsAds(url),
-              ["http", "https"].contains(upstream.scheme) else { return }
+              ["http", "https"].contains(upstream.scheme) else {
+            let reason = checkingSegments == ObjectIdentifier(item) ? "already-checking"
+                : Remux.isRemuxed(url) ? "remuxed"
+                : LiveRepair.skipsAds(url) ? "skips-ads" : "scheme-\(upstream.scheme ?? "none")"
+            decision("skipped reason=\(reason)")
+            return
+        }
         checkingSegments = ObjectIdentifier(item)
         let isAdOrRepair = LiveRepair.upstream(url) != nil
         // Counted a playlist as the check below counts one, from the start: an address naming "m3u8" without the
@@ -3430,6 +3445,13 @@ import CoreAudio
             // on the main thread it held the app until the watchdog ended it (#6517). It may say nothing
             // until the first reading lands; the loop below asks again.
             || ["VOD", "LIVE"].contains(itemLogs.latest(item)?.last?.playbackType ?? "")
+        // status: 0 unknown, 1 ready, 2 failed; control: 0 paused, 1 waiting, 2 playing.
+        let size = item.presentationSize
+        Diagnostics.shared.record(.info, "player", "first-frame start host=\(host) live=\(isLive) active=\(checkingSegmentsActive) "
+            + "status=\(item.status.rawValue) control=\(player.timeControlStatus.rawValue) "
+            + "video=\(item.tracks.filter { $0.assetTrack?.mediaType == .video }.count) "
+            + "audio=\(item.tracks.filter { $0.assetTrack?.mediaType == .audio }.count) "
+            + "size=\(Int(size.width))x\(Int(size.height)) external=\(player.isExternalPlaybackActive)")
         // Whether the playlist lists a picture AVPlayer may not show: read alongside, so its sound can wait for it
         // (#3582). A plain file isn't read here: it would be downloaded whole. "Can't tell" (encrypted or
         // fragmented segments, an unreachable playlist, no program map in the first segment's head) waits too:
@@ -3437,20 +3459,37 @@ import CoreAudio
         // known to list no picture is exempt.
         if checkingSegmentsActive { Task { [weak self] in
             let listed = await HLSPicture.listed(upstream, headers: channel.headers)
-            guard let self, self.generation == active, self.item === item else { return }
+            guard let self, self.generation == active, self.item === item else {
+                Diagnostics.shared.record(.info, "player", "first-frame listed=abandoned host=\(host)")
+                return
+            }
+            // true: the playlist lists a picture; false: it lists none (radio); unknown: it couldn't be told
+            // (encrypted or fragmented segments, an unreachable playlist, no program map in the first segment).
+            let listedText = listed == nil ? "unknown" : listed == true ? "true" : "false"
             if listed == false {
                 self.radioConfirmed = true
+                Diagnostics.shared.record(.info, "player", "first-frame listed=false host=\(host) "
+                    + "video=\(item.tracks.filter { $0.assetTrack?.mediaType == .video }.count) shows=\(self.showsPicture)")
                 self.confirmRadioIfPlaying()
                 return
             }
             self.listsPicture = ObjectIdentifier(item)
             if self.checkingSegmentsActive, !self.showsPicture, self.player.timeControlStatus == .playing { self.holdSound() }
+            Diagnostics.shared.record(.info, "player", "first-frame listed=\(listedText) host=\(host) "
+                + "video=\(item.tracks.filter { $0.assetTrack?.mediaType == .video }.count) "
+                + "shows=\(self.showsPicture) held=\(self.soundHeld)")
         } }
         Task { [weak self] in
             var pictureless = 0
-            for _ in 0..<120 {
+            for tick in 0..<120 {
                 try? await Task.sleep(for: .milliseconds(500))
-                guard let self, self.generation == active, self.item === item, item.status == .readyToPlay else { return }
+                guard let self, self.generation == active, self.item === item, item.status == .readyToPlay else {
+                    // current=false: another item took over (benign). current=true with ready=false: the check
+                    // gave up on an item that never became ready, and nothing watched its picture after that.
+                    decision("abandoned stage=loop tick=\(tick) "
+                        + "current=\((self?.generation == active) && (self?.item === item)) status=\(item.status.rawValue)")
+                    return
+                }
                 // Away from the main thread (`ItemLogReader`, #6517), as the sample reads it.
                 let playback = itemLogs.latest(item)?.last?.playbackType ?? ""
                 let playlist = isAdOrRepair || ["VOD", "LIVE"].contains(playback) || upstream.absoluteString.lowercased().contains("m3u8")
@@ -3459,6 +3498,12 @@ import CoreAudio
                 // Only frames drawn end the check (#585): a layer can report itself ready for an HEVC-in-TS picture
                 // that never draws, and stopping here would leave that stream black with sound (#2032).
                 if video.contains(where: { $0.isEnabled && $0.currentVideoFrameRate > 0 }) {
+                    // Frames are drawn: a black screen from here is the reveal or display layer, not the stream.
+                    // shows=false with checking=true names the gate still holding the waiting screen up.
+                    let rate = video.map(\.currentVideoFrameRate).max() ?? 0
+                    decision("frames tick=\(tick) rate=\(String(format: "%.1f", Double(rate))) "
+                        + "shows=\(self.showsPicture) checking=\(self.checkingPicture) "
+                        + "external=\(self.player.isExternalPlaybackActive) front=\(Self.inFront)")
                     self.checkingSegmentsActive = false
                     self.revealPictureIfReady()
                     return
@@ -3466,13 +3511,23 @@ import CoreAudio
                 // The rate counts frames drawn, so it reads 0 too for a picture nothing draws (a hidden or minimized
                 // window). Only HEVC is listed without being shown; any other listed picture plays, as before #585.
                 if !video.isEmpty, await !Self.mayBeHEVC(video) {
-                    guard self.generation == active, self.item === item else { return }
+                    guard self.generation == active, self.item === item else {
+                        decision("abandoned stage=codec tick=\(tick)")
+                        return
+                    }
+                    // A listed picture that is not HEVC, drawing nothing: revealed on its sound alone, so this
+                    // line beside listed=true/unknown is a picture given up on, not a radio stream.
+                    decision("non-hevc tick=\(tick) video=\(video.count) radio=\(self.radioConfirmed) "
+                        + "lists=\(self.listsPicture == ObjectIdentifier(item)) shows=\(self.showsPicture)")
                     self.checkingSegmentsActive = false
                     self.releaseSound()
                     self.revealAudioIfPlaying()
                     return
                 }
-                guard self.generation == active, self.item === item else { return }
+                guard self.generation == active, self.item === item else {
+                    decision("abandoned stage=count tick=\(tick)")
+                    return
+                }
                 // The first frames land a beat after sound starts; four checks without any is no picture.
                 guard self.player.timeControlStatus == .playing else { pictureless = 0; continue }
                 // A listed picture that may be HEVC and draws nothing yet (a non-HEVC one returned above).
@@ -3481,18 +3536,33 @@ import CoreAudio
                 guard pictureless >= 4 else { continue }
                 // Only a playlist can be repackaged; a plain file mustn't be read whole to find that out.
                 guard playlist else {
+                    decision("not-playlist tick=\(tick) pictureless=\(pictureless) playback=\(playback.isEmpty ? "-" : playback) "
+                        + "video=\(video.count) radio=\(self.radioConfirmed) "
+                        + "lists=\(self.listsPicture == ObjectIdentifier(item))")
                     self.checkingSegmentsActive = false
                     self.releaseSound()
                     self.revealAudioIfPlaying()
                     return
                 }
+                // Sound playing, no frame drawn, a playlist that can be repackaged: what follows separates a
+                // repackaging that never draws ("repackaged picture never drew") from one that was refused
+                // ("hls not repackaged"), which plays on as radio however the listing read.
+                decision("repackage tick=\(tick) pictureless=\(pictureless) video=\(video.count) "
+                    + "radio=\(self.radioConfirmed) lists=\(self.listsPicture == ObjectIdentifier(item)) "
+                    + "size=\(Int(item.presentationSize.width))x\(Int(item.presentationSize.height))")
                 self.repackageSegments(item, channel: channel, url: upstream, generation: active)
                 return
             }
             if let self, self.generation == active, self.item === item {
+                // A minute watched without four playing checks in a row (pictureless says how far it got):
+                // the stream kept waiting or pausing, so no verdict on its picture was ever reached.
+                decision("timeout pictureless=\(pictureless) status=\(item.status.rawValue) "
+                    + "control=\(self.player.timeControlStatus.rawValue) shows=\(self.showsPicture)")
                 self.checkingSegmentsActive = false
                 self.releaseSound()
                 self.revealAudioIfPlaying()
+            } else {
+                decision("abandoned stage=timeout")
             }
         }
     }
