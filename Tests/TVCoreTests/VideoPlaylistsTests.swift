@@ -287,3 +287,17 @@ private extension VideoPlaylist {
     #expect(store.components(separatedBy: "videoPlaylists = VideoPlaylists(defaults: Self.qaLibraryDefaults(base:").count - 1 == 2)
     #expect(store.contains("videoPlaylists.moveOrigin(from: old, to: new)"))
 }
+
+@MainActor @Test func videoPlaylistsSayWhichHoldWhatPlays() throws {
+    try withPlaylists { lists, _ in
+        let item = playingFile("7").favoriteItem()
+        #expect(lists.holding(item).isEmpty)
+        let first = try #require(lists.create(named: "One", fallback: "Video Playlist", with: [item]))
+        let second = try #require(lists.create(named: "Two", fallback: "Video Playlist", with: [show("1")]))
+        #expect(lists.holding(item).map(\.id) == [first])
+        #expect(lists.add(item, to: second) == .added)
+        #expect(lists.holding(item).map(\.id) == [first, second])
+        lists.remove(item.key, from: first)
+        #expect(lists.holding(item).map(\.id) == [second])
+    }
+}
