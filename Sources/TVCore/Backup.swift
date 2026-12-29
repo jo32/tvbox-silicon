@@ -45,6 +45,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     /// addresses still read, as `MangaRepository` decodes both. Other profiles' are in their `ProfileBackup.comics`.
     public var comicRepositories: [MangaRepository] = []
     public var comicSources: [BackupScript] = []
+    /// The main profile's live plugin sources and plugins (#10320); other profiles' are in `ProfileBackup.livePlugins`.
     public var livePluginSources: [BackupLiveSource] = []
     public var livePlugins: [BackupLivePlugin] = []
     /// The bookshelf with where each book was left (#2165): how a Mac, which has no iCloud, carries reading to an iPhone.
@@ -135,7 +136,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
                       history: profiles.reduce(0) { $0 + $1.history.count },
                       followed: profiles.reduce(0) { $0 + $1.followedShows.count + $1.followedTitles.count },
                       sources: musicSources.count + musicExtensions.count + bookLists.count + comicSourceCount
-                        + livePluginSources.count + livePlugins.count + danmakuServers.count + (subtitleSources?.count ?? 0),
+                        + liveSourceCount + danmakuServers.count + (subtitleSources?.count ?? 0),
                       servers: servers.count,
                       books: bookShelf.count,
                       comics: comicCount)
@@ -143,6 +144,12 @@ public struct BackupDocument: Codable, Sendable, Equatable {
 
     /// The comics on every profile's shelf (#7714): the main profile's, then each other's.
     public var comicCount: Int { mainComics.comicCount + profiles.reduce(0) { $0 + ($1.comics?.comicCount ?? 0) } }
+    /// Every profile's live plugins and their sources (#10320).
+    public var liveSourceCount: Int {
+        livePluginSources.count + livePlugins.count + profiles.reduce(0) { $0 + ($1.livePlugins?.count ?? 0) }
+    }
+    /// How many live plugins the profiles other than the main one hold.
+    var otherProfilesLivePlugins: Int { profiles.reduce(0) { $0 + ($1.livePlugins?.plugins.count ?? 0) } }
     /// Every profile's comic sources and source lists (#7700).
     public var comicSourceCount: Int {
         mainComics.sourceCount + profiles.reduce(0) { $0 + ($1.comics?.sourceCount ?? 0) }
@@ -212,13 +219,16 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     /// The profile's own comics (#7714, #7700). Nil for the main profile, whose comics are the document's own fields where
     /// every build reads them, and in a backup from before profiles had their own (version 5 and older).
     public var comics: ProfileComics?
+    /// The profile's own live plugins (#10320). Nil for the main profile and in a backup from before profiles had their
+    /// own, which leaves the profile's as they are.
+    public var livePlugins: ProfileLivePlugins?
 
     public init(id: String, name: String) { self.id = id; self.name = name }
 
     enum CodingKeys: String, CodingKey {
         case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, videoPlaylists, history, followedShows, followedTitles,
              pinnedSources, hiddenSources, hiddenHistorySources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
-             watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys, comics
+             watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys, comics, livePlugins
     }
 
     public init(from decoder: Decoder) throws {
@@ -257,6 +267,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         settings = c.lossyMap(.settings)
         settingsKeys = c.contains(.settingsKeys) ? c.lossy(.settingsKeys) : nil
         comics = c.contains(.comics) ? try? c.decode(ProfileComics.self, forKey: .comics) : nil
+        livePlugins = c.contains(.livePlugins) ? try? c.decode(ProfileLivePlugins.self, forKey: .livePlugins) : nil
     }
 }
 

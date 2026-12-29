@@ -816,6 +816,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             MangaSources.profileRoots = { Profiles.shared.all.map { Profiles.shared.mangaStorage(for: $0).root } }
             MangaStore.shared.open(Profiles.shared.mangaStorage(for: profile), defaults: library.defaults)
             ColorThemes.shared.open(profile)
+            // Live plugins are each profile's too (#10320).
+            Profiles.shared.openLivePlugins(for: profile)
+            livePluginPlatforms = LivePlugins.shared.platforms
+            livePlugins = LivePlugins.shared.installed
         }
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
         launchSection = Self.savedLaunchSection(library.defaults.string(forKey: "launchSection"))
@@ -998,6 +1002,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // The profile's comics (#7714, #7700), before iCloud listens again below: the main profile's sync must only
         // ever read the main profile's shelf and sources.
         MangaStore.shared.open(Profiles.shared.mangaStorage(for: profile), defaults: library.defaults)
+        // The profile's own live plugins (#10320), read before the subscription is rebuilt below.
+        Profiles.shared.openLivePlugins(for: profile)
+        livePluginPlatforms = LivePlugins.shared.platforms
+        livePlugins = LivePlugins.shared.installed
         defaults = library.defaults
         playbackDefaults = library.playback
         playbackHistory = library.history
@@ -1083,6 +1091,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         var report = BackupReport()
         await MangaStore.shared.restore(comics, into: Profiles.shared.mangaStorage(for: copy), mode: .replace,
                                         parts: [.comics, .comicSources], report: &report)
+        Profiles.shared.livePlugins(for: copy).copy(from: Profiles.shared.livePlugins(for: original))
         refreshOtherProfileExtras()
         return copy
     }
@@ -2291,7 +2300,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Reading, and the bookshelf with its reading places. Reading places wait longer between writes, like Continue Watching.
     private func setUpSourceSync(_ sync: CloudSync) {
         let lx = LXSourceLibrary.shared, extensions = MusicExtensionLibrary.shared, manga = MangaSources.shared
-        let novels = NovelSources.shared, plugins = LivePlugins.shared
+        let novels = NovelSources.shared, plugins = LivePlugins.main
         let skipDefaults = playbackDefaults
         sync.register("episodeSkipTimes", current: { EpisodeSkipSettings.syncValues(defaults: skipDefaults) },
                       apply: { EpisodeSkipSettings.adopt($0, defaults: skipDefaults) })
@@ -2545,6 +2554,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             for index in document.profiles.indices {
                 guard let item = Profiles.shared.all.first(where: { $0.id == document.profiles[index].id }), !item.isMain else { continue }
                 document.profiles[index].comics = manga.backup(of: Profiles.shared.mangaStorage(for: item))
+                document.profiles[index].livePlugins = ProfileLivePlugins(Profiles.shared.livePlugins(for: item))
             }
         }
         let mainSources = manga.sources(of: .main)
@@ -2583,6 +2593,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         // Other profiles' own comics (#7714, #7700), restored once their libraries are.
         var profileComics: [(Profile, ProfileComics)] = []
+        var profileLivePlugins: [(Profile, ProfileLivePlugins)] = []
         for backup in document.profiles {
             let target: Profile
             if !usesProfiles {
@@ -2596,6 +2607,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 target = Profiles.shared.add(named: backup.name)
             }
             if usesProfiles, !target.isMain, let comics = backup.comics { profileComics.append((target, comics)) }
+            if usesProfiles, !target.isMain, parts.contains(.liveSources), let plugins = backup.livePlugins { profileLivePlugins.append((target, plugins)) }
             report.subscriptions += backup.subscriptions.count
             report.favorites += backup.favorites.count + backup.musicCollections.count + backup.playlists.count
             report.history += backup.history.count
@@ -2632,6 +2644,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             comicSources += comics.sources.count
         }
         if parts.contains(.comics) { report.comics = document.summary.comics }
+        // Other profiles' live plugins (#10320); the main profile's follow with the other sources.
+        var livePluginsDone = 0
+        for (target, plugins) in profileLivePlugins {
+            await BackupSources.restoreLivePlugins(plugins, into: Profiles.shared.livePlugins(for: target), mode: mode,
+                                                   report: &report, progress: progress, after: livePluginsDone)
+            livePluginsDone += plugins.plugins.count
+        }
         if parts.contains(.subscriptions) { await loadRestored(document, copies: copies, report: &report, progress: progress) }
         await BackupSources.restore(document, mode: mode, report: &report, comics: manga.sources(of: .main), copies: copies, progress: progress)
         Diagnostics.shared.record(.info, "backup", "restored sources=\(report.sources) failed=\(report.failed.count) waiting=\(report.waiting.count) copies=\(copies.count)")
