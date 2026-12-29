@@ -29,8 +29,6 @@ struct HomeView: View {
     @State private var settled = false
     /// Whether the Watch Now "Clear history" button's confirmation is showing (#3520).
     @State private var confirmsClearHistory = false
-    /// Pinned Sources folded away (#10538), the same key the phone page keeps (`WatchNowPhonePage`).
-    @StoredSetting("watchNow.pinnedSourcesCollapsed") private var pinnedCollapsed = false
 
     var body: some View {
         #if os(tvOS)
@@ -376,33 +374,10 @@ struct HomeView: View {
     }
 
     private func pinnedSources(_ config: Subscription) -> some View {
-        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-            // The fold beside the heading (#10538), as on the phone page; the heading itself still
-            // opens Sources.
-            HStack {
-                SectionHeader(title: L10n.text("Pinned Sources")) { openSection(.sites) }
-                Spacer()
-                Button {
-                    withAnimation(.smooth) { pinnedCollapsed.toggle() }
-                } label: {
-                    Image(systemName: "chevron.down").font(.system(size: 14, weight: .semibold))
-                        .rotationEffect(.degrees(pinnedCollapsed ? -90 : 0))
-                }
-                .buttonStyle(.plain).frame(width: 44, height: 44)
-                .accessibilityLabel(L10n.text("Pinned Sources"))
-                .accessibilityValue(L10n.text(pinnedCollapsed ? "Collapsed" : "Expanded"))
-                .accessibilityIdentifier("home.pinnedSources.toggle")
-            }
-            if !pinnedCollapsed {
-            LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
-                ForEach(store.orderedSites(config).filter { store.pinnedSources.contains($0, origin: config.origin) }) { site in
-                    RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, marksPinned: false) }
-                        .tileButton().contextMenu { PinSourceButton(site: site, origin: config.origin) }
-                        .accessibilityIdentifier("home.pinned." + site.key)
-                }
-            }
-            }
-        }.accessibilityIdentifier("home.pinnedSources")
+        PinnedSourcesCards(pinned: store.orderedSites(config).filter { store.pinnedSources.contains($0, origin: config.origin) },
+                           config: config, gutter: 0, spacing: Layout.headerSpacing) {
+            SectionHeader(title: L10n.text("Pinned Sources")) { openSection(.sites) }
+        }
     }
 
     private func continueWatching(_ entries: [PlaybackHistoryEntry]) -> some View {
