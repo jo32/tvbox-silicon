@@ -30,10 +30,10 @@ struct CatalogPlaybackActions: View {
                 if let context = channel.historyContext { VideoPlaylistMenuItems(item: context.favoriteItem()) }
             } label: {
                 #if os(macOS)
-                Image(systemName: "ellipsis").font(.system(size: 14, weight: .medium))
+                PlayerIcon.image("ellipsis").font(.system(size: 14, weight: .medium))
                     .frame(width: 34, height: 34).contentShape(Circle())
                 #else
-                Image(systemName: "ellipsis.circle").font(.headline).frame(width: 22, height: 22)
+                PlayerIcon.image("ellipsis.circle").font(.headline).frame(width: 22, height: 22)
                 #endif
             }
             #if os(macOS)
@@ -91,6 +91,10 @@ struct CatalogPlaybackItems<Middle: View>: View {
             if store.catalog(for: channel) != nil {
                 Toggle(isOn: Binding(get: { store.autoPlayNext }, set: { store.autoPlayNext = $0 })) {
                     Label(L10n.text("Auto-play next episode"), menuIcon: "forward.end")
+                }
+                .settingsSwitch()
+                Toggle(isOn: Binding(get: { store.autoSwitchSource }, set: { store.autoSwitchSource = $0 })) {
+                    Label(L10n.text("Switch source automatically when playback fails"), menuIcon: "arrow.left.and.right")
                 }
                 .settingsSwitch()
                 if store.autoPlayNext {

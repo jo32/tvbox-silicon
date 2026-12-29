@@ -151,6 +151,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 lineFallback.reset()
             }
             if let playing { rememberLiveChannel(playing); countRecentLive(playing); loadRoomsAhead(of: playing) }
+            // A Watch Together room follows what plays, and is there again when the player closes. Not from a page's
+            // onChange: the pages under the room and its player are asleep.
+            Task { [weak self] in if let self { WatchTogether.shared.playingChanged(self.playing) } }
         }
     }
     /// Set while a listening source's episode goes to the video player on purpose.
@@ -165,8 +168,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Plays a live channel picked from `lineup`, with its playlist's guide.
     /// `source`: the playlist the list is, whose channel Play Last Channel opens next time (#3985).
     /// `shelf`: the list is the viewer's own (the favorites or the recent channels), not where channels come from.
-    func watch(_ channel: Channel, in lineup: LiveLineup, guide: LiveGuide? = nil, source: LiveSource? = nil, shelf: LiveShelf? = nil) {
-        if shelf == nil { liveBase = LiveBase(lineup: lineup, guide: guide, source: source) }
+    /// `lent`: a friend's playlist in a Watch Together room, which isn't where the viewer's channels come from.
+    func watch(_ channel: Channel, in lineup: LiveLineup, guide: LiveGuide? = nil, source: LiveSource? = nil, shelf: LiveShelf? = nil, lent: Bool = false) {
+        if shelf == nil, !lent { liveBase = LiveBase(lineup: lineup, guide: guide, source: source) }
         liveShelf = shelf
         liveLineup = lineup
         liveGuide = guide
@@ -222,7 +226,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Counts a live channel as watched once it has played for a moment.
     private func countRecentLive(_ channel: Channel) {
         recentLiveTask?.cancel()
-        guard channel.replay == nil, Incognito.remembers, liveLineup?.position(of: channel) != nil || LiveCatalog.isRoomAddress(channel.url) else { return }
+        guard channel.replay == nil, Incognito.remembers, !WatchTogether.shared.isLent(channel), liveLineup?.position(of: channel) != nil || LiveCatalog.isRoomAddress(channel.url) else { return }
         let source = liveShelf == nil && liveLineup?.position(of: channel) != nil ? liveLineupSource ?? "" : ""
         recentLiveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(RecentLiveChannels.settles))
@@ -296,8 +300,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Counted, not a flag: a cover replacing another can appear before the old one disappears (#1967).
     var fullScreenPlayers = 0
     var fullScreenPlayerPresented: Bool { fullScreenPlayers > 0 }
+    /// Watch Together's lobby is on screen: it presents the player itself, full screen.
+    var watchLobbyPresented = false
     func playsInWatchPage(_ channel: Channel?) -> Bool {
-        guard !fullScreenPlayerPresented, let scope = channel?.historyContext?.id else { return false }
+        guard !fullScreenPlayerPresented, !watchLobbyPresented, let scope = channel?.historyContext?.id else { return false }
         return watchPageScopes.contains(scope)
     }
     /// The catalog search sheets on screen, the topmost last: a video picked in one plays in that sheet, so the
@@ -311,10 +317,18 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var episodeError: String?
     /// Bounded automatic line switching for the playing catalog episode (#2560).
     @ObservationIgnored var lineFallback = PlaybackLineFallback()
+    /// Bounded automatic source switching once a source's lines have all failed (#10757).
+    @ObservationIgnored var sourceFallback = PlaybackSourceFallback()
     /// When a cached episode's next one may be looked for again (`cacheNext`).
     @ObservationIgnored private var nextCacheAttempts: [String: Date] = [:]
     var autoPlayNext: Bool {
         didSet { if persistsChanges { defaults.set(autoPlayNext, forKey: "autoPlayNextEpisode") } }
+    }
+    /// When a source's lines have all failed, the same episode is looked for on the other sources and
+    /// played from the first that answers (#10757), instead of stopping at the failure screen for the
+    /// viewer to change source by hand. On unless turned off in the player's menu.
+    var autoSwitchSource: Bool {
+        didSet { if persistsChanges { defaults.set(autoSwitchSource, forKey: "autoSwitchSourceOnFailure") } }
     }
     /// While a short episode plays, the next one's first bytes are fetched ahead (`StreamPrecache`), so
     /// switching episodes starts at once. Only what auto-play would play is precached.
@@ -378,6 +392,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         didSet {
             if oldValue == .search, section != .search { sectionBeforeSearch = nil }
             if section != oldValue { ScreenTrail.section(section); previousSection = oldValue }
+            noteOpenedPage(section)
         }
     }
     /// The section before `section`: where one with no tab opens (`RootView.opensOverPage`).
@@ -394,6 +409,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// result does.
     var agentSettingsAnchor: String?
     #if os(macOS)
+    /// Only the last library window hands its pages to the next one, within this profile and process.
+    @ObservationIgnored private(set) var windowNavigation = MacWindowNavigation()
     /// The Settings category shown in the Mac sidebar (`MacSettingsCategory`), kept as the viewer moves around the app.
     var macSettingsCategory: MacSettingsCategory = .account
     #endif
@@ -404,11 +421,41 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Stored, so the Settings picker shows a new choice at once (a value read from UserDefaults isn't observed).
     var launchSection: AppSection? {
         didSet {
+            // Choosing a page, here or through the assistant, ends opening on the last one.
+            if launchSection != nil, launchesOnLastPage { launchesOnLastPage = false }
             // RSS moved into Sources: a launch page set to it (or the assistant setting it) opens on Sources.
             if launchSection == .rss { launchSection = .sites }
             if let value = launchSection { defaults.set(value.rawValue, forKey: "launchSection") }
+            else if launchesOnLastPage { defaults.set(LastOpenedPage.value, forKey: "launchSection") }
             else { defaults.removeObject(forKey: "launchSection") }
         }
+    }
+    /// Whether Launch Page is the page last opened (#10550). `launchSection` is nil then.
+    private(set) var launchesOnLastPage = false
+    /// The page read as the profile opened, so `openingSection` holds still while the viewer moves about.
+    private var openedOnLastPage: AppSection?
+    /// What Launch Page asks for now.
+    private var chosenLaunchSection: AppSection? { launchesOnLastPage ? openedOnLastPage : launchSection }
+    func launchOnLastPage() {
+        openedOnLastPage = lastOpenablePage ?? openingSection
+        launchesOnLastPage = true
+        launchSection = nil
+        if let page = openedOnLastPage { LastOpenedPage.remember(page.rawValue, in: defaults) }
+    }
+    private func loadLaunchSection() {
+        launchesOnLastPage = LastOpenedPage.isChosen(defaults)
+        openedOnLastPage = LastOpenedPage.page(in: defaults).flatMap(AppSection.init(rawValue:))
+        if launchesOnLastPage { lastOpenablePage = openedOnLastPage }
+        // While the last page is chosen this reads as nil, and `launchSection` keeps the choice.
+        launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
+    }
+    /// The latest section worth coming back to: Settings, where this is chosen, and Search are passed over.
+    @ObservationIgnored private var lastOpenablePage: AppSection?
+    /// Notes a section the viewer is on, in its tab or inside More.
+    func noteOpenedPage(_ page: AppSection) {
+        guard AppSection.launchChoices.contains(page) else { return }
+        lastOpenablePage = page
+        if launchesOnLastPage { LastOpenedPage.remember(page.rawValue, in: defaults) }
     }
     /// The open profile's optional launch recommendation. This is separate from the last source the viewer picked.
     var launchRecommendationSourceID: String? {
@@ -449,13 +496,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Nor one switched off in Settings › Sidebar: then Watch Now, or the sidebar's first section without it.
         // Holidays joins the sidebar only while one lasts, so it is in `shown` only then (#9639).
         let shown = Festivals.shared.placing(sidebarLayout.shown(hiding: hiddenSections))
-        return launchSection.flatMap { shown.contains($0) ? $0 : nil } ?? (shown.contains(.home) ? .home : shown.first ?? .settings)
+        return chosenLaunchSection.flatMap { shown.contains($0) ? $0 : nil } ?? (shown.contains(.home) ? .home : shown.first ?? .settings)
         #else
         // Nor one switched off in Hide or Show Sections (#8740): then the first browsable section still shown —
         // Watch Now, as before, unless it is hidden too — and Settings when every one of them is, as on Apple TV.
         // Holidays chosen as the launch page opens only while a holiday's page is in the tabs; outside one, or with
         // Holiday Page putting it on Watch Now or off, Watch Now opens instead (#9639).
-        if let launch = launchSection, !hiddenSections.contains(launch), launch != .festival || Festivals.shared.tab != nil { return launch }
+        if let launch = chosenLaunchSection, !hiddenSections.contains(launch), launch != .festival || Festivals.shared.tab != nil { return launch }
         return AppSection.launchChoices.first { !hiddenSections.contains($0) && ($0 != .festival || Festivals.shared.tab != nil) } ?? .settings
         #endif
     }
@@ -568,6 +615,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// read them many times while drawing one frame, and each read walked every history entry against every source.
     /// Not observed, like the rows above: a write here would draw every reader again.
     @ObservationIgnored private var visibleHistoryCache: (stamp: VisibleStamp, entries: [PlaybackHistoryEntry])?
+    @ObservationIgnored private var unmergedHistoryCache: (stamp: VisibleStamp, entries: [PlaybackHistoryEntry])?
     @ObservationIgnored private var visibleFavoritesCache: (stamp: VisibleStamp, items: [FavoriteItem])?
     /// The subscription's sources as `origin|sourceKey`, with the revision they were read at: the history entries and
     /// favorites that name a source are looked up in it, instead of walking every source for each of them.
@@ -614,6 +662,18 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         visibleHistoryCache = (stamp, entries)
         return entries
     }
+    /// `visibleHistory` with every show still under each source it was watched on, for looking at one source (#10816).
+    var unmergedHistory: [PlaybackHistoryEntry] {
+        guard mergesHistorySources else { return visibleHistory }
+        let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+                                 hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
+                                 subscription: subscriptionRevision, mergesSources: false)
+        if let cached = unmergedHistoryCache, cached.stamp == stamp { return cached.entries }
+        let entries = playbackHistory.visibleEntries(hiding: hiddenSources, excludingHistory: hiddenHistorySources,
+                                                     opens: historyLineOpens)
+        unmergedHistoryCache = (stamp, entries)
+        return entries
+    }
     /// Whether a history line's source is on this device: a title shows under the address this device's subscription
     /// has, when it is watched under two (#2064), and a show watched on two sources under the one that's here (#5069).
     private var historyLineOpens: (PlaybackHistoryContext) -> Bool {
@@ -638,9 +698,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// Removes these history lines, and with each the lines it stood for: the title's copies under other addresses
     /// (`PlaybackHistory.remove`) and, while shows are merged, the other sources' lines folded into it, so none of them
-    /// shows in its place. `since` keeps the folded lines watched before then, for Clear Recent History.
-    func removeHistory(_ ids: Set<String>, since: Date? = nil) {
-        guard mergesHistorySources else { playbackHistory.remove(ids); return }
+    /// shows in its place. `since` keeps the folded lines watched before then, for Clear Recent History. `folded: false`
+    /// leaves the other sources' lines, for a page narrowed to one source.
+    func removeHistory(_ ids: Set<String>, since: Date? = nil, folded: Bool = true) {
+        guard mergesHistorySources, folded else { playbackHistory.remove(ids); return }
         let lines = playbackHistory.visibleEntries(hiding: hiddenSources, excludingHistory: hiddenHistorySources,
                                                    opens: historyLineOpens)
         playbackHistory.remove(PlaybackHistory.foldedCopies(of: ids, in: lines, since: since))
@@ -770,10 +831,21 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             // stays while any profile still has the source.
             MangaSources.profileRoots = { Profiles.shared.all.map { Profiles.shared.mangaStorage(for: $0).root } }
             MangaStore.shared.open(Profiles.shared.mangaStorage(for: profile), defaults: library.defaults)
+            // The bookshelf likewise (#7599).
+            NovelStore.shared.allShelves = { Profiles.shared.all.map { Profiles.shared.novelStorage(for: $0) } }
+            NovelStore.shared.open(Profiles.shared.novelStorage(for: profile))
             ColorThemes.shared.open(profile)
+            // Live plugins are each profile's too (#10320).
+            Profiles.shared.openLivePlugins(for: profile)
+            livePluginPlatforms = LivePlugins.shared.platforms
+            livePlugins = LivePlugins.shared.installed
         }
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
         launchSection = Self.savedLaunchSection(library.defaults.string(forKey: "launchSection"))
+        launchesOnLastPage = LastOpenedPage.isChosen(library.defaults)
+        let lastPage = LastOpenedPage.page(in: library.defaults).flatMap(AppSection.init(rawValue:))
+        openedOnLastPage = lastPage
+        lastOpenablePage = lastPage
         launchRecommendationSourceID = library.defaults.string(forKey: RecommendationSource.launchKey)
         sourceCheck = SourceCheck(defaults: library.defaults)
         pinnedSources = PinnedSources(defaults: library.playback)
@@ -803,6 +875,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
+        autoSwitchSource = library.defaults.object(forKey: "autoSwitchSourceOnFailure") == nil || library.defaults.bool(forKey: "autoSwitchSourceOnFailure")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
         precacheCapMegabytes = StreamPrecache.capMegabytes(library.defaults)
@@ -934,6 +1007,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         RefreshFailures.shared.reset()
         liveSourceCheck.reset()
         music.stop()
+        // Listening to a book stops too, its place saved to the shelf it was read from (#7599).
+        if NovelReadAloud.shared.isActive { NovelReadAloud.shared.stop() }
         playing = nil
         cancelEpisodeSelection(); cancelResume()
         nextAheadTask?.task.cancel(); nextAheadTask = nil; nextAhead = nil
@@ -943,6 +1018,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // The main profile's last changes go up before iCloud stops listening to it.
         if profile.isMain { cloudSync?.flushPending() }
         Profiles.shared.select(target)
+        #if os(macOS)
+        windowNavigation = MacWindowNavigation()
+        #endif
         profile = Profiles.shared.current
         // The theme belongs to the profile (#1594): the new profile's own shows at once.
         ColorThemes.shared.open(profile)
@@ -950,6 +1028,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // The profile's comics (#7714, #7700), before iCloud listens again below: the main profile's sync must only
         // ever read the main profile's shelf and sources.
         MangaStore.shared.open(Profiles.shared.mangaStorage(for: profile), defaults: library.defaults)
+        NovelStore.shared.open(Profiles.shared.novelStorage(for: profile))
+        // The profile's own live plugins (#10320), read before the subscription is rebuilt below.
+        Profiles.shared.openLivePlugins(for: profile)
+        livePluginPlatforms = LivePlugins.shared.platforms
+        livePlugins = LivePlugins.shared.installed
         defaults = library.defaults
         playbackDefaults = library.playback
         playbackHistory = library.history
@@ -978,6 +1061,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         followedTitles = FollowedTitles(defaults: library.defaults)
         searchModel.order = sourceOrder
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
+        autoSwitchSource = library.defaults.object(forKey: "autoSwitchSourceOnFailure") == nil || library.defaults.bool(forKey: "autoSwitchSourceOnFailure")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
         precacheCapMegabytes = StreamPrecache.capMegabytes(library.defaults)
@@ -987,9 +1071,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // The new lists' revisions can match the old ones', so the cached rows go by hand.
         rememberSiteLists("")
         // The same goes for the history and favorites lists, worked out from these instances.
-        visibleHistoryCache = nil; visibleFavoritesCache = nil; presentSources = nil
+        visibleHistoryCache = nil; unmergedHistoryCache = nil; visibleFavoritesCache = nil; presentSources = nil
         loadSubscriptions(resetting: true)
-        launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
+        loadLaunchSection()
         launchRecommendationSourceID = defaults.string(forKey: RecommendationSource.launchKey)
         section = openingSection
         prepareLaunchRecommendation()
@@ -1032,9 +1116,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 for name in names { try? FileManager.default.copyItem(at: copies.appending(path: name), to: into.appending(path: name)) }
             }.value
         }
+        NovelStore.shared.copyShelf(from: Profiles.shared.novelStorage(for: original), to: Profiles.shared.novelStorage(for: copy))
         var report = BackupReport()
         await MangaStore.shared.restore(comics, into: Profiles.shared.mangaStorage(for: copy), mode: .replace,
                                         parts: [.comics, .comicSources], report: &report)
+        Profiles.shared.livePlugins(for: copy).copy(from: Profiles.shared.livePlugins(for: original))
         refreshOtherProfileExtras()
         return copy
     }
@@ -1598,8 +1684,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     /// Adds subscriptions from files the viewer picked, taking every file into the app first (#2902): a JSON that
     /// references a sibling script (a bare `api` like `视频1.js`) only works when that script sits next to it in
-    /// `ImportedFiles`, and the old single-file picker never copied it. The first picked file that is not a script
-    /// is imported as the subscription; scripts picked alongside one are supporting files, not spiders of their own.
+    /// `ImportedFiles`, and the old single-file picker never copied it. Every picked file that is not a script
+    /// is imported as a subscription (#10799); scripts picked alongside one are supporting files, not spiders of their own.
     /// Scripts picked on their own each import as a spider, one after another (#4408: only the first one was added);
     /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind, and a copy
     /// they replaced comes back (#1682). Returns cancelled when the viewer cancels the question about a clashing name.
@@ -1672,7 +1758,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         importError = failures.joined(separator: "\n")
         if importError?.isEmpty == true { importError = nil }
         // Each spider is one source; the last import's notice only counted its own.
-        if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
+        if added > 1, !targets.allSatisfy(ImportedFiles.isScript) { notice = L10n.text("Imported %lld subscriptions.", added) }
+        else if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
         else if notice == nil { notice = bookNotice }
         return importError == nil ? .imported : .failed
     }
@@ -1760,9 +1847,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// After a CatPawOpen bundle's config center (`page`) closes: sources downloaded there are in the bundle's list only
     /// once it has started again and the list is read anew (#8765).
-    func refreshBundle(of site: Site, page: URL?) async {
+    func refreshBundle(of site: Site, page: URL?, origin: URL? = nil) async {
         guard site.raw["catPawOpen"] != nil, let entry = subscriptions.first(where: { entry in
-            entry.enabled && documents[entry.address]?.sites.contains { $0.raw["catPawOpen"] != nil && $0.api == site.api } == true
+            entry.enabled && (origin == nil || documents[entry.address]?.origin == origin)
+                && documents[entry.address]?.sites.contains { $0.raw["catPawOpen"] != nil && $0.api == site.api } == true
         }) else { return }
         if let page { await CatPawOpen.restart(behind: page) }
         await refreshSubscription(entry)
@@ -2242,7 +2330,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Reading, and the bookshelf with its reading places. Reading places wait longer between writes, like Continue Watching.
     private func setUpSourceSync(_ sync: CloudSync) {
         let lx = LXSourceLibrary.shared, extensions = MusicExtensionLibrary.shared, manga = MangaSources.shared
-        let novels = NovelSources.shared, plugins = LivePlugins.shared
+        let novels = NovelSources.shared, plugins = LivePlugins.main
         let skipDefaults = playbackDefaults
         sync.register("episodeSkipTimes", current: { EpisodeSkipSettings.syncValues(defaults: skipDefaults) },
                       apply: { EpisodeSkipSettings.adopt($0, defaults: skipDefaults) })
@@ -2485,7 +2573,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         document.settings = BackupSettings.read(.standard, keys: Self.backupSettings)
         document.settingsKeys = Self.backupSettings.keys.sorted()
-        document.bookShelf = BackupShelves.books(NovelStore.shared.shelf)
+        // The main profile's bookshelf (#7599), whichever is open.
+        document.bookShelf = NovelStore.shared.backup(of: .main)
         // Comics are each profile's (#7714, #7700): the main profile's in the document's own fields, where every build
         // reads them (its sources below, with the other sources), each other profile's in its own entry.
         let manga = MangaStore.shared
@@ -2495,7 +2584,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if usesProfiles {
             for index in document.profiles.indices {
                 guard let item = Profiles.shared.all.first(where: { $0.id == document.profiles[index].id }), !item.isMain else { continue }
+                document.profiles[index].bookShelf = NovelStore.shared.backup(of: Profiles.shared.novelStorage(for: item))
                 document.profiles[index].comics = manga.backup(of: Profiles.shared.mangaStorage(for: item))
+                document.profiles[index].livePlugins = ProfileLivePlugins(Profiles.shared.livePlugins(for: item))
             }
         }
         let mainSources = manga.sources(of: .main)
@@ -2534,6 +2625,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         // Other profiles' own comics (#7714, #7700), restored once their libraries are.
         var profileComics: [(Profile, ProfileComics)] = []
+        var profileLivePlugins: [(Profile, ProfileLivePlugins)] = []
         for backup in document.profiles {
             let target: Profile
             if !usesProfiles {
@@ -2547,6 +2639,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 target = Profiles.shared.add(named: backup.name)
             }
             if usesProfiles, !target.isMain, let comics = backup.comics { profileComics.append((target, comics)) }
+            if usesProfiles, !target.isMain, parts.contains(.books), let books = backup.bookShelf {
+                NovelStore.shared.restoreShelf(books, in: Profiles.shared.novelStorage(for: target), mode: mode)
+            }
+            if usesProfiles, !target.isMain, parts.contains(.liveSources), let plugins = backup.livePlugins { profileLivePlugins.append((target, plugins)) }
             report.subscriptions += backup.subscriptions.count
             report.favorites += backup.favorites.count + backup.musicCollections.count + backup.playlists.count
             report.history += backup.history.count
@@ -2554,12 +2650,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 replaceSubscriptions(with: openLibrary.restore(backup, subscriptions: subscriptions, mode: mode, parts: parts))
                 // What the profile's preferences are now.
                 autoPlayNext = defaults.object(forKey: "autoPlayNextEpisode") == nil || defaults.bool(forKey: "autoPlayNextEpisode")
+                autoSwitchSource = defaults.object(forKey: "autoSwitchSourceOnFailure") == nil || defaults.bool(forKey: "autoSwitchSourceOnFailure")
                 precacheNext = defaults.object(forKey: "precacheNextEpisode") == nil || defaults.bool(forKey: "precacheNextEpisode")
                 precacheMinutes = StreamPrecache.minutes(defaults)
                 precacheCapMegabytes = StreamPrecache.capMegabytes(defaults)
                 precacheProgress = defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, defaults.integer(forKey: "precacheNextProgress")))
                 guideAddresses = defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
-                launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
+                loadLaunchSection()
                 launchRecommendationSourceID = defaults.string(forKey: RecommendationSource.launchKey)
             } else {
                 let library = storedLibrary(target)
@@ -2568,10 +2665,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             }
         }
         refreshOtherProfileExtras()
-        // The bookshelf and comics with where reading stopped (#2165), the app's rather than a profile's.
+        // The main profile's bookshelf with where reading stopped (#2165, #7599), whichever is open.
         if parts.contains(.books) {
-            NovelStore.shared.restoreShelf(document.bookShelf, mode: mode)
-            report.books = document.bookShelf.count
+            NovelStore.shared.restoreShelf(document.bookShelf, in: .main, mode: mode)
+            report.books = document.bookCount
         }
         // Comics are each profile's (#7714, #7700): the document's own are the main profile's, whichever is open.
         let manga = MangaStore.shared
@@ -2583,6 +2680,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             comicSources += comics.sources.count
         }
         if parts.contains(.comics) { report.comics = document.summary.comics }
+        // Other profiles' live plugins (#10320); the main profile's follow with the other sources.
+        var livePluginsDone = 0
+        for (target, plugins) in profileLivePlugins {
+            await BackupSources.restoreLivePlugins(plugins, into: Profiles.shared.livePlugins(for: target), mode: mode,
+                                                   report: &report, progress: progress, after: livePluginsDone)
+            livePluginsDone += plugins.plugins.count
+        }
         if parts.contains(.subscriptions) { await loadRestored(document, copies: copies, report: &report, progress: progress) }
         await BackupSources.restore(document, mode: mode, report: &report, comics: manga.sources(of: .main), copies: copies, progress: progress)
         Diagnostics.shared.record(.info, "backup", "restored sources=\(report.sources) failed=\(report.failed.count) waiting=\(report.waiting.count) copies=\(copies.count)")
@@ -2669,6 +2773,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let enabled = subscriptions.filter(\.enabled).compactMap { entry in
             documents[entry.address]?.filtered(sites: entry.sitesEnabled, live: entry.liveEnabled)
         }
+        LentSubscriptions.shared.own(enabled.map(\.origin))
         // Only an explicitly enabled subscription may supply service metadata. Ignore the old automatic cache.
         CloudSources.current = enabled.first(where: CloudSources.accepts)
         // Sources under the viewer's own names (#7202), so every place that names one says it.
@@ -2736,7 +2841,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let old = SearchHistory.decode(defaults.data(forKey: key) ?? Data())
         defaults.set(SearchHistory.encode(SearchHistory.adding(text, to: old)), forKey: key)
     }
-    func toggleFavorite(_ channel: Channel) { favorites.toggle(.live(channel)) }
+    func toggleFavorite(_ channel: Channel) {
+        // A friend's channel goes with the room; only taking a like back is left.
+        guard !WatchTogether.shared.isLent(channel) || isFavorite(channel) else { return }
+        favorites.toggle(.live(channel))
+    }
     func isFavorite(_ channel: Channel) -> Bool { favorites.contains(.live(channel)) }
 
     func catalogClient(for video: FavoriteVideo) -> CatalogClient? {
@@ -2903,7 +3012,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let saved = DownloadLibrary.shared.item(for: DownloadSource(site: client.site, videoID: video.id, episode: episode))
         let position = resumePosition ?? saved.flatMap { cachedProgress($0)?.resumePosition }
         let channel = episodeChannel(resolved, video: video, episode: episode, client: client, resumePosition: position)
-        remember(video, client: client.with(parses: subscription?.parseServices ?? client.parses), for: channel)
+        // A friend's source keeps its own subscription's parse services.
+        let parses = LentSubscriptions.shared.contains(client.origin) ? client.parses : subscription?.parseServices ?? client.parses
+        remember(video, client: client.with(parses: parses), for: channel)
         return channel
     }
 
@@ -2997,6 +3108,32 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         catch {
             if !(error is CancellationError) { Diagnostics.shared.failure("catalog", "renew episode \(catalog.client.reportContext) flag=\(episode.flag)", error) }
+            return nil
+        }
+    }
+
+    /// The episode `channel` plays, resolved from a detail list read afresh (`PlaybackDetailRefresh`). For plugin
+    /// sources (types 3 and 4) the cached list can name links bound to a share token the plugin has since replaced;
+    /// reading the list again gives links bound to the token it holds now, replaces the cached list and the episode
+    /// menu's copy, and clears the old list so opening the title page again reads it too. Nil for other sources, or
+    /// when the source answers nothing.
+    func refreshedDetailChannel(for channel: Channel) async -> Channel? {
+        guard let context = channel.historyContext, let catalog = catalog(for: channel),
+              catalog.client.site.type == 3 || catalog.client.site.type == 4 else { return nil }
+        // Drop the cached list first, so a later visit to the title page reads it again even when this fails.
+        MediaCache.shared.remove(kind: .catalog, scope: context.id)
+        do {
+            let fresh = try await catalog.client.detail(catalog.video.id, cached: false)
+            guard let episode = context.episode(in: fresh.episodes) else {
+                Diagnostics.shared.record(.warning, "catalog", "refresh detail \(catalog.client.reportContext) flag=\(context.episodeFlag): episode not listed")
+                return nil
+            }
+            let resolved = try await catalog.client.playback(episode)
+            if self.catalog(for: channel) != nil { remember(fresh, client: catalog.client, for: channel) }
+            Diagnostics.shared.record(.warning, "catalog", "refresh detail \(catalog.client.reportContext) flag=\(episode.flag): link read again")
+            return episodeChannel(resolved, video: fresh, episode: episode, client: catalog.client)
+        } catch {
+            if !(error is CancellationError) { Diagnostics.shared.failure("catalog", "refresh detail \(catalog.client.reportContext) flag=\(context.episodeFlag)", error) }
             return nil
         }
     }
@@ -3188,7 +3325,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         let candidates = alternateLines(for: channel)
         guard let next = lineFallback.nextAutomatic(for: context, candidates: candidates,
-                                                    allowed: { CloudDrive.canAutoPlay($0.flag, accounts: accounts) }) else { return nil }
+                                                    allowed: { CloudDrive.canAutoPlay($0.flag, accounts: accounts) }) else {
+            // No safe line of this source is left: another source's copy of the episode (#10757).
+            return autoSwitchSourceAfterFailure(from: channel, session: session)
+        }
         let label = next.flag.isEmpty ? L10n.text("another line") : next.flag
         selectEpisode(next, from: channel) { [weak self, weak session] message in
             guard let self, let session else { return }
@@ -3207,6 +3347,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     @discardableResult
     func retryPlayback(for channel: Channel, session: PlaybackSession, fallback: @escaping @MainActor () -> Void) -> Bool {
         lineFallback.reset()
+        sourceFallback.reset()
+        cancelAutoSourceSwitch()
         guard playing == channel, let context = channel.historyContext, let catalog = catalog(for: channel),
               !LiveCatalog.isRoom(channel.url),
               let episode = catalog.video.episodes.first(where: { $0.id == context.episodeID && $0.flag == context.episodeFlag })
@@ -3291,7 +3433,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let video = season ?? catalog.video
         guard video.episodes.contains(episode) else { return }
         let sameTitle = video.id == catalog.video.id
-        let client = sameTitle ? catalog.client : subscription.map { catalog.client.applying($0) } ?? catalog.client
+        let client = sameTitle || LentSubscriptions.shared.contains(catalog.client.origin) ? catalog.client : subscription.map { catalog.client.applying($0) } ?? catalog.client
         cancelEpisodeSelection()
         let request = episodeRequest
         resolvingEpisode = episode; episodeError = nil
@@ -3363,55 +3505,146 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Change Source in the player (#3981): the episode playing, from `candidate`'s copy of the title, in the same player,
     /// from `position`. Going back to the search results to pick another source was the only way before.
     func switchSource(to candidate: SourceTitleMatch.Candidate, from channel: Channel, position: Double?) {
-        guard playing == channel, let config = subscription, let context = channel.historyContext,
-              let catalog = catalog(for: channel) else { return }
-        sourceSwitchTask?.cancel()
-        switchingSource = candidate.id; sourceSwitchError = nil
-        let client = CatalogClient(site: candidate.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
-        let current = context.episode(in: catalog.video.episodes), playingEpisodes = catalog.video.episodes
         // Whether the copy playing failed: only then does a favorite move to the new one. A viewer comparing sources keeps it.
         let wasDead = PlaybackSession.current?.error != nil || position == nil
+        #if !os(tvOS)
+        cancelAutoSourceSwitch()
+        #endif
+        sourceSwitchTask?.cancel()
         sourceSwitchTask = Task { [weak self] in
-            guard let self else { return }
-            defer { if self.switchingSource == candidate.id { self.switchingSource = nil; self.sourceSwitchTask = nil } }
-            do {
-                // A source that never answers left the sheet spinning with every row disabled and
-                // no way out but killing the app (#9030, #8987). Each call is given 30 seconds —
-                // resolving can take twenty — and `withTimeout` returns even when a plugin call
-                // ignores cancellation, so the switch always ends one way or the other.
-                let video = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.detail(candidate.video.id) }
-                guard let episode = SourceSwitch.episode(for: current, among: playingEpisodes, in: video.episodes) else {
-                    throw TVError.unsupported(L10n.text("This source doesn't have this episode yet."))
-                }
-                let resolved = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.playback(episode) }
-                guard !Task.isCancelled, self.playing == channel else { return }
-                // Where it is now, not where it was when the source was tapped: resolving the other
-                // source can take twenty seconds, and the video played on meanwhile — resuming at the
-                // tapped position replayed those seconds. The tapped position is only a fallback.
-                let fresh = PlaybackSession.current?.currentSeconds
-                let resumeAt = fresh.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? position
-                // Where it was: the same episode goes on from there; a film or episode that only matched by its place starts over.
-                let sameNumber = current.flatMap { TMDBMatch.episodeNumber($0.name) } != nil || playingEpisodes.count <= 1
-                PlaybackSession.current?.saveHistory()
-                let next = self.catalogChannel(resolved, video: video, episode: episode, client: client,
-                                               resumePosition: sameNumber ? resumeAt : nil)
-                self.keepInWatchPage(next, of: context.id)
-                Diagnostics.shared.record(.info, "catalog", "switched source \(catalog.client.reportContext) -> \(client.reportContext)")
-                self.playing = next
-                // The new source plays: a favorite of the old copy now points at this one, in its
-                // place in the list (#4775), instead of staying on the source that failed.
-                if wasDead, let moved = next.historyContext?.favoriteItem() {
-                    self.favorites.replace(context.favoriteItem(), with: moved)
-                }
-            } catch {
-                guard !Task.isCancelled, self.playing == channel else { return }
-                Diagnostics.shared.failure("catalog", "switch source \(client.reportContext)", error)
-                self.sourceSwitchError = error is AgentToolError
-                    ? L10n.text("That source didn't answer in time. Try another one.")
-                    : ErrorPresentation.reason(for: error)
-            }
+            await self?.attemptSourceSwitch(to: candidate, from: channel, position: position, wasDead: wasDead)
         }
     }
+
+    /// One source switch, the viewer's or the automatic fallback's (#10757): resolves `candidate`'s copy of the
+    /// episode playing and plays it in the same player. False when it could not be resolved, with the reason in
+    /// `sourceSwitchError`; a cancelled or superseded switch is false too and says nothing.
+    @discardableResult
+    private func attemptSourceSwitch(to candidate: SourceTitleMatch.Candidate, from channel: Channel,
+                                     position: Double?, wasDead: Bool) async -> Bool {
+        guard playing == channel, let config = subscription, let context = channel.historyContext,
+              let catalog = catalog(for: channel) else { return false }
+        switchingSource = candidate.id; sourceSwitchError = nil
+        defer { if switchingSource == candidate.id { switchingSource = nil } }
+        let client = CatalogClient(site: candidate.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+        let current = context.episode(in: catalog.video.episodes), playingEpisodes = catalog.video.episodes
+        do {
+            // A source that never answers left the sheet spinning with every row disabled and
+            // no way out but killing the app (#9030, #8987). Each call is given 30 seconds —
+            // resolving can take twenty — and `withTimeout` returns even when a plugin call
+            // ignores cancellation, so the switch always ends one way or the other.
+            let video = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.detail(candidate.video.id) }
+            guard let episode = SourceSwitch.episode(for: current, among: playingEpisodes, in: video.episodes) else {
+                throw TVError.unsupported(L10n.text("This source doesn't have this episode yet."))
+            }
+            let resolved = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.playback(episode) }
+            guard !Task.isCancelled, playing == channel else { return false }
+            // Where it is now, not where it was when the source was tapped: resolving the other
+            // source can take twenty seconds, and the video played on meanwhile — resuming at the
+            // tapped position replayed those seconds. The tapped position is only a fallback.
+            let fresh = PlaybackSession.current?.currentSeconds
+            let resumeAt = fresh.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? position
+            // Where it was: the same episode goes on from there; a film or episode that only matched by its place starts over.
+            let sameNumber = current.flatMap { TMDBMatch.episodeNumber($0.name) } != nil || playingEpisodes.count <= 1
+            PlaybackSession.current?.saveHistory()
+            let next = catalogChannel(resolved, video: video, episode: episode, client: client,
+                                      resumePosition: sameNumber ? resumeAt : nil)
+            keepInWatchPage(next, of: context.id)
+            Diagnostics.shared.record(.info, "catalog", "switched source \(catalog.client.reportContext) -> \(client.reportContext)")
+            playing = next
+            // The new source plays: a favorite of the old copy now points at this one, in its
+            // place in the list (#4775), instead of staying on the source that failed.
+            if wasDead, let moved = next.historyContext?.favoriteItem() {
+                favorites.replace(context.favoriteItem(), with: moved)
+            }
+            return true
+        } catch {
+            guard !Task.isCancelled, playing == channel else { return false }
+            Diagnostics.shared.failure("catalog", "switch source \(client.reportContext)", error)
+            sourceSwitchError = error is AgentToolError
+                ? L10n.text("That source didn't answer in time. Try another one.")
+                : ErrorPresentation.reason(for: error)
+            return false
+        }
+    }
+
+    #if !os(tvOS)
+    @ObservationIgnored private var autoSourceTask: Task<Void, Never>?
+    @ObservationIgnored private var autoSourceSearch: PlayerSources?
+    #endif
+
+    /// Every safe line of the source playing has failed: look for the same episode on the other sources and
+    /// play it from the first that answers (#10757), at most `PlaybackSourceFallback.limit` of them. Returns
+    /// what the waiting screen names, or nil when automatic switching is off, spent, or not for this channel —
+    /// the failure screen then shows as before, with Change Source by hand. Change Source itself is not on
+    /// Apple TV (`PlayerSources`), so neither is this.
+    private func autoSwitchSourceAfterFailure(from channel: Channel, session: PlaybackSession) -> String? {
+        #if os(tvOS)
+        return nil
+        #else
+        guard autoSwitchSource, autoSourceTask == nil, playing == channel, subscription != nil,
+              catalog(for: channel) != nil, let context = channel.historyContext,
+              !context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let scope = PlaybackSourceFallback.scope(for: context)
+        guard sourceFallback.canTry(scope: scope) else { return nil }
+        sourceFallback.markSiteTried(scope: scope, site: context.sourceKey)
+        // The engine-aware position, as Change Source reads it: an mpv/AetherEngine file's AVPlayer stays empty at zero.
+        let seconds = session.currentSeconds
+        let position = seconds.isFinite && seconds > 0 ? seconds : channel.resumePosition
+        autoSourceTask = Task { [weak self, weak session] in
+            await self?.runAutoSourceSwitch(from: channel, scope: scope, position: position, session: session)
+        }
+        return L10n.text("another source")
+        #endif
+    }
+
+    #if !os(tvOS)
+    /// Searches the other sources for the title, as Change Source's sheet does, and tries their copies best
+    /// first. A copy that resolves but then won't play fails in the player again, which comes back here for
+    /// the next source within the same budget; a copy that won't even resolve is passed over at once.
+    private func runAutoSourceSwitch(from channel: Channel, scope: String, position: Double?,
+                                     session: PlaybackSession?) async {
+        defer { autoSourceTask = nil }
+        guard let context = channel.historyContext else { return }
+        let sources = PlayerSources()
+        autoSourceSearch = sources
+        defer {
+            sources.stop()
+            if autoSourceSearch === sources { autoSourceSearch = nil }
+        }
+        sources.start(self, name: context.videoName, year: context.year, playing: context.sourceKey)
+        // A search of many sources can run for minutes; the viewer is waiting on a failure screen, so a
+        // decisive copy is tried as soon as it answers, any copy after a short grace, and the whole
+        // attempt is given a minute before the failure screen takes over.
+        let grace = Date().addingTimeInterval(10), deadline = Date().addingTimeInterval(60)
+        while !Task.isCancelled, playing == channel, Date() < deadline {
+            // Only the work itself: a later season, another kind, or another year is not switched to unseen.
+            let eligible = sources.matches.filter { $0.laterSeason == nil && $0.kind != .other && $0.year != .other }
+            if let first = eligible.first, sources.finished || first.decisive || Date() >= grace {
+                // A switch the viewer started meanwhile takes over; this one stands down.
+                guard switchingSource == nil else { return }
+                guard let id = sourceFallback.next(scope: scope,
+                                                   candidates: eligible.map { (id: $0.id, site: $0.site.key) }),
+                      let candidate = eligible.first(where: { $0.id == id }) else { break }
+                session?.beginLineSwitch(to: candidate.site.name)
+                if await attemptSourceSwitch(to: candidate, from: channel, position: position, wasDead: true) {
+                    return
+                }
+                continue
+            }
+            if sources.finished { break }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        guard !Task.isCancelled, playing == channel else { return }
+        Diagnostics.shared.record(.warning, "catalog", "no other source could play the episode")
+        session?.lineSwitchFailed(sourceSwitchError ?? L10n.text("No other source could play this episode."))
+    }
+
+    private func cancelAutoSourceSwitch() {
+        autoSourceTask?.cancel(); autoSourceTask = nil
+        autoSourceSearch?.stop(); autoSourceSearch = nil
+    }
+    #endif
 
     /// `next`, another source's copy or another season of the title playing as `scope`, goes on in that title's iPhone
     /// watch page. Without this the page let go of its player in Full Screen while the player's own sheet still held the
@@ -3426,7 +3659,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     func cancelSourceSwitch() {
         sourceSwitchTask?.cancel(); sourceSwitchTask = nil; switchingSource = nil
+        #if !os(tvOS)
+        cancelAutoSourceSwitch()
+        #endif
     }
+
+    #if os(tvOS)
+    private func cancelAutoSourceSwitch() {}
+    #endif
 
     func cancelEpisodeSelection() {
         episodeRequest = UUID()
@@ -3468,9 +3708,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     func resumeHistory(_ entry: PlaybackHistoryEntry) async {
         resumingHistoryID = entry.id
         defer { if resumingHistoryID == entry.id, !Task.isCancelled { resumingHistoryID = nil } }
+        // Played into the credits counts as finished here too (#10620), with this title's marked
+        // outro where it has one: Continue goes on to the next episode instead of the credit roll.
+        let skip = EpisodeSkipSettings.load(scope: entry.id, defaults: playbackDefaults)
+        let finished = entry.finished(outro: skip)
         // A source may have disappeared since this online row was saved; a matching complete download still resumes locally.
         // Not a finished episode: that one goes on to the next episode, which the source has to list.
-        if !entry.completed, let saved = DownloadLibrary.shared.completedItem(for: entry.context) {
+        if !finished, let saved = DownloadLibrary.shared.completedItem(for: entry.context) {
             playing = savedChannel(saved)
             return
         }
@@ -3491,7 +3735,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let site = client.site
         // An episode saved on this device plays from it, where it stopped, with no request to the source (#960).
         let savedEpisode = Episode(id: entry.context.episodeID, name: entry.context.episodeName, address: "", flag: entry.context.episodeFlag)
-        if !entry.completed, let saved = DownloadLibrary.shared.item(for: DownloadSource(site: site, videoID: entry.context.videoID, episode: savedEpisode)),
+        if !finished, let saved = DownloadLibrary.shared.item(for: DownloadSource(site: site, videoID: entry.context.videoID, episode: savedEpisode)),
            saved.status == .completed {
             playing = savedChannel(saved)
             return
@@ -3511,7 +3755,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 try Task.checkCancellation()
                 video = try await client.detail(entry.context.videoID)
             }
-            guard var episode = cached ?? entry.context.resumeEpisode(inFreshDetail: video.episodes) else {
+            // A finished episode goes on to the next one on its line; the line's last, or one the
+            // details no longer list, falls back to the saved episode from its start, as before.
+            let next = finished ? entry.continuation(in: video.episodes, outro: skip) : nil
+            guard var episode = next ?? cached ?? entry.context.resumeEpisode(inFreshDetail: video.episodes) else {
                 missing = entry.context.missingEpisodeReason(in: video.episodes)
                 // Which episode it was and how far in: the record is dropped here, so the message is all that is left
                 // of it, and "an episode" alone left the viewer guessing which one to look for (#5464).
@@ -3556,7 +3803,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             guard !Task.isCancelled, playing == previousPlayback, subscription?.origin == config.origin else { return }
             // A source whose details carry no poster keeps the one saved with the entry.
             playing = catalogChannel(channel, video: video.keepingPoster(entry.context.poster, headers: entry.context.posterHeaders),
-                                     episode: episode, client: client, resumePosition: entry.resumePosition)
+                                     episode: episode, client: client, resumePosition: finished ? 0 : entry.resumePosition)
         } catch {
             guard !(error is CancellationError), !Task.isCancelled else { return }
             // A source whose titles last only as long as its plugin runs (#3938) answers nothing for the saved one after
@@ -3565,7 +3812,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 guard !Task.isCancelled, playing == previousPlayback, subscription?.origin == config.origin else { return }
                 Diagnostics.shared.record(.info, "catalog", "resume source=\(entry.context.sourceKey) found again by search")
                 playing = catalogChannel(found.channel, video: found.video.keepingPoster(entry.context.poster, headers: entry.context.posterHeaders),
-                                         episode: found.episode, client: client, resumePosition: entry.resumePosition)
+                                         episode: found.episode, client: client, resumePosition: finished ? 0 : entry.resumePosition)
                 return
             }
             guard !Task.isCancelled else { return }
