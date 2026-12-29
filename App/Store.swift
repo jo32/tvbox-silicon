@@ -1662,8 +1662,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     /// Adds subscriptions from files the viewer picked, taking every file into the app first (#2902): a JSON that
     /// references a sibling script (a bare `api` like `视频1.js`) only works when that script sits next to it in
-    /// `ImportedFiles`, and the old single-file picker never copied it. The first picked file that is not a script
-    /// is imported as the subscription; scripts picked alongside one are supporting files, not spiders of their own.
+    /// `ImportedFiles`, and the old single-file picker never copied it. Every picked file that is not a script
+    /// is imported as a subscription (#10799); scripts picked alongside one are supporting files, not spiders of their own.
     /// Scripts picked on their own each import as a spider, one after another (#4408: only the first one was added);
     /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind, and a copy
     /// they replaced comes back (#1682). Returns cancelled when the viewer cancels the question about a clashing name.

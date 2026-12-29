@@ -63,12 +63,13 @@ public enum ImportedFiles {
         #endif
     }
 
-    /// Which of several picked files are added as subscriptions. With a subscription among them (a JSON, a playlist),
-    /// only the first one is: scripts picked alongside it are its supporting files, which a bare `api` like `视频.js`
-    /// needs beside it (#2902). Picked on their own, every script is a spider of its own (#4408).
+    /// Which of several picked files are added as subscriptions. Every subscription among them (a JSON, a playlist)
+    /// is added (#10799: picking several imported only one of them and silently dropped the rest); scripts picked
+    /// alongside a subscription are its supporting files, which a bare `api` like `视频.js` needs beside it (#2902).
+    /// Picked on their own, every script is a spider of its own (#4408).
     public static func subscriptions(among files: [URL]) -> [URL] {
-        if let subscription = files.first(where: { !isScript($0) }) { return [subscription] }
-        return files
+        let subscriptions = files.filter { !isScript($0) }
+        return subscriptions.isEmpty ? files : subscriptions
     }
 
     static func isScript(_ file: URL) -> Bool { ["js", "mjs", "py", "yxjs", "yxpy"].contains(file.pathExtension.lowercased()) }
@@ -226,7 +227,7 @@ public enum ImportedFiles {
             public let keptName: String
         }
         public let items: [Item]
-        /// The files that Keep Both cannot rename: in a pick with a subscription, the other picked files are files it
+        /// The files that Keep Both cannot rename: in a pick with a subscription, its scripts are files it
         /// refers to by name (a bare `api` like `视频1.js`, #2902), so a renamed copy would leave the subscription
         /// pointing at the earlier one. Nothing in the subscription is rewritten; Keep Both is refused instead,
         /// before anything is written (`canKeepBoth`).
@@ -245,8 +246,8 @@ public enum ImportedFiles {
     public static func plan(forNames names: [String], existing: Set<String>) -> Plan {
         var taken = Set(existing.map { $0.lowercased() })
         var items: [Plan.Item] = []
-        // The subscription of a pick with one (`subscriptions(among:)`); the other files are its supporting files.
-        let subscription = names.firstIndex { !isScript(name: $0) }
+        // A pick with a subscription in it (`subscriptions(among:)`): its scripts are supporting files.
+        let hasSubscription = names.contains { !isScript(name: $0) }
         for raw in names {
             guard let name = storedName(for: raw) else {
                 items.append(Plan.Item(name: raw, isConflict: false, keptName: raw))
@@ -257,9 +258,10 @@ public enum ImportedFiles {
             taken.insert(kept.lowercased())
             items.append(Plan.Item(name: existing.first { $0.lowercased() == name.lowercased() } ?? name, isConflict: clash, keptName: kept))
         }
+        // Only a supporting script blocks Keep Both: a subscription is imported under its kept name, so
+        // renaming one breaks nothing (#10799).
         let siblings = items.indices.filter { index in
-            guard let subscription, index != subscription else { return false }
-            return items[index].isConflict
+            hasSubscription && items[index].isConflict && isScript(name: items[index].name)
         }
         return Plan(items: items, siblingConflicts: siblings.map { items[$0].name })
     }
