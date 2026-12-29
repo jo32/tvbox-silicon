@@ -394,6 +394,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// result does.
     var agentSettingsAnchor: String?
     #if os(macOS)
+    /// Only the last library window hands its pages to the next one, within this profile and process.
+    @ObservationIgnored private(set) var windowNavigation = MacWindowNavigation()
     /// The Settings category shown in the Mac sidebar (`MacSettingsCategory`), kept as the viewer moves around the app.
     var macSettingsCategory: MacSettingsCategory = .account
     #endif
@@ -943,6 +945,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // The main profile's last changes go up before iCloud stops listening to it.
         if profile.isMain { cloudSync?.flushPending() }
         Profiles.shared.select(target)
+        #if os(macOS)
+        windowNavigation = MacWindowNavigation()
+        #endif
         profile = Profiles.shared.current
         // The theme belongs to the profile (#1594): the new profile's own shows at once.
         ColorThemes.shared.open(profile)
