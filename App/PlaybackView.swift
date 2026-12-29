@@ -22,6 +22,10 @@ import CoreAudio
     @ObservationIgnored private var failedEngines: Set<PlayerEngine> = []
     /// The playback generation whose failed repackaging already got one automatic reopen (#10532).
     @ObservationIgnored private var remuxReopened: UUID?
+    /// One-shot mpv fallback after AVPlayer's reopenings keep stalling on a relayed drive stream (#10532 follow-up).
+    @ObservationIgnored private var silentStallMPVFallback = SilentStallMPVFallback()
+    /// The engine preference for this episode: an Automatic fallback does not change the user's setting.
+    private var engineChoice: PlayerEngine { silentStallMPVFallback.tried ? .mpv : PlayerEngine.effective }
     /// mpv plays this file only because Player Engine is set to mpv: AVPlayer would show it as it is.
     @ObservationIgnored private var mpvByChoice = false
     /// Automatic plays this file in AetherEngine for its Dolby Vision 7 FEL (`DolbyVisionFEL.playsInAether`).
@@ -826,7 +830,7 @@ import CoreAudio
                 self.error = L10n.text("Playback was interrupted.")
                 return
             }
-            self.rangeRetried = false; self.rung = nil; self.rungTried = false; self.rescues = 0; self.pictureLookedAt = false
+            self.rangeRetried = false; self.rung = nil; self.rungTried = false; self.rescues = 0; self.pictureLookedAt = false; self.detailRefresh.reset()
             self.loopbackRecovered = nil; self.dropRecovery = PlaybackDropRecovery(); self.reopenedAfterDrop = false
             self.adoptHLSAdapter(prepared, channel: reopened, generation: active)
             self.playing = reopened; self.automatic = prepared.url
@@ -913,6 +917,9 @@ import CoreAudio
     private var pictureLookedAt = false
     /// An episode resolved again by its source, for a fresh link when the one playing expires; set for catalog episodes.
     var renewLink: (@MainActor (Channel) async -> Channel?)?
+    /// The episode resolved again from a detail list read afresh, for a plugin source whose cached link bound to a
+    /// share token the plugin has since replaced (`PlaybackDetailRefresh`); set for plugin sources (types 3 and 4).
+    var detailLinkRefresh: (@MainActor (Channel) async -> Channel?)?
     /// Starts the episode's plugin afresh, for one whose own local playback server stays dead (`recoverLoopback`).
     var restartPlugin: (@MainActor (Channel) async -> Bool)?
     /// When a plugin was last started afresh for its dead local server. Kept across lines: every line of such a source
@@ -929,6 +936,8 @@ import CoreAudio
     private var reopenedAfterDrop = false
     /// When the episode last asked its source for a fresh link after the server refused the one playing (`renewRefusedLink`).
     private var refusalRenewedAt: ContinuousClock.Instant?
+    /// Whether this playback already read its title's detail list again after a plugin link it held couldn't be opened.
+    private var detailRefresh = PlaybackDetailRefresh()
     /// How long a drive file has waited with no bytes coming (`reopenIfSilent`, #2109).
     @ObservationIgnored private var silentStall = SilentStall()
     /// How long the player has waited for a drive's original lately (`playCopyIfSlow`, #10035).
@@ -963,6 +972,8 @@ import CoreAudio
         var loaded: TimeInterval = 0
     }
     private(set) var transfer = Transfer()
+    /// The recent bitrate samples behind `transfer.required` (`RequiredRate`, #10912).
+    @ObservationIgnored private var requiredRate = RequiredRate()
     /// The playing item's access and error logs for the once-a-second sample, read off the main thread (#6517).
     @ObservationIgnored private let itemLogs = ItemLogReader()
     /// How fast the opening video comes in, and whether this item was asked for the short buffer it then starts on.
@@ -1293,6 +1304,10 @@ import CoreAudio
         if renewRefusedLink(after: failure, refused: refused, channel: channel, generation: generation, otherwise: { [weak self] in
             self?.giveUp(failure, item: item, channel: channel, url: url, refused: refused, network: network, proxyReason: proxyReason)
         }) { return }
+        let staleDetailStatus = transfer.httpStatus ?? item.errorLog()?.events.last?.errorStatusCode
+        if refreshStaleDetail(after: failure, httpStatus: staleDetailStatus, refused: refused, channel: channel, generation: generation, otherwise: { [weak self] in
+            self?.giveUp(failure, item: item, channel: channel, url: url, refused: refused, network: network, proxyReason: proxyReason)
+        }) { return }
         // AVPlayer can reject even the repackaged file before reading a segment (#8023). Automatic
         // can still give the original bytes to mpv, without declaring HDR unusable for every file.
         if !showsPicture, !isLive, channel.replay == nil, PlayerEngine.effective == .automatic,
@@ -1368,6 +1383,33 @@ import CoreAudio
             Diagnostics.shared.failure("player", context, error)
             return false
         }
+    }
+
+    /// A plugin source's cached detail list can name a link bound to a share token the plugin has since replaced
+    /// (Quark's `fids_token` in 哈吉米's 夸克无限 line, for one: `PlaybackDetailRefresh`). The link then can't be opened
+    /// (AVFoundation -11828/-11829) or is refused, and renewing from the cached list sends the same stale address.
+    /// Once per playback, read the title's detail list again and play this episode from the link that comes with it.
+    /// When the source gives no link or the same one, `otherwise` goes on as the failure would have.
+    private func refreshStaleDetail(after failure: Error?, httpStatus: Int?, refused: Bool, channel: Channel, generation active: UUID,
+                                    otherwise: @escaping @MainActor () -> Void) -> Bool {
+        guard !isLive, detailLinkRefresh != nil, channel.historyContext != nil, !LiveCatalog.isRoom(channel.url),
+              detailRefresh.claim(after: failure, httpStatus: httpStatus, refused: refused) else { return false }
+        retrying(via: "detail")
+        let current = player.currentTime().seconds
+        let position = current.isFinite && current > 1 ? current : (pendingResume ?? 0)
+        detachItem(); observation = nil; loading = true
+        Diagnostics.shared.record(.warning, "player", "link failed at=\(Int(position))s \(failure.map(Self.describe) ?? "-"); reading the title's detail list again")
+        preparation = Task { [weak self] in
+            guard let self else { return }
+            let renewed = await self.detailLinkRefresh?(channel)
+            guard self.generation == active, !Task.isCancelled else { return }
+            if let renewed, renewed.url != channel.url,
+               await self.reopen(channel, renewed: renewed, at: position, generation: active, context: "detail refresh prepare") { return }
+            guard self.generation == active, !Task.isCancelled else { return }
+            Diagnostics.shared.record(.warning, "player", "detail list read again: the source gave \(renewed == nil ? "no link" : "the same link")")
+            otherwise()
+        }
+        return true
     }
 
     /// A link its server refused (HTTP 401, 403, 404 or 410), before it played or while it played. For a catalog episode
@@ -1647,8 +1689,11 @@ import CoreAudio
         guard current.isFinite, let delay = dropRecovery.delayAfterStall(position: current) else {
             Diagnostics.shared.record(.warning, "player", "stalled host=\(host) next to no bytes for \(Int(SilentStall.limit))s; reopened \(dropRecovery.attempts) times already")
             // The reopenings are used up: if another line exists, try it rather than sitting on the slow one.
-            // Only after the reopenings are exhausted, never on the first stall.
+            // Only after the reopenings are exhausted, never on the first stall. With a single line left, a relayed
+            // drive stream that AVPlayer reads one small Range at a time gets one reopen through the full-file
+            // repackager in mpv, which does not write the user's Player Engine setting (#10532 follow-up).
             if tryNextLine(after: nil) { return true }
+            if tryMPVAfterSilentStalls(channel: channel, url: url, relay: relay) { return true }
             return false
         }
         reopenedAfterDrop = true; retrying(via: "stall")
@@ -1678,6 +1723,24 @@ import CoreAudio
     /// the rescue's. A plugin's server isn't one: it relays another.
     private func servesItself(_ url: URL) -> Bool {
         Remux.isRemuxed(url) || LocalMediaServer.shared.serves(url) || proxy?.serves(url) == true || PlaybackRescue.owns(url)
+    }
+
+    /// After every AVPlayer reopening stalled and no other line is available, reopen a relayed drive stream once in mpv.
+    /// `prepare` then reads the whole file through the repackager instead of waiting on AVPlayer's small Range reads;
+    /// mpv seeks locally from then on. Automatic only: an explicit engine choice is left alone.
+    private func tryMPVAfterSilentStalls(channel: Channel, url: URL, relay: Bool) -> Bool {
+        guard silentStallMPVFallback.claim(
+            automatic: PlayerEngine.effective == .automatic,
+            mpvEnabled: MPVPlayback.enabled,
+            isLive: isLive,
+            savedDownload: savedDownload,
+            hasReplay: channel.replay != nil,
+            isRelay: relay
+        ) else { return false }
+        Diagnostics.shared.record(.warning, "player", "silent stall; reopening once in mpv host=\(transfer.host ?? url.host() ?? "-")")
+        note(L10n.text("The connection dropped. Reconnecting"))
+        reopenInPlace(channel)
+        return true
     }
 
     /// AVPlayer can go on waiting in the middle of an episode with ten seconds and more loaded, on a link that only just
@@ -2041,6 +2104,16 @@ import CoreAudio
         if let skipScope, !isLive { TitleSpeed.remember(speed, for: skipScope, defaults: skipDefaults) }
     }
 
+    /// The speed a Watch Together room keeps this player at, whatever was chosen for the title: everyone at one speed, a
+    /// little faster or slower while it catches up. Nil outside a room. Quiet: no label, and nothing is remembered.
+    private(set) var roomSpeed: Float?
+    func followRoom(at speed: Float?) {
+        if roomSpeed != speed { roomSpeed = speed }
+        let rate = speed ?? chosenSpeed
+        if let mpv { if mpv.speed != rate { mpv.setSpeed(rate) } }
+        else if player.rate != 0, player.rate != rate { player.rate = rate }
+    }
+
     /// The fastest the item plays (`PlaybackSpeed.withoutFastForward` for one that can't fast-forward), or nil.
     private(set) var speedLimit: Float?
     /// The speed chosen in the menu while the item plays slower (`speedLimit`); nil while it plays as chosen.
@@ -2171,7 +2244,12 @@ import CoreAudio
     }
     #endif
     /// A new generation is a new play: any sound held for the last one's picture comes back (#3582).
-    private var generation = UUID() { didSet { releaseSound() } }
+    private var generation = UUID() {
+        didSet {
+            releaseSound()
+            silentStallMPVFallback.reset()
+        }
+    }
     init() {
         let player = SwapSafePlayer()
         #if !os(macOS)
@@ -2857,7 +2935,7 @@ import CoreAudio
         isLive = live
         // Live: a live room, or a channel of a live playlist (only on-demand episodes have a history context).
         attempt = PlayAttempt(live: live || channel.historyContext == nil, address: channel.url)
-        liveRoom = LiveCatalog.isRoom(channel.url) ? channel : nil; liveReopen = LiveReopen(); liveRetrying = false; rangeRetried = false; rung = nil; rungTried = false; rescues = 0; pictureLookedAt = false; refusalRenewedAt = nil
+        liveRoom = LiveCatalog.isRoom(channel.url) ? channel : nil; liveReopen = LiveReopen(); liveRetrying = false; rangeRetried = false; rung = nil; rungTried = false; rescues = 0; pictureLookedAt = false; refusalRenewedAt = nil; detailRefresh.reset()
         stopRescue(); rescueAttempt = PlaybackRescue.Attempt()
         loopbackRecovered = nil; dropRecovery = PlaybackDropRecovery(); reopenedAfterDrop = false; recoveryPause.clear(); silentStall.reset(); stuckPlayback.reset()
         ErrorReports.shared.playing(live: isLive, format: channel.url.pathExtension, source: channel.historyContext?.sourceKey,
@@ -2969,7 +3047,7 @@ import CoreAudio
         }
         #endif
         if !url.isFileURL {
-            note(L10n.text("Connecting to %@", Self.server(CloudStreams.transfer(for: url)?.host ?? Remux.transfer(for: url)?.host ?? url.host())))
+            note(L10n.text("Connecting to %@", Self.server(CloudStreams.transfer(for: url)?.host ?? Remux.transfer(for: url)?.host ?? url.host())), replacing: "server")
         }
         #if os(tvOS)
         // In SDR mode AVPlayer refuses a repackaged HDR stream before it loads, so before AVKit could ask for HDR.
@@ -3380,9 +3458,24 @@ import CoreAudio
     /// alone otherwise (#585). Only frames count, watched for a minute so a slow 4K stream isn't given up on.
     private func checkSegmentedPicture(_ item: AVPlayerItem, channel: Channel, url: URL, generation active: UUID) {
         let upstream = LiveRepair.upstream(url) ?? url
+        // First-frame diagnostics (#10267, #10444): live rooms play sound with no picture, at random, and the log
+        // held nothing between opening and the picture line to say which exit this check took — every return below
+        // was silent, and whether the playlist listed a picture was never recorded. At most three lines an item:
+        // one at the start, one for that listing, and one naming the decision every exit reaches. Host only, never
+        // the room, the address or its credentials; logging only, no behaviour changes.
+        let host = upstream.host() ?? "-"
+        func decision(_ text: String) {
+            Diagnostics.shared.record(.info, "player", "first-frame decision=\(text) host=\(host)")
+        }
         // Not an ad-skipped stream: HLSRemux would read the source's own playlist and play the ads it skips again.
         guard checkingSegments != ObjectIdentifier(item), !Remux.isRemuxed(url), !LiveRepair.skipsAds(url),
-              ["http", "https"].contains(upstream.scheme) else { return }
+              ["http", "https"].contains(upstream.scheme) else {
+            let reason = checkingSegments == ObjectIdentifier(item) ? "already-checking"
+                : Remux.isRemuxed(url) ? "remuxed"
+                : LiveRepair.skipsAds(url) ? "skips-ads" : "scheme-\(upstream.scheme ?? "none")"
+            decision("skipped reason=\(reason)")
+            return
+        }
         checkingSegments = ObjectIdentifier(item)
         let isAdOrRepair = LiveRepair.upstream(url) != nil
         // Counted a playlist as the check below counts one, from the start: an address naming "m3u8" without the
@@ -3394,6 +3487,13 @@ import CoreAudio
             // on the main thread it held the app until the watchdog ended it (#6517). It may say nothing
             // until the first reading lands; the loop below asks again.
             || ["VOD", "LIVE"].contains(itemLogs.latest(item)?.last?.playbackType ?? "")
+        // status: 0 unknown, 1 ready, 2 failed; control: 0 paused, 1 waiting, 2 playing.
+        let size = item.presentationSize
+        Diagnostics.shared.record(.info, "player", "first-frame start host=\(host) live=\(isLive) active=\(checkingSegmentsActive) "
+            + "status=\(item.status.rawValue) control=\(player.timeControlStatus.rawValue) "
+            + "video=\(item.tracks.filter { $0.assetTrack?.mediaType == .video }.count) "
+            + "audio=\(item.tracks.filter { $0.assetTrack?.mediaType == .audio }.count) "
+            + "size=\(Int(size.width))x\(Int(size.height)) external=\(player.isExternalPlaybackActive)")
         // Whether the playlist lists a picture AVPlayer may not show: read alongside, so its sound can wait for it
         // (#3582). A plain file isn't read here: it would be downloaded whole. "Can't tell" (encrypted or
         // fragmented segments, an unreachable playlist, no program map in the first segment's head) waits too:
@@ -3401,20 +3501,37 @@ import CoreAudio
         // known to list no picture is exempt.
         if checkingSegmentsActive { Task { [weak self] in
             let listed = await HLSPicture.listed(upstream, headers: channel.headers)
-            guard let self, self.generation == active, self.item === item else { return }
+            guard let self, self.generation == active, self.item === item else {
+                Diagnostics.shared.record(.info, "player", "first-frame listed=abandoned host=\(host)")
+                return
+            }
+            // true: the playlist lists a picture; false: it lists none (radio); unknown: it couldn't be told
+            // (encrypted or fragmented segments, an unreachable playlist, no program map in the first segment).
+            let listedText = listed == nil ? "unknown" : listed == true ? "true" : "false"
             if listed == false {
                 self.radioConfirmed = true
+                Diagnostics.shared.record(.info, "player", "first-frame listed=false host=\(host) "
+                    + "video=\(item.tracks.filter { $0.assetTrack?.mediaType == .video }.count) shows=\(self.showsPicture)")
                 self.confirmRadioIfPlaying()
                 return
             }
             self.listsPicture = ObjectIdentifier(item)
             if self.checkingSegmentsActive, !self.showsPicture, self.player.timeControlStatus == .playing { self.holdSound() }
+            Diagnostics.shared.record(.info, "player", "first-frame listed=\(listedText) host=\(host) "
+                + "video=\(item.tracks.filter { $0.assetTrack?.mediaType == .video }.count) "
+                + "shows=\(self.showsPicture) held=\(self.soundHeld)")
         } }
         Task { [weak self] in
             var pictureless = 0
-            for _ in 0..<120 {
+            for tick in 0..<120 {
                 try? await Task.sleep(for: .milliseconds(500))
-                guard let self, self.generation == active, self.item === item, item.status == .readyToPlay else { return }
+                guard let self, self.generation == active, self.item === item, item.status == .readyToPlay else {
+                    // current=false: another item took over (benign). current=true with ready=false: the check
+                    // gave up on an item that never became ready, and nothing watched its picture after that.
+                    decision("abandoned stage=loop tick=\(tick) "
+                        + "current=\((self?.generation == active) && (self?.item === item)) status=\(item.status.rawValue)")
+                    return
+                }
                 // Away from the main thread (`ItemLogReader`, #6517), as the sample reads it.
                 let playback = itemLogs.latest(item)?.last?.playbackType ?? ""
                 let playlist = isAdOrRepair || ["VOD", "LIVE"].contains(playback) || upstream.absoluteString.lowercased().contains("m3u8")
@@ -3423,6 +3540,12 @@ import CoreAudio
                 // Only frames drawn end the check (#585): a layer can report itself ready for an HEVC-in-TS picture
                 // that never draws, and stopping here would leave that stream black with sound (#2032).
                 if video.contains(where: { $0.isEnabled && $0.currentVideoFrameRate > 0 }) {
+                    // Frames are drawn: a black screen from here is the reveal or display layer, not the stream.
+                    // shows=false with checking=true names the gate still holding the waiting screen up.
+                    let rate = video.map(\.currentVideoFrameRate).max() ?? 0
+                    decision("frames tick=\(tick) rate=\(String(format: "%.1f", Double(rate))) "
+                        + "shows=\(self.showsPicture) checking=\(self.checkingPicture) "
+                        + "external=\(self.player.isExternalPlaybackActive) front=\(Self.inFront)")
                     self.checkingSegmentsActive = false
                     self.revealPictureIfReady()
                     return
@@ -3430,13 +3553,23 @@ import CoreAudio
                 // The rate counts frames drawn, so it reads 0 too for a picture nothing draws (a hidden or minimized
                 // window). Only HEVC is listed without being shown; any other listed picture plays, as before #585.
                 if !video.isEmpty, await !Self.mayBeHEVC(video) {
-                    guard self.generation == active, self.item === item else { return }
+                    guard self.generation == active, self.item === item else {
+                        decision("abandoned stage=codec tick=\(tick)")
+                        return
+                    }
+                    // A listed picture that is not HEVC, drawing nothing: revealed on its sound alone, so this
+                    // line beside listed=true/unknown is a picture given up on, not a radio stream.
+                    decision("non-hevc tick=\(tick) video=\(video.count) radio=\(self.radioConfirmed) "
+                        + "lists=\(self.listsPicture == ObjectIdentifier(item)) shows=\(self.showsPicture)")
                     self.checkingSegmentsActive = false
                     self.releaseSound()
                     self.revealAudioIfPlaying()
                     return
                 }
-                guard self.generation == active, self.item === item else { return }
+                guard self.generation == active, self.item === item else {
+                    decision("abandoned stage=count tick=\(tick)")
+                    return
+                }
                 // The first frames land a beat after sound starts; four checks without any is no picture.
                 guard self.player.timeControlStatus == .playing else { pictureless = 0; continue }
                 // A listed picture that may be HEVC and draws nothing yet (a non-HEVC one returned above).
@@ -3445,18 +3578,33 @@ import CoreAudio
                 guard pictureless >= 4 else { continue }
                 // Only a playlist can be repackaged; a plain file mustn't be read whole to find that out.
                 guard playlist else {
+                    decision("not-playlist tick=\(tick) pictureless=\(pictureless) playback=\(playback.isEmpty ? "-" : playback) "
+                        + "video=\(video.count) radio=\(self.radioConfirmed) "
+                        + "lists=\(self.listsPicture == ObjectIdentifier(item))")
                     self.checkingSegmentsActive = false
                     self.releaseSound()
                     self.revealAudioIfPlaying()
                     return
                 }
+                // Sound playing, no frame drawn, a playlist that can be repackaged: what follows separates a
+                // repackaging that never draws ("repackaged picture never drew") from one that was refused
+                // ("hls not repackaged"), which plays on as radio however the listing read.
+                decision("repackage tick=\(tick) pictureless=\(pictureless) video=\(video.count) "
+                    + "radio=\(self.radioConfirmed) lists=\(self.listsPicture == ObjectIdentifier(item)) "
+                    + "size=\(Int(item.presentationSize.width))x\(Int(item.presentationSize.height))")
                 self.repackageSegments(item, channel: channel, url: upstream, generation: active)
                 return
             }
             if let self, self.generation == active, self.item === item {
+                // A minute watched without four playing checks in a row (pictureless says how far it got):
+                // the stream kept waiting or pausing, so no verdict on its picture was ever reached.
+                decision("timeout pictureless=\(pictureless) status=\(item.status.rawValue) "
+                    + "control=\(self.player.timeControlStatus.rawValue) shows=\(self.showsPicture)")
                 self.checkingSegmentsActive = false
                 self.releaseSound()
                 self.revealAudioIfPlaying()
+            } else {
+                decision("abandoned stage=timeout")
             }
         }
     }
@@ -4122,16 +4270,15 @@ import CoreAudio
         if let first = history.first, now.timeIntervalSince(first.date) >= 1 {
             next.bytesPerSecond = Double(next.received - first.bytes) / now.timeIntervalSince(first.date)
         }
-        // Prefer the decoded media's own bitrate; single-variant playlists declare none. AVFoundation's
-        // average counts a half-fetched segment's bytes against finished durations, so it runs high
-        // mid-segment and settles at each boundary: keep the lowest value seen.
+        // Prefer the decoded media's own bitrate; single-variant playlists declare none. `RequiredRate` keeps the
+        // lowest of the recent samples, not of the whole play (#10912).
         if let last = logs?.last {
             // The access log can report an infinite bitrate (crash d7b70a868820); skip it rather than show it.
             let media = max(0, last.averageVideoBitrate) + max(0, last.averageAudioBitrate)
             let indicated = last.indicatedBitrate
             // A local live adapter advertises headroom for peaks, not the stream's actual network bitrate.
             let current = media > 0 && media.isFinite ? media / 8 : (!Remux.isRemuxed(url) && indicated > 0 && indicated.isFinite ? indicated / 8 : nil)
-            next.required = [current, transfer.required].compactMap { $0 }.min()
+            next.required = requiredRate.update(current)
         }
         // The Mac plays HLS through a local proxy; name the real server instead.
         let segmentHost = logs?.last?.uri.flatMap { URL(string: $0)?.host() }
@@ -4154,7 +4301,8 @@ import CoreAudio
         resumeIfReady(item)
         if leaveIfStuck(item, received: next.received, required: next.required, channel: channel) { return false }
         if !showsPicture || next.received == 0 { next.loaded = startEarlyIfKeepingUp(item, streamed: cloud != nil && liveTransfer == nil) }
-        if transfer.received == 0, transfer.loaded == 0, next.received > 0 || next.loaded > 0 { note(L10n.text("Receiving video from %@", Self.server(next.host))) }
+        // The first bytes answer the connecting step, so it gives way instead of standing over this one (#10912).
+        if transfer.received == 0, transfer.loaded == 0, next.received > 0 || next.loaded > 0 { note(L10n.text("Receiving video from %@", Self.server(next.host)), replacing: "server") }
         if let failure = next.failure, failure != transfer.failure { note(L10n.text("Trouble with %@ (%@), trying again", Self.server(next.host), failure)) }
         transfer = next
         #if DEBUG
@@ -4296,7 +4444,7 @@ import CoreAudio
         lineWatch?.cancel(); lineWatch = nil
         pictureWatch?.cancel(); pictureWatch = nil; pictureWatchItem = nil; repackagedForPicture = false
         sampler?.cancel(); sampler = nil
-        transfer = Transfer(); steps = []
+        transfer = Transfer(); steps = []; requiredRate.reset()
         error = nil; errorDetails = nil; errorSymbol = "play.slash.fill"; switchNotice = nil
         if let proxy { Task { await proxy.stop() } }
         proxy = nil; proxyOrigin = nil; canRetryDirectHLS = false
@@ -4798,7 +4946,7 @@ extension PlaybackSession {
             let source = address.scheme == CENCStreams.scheme ? await CENCStreams.remuxSource(for: address) : await mp4Source(address, channel: channel)
             if let source {
                 if Task.isCancelled { await source.close(); throw CancellationError() }
-                Diagnostics.shared.record(.info, "player", "mp4 repackaged for engine=\(PlayerEngine.effective.rawValue) host=\(address.host() ?? "-")")
+                Diagnostics.shared.record(.info, "player", "mp4 repackaged for engine=\(engineChoice.rawValue) host=\(address.host() ?? "-")")
                 if let url = try await Self.remux(source, channel: channel) {
                     (source as? SharedRemuxSource)?.adopt()
                     prepared.url = url
@@ -5152,7 +5300,7 @@ extension PlaybackSession {
         let activeGeneration = generation
         lineReadyAt = nil; rung = nil; rungTried = false
         adoptHLSAdapter(upcoming.prepared, channel: channel, generation: activeGeneration)
-        transfer = Transfer(); steps = []
+        transfer = Transfer(); steps = []; requiredRate.reset()
         catalogDanmaku.clear(); viewerDanmaku.stop(); sourceDanmaku = []
         error = nil; errorDetails = nil; errorSymbol = "play.slash.fill"; switchNotice = nil; quality = nil
         // A queued next episode is a point video, never live. It is a play of its own, counted here: it never opens.
@@ -5207,10 +5355,10 @@ extension PlaybackSession {
         if let speed {
             progress.detail = transfer.required.map { L10n.text("%@ · needs %@", speed, Self.rate($0)) }
                 ?? L10n.text("Downloading at %@", speed)
-        } else if let host = transfer.host {
-            progress.detail = L10n.text("Waiting for %@", host)
+        } else if transfer.host != nil {
+            progress.detail = L10n.text("Waiting for %@", Self.server(transfer.host))
         }
-        let server = transfer.host ?? L10n.text("The video server")
+        let server = PlaybackServer.isDisplayable(transfer.host) ? transfer.host! : L10n.text("The video server")
         if let status = transfer.httpStatus {
             progress.reason = L10n.text("%@ returned an error (%@). The link may have expired: go back and play the episode again, or choose another line.", server, "HTTP \(status)")
         } else if let failure = transfer.failure {
@@ -5226,7 +5374,7 @@ extension PlaybackSession {
     }
     /// A server's name for the wait's small print; this device's own proxies stand for the source's server.
     static func server(_ host: String?) -> String {
-        guard let host, !host.isEmpty, !["127.0.0.1", "localhost"].contains(host) else { return L10n.text("the video server") }
+        guard PlaybackServer.isDisplayable(host), let host else { return L10n.text("the video server") }
         return host
     }
     private static func rate(_ bytesPerSecond: Double) -> String {
@@ -5864,7 +6012,7 @@ extension PlaybackSession {
     /// open itself too (#7119). Not live TV or a replay: reopening them, renewing their addresses and the replay's seeks
     /// work on AVPlayer's item, and their HLS adapter serves AVPlayer.
     private func engineReadsDirectly(_ channel: Channel) -> Bool {
-        MPVPlayback.enabled && PlayerEngine.effective.readsDirectly(failed: failedEngines) && !isLive && channel.replay == nil
+        MPVPlayback.enabled && engineChoice.readsDirectly(failed: failedEngines) && !isLive && channel.replay == nil
     }
 
     /// Whether mpv and AetherEngine can read the HLS stream at `url` themselves: one the app serves on this device's
@@ -5879,7 +6027,7 @@ extension PlaybackSession {
     fileprivate func startMPVIfConverting(_ channel: Channel, url: URL, generation active: UUID, refusedFile: Bool = false) -> Bool {
         let file = Remux.isRemuxed(url) && !Remux.isSegmented(url)
         // An AV1 picture AVPlayer can't show here: AetherEngine plays it, also with AVPlayer picked (#8060).
-        let av1 = file && AV1Playback.playsInAether(unplayable: Remux.convertsAV1Picture(url), engine: PlayerEngine.effective,
+        let av1 = file && AV1Playback.playsInAether(unplayable: Remux.convertsAV1Picture(url), engine: engineChoice,
                                                     aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
         guard MPVPlayback.enabled || av1 else { return false }
         let input: MPVPlayback.Input, engine: PlayerEngine
@@ -5888,15 +6036,16 @@ extension PlaybackSession {
             // Read before the hand-off, which forgets the file: what the tags say of its Dolby Vision, whichever engine plays.
             vision = Remux.dolbyVisionSource(url)
             // Dolby Vision 7 with a full enhancement layer: Automatic plays it in AetherEngine, which composes both layers.
-            fel = DolbyVisionFEL.playsInAether(vision, engine: PlayerEngine.effective, isOn: DolbyVisionFEL.composes(),
+            fel = DolbyVisionFEL.playsInAether(vision, engine: engineChoice, isOn: DolbyVisionFEL.composes(),
                                                aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
             converts = Remux.convertsHDRPicture(url)
-            objects = ObjectAudio.playsInAether(Remux.hasLosslessObjects(url), engine: PlayerEngine.effective, isOn: ObjectAudio.isOn(),
+            objects = ObjectAudio.playsInAether(Remux.hasLosslessObjects(url), engine: engineChoice, isOn: ObjectAudio.isOn(),
                                                 aetherRuns: AetherEngineLoader.isAvailable, convertsPicture: converts, failed: failedEngines)
-            guard let chosen = fel || av1 || objects ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
+            guard let chosen = fel || av1 || objects ? .aether : engineChoice.engine(after: failedEngines) else { return false }
             // Dolby Vision 5 in an engine that would show it green and purple stays with AVPlayer, whatever is picked.
             if !refusedFile, vision?.showsColors(in: chosen) == false { return false }
-            guard MPVPlayback.forced || converts || fel || av1 || objects || refusedFile, let source = Remux.handOff(url) else { return false }
+            guard MPVPlayback.forced || [.mpv, .aether].contains(engineChoice) || converts || fel || av1 || objects || refusedFile,
+                  let source = Remux.handOff(url) else { return false }
             if refusedFile {
                 retrying(via: "container-mpv")
                 detachItem(); observation = nil
@@ -5907,7 +6056,7 @@ extension PlaybackSession {
             // the playlist on its single-file path ("probe failed (HLS playlist supplied to the VOD loopback path)"), played
             // ten seconds of a film and stopped there, and the stopped engine took no seek (owner, 12-22). AVPlayer reads it.
             guard engineReadsDirectly(channel), engineReadsStream(url, channel: channel),
-                  let chosen = PlayerEngine.effective.engine(after: failedEngines), chosen != .aether else { return false }
+                  let chosen = engineChoice.engine(after: failedEngines), chosen != .aether else { return false }
             engine = chosen; input = .stream(url)
         }
         mpvByChoice = !converts && !fel && !av1 && !objects && !refusedFile
@@ -6025,7 +6174,7 @@ extension PlaybackSession {
                 Task { @MainActor [weak self] in self?.muted = muted; self?.mpv?.setMuted(muted) }
             },
         ]
-        transfer = Transfer()
+        transfer = Transfer(); requiredRate.reset()
         sampler = Task { [weak self] in
             var tick = 0
             var history: [(date: Date, bytes: Int64)] = []
@@ -6168,6 +6317,7 @@ extension PlaybackSession {
     /// again in it from where it is.
     func switchEngine(to engine: PlayerEngine) {
         guard engine != PlayerEngine.current else { return }
+        silentStallMPVFallback.reset()
         PlayerEngine.current = engine
         guard let channel = playing else { return }
         guard changesEngine(to: engine) else {
@@ -6184,7 +6334,7 @@ extension PlaybackSession {
         reopenInPlace(channel) { [weak self] in
             // AVPlayer opened it again after all: `prepare` found nothing mpv or AetherEngine reads (a DASH stream,
             // an address that sends no playlist and no MP4).
-            guard let self, self.mpv == nil, self.item != nil, PlayerEngine.effective.readsDirectly(failed: []) else { return }
+            guard let self, self.mpv == nil, self.item != nil, self.engineChoice.readsDirectly(failed: []) else { return }
             self.noticeEngineKept(engine)
         }
     }
@@ -6255,7 +6405,7 @@ extension PlaybackSession {
         guard let url = automatic else { return false }
         guard Remux.isRemuxed(url), !Remux.isSegmented(url) else {
             guard let channel = playing, url.scheme != DashStreams.scheme else { return false }
-            return PlayerEngine.effective.readsDirectly(failed: []) && MPVPlayback.enabled && !isLive && channel.replay == nil
+            return engineChoice.readsDirectly(failed: []) && MPVPlayback.enabled && !isLive && channel.replay == nil
         }
         switch engine {
         case .avPlayer: return false
@@ -6281,7 +6431,7 @@ extension PlaybackSession {
         let engine = failed ?? mpv?.engine ?? .mpv
         stopMPV()
         if !keepsEngine { failedEngines.insert(engine) }
-        let next = MPVPlayback.enabled ? PlayerEngine.effective.engine(after: failedEngines) : nil
+        let next = MPVPlayback.enabled ? engineChoice.engine(after: failedEngines) : nil
         retrying(via: "\(engine.rawValue)-\(next?.rawValue ?? "av")")
         Diagnostics.shared.record(.warning, "player", "\(engine.rawValue) failed, playing with \(next?.rawValue ?? "avplayer"): \(reason)")
         if let resume { pendingResume = resume }

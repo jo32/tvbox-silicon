@@ -33,6 +33,44 @@ public enum PlayerHourlyClock {
     }
 }
 
+/// What the playing variant needs, from AVFoundation's once-a-second bitrate samples (#10912). Its average counts a
+/// half-fetched segment's bytes against finished durations, so it runs high mid-segment and settles at each boundary:
+/// the lowest of the recent samples is the settled one. The lowest ever seen is not: one early sample of a stream
+/// still opening (14 KB/s in the report) then stayed for the whole play, and the slow-connection line, which compares
+/// what arrives against this, could never appear. A sample only holds for `window` seconds, so that one lets go.
+public struct RequiredRate: Sendable, Equatable {
+    /// Samples kept: at one a second, how long a low sample can hold the answer down.
+    static let window = 10
+    private var samples: [Double] = []
+
+    public init() {}
+
+    /// The next sample in bytes a second (nil when the log says nothing this second: the recent samples stand), and
+    /// what the video needs now. A sample that is not a positive finite rate is no sample.
+    public mutating func update(_ current: Double?) -> Double? {
+        if let current, current > 0, current.isFinite {
+            samples.append(current)
+            if samples.count > Self.window { samples.removeFirst(samples.count - Self.window) }
+        }
+        return samples.min()
+    }
+
+    /// Forgets the samples (a new item).
+    public mutating func reset() { samples = [] }
+}
+
+/// Whether a host is worth naming on the wait screen (#10912). A stream's segment host can be a bare identifier —
+/// 32 hex digits in the report — which tells the viewer nothing and reads as a fault; the wait says "the video
+/// server" for those, as it already did for this device's own proxies. A name with a dot in it, an address, and a
+/// short local name are a server the viewer can recognise, so they stand.
+public enum PlaybackServer {
+    public static func isDisplayable(_ host: String?) -> Bool {
+        guard let host, !host.isEmpty, !["127.0.0.1", "localhost"].contains(host) else { return false }
+        let bareIdentifier = !host.contains(".") && host.count >= 16 && host.allSatisfy { $0.isHexDigit }
+        return !bareIdentifier
+    }
+}
+
 /// What the player's info panel shows (Settings → Show Video Info, off by default): the picture, the sound and the
 /// stream's rate, one line each, from what AVFoundation reports about the playing item; and the short tags over the
 /// seek bar (`badges`), which show with the controls. Only the wording lives here; the app reads the values.
