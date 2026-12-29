@@ -43,7 +43,13 @@ public struct WatchTitle: Codable, Hashable, Sendable {
     }
 
     /// Only TMDB's pictures: a source's own cover would tell everyone which source the host uses.
-    static func shareable(_ url: URL?) -> URL? { url?.host()?.lowercased() == "image.tmdb.org" ? url : nil }
+    /// TMDB answers at two names; the room's server and its web page know one.
+    static func shareable(_ url: URL?) -> URL? {
+        guard let url, ["images.tmdb.org", "image.tmdb.org"].contains(url.host()?.lowercased() ?? ""),
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        parts.scheme = "https"; parts.host = "image.tmdb.org"; parts.query = nil; parts.fragment = nil
+        return parts.url
+    }
 
     /// The same title and the same episode, whatever each source calls it.
     public func isSame(as other: WatchTitle) -> Bool {

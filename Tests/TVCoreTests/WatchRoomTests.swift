@@ -16,6 +16,8 @@ struct WatchRoomTests {
     private func episode(_ name: String, flag: String = "L1") -> Episode { Episode(id: flag + name, name: name, address: "a://" + name, flag: flag) }
 
     @Test func aTitleNeverSaysWhereItPlaysFrom() throws {
+        // Discover's own addresses use TMDB's other name.
+        #expect(WatchTitle(name: "X", backdrop: URL(string: "https://images.tmdb.org/t/p/w1280/b.jpg")).backdrop?.absoluteString == "https://image.tmdb.org/t/p/w1280/b.jpg")
         let title = WatchTitle(name: "X", poster: URL(string: "https://source.example/c.jpg"), backdrop: URL(string: "https://image.tmdb.org/t/p/w1280/b.jpg"))
         #expect(title.poster == nil)
         #expect(!String(decoding: try JSONEncoder().encode(title), as: UTF8.self).contains("source.example"))
