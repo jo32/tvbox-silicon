@@ -1480,7 +1480,7 @@ struct NovelShelfView: View {
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
-        .catalogSearchable(text: $query, prompt: L10n.text("Title or author"))
+        .browseSearchable(text: $query, prompt: L10n.text("Title or author"))
         .background { Backdrop() }
         .screenTitle(L10n.text(onlyAudio ? "Audiobooks" : "Bookshelf"))
         .shelfReader($reading)

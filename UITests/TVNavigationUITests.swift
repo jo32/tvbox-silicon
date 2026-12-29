@@ -5,6 +5,79 @@ import XCTest
 final class TVNavigationUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
+    private func browse(_ section: String, extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-qaSection", section, "-qaIsolatedData", "1", "-qaVersion", "99",
+                               "-qaSubscription", "http://127.0.0.1:8776/config.json",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + extra
+        app.launch()
+        return app
+    }
+
+    // The sidebar can still own focus after a cold launch into a QA section.
+    private func enterPage(_ app: XCUIApplication) {
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        XCUIRemote.shared.press(.right)
+        XCTAssertTrue(focused.exists)
+    }
+
+    func testBrowsePagesStartWithoutKeyboard() {
+        for section in ["favorites", "history"] {
+            let app = browse(section, extra: ["-qaResetHistory", "1"])
+            let title = section == "favorites" ? "No Favorites Yet" : "No Playback History Yet"
+            XCTAssertTrue(shown(title, in: app).waitForExistence(timeout: 20), section)
+            XCTAssertFalse(app.searchFields.firstMatch.exists)
+            XCTAssertFalse(app.buttons["browse.search"].exists)
+            app.terminate()
+        }
+        for section in ["live", "history", "favorites", "music"] {
+            let app = browse(section, extra: ["-qaSeedHistory", "qa-standard:1", "-qaSeedFavorites", "qa-standard:1"])
+            let button = app.buttons[section == "music" ? "music.search" : "browse.search"]
+            XCTAssertTrue(button.waitForExistence(timeout: 30), section)
+            enterPage(app)
+            XCTAssertFalse(button.hasFocus, section)
+            if section == "history" { XCTAssertTrue(app.buttons["history.resume.1"].hasFocus) }
+            if section == "music" { XCTAssertTrue(app.buttons["music.playlists"].hasFocus) }
+            XCTAssertFalse(app.searchFields.firstMatch.exists, section)
+            app.terminate()
+        }
+    }
+
+    func testBrowseSearchRequiresSelection() {
+        let app = browse("sites")
+        let remote = XCUIRemote.shared
+        let button = app.buttons["browse.search"]
+        let field = app.searchFields.firstMatch
+        let browseAll = app.buttons["sources.browseAll"]
+        XCTAssertTrue(browseAll.waitForExistence(timeout: 30))
+        if !browseAll.hasFocus { enterPage(app) }
+        XCTAssertTrue(browseAll.hasFocus)
+        remote.press(.select)
+        XCTAssertTrue(button.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["sources.order.toggle"].hasFocus)
+        XCTAssertFalse(field.exists)
+        remote.press(.up)
+        for cancel in [true, false] {
+            XCTAssertTrue(button.hasFocus)
+            XCTAssertFalse(field.exists)
+            remote.press(.select)
+            XCTAssertTrue(field.waitForExistence(timeout: 8))
+            if cancel {
+                remote.press(.menu)
+            } else {
+                let done = app.buttons["browse.search.done"]
+                for _ in 0..<4 where !done.hasFocus { remote.press(.down) }
+                XCTAssertTrue(done.hasFocus)
+                remote.press(.select)
+            }
+            XCTAssertTrue(field.waitForNonExistence(timeout: 8))
+            XCTAssertTrue(button.hasFocus)
+        }
+        remote.press(.menu)
+        XCTAssertTrue(browseAll.waitForExistence(timeout: 8))
+        XCTAssertFalse(field.exists)
+    }
+
     /// Back on a video page whose details are still loading returns to the source. With nothing
     /// focusable on the page, tvOS used to hand the press to the system, which left the app.
     func testBackWhileDetailsLoadReturnsToTheSource() throws {
@@ -369,7 +442,7 @@ final class TVNavigationUITests: XCTestCase {
     /// button below it runs the query that was typed, and typing alone does not search.
     func testSourcePageSearchesWithTheSearchButton() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-qaSection", "sites", "-qaPage", "site:qa-standard", "-qaSearchDraft", "hello", "-qaIsolatedData", "1",
+        app.launchArguments = ["-qaSection", "sites", "-qaPage", "site:qa-standard", "-qaSearchDraft", "hello", "-qaVersion", "99", "-qaIsolatedData", "1",
                                "-qaSubscription", "http://127.0.0.1:8776/config.json",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
@@ -378,11 +451,12 @@ final class TVNavigationUITests: XCTestCase {
         // `-qaSearchDraft` stands in for typing (UI tests cannot type into the tvOS search keyboard).
         let submit = app.buttons["site.search.submit"]
         XCTAssertTrue(submit.waitForExistence(timeout: 10), "A typed query did not show the Search button")
-        // Focus starts in the tab sidebar; right moves it into the search keyboard.
-        remote.press(.right); sleep(1)
         XCTAssertFalse(shown("hello 01", in: app).exists, "The search ran before it was submitted")
-        // Down from the keyboard lands on the Search button.
-        remote.press(.down); sleep(1)
+        XCTAssertFalse(app.searchFields.firstMatch.exists)
+        enterPage(app)
+        for _ in 0..<4 where !submit.hasFocus { remote.press(.up) }
+        if app.buttons["browse.search"].hasFocus { remote.press(.down) }
+        XCTAssertTrue(submit.hasFocus)
         remote.press(.select)
         XCTAssertTrue(shown("hello 01", in: app).waitForExistence(timeout: 20), "Pressing Search did not show results")
         XCTAssertFalse(submit.exists, "The Search button stayed after its query ran")
@@ -443,7 +517,7 @@ final class TVNavigationUITests: XCTestCase {
         XCTAssertTrue(popular.waitForExistence(timeout: 90), "The home has no Popular row")
         sleep(3)
         let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        // Focus starts in the tab sidebar: Right into the page, then Down past the search keyboard, the sign-in card and
+        // Focus starts in the tab sidebar: Right into the page, then Down past the sign-in card and
         // the chips to a cover, taller than any control.
         remote.press(.right); sleep(2)
         for _ in 0..<8 where !(focused.exists && focused.frame.height > 150) { remote.press(.down); sleep(1) }
