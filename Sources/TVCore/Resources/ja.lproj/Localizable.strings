@@ -5268,6 +5268,7 @@
 "Someone opened the link to your Year in Review." = "年間まとめのリンクが開かれました。";
 "+%lld points" = "+%lld ポイント";
 "Recent Channels" = "最近のチャンネル";
+"Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again." = "ここで非表示にすると、ライブ TV ページに「最近のチャンネル」が表示されなくなるだけです。チャンネルは残り、再度オンにするとまた表示されます。";
 "Edit Search Words…" = "検索ワードを編集…";
 "Edit Search Words" = "検索ワードを編集";
 "Read-Aloud Voices" = "読み上げの音声";
@@ -5313,6 +5314,9 @@
 "Featured Books" = "注目の本";
 "Search Bookshelf" = "本棚を検索";
 "Select Books" = "本を選択";
+"Select Comics" = "漫画を選択";
+"Remove %lld comics" = "漫画 %lld 件を削除";
+"Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "本棚から漫画 %lld 件を削除しますか？お気に入り、読書履歴、ブックマークも一緒に削除されます。キャッシュ済みの章は残ります。";
 "Imported Books" = "読み込んだ本";
 "Books you add stand on this shelf." = "追加した本がこの本棚に並びます。";
 "No books in “%@”." = "「%@」に本はありません。";
@@ -5516,3 +5520,140 @@
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "同じ信頼できるネットワークでスマートフォンからスキャンしてください。サイトを有効にして保存し、テレビで「完了」を選ぶと更新されます。コードは10分間有効です。";
 "Show in One Row" = "1行で表示";
 "Show as Cards" = "カードで表示";
+"Watch Together" = "一緒に見る";
+"Together" = "一緒に";
+"Chat" = "チャット";
+"%lld people" = "%lld人";
+"Only Host Controls Playback" = "ホストだけが再生を操作";
+"Line Up My Copy…" = "自分の映像を合わせる…";
+"If your copy starts earlier or later than the others', move it until the scenes match." = "自分の映像の始まりがほかの人とずれているときは、場面が合うまで動かしてください。";
+"Haha!" = "ははは！";
+"Did you see that?" = "今の見た？";
+"Pause for a moment, please" = "ちょっと止めて";
+"I'm back" = "戻ったよ";
+"This is so good" = "すごくいい";
+"Sign In to Watch Together" = "サインインして一緒に見る";
+"Friends see your name and picture in the room." = "ルームでは、あなたの名前とアイコンが友だちに表示されます。";
+"Join Another Room" = "別のルームに参加";
+"Join Another Room…" = "別のルームに参加…";
+"Room Code" = "ルームコード";
+"The eight letters and numbers from the invitation." = "招待にある8文字の英数字です。";
+"Leave this room?" = "このルームを退出しますか？";
+"Leave Room" = "ルームを退出";
+"Keep Room Open" = "ルームを開いたままにする";
+"Reconnecting…" = "再接続中…";
+"Finding it in your sources…" = "あなたのソースで検索中…";
+"Not in your live playlists" = "あなたのライブリストにないチャンネルです";
+"Not found in your sources" = "あなたのソースに見つかりません";
+"Link Copied" = "リンクをコピーしました";
+"SharePlay On" = "SharePlay中";
+"Join In" = "途中から見る";
+"Play for Everyone" = "みんなで再生";
+"Starts when %@ presses Play" = "%@さんが再生すると始まります";
+"%@ is still getting ready" = "%@さんは準備中です";
+"%lld people are still getting ready" = "%lld人が準備中です";
+"This Room Has Closed" = "ルームは終了しました";
+"Ask for a new link, or open a room of your own from any title." = "新しいリンクをもらうか、作品のページから自分のルームを開いてください。";
+"This Room Is Full" = "ルームは満員です";
+"Ten people are in it already." = "すでに10人が参加しています。";
+"You Were Removed" = "退出させられました";
+"The host asked you to leave this room." = "ホストがあなたをこのルームから退出させました。";
+"Too Many Tries" = "試行回数が多すぎます";
+"Wait a minute, then try again." = "1分ほど待ってからやり直してください。";
+"Couldn't Reach the Room" = "ルームに接続できません";
+"Check your connection, then try again." = "接続を確認して、もう一度お試しください。";
+"Scan to join" = "スキャンして参加";
+"Host" = "ホスト";
+"Getting Ready" = "準備中";
+"Looking for a Source" = "ソースを探しています";
+"Watching" = "視聴中";
+"Show Messages" = "メッセージを表示";
+"Hide Messages" = "メッセージを非表示";
+"Make Host" = "ホストにする";
+"Remove from Room" = "ルームから退出させる";
+"Invite" = "招待";
+"Love" = "ハート";
+"Laugh" = "笑い";
+"Wow" = "わあ";
+"Cry" = "泣き";
+"Clap" = "拍手";
+"Fire" = "最高";
+"Say hi while everyone gets ready." = "みんなの準備中に、ひとこと挨拶しましょう。";
+"Say something…" = "メッセージを書く…";
+"%@ joined" = "%@さんが参加しました";
+"%@ left the room" = "%@さんが退出しました";
+"You're the host now" = "あなたがホストになりました";
+"%@ is the host now" = "%@さんがホストになりました";
+"%@ moved to %@" = "%@さんが%@に移動しました";
+"%@ pressed Play" = "%@さんが再生しました";
+"%@ paused" = "%@さんが一時停止しました";
+"%@ chose %@" = "%@さんが%@を選びました";
+"Only the host controls playback now" = "再生を操作できるのはホストだけになりました";
+"Everyone can control playback now" = "全員が再生を操作できるようになりました";
+"The host controls playback" = "再生はホストが操作します";
+"Season %lld, Episode %lld" = "シーズン%lld 第%lld話";
+"Episode %lld" = "第%lld話";
+"This room is full. Ten people can watch together." = "ルームは満員です。一緒に見られるのは10人までです。";
+"The host removed you from this room." = "ホストがあなたをこのルームから退出させました。";
+"This room has closed. Ask for a new link, or start a room of your own." = "ルームは終了しました。新しいリンクをもらうか、自分のルームを開いてください。";
+"Couldn't reach the room. Check your connection and try again." = "ルームに接続できません。接続を確認して、もう一度お試しください。";
+"Find a Channel" = "チャンネルを探す";
+
+/* Watch Now recently read comics and novels (#10787) */
+"Recently Read Comics" = "最近読んだ漫画";
+"Recently Read Novels" = "最近読んだ小説";
+
+/* Launch Page opens where the viewer left off (#10550) */
+"Last Opened Page" = "前回開いたページ";
+
+/* Keep audiobooks off the Novels bookshelf (#10740) */
+"Hide Audiobooks on Bookshelf" = "本棚でオーディオブックを非表示";
+
+/* Open the playlist being played (#9627) */
+"Go to Playlist" = "プレイリストを表示";
+
+/* Saved and downloaded badge packs (#6240) */
+"Saved Badge Packs" = "保存したバッジパック";
+"Save this pack to switch back to it later." = "このパックを保存すると、あとでいつでも切り替えられます。";
+"Save Badge Pack" = "バッジパックを保存";
+"Remove from Saved Packs" = "保存したパックから削除";
+"Download Badge Pack" = "バッジパックをダウンロード";
+"Delete Downloaded Badges" = "ダウンロードしたバッジを削除";
+"%1$@ of %2$@ badge pictures downloaded" = "バッジ画像 %2$@ 枚中 %1$@ 枚をダウンロード済み";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "AngelLive のお気に入りバックアップではありません。";
+"Import AngelLive Favorites" = "AngelLive のお気に入りを読み込む";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "AngelLive から書き出したお気に入りバックアップの配信ルームを追加します。先に対応するプラットフォームのプラグインをインストールしてください。";
+"Added: %1$lld. Already in Favorites: %2$lld." = "追加：%1$lld 件。すでにお気に入りにあるもの：%2$lld 件。";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "%1$lld 件のルームに対応するプラグインがありません（%2$@）。インストールしてからもう一度読み込んでください。";
+"Skipped: %lld." = "スキップ：%lld 件。";
+
+/* Several subscriptions picked from files at once (#10799) */
+"Imported %lld subscriptions." = "%lld件のサブスクリプションを読み込みました。";
+"Share My Source with the Room" = "自分のソースをルームで共有";
+"Friends in this room can use your source while you're here." = "あなたがルームにいる間、友だちはあなたのソースを使えます。";
+"Your source can't be shared here. Friends need the title in their own sources." = "あなたのソースはここでは共有できません。友だちは自分のソースで見つける必要があります。";
+"%@ stopped sharing their source" = "%@さんがソースの共有を停止しました";
+"Opening %@'s source…" = "%@さんのソースを開いています…";
+"%@'s Source" = "%@さんのソース";
+"Couldn't open %@'s source" = "%@さんのソースを開けませんでした";
+"Use %@'s Source" = "%@さんのソースを使う";
+"Only in this room. Nothing is added to your subscriptions." = "このルームだけで使います。あなたの購読には追加されません。";
+"Player Layouts" = "プレーヤーのレイアウト";
+"The layout's script failed: %@" = "レイアウトのスクリプトでエラーが起きました：%@";
+"The layout's script took too long." = "レイアウトのスクリプトに時間がかかりすぎました。";
+"The layout has no Back button." = "このレイアウトには戻るボタンがありません。";
+"The layout can't be read." = "レイアウトを読み込めません。";
+"This address is a web page, not a player layout. Enter the address of the layout's file." = "このアドレスはWebページで、プレーヤーのレイアウトではありません。レイアウトのファイルのアドレスを入力してください。";
+"The player shows the standard layout. %@" = "プレーヤーは標準のレイアウトを表示しています。%@";
+"Layouts need New Player Controls, in Settings › Playback." = "レイアウトを使うには、「設定 › 再生」で新しいプレーヤーコントロールをオンにしてください。";
+"The controls of the video player on iPhone and iPad." = "iPhoneとiPadのビデオプレーヤーのコントロールです。";
+"Layout Address" = "レイアウトのアドレス";
+"Add a Layout" = "レイアウトを追加";
+"A layout only arranges the player. It can't use the network, your files or your accounts, and doesn't know what you watch." = "レイアウトが行うのはプレーヤーの配置だけです。ネットワーク、ファイル、アカウントは使えず、何を見ているかもわかりません。";
+"Copy Template" = "テンプレートをコピー";
+"Make Your Own" = "自分で作る";
+"The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "テンプレートは標準のレイアウトをスクリプトにしたものです。変更してWeb上に置き、そのアドレスをここに追加してください。";
+"The layout wasn't added. %@" = "レイアウトは追加されませんでした。%@";
+"Button" = "ボタン";

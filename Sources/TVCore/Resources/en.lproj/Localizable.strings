@@ -5268,6 +5268,7 @@
 "Someone opened the link to your Year in Review." = "Someone opened the link to your Year in Review.";
 "+%lld points" = "+%lld points";
 "Recent Channels" = "Recent Channels";
+"Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again." = "Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again.";
 "Edit Search Words…" = "Edit Search Words…";
 "Edit Search Words" = "Edit Search Words";
 "Read-Aloud Voices" = "Read-Aloud Voices";
@@ -5313,6 +5314,9 @@
 "Featured Books" = "Featured Books";
 "Search Bookshelf" = "Search Bookshelf";
 "Select Books" = "Select Books";
+"Select Comics" = "Select Comics";
+"Remove %lld comics" = "Remove %lld comics";
+"Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay.";
 "Imported Books" = "Imported Books";
 "Books you add stand on this shelf." = "Books you add stand on this shelf.";
 "No books in “%@”." = "No books in “%@”.";
@@ -5516,3 +5520,140 @@
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes.";
 "Show in One Row" = "Show in One Row";
 "Show as Cards" = "Show as Cards";
+"Watch Together" = "Watch Together";
+"Together" = "Together";
+"Chat" = "Chat";
+"%lld people" = "%lld people";
+"Only Host Controls Playback" = "Only Host Controls Playback";
+"Line Up My Copy…" = "Line Up My Copy…";
+"If your copy starts earlier or later than the others', move it until the scenes match." = "If your copy starts earlier or later than the others', move it until the scenes match.";
+"Haha!" = "Haha!";
+"Did you see that?" = "Did you see that?";
+"Pause for a moment, please" = "Pause for a moment, please";
+"I'm back" = "I'm back";
+"This is so good" = "This is so good";
+"Sign In to Watch Together" = "Sign In to Watch Together";
+"Friends see your name and picture in the room." = "Friends see your name and picture in the room.";
+"Join Another Room" = "Join Another Room";
+"Join Another Room…" = "Join Another Room…";
+"Room Code" = "Room Code";
+"The eight letters and numbers from the invitation." = "The eight letters and numbers from the invitation.";
+"Leave this room?" = "Leave this room?";
+"Leave Room" = "Leave Room";
+"Keep Room Open" = "Keep Room Open";
+"Reconnecting…" = "Reconnecting…";
+"Finding it in your sources…" = "Finding it in your sources…";
+"Not in your live playlists" = "Not in your live playlists";
+"Not found in your sources" = "Not found in your sources";
+"Link Copied" = "Link Copied";
+"SharePlay On" = "SharePlay On";
+"Join In" = "Join In";
+"Play for Everyone" = "Play for Everyone";
+"Starts when %@ presses Play" = "Starts when %@ presses Play";
+"%@ is still getting ready" = "%@ is still getting ready";
+"%lld people are still getting ready" = "%lld people are still getting ready";
+"This Room Has Closed" = "This Room Has Closed";
+"Ask for a new link, or open a room of your own from any title." = "Ask for a new link, or open a room of your own from any title.";
+"This Room Is Full" = "This Room Is Full";
+"Ten people are in it already." = "Ten people are in it already.";
+"You Were Removed" = "You Were Removed";
+"The host asked you to leave this room." = "The host asked you to leave this room.";
+"Too Many Tries" = "Too Many Tries";
+"Wait a minute, then try again." = "Wait a minute, then try again.";
+"Couldn't Reach the Room" = "Couldn't Reach the Room";
+"Check your connection, then try again." = "Check your connection, then try again.";
+"Scan to join" = "Scan to join";
+"Host" = "Host";
+"Getting Ready" = "Getting Ready";
+"Looking for a Source" = "Looking for a Source";
+"Watching" = "Watching";
+"Show Messages" = "Show Messages";
+"Hide Messages" = "Hide Messages";
+"Make Host" = "Make Host";
+"Remove from Room" = "Remove from Room";
+"Invite" = "Invite";
+"Love" = "Love";
+"Laugh" = "Laugh";
+"Wow" = "Wow";
+"Cry" = "Cry";
+"Clap" = "Clap";
+"Fire" = "Fire";
+"Say hi while everyone gets ready." = "Say hi while everyone gets ready.";
+"Say something…" = "Say something…";
+"%@ joined" = "%@ joined";
+"%@ left the room" = "%@ left the room";
+"You're the host now" = "You're the host now";
+"%@ is the host now" = "%@ is the host now";
+"%@ moved to %@" = "%@ moved to %@";
+"%@ pressed Play" = "%@ pressed Play";
+"%@ paused" = "%@ paused";
+"%@ chose %@" = "%@ chose %@";
+"Only the host controls playback now" = "Only the host controls playback now";
+"Everyone can control playback now" = "Everyone can control playback now";
+"The host controls playback" = "The host controls playback";
+"Season %lld, Episode %lld" = "Season %lld, Episode %lld";
+"Episode %lld" = "Episode %lld";
+"This room is full. Ten people can watch together." = "This room is full. Ten people can watch together.";
+"The host removed you from this room." = "The host removed you from this room.";
+"This room has closed. Ask for a new link, or start a room of your own." = "This room has closed. Ask for a new link, or start a room of your own.";
+"Couldn't reach the room. Check your connection and try again." = "Couldn't reach the room. Check your connection and try again.";
+"Find a Channel" = "Find a Channel";
+
+/* Watch Now recently read comics and novels (#10787) */
+"Recently Read Comics" = "Recently Read Comics";
+"Recently Read Novels" = "Recently Read Novels";
+
+/* Launch Page opens where the viewer left off (#10550) */
+"Last Opened Page" = "Last Opened Page";
+
+/* Keep audiobooks off the Novels bookshelf (#10740) */
+"Hide Audiobooks on Bookshelf" = "Hide Audiobooks on Bookshelf";
+
+/* Open the playlist being played (#9627) */
+"Go to Playlist" = "Go to Playlist";
+
+/* Saved and downloaded badge packs (#6240) */
+"Saved Badge Packs" = "Saved Badge Packs";
+"Save this pack to switch back to it later." = "Save this pack to switch back to it later.";
+"Save Badge Pack" = "Save Badge Pack";
+"Remove from Saved Packs" = "Remove from Saved Packs";
+"Download Badge Pack" = "Download Badge Pack";
+"Delete Downloaded Badges" = "Delete Downloaded Badges";
+"%1$@ of %2$@ badge pictures downloaded" = "%1$@ of %2$@ badge pictures downloaded";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "This isn't an AngelLive favorites backup.";
+"Import AngelLive Favorites" = "Import AngelLive Favorites";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first.";
+"Added: %1$lld. Already in Favorites: %2$lld." = "Added: %1$lld. Already in Favorites: %2$lld.";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "No plugin installed for %1$lld rooms (%2$@). Install it and import again.";
+"Skipped: %lld." = "Skipped: %lld.";
+
+/* Several subscriptions picked from files at once (#10799) */
+"Imported %lld subscriptions." = "Imported %lld subscriptions.";
+"Share My Source with the Room" = "Share My Source with the Room";
+"Friends in this room can use your source while you're here." = "Friends in this room can use your source while you're here.";
+"Your source can't be shared here. Friends need the title in their own sources." = "Your source can't be shared here. Friends need the title in their own sources.";
+"%@ stopped sharing their source" = "%@ stopped sharing their source";
+"Opening %@'s source…" = "Opening %@'s source…";
+"%@'s Source" = "%@'s Source";
+"Couldn't open %@'s source" = "Couldn't open %@'s source";
+"Use %@'s Source" = "Use %@'s Source";
+"Only in this room. Nothing is added to your subscriptions." = "Only in this room. Nothing is added to your subscriptions.";
+"Player Layouts" = "Player Layouts";
+"The layout's script failed: %@" = "The layout's script failed: %@";
+"The layout's script took too long." = "The layout's script took too long.";
+"The layout has no Back button." = "The layout has no Back button.";
+"The layout can't be read." = "The layout can't be read.";
+"This address is a web page, not a player layout. Enter the address of the layout's file." = "This address is a web page, not a player layout. Enter the address of the layout's file.";
+"The player shows the standard layout. %@" = "The player shows the standard layout. %@";
+"Layouts need New Player Controls, in Settings › Playback." = "Layouts need New Player Controls, in Settings › Playback.";
+"The controls of the video player on iPhone and iPad." = "The controls of the video player on iPhone and iPad.";
+"Layout Address" = "Layout Address";
+"Add a Layout" = "Add a Layout";
+"A layout only arranges the player. It can't use the network, your files or your accounts, and doesn't know what you watch." = "A layout only arranges the player. It can't use the network, your files or your accounts, and doesn't know what you watch.";
+"Copy Template" = "Copy Template";
+"Make Your Own" = "Make Your Own";
+"The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "The template is the standard layout as a script. Change it, put the file on a web address and add that address here.";
+"The layout wasn't added. %@" = "The layout wasn't added. %@";
+"Button" = "Button";

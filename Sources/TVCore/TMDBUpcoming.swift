@@ -22,9 +22,32 @@ public enum TMDBUpcoming {
     }
 
     /// Whether a work's day is `today` or later ("yyyy-MM-dd", the viewer's own day).
+    /// Discover asks for every coming work each time it is drawn, so the day is checked without a date formatter.
     public static func isComing(_ item: TMDBCatalog.Item, today: String) -> Bool {
-        guard let date = item.date, AirSchedule.date(date) != nil else { return false }
+        guard let date = item.date, AirSchedule.isDate(date) else { return false }
         return date >= today
+    }
+
+    /// What the full list can be narrowed to (#10622).
+    public enum Kind: String, CaseIterable, Hashable, Sendable { case movie, series, variety, anime }
+
+    /// A work's kind by TMDB's genre numbers. Animated and documentary films stay movies, as their cards say.
+    public static func kind(of item: TMDBCatalog.Item) -> Kind {
+        guard item.mediaType == .tv else { return .movie }
+        if item.genreIDs.contains(16) { return .anime }
+        return item.genreIDs.contains(10764) || item.genreIDs.contains(10767) ? .variety : .series
+    }
+
+    /// The kinds `items` has, in their own order: none when there is only one to choose.
+    public static func kinds(_ items: [TMDBCatalog.Item]) -> [Kind] {
+        let present = Set(items.map { kind(of: $0) })
+        return present.count > 1 ? Kind.allCases.filter { present.contains($0) } : []
+    }
+
+    /// `items` of one kind, in their order; all of them for nil.
+    public static func items(_ items: [TMDBCatalog.Item], of kind: Kind?) -> [TMDBCatalog.Item] {
+        guard let kind else { return items }
+        return items.filter { Self.kind(of: $0) == kind }
     }
 
     /// What a batch reservation (#10832) still has to add: the works not already reserved, each once, in list order.
@@ -54,7 +77,7 @@ public enum FilmReleases {
     public static func updated(_ dates: [Int: String], from items: [TMDBCatalog.Item], favorites: Set<Int>, replacing: Bool = true) -> [Int: String] {
         var next = dates.filter { favorites.contains($0.key) }
         for item in items where item.mediaType == .movie && favorites.contains(item.id) {
-            guard let date = item.date, AirSchedule.date(date) != nil, replacing || next[item.id] == nil else { continue }
+            guard let date = item.date, AirSchedule.isDate(date), replacing || next[item.id] == nil else { continue }
             next[item.id] = date
         }
         return next

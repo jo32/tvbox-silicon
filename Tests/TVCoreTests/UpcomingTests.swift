@@ -17,6 +17,21 @@ import Testing
         #expect(!TMDBUpcoming.isComing(item(1, "2026-12-25"), today: "2026-12-26"))
         #expect(!TMDBUpcoming.isComing(item(1, nil), today: "2026-12-26"))
         #expect(!TMDBUpcoming.isComing(item(1, ""), today: "2026-12-26"))
+        #expect(!TMDBUpcoming.isComing(item(1, "2027-02-30"), today: "2026-12-26"))
+        #expect(!TMDBUpcoming.isComing(item(1, "2027"), today: "2026-12-26"))
+    }
+
+    @Test func theListNarrowsToOneKind() {
+        func work(_ id: Int, _ type: TMDBMatch.MediaType, _ genres: [Int]) -> TMDBCatalog.Item {
+            TMDBCatalog.Item(id: id, mediaType: type, name: "T\(id)", originalName: "", year: nil, overview: "", poster: nil, backdrop: nil,
+                             rating: nil, genreIDs: genres, date: "2027-01-13")
+        }
+        let list = [work(1, .tv, [16]), work(2, .movie, [16]), work(3, .tv, [10764]), work(4, .tv, [18]), work(5, .movie, [])]
+        #expect(list.map { TMDBUpcoming.kind(of: $0) } == [.anime, .movie, .variety, .series, .movie])
+        #expect(TMDBUpcoming.kinds(list) == [.movie, .series, .variety, .anime])
+        #expect(TMDBUpcoming.kinds([work(1, .movie, [])]).isEmpty)
+        #expect(TMDBUpcoming.items(list, of: .movie).map(\.id) == [2, 5])
+        #expect(TMDBUpcoming.items(list, of: nil).count == 5)
     }
 
     @Test func batchReserveTakesOnlyTheUnreservedOnce() {
