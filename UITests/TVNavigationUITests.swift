@@ -889,13 +889,13 @@ final class TVNavigationUITests: XCTestCase {
         app.launch()
         let remote = XCUIRemote.shared
         if app.buttons["OK"].waitForExistence(timeout: 20) { remote.press(.select); sleep(2) }
-        let sources = app.buttons["sources.order.toggle"], watchNow = app.buttons["home.upNext.resume"]
+        let sources = app.buttons["sources.browseAll"], watchNow = app.buttons["home.upNext.resume"]
         XCTAssertTrue(sources.waitForExistence(timeout: 60), "Sources did not appear")
         sleep(3)
         let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
         func focus() -> String { focused.exists ? "\(focused.elementType.rawValue):\(focused.identifier):\(focused.label)" : "none" }
         func snap(_ name: String) { let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot) }
-        // Focus starts in the page (the source filter); Back moves it to the sidebar and Sources stays.
+        // Focus starts in the page (Browse All Sources); Back moves it to the sidebar and Sources stays.
         let inPage = focus()
         remote.press(.menu); sleep(2)
         snap("sidebar on Sources")
