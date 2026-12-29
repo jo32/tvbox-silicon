@@ -2482,6 +2482,8 @@ private struct MangaChapterPicker: View {
     let model: MangaReaderModel
     let pick: (Int) -> Void
     @State private var store = MangaStore.shared
+    /// The reader has taken the list over; the opening scroll stops asking.
+    @State private var scrolledByHand = false
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
@@ -2501,7 +2503,19 @@ private struct MangaChapterPicker: View {
                     .contextMenu { menu(chapter, at: index, read: read) }
                     .id(index)
                 }
-                .onAppear { reader.scrollTo(model.position.chapter, anchor: .center) }
+                // One scrollTo from onAppear was dropped before a long list had laid out, so the picker
+                // opened at the first chapter instead of the one being read (#10683). Ask again as the
+                // sheet settles, as the episode sheet's OpensAtEpisode does, until the reader scrolls.
+                .task {
+                    let chapter = model.position.chapter
+                    guard model.chapters.indices.contains(chapter) else { return }
+                    for delay in [0, 80, 250, 600] {
+                        if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
+                        guard !Task.isCancelled, !scrolledByHand else { return }
+                        reader.scrollTo(chapter, anchor: .center)
+                    }
+                }
+                .onScrollByHand { scrolledByHand = true }
             }
             .navigationTitle(L10n.text("Chapters"))
             #if os(iOS)
