@@ -252,11 +252,10 @@ struct PlayerEpisodesSheet: View {
         // Sized as the online sheet's tiles are (`grid`). The line is the strip above, as there, not a second line on
         // every tile.
         let short = (titles.values.map(\.count).max() ?? 0) <= 6
-        let rows = !short && items.contains { Self.overflowsCard(titles[$0.id] ?? $0.episode, withDetail: false) }
         let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
         let minimum = wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
         let shown = reversesEpisodes ? items.reversed() : items
-        let columns = listOnly || rows ? [GridItem(.flexible(), alignment: .top)]
+        let columns = listOnly ? [GridItem(.flexible(), alignment: .top)]
             : [GridItem(.adaptive(minimum: minimum), spacing: 8, alignment: .top)]
         return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(shown) { item in
@@ -270,7 +269,7 @@ struct PlayerEpisodesSheet: View {
                     if listOnly {
                         FullEpisodeListLabel(name: item.episode, detail: nil, current: isCurrent, loading: false, download: nil, watch: .unwatched)
                     } else {
-                        EpisodeCell(title: title, detail: nil, current: isCurrent, loading: false, compact: short, whole: rows)
+                        EpisodeCell(title: title, detail: nil, current: isCurrent, loading: false, compact: short)
                     }
                 }
                 .buttonStyle(.plain)
@@ -327,11 +326,10 @@ struct PlayerEpisodesSheet: View {
                                 uniquingKeysWith: { first, _ in first })
         // Sized as the cached sheet's tiles are (`cachedGrid`).
         let short = (titles.values.map(\.count).max() ?? 0) <= 6
-        let rows = !short && items.contains { Self.overflowsCard(titles[$0.id] ?? $0.name, withDetail: false) }
         let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
         let minimum = wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
         let shown = reversesEpisodes ? items.reversed() : items
-        let columns = listOnly || rows ? [GridItem(.flexible(), alignment: .top)]
+        let columns = listOnly ? [GridItem(.flexible(), alignment: .top)]
             : [GridItem(.adaptive(minimum: minimum), spacing: 8, alignment: .top)]
         return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(shown) { file in
@@ -345,7 +343,7 @@ struct PlayerEpisodesSheet: View {
                     if listOnly {
                         FullEpisodeListLabel(name: file.name, detail: nil, current: isCurrent, loading: false, download: nil, watch: .unwatched)
                     } else {
-                        EpisodeCell(title: title, detail: nil, current: isCurrent, loading: false, compact: short, whole: rows)
+                        EpisodeCell(title: title, detail: nil, current: isCurrent, loading: false, compact: short)
                     }
                 }
                 .buttonStyle(.plain)
@@ -490,16 +488,15 @@ struct PlayerEpisodesSheet: View {
         let titles = Dictionary(items.map {
             ($0.id, EpisodeLabels.displayLabel(labels[$0.id] ?? EpisodeRow.title($0.name)))
         }, uniquingKeysWith: { first, _ in first })
-        // 第1集, 01, 4K国语: small tiles. Longer titles: two-line cards. File names a card would cut short: a row
-        // each, the whole name, because what tells two files of a film apart (HDR, the audio, the subtitles) is at the
-        // end of the name, where a card's … was (#897).
+        // 第1集, 01, 4K国语: small tiles. Longer titles: two-line cards in the grid the viewer chose (#10850):
+        // forcing one row each for long file names made Grid View look exactly like List View. The full name
+        // stays in the context menu and accessibility label; List View shows it whole.
         let short = (titles.values.map(\.count).max() ?? 0) <= 6
-        let rows = !showsStills && !short && titles.contains { Self.overflowsCard($0.value, withDetail: details[$0.key] != nil) }
         // A Chinese or Japanese character is about twice as wide as a digit: 第307集 needs a wider tile than 01 (#3153).
         let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
         let minimum: CGFloat = showsStills ? Self.stillTile : wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
         let shown = reversesEpisodes ? items.reversed() : items
-        let columns = listOnly || rows ? [GridItem(.flexible(), alignment: .top)]
+        let columns = listOnly ? [GridItem(.flexible(), alignment: .top)]
             : [GridItem(.adaptive(minimum: minimum), spacing: showsStills ? 12 : 8, alignment: .top)]
         return LazyVGrid(columns: columns, spacing: showsStills ? 14 : 8) {
             ForEach(shown) { episode in
@@ -523,7 +520,7 @@ struct PlayerEpisodesSheet: View {
                             FullEpisodeListLabel(name: episode.name, detail: details[episode.id], current: isCurrent, loading: loading,
                                                  download: nil, watch: marks.state(episode.id))
                         } else {
-                            EpisodeCell(title: title, detail: details[episode.id], current: isCurrent, loading: loading, compact: short, whole: rows,
+                            EpisodeCell(title: title, detail: details[episode.id], current: isCurrent, loading: loading, compact: short,
                                         watch: marks.state(episode.id))
                         }
                     }
@@ -545,14 +542,8 @@ struct PlayerEpisodesSheet: View {
     #if os(macOS)
     private static let stillTile: CGFloat = 180, shortTile: CGFloat = 84, wideShortTile: CGFloat = 96, longTile: CGFloat = 220
     #else
-    private static let stillTile: CGFloat = 160, shortTile: CGFloat = 76, wideShortTile: CGFloat = 96, longTile: CGFloat = 220
+    private static let stillTile: CGFloat = 160, shortTile: CGFloat = 76, wideShortTile: CGFloat = 96, longTile: CGFloat = 160
     #endif
-
-    /// Whether a card at its narrowest shows less than the whole title: one line above the file's detail, two without
-    /// it. A card's line holds about 26 Latin letters or digits, or 13 Chinese characters.
-    static func overflowsCard(_ title: String, withDetail: Bool) -> Bool {
-        title.unicodeScalars.reduce(0) { $0 + ($1.isASCII ? 1 : 2) } > (withDetail ? 26 : 52)
-    }
 
     /// TMDB's details as the video's page has them: the answer this device kept, else the same lookup the page runs.
     private func lookUp() async {
@@ -679,27 +670,19 @@ private struct EpisodeCell: View {
     let current: Bool
     let loading: Bool
     let compact: Bool
-    /// A row of its own with the whole name, however many lines that takes (within reason), for file names.
-    var whole = false
     /// Watched, or how far it got (#7263): a checkmark and a dimmed name, or a line along the foot.
     var watch: EpisodeWatchState = .unwatched
-    /// A file name that wraps where its parts end. Left alone, Movie.2025.2160p.WEB-DL.H265 is one word that breaks
-    /// only at its hyphen, leaving most of a line empty: a line may end after a dot or an underscore, and not at a hyphen.
-    static func breakable(_ name: String) -> String {
-        name.replacingOccurrences(of: ".", with: ".\u{200B}").replacingOccurrences(of: "_", with: "_\u{200B}")
-            .replacingOccurrences(of: "-", with: "\u{2011}")
-    }
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         HStack(spacing: compact ? 4 : 6) {
             if loading { ProgressView().appControlSize(.small) }
             else if watch.isWatched { WatchedCheck() }
-            VStack(alignment: compact ? .center : .leading, spacing: whole ? 3 : 1) {
-                Text(whole ? Self.breakable(title) : title).lineLimit(whole ? 4 : compact || detail != nil ? 1 : 2)
+            VStack(alignment: compact ? .center : .leading, spacing: 1) {
+                Text(title).lineLimit(compact || detail != nil ? 1 : 2)
                     // Smaller before it is cut: beside the checkmark a three-digit episode lost its number (#10284).
                     .minimumScaleFactor(compact ? 0.65 : 1)
                     .multilineTextAlignment(compact ? .center : .leading)
-                    .fixedSize(horizontal: false, vertical: whole)
+                    .fixedSize(horizontal: false, vertical: false)
                 if let detail { EpisodeFileDetail(detail: detail) }
             }
             .opacity(watch.isWatched && !current ? 0.6 : 1)
@@ -707,7 +690,7 @@ private struct EpisodeCell: View {
         .font(.subheadline.weight(current ? .semibold : .regular))
         .foregroundStyle(current ? Brand.onAccent : Color.primary)
         .tint(current ? Brand.onAccent : nil)
-        .padding(.horizontal, compact ? 8 : 12).padding(.vertical, whole ? 10 : 0)
+        .padding(.horizontal, compact ? 8 : 12)
         .frame(maxWidth: .infinity, minHeight: compact ? 44 : 54, alignment: compact ? .center : .leading)
         .overlay(alignment: .bottom) {
             if let progress = watch.progress {
