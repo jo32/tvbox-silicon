@@ -152,6 +152,22 @@ import Testing
         #expect(parsed.chapters[1].paragraphs == ["正文二"])
     }
 
+    /// #10889: chapters that don't open with a heading were listed under their scrambled file names.
+    @Test(arguments: [true, false]) func epubChaptersTakeTheTitlesOfItsContents(nav: Bool) throws {
+        let long = String(repeating: "字", count: 80), first = ":*:**.xhtml", second = "::**:.xhtml"
+        let toc = nav
+            ? "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body><nav epub:type=\"toc\"><ol><li><a href=\"Text/\(first)\"><span>第一章</span> 陨落</a></li></ol></nav></body></html>"
+            : "<ncx><navMap><navPoint><navLabel><text>第一章 陨落</text></navLabel><content src=\"Text/%3A%2A%3A%2A%2A.xhtml#a\"/></navPoint></navMap></ncx>"
+        let item = nav ? "href=\"toc.xhtml\" properties=\"nav\" media-type=\"application/xhtml+xml\"" : "href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\""
+        let opf = "<package><metadata><title>书</title></metadata><manifest><item id=\"t\" \(item)/><item id=\"a\" href=\"Text/\(first)\"/><item id=\"b\" href=\"Text/\(second)\"/></manifest><spine><itemref idref=\"a\"/><itemref idref=\"b\"/></spine></package>"
+        let page = "<html><body><p>\(long)</p></body></html>"
+        let data = ZipStored.make([("OEBPS/content.opf", Data(opf.utf8)), ("OEBPS/toc.\(nav ? "xhtml" : "ncx")", Data(toc.utf8)),
+                                   ("OEBPS/Text/\(first)", Data(page.utf8)), ("OEBPS/Text/\(second)", Data(page.utf8))])
+        let book = try NovelLocalBook.parse(name: "book.epub", data: data)
+        #expect(book.chapters.map(\.title) == ["第一章 陨落", L10n.text("Chapter %lld", 2)])
+        #expect(book.chapters.map(\.paragraphs) == [[long], [long]])
+    }
+
     @Test func damagedEpubIsRejected() {
         #expect(throws: NovelLocalBook.Failure.damaged) {
             try NovelLocalBook.parse(name: "book.epub", data: Data("PK\u{3}\u{4}not a zip".utf8))

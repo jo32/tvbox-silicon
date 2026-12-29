@@ -136,7 +136,6 @@ private final class PlayerButton: UIButton {
     /// What gives and dims under the finger; the button's own alpha and transform are the controls'.
     private let face = UIView()
     private let glyph = UIImageView(), words = UILabel(), pressed = UIView()
-    private lazy var slash = UIView()
     private let surface: PlayerSurfaceView?
     private var symbol: String?
     private var classic = false
@@ -208,7 +207,7 @@ private final class PlayerButton: UIButton {
         guard name != symbol else { return }
         let first = symbol == nil
         symbol = name
-        guard let image = UIImage(systemName: name, withConfiguration: glyphConfiguration) else { return }
+        guard let image = PlayerIcon.uiImage(name, withConfiguration: glyphConfiguration) else { return }
         if replacing, !first, window != nil { glyph.setSymbolImage(image, contentTransition: .replace) } else { glyph.image = image }
         measure()
     }
@@ -220,20 +219,6 @@ private final class PlayerButton: UIButton {
         guard text != words.attributedText else { return }
         words.attributedText = text
         measure()
-    }
-
-    /// Crossed out, where the symbol has no filled form to say it is on.
-    func set(crossed: Bool) {
-        if slash.superview == nil {
-            guard crossed else { return }
-            slash.backgroundColor = .white
-            slash.isUserInteractionEnabled = false
-            slash.bounds = CGRect(x: 0, y: 0, width: 2, height: 22)
-            slash.layer.cornerRadius = 1
-            slash.transform = CGAffineTransform(rotationAngle: -.pi / 4)
-            face.addSubview(slash)
-        }
-        slash.isHidden = !crossed
     }
 
     private func measure() {
@@ -260,7 +245,6 @@ private final class PlayerButton: UIButton {
         words.isHidden = !hasWords
         guard hasWords else {
             glyph.frame = bounds
-            slash.center = CGPoint(x: bounds.midX, y: bounds.midY)
             return
         }
         let text = words.intrinsicContentSize
@@ -579,7 +563,7 @@ final class PlayerControlsController: UIViewController {
         guide.accessibilityLabel = L10n.text("Program Guide")
         backToLive.accessibilityLabel = L10n.text("Back to Live")
         mute.set(symbol: "speaker.slash.fill"); mute.accessibilityLabel = L10n.text("Unmute")
-        danmaku.set(symbol: DanmakuPreference.symbol); danmaku.accessibilityLabel = L10n.text("Danmaku")
+        danmaku.accessibilityLabel = L10n.text("Danmaku")
         subtitles.accessibilityLabel = L10n.text("Subtitles")
         speed.accessibilityLabel = L10n.text("Playback Speed")
         saveFrame.set(symbol: "camera"); saveFrame.accessibilityLabel = L10n.text("Save Frame")
@@ -715,7 +699,7 @@ final class PlayerControlsController: UIViewController {
         if s.guide { name(guide, PlayerGuideSheet.symbol, tight ? nil : L10n.text("Program Guide")); list.append(guide) }
         if s.backToLive { name(backToLive, "dot.radiowaves.left.and.right", L10n.text("Back to Live")); list.append(backToLive) }
         if s.muted { choice.append(mute) }
-        if let on = s.danmaku { danmaku.set(crossed: !on); danmaku.accessibilityValue = L10n.text(on ? "On" : "Off"); choice.append(danmaku) }
+        if let on = s.danmaku { danmaku.set(symbol: DanmakuPreference.symbol(shown: on)); danmaku.accessibilityValue = L10n.text(on ? "On" : "Off"); choice.append(danmaku) }
         if let on = s.subtitles {
             subtitles.set(symbol: on ? "captions.bubble.fill" : "captions.bubble")
             subtitles.set(tint: on ? .systemOrange : .white)

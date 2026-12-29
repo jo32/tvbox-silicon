@@ -230,6 +230,7 @@ public enum BackupSources {
     /// Reads them into `document`. Off the main thread: it reads every script file. `comics`: the main profile's comic
     /// sources, which the document's own fields hold (#7700); another profile's go in its `ProfileBackup.comics`.
     public static func snapshot(into document: inout BackupDocument, comics: MangaSources = .shared) async {
+        // Live plugins likewise are the main profile's (`LivePlugins.main`, #10320).
         document.servers = AListServers.load().map(BackupServer.init)
         let lx = LXSourceLibrary.shared
         document.musicSources = lx.sources.map { source in
@@ -251,8 +252,8 @@ public enum BackupSources {
         document.comicSources = comics.installed.map { source in
             BackupScript(name: source.name, key: source.key, origin: source.origin, script: try? comics.code(source.key))
         }
-        document.livePluginSources = LivePlugins.shared.sources.map { BackupLiveSource(url: $0.url, name: $0.name) }
-        document.livePlugins = LivePlugins.shared.installed.map(BackupLivePlugin.init)
+        document.livePluginSources = LivePlugins.main.sources.map { BackupLiveSource(url: $0.url, name: $0.name) }
+        document.livePlugins = LivePlugins.main.installed.map(BackupLivePlugin.init)
         // A self-hosted server's private token sits in its path; like every other secret it stays out of the file.
         document.danmakuServers = DanmakuService.servers().filter { !DanmakuService.carriesToken($0) }
         document.danmakuServerNames = danmakuServerNames(for: document.danmakuServers)
@@ -290,7 +291,10 @@ public enum BackupSources {
             let others = document.profiles.reduce(0) { $0 + ($1.comics?.sources.count ?? 0) }
             await restoreComics(document.mainComics, into: comics, mode: mode, report: &report, progress: progress, after: others)
         }
-        if document.includes(.liveSources) { await restoreLivePlugins(document, mode: mode, report: &report, progress: progress) }
+        if document.includes(.liveSources) {
+            await restoreLivePlugins(ProfileLivePlugins(sources: document.livePluginSources, plugins: document.livePlugins), into: .main,
+                                     mode: mode, report: &report, progress: progress, after: document.otherProfilesLivePlugins)
+        }
         if document.includes(.danmakuServers) { restoreDanmakuServers(document, mode: mode, report: &report) }
         if document.includes(.subtitleSources) { await restoreSubtitleSources(document, mode: mode, report: &report, progress: progress) }
     }
@@ -445,12 +449,14 @@ public enum BackupSources {
         }
     }
 
-    static func restoreLivePlugins(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, progress: RestoreProgress? = nil) async {
-        let plugins = LivePlugins.shared
+    /// A profile's live plugins and their sources, into that profile's list (#10320). `earlier`: how many of other
+    /// profiles' plugins were restored before these, for the progress.
+    public static func restoreLivePlugins(_ backup: ProfileLivePlugins, into plugins: LivePlugins, mode: BackupMode, report: inout BackupReport,
+                                          progress: RestoreProgress? = nil, after earlier: Int = 0) async {
         let sources = Set(plugins.sources.map(\.url))
-        for source in document.livePluginSources where !sources.contains(source.url) { plugins.addSource(source.url, name: source.name) }
-        let missing = document.livePlugins.filter { plugins.installed($0.pluginId) == nil }
-        var done = document.livePlugins.count - missing.count
+        for source in backup.sources where !sources.contains(source.url) { plugins.addSource(source.url, name: source.name) }
+        let missing = backup.plugins.filter { plugins.installed($0.pluginId) == nil }
+        var done = earlier + backup.plugins.count - missing.count
         await progress?.reach(.liveSources, done)
         // Side by side: one after another, a few addresses that don't answer kept the page waiting for each in turn.
         await withTaskGroup(of: (name: String, installed: Bool).self) { group in
@@ -471,9 +477,9 @@ public enum BackupSources {
         }
         // They came in as they finished; the platforms show in the backup's order.
         plugins.arrange(missing.map(\.pluginId))
-        await progress?.reach(.liveSources, document.livePlugins.count)
+        await progress?.reach(.liveSources, earlier + backup.plugins.count)
         if mode == .replace {
-            let wantedSources = Set(document.livePluginSources.map(\.url)), wanted = Set(document.livePlugins.map(\.pluginId))
+            let wantedSources = Set(backup.sources.map(\.url)), wanted = Set(backup.plugins.map(\.pluginId))
             for plugin in plugins.installed where !wanted.contains(plugin.pluginId) { plugins.uninstall(plugin.pluginId) }
             for source in plugins.sources where !wantedSources.contains(source.url) { plugins.removeSource(source.url) }
         }

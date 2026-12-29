@@ -144,7 +144,7 @@ struct PlayerEpisodesSheet: View {
                 Text(L10n.text("Episodes")).font(.headline).lineLimit(1)
                 Spacer(minLength: 0)
                 EpisodeSheetLayoutButton(listOnly: $listOnly).buttonStyle(DockedCircleStyle())
-                Button(action: close) { Image(systemName: "xmark") }
+                Button(action: close) { PlayerIcon.image("xmark") }
                     .buttonStyle(DockedCircleStyle())
                     .keyboardShortcut(.cancelAction)
                     .accessibilityLabel(L10n.text("Close"))
@@ -218,7 +218,7 @@ struct PlayerEpisodesSheet: View {
                     Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     Spacer(minLength: 8)
                     Button { reversesEpisodes.toggle(); page = nil } label: {
-                        Image(systemName: "arrow.up.arrow.down")
+                        PlayerIcon.image("arrow.up.arrow.down")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
                             .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
@@ -301,7 +301,7 @@ struct PlayerEpisodesSheet: View {
                     Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     Spacer(minLength: 8)
                     Button { reversesEpisodes.toggle(); page = nil } label: {
-                        Image(systemName: "arrow.up.arrow.down")
+                        PlayerIcon.image("arrow.up.arrow.down")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
                             .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
@@ -441,7 +441,7 @@ struct PlayerEpisodesSheet: View {
                 Button { showsSeasons = true } label: {
                     HStack(spacing: 3) {
                         Text(L10n.text("Other Seasons"))
-                        Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                        PlayerIcon.image("chevron.down").font(.caption.weight(.semibold))
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Brand.accent)
@@ -455,7 +455,7 @@ struct PlayerEpisodesSheet: View {
             if tmdb.details != nil { TMDBBadge() }
             if offersCovers {
                 Button { showsEpisodeCovers.toggle() } label: {
-                    Image(systemName: showsEpisodeCovers ? "photo.fill" : "photo")
+                    PlayerIcon.image(showsEpisodeCovers ? "photo.fill" : "photo")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(showsEpisodeCovers ? Brand.accent : Color.secondary)
                         .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
@@ -467,7 +467,7 @@ struct PlayerEpisodesSheet: View {
                 .accessibilityIdentifier("episodes.covers")
             }
             Button { reversesEpisodes.toggle(); page = nil } label: {
-                Image(systemName: "arrow.up.arrow.down")
+                PlayerIcon.image("arrow.up.arrow.down")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
                     .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
@@ -575,7 +575,7 @@ struct EpisodeSheetLayoutButton: View {
 
     var body: some View {
         Button { listOnly.toggle() } label: {
-            Image(systemName: listOnly ? "square.grid.2x2" : "list.bullet")
+            PlayerIcon.image(listOnly ? "square.grid.2x2" : "list.bullet")
         }
         .help(title)
         .accessibilityLabel(title)

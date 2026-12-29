@@ -170,7 +170,7 @@ import Testing
                                   "AgentSettings.enabledKey", "AgentSettings.asksKey", "AgentSettings.chatGPTSignInKey",
                                   // Each loading pattern's tuning numbers, saved as one JSON string; and the
                                   // badge pack's address, an address like the servers above.
-                                  "DotTuning.key", "BadgePack.addressKey"]
+                                  "DotTuning.key", "BadgePack.addressKey", "BadgePackLibrary.key"]
     #expect(!catalog.contains("AgentSettings.") && !catalog.contains("\"assistant."), "The assistant can't change its own settings")
     let storage = try NSRegularExpression(pattern: #"@(?:AppStorage|StoredSetting)\(([A-Za-z."_]+)"#)
     var missing: [String] = []

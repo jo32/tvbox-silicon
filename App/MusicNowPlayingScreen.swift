@@ -474,6 +474,7 @@ struct MusicNowPlayingScreen: View {
                 MusicPlaylistMenu(tracks: [track])
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
+                MusicQueuePlaylistMenu()
                 if let video { MusicVideoButton(video: video, track: track) }
                 MusicSongFindMenuItems(track: track)
                 Button { showsLyricsPicker = true } label: {
@@ -1014,25 +1015,34 @@ private struct MusicNowPlayingWait: View {
 }
 
 /// Calls `landed` once the screen it is in has come to rest. The zoom out of the mini player takes about a second to
-/// report itself finished, but its last 0.6 s or so move the screen by less than a point. So while it runs, a display
-/// link follows the shape the screen is drawn in (the window's layer whose size is being animated up to the whole
-/// window) and calls as soon as that shape is within a point or two of full screen. UIKit's end of the presentation
-/// (sheets; a zoom drawn some other way), a screen that came on with no animation, or a second's wait cover the rest.
+/// report itself finished, but its last 0.6 s or so move the screen by less than a point, so a zoom has landed after
+/// `zoomTime`. UIKit's end of the presentation (sheets), a screen that came on with no animation, or a second's wait
+/// cover the rest. Never by looking at the layer being zoomed: asking for its presentation layer makes the system's
+/// AnimationKit work the zoom out there and then, and on iOS 27 it ended the app when the mini player's layer was gone.
 private struct PresentationLanded: UIViewControllerRepresentable {
     let landed: @MainActor () -> Void
 
-    func makeUIViewController(context: Context) -> Controller { Controller(landed: landed) }
+    func makeUIViewController(context: Context) -> Controller {
+        Controller(landed: landed, zooms: context.environment.nowPlayingCoversScreen && Self.canZoom)
+    }
     func updateUIViewController(_ controller: Controller, context: Context) { controller.landed = landed }
+
+    /// Where the screen grows out of the music bar (`musicNowPlaying`) and doesn't slide up.
+    private static var canZoom: Bool {
+        if #available(iOS 26, *) { return true }
+        if #available(iOS 18, *) { return UIDevice.current.userInterfaceIdiom == .phone }
+        return false
+    }
 
     final class Controller: UIViewController {
         var landed: @MainActor () -> Void
-        private var link: CADisplayLink?
-        private weak var shape: CALayer?
-        private var searchDeadline: CFTimeInterval = 0
+        private let zooms: Bool
+        private static let zoomTime = 0.45
         private var fallback: Task<Void, Never>?
 
-        init(landed: @escaping @MainActor () -> Void) {
+        init(landed: @escaping @MainActor () -> Void, zooms: Bool) {
             self.landed = landed
+            self.zooms = zooms
             super.init(nibName: nil, bundle: nil)
         }
         required init?(coder: NSCoder) { nil }
@@ -1045,19 +1055,14 @@ private struct PresentationLanded: UIViewControllerRepresentable {
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             // UIKit finds the presentation's coordinator from this child.
-            if let coordinator = transitionCoordinator {
-                coordinator.animate(alongsideTransition: nil) { [weak self] context in
-                    if !context.isCancelled { self?.land() }
-                }
-                link?.invalidate()
-                let link = CADisplayLink(target: self, selector: #selector(follow))
-                link.add(to: .main, forMode: .common)
-                self.link = link
-                searchDeadline = 0
+            let coordinator = transitionCoordinator
+            coordinator?.animate(alongsideTransition: nil) { [weak self] context in
+                if !context.isCancelled { self?.land() }
             }
+            let wait = zooms && coordinator != nil ? Self.zoomTime : 1
             fallback?.cancel()
             fallback = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(wait))
                 guard !Task.isCancelled else { return }
                 self?.land()
             }
@@ -1070,49 +1075,12 @@ private struct PresentationLanded: UIViewControllerRepresentable {
 
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
-            stop()
-        }
-
-        @objc private func follow() {
-            guard let window = view.window else { return }
-            let full = window.layer.bounds.size
-            if shape == nil {
-                // Looked for briefly as the zoom gets going; not found, UIKit's end decides.
-                if searchDeadline == 0 { searchDeadline = CACurrentMediaTime() + 0.35 }
-                guard CACurrentMediaTime() < searchDeadline else { return }
-                shape = Self.growing(in: window.layer, to: full)
-            }
-            guard let drawn = shape?.presentation()?.bounds.size else { return }
-            if drawn.width >= full.width - 1.5, drawn.height >= full.height - 1.5 {
-                land()
-            }
-        }
-
-        /// The layer whose size is being animated, now at least a third of the window but not yet all of it.
-        private static func growing(in layer: CALayer, to full: CGSize) -> CALayer? {
-            // The zoom animates a "match-bounds" key, and that layer's own bounds stay zero while it runs (iOS 27
-            // simulator): match the key's end, and don't ask for the model size to be full screen.
-            if let keys = layer.animationKeys(), keys.contains(where: { $0.hasSuffix("bounds") || $0.hasPrefix("bounds.size") }),
-               let size = layer.presentation()?.bounds.size,
-               size.width > full.width / 3, size.height > full.height / 3,
-               size.width < full.width - 1.5 || size.height < full.height - 1.5 {
-                return layer
-            }
-            for sublayer in layer.sublayers ?? [] {
-                if let found = growing(in: sublayer, to: full) { return found }
-            }
-            return nil
+            fallback?.cancel()
         }
 
         private func land() {
-            stop()
-            landed()
-        }
-
-        private func stop() {
-            link?.invalidate()
-            link = nil
             fallback?.cancel()
+            landed()
         }
     }
 }
