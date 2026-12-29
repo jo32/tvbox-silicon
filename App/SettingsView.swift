@@ -5684,6 +5684,7 @@ struct TVSettingsView: View {
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
+    @StoredSetting(TVPlayerClock.Mode.key) private var clockMode = ""
     @StoredSetting(TVPlayerClock.Corner.key) private var clockCorner = TVPlayerClock.Corner.topRight.rawValue
     @StoredSetting(PlayerHourlyClock.key) private var hourlyShowsClock = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
@@ -5926,16 +5927,25 @@ struct TVSettingsView: View {
                     TVSettingsToggle(title: L10n.text("Always Show"), isOn: $alwaysShowsNetworkSpeed)
                         .accessibilityIdentifier("settings.networkSpeedAlways")
                 }
-                TVSettingsToggle(title: L10n.text("Always Show Clock"), isOn: $alwaysShowsClock)
-                    .accessibilityIdentifier("settings.tvClockAlways")
-                // Which top corner it sits in (#7942). Selecting the row moves to the other one.
-                TVSettingsAction(title: L10n.text("Clock Position"),
-                                 value: TVPlayerClock.Corner(stored: clockCorner).title()) {
-                    clockCorner = TVPlayerClock.Corner(stored: clockCorner).next.rawValue
+                // Off, with the controls, or always (#10915). Selecting the row moves to the next choice;
+                // Always Show Clock is kept in step for a build from before the choice existed.
+                TVSettingsAction(title: L10n.text("Player Clock"),
+                                 value: TVPlayerClock.Mode(stored: clockMode, always: alwaysShowsClock).title()) {
+                    let mode = TVPlayerClock.Mode(stored: clockMode, always: alwaysShowsClock).next
+                    clockMode = mode.rawValue
+                    alwaysShowsClock = mode == .always
                 }
-                .accessibilityIdentifier("settings.tvClockCorner")
-                TVSettingsToggle(title: L10n.text("Show Time on the Hour"), isOn: $hourlyShowsClock)
-                    .accessibilityIdentifier("settings.timeOnHour")
+                .accessibilityIdentifier("settings.tvClockMode")
+                if TVPlayerClock.Mode(stored: clockMode, always: alwaysShowsClock) != .off {
+                    // Which top corner it sits in (#7942). Selecting the row moves to the other one.
+                    TVSettingsAction(title: L10n.text("Clock Position"),
+                                     value: TVPlayerClock.Corner(stored: clockCorner).title()) {
+                        clockCorner = TVPlayerClock.Corner(stored: clockCorner).next.rawValue
+                    }
+                    .accessibilityIdentifier("settings.tvClockCorner")
+                    TVSettingsToggle(title: L10n.text("Show Time on the Hour"), isOn: $hourlyShowsClock)
+                        .accessibilityIdentifier("settings.timeOnHour")
+                }
                 TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
                     .accessibilityIdentifier("settings.videoTags")
                 if showsTags {

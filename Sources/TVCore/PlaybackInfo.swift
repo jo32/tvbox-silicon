@@ -1,10 +1,41 @@
 import Foundation
 
-/// The Apple TV player's clock (#7942): with the transport bar as it always has, or kept on the picture while
-/// the controls are hidden when Always Show Clock is on. Off unless chosen, so the picture stays bare by default.
+/// The Apple TV player's clock (#7942, #10915): off, with the transport bar as it always has, or kept on the
+/// picture while the controls are hidden. With the controls unless chosen otherwise, so the picture stays bare
+/// by default; Always Show Clock from before the choice existed still means always.
 public enum TVPlayerClock {
     public static let alwaysKey = "player.tvClockAlways"
     public static func shows(always: Bool, controls: Bool) -> Bool { always || controls }
+
+    /// When the clock is on the picture (#10915): never, while the controls show, or always.
+    public enum Mode: String, CaseIterable, Sendable {
+        case off
+        case withControls
+        case always
+        public static let key = "player.tvClockMode"
+        /// A stored choice wins; without one, Always Show Clock as it was left decides.
+        public init(stored: String?, always: Bool) {
+            self = stored.flatMap(Self.init(rawValue:)) ?? (always ? .always : .withControls)
+        }
+        public var next: Mode {
+            let all = Self.allCases
+            return all[((all.firstIndex(of: self) ?? 0) + 1) % all.count]
+        }
+        public func shows(controls: Bool) -> Bool {
+            switch self {
+            case .off: false
+            case .withControls: controls
+            case .always: true
+            }
+        }
+        public func title(language: String? = nil) -> String {
+            switch self {
+            case .off: L10n.text("Off", language: language)
+            case .withControls: L10n.text("With Controls", language: language)
+            case .always: L10n.text("Always Show", language: language)
+            }
+        }
+    }
 
     /// Which top corner the clock sits in (#7942): the right, as it always has, or the left. The bottom corners
     /// hold the title logo and the video tags over the transport bar, so the clock stays at the top.

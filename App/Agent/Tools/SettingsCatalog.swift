@@ -130,12 +130,18 @@ import TVCore
 
     private static func texts(_ id: String, _ key: String, _ title: String, page: @escaping () -> String, standard: String,
                               choices: @escaping () -> [(String, String)], anchor: String? = nil, keywords: [String] = [],
-                              available: @escaping @MainActor (Store) -> Bool = { _ in true }) -> AgentSetting {
+                              available: @escaping @MainActor (Store) -> Bool = { _ in true },
+                              changed: (@MainActor (Store, String) -> Void)? = nil) -> AgentSetting {
         AgentSetting(id: id, key: key, title: { L10n.text(title) }, titleKey: title, page: page, kind: .choice,
                      choices: { choices().map { AgentSetting.Choice(value: .string($0.0), label: $0.1) } },
                      keywords: keywords, anchor: anchor, available: available,
                      read: { _ in .string(UserDefaults.standard.string(forKey: key) ?? standard) },
-                     write: { _, value in if let text = value.string { UserDefaults.standard.set(text, forKey: key) } })
+                     write: { store, value in
+                         if let text = value.string {
+                             UserDefaults.standard.set(text, forKey: key)
+                             changed?(store, text)
+                         }
+                     })
     }
 
     private static func integers(_ id: String, _ key: String, _ title: String, page: @escaping () -> String, standard: Int,
@@ -375,10 +381,26 @@ import TVCore
                          keywords: ["live", "last channel", "resume", "直播", "上次频道"]))
         list.append(flag("cache_next_episode", DownloadLibrary.cachesNextKey, "Cache the Next Episode Automatically", page: playback, standard: false,
                          anchor: "playback", keywords: ["cache", "download", "next episode", "offline", "缓存", "下载", "下一集"]))
-        // The clock kept on the picture while the player's controls are hidden (Apple TV).
+        // The clock on the picture (Apple TV): off, with the controls, or always (#10915). Always Show Clock
+        // from before the choice existed is kept in step either way it is changed.
+        list.append(texts("player_clock", TVPlayerClock.Mode.key, "Player Clock", page: playback,
+                          standard: TVPlayerClock.Mode.withControls.rawValue,
+                          choices: { TVPlayerClock.Mode.allCases.map { ($0.rawValue, $0.title()) } }, anchor: "playback",
+                          keywords: ["clock", "time", "off", "controls", "always", "时钟", "时间", "关闭", "控制列", "始终显示"],
+                          available: on(["tvOS"]),
+                          changed: { _, mode in
+                              UserDefaults.standard.set(mode == TVPlayerClock.Mode.always.rawValue, forKey: TVPlayerClock.alwaysKey)
+                          }))
         list.append(flag("always_show_clock", TVPlayerClock.alwaysKey, "Always Show Clock", page: playback, standard: false,
                          anchor: "playback", keywords: ["clock", "time", "always", "时钟", "时间", "始终显示"],
-                         available: { _ in AppTools.platform == "tvOS" }))
+                         available: { _ in AppTools.platform == "tvOS" },
+                         changed: { _, on in
+                             let mode = TVPlayerClock.Mode(stored: UserDefaults.standard.string(forKey: TVPlayerClock.Mode.key), always: on)
+                             if on || mode != .off {
+                                 UserDefaults.standard.set((on ? TVPlayerClock.Mode.always : .withControls).rawValue,
+                                                           forKey: TVPlayerClock.Mode.key)
+                             }
+                         }))
         list.append(texts("clock_position", TVPlayerClock.Corner.key, "Clock Position", page: playback, standard: TVPlayerClock.Corner.topRight.rawValue,
                           choices: { TVPlayerClock.Corner.allCases.map { ($0.rawValue, $0.title()) } }, anchor: "playback",
                           keywords: ["clock", "time", "corner", "position", "时钟", "时间", "位置"], available: on(["tvOS"])))
