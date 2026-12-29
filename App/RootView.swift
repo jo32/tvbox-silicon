@@ -406,6 +406,23 @@ struct RootView: View {
     #endif
     private var platformTabs: some View {
         rootTabs
+            // The settings-return trail (#10119, #9693; see `noteSettingsReturn`): every section change that
+            // touches Settings, Watch Now or More, in the order the handlers below then correct it, plus the
+            // tab set and More's section changing under them — editing the tab bar or hiding a section is
+            // done in Settings, and the tab view is rebuilt for a new tab set (`.id(tabs)`).
+            .onChange(of: store.section) { previous, section in
+                if [previous, section].contains(where: { $0 == .settings || $0 == .home || $0 == .more }) {
+                    noteSettingsReturn("section \(previous)->\(section)")
+                }
+            }
+            .onChange(of: tabs) { before, after in
+                noteSettingsReturn("tabs \(before.map { "\($0)" }.joined(separator: ","))->\(after.map { "\($0)" }.joined(separator: ","))")
+            }
+            .onChange(of: moreSection) { before, after in
+                if [before, after].contains(where: { $0 == .settings || $0 == .home }) {
+                    noteSettingsReturn("moreSection \(before)->\(after)")
+                }
+            }
             // Incognito is a switch, not a page: choosing it in the tab bar or the sidebar turns it on or off, and the
             // viewer stays where they were, as with Now Playing on Apple TV.
             .onChange(of: store.section) { previous, section in
@@ -669,13 +686,22 @@ struct RootView: View {
                             // Global Search still noted from before, the next search kept that section up (#8549).
                             moreSection = section
                             ScreenTrail.inMore(section)
+                            if section == .settings || section == .home { noteSettingsReturn("morePage \(section) appear") }
+                        }
+                        .onDisappear {
+                            if section == .settings || section == .home { noteSettingsReturn("morePage \(section) disappear") }
                         }
                     }
             }
             .environment(\.openRoute, moreStack.opener)
             .agentPages(accepts: { $0 == .more || inMoreTab.contains($0) }) { moreStack.path.append($0) }
             .onAppear { moreShown = true }
-            .onChange(of: moreStack.path.isEmpty) { _, empty in if empty { ScreenTrail.inMore(nil) } }
+            .onChange(of: moreStack.path.count) { before, after in
+                if after == 0 { ScreenTrail.inMore(nil) }
+                if moreSection == .settings || moreSection == .home {
+                    noteSettingsReturn("moreStack \(before)->\(after)")
+                }
+            }
         } else { RouteStack(section: item, stack: sectionPaths.path(for: item)) { content(item).tvDefaultControls() } }
     }
 
@@ -688,6 +714,26 @@ struct RootView: View {
         #else
         []
         #endif
+    }
+
+    /// One line of the settings-return trail. #10119 (Apple TV: Back from Settings and the top row of
+    /// section buttons is gone until the app is quit) and #9693 (iPhone: Watch Now blank after returning
+    /// from Settings, until a restart) were each tried once by the maintainer without reproducing, and
+    /// neither diagnostic log held an error, so the next report has to say where navigation stood when it
+    /// happened. The two symptoms differ by platform and are not proven to share a cause; the trail is
+    /// one mechanism with two faces, and either face can be dropped on its own. Page kinds only: section
+    /// and tab names and stack depths, never a setting's value or what a page shows. `resolved` is what
+    /// `tabSelection` hands the tab view, which differs from `section` when the section has no tab of its
+    /// own — that difference, a stack left deep, a More stack whose section disagrees with its page, a
+    /// tab set that changed in Settings, and a root page that never appears again each point at a
+    /// different layer, and the log held none of them.
+    private func noteSettingsReturn(_ event: String) {
+        let depths = "settings=\(sectionPaths.path(for: .settings).path.count)"
+            + " home=\(sectionPaths.path(for: .home).path.count) more=\(moreStack.path.count)"
+        Diagnostics.shared.record(.info, "nav", "settings-return \(event) section=\(store.section)"
+            + " resolved=\(tabSelection.wrappedValue) moreSection=\(moreSection)"
+            + " tabs=\(tabs.map { "\($0)" }.joined(separator: ","))"
+            + " inMore=\(inMoreTab.map { "\($0)" }.joined(separator: ",")) depths \(depths)")
     }
 
     /// Whether `section` is a page with neither a tab nor a place in More.
@@ -839,6 +885,17 @@ struct RootView: View {
             #endif
         } else {
             SectionPage(section: section)
+            #if !os(macOS)
+                // The settings-return trail's other end: a Settings or Watch Now root showing or leaving,
+                // with the stack depth at that moment — a page pushed over it, Back popping to it, and
+                // leaving the section altogether read differently there (see `noteSettingsReturn`).
+                .onAppear {
+                    if section == .settings || section == .home { noteSettingsReturn("root \(section) appear") }
+                }
+                .onDisappear {
+                    if section == .settings || section == .home { noteSettingsReturn("root \(section) disappear") }
+                }
+            #endif
         }
     }
 }
