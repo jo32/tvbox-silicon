@@ -48,4 +48,9 @@ extension NovelLibrary.ShelfBook {
         guard started, chapterCount > 0 else { return 0 }
         return min(1, max(0, (Double(chapterIndex) + min(1, max(0, position))) / Double(chapterCount)))
     }
+    /// How much of the book is behind the reader in whole percent, 0 to 100, the place in the chapter counted.
+    public var percent: Int {
+        guard started, chapterCount > 0 else { return 0 }
+        return min(100, max(0, Int((fraction * 100 + 1e-9).rounded(.down))))
+    }
 }

@@ -2993,6 +2993,7 @@
 "Read the script" = "스크립트를 읽었습니다";
 "Reading %@…" = "%@ 읽는 중…";
 "Read %@" = "%@을(를) 읽었습니다";
+"Read %lld%%" = "읽음 %lld%%";
 "Editing the script…" = "스크립트를 편집하는 중…";
 "Edited the script" = "스크립트를 편집함";
 "Editing %@…" = "%@ 편집 중…";
