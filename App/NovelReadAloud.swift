@@ -80,11 +80,11 @@ enum NovelVoice: Hashable, Identifiable {
     var isKokoro: Bool { if case .kokoro = self { true } else { false } }
 
     /// "Female 3", "Male 12", "English · Maple", "System Voice", or "AI Voice".
-    var title: String {
+    @MainActor var title: String {
         switch self {
         case .system: return L10n.text("System Voice")
         case .systemVoice(let identifier):
-            return AVSpeechSynthesisVoice(identifier: identifier)?.name ?? L10n.text("System Voice")
+            return SystemVoices.shared.name(of: identifier) ?? L10n.text("System Voice")
         case .ai: return L10n.text("AI Voice")
         case .kokoro(let speaker):
             guard Kokoro.speakers.indices.contains(speaker) else { return "\(speaker)" }
@@ -106,34 +106,49 @@ enum NovelVoice: Hashable, Identifiable {
     static var kokoroEnglish: [NovelVoice] { Kokoro.speakers.indices.filter { !Kokoro.speakers[$0].hasPrefix("z") }.map(NovelVoice.kokoro) }
 
     /// The system's installed Chinese voices, then its English ones, by name (#10311), without its joke voices (Bells,
-    /// Bubbles). Listing them asks the system's speech service, so it is done once and again when they change.
-    @MainActor static var systemVoices: [NovelVoice] {
-        _ = voicesObserver
-        if let listed { return listed }
-        let voices = AVSpeechSynthesisVoice.speechVoices().filter { !$0.voiceTraits.contains(.isNoveltyVoice) }
-        let found = ["zh", "en"].flatMap { language in
-            voices.filter { $0.language.hasPrefix(language) }
-                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        }.map { NovelVoice.systemVoice($0.identifier) }
-        listed = found
-        return found
-    }
+    /// Bubbles). Empty until they were listed.
+    @MainActor static var systemVoices: [NovelVoice] { SystemVoices.shared.all.map { .systemVoice($0.id) } }
     /// The system voice that reads while Kokoro can't (the screen is locked, or memory is short): for one of its men an
     /// installed Chinese man's voice, the best one, where there is one. The system's own choice is a woman's, so a book
     /// set to a man's voice went on in a woman's with the screen off (#10605).
     @MainActor var standIn: NovelVoice {
         guard case .kokoro(let speaker) = self, Kokoro.speakers.indices.contains(speaker), Kokoro.speakers[speaker].hasPrefix("zm_") else { return .system }
-        let men = Self.systemVoices.compactMap { voice -> AVSpeechSynthesisVoice? in
-            guard case .systemVoice(let identifier) = voice else { return nil }
-            return AVSpeechSynthesisVoice(identifier: identifier)
-        }.filter { $0.language == "zh-CN" && $0.gender == .male }
-        return men.max { $0.quality.rawValue < $1.quality.rawValue }.map { .systemVoice($0.identifier) } ?? .system
+        return SystemVoices.shared.all.filter(\.isChineseMan).max { $0.quality < $1.quality }.map { .systemVoice($0.id) } ?? .system
     }
-    @MainActor private static var listed: [NovelVoice]?
-    @MainActor private static let voicesObserver = NotificationCenter.default.addObserver(
-        forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { listed = nil }
+}
+
+/// The system's installed voices, with what the app shows of them. Every question about a voice, even its name, waits for
+/// the system's speech service, which answers nothing for seconds while it starts to read: the voice list asked for each
+/// row's name as it drew, and the system stopped the app (#10960). They are asked for once, in the background, and again
+/// when they change.
+@MainActor @Observable final class SystemVoices {
+    struct Voice: Sendable {
+        let id: String, name: String, isChineseMan: Bool, quality: Int
+    }
+    static let shared = SystemVoices()
+    private(set) var all: [Voice] = []
+
+    private init() {
+        NotificationCenter.default.addObserver(forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { SystemVoices.shared.list() }
         }
+        list()
+    }
+
+    func name(of id: String) -> String? { all.first { $0.id == id }?.name }
+
+    private func list() {
+        Task {
+            all = await Task.detached(priority: .userInitiated) {
+                let voices = AVSpeechSynthesisVoice.speechVoices().filter { !$0.voiceTraits.contains(.isNoveltyVoice) }
+                return ["zh", "en"].flatMap { language in
+                    voices.filter { $0.language.hasPrefix(language) }
+                        .map { Voice(id: $0.identifier, name: $0.name, isChineseMan: $0.language == "zh-CN" && $0.gender == .male, quality: $0.quality.rawValue) }
+                        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                }
+            }.value
+        }
+    }
 }
 
 /// A voice's sample in the voice list (#6424): a sentence of a book in that voice, kept with the book's sounds (so a
@@ -337,14 +352,20 @@ enum SystemSpeech {
         return synthesizer
     }()
 
+    /// A voice handed from the background to the main thread; nothing else holds it.
+    private struct Found: @unchecked Sendable { let voice: AVSpeechSynthesisVoice? }
+
     static func audio(_ text: String, voiceIdentifier: String? = nil) async throws -> [Float] {
         let collector = Collector()
         return try await withCheckedThrowingContinuation { continuation in
             collector.continuation = continuation
             Task { @MainActor in
+                // Finding the voice waits for the speech service (`SystemVoices`).
+                let found = await Task.detached(priority: .userInitiated) {
+                    Found(voice: voiceIdentifier.flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? AVSpeechSynthesisVoice(language: "zh-CN"))
+                }.value
                 let utterance = AVSpeechUtterance(string: text)
-                utterance.voice = voiceIdentifier.flatMap { AVSpeechSynthesisVoice(identifier: $0) }
-                    ?? AVSpeechSynthesisVoice(language: "zh-CN")
+                utterance.voice = found.voice
                 endings.add(collector, for: utterance)
                 synthesizer.write(utterance) { buffer in collector.take(buffer) }
                 // A voice that never answers (no Chinese voice installed) must not hold reading forever.
@@ -553,6 +574,7 @@ enum SystemSpeech {
         kokoroFailed = false
         // The book's own voice and speed (#6825), before asking whether that voice needs the download.
         if reader !== model { useSettings(of: model.book.id) }
+        _ = SystemVoices.shared // Listed by the time a stand-in is needed (`NovelVoice.standIn`).
         startGeneration += 1
         let attempt = startGeneration
         if needsModel {

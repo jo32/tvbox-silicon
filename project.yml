@@ -16,8 +16,8 @@ settings:
     # a view there is safe, so keep the compile-time checks and drop the runtime trap.
     # https://developer.apple.com/forums/thread/802729
     OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-dynamic-actor-isolation
-    MARKETING_VERSION: '1.8.69'
-    CURRENT_PROJECT_VERSION: '108'
+    MARKETING_VERSION: '1.8.70'
+    CURRENT_PROJECT_VERSION: '109'
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: Yingxia
     INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
@@ -40,6 +40,12 @@ settings:
     # The Trakt app registered at trakt.tv/oauth/applications (Sources/TVCore/Trakt.swift), for Settings › Trakt. Empty
     # hides Trakt. Release scripts pass both from ~/.config/yingxia/trakt.env or the environment.
     TRAKT_CLIENT_ID: ''
+    # Strip local symbols from every Release build, as an archive (TestFlight) does: they were half of the app's binary in
+    # the website's IPAs and Mac packages. The dSYM is made first, and global symbols stay for dlsym (see STRIP_STYLE below).
+    STRIP_SYMBOLS_Debug: 'NO'
+    STRIP_SYMBOLS_Release: 'YES'
+    DEPLOYMENT_POSTPROCESSING: $(STRIP_SYMBOLS_$(CONFIGURATION))
+    STRIP_STYLE: non-global
 packages:
   # Symlinks to the root Package.swift, Sources, Vendor and Tests. Xcode walks every file under a
   # local package before building, so pointing it at the repo root made it scan build/ (minutes).

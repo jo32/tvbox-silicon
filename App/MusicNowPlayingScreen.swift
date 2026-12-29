@@ -237,17 +237,15 @@ struct MusicNowPlayingScreen: View {
     private var lyricsTop: CGFloat { lyricsInsets.top + panelTop + lyricsHeader }
     private var lyricsBottom: CGFloat { lyricsInsets.bottom + 6 + lyricsControls }
 
-    /// Full-height lyrics fade out behind the title and controls while those show.
+    /// Full-height lyrics fade out behind the title, which always stays (#10962), and behind the controls while those show.
     private var lyricsMask: some View {
-        ZStack {
-            VStack(spacing: 0) {
-                LinearGradient(stops: [.init(color: .clear, location: 0.8), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: lyricsTop)
-                Color.black
-                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .clear, location: 0.12)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: lyricsBottom)
-            }
-            Color.black.opacity(lyricsAlone ? 1 : 0)
+        VStack(spacing: 0) {
+            LinearGradient(stops: [.init(color: .clear, location: 0.8), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+                .frame(height: lyricsTop)
+            Color.black
+            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .clear, location: 0.12)], startPoint: .top, endPoint: .bottom)
+                .overlay { Color.black.opacity(lyricsAlone ? 1 : 0) }
+                .frame(height: lyricsBottom)
         }
     }
 

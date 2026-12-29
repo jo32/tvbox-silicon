@@ -21,7 +21,10 @@ public struct MangaComic: Codable, Hashable, Sendable, Identifiable {
     public var carriesPythonProxy: Bool { id.contains("/py-proxy") || cover.contains("/py-proxy") }
 
     public init(id: String, sourceKey: String, title: String, subtitle: String = "", cover: String = "", tags: [String] = [], description: String = "", stars: Double? = nil) {
-        self.id = id; self.sourceKey = sourceKey; self.title = title; self.subtitle = subtitle; self.cover = cover
+        self.id = id; self.sourceKey = sourceKey; self.subtitle = subtitle; self.cover = cover
+        // As a page's markup has it, a title starts with a line break and tabs: the card's first line was blank and its
+        // second only "..." (#10941).
+        self.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         self.tags = tags; self.description = description; self.stars = stars
     }
 

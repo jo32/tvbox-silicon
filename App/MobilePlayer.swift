@@ -3270,6 +3270,17 @@ final class AirPlayMarkView: UIView, @preconcurrency AVRoutePickerViewDelegate {
         found.addTarget(self, action: #selector(touchEnded), for: [.touchUpInside, .touchUpOutside, .touchDragExit, .touchCancel])
     }
 
+    /// As a player layout wants it; nil is as it always is.
+    func restyle(side: CGFloat?, color: UIColor?) {
+        mark.tintColor = color ?? .white
+        let side = Self.side(side)
+        guard side != self.side else { return }
+        self.side = side
+        mark.image = PlayerIcon.uiImage("airplayvideo", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17 * side / 44, weight: .medium))
+    }
+    private var side: CGFloat = 44
+    static func side(_ asked: CGFloat?) -> CGFloat { min(200, max(16, asked ?? 44)) }
+
     // Not press()/release(): -release is NSObject's own, and overriding it recursed at once.
     @objc private func touchDown() { highlight(true) }
     @objc private func touchEnded() { highlight(false) }

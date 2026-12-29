@@ -102,6 +102,22 @@ private struct PictureFrame: SwiftUI.Layout {
     }
 }
 
+/// Makes its value when it is first asked for. SwiftUI runs a view's `init` on every redraw of the page around it and
+/// keeps only the first `@State` value: a player made there was built and thrown away each time, on the main thread.
+@MainActor private final class MadeOnce<Value> {
+    private var make: (() -> Value)?
+    private var made: Value?
+
+    init(_ make: @escaping () -> Value) { self.make = make }
+
+    var value: Value {
+        if let made { return made }
+        let value = make!()
+        made = value; make = nil
+        return value
+    }
+}
+
 struct PlaybackView: View {
     let channel: Channel
     #if os(iOS)
@@ -111,8 +127,10 @@ struct PlaybackView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(Store.self) private var store
     #if os(iOS)
-    @State private var session: PlaybackSession
-    @State private var pip: PictureInPicture
+    @State private var madeSession: MadeOnce<PlaybackSession>
+    @State private var madePip: MadeOnce<PictureInPicture>
+    private var session: PlaybackSession { madeSession.value }
+    private var pip: PictureInPicture { madePip.value }
     @State private var downloadPortraitTransition = DownloadPortraitPlayback.Transition()
 
     /// A video still playing in Picture in Picture after its player closed, or handed off across an iPhone Duo fold
@@ -122,20 +140,22 @@ struct PlaybackView: View {
         self.watch = watch
         let parked = FloatingPlayback.shared.parked(for: channel)
         let handedOff = parked == nil ? PlaybackHandoff.shared.peek(for: channel) : nil
-        _session = State(initialValue: parked?.session ?? handedOff?.session ?? PlaybackSession())
-        _pip = State(initialValue: parked?.pip ?? handedOff?.pip ?? PictureInPicture())
+        _madeSession = State(initialValue: MadeOnce { parked?.session ?? handedOff?.session ?? PlaybackSession() })
+        _madePip = State(initialValue: MadeOnce { parked?.pip ?? handedOff?.pip ?? PictureInPicture() })
     }
     #elseif os(tvOS)
-    @State private var session: PlaybackSession
+    @State private var madeSession: MadeOnce<PlaybackSession>
+    private var session: PlaybackSession { madeSession.value }
 
     /// Reclaims a tvOS session still playing in Picture in Picture when returning to the player screen.
     init(channel: Channel) {
         self.channel = channel
         let parked = TVFloatingPlayback.shared.parked(for: channel)
-        _session = State(initialValue: parked?.session ?? PlaybackSession())
+        _madeSession = State(initialValue: MadeOnce { parked?.session ?? PlaybackSession() })
     }
     #else
-    @State private var session = PlaybackSession()
+    @State private var madeSession = MadeOnce { PlaybackSession() }
+    private var session: PlaybackSession { madeSession.value }
     #if os(macOS)
     @State private var macRemote = MacNowPlaying()
     #endif
@@ -4878,6 +4898,7 @@ struct PlaybackSpeedReadout: View {
 /// second while the controls show. On iPhone a tap shows the full info panel (the bitrate, the sound and the download
 /// speed) or hides it; on Apple TV they only show (#758).
 struct PlaybackBadges: View {
+    @Environment(\.playbackTagChange) private var change
     let session: PlaybackSession
     /// The controls show: only then is the playing item read.
     let active: Bool
@@ -4904,6 +4925,7 @@ struct PlaybackBadges: View {
                                                badgeAddress: UserDefaults.standard.string(forKey: BadgePack.addressKey))
         return PlaybackTagStyle(look: effective, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden),
                                 badgeBackground: PlaybackTagStyle.badgeBackground(UserDefaults.standard.object(forKey: PlaybackTagStyle.badgeBackgroundKey)))
+            .changed(by: change)
     }
 
     var body: some View {
@@ -5019,7 +5041,7 @@ struct PlaybackBadgeRow: View {
     }
 
     private var row: some View {
-        let scale = style.size.scale
+        let scale = style.scale
         // Each badge on its own small tile, apart from the others (spacing 0: tiles never blend);
         // glass, unless Classic controls or the tiles turned off, where the tile is just the picture and its shadow.
         return GlassGroup(spacing: 0) {
@@ -5160,7 +5182,7 @@ struct PlaybackTagRow: View {
     var incognito = false
 
     var body: some View {
-        let scale = style.size.scale
+        let scale = style.scale
         let boxed = style.look == .capsules || style.look == .colors
         HStack(spacing: (boxed ? Metrics.boxedSpacing : Metrics.spacing) * scale) {
             // First, while incognito is on: this play isn't remembered (#3021).
@@ -6031,4 +6053,9 @@ struct DriveCopyNotice: View {
             .accessibilityIdentifier("player.driveCopyNotice")
         }
     }
+}
+
+extension EnvironmentValues {
+    /// What a player layout changes about the tags over the seek bar.
+    @Entry var playbackTagChange: PlaybackTagStyle.Change?
 }

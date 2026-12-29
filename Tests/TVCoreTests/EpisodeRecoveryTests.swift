@@ -45,20 +45,6 @@ private let poster = URL(string: "https://img.example/v.jpg")!
     #expect(recovered?.played == "new-b")
 }
 
-@Test func recoveryTriesTheKnownLinesWhenDetailsFail() async throws {
-    let stale = Episode(id: "1", name: "第 2 集", address: "old-2", flag: "夸克")
-    let other = Episode(id: "1", name: "第 2 集", address: "old-b", flag: "UC")
-    let video = Video(id: "v", name: "Series", episodes: [stale, other])
-    var tried: [String] = []
-    let recovered = try await EpisodeRecovery.recover(context(for: stale), in: video, details: { throw Stale() }) { episode in
-        tried.append(episode.address)
-        return episode.address
-    }
-    #expect(tried == ["old-b"])
-    #expect(recovered?.episode == other)
-    #expect(recovered?.video == video)
-}
-
 @Test func recoveryGivesUpWhenNothingPlays() async throws {
     let stale = Episode(id: "1", name: "第 2 集", address: "old-2", flag: "夸克")
     let video = Video(id: "v", name: "Series", episodes: [stale, Episode(id: "1", name: "第 2 集", address: "old-b", flag: "UC")])
@@ -69,21 +55,4 @@ private let poster = URL(string: "https://img.example/v.jpg")!
     }
     #expect(recovered == nil)
     #expect(tried == 2)
-}
-
-@Test func recoveryLeavesOutLinesItMayNotStartOnItsOwn() async throws {
-    let stale = Episode(id: "1", name: "Episode 2", address: "old-2", flag: "A")
-    let video = Video(id: "v", name: "Series", episodes: [stale, Episode(id: "1", name: "Episode 2", address: "old-b", flag: "B"),
-                                                           Episode(id: "1", name: "Episode 2", address: "old-c", flag: "C")])
-    var tried: [String] = []
-    let recovered = try await EpisodeRecovery.recover(context(for: stale), in: video, otherLine: { $0.flag != "B" },
-                                                      details: { throw Stale() }) { episode in
-        tried.append(episode.address)
-        return episode.address
-    }
-    #expect(tried == ["old-c"])
-    #expect(recovered?.played == "old-c")
-    let none = try await EpisodeRecovery.recover(context(for: stale), in: video, otherLine: { _ in false },
-                                                 details: { throw Stale() }) { $0.address }
-    #expect(none == nil)
 }

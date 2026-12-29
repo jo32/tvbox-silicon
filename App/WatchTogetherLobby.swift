@@ -37,7 +37,7 @@ struct WatchLobby: View {
                     case .none, .opening:
                         VStack(spacing: 22) {
                             if title != nil { WatchScreen(lit: true).frame(maxWidth: 520).padding(.horizontal, 40) }
-                            ProgressView().controlSize(.large).tint(.white)
+                            ProgressView().appControlSize(.large).tint(.white)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
@@ -201,7 +201,8 @@ struct WatchLobby: View {
                 if let title {
                     if title.isLive { WatchLiveTag() } else { episode(title) }
                 }
-                source
+                // A Bilibili part can have a whole sentence for a name: that is what gives way.
+                source.layoutPriority(1)
             }
             .font(.system(size: WatchLook.small, weight: .medium)).foregroundStyle(.white.opacity(0.75))
         }
@@ -231,7 +232,7 @@ struct WatchLobby: View {
         switch together.finding {
         case .looking:
             HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
+                ProgressView().appControlSize(.small)
                 Text(together.borrowing ? L10n.text("Opening %@'s source\u{2026}", lender) : L10n.text("Finding it in your sources\u{2026}")).lineLimit(1)
             }
             .transition(.opacity)
@@ -474,7 +475,7 @@ struct WatchLobby: View {
 
 #if !os(tvOS)
 private struct CapsuleMenu: ViewModifier {
-    func body(content: Content) -> some View { content.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize() }
+    func body(content: Content) -> some View { content.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true) }
 }
 #else
 private struct CapsuleMenu: ViewModifier {
@@ -524,6 +525,9 @@ struct WatchPicture: View {
                 if let channel = together.station?.channel, pixels > 600 { ChannelLogo(channel: channel, size: 108) }
                 else if pixels > 600 { Image(systemName: "antenna.radiowaves.left.and.right").font(.system(size: 54, weight: .medium)).foregroundStyle(.white.opacity(0.9)) }
             }
+        } else if let video = together.copy?.video, let cover = video.poster {
+            // The cover this viewer's own source has: nobody is told of it.
+            PosterImage(url: cover, headers: video.posterHeaders, symbol: nil, pixels: pixels, shape: 16 / 9)
         } else {
             ZStack {
                 AudienceAvatar.gradient(title?.name ?? "")
