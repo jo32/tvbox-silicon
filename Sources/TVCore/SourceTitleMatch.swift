@@ -111,10 +111,17 @@ public enum SourceTitleMatch {
     /// before a kind not said before the other kind (#4770), then a matching year before none given before another
     /// year, then the sources in the viewer's Watch Now order (`sourceOrder`, by source key; unlisted ones last),
     /// then each source's own order. Nothing is dropped: the other kind's copies stay, under Change Source.
-    public static func ranked(_ candidates: [Candidate], sourceOrder: [String: Int]) -> [Candidate] {
+    /// With the viewer's own source order on (`customOrder`, #10777) that order leads instead: they arranged
+    /// the sources themselves, so their first source's copy comes first even when another copy's kind or year
+    /// matches and theirs does not say, and kind and year only break ties within one source. A later season
+    /// still follows the work itself either way. Off, the ranking is as it was, the automatic order last.
+    public static func ranked(_ candidates: [Candidate], sourceOrder: [String: Int], customOrder: Bool = false) -> [Candidate] {
         candidates.sorted { lhs, rhs in
-            let left = (lhs.laterSeason ?? 0, lhs.kind.rawValue, lhs.year.rawValue, sourceOrder[lhs.site.key] ?? .max, lhs.position)
-            let right = (rhs.laterSeason ?? 0, rhs.kind.rawValue, rhs.year.rawValue, sourceOrder[rhs.site.key] ?? .max, rhs.position)
+            let leftRank = sourceOrder[lhs.site.key] ?? .max, rightRank = sourceOrder[rhs.site.key] ?? .max
+            let left = customOrder ? (lhs.laterSeason ?? 0, leftRank, lhs.kind.rawValue, lhs.year.rawValue, lhs.position)
+                                   : (lhs.laterSeason ?? 0, lhs.kind.rawValue, lhs.year.rawValue, leftRank, lhs.position)
+            let right = customOrder ? (rhs.laterSeason ?? 0, rightRank, rhs.kind.rawValue, rhs.year.rawValue, rhs.position)
+                                    : (rhs.laterSeason ?? 0, rhs.kind.rawValue, rhs.year.rawValue, rightRank, rhs.position)
             return left == right ? lhs.site.key < rhs.site.key : left < right
         }
     }

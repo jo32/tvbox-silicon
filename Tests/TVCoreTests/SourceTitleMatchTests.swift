@@ -86,6 +86,21 @@ private func video(_ name: String, year: String? = nil, id: String? = nil) -> Vi
     #expect(ranked.last?.laterSeason == 2)
 }
 
+/// The viewer's own order on (#10777): their first source's copy leads even when its year is another
+/// year and a later source's copy matches, where the automatic ranking puts the matching year first.
+/// A later season still follows the work itself, and kind and year still order one source's copies.
+@Test func sourceTitleMatchCustomOrderLeadsKindAndYear() {
+    let wanted = SourceTitleMatch.Wanted(names: ["流浪地球"], year: 2019)
+    let first = site("first"), second = site("second")
+    let all = SourceTitleMatch.candidates([video("流浪地球", year: "1999"), video("流浪地球 第二部", year: "2023")], site: first, wanted: wanted)
+        + SourceTitleMatch.candidates([video("流浪地球", year: "2019")], site: second, wanted: wanted)
+    let order = ["first": 0, "second": 1]
+    #expect(SourceTitleMatch.ranked(all, sourceOrder: order).map(\.site.key) == ["second", "first", "first"])
+    let ranked = SourceTitleMatch.ranked(all, sourceOrder: order, customOrder: true)
+    #expect(ranked.map(\.site.key) == ["first", "second", "first"])
+    #expect(ranked.last?.laterSeason == 2)
+}
+
 @Test func sourceTitleMatchWithoutAYearKeepsTheSourceOrder() {
     let wanted = SourceTitleMatch.Wanted(names: ["Severance"], year: nil)
     let all = SourceTitleMatch.candidates([video("Severance")], site: site("b"), wanted: wanted)
