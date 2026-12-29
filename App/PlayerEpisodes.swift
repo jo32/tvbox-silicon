@@ -381,8 +381,9 @@ struct PlayerEpisodesSheet: View {
             EpisodePagesColumn {
                 header(catalog, title: SeasonTitles.title(catalog.video.name, following: flag, among: allFlags), count: items.count, offersCovers: !listOnly && items.count > 1 && !tmdbPending(catalog) && tmdb.episodeTiles(items, among: episodes).isEmpty)
                 if flags.count > 1 {
-                    SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: flag) {
-                        selectedFlag = $0; page = nil
+                    SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: flag) { line in
+                        selectedFlag = line; page = nil
+                        switchLine(to: line, episodes: episodes, current: current)
                     }
                     .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
                     .padding(.horizontal, -16)
@@ -405,6 +406,21 @@ struct PlayerEpisodesSheet: View {
         // show) or another line opens at it again.
         .modifier(OpensAtEpisode(current?.id))
         .id("\(flag)|\(tiles)|\(shownPage ?? -1)|\(listOnly)")
+    }
+
+    /// Choosing another line (a quality such as P1 or P2) plays the same episode on it (#10535), instead of
+    /// only browsing that line until an episode is tapped. The match is `EpisodePlaylist.alternates`': the
+    /// exact name, else a unique episode number, else a single-episode film on both lines. No unique match
+    /// plays nothing and the sheet stays open on the chosen line, so a switch never lands on a wrong episode.
+    /// A season is not a mirror line: choosing one only browses it, as on the video's page (#5715).
+    private func switchLine(to line: String, episodes: [Episode], current: Episode?) {
+        guard let current, line != current.flag,
+              !SeasonTitles.isSeasonChange(from: current.flag, to: line),
+              let context = playing.historyContext,
+              let same = EpisodePlaylist(episodes).alternates(for: context).first(where: { $0.flag == line })
+        else { return }
+        picked = true
+        store.selectEpisode(same, from: playing)
     }
 
     /// The pages of a long series as a row of tabs, which `EpisodePagesColumn` keeps at the top of the sheet (#5013).
