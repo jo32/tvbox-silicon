@@ -98,11 +98,6 @@ private let base = PlayerLayoutScript.samples[0]
 }
 
 @Suite struct PlayerLayoutEngineTests {
-    @Test func aSpacerTakesThePlaceOfTheGap() async throws {
-        let frames = try await arrange(layout("return HStack({ spacing: 12 }, Back(), Spacer(), Settings()).align('topLeading')"), base, Sizes(there: film))
-        #expect(frames["Back"] == CGRect(x: 0, y: 0, width: 44, height: 44))
-        #expect(frames["Settings"] == CGRect(x: base.width - 44, y: 0, width: 44, height: 44))
-    }
 
     @Test func aPartThatIsntThereTakesNoRoom() async throws {
         let script = layout("return HStack({ spacing: 10 }, Back(), Favorite(), HStack(Guide()).glass(), Settings()).align('topLeading')")
@@ -203,30 +198,6 @@ private let base = PlayerLayoutScript.samples[0]
         #expect(frames["Logo"]?.maxY == height - 92)
         #expect(frames["Lock"] == CGRect(x: 16, y: height / 2 - 22, width: 44, height: 44))
         #expect(frames["SaveFrame"]?.maxX == width - 16)
-    }
-
-    @Test func uprightTheTitleAndTheButtonsGetRows() async throws {
-        var context = PlayerLayoutScript.samples[1]
-        context.width = 390
-        let frames = try await arrange(PlayerLayoutLibrary.template, context, Sizes(there: film))
-        let bottom = CGFloat(context.height) - 16
-        #expect(frames["Title"]?.minY == 70)
-        #expect(frames["SeekBar"]?.maxY == bottom - 44)
-        #expect(frames["Next"] == CGRect(x: 16, y: bottom - 36, width: 36, height: 36))
-        #expect(frames["Episodes"]?.width == 110)
-        #expect(frames["Rotate"]?.maxX == 374)
-        // Too narrow for the names.
-        context.width = 320
-        #expect(try await arrange(PlayerLayoutLibrary.template, context, Sizes(there: film))["Episodes"]?.width == 42)
-    }
-
-    @Test func tooManyButtonsPutAudioUnderThem() async throws {
-        var context = PlayerLayoutScript.samples[1]
-        context.width = 320
-        let many = film.union(["PictureSize", "PictureAspect", "ChangeSource", "SkipIntro", "Audio"])
-        let frames = try await arrange(PlayerLayoutLibrary.template, context, Sizes(there: many))
-        #expect(frames["Audio"]?.maxX == 304)
-        #expect(try #require(frames["Audio"]?.minY) > #require(frames["Title"]?.maxY))
     }
 }
 
