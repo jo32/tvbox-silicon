@@ -1972,7 +1972,8 @@ struct MobilePlayerView: View {
             state.aspect = showsPictureAspectButton ? pictureAspect : nil
         }
         if session.isLive && showsFavoriteButton && !WatchTogether.shared.isLent(channel) { state.favorite = .init(on: store.isFavorite(channel), channel: channel.name) }
-        if pip.supported && allowsPictureInPicture && !audioOnly { state.pip = .init(active: pip.active, canStart: pip.canStart) }
+        if pip.supported && allowsPictureInPicture { state.pip = .init(active: pip.active, canStart: pip.canStart) }
+        if audioOnly { state.pip = nil }
         state.source = offersSourceButton
         state.skipSettings = offersSkipButton
         state.audio = offersAudioButton
