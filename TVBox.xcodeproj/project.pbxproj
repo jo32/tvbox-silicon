@@ -374,6 +374,7 @@
 		501867C63AC93AC4D6FAB0FD /* PlaybackHistoryLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24E23B60A4EBB4CD636CDF1F /* PlaybackHistoryLifecycle.swift */; };
 		50847890106D96507544BBBF /* RecapTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 053308F241F2E1DC69F88C46 /* RecapTV.swift */; };
 		515742AFC2C7655B651B744A /* TMDBViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F714C204B589F33E2806EDF8 /* TMDBViews.swift */; };
+		515BADC89B8A4908CECEEE49 /* PlayerIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53783ABCBAE974EEE54B859F /* PlayerIcons.swift */; };
 		5180CF14DEC00EA95F9D45E2 /* SourceAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 575633259B74E3A953F65F95 /* SourceAccountView.swift */; };
 		518429EF6EBBDD7C257C8BC9 /* FestivalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12B8D62F260DCB137F4101A1 /* FestivalViews.swift */; };
 		5194B0901577183350202A52 /* AssistantDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A376551EBD61EA05236FA12 /* AssistantDictation.swift */; };
@@ -1051,6 +1052,7 @@
 		E16AE2AE7B8D2FAE5C816462 /* BackupViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFD974470966508B92F762BF /* BackupViews.swift */; };
 		E1CF944F141F4AE970FFB4D7 /* AgentNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1C0A4337B3C41F3EC6A8718 /* AgentNavigation.swift */; };
 		E2089C69BE39781ABBF00B7C /* MusicArtworkBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2D48ED2CD957459A8F346B1 /* MusicArtworkBackdrop.swift */; };
+		E2366970D426AD239180CC77 /* PlayerIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53783ABCBAE974EEE54B859F /* PlayerIcons.swift */; };
 		E2B117EF55D0E23340774F0A /* MusicSoundController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0993E87C795EC623556B42 /* MusicSoundController.swift */; };
 		E2C436AF88C4F386EF05CC0F /* StoredSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF4D6B5E244E6021E71A54E /* StoredSetting.swift */; };
 		E2D76AF901278A21AE472B90 /* MusicAudioLevels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ED191398E2CD8C453477460 /* MusicAudioLevels.swift */; };
@@ -1116,6 +1118,7 @@
 		F2F68C26F3FB2279B102CF52 /* BilibiliAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B684AAD2C1CD8AC3699FB446 /* BilibiliAccountView.swift */; };
 		F3117DC1539F4C8683AE53C5 /* FeedTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CFECEE4EA485682AD219408 /* FeedTools.swift */; };
 		F34FD7DAA31AE6DB778553C5 /* MusicFloatingLyrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37752DF1BEA58F9BACB79E19 /* MusicFloatingLyrics.swift */; };
+		F380F61DFB1EE9CC86C03A30 /* PlayerIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53783ABCBAE974EEE54B859F /* PlayerIcons.swift */; };
 		F3B63B43988E72A87677A7AC /* GlassKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 739A64FB51780D4314D2DDF8 /* GlassKit.swift */; };
 		F404F20DCCE3B61548743FA2 /* AIUpscaling.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4485F92C6B41867CE0DE257 /* AIUpscaling.swift */; };
 		F418F8B8793AF0B489F83AB9 /* PlaybackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6876ACF1E9D9F80BBC4F22C4 /* PlaybackView.swift */; };
@@ -1422,6 +1425,7 @@
 		51C4AF51E61C9F235513994F /* PodcastViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PodcastViews.swift; sourceTree = "<group>"; };
 		5233AA86487DA4AD4437B3FF /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/Widgets.strings; sourceTree = "<group>"; };
 		52B784080CDE6CF171AEA5E7 /* DiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverView.swift; sourceTree = "<group>"; };
+		53783ABCBAE974EEE54B859F /* PlayerIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerIcons.swift; sourceTree = "<group>"; };
 		53C537A54BA19973BBCA27A2 /* MusicLocalViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicLocalViews.swift; sourceTree = "<group>"; };
 		54721DBEBBBB7C0C801F06B9 /* PictureInPictureFeeds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureInPictureFeeds.swift; sourceTree = "<group>"; };
 		54B675F34E8A2461DF48D3AC /* TopShelfSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopShelfSnapshot.swift; sourceTree = "<group>"; };
@@ -2036,6 +2040,7 @@
 				4764F84335D39C05AED00CE9 /* PlayerChannels.swift */,
 				CFBC554715B665EF1B34404C /* PlayerControls.swift */,
 				6411E1972F52DCE8C5E117F7 /* PlayerEpisodes.swift */,
+				53783ABCBAE974EEE54B859F /* PlayerIcons.swift */,
 				27717E97F67542B05E94C10E /* PlayerPanel.swift */,
 				994C4728439BDA70B59404A5 /* PlayerSources.swift */,
 				D8D779CEDF6522FD9EC6CF49 /* PlayerStartMuted.swift */,
@@ -3190,6 +3195,7 @@
 				B60CAF5EDCF535BBCFB484FF /* PlayerChannels.swift in Sources */,
 				814EDE1BEF9A555308DB6050 /* PlayerControls.swift in Sources */,
 				ACA5E3296CAC1496D0C5606B /* PlayerEpisodes.swift in Sources */,
+				515BADC89B8A4908CECEEE49 /* PlayerIcons.swift in Sources */,
 				6F6719D89EA71407C6079F93 /* PlayerPanel.swift in Sources */,
 				71706A6B82B42136A797795B /* PlayerSources.swift in Sources */,
 				EE5B301A928B110F040A5F62 /* PlayerStartMuted.swift in Sources */,
@@ -3570,6 +3576,7 @@
 				5A4FC0AD480850C4C4570694 /* PlayerChannels.swift in Sources */,
 				FE33CF5A2242457FD094DCED /* PlayerControls.swift in Sources */,
 				7142A1BCD94E8F10E0C623B5 /* PlayerEpisodes.swift in Sources */,
+				E2366970D426AD239180CC77 /* PlayerIcons.swift in Sources */,
 				6FC77EC38D88868C4F706205 /* PlayerPanel.swift in Sources */,
 				57715A1AE066F39B7AC82999 /* PlayerSources.swift in Sources */,
 				C214387979EA6BD86FA9EE07 /* PlayerStartMuted.swift in Sources */,
@@ -3913,6 +3920,7 @@
 				57AD4A892698CD195F736933 /* PlayerChannels.swift in Sources */,
 				BC7D599213F347BB245AD337 /* PlayerControls.swift in Sources */,
 				5CAE176F68875F1B290E66AA /* PlayerEpisodes.swift in Sources */,
+				F380F61DFB1EE9CC86C03A30 /* PlayerIcons.swift in Sources */,
 				0B516823BB06F6D8E86CF5EE /* PlayerPanel.swift in Sources */,
 				964961BF003F18D540118467 /* PlayerSources.swift in Sources */,
 				68230541C89329881739D8D6 /* PlayerStartMuted.swift in Sources */,
