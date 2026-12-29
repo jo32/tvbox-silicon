@@ -39,3 +39,19 @@ private let novelListeningRoot: Void = {
     }
 }()
 private func prepareNovelListeningTests() { novelListeningRoot }
+
+/// A site that lists its newest chapter first still plays in the story's order (#10969); a list in order stays.
+@Test func listeningQueueFollowsTheStory() throws {
+    let book = NovelBook(sourceKey: "a", url: "https://a.example/book", name: "X")
+    func titles(_ names: [String], from index: Int) -> (all: [String], start: String) {
+        let chapters = names.enumerated().map { NovelChapter(index: $0.offset, title: $0.element, url: "https://a.example/\($0.offset)") }
+        let queue = NovelListening.queue(book: book, chapters: chapters, from: index)
+        let shown = queue.tracks.compactMap { $0.source.flatMap(NovelListening.item)?.chapter.title }
+        return (shown, shown[queue.index])
+    }
+    let story = ["序", "《X》第001-005集", "《X》第006-010集", "《X》第011-015集", "《X》第016-020集"]
+    let newest = titles(story.reversed(), from: 1)
+    #expect(newest.all == story)
+    #expect(newest.start == "《X》第011-015集")
+    #expect(titles(story, from: 1).all == story)
+}
