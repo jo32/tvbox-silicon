@@ -155,11 +155,15 @@ import TVCore
 
     private func fetchPopular(force: Bool, freshFor: TimeInterval) async {
         await restore()
+        let kept = popular
         let outcome = await answers.refresh(key(List.popular), freshFor: popular.isEmpty ? 0 : freshFor, force: force) {
             // Past the device's HTTP cache every time: the accounts site's edge stretches these answers' max-age to
             // 4 hours on a cache hit, and the list kept here already covers the time in between.
             let list = try await Audience.popular(reload: true)
+            // A title TMDB has no Chinese name for keeps the kept list's, instead of flipping to its
+            // original name as the fresh list lands (#10754).
             return await DiscoverTitles.items(list.works.compactMap { $0.title }.prefix(Self.popularShown)).compactMap { $0 }
+                .keepingKeptNames(from: kept)
         }
         if case .fetched(let found) = outcome, popular != found { popular = found }
     }
@@ -168,8 +172,9 @@ import TVCore
         await share("upcoming", again: force) {
             await self.restore()
             let language = self.language
+            let kept = self.upcoming
             let outcome = await self.answers.refresh(self.key(List.upcoming), freshFor: self.upcoming.isEmpty ? 0 : freshFor, force: force) {
-                try await TMDBUpcoming.list(language: language, reload: force)
+                try await TMDBUpcoming.list(language: language, reload: force).keepingKeptNames(from: kept)
             }
             if case .fetched(let found) = outcome { self.upcoming = found }
         }
@@ -236,7 +241,7 @@ import TVCore
         let answers = answers
         func fresh(_ shown: Bool) -> TimeInterval { shown ? freshFor : 0 }
         var asked = Set<TMDBCatalog.Feed>()
-        let pending = (first + Self.feeds).filter { asked.insert($0).inserted }.map { feed in (feed, key(List.feed(feed)), fresh(page(feed) != nil)) }
+        let pending = (first + Self.feeds).filter { asked.insert($0).inserted }.map { feed in (feed, key(List.feed(feed)), fresh(page(feed) != nil), page(feed)) }
         async let metadata = answers.refresh(key(List.collections), freshFor: fresh(collections != nil), force: refresh) {
             try await TMDBCatalog.collections(language: language, reload: refresh)
         }
@@ -246,10 +251,12 @@ import TVCore
         await withTaskGroup(of: (TMDBCatalog.Feed, AnswerCache.Outcome<TMDBCatalog.Page>).self) { group in
             var remaining = pending.makeIterator()
             func ask() {
-                guard let (feed, key, freshFor) = remaining.next() else { return }
+                guard let (feed, key, freshFor, kept) = remaining.next() else { return }
                 group.addTask {
                     (feed, await answers.refresh(key, freshFor: freshFor, force: refresh) {
-                        try await TMDBCatalog.page(feed, language: language, reload: refresh)
+                        // Merged before it is kept on disk, so the next visit opens on the Chinese
+                        // name too, not only this one (#10754).
+                        try await TMDBCatalog.page(feed, language: language, reload: refresh).keepingKeptNames(from: kept)
                     })
                 }
             }
