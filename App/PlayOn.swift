@@ -299,10 +299,14 @@ struct PlayOnButton: View {
         let title = show.isEmpty || playing.name.contains(show) ? (playing.name.isEmpty ? show : playing.name)
             : playing.name.isEmpty ? show : show + " · " + playing.name
         sending = device.name
+        let session = self.session
         Task {
             defer { sending = nil }
             do {
-                try await cast.cast(playing, title: title, from: position, to: device)
+                // The TV's place goes to the session that sent it, as local playback's does (#10755).
+                try await cast.cast(playing, title: title, from: position, to: device) { position, duration, paused, final in
+                    session.castProgress(position: position, duration: duration, paused: paused, final: final)
+                }
                 sent(device.name)
             } catch is CancellationError {
                 // Another cast, Play Here or the player closing called this one off: nothing went wrong.

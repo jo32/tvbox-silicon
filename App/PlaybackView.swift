@@ -221,6 +221,9 @@ import CoreAudio
     /// The Emby, Jellyfin or Plex item playing (#3658), which hears how far playback got, and the reports sent so far.
     @ObservationIgnored private var serverItem: MediaServerItem?
     @ObservationIgnored private var serverSession = MediaServerReportSession()
+    /// Where a TV cast reached (#10755), while this device sits paused where the cast began: the paused
+    /// place must not overwrite the TV's in history. Cleared when playback here resumes or a new video begins.
+    @ObservationIgnored private var castPlace: Double?
 
     /// Skips the source's credits playing now: to their end, or for ending credits that run out the video, to the end.
     func skipSourceSegment(_ marker: PlaybackSkip? = nil) {
@@ -4317,6 +4320,8 @@ import CoreAudio
             time = completed && length.isFinite ? length : item.currentTime().seconds
         }
         guard time.isFinite, time >= 1 else { return }
+        // While a TV plays this, here is paused where the cast began; that is not where the viewer is (#10755).
+        if let castPlace, !completed, time < castPlace - 0.25 { return }
         if let playing { recordCachedPlayback?(playing, time, length.isFinite ? length : 0) }
         guard let context = historyContext else { return }
         if lastHistoryPosition.map({ abs($0 - time) >= 0.25 }) ?? true {
@@ -4330,6 +4335,8 @@ import CoreAudio
     /// scrobbler sends it off the main thread and asks Incognito first. `item` is the episode's own, which the queue may
     /// already have moved past.
     private func scrobble(_ event: TraktScrobbleSession.Event, item: AVPlayerItem? = nil) {
+        // Playing here again ends the cast's claim on history: where this device is counts from now (#10755).
+        if event == .playing { castPlace = nil }
         // A source set to Don't Save tells nobody either (`SourceHistoryMode`).
         guard Incognito.remembers(playing: historyContext) else { return }
         // A media server hears the same events, and where playback is every few seconds between them (`sample`).
@@ -4389,6 +4396,29 @@ import CoreAudio
     private func reportToServer(_ event: MediaServerReportSession.Event, item: AVPlayerItem? = nil) {
         guard let serverItem, Incognito.remembers(playing: historyContext), let place = reportedPlace(ended: event == .ended, item: item),
               let report = serverSession.next(event, position: place.time, duration: place.length, now: Date()) else { return }
+        MediaServerReporter.shared.report(report, for: serverItem)
+    }
+
+    /// Where a TV cast reached (#10755), recorded as local playback records it: history, and the Emby,
+    /// Jellyfin or Plex server's reports, from the TV's place instead of this device's paused one. The cast
+    /// calls this at most every ten seconds, on each pause and resume, and once when it ends (`final`:
+    /// stopped, or the player closed while the TV plays on), so nothing here writes on the poll's rhythm.
+    func castProgress(position time: Double, duration length: Double, paused: Bool, final: Bool) {
+        // Playback here again (another episode, say) means the TV's place is no longer this video's.
+        guard time.isFinite, time >= 1, !isBroadcast, self.paused || final else { return }
+        castPlace = time
+        if let playing { recordCachedPlayback?(playing, time, length.isFinite ? length : 0) }
+        if let context = historyContext, lastHistoryPosition.map({ abs($0 - time) >= 0.25 }) ?? true {
+            lastHistoryPosition = time
+            history.record(context, position: time, duration: length.isFinite ? length : 0)
+        }
+        // This device paused as the cast began, which the server heard; the TV playing is a resume to it,
+        // then its clock and pauses, and a stop when the cast ends. `MediaServerReportSession` throttles
+        // the clock to its interval and marks watched at its share, as for local playback.
+        let event: MediaServerReportSession.Event = final ? .closed : paused ? .paused
+            : serverSession.paused ? .playing : .tick
+        guard let serverItem, Incognito.remembers(playing: historyContext),
+              let report = serverSession.next(event, position: time, duration: length, now: Date()) else { return }
         MediaServerReporter.shared.report(report, for: serverItem)
     }
 
@@ -4460,6 +4490,7 @@ import CoreAudio
         traktPlayback = live || !scrobblesToTrakt || !Trakt.isAvailable ? nil : Self.traktPlayback(channel, key: skipMatchKey?(channel))
         audiencePlayback = live || !scrobblesToTrakt ? nil : Self.traktPlayback(channel, key: skipMatchKey?(channel))
         serverSession = MediaServerReportSession()
+        castPlace = nil
         serverItem = live ? nil : MediaServerPlayback.item(for: channel.url)
         position = 0; duration = 0
         upcomingAttempted = false
