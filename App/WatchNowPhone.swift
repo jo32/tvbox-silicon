@@ -9,6 +9,9 @@ struct WatchNowPhonePage: View {
     @Environment(\.colorScheme) private var systemScheme
     @StoredSetting(HeroTintPreference.key) private var usesPosterTint = HeroTintPreference.standard
     @StoredSetting(HomeHeroPosterPreference.key) private var showsHomeHeroPoster = HomeHeroPosterPreference.standard
+    /// Pinned Sources folded away (#10538), kept between visits; the classic page reads the same
+    /// key (`HomeView`). Expanded until folded, so nothing changes for anyone who never folds it.
+    @StoredSetting("watchNow.pinnedSourcesCollapsed") private var pinnedCollapsed = false
     @Environment(\.openRoute) private var openRoute
     private var openSection = SectionOpener()
     let config: Subscription
@@ -197,10 +200,40 @@ struct WatchNowPhonePage: View {
             let pinned = store.orderedSites(config).filter { store.pinnedSources.contains($0, origin: config.origin) }
             if !pinned.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
-                    WatchNowPhoneHeading(title: L10n.text("Pinned Sources"), action: { openSection(.sites) })
-                        // The cards below have their own pin menu (#5899); put the section jump on the
-                        // heading instead, so a long press on a card shows only that card's menu.
-                        .contextMenu { jumpMenu(in: section, jump: jump) }
+                    // The name folds the grid away (#10538); the arrow at the end still opens Sources,
+                    // as the whole heading did. The cards below have their own pin menu (#5899), so
+                    // the section jump stays on the heading, not on a card.
+                    HStack(spacing: 8) {
+                        Button {
+                            withAnimation(.smooth) { pinnedCollapsed.toggle() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(L10n.text("Pinned Sources"))
+                                    .font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1)
+                                if pinnedCollapsed {
+                                    Text("\(pinned.count)").font(.system(size: 14)).foregroundStyle(.secondary)
+                                }
+                                Image(systemName: "chevron.down").font(.system(size: 14, weight: .semibold))
+                                    .rotationEffect(.degrees(pinnedCollapsed ? -90 : 0))
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(L10n.text(pinnedCollapsed ? "Collapsed" : "Expanded"))
+                        .accessibilityIdentifier("home.pinnedSources.toggle")
+                        Spacer()
+                        Button { openSection(.sites) } label: {
+                            Image(systemName: "chevron.forward").font(.system(size: 14, weight: .semibold))
+                                .frame(width: 36, height: DiscoverLayout.headingHeight).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("Pinned Sources"))
+                    }
+                    .padding(.horizontal, DiscoverLayout.gutter)
+                    .frame(height: DiscoverLayout.headingHeight, alignment: .top)
+                    .accessibilityAddTraits(.isHeader)
+                    .contextMenu { jumpMenu(in: section, jump: jump) }
+                    if !pinnedCollapsed {
                     LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
                         ForEach(pinned) { site in
                             RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, marksPinned: false) }
@@ -209,6 +242,7 @@ struct WatchNowPhonePage: View {
                         }
                     }
                     .padding(.horizontal, DiscoverLayout.gutter)
+                    }
                 }
                 .accessibilityIdentifier("home.pinnedSources")
             }
