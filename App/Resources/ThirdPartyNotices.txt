@@ -1186,6 +1186,11 @@ Changes: converted to Core ML at half precision, with the Fourier transform and 
 level of each band moved outside the network (Scripts/music-enhance/convert.py). The
 converted model is offered under the same licence. Its authors don't endorse this app.
 
+cloudflared
+https://github.com/cloudflare/cloudflared
+Apache License 2.0. Connect Agents' tunnel (AgentTunnel, AgentTunnelLink) is a Swift client
+written after its Quick Tunnel protocol, with Cloudflare's origin root certificates.
+
 Exact source revisions, source URLs, build inputs and platform modifications
 are recorded in Scripts/build-apple-*.sh and Runtime/AppleRuntime/patches.
 These notices do not replace the accompanying upstream licence texts.

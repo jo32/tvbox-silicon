@@ -21,6 +21,10 @@ struct AssistantServerView: View {
         Binding(get: { server.usesRelay }, set: { on in withAnimation(ContinuousMotion.settle) { server.usesRelay = on } })
     }
 
+    private var throughCloudflare: Binding<Bool> {
+        Binding(get: { server.usesTunnel }, set: { on in withAnimation(ContinuousMotion.settle) { server.usesTunnel = on } })
+    }
+
     private static var about: String {
         L10n.text("Claude Code, Codex, Cursor and other agents can control Yingxia on this device: search, play, change settings and manage sources. They need no model set up here.")
     }
@@ -30,8 +34,11 @@ struct AssistantServerView: View {
     private static var promptNote: String {
         L10n.text("Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on your computer. It holds the key to this app: give it only to your own agent.")
     }
-    private static var networkNote: String {
-        L10n.text("With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi.")
+    private var networkNote: String {
+        if server.usesRelay, server.usesTunnel {
+            return L10n.text("The computer can be on any network. Messages go through Cloudflare's free tunnel, whose address can take 20 minutes to work. Whenever the tunnel doesn't work, they go through Yingxia's server, if you're signed in to your Yingxia account.")
+        }
+        return L10n.text("With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi.")
     }
     private var status: String {
         if server.isReady {
@@ -46,7 +53,21 @@ struct AssistantServerView: View {
     private var reach: String {
         if !server.usesRelay { return L10n.text("Off") }
         if needsSignIn { return L10n.text("Not Signed In") }
-        return L10n.text(server.relayState == .connected ? "Connected" : "Connecting…")
+        if server.usesTunnel {
+            if server.tunnelState == .connected { return L10n.text(server.hasNewAddress ? "New address: copy the prompt again" : "Connected through Cloudflare") }
+            if server.relayState == .connected { return L10n.text("Connected through Yingxia for now") }
+            switch server.tunnelStep {
+            case .asking: return L10n.text("Getting an address…")
+            case .dialing: return L10n.text("Connecting to Cloudflare…")
+            case .waiting(let minutes): return L10n.text("Waiting for the address to work (%@ min)…", String(minutes))
+            case .checking: return L10n.text("Checking the address…")
+            case .failed(let why): return L10n.text("Couldn't connect (%@). Trying again…", why)
+            case .resting(let until): return L10n.text("Cloudflare has no address for now. Trying again at %@.", until.formatted(date: .omitted, time: .shortened))
+            case nil: break
+            }
+        }
+        if server.relayState == .connected { return L10n.text("Connected through Yingxia") }
+        return L10n.text("Connecting…")
     }
     private var problem: String? {
         guard !server.isReady, case .failed(let why) = server.state else { return nil }
@@ -75,8 +96,9 @@ struct AssistantServerView: View {
                 TVSettingsSection(footer: Self.asksNote) {
                     TVSettingsToggle(title: L10n.text("Ask Before Changes"), isOn: asks)
                 }
-                TVSettingsSection(title: L10n.text("MCP Server"), footer: reach + "\n" + Self.networkNote) {
+                TVSettingsSection(title: L10n.text("MCP Server"), footer: reach + "\n" + networkNote) {
                     TVSettingsToggle(title: L10n.text("Connect from Anywhere"), isOn: fromAnywhere)
+                    if server.usesRelay { TVSettingsToggle(title: L10n.text("Cloudflare Tunnel"), isOn: throughCloudflare) }
                     if server.usesRelay, needsSignIn { TVSettingsLink(title: L10n.text("Sign In to Yingxia")) { AccountView() } }
                     TVSettingsAction(title: L10n.text("New Key")) { server.renewKey() }
                 }
@@ -113,10 +135,17 @@ struct AssistantServerView: View {
                         .settingsSwitch()
                         .accessibilityIdentifier("assistant.server.asks")
                 }
-                SettingsGroup(footer: Self.networkNote) {
+                SettingsGroup(footer: networkNote) {
                     Toggle(isOn: fromAnywhere) { FormLabel(symbol: "globe", tint: .blue, title: L10n.text("Connect from Anywhere"), subtitle: reach) }
                         .settingsSwitch()
                         .accessibilityIdentifier("assistant.server.relay")
+                    if server.usesRelay {
+                        Toggle(isOn: throughCloudflare) {
+                            FormLabel(symbol: "cloud.fill", tint: .blue, title: L10n.text("Cloudflare Tunnel"))
+                        }
+                        .settingsSwitch()
+                        .accessibilityIdentifier("assistant.server.tunnel")
+                    }
                     if server.usesRelay, needsSignIn {
                         FormLink(symbol: "person.crop.circle", tint: .blue, title: L10n.text("Sign In to Yingxia")) { AccountView() }
                     }
@@ -203,9 +232,9 @@ private struct AssistantServerDetailsView: View {
     var body: some View {
         SettingsPage(title: L10n.text("MCP Server"), glassCards: true) {
             SettingsGroup(footer: L10n.text("For MCP clients that take an address: send the key as a bearer token. The prompt needs none of this.")) {
-                if let url = server.relayAddress {
+                if let url = server.farAddress {
                     AssistantCopyRow(symbol: "link", tint: .indigo, title: L10n.text("Internet Address"),
-                                     shown: L10n.text(server.relayState == .connected ? "Connected" : "Connecting…"), text: url)
+                                     shown: L10n.text(server.isFarReady ? "Connected" : "Connecting…"), text: url)
                 }
                 #if os(macOS)
                 address("desktopcomputer", L10n.text("This Mac"), "127.0.0.1")
