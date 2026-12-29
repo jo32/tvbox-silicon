@@ -521,16 +521,22 @@ struct SourcesLibraryView: View {
                                    refresh: store.hasRefreshableSources ? { Task { await store.refreshSubscriptions() } } : nil,
                                    add: openAdd)
                     // A failed add or refresh; a good one shows on the cards themselves.
-                    if let message = store.importError { StatusNotice(text: message) } else { RefreshFailuresNotice() }
+                    if let message = store.importError { StatusNotice(text: message).transition(ContinuousMotion.panelTransition) } else { RefreshFailuresNotice() }
                     overviewSubscriptions.padding(.top, OverviewMetrics.sectionGap)
                     overviewLibrary(sourceCount: sites.count).padding(.top, OverviewMetrics.sectionGap)
                 }
             }
+            // The notice makes room for itself.
+            .animation(ContinuousMotion.settle, value: store.importError)
             // One column on a wide iPad or Mac window: the tiles stop at four across rather than stretching.
             .frame(maxWidth: OverviewMetrics.width, alignment: .leading)
             .frame(maxWidth: .infinity)
             .environment(\.overviewRoomy, overviewRoomy)
         }
+        #if os(macOS)
+        // The library gives way to what the find field finds, and comes back.
+        .macCrossfade(needle.isEmpty)
+        #endif
         .tabTitle(L10n.text("Sources"))
         .modifier(ClipboardSubscriptions())
         // Another page sent the viewer to a part of the library (Music Settings' Music Sources row): open its page.
@@ -791,6 +797,7 @@ struct SourcesLibraryView: View {
                 RouteLink { SourcesLibraryView(page: .manage) } label: {
                     OverviewRow(symbol: SourcesPage.manage.icon, title: SourcesPage.manage.title)
                         .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+                        .growsIntoPage(cornerRadius: OverviewMetrics.tileRadius)
                 }
                 .buttonStyle(OverviewPressStyle())
                 .accessibilityIdentifier("sources.row.manage")
@@ -801,6 +808,7 @@ struct SourcesLibraryView: View {
             RouteLink { DiagnosticsView() } label: {
                 OverviewRow(symbol: "k-sliders-indigo", title: L10n.text("Diagnostic Logs"))
                     .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+                    .growsIntoPage(cornerRadius: OverviewMetrics.tileRadius)
             }
             .buttonStyle(OverviewPressStyle())
             .accessibilityIdentifier("sources.row.diagnostics")
@@ -944,6 +952,8 @@ struct SourcesLibraryView: View {
                 }
             }
             #if !os(tvOS)
+            // Sorted, moved, added or removed, a card goes to its new place.
+            .animation(ContinuousMotion.rows, value: items.map(\.id))
             .modifier(SwitchRoom(size: $switchSize))
             #endif
         }
@@ -1215,12 +1225,12 @@ struct SourcesLibraryView: View {
         // still a drive to sign in to (#4010).
         let shownDrives = hidesSignedOut && connected > 0 ? providers.filter { $0.isSignedIn(accounts) } : providers
         let profile = store.profile
-        let entries = shownDrives.map(DriveEntry.provider) + servers.map(DriveEntry.server)
+        let entries = CloudDrivePins.arrange(shownDrives.map(DriveEntry.provider) + servers.map(DriveEntry.server), pinned: drivePins, key: \.id)
         return LibrarySection(id: "drives", title: L10n.text("Cloud Drives"), count: connected,
                               countLabel: L10n.text("%lld connected", connected),
                               footer: LibraryNote.drives(store.extrasUnlocked)) {
             LibraryGrid(minimum: LibraryMetrics.tileMin) {
-                ForEach(CloudDrivePins.arrange(entries, pinned: drivePins, key: \.id)) { entry in
+                ForEach(entries) { entry in
                     switch entry {
                     case .provider(let provider):
                         let signedIn = provider.isSignedIn(accounts)
@@ -1302,6 +1312,9 @@ struct SourcesLibraryView: View {
                 .tileButton()
                 .accessibilityIdentifier("sources.addServer")
             }
+            #if !os(tvOS)
+            .animation(ContinuousMotion.rows, value: entries.map(\.id))
+            #endif
             driveTVTiles
             #if !os(tvOS)
             // The switch is offered when there is something to hide and something to keep (#4010).
@@ -1416,6 +1429,7 @@ struct SourcesLibraryView: View {
                 .accessibilityIdentifier("sources.playFile")
                 PhotosVideoTile(failure: $localError)
             }
+            .animation(ContinuousMotion.rows, value: localFolders.map(\.id))
         }
     }
 
@@ -2499,7 +2513,7 @@ private struct OverviewHeader: View {
                             .contentTransition(.numericText())
                             .lineLimit(1).minimumScaleFactor(0.6)
                         Spacer(minLength: 0)
-                        status.padding(.top, 6)
+                        status.padding(.top, 6).animation(.smooth(duration: 0.2), value: importing)
                     }
                     // Under the number, the card's whole width: the pill beside the number would cut it short.
                     Text(subtitle(unit: headline.unit))
@@ -2696,6 +2710,7 @@ private struct SubscriptionCover: View {
         .overlay { shape.strokeBorder(.white.opacity(0.14), lineWidth: 1) }
         .saturation(entry.enabled ? 1 : 0)
         .opacity(entry.enabled ? 1 : 0.6)
+        .growsIntoPage(cornerRadius: OverviewMetrics.coverRadius, panel: false)
         .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
         #if os(iOS)
         .contentShape(.contextMenuPreview, shape)
@@ -2749,6 +2764,7 @@ private struct LibraryTile: View {
         .frame(height: OverviewMetrics.tileHeight(roomy: roomy), alignment: .topLeading)
         // The page's plain panel: the Kubai artwork carries the colour, as on the Manage row under the tiles.
         .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+        .growsIntoPage(cornerRadius: OverviewMetrics.tileRadius)
         .contentShape(shape)
         .accessibilityElement(children: .combine)
     }
@@ -3109,6 +3125,15 @@ struct LibrarySurface: View {
     var focused: Bool
     var radius: CGFloat = LibraryMetrics.cardRadius
     var strength: Double = 1
+    #if os(macOS)
+    @Environment(\.cardFlies) private var flies
+    #endif
+    #if !os(tvOS)
+    private func panel(_ shape: RoundedRectangle) -> some View {
+        Color.clear.contentPanel(cornerRadius: radius)
+            .overlay { shape.strokeBorder(.white.opacity(0.08), lineWidth: 1) }
+    }
+    #endif
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         #if os(tvOS)
@@ -3117,8 +3142,11 @@ struct LibrarySurface: View {
         }
         .overlay { shape.strokeBorder(.white.opacity(focused ? 0 : 0.08), lineWidth: 1) }
         #else
-        Color.clear.contentPanel(cornerRadius: radius)
-            .overlay { shape.strokeBorder(.white.opacity(0.08), lineWidth: 1) }
+        #if os(macOS)
+        if flies { Color.clear } else { panel(shape) }
+        #else
+        panel(shape)
+        #endif
         #endif
     }
 }
@@ -3153,6 +3181,7 @@ private struct SubscriptionCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: .clear, focused: focused) }
         .opacity(entry.enabled ? 1 : 0.7)
+        .growsIntoPage(cornerRadius: LibraryMetrics.cardRadius)
         .accessibilityElement(children: .combine)
     }
 
@@ -3412,6 +3441,7 @@ private struct CollectionCard: View {
         .padding(LibraryMetrics.padding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: style.tint, focused: focused) }
+        .growsIntoPage(cornerRadius: LibraryMetrics.cardRadius)
         .accessibilityElement(children: .combine)
     }
     #if os(tvOS)
@@ -3792,6 +3822,7 @@ struct ConnectTile<Icon: View>: View {
         .padding(.horizontal, LibraryMetrics.padding * 0.8).padding(.vertical, LibraryMetrics.padding * 0.7)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: tint, focused: focused, strength: connected ? 1.2 : 0.45) }
+        .growsIntoPage(cornerRadius: LibraryMetrics.cardRadius)
         .accessibilityElement(children: .combine)
     }
     private func name(_ ink: FocusInk) -> some View {
@@ -3847,6 +3878,7 @@ private struct LibraryRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: tint, focused: focused, strength: 0.6) }
         .opacity(dimmed ? 0.7 : 1)
+        .growsIntoPage(cornerRadius: LibraryMetrics.cardRadius)
         .accessibilityElement(children: .combine)
     }
     #if os(tvOS)

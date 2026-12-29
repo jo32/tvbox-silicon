@@ -1888,6 +1888,7 @@ struct PosterImage: View {
     @StoredSetting(DataSaver.key) private var dataSaver = false
     @State private var networkRound = 0
     #if os(macOS)
+    @Environment(\.coverPicture) private var coverPicture
     @Environment(\.displayScale) private var displayScale
     #endif
     private var resource: PosterResource? {
@@ -1954,6 +1955,9 @@ struct PosterImage: View {
     private func cover(_ request: Request) -> some View {
         let drawn = shown(request)
         let blank = drawn == nil
+        #if os(macOS)
+        coverPicture?.picture = drawn?.image
+        #endif
         return artwork(drawn)
         .contentShape(.rect)
         .onAppear { if failed { retries += 1 } }

@@ -12,8 +12,18 @@ esac
 FRAMEWORK="$SRCROOT/build/ThreeRTFilm/$SLICE/ThreeRT.framework"
 COPY="$APP/Frameworks/ThreeRT.framework"
 STAMP="${DERIVED_FILE_DIR:-$TARGET_TEMP_DIR}/embed-threert.stamp"
+# A test build in a worktree that never made it takes the newest one another worktree of this clone has: without it the store's
+# line can't be pulled, swiped or turned. A release uses only its own.
+if [ ! -f "$FRAMEWORK/ThreeRT" ] && [ "${CONFIGURATION:-}" != Release ]; then
+  while IFS= read -r TREE; do
+    OTHER="$TREE/build/ThreeRTFilm/$SLICE/ThreeRT.framework"
+    [ -f "$OTHER/ThreeRT" ] || continue
+    if [ ! -f "$FRAMEWORK/ThreeRT" ] || [ "$OTHER/ThreeRT" -nt "$FRAMEWORK/ThreeRT" ]; then FRAMEWORK=$OTHER; fi
+  done < <(git -C "$SRCROOT" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+  if [ -f "$FRAMEWORK/ThreeRT" ]; then echo "note: ThreeRT comes from $FRAMEWORK"; fi
+fi
 if [ ! -f "$FRAMEWORK/ThreeRT" ]; then
-  echo "note: No ThreeRT in this build (Scripts/build-apple-threert.sh); recaps show the website's film."
+  echo "warning: No ThreeRT in this build (Scripts/build-apple-threert.sh); recaps show the website's film and the store still pictures."
   rm -rf "$COPY" "$STAMP"
   exit 0
 fi
