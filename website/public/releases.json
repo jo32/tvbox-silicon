@@ -5,6 +5,8 @@
       "build": 109,
       "date": "2026-12-30",
       "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.70/Yingxia-1.8.70-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.70/Yingxia-1.8.70-macos-x86_64.dmg",
         "ios": "https://yingxia.getmegaportal.com/#install-ios"
       },
       "features": [
