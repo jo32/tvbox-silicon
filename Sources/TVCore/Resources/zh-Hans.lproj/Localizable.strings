@@ -5533,3 +5533,11 @@
 "Download Badge Pack" = "下载徽章包";
 "Delete Downloaded Badges" = "删除已下载的徽章";
 "%1$@ of %2$@ badge pictures downloaded" = "已下载 %2$@ 张徽章图片中的 %1$@ 张";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "这不是 AngelLive 的收藏备份文件。";
+"Import AngelLive Favorites" = "导入 AngelLive 收藏";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "添加 AngelLive 导出的收藏备份中的直播间。请先安装对应平台的插件。";
+"Added: %1$lld. Already in Favorites: %2$lld." = "已添加：%1$lld。已在收藏中：%2$lld。";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "%1$lld 个直播间缺少对应插件（%2$@）。安装后请重新导入。";
+"Skipped: %lld." = "已跳过：%lld。";

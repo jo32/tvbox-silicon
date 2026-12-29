@@ -5535,3 +5535,11 @@
 "Download Badge Pack" = "Download Badge Pack";
 "Delete Downloaded Badges" = "Delete Downloaded Badges";
 "%1$@ of %2$@ badge pictures downloaded" = "%1$@ of %2$@ badge pictures downloaded";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "This isn't an AngelLive favorites backup.";
+"Import AngelLive Favorites" = "Import AngelLive Favorites";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first.";
+"Added: %1$lld. Already in Favorites: %2$lld." = "Added: %1$lld. Already in Favorites: %2$lld.";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "No plugin installed for %1$lld rooms (%2$@). Install it and import again.";
+"Skipped: %lld." = "Skipped: %lld.";

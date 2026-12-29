@@ -5535,3 +5535,11 @@
 "Download Badge Pack" = "バッジパックをダウンロード";
 "Delete Downloaded Badges" = "ダウンロードしたバッジを削除";
 "%1$@ of %2$@ badge pictures downloaded" = "バッジ画像 %2$@ 枚中 %1$@ 枚をダウンロード済み";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "AngelLive のお気に入りバックアップではありません。";
+"Import AngelLive Favorites" = "AngelLive のお気に入りを読み込む";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "AngelLive から書き出したお気に入りバックアップの配信ルームを追加します。先に対応するプラットフォームのプラグインをインストールしてください。";
+"Added: %1$lld. Already in Favorites: %2$lld." = "追加：%1$lld 件。すでにお気に入りにあるもの：%2$lld 件。";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "%1$lld 件のルームに対応するプラグインがありません（%2$@）。インストールしてからもう一度読み込んでください。";
+"Skipped: %lld." = "スキップ：%lld 件。";
