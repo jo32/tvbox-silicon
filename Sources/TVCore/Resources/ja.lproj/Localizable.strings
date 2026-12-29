@@ -5366,6 +5366,9 @@
 "We'll remind you the day it opens" = "公開日にお知らせします";
 "Remind Me" = "通知する";
 "Turn Off Reminder" = "通知をオフにする";
+"Batch Reminders" = "まとめて通知";
+"Remind Me (%lld)" = "通知する（%lld）";
+"%lld reminders set" = "%lld件の通知を設定しました";
 "In theaters today" = "本日公開";
 /* Settings › Local Cache › AI Models */
 "AI Models" = "AIモデル";

@@ -26,6 +26,18 @@ public enum TMDBUpcoming {
         guard let date = item.date, AirSchedule.date(date) != nil else { return false }
         return date >= today
     }
+
+    /// What a batch reservation (#10832) still has to add: the works not already reserved, each once, in list order.
+    /// A film is reserved by favoriting it and a series by following it, so the two id sets are kept apart: film 1
+    /// being a favorite says nothing about series 1. Reserving the result and asking again takes nothing, which is
+    /// what makes the batch add-only and idempotent rather than a loop of toggles.
+    public static func unreserved(_ items: [TMDBCatalog.Item], followedShows: Set<Int>, followedTitles: Set<Int>) -> [TMDBCatalog.Item] {
+        var seen = Set<String>()
+        return items.filter { item in
+            seen.insert(item.key).inserted
+                && !(item.mediaType == .movie ? followedTitles.contains(item.id) : followedShows.contains(item.id))
+        }
+    }
 }
 
 /// The days the favorited films open, for their reminder (#9110). Kept beside the favorites and not in them, so the list's

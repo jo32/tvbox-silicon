@@ -5366,6 +5366,9 @@
 "We'll remind you the day it opens" = "개봉일에 알려 드립니다";
 "Remind Me" = "알림 받기";
 "Turn Off Reminder" = "알림 끄기";
+"Batch Reminders" = "일괄 알림";
+"Remind Me (%lld)" = "알림 받기(%lld)";
+"%lld reminders set" = "%lld개 알림이 설정되었습니다";
 "In theaters today" = "오늘 개봉";
 /* Settings › Local Cache › AI Models */
 "AI Models" = "AI 모델";

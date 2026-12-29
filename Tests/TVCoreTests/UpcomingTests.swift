@@ -19,6 +19,17 @@ import Testing
         #expect(!TMDBUpcoming.isComing(item(1, ""), today: "2026-12-26"))
     }
 
+    @Test func batchReserveTakesOnlyTheUnreservedOnce() {
+        // Film 1 and series 2 are already reserved; series 1 is a different work from film 1, and a work listed
+        // twice is taken once.
+        let list = [item(1, "2027-01-13"), item(2, "2027-01-14", .tv), item(3, "2027-01-15"),
+                    item(2, "2027-01-14", .tv), item(1, "2027-01-16", .tv), item(3, "2027-01-15")]
+        #expect(TMDBUpcoming.unreserved(list, followedShows: [2], followedTitles: [1]).map(\.id) == [3, 1])
+        // Once those are reserved too, the same batch takes nothing: it never toggles one back off.
+        #expect(TMDBUpcoming.unreserved(list, followedShows: [1, 2], followedTitles: [1, 3]).isEmpty)
+        #expect(TMDBUpcoming.unreserved([], followedShows: [], followedTitles: []).isEmpty)
+    }
+
     @Test func datesFollowTheFavorites() {
         let list = [item(1, "2027-01-13"), item(2, "2027-02-01"), item(3, "2027-03-01", .tv)]
         // A moved day replaces the old one, an unfavorited film goes, one not in the list keeps its day.

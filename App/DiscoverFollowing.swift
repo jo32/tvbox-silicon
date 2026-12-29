@@ -171,6 +171,34 @@ extension DiscoverFollowing {
         #endif
     }
 
+    /// Reserves several coming works at once (#10832), the batch form of the card's bell: add-only, so a work already
+    /// reserved is left exactly as it is and never toggled off, and the notification permission is asked for once for
+    /// the whole batch instead of once per work. Films keep their opening day the way `toggleFavorite` notes it.
+    @MainActor static func reserve(_ items: [TMDBCatalog.Item], in store: Store) {
+        let fresh = TMDBUpcoming.unreserved(items, followedShows: Set(store.followedShows.shows.map(\.id)),
+                                            followedTitles: Set(store.followedTitles.titles.map(\.id)))
+        guard !fresh.isEmpty else { return }
+        withAnimation(.snappy(duration: 0.2)) {
+            for item in fresh {
+                if item.mediaType == .movie { store.followedTitles.favorite(item) } else { store.followedShows.follow(item) }
+            }
+        }
+        #if os(tvOS)
+        DiscoverToast.shared.show(.reserved(fresh.count))
+        #else
+        let films = fresh.filter { $0.mediaType == .movie }
+        if !films.isEmpty { FollowNotifications.noteFilmDates(films, replacing: false, store: store) }
+        FollowNotifications.requestAuthorizationIfNeeded()
+        DiscoverToast.shared.show(.reserved(fresh.count))
+        if !films.isEmpty {
+            Task {
+                await FollowNotifications.refreshFilmDates(store: store)
+                await FollowNotifications.planAhead(store: store)
+            }
+        }
+        #endif
+    }
+
     @MainActor static func unfavorite(_ id: Int, in store: Store) {
         withAnimation(.snappy(duration: 0.25)) { store.followedTitles.unfavorite(id) }
     }
@@ -202,19 +230,22 @@ extension DiscoverFollowing {
         case followed, unfollowed
         /// A movie still to come, favorited; `reminds` where the app can say so on the day.
         case film(reminds: Bool)
+        /// Several coming works reserved in one batch (#10832).
+        case reserved(Int)
 
         var title: String {
             switch self {
             case .followed: L10n.text("Following Show")
             case .unfollowed: L10n.text("Unfollowed Show")
             case .film: L10n.text("Added to Favorites")
+            case .reserved(let count): L10n.text("%lld reminders set", count)
             }
         }
         var hint: String? {
             switch self {
             case .followed: L10n.text("New episodes show up in Following Calendar")
             case .film(reminds: true): L10n.text("We'll remind you the day it opens")
-            case .unfollowed, .film: nil
+            case .unfollowed, .film, .reserved: nil
             }
         }
     }
