@@ -1828,7 +1828,7 @@ struct MobilePlayerView: View {
                 }
             }) }
             // A live channel kept from the picture itself (#6587); the panel's Like tile does the same.
-            if showsFavorite {
+            if showsFavorite, !WatchTogether.shared.isLent(channel) {
                 Button { store.toggleFavorite(channel) } label: {
                     Image(systemName: store.isFavorite(channel) ? "heart.fill" : "heart")
                         .font(.playerGlyph).frame(width: 24, height: 24)
@@ -1936,7 +1936,7 @@ struct MobilePlayerView: View {
             state.fill = showsPictureSizeButton ? videoFill : nil
             state.aspect = showsPictureAspectButton ? pictureAspect : nil
         }
-        if session.isLive && showsFavoriteButton { state.favorite = .init(on: store.isFavorite(channel), channel: channel.name) }
+        if session.isLive && showsFavoriteButton && !WatchTogether.shared.isLent(channel) { state.favorite = .init(on: store.isFavorite(channel), channel: channel.name) }
         if pip.supported && allowsPictureInPicture { state.pip = .init(active: pip.active, canStart: pip.canStart) }
         state.source = offersSourceButton
         state.skipSettings = offersSkipButton

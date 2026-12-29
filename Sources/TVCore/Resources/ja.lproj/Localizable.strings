@@ -5628,3 +5628,12 @@
 
 /* Several subscriptions picked from files at once (#10799) */
 "Imported %lld subscriptions." = "%lld件のサブスクリプションを読み込みました。";
+"Share My Source with the Room" = "自分のソースをルームで共有";
+"Friends in this room can use your source while you're here." = "あなたがルームにいる間、友だちはあなたのソースを使えます。";
+"Your source can't be shared here. Friends need the title in their own sources." = "あなたのソースはここでは共有できません。友だちは自分のソースで見つける必要があります。";
+"%@ stopped sharing their source" = "%@さんがソースの共有を停止しました";
+"Opening %@'s source…" = "%@さんのソースを開いています…";
+"%@'s Source" = "%@さんのソース";
+"Couldn't open %@'s source" = "%@さんのソースを開けませんでした";
+"Use %@'s Source" = "%@さんのソースを使う";
+"Only in this room. Nothing is added to your subscriptions." = "このルームだけで使います。あなたの購読には追加されません。";

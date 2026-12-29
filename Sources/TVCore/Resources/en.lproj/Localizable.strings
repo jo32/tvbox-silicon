@@ -5628,3 +5628,12 @@
 
 /* Several subscriptions picked from files at once (#10799) */
 "Imported %lld subscriptions." = "Imported %lld subscriptions.";
+"Share My Source with the Room" = "Share My Source with the Room";
+"Friends in this room can use your source while you're here." = "Friends in this room can use your source while you're here.";
+"Your source can't be shared here. Friends need the title in their own sources." = "Your source can't be shared here. Friends need the title in their own sources.";
+"%@ stopped sharing their source" = "%@ stopped sharing their source";
+"Opening %@'s source…" = "Opening %@'s source…";
+"%@'s Source" = "%@'s Source";
+"Couldn't open %@'s source" = "Couldn't open %@'s source";
+"Use %@'s Source" = "Use %@'s Source";
+"Only in this room. Nothing is added to your subscriptions." = "Only in this room. Nothing is added to your subscriptions.";

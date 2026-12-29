@@ -199,7 +199,8 @@ export class WatchRoom {
   async alarm(): Promise<void> {
     const { room } = this, now = Date.now(), made = (await this.state.storage.get<number>("made")) ?? 0;
     if (!room) return;
-    if (prune(room, now)) this.tell([{ to: "all", message: { type: "people", people: room.people, host: room.host } }, ...rest(room, now)]);
+    const outs = prune(room, now);
+    if (outs.length) this.tell([...outs, ...rest(room, now)]);
     if ((room.people.length === 0 && now >= ((await this.state.storage.get<number>("empty")) ?? 0) + EMPTY) || now - made > AGE) {
       for (const socket of this.state.getWebSockets()) close(socket, 4004);
       this.room = undefined;

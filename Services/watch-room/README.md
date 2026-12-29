@@ -1,9 +1,13 @@
 # Watch Together rooms
 
 The Worker `yingxia-watch` (yingxia-watch.getmegaportal.com) keeps the rooms of Watch Together: who is there, what is said,
-which title is on, and where the picture is. No video passes through it, and it never learns where anyone plays from: a room
+which title is on, and where the picture is. No video passes through it. A room
 knows a title by its name, year, TMDB number and episode, or a live channel by its name. Every viewer's app finds that in the
 viewer's own sources.
+
+For friends who don't have the title, the host's app lends the room its subscription: the address, and which title in it. Only
+people seated in the room are sent it, never the invitation page. It is forgotten when the host turns it off or leaves, and
+with the room. Their apps use it in that room only, and add it to nothing. The host's sign-ins are never sent.
 
 | File | What it is |
 | --- | --- |

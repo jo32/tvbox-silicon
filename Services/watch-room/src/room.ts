@@ -1,8 +1,9 @@
 // What a Watch Together room is and what each message does to it. No sockets and no storage here, so the tests can run it
 // by itself; index.ts keeps it in a Durable Object.
 //
-// A room never holds an address anything plays from: only what the title is called. Every device plays it from its own
-// viewer's sources.
+// A title is only what it is called: every device plays it from its own viewer's sources. For those who don't have it, the
+// host's app may lend the room its subscription (`Shared`). Only the people seated in the room are told, and it goes with
+// the host or the room.
 
 export const SEATS = 10;
 /// How many of the last messages someone who joins late sees.
@@ -34,6 +35,17 @@ export interface Title {
   episodeName?: string;
 }
 
+/// The host's subscription, lent to the room, and where in it the title is.
+export interface Shared {
+  address: string;
+  /// The source's key and the title's ID there.
+  site?: string;
+  video?: string;
+  /// For live TV: the playlist's address.
+  list?: string;
+  by: string;
+}
+
 export interface Person {
   id: string;
   name: string;
@@ -59,6 +71,7 @@ export interface Room {
   locked: boolean;
   started: boolean;
   play: Play;
+  shared?: Shared;
   people: Person[];
   messages: Message[];
   next: number;
@@ -97,6 +110,30 @@ export function readTitle(value: unknown): Title | undefined {
   return JSON.parse(JSON.stringify(title)) as Title;
 }
 
+const address = (value: unknown): string | undefined => {
+  if (typeof value !== "string" || value.length > 1500) return undefined;
+  try {
+    const url = new URL(value);
+    // A name and password in it is someone's sign-in.
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? value : undefined;
+  } catch { return undefined; }
+};
+const key = (value: unknown, limit: number): string | undefined => (typeof value === "string" && value.length > 0 && value.length <= limit ? value : undefined);
+
+export function readShared(value: unknown, by: string): Shared | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const given = value as Record<string, unknown>, from = address(given.address);
+  if (!from) return undefined;
+  return JSON.parse(JSON.stringify({ address: from, site: key(given.site, 200), video: key(given.video, 800), list: address(given.list), by })) as Shared;
+}
+/// Whoever lent it is gone, or it was for another title. `off`: its owner took it back, so nobody goes on with it.
+const taken = (off = false): Out => ({ to: "all", message: { type: "shared", off } });
+function takeBack(room: Room): Out[] {
+  if (!room.shared || room.people.some((person) => person.id === room.shared!.by)) return [];
+  delete room.shared;
+  return [taken()];
+}
+
 export function create(code: string, pass: string, title: Title, host: string, now: number): Room {
   return { code, pass, title, host, locked: false, started: false, play: { playing: false, position: 0, at: now }, people: [], messages: [], next: 1, removed: [] };
 }
@@ -113,7 +150,7 @@ export function snapshot(room: Room, id: string, now: number): Record<string, un
 /// Takes a seat, or takes back the one still kept. Nothing when the room is full or the host removed them.
 export function join(room: Room, who: { id: string; name: string; avatar?: string }, now: number): Out[] | "full" | "removed" {
   if (room.removed.includes(who.id)) return "removed";
-  prune(room, now);
+  const outs = prune(room, now);
   const seated = room.people.find((person) => person.id === who.id);
   if (seated) {
     delete seated.away;
@@ -122,7 +159,7 @@ export function join(room: Room, who: { id: string; name: string; avatar?: strin
     if (room.people.length >= SEATS) return "full";
     room.people.push({ ...who, status: "choosing", joined: now });
   }
-  return [people(room)];
+  return [people(room), ...outs.filter((out) => out.message.type !== "people")];
 }
 
 /// The connection dropped: the seat is kept for a moment, so a tunnel or another network is not a goodbye.
@@ -146,16 +183,16 @@ export function leave(room: Room, id: string): Out[] {
   room.people = room.people.filter((person) => person.id !== id);
   if (room.people.length === before) return [];
   passOn(room);
-  return [people(room)];
+  return [people(room), ...takeBack(room)];
 }
 
-/// Lets go of the seats kept too long. True when someone went.
-export function prune(room: Room, now: number): boolean {
+/// Lets go of the seats kept too long.
+export function prune(room: Room, now: number): Out[] {
   const before = room.people.length;
   room.people = room.people.filter((person) => person.away === undefined || now - person.away < GRACE);
-  if (room.people.length === before) return false;
+  if (room.people.length === before) return [];
   passOn(room);
-  return true;
+  return [people(room), ...takeBack(room)];
 }
 
 /// The host left: whoever has been here longest is host. An empty room keeps its host, who may come back.
@@ -203,10 +240,26 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       if (!title || !controls) return [];
       // Every player goes on to the next episode by itself: only the first to say so changes anything.
       if (same(title, room.title)) return [];
+      // Where the host has one title says nothing about another. A playlist has every channel.
+      const other = title.kind !== "live" && !same({ ...title, episode: undefined, episodeName: undefined }, { ...room.title, episode: undefined, episodeName: undefined });
+      const lent = other && room.shared ? [taken()] : [];
+      if (other) delete room.shared;
       room.title = title;
       room.play = { playing: room.started, position: 0, at: now, by: id };
       for (const person of room.people) if (person.id !== id) person.status = "finding";
-      return [{ to: "all", message: { type: "title", title, play: room.play, now } }, people(room)];
+      return [{ to: "all", message: { type: "title", title, play: room.play, now } }, people(room), ...lent];
+    }
+    case "share": {
+      if (!isHost) return [];
+      if (message.shared === undefined || message.shared === null) {
+        if (!room.shared) return [];
+        delete room.shared;
+        return [taken(true)];
+      }
+      const shared = readShared(message.shared, id);
+      if (!shared) return [];
+      room.shared = shared;
+      return [{ to: "all", message: { type: "shared", shared } }];
     }
     case "chat": {
       const words = text(message.text, TEXT_LIMIT);

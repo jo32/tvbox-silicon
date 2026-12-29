@@ -110,6 +110,8 @@ import Observation
     /// Whether this source is covered on its own, or by its subscription being covered whole.
     public func coversSource(origin: URL, sourceKey: String) -> Bool {
         access(keyPath: \.isOn)
+        // Lent by a friend for one room (`LentSubscriptions`): it couldn't be opened again.
+        if LentSubscriptions.shared.contains(origin) { return true }
         return lock.withLock {
             // Asked for every card and every write: nothing covered costs nothing.
             if privateSubscriptions.isEmpty, privateSources.isEmpty { return false }
@@ -217,7 +219,7 @@ import Observation
     /// (`EpisodeSkipSettings.scope`), which names its source; any other key asks the kind alone.
     func remembers(title scope: String?) -> Bool {
         guard remembers else { return false }
-        guard lock.withLock({ !privateSources.isEmpty || !privateSubscriptions.isEmpty }), let scope, let parts = Self.parts(scope),
+        guard lock.withLock({ !privateSources.isEmpty || !privateSubscriptions.isEmpty }) || !LentSubscriptions.shared.isEmpty, let scope, let parts = Self.parts(scope),
               let origin = URL(string: parts[0]) else { return true }
         return !coversSource(origin: origin, sourceKey: parts[1])
     }

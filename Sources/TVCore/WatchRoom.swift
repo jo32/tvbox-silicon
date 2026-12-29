@@ -1,7 +1,8 @@
 import Foundation
 
 // Watch Together (App/WatchTogether*.swift, Services/watch-room): what a room is, as its server sends it, and the
-// connection to it. A room never holds an address anything plays from: everyone plays the title from their own sources.
+// connection to it. A title is only what it is called: everyone plays it from their own sources, or from the one the host
+// lends the room (`WatchShared`).
 
 /// The title a room watches, by what it is called.
 public struct WatchTitle: Codable, Hashable, Sendable {
@@ -147,11 +148,13 @@ public struct WatchRoom: Codable, Equatable, Sendable {
     public var play: WatchPlay
     public var people: [WatchPerson]
     public var messages: [WatchMessage]
+    /// The host's subscription, for whoever doesn't have the title.
+    public var shared: WatchShared?
 
     public init(code: String, pass: String = "", title: WatchTitle, host: String, locked: Bool = false, started: Bool = false,
-                play: WatchPlay = WatchPlay(playing: false, position: 0, at: 0), people: [WatchPerson], messages: [WatchMessage] = []) {
+                play: WatchPlay = WatchPlay(playing: false, position: 0, at: 0), people: [WatchPerson], messages: [WatchMessage] = [], shared: WatchShared? = nil) {
         self.code = code; self.pass = pass; self.title = title; self.host = host; self.locked = locked; self.started = started
-        self.play = play; self.people = people; self.messages = messages
+        self.play = play; self.people = people; self.messages = messages; self.shared = shared
     }
 
     /// The host first, then in the order they came.
@@ -196,11 +199,14 @@ public enum WatchEvent: Equatable, Sendable {
     case chat(WatchMessage)
     case react(by: String, WatchReaction)
     case lock(Bool)
+    /// `off`: its owner took it back, so nobody goes on with it.
+    case shared(WatchShared?, off: Bool)
 
     private struct Wire: Decodable {
         let type: String
         var you: String?, room: WatchRoom?, people: [WatchPerson]?, host: String?, play: WatchPlay?, seek: Bool?, title: WatchTitle?
         var message: WatchMessage?, by: String?, reaction: String?, locked: Bool?, sent: Double?, now: Double?
+        var shared: WatchShared?, off: Bool?
     }
     /// The server's own clock, when the message carries it.
     static func read(_ text: String) -> (event: WatchEvent?, sent: Double?, now: Double?)? {
@@ -214,6 +220,7 @@ public enum WatchEvent: Equatable, Sendable {
         case "chat": wire.message.map { .chat($0) }
         case "react": wire.by.flatMap { by in wire.reaction.flatMap(WatchReaction.init).map { .react(by: by, $0) } }
         case "lock": wire.locked.map { .lock($0) }
+        case "shared": .shared(wire.shared, off: wire.off ?? false)
         default: nil
         }
         return (event, wire.type == "time" ? wire.sent : nil, wire.now)
@@ -223,11 +230,13 @@ public enum WatchEvent: Equatable, Sendable {
 public enum WatchCommand: Sendable {
     case status(WatchPerson.Status), start(position: Double), play(playing: Bool, position: Double, seek: Bool), title(WatchTitle)
     case chat(String), react(WatchReaction), lock(Bool), host(String), remove(String), leave, time(Double)
+    /// Nil takes it back.
+    case share(WatchShared?)
 
     private struct Wire: Encodable {
         let type: String
         var status: String?, position: Double?, playing: Bool?, seek: Bool?, title: WatchTitle?, text: String?, reaction: String?
-        var locked: Bool?, person: String?, sent: Double?
+        var locked: Bool?, person: String?, sent: Double?, shared: WatchShared?
     }
     var text: String {
         let wire: Wire = switch self {
@@ -241,6 +250,7 @@ public enum WatchCommand: Sendable {
         case .host(let person): Wire(type: "host", person: person)
         case .remove(let person): Wire(type: "remove", person: person)
         case .leave: Wire(type: "leave")
+        case .share(let shared): Wire(type: "share", shared: shared)
         case .time(let sent): Wire(type: "time", sent: sent)
         }
         return (try? JSONEncoder().encode(wire)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"

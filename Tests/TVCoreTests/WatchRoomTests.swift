@@ -3,6 +3,44 @@ import Testing
 @testable import TVCore
 
 struct WatchRoomTests {
+    @Test func aSubscriptionIsLentOnlyFromAPublicAddress() throws {
+        for address in ["https://source.example/sub.json?key=1", "http://203.0.114.9:8080/a", "https://source.example/iptv.m3u%7CUser-Agent=okhttp", "http://[2606:4700::1]/a"] {
+            #expect(WatchShared(address: address) != nil, "\(address)")
+        }
+        for address in ["", "file:///tmp/a.json", "https://files.yingxia.invalid/a.json", "http://192.168.1.4/a", "http://10.0.0.2/a", "http://172.20.0.2/a", "http://127.0.0.1/a", "http://127.1/a",
+                        "http://2130706433/a", "http://0x7f.1/a", "http://100.100.1.1/a", "http://nas/a", "http://nas.local/a", "http://[::1]/a", "http://[fd00::1]/a", "http://[::ffff:192.168.1.4]/a",
+                        "https://me:secret@source.example/a", "https://source.example/a%7CCookie=x"] {
+            #expect(WatchShared(address: address) == nil, "\(address)")
+        }
+        #expect(WatchShared(address: "https://source.example/", list: "http://192.168.1.4/live.m3u") == nil)
+    }
+
+    @Test func whatTheHostLendsIsRead() throws {
+        let lent = try #require(WatchShared(address: "https://source.example/sub.json", site: "a", video: "42"))
+        #expect(WatchCommand.share(lent).text.contains("source.example") && WatchCommand.share(nil).text == #"{"type":"share"}"#)
+        let told = WatchEvent.read(#"{"type":"shared","shared":{"address":"https://source.example/sub.json","site":"a","video":"42","by":"x"}}"#)
+        guard case .shared(let shared?, off: false) = told?.event else { Issue.record("not read"); return }
+        #expect(shared.isSame(as: lent) && shared.by == "x")
+        #expect(WatchEvent.read(#"{"type":"shared","off":true}"#)?.event == .shared(nil, off: true))
+    }
+
+    @Test func aLentSourceGetsNothingAndIsNotRemembered() async throws {
+        let origin = try #require(URL(string: "https://lent-\(UUID().uuidString).example/sub.json"))
+        let suite = "lent-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let access = DriveAccess(defaults: UserDefaults(suiteName: suite)!, ask: { _ in Issue.record("asked"); return true },
+                                 loadVariables: { [SourceVariable(key: "token", value: "mine", config: nil)] }, loadCookies: { [] })
+        let incognito = Incognito(defaults: defaults)
+        #expect(await access.begin(config: origin).values["token"] == "mine")
+        #expect(incognito.remembers(.video, origin: origin, sourceKey: "a"))
+        LentSubscriptions.shared.add(origin)
+        #expect(await access.begin(config: origin).values.isEmpty)
+        #expect(!incognito.remembers(.video, origin: origin, sourceKey: "a"))
+        #expect(!incognito.remembers(title: EpisodeSkipSettings.scope(origin: origin, source: "a", video: "1")))
+        LentSubscriptions.shared.own([origin])
+        #expect(incognito.remembers(.video, origin: origin, sourceKey: "a"))
+    }
+
     @Test func liveChannelsAreFoundByName() {
         let mine = Channel(name: "CCTV1 HD", url: URL(string: "http://mine.example/1.m3u8")!)
         let title = WatchTitle(Channel(name: "CCTV-1 \u{7EFC}\u{5408}", url: URL(string: "http://theirs.example/key/1")!))

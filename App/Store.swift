@@ -168,8 +168,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Plays a live channel picked from `lineup`, with its playlist's guide.
     /// `source`: the playlist the list is, whose channel Play Last Channel opens next time (#3985).
     /// `shelf`: the list is the viewer's own (the favorites or the recent channels), not where channels come from.
-    func watch(_ channel: Channel, in lineup: LiveLineup, guide: LiveGuide? = nil, source: LiveSource? = nil, shelf: LiveShelf? = nil) {
-        if shelf == nil { liveBase = LiveBase(lineup: lineup, guide: guide, source: source) }
+    /// `lent`: a friend's playlist in a Watch Together room, which isn't where the viewer's channels come from.
+    func watch(_ channel: Channel, in lineup: LiveLineup, guide: LiveGuide? = nil, source: LiveSource? = nil, shelf: LiveShelf? = nil, lent: Bool = false) {
+        if shelf == nil, !lent { liveBase = LiveBase(lineup: lineup, guide: guide, source: source) }
         liveShelf = shelf
         liveLineup = lineup
         liveGuide = guide
@@ -225,7 +226,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Counts a live channel as watched once it has played for a moment.
     private func countRecentLive(_ channel: Channel) {
         recentLiveTask?.cancel()
-        guard channel.replay == nil, Incognito.remembers, liveLineup?.position(of: channel) != nil || LiveCatalog.isRoomAddress(channel.url) else { return }
+        guard channel.replay == nil, Incognito.remembers, !WatchTogether.shared.isLent(channel), liveLineup?.position(of: channel) != nil || LiveCatalog.isRoomAddress(channel.url) else { return }
         let source = liveShelf == nil && liveLineup?.position(of: channel) != nil ? liveLineupSource ?? "" : ""
         recentLiveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(RecentLiveChannels.settles))
@@ -2761,6 +2762,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let enabled = subscriptions.filter(\.enabled).compactMap { entry in
             documents[entry.address]?.filtered(sites: entry.sitesEnabled, live: entry.liveEnabled)
         }
+        LentSubscriptions.shared.own(enabled.map(\.origin))
         // Only an explicitly enabled subscription may supply service metadata. Ignore the old automatic cache.
         CloudSources.current = enabled.first(where: CloudSources.accepts)
         // Sources under the viewer's own names (#7202), so every place that names one says it.
@@ -2828,7 +2830,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let old = SearchHistory.decode(defaults.data(forKey: key) ?? Data())
         defaults.set(SearchHistory.encode(SearchHistory.adding(text, to: old)), forKey: key)
     }
-    func toggleFavorite(_ channel: Channel) { favorites.toggle(.live(channel)) }
+    func toggleFavorite(_ channel: Channel) {
+        // A friend's channel goes with the room; only taking a like back is left.
+        guard !WatchTogether.shared.isLent(channel) || isFavorite(channel) else { return }
+        favorites.toggle(.live(channel))
+    }
     func isFavorite(_ channel: Channel) -> Bool { favorites.contains(.live(channel)) }
 
     func catalogClient(for video: FavoriteVideo) -> CatalogClient? {
@@ -2995,7 +3001,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let saved = DownloadLibrary.shared.item(for: DownloadSource(site: client.site, videoID: video.id, episode: episode))
         let position = resumePosition ?? saved.flatMap { cachedProgress($0)?.resumePosition }
         let channel = episodeChannel(resolved, video: video, episode: episode, client: client, resumePosition: position)
-        remember(video, client: client.with(parses: subscription?.parseServices ?? client.parses), for: channel)
+        // A friend's source keeps its own subscription's parse services.
+        let parses = LentSubscriptions.shared.contains(client.origin) ? client.parses : subscription?.parseServices ?? client.parses
+        remember(video, client: client.with(parses: parses), for: channel)
         return channel
     }
 
@@ -3409,7 +3417,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let video = season ?? catalog.video
         guard video.episodes.contains(episode) else { return }
         let sameTitle = video.id == catalog.video.id
-        let client = sameTitle ? catalog.client : subscription.map { catalog.client.applying($0) } ?? catalog.client
+        let client = sameTitle || LentSubscriptions.shared.contains(catalog.client.origin) ? catalog.client : subscription.map { catalog.client.applying($0) } ?? catalog.client
         cancelEpisodeSelection()
         let request = episodeRequest
         resolvingEpisode = episode; episodeError = nil

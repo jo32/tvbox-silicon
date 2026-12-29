@@ -50,11 +50,11 @@ test("the next episode changes once, though every player goes on by itself", () 
 test("a dropped connection keeps its seat for a moment, and the host's place goes on", () => {
   const room = filled("a", "b");
   drop(room, "a", 1000);
-  assert.equal(prune(room, 1000 + GRACE - 1), false);
+  assert.deepEqual(prune(room, 1000 + GRACE - 1), []);
   join(room, who("a"), 2000);
   assert.equal(room.host, "a");
   drop(room, "a", 3000);
-  assert.equal(prune(room, 3000 + GRACE), true);
+  assert.equal(prune(room, 3000 + GRACE).length, 1);
   assert.equal(room.host, "b");
   leave(room, "b");
   assert.equal(room.host, "b", "an empty room keeps its host");
@@ -80,6 +80,23 @@ test("live TV: nobody pauses it, and a new channel takes everyone along", () => 
   assert.equal(room.play.playing, true);
   act(room, "b", { type: "title", title: { name: "CCTV-5", kind: "live" } }, 9000);
   assert.equal(room.title.name, "CCTV-5");
+});
+
+const LENT = { address: "https://source.example/sub.json?key=1", site: "a", video: "42" };
+test("the host's source is lent while the host is there", () => {
+  const room = filled("a", "b");
+  assert.deepEqual(act(room, "b", { type: "share", shared: LENT }, 0), [], "only the host lends");
+  for (const address of ["file:///x", "https://me:secret@source.example/", "", 4, "https://x.example/" + "a".repeat(1600)]) assert.deepEqual(act(room, "a", { type: "share", shared: { address } }, 0), []);
+  assert.deepEqual(act(room, "a", { type: "share", shared: { ...LENT, cookie: "x" } }, 0)[0].message, { type: "shared", shared: { ...LENT, by: "a" } });
+  act(room, "a", { type: "title", title: { ...TITLE, episode: 2 } }, 0);
+  assert.ok(room.shared, "the next episode is in the same place");
+  assert.equal(act(room, "a", { type: "title", title: { name: "Other", kind: "movie" } }, 0).at(-1)!.message.type, "shared");
+  assert.equal(room.shared, undefined);
+  act(room, "a", { type: "share", shared: LENT }, 0);
+  assert.deepEqual(act(room, "a", { type: "share" }, 0)[0].message, { type: "shared", off: true });
+  act(room, "a", { type: "share", shared: LENT }, 0);
+  assert.deepEqual(leave(room, "a").map((out) => out.message.type), ["people", "shared"]);
+  assert.equal(room.shared, undefined);
 });
 
 test("ten seats, and someone removed stays out", () => {
@@ -171,4 +188,19 @@ test("what the link shows", async () => {
   const summary = await (await mf.dispatchFetch(new URL(`/v1/rooms/${code}`, base))).text();
   assert.ok(!summary.includes(pass));
   assert.equal((await mf.dispatchFetch(new URL("/ZZZZ2222", base))).status, 404);
+});
+
+test("only the people in the room hear of the host's source", async () => {
+  const { code } = await open();
+  const ann: any = await enter(code, headers("Ann"));
+  await ann.next("hello");
+  ann.say({ type: "share", shared: LENT });
+  await ann.next("shared");
+  const bob: any = await enter(code, headers("Bob"));
+  assert.equal((await bob.next("hello")).room.shared.address, LENT.address);
+  for (const path of [`/v1/rooms/${code}`, `/${code}`]) assert.ok(!(await (await mf.dispatchFetch(new URL(path, base))).text()).includes("source.example"));
+  ann.say({ type: "leave" });
+  await bob.next("shared");
+  const cy: any = await enter(code, headers("Cy"));
+  assert.equal((await cy.next("hello")).room.shared, undefined);
 });

@@ -245,12 +245,14 @@ struct PlayerPanel: View {
             PlayerPanelTile(symbol: "arrow.clockwise", tint: .green, title: L10n.text("Refresh")) { session.refreshLive() }
                 .disabled(session.loading)
                 .accessibilityIdentifier("player.liveRefresh")
-            let on = store.isFavorite(channel)
-            PlayerPanelTile(symbol: on ? "heart.fill" : "heart", tint: .pink, title: L10n.text("Like"), toggle: on) {
-                store.toggleFavorite(channel)
+            if !WatchTogether.shared.isLent(channel) {
+                let on = store.isFavorite(channel)
+                PlayerPanelTile(symbol: on ? "heart.fill" : "heart", tint: .pink, title: L10n.text("Like"), toggle: on) {
+                    store.toggleFavorite(channel)
+                }
+                .accessibilityIdentifier("player.favoriteOption")
             }
-            .accessibilityIdentifier("player.favoriteOption")
-        } else if !inline, let context = channel.historyContext {
+        } else if !inline, let context = channel.historyContext, !LentSubscriptions.shared.contains(context.origin) {
             // The title's own Like (#6428), as the history row saves it.
             let item = context.favoriteItem()
             let on = store.favorites.contains(item)

@@ -187,6 +187,7 @@ struct WatchLobby: View {
     @ViewBuilder private var menu: some View {
         if together.isHost {
             Toggle(L10n.text("Only Host Controls Playback"), menuIcon: "lock.fill", isOn: Binding(get: { together.room?.locked ?? false }, set: { together.setLocked($0) }))
+            Toggle(L10n.text("Share My Source with the Room"), menuIcon: "square.and.arrow.up", isOn: Binding(get: { together.sharesSource }, set: { together.setSharesSource($0) }))
         }
         Button(L10n.text("Join Another Room\u{2026}"), menuIcon: "arrow.right") { typed = ""; asksCode = true }
         Button(L10n.text("Leave Room"), menuIcon: "rectangle.portrait.and.arrow.right", role: .destructive) { together.leave() }
@@ -229,10 +230,15 @@ struct WatchLobby: View {
     @ViewBuilder private var source: some View {
         switch together.finding {
         case .looking:
-            HStack(spacing: 6) { ProgressView().controlSize(.small); Text(L10n.text("Finding it in your sources\u{2026}")) }.transition(.opacity)
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(together.borrowing ? L10n.text("Opening %@'s source\u{2026}", lender) : L10n.text("Finding it in your sources\u{2026}")).lineLimit(1)
+            }
+            .transition(.opacity)
         case .ready:
             if let copy = together.copy {
-                if let matches = together.sources?.matches, matches.count > 1 {
+                let matches = together.sources?.matches ?? []
+                if matches.count > 1 || (together.offers != nil && !(copy.isLent && matches.isEmpty)) {
                     Menu {
                         ForEach(matches) { match in
                             Button { together.choose(match) } label: {
@@ -240,18 +246,28 @@ struct WatchLobby: View {
                                 else { Text(SourceLabel(match.site.name).text) }
                             }
                         }
-                    } label: { capsule(copy.sourceName, symbol: "chevron.up.chevron.down") }
+                        if together.offers != nil {
+                            Button { if !copy.isLent { together.borrow() } } label: {
+                                if copy.isLent { Label(L10n.text("%@'s Source", lender), menuIcon: "checkmark") } else { Text(L10n.text("%@'s Source", lender)) }
+                            }
+                        }
+                    } label: { capsule(copy.isLent ? L10n.text("%@'s Source", lender) : copy.sourceName, symbol: "chevron.up.chevron.down") }
                         .modifier(CapsuleMenu()).accessibilityLabel(L10n.text("Change Source")).accessibilityValue(copy.sourceName)
                 } else {
-                    Text(copy.sourceName).lineLimit(1)
+                    Text(copy.isLent ? L10n.text("%@'s Source", lender) : copy.sourceName).lineLimit(1)
                 }
+            } else if together.station?.isLent == true {
+                Text(L10n.text("%@'s Source", lender)).lineLimit(1)
             } else if let list = together.station?.lineup.title, !list.isEmpty {
                 Text(list).lineLimit(1)
             }
         case .missing, .noSources:
-            Text(together.title?.isLive == true ? L10n.text("Not in your live playlists") : L10n.text("Not found in your sources")).foregroundStyle(Color(red: 1, green: 0.78, blue: 0.4))
+            Text(together.borrowFailed && together.offers != nil ? L10n.text("Couldn't open %@'s source", lender) : together.title?.isLive == true ? L10n.text("Not in your live playlists") : L10n.text("Not found in your sources")).foregroundStyle(Color(red: 1, green: 0.78, blue: 0.4))
         }
     }
+
+    /// Who lends the room their source. They may have left since: what they lent plays on.
+    private var lender: String { together.offers.map { WatchTogether.name($0) } ?? L10n.text("Host") }
 
     private func capsule(_ text: String, symbol: String) -> some View {
         HStack(spacing: 5) {
@@ -324,7 +340,9 @@ struct WatchLobby: View {
             if let error = together.playError {
                 Text(error).font(.system(size: WatchLook.small)).foregroundStyle(Color(red: 1, green: 0.62, blue: 0.55)).lineLimit(2).multilineTextAlignment(.center).transition(.opacity)
             }
-            if together.finding == .missing || together.finding == .noSources {
+            if notHere, together.offers != nil {
+                big(L10n.text("Use %@'s Source", lender), symbol: "play.fill") { together.borrow() }
+            } else if notHere {
                 big(together.finding == .noSources ? L10n.text("Add a Source") : title?.isLive == true ? L10n.text("Find a Channel") : L10n.text("Search Sources"), symbol: together.finding == .noSources ? "plus" : "magnifyingglass") { lookElsewhere() }
             } else if together.room?.started == true {
                 big(together.someoneWatches ? L10n.text("Join In") : L10n.text("Play"), symbol: "play.fill") { together.watch() }
@@ -343,6 +361,9 @@ struct WatchLobby: View {
                 .focusable().focused($playFocused)
                 #endif
             }
+            if notHere, together.offers != nil {
+                Text(L10n.text("Only in this room. Nothing is added to your subscriptions.")).font(.system(size: WatchLook.small)).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center).transition(.opacity)
+            }
             // Who the host would leave behind by starting now.
             // Its line is always kept, so Play stays where it is as people come.
             if together.isHost, together.room?.started == false {
@@ -351,9 +372,12 @@ struct WatchLobby: View {
             }
         }
         .animation(ContinuousMotion.settle, value: together.finding)
+        .animation(ContinuousMotion.settle, value: together.offers?.id)
         .animation(ContinuousMotion.settle, value: together.room?.started)
         .animation(ContinuousMotion.settle, value: waiting.map(\.id))
     }
+    /// The title is in none of this viewer's own sources.
+    private var notHere: Bool { together.finding == .missing || together.finding == .noSources }
     private var waiting: [WatchPerson] { together.others.filter { !$0.isAway && [.choosing, .finding, .missing].contains($0.status) } }
     #if os(tvOS)
     private let bigHeight: CGFloat = 82

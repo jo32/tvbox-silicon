@@ -5626,3 +5626,12 @@
 
 /* Several subscriptions picked from files at once (#10799) */
 "Imported %lld subscriptions." = "已导入 %lld 个订阅。";
+"Share My Source with the Room" = "与房间共享我的片源";
+"Friends in this room can use your source while you're here." = "你在房间时，朋友可以使用你的片源。";
+"Your source can't be shared here. Friends need the title in their own sources." = "你的片源无法在这里共享，朋友需要在自己的片源里有这部影片。";
+"%@ stopped sharing their source" = "%@ 停止了共享片源";
+"Opening %@'s source…" = "正在打开 %@ 的片源…";
+"%@'s Source" = "%@ 的片源";
+"Couldn't open %@'s source" = "打不开 %@ 的片源";
+"Use %@'s Source" = "使用 %@ 的片源";
+"Only in this room. Nothing is added to your subscriptions." = "仅在这个房间使用，不会加入你的订阅。";

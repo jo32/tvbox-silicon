@@ -5628,3 +5628,12 @@
 
 /* Several subscriptions picked from files at once (#10799) */
 "Imported %lld subscriptions." = "구독 %lld개를 가져왔습니다.";
+"Share My Source with the Room" = "내 소스를 방과 공유";
+"Friends in this room can use your source while you're here." = "내가 방에 있는 동안 친구들이 내 소스를 사용할 수 있습니다.";
+"Your source can't be shared here. Friends need the title in their own sources." = "내 소스는 여기서 공유할 수 없습니다. 친구들은 자신의 소스에 이 작품이 있어야 합니다.";
+"%@ stopped sharing their source" = "%@님이 소스 공유를 중지했습니다";
+"Opening %@'s source…" = "%@님의 소스를 여는 중…";
+"%@'s Source" = "%@님의 소스";
+"Couldn't open %@'s source" = "%@님의 소스를 열 수 없습니다";
+"Use %@'s Source" = "%@님의 소스 사용";
+"Only in this room. Nothing is added to your subscriptions." = "이 방에서만 사용하며 내 구독에는 추가되지 않습니다.";
