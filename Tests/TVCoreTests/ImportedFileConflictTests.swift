@@ -40,9 +40,9 @@ import Testing
     #expect(plan.items.map(\.keptName) == ["tvbox 3.json", "other.json", "TVBox 4.json", "TVBox 5.json"])
     #expect(plan.conflictingNames == ["tvbox.json", "tvbox.json", "tvbox.json"])
     #expect(plan.keptNames == ["tvbox 3.json", "TVBox 4.json", "TVBox 5.json"])
-    // The first file is the subscription; the later ones are files it may use by name, so Keep Both can't rename them.
-    #expect(plan.siblingConflicts == ["tvbox.json", "tvbox.json"])
-    #expect(!plan.canKeepBoth)
+    // Every JSON is a subscription of its own (#10799), imported under its kept name, so Keep Both can rename them.
+    #expect(plan.siblingConflicts.isEmpty)
+    #expect(plan.canKeepBoth)
 
     // Nothing clashes: every file keeps its own name, whether or not earlier copies stay.
     let fresh = ImportedFiles.plan(forNames: ["a.json", "b.json"], existing: [])
@@ -56,7 +56,8 @@ import Testing
     let samePick = ImportedFiles.plan(forNames: ["dup.json", "dup.json"], existing: [])
     #expect(samePick.items.map(\.isConflict) == [false, true])
     #expect(samePick.items.map(\.keptName) == ["dup.json", "dup 2.json"])
-    #expect(samePick.siblingConflicts == ["dup.json"])
+    #expect(samePick.siblingConflicts.isEmpty)
+    #expect(samePick.canKeepBoth)
 }
 
 @Test func keepBothIsRefusedWhenItWouldRenameAFileTheSubscriptionUsesByName() {
