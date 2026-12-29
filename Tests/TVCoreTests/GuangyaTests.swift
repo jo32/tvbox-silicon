@@ -56,6 +56,25 @@ import Testing
         #expect(GuangyaStub.calls == ["whole"])
     }
 
+    /// Its CDN sends the one byte asked for as a 200 (#10751): not a file of one byte.
+    @Test func aRangeCalled200IsStillARange() async throws {
+        GuangyaStub.reset()
+        let drive = GuangyaFiles(session: GuangyaStub.session, load: { GuangyaAccount(accessToken: "new", refreshToken: "r") })
+        #expect(try await drive.link("odd", name: "movie.mkv").length == GuangyaStub.video.count)
+        #expect(GuangyaStub.calls == ["odd bytes=0-0", "odd -"])
+
+        func end(_ status: Int, _ headers: [String: String], from: Int = 100, through: Int = 199, length: Int = 1000) throws -> Int? {
+            let url = try #require(URL(string: "https://cdn.guangya.test/odd"))
+            return CloudByteStream.end(of: try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers)), from: from, through: through, length: length)
+        }
+        #expect(try end(206, ["Content-Range": "bytes 100-199/1000"]) == 199 && end(206, ["Content-Range": "bytes 100-149/1000"]) == 149)
+        #expect(try end(206, ["Content-Range": "bytes 0-199/1000"]) == nil && end(206, [:]) == nil)
+        #expect(try end(200, ["Content-Length": "100"]) == 199 && end(200, ["Content-Range": "bytes 100-199/1000"]) == 199)
+        // The whole file, and a drive's own clip.
+        #expect(try end(200, ["Content-Length": "1000"]) == nil && end(200, ["Content-Length": "15340287"]) == nil)
+        #expect(try end(404, ["Content-Length": "100"]) == nil)
+    }
+
     @Test func aSignInThatCantBeRefreshedAsksForANewOne() async throws {
         GuangyaStub.reset()
         let gone = GuangyaSaved(GuangyaAccount(accessToken: "old", refreshToken: "revoked"))
@@ -128,13 +147,21 @@ final class GuangyaStub: URLProtocol, @unchecked Sendable {
                 ]]]
             } else { status = 401; answer = ["code": 117, "msg": "无效token"] }
         case "/nd.bizuserres.s/v1/get_res_download_url":
-            let path = body["fileId"] as? String == "whole" ? "whole" : "v1"
+            let path = (body["fileId"] as? String).flatMap { ["whole", "odd"].contains($0) ? $0 : nil } ?? "v1"
             answer = bearer == "Bearer new" ? ["code": 0, "msg": "success", "data": ["signedURL": "https://cdn.guangya.test/\(path)?sign=1"]] : ["code": 117]
         case "/v1/auth/token":
             Self.lock.withLock { Self.log.append("token \(body["grant_type"] ?? "") \(body["refresh_token"] ?? "")") }
             if body["refresh_token"] as? String == "r1", body["client_id"] as? String == GuangyaFiles.clientID {
                 answer = ["access_token": "new", "refresh_token": "r2", "token_type": "Bearer", "expires_in": 7200]
             } else { status = 400; answer = ["error": "invalid_grant", "error_description": "Refresh token is invalid"] }
+        case "/odd":
+            let range = request.value(forHTTPHeaderField: "Range")
+            Self.lock.withLock { Self.log.append("odd \(range ?? "-")") }
+            let sent = range == nil ? Self.video : Self.video.prefix(1)
+            client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Length": String(sent.count)])!, cacheStoragePolicy: .notAllowed)
+            client.urlProtocol(self, didLoad: sent)
+            client.urlProtocolDidFinishLoading(self)
+            return
         case "/whole":
             Self.lock.withLock { Self.log.append("whole") }
             headers = ["Content-Length": String(Self.video.count), "Content-Type": "video/x-matroska"]

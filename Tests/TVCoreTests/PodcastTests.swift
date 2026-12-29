@@ -599,6 +599,13 @@ https://radio.example/b.mp3
     #expect(library.all.map(\.name) == ["Mine", "广东新闻", "Loose"])
     #expect(library.sections().map(\.title) == [L10n.text("My Stations"), "广东", "lists.example"])
     #expect(library.sections(matching: "广东").flatMap(\.stations).map(\.name) == ["广东新闻"])
+    // The name typed for a playlist stands for its one group (#10894).
+    let grouped = URL(string: "https://lists.example/tw.m3u")!
+    var taipei = RadioStation(name: "Taipei", stream: URL(string: "https://radio.example/t.mp3")!)
+    taipei.group = "Taiwan"
+    library.keep([taipei], from: grouped, name: "台湾")
+    #expect(library.sections().last?.title == "台湾")
+    library.remove(try #require(library.playlists.last))
     // A refresh keeps the playlist's name and place.
     library.keep([RadioStation(name: "New", stream: URL(string: "https://radio.example/d.mp3")!)], from: radioOrigin)
     #expect(library.playlists.map(\.title) == ["中文", "lists.example"])

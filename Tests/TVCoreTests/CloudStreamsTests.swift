@@ -434,6 +434,20 @@ struct CloudStreamsTests {
         await stream.clear()
     }
 
+    /// #10840: the piece the video needed crawled on its connection while every later one arrived, and nothing asked again.
+    @Test(.timeLimit(.minutes(1))) func aCrawlingPieceIsAskedForAgain() async throws {
+        let chunk = CloudByteStream.chunkSize, size = chunk * 8
+        let bytes = Data((0..<size).map { UInt8(truncatingIfNeeded: $0 / 977) })
+        let url = RangeServer.add("crawl.mkv", bytes, trickle: true, pause: 40, crawl: chunk * 3)
+        let stream = CloudByteStream(source: .init(url: url, headers: [:], length: size, name: "crawl.mkv"), session: RangeServer.session) { nil }
+        await stream.setPatience(0.3)
+        var read = Data()
+        while read.count < chunk * 5 { read += try await stream.read(at: read.count, count: chunk) }
+        #expect(read == bytes.prefix(read.count))
+        #expect(RangeServer.starts("crawl.mkv").filter { $0 >= chunk * 3 && $0 < chunk * 4 }.count > 1)
+        await stream.clear()
+    }
+
     /// Issue #2109: a read waiting on a refresh that never answers waited with it, and the player at 0 bytes/s. A
     /// restart lets both go, and the next read refreshes again and gets the bytes.
     @Test func restartLetsGoOfAReadThatWaitsForever() async throws {
@@ -543,6 +557,8 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var trickles: [String: Int] = [:]
     /// Milliseconds between those pieces, for files slower than the usual 3.
     nonisolated(unsafe) private static var pauses: [String: Int] = [:]
+    /// The start of the range whose first request brings a byte at a time.
+    nonisolated(unsafe) private static var crawls: [String: Int] = [:]
     /// Files that answer at most this many requests at once, each a little later, and refuse the rest with 403 (115's CDN).
     nonisolated(unsafe) private static var limits: [String: Int] = [:]
     nonisolated(unsafe) private static var active: [String: Int] = [:]
@@ -559,8 +575,9 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
     static let session = URLSession(configuration: configuration)
     /// `restOfFile` answers every range with everything from its start, as a plugin's drive proxy does.
     static func add(_ name: String, _ data: Data, restOfFile: Bool = false, empty: Int = 0, cap: Int? = nil, connections: Int? = nil,
-                    trickle: Bool = false, breaks: Int = 0, wholeFile: Bool = false, starTotal: Bool = false, pause: Int? = nil) -> URL {
+                    trickle: Bool = false, breaks: Int = 0, wholeFile: Bool = false, starTotal: Bool = false, pause: Int? = nil, crawl: Int? = nil) -> URL {
         lock.withLock {
+            crawls[name] = crawl
             pauses[name] = pause
             if trickle { trickles[name] = breaks }
             files[name] = data
@@ -626,7 +643,12 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
         }
         if let breaks {
             client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!, cacheStoragePolicy: .notAllowed)
-            let body = data.subdata(in: range), piece = 128 * 1024
+            let body = data.subdata(in: range)
+            let crawls = Self.lock.withLock { () -> Bool in
+                guard Self.crawls[name] == range.lowerBound else { return false }
+                Self.crawls[name] = nil; return true
+            }
+            let piece = crawls ? 1 : 128 * 1024
             let end = breaks > 0 ? body.count / 2 : body.count
             let pause = Self.lock.withLock { Self.pauses[name] ?? 3 }
             let release = { if limited { RangeServer.lock.withLock { RangeServer.active[name, default: 1] -= 1 } } }
