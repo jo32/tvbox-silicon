@@ -133,6 +133,7 @@ struct EpisodeSkipSettingsView: View {
                             }
                             outroFromEnd = value
                         }))
+                        .settingsSwitch()
                         .accessibilityIdentifier("player.skip.outroFromEnd")
                     timeField(L10n.text("Starts at"), text: $outro, prompt: outroFromEnd ? "02:00" : "21:30", identifier: "player.skip.outro")
                     timeField(L10n.text("Ends at"), text: $outroEnd, prompt: L10n.text("End"), identifier: "player.skip.outroEnd")

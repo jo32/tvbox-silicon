@@ -258,6 +258,9 @@ struct SitesView: View {
                 // drew nothing: the lazy stack stayed pages tall and the scroll view still far down it, below its
                 // few sources. Removing the subscription being shown did the same, falling back to the first group.
                 .onChange(of: current(groups)) { proxy.scrollTo(Self.pageTop, anchor: .top) }
+                #if os(macOS)
+                .macCrossfade(pick == nil ? current(groups) : "")
+                #endif
                 .onChange(of: activeKind) { proxy.scrollTo(Self.pageTop, anchor: .top) }
                 .onChange(of: kinds) { _, new in
                     // A removed or disabled source can take the last member of a kind away.
@@ -1815,6 +1818,7 @@ struct SiteCard: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .opacity(dimmed ? 0.45 : 1)
+        .growsIntoPage(cornerRadius: radius)
     }
 
     /// Which engine runs a source is an implementation detail; only built-in sources say so. A drive or media server
@@ -1826,12 +1830,17 @@ struct SiteCard: View {
 struct TileSurface: View {
     var focused: Bool
     var radius: CGFloat
+    #if os(macOS)
+    @Environment(\.cardFlies) private var flies
+    #endif
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         #if os(tvOS)
         // Like the system's focused buttons: a quiet tile at rest, a bright plate under focus.
         shape.fill(focused ? Color.white : Color.white.opacity(0.07))
             .overlay { shape.strokeBorder(.white.opacity(focused ? 0 : 0.06), lineWidth: 1) }
+        #elseif os(macOS)
+        if flies { Color.clear } else { Color.clear.contentPanel(cornerRadius: radius) }
         #else
         Color.clear.contentPanel(cornerRadius: radius)
         #endif
@@ -2962,6 +2971,10 @@ private struct SiteContentView: View {
                     }.pageContainer()
                 }
                 .scrolledDown(past: 120, into: $scrolled)
+                #if os(macOS)
+                // Another category's covers, or the first ones.
+                .macCrossfade(browser.videos.first?.id)
+                #endif
                 #if os(tvOS)
                 // Back from down the poster wall comes back to the top category row first (#9177), so switching
                 // category does not mean leaving the source and waiting for it to load all over again. Only Back

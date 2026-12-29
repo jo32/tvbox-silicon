@@ -468,25 +468,25 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
 
     final class Anchor: NSView {
         private var scheme: ColorScheme?
-        private weak var trackedWindow: NSWindow?
+        /// Held, not looked up again when the view goes: a window being closed takes its views apart while it is itself
+        /// going away, and forming a weak reference to it then ends the app (#10340).
+        private var controller: ToolbarAppearanceController?
         private var lastDetailRange: ClosedRange<CGFloat>?
 
         func setScheme(_ newScheme: ColorScheme?) {
             let changed = scheme != newScheme
             scheme = newScheme
             guard let window else { return }
-            trackedWindow = window
             let controller = ToolbarAppearanceController.forWindow(window)
+            self.controller = controller
             controller.update(token: ObjectIdentifier(self), anchor: self, scheme: newScheme)
             if changed || newScheme != nil { controller.scheduleSync() }
             if changed { controller.settle() }
         }
 
         func detach() {
-            if let window = trackedWindow ?? self.window {
-                ToolbarAppearanceController.forWindow(window).remove(token: ObjectIdentifier(self))
-            }
-            trackedWindow = nil
+            controller?.remove(token: ObjectIdentifier(self))
+            controller = nil
             lastDetailRange = nil
         }
 
@@ -498,9 +498,9 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
-            trackedWindow = window
             lastDetailRange = nil
             let controller = ToolbarAppearanceController.forWindow(window)
+            self.controller = controller
             controller.update(token: ObjectIdentifier(self), anchor: self, scheme: scheme)
             controller.scheduleSync()
             controller.settle()
@@ -1875,15 +1875,30 @@ struct PosterImage: View {
     /// Called when the cover still couldn't be loaded after its retry, so the view can show another picture instead
     /// (#5042: the History card falls back to the library's cover for the title).
     var onFailure: (@MainActor () -> Void)? = nil
+    /// A book's cover: the drawn one stands in when there is no picture, and with `atOnce` while it loads too.
+    var drawn: DrawnCover? = nil
+    var atOnce = false
     @State private var bitmap: PosterBitmap?
     /// Both tries failed. The cover is asked for again when its card comes back on screen, and with `PosterRetry`: it
     /// stayed a placeholder until the page was left and opened again (#9904).
     @State private var failed = false
     @State private var retries = 0
+    /// Data Saver (#5855): smaller TMDB artwork while the network is expensive. The round redraws covers
+    /// when the network changes kind, so a move from Wi-Fi to cellular takes effect without reopening a page.
+    @StoredSetting(DataSaver.key) private var dataSaver = false
+    @State private var networkRound = 0
     #if os(macOS)
+    @Environment(\.coverPicture) private var coverPicture
     @Environment(\.displayScale) private var displayScale
     #endif
-    private var resource: PosterResource? { url.map { PosterResource(url: $0, headers: headers) } }
+    private var resource: PosterResource? {
+        _ = networkRound
+        return url.map {
+            // Asked only while the switch is on: the first question starts watching the network.
+            PosterResource(url: dataSaver ? DataSaver.artwork($0, enabled: true, expensive: MusicNetworkPath.shared.expensive) : $0,
+                           headers: headers)
+        }
+    }
     /// The cover the loader held when the task ran, kept here without drawing the view again. The loader's memory
     /// cache lets covers go (96 at most, and all of them when memory runs low or the app leaves the screen); a card
     /// that only read its cover there showed the placeholder from its next redraw on, since its task doesn't run
@@ -1935,12 +1950,20 @@ struct PosterImage: View {
         #endif
     }
 
+    private var standIn: DrawnCover? { atOnce || failed || url == nil ? drawn : nil }
+
     private func cover(_ request: Request) -> some View {
         let drawn = shown(request)
         let blank = drawn == nil
+        #if os(macOS)
+        coverPicture?.picture = drawn?.image
+        #endif
         return artwork(drawn)
         .contentShape(.rect)
         .onAppear { if failed { retries += 1 } }
+        .onReceive(NotificationCenter.default.publisher(for: MusicNetworkPath.changed).receive(on: DispatchQueue.main)) { _ in
+            if dataSaver { networkRound += 1 }
+        }
         .onChange(of: failed ? PosterRetry.shared.round : 0) { before, _ in
             // From 0 it only just failed.
             if failed, before > 0 { retries += 1 }
@@ -2035,7 +2058,7 @@ struct PosterImage: View {
     /// One image, cropped to the frame and never clipped: a borderless button lifts the first image in its label and
     /// draws the glass rim around it, which a clip would cut off, as on Discover's covers.
     private func artwork(_ bitmap: PosterBitmap?) -> some View {
-        TVCoverImage(image: bitmap?.image, symbol: symbol)
+        TVCoverImage(image: bitmap?.image ?? standIn.flatMap { DrawnCover.picture(title: $0.title, author: $0.author, wordless: $0.wordless) }, symbol: symbol)
     }
 
     static let placeholder: CGImage = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { context in
@@ -2055,8 +2078,10 @@ struct PosterImage: View {
     #else
     private func artwork(_ bitmap: PosterBitmap?) -> some View {
         ZStack {
-            Color(white: 0.20)
-            if let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) }
+            if bitmap == nil, let standIn { standIn } else {
+                Color(white: 0.20)
+                if let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) }
+            }
             if let bitmap { Color.clear.overlay { Image(decorative: bitmap.image, scale: 1).resizable().scaledToFill() } }
         }
         // A filled cover is wider than its frame; clip its drawing and its hit area, or the overflow
@@ -2080,12 +2105,15 @@ struct TVCoverImage: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.tileCoverSize) private var tileSize
+    /// The size it was laid out at, told once the layout is done. A GeometryReader drew the picture, and painted its
+    /// overlays, inside the layout: in a grid of episodes turning from chips into pictures that asked for the grid's own
+    /// layout again, and SwiftUI stopped the app (#10460; the player's row before it, #9456).
+    @State private var measured: CGSize?
     var body: some View {
-        if let tileSize {
-            artwork(tileSize)
-        } else {
-            GeometryReader { proxy in artwork(proxy.size) }
-        }
+        artwork(tileSize ?? measured ?? .zero)
+            // As a GeometryReader takes its room: all of what is offered, never the picture's own pixels.
+            .frame(minWidth: 0, idealWidth: 10, maxWidth: .infinity, minHeight: 0, idealHeight: 10, maxHeight: .infinity)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { if measured != $0 { measured = $0 } }
     }
 
     private func artwork(_ size: CGSize) -> some View {
@@ -2127,6 +2155,8 @@ struct PosterCard: View {
     /// On Apple TV, a title longer than its two lines moves up through them while the card has focus, so the whole of
     /// it can be read (#6807). Only Global Search asks for it; everywhere else the card is as it was.
     var scrollsLongTitle = false
+    /// A small heart on the cover says the title is a favorite already (#10487). It is a mark, not a button.
+    var favorite = false
     /// A local video frame, used only when the actual poster is absent.
     var localThumbnail: CGImage? = nil
     init(name: String, poster: URL?, headers: [String: String] = [:], remarks: String = "", symbol: String = "film",
@@ -2182,6 +2212,13 @@ struct PosterCard: View {
                 // Two at most, the resolution and the range, as posters' quality corners do (Kometa, Emby's overlays).
                 .coverOverlay(alignment: .topLeading) {
                     if !badges.isEmpty { MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.poster, onPicture: true, limit: 2).padding(8) }
+                }
+                .coverOverlay(alignment: .topTrailing) {
+                    if favorite {
+                        Image(systemName: "heart.fill").font(.footnote.weight(.semibold)).foregroundStyle(Brand.rose)
+                            .artworkBadge().padding(6)
+                            .accessibilityLabel(L10n.text("Favorite"))
+                    }
                 }
                 .zoomCover(cornerRadius: 10)
             // Up to two lines: a long title wraps instead of being cut on one line (#4233), and a row whose titles all

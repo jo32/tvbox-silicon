@@ -97,7 +97,8 @@ public enum SourceGroups {
         }
         for entry in entries where entry.enabled {
             guard let origin = documents[entry.address]?.origin else { continue }
-            let own = (byOrigin[origin] ?? []).filter { !isPinned($0, fallback: origin) && eligible($0) }
+            // A pinned source stays in its subscription too, as a filed one does (#10613): pinning moved it out, which read as lost.
+            let own = (byOrigin[origin] ?? []).filter { eligible($0) }
             let arranged = SourceStrategy.arrange(own, where: { _ in true })
             if !arranged.isEmpty { groups.append(SourceGroup(kind: .subscription(entry.address), title: entry.title, sites: arranged)) }
         }

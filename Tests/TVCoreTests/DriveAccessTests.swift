@@ -285,4 +285,28 @@ struct DriveAccessTests {
         #expect(SubscriptionAuthMode.configCenterSite(in: [jar, jarConfig])?.key == "jar_cfg")
         #expect(SubscriptionAuthMode.configCenterSite(in: [js, py, jar]) == nil)
     }
+
+    @Test func tvTokensAreGrantedPerSubscriptionAndReadOnly() async {
+        let tvJSON = #"{"access_token":"a","refresh_token":"r","device_id":"d","start_time":1,"expires_in":604800}"#
+        let defaults = UserDefaults(suiteName: "DriveAccessTests-\(UUID().uuidString)")!
+        let asked = Box<[DriveAccessRequest]>([])
+        let access = DriveAccess(defaults: defaults, storageKey: "grants",
+                                 loadAccounts: { CloudDriveAccounts() }, saveAccounts: { _ in },
+                                 ask: { request in asked.value.append(request); return true },
+                                 loadTV: { $0 == .uc ? tvJSON : nil })
+        let call = await access.begin(config: config)
+        #expect(payload(call).isEmpty)
+        call.absorb(["driveRequests": .array([.string("uc_tv_token")])])
+        #expect(await access.finish(call, source: "Spider"))
+        #expect(asked.value.map(\.drives) == [[.ucTV]])
+        #expect(payload(await access.begin(config: config))["uc_tv_token"] == tvJSON)
+        #expect(payload(await access.begin(config: other)).isEmpty)
+        // A source cannot overwrite the TV sign-in through ENV.set; its refresh token rotates in Keychain only.
+        let renew = await access.begin(config: config)
+        renew.absorb(["driveUpdates": .object(["uc_tv_token": .string("stolen")])])
+        _ = await access.finish(renew, source: "Spider")
+        #expect(payload(await access.begin(config: config))["uc_tv_token"] == tvJSON)
+        await access.revoke(config: config.absoluteString, drive: .ucTV)
+        #expect(payload(await access.begin(config: config))["uc_tv_token"] == nil)
+    }
 }

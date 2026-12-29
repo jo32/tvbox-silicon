@@ -132,6 +132,27 @@ import Testing
         #expect(after == Data(data[5..<10]))
     }
 
+    private actor Asked {
+        var count = 0
+        func next() -> Int { count += 1; return count }
+    }
+
+    /// A plugin's own server on this device stopped listening while the app was away (#10546): the source is asked for
+    /// the episode's link again, and the download goes on from its new address.
+    @Test func aDownloadWhoseLocalServerIsGoneAsksTheSourceAgain() async throws {
+        let data = Self.bytes(4096, seed: 9)
+        let url = RangeServer.add("gone-\(UUID().uuidString).mp4", data)
+        let asked = Asked()
+        let transfer = Transfer(folder: try Self.folder(), meter: DownloadMeter(), session: RangeServer.session, resolve: {
+            let first = await asked.next() == 1
+            // Nothing listens on port 1.
+            return Channel(name: "Test", url: first ? URL(string: "http://127.0.0.1:1/video.mp4")! : url)
+        }, note: { _ in })
+        #expect(try await transfer.run() == "media.mp4")
+        #expect(await asked.count == 2)
+        #expect(TransferError.serverGone.renews && TransferError.expired(403).renews && !TransferError.http(500).renews)
+    }
+
     /// The player can open a download between the transfer saving its plan and opening its file (on a busy Mac, for a
     /// while): what it fetches and where it plays from wait for the transfer, which used to fetch that chunk again.
     @Test func aChunkThePlayerFetchesBeforeTheDownloadOpensItsFileIsKept() throws {

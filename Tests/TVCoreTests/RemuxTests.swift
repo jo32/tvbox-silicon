@@ -26,6 +26,16 @@ import VideoToolbox
         #expect(CloudFile.playsOriginal("a.mkv") && CloudFile.playsOriginal("a.mp4") && !CloudFile.playsOriginal("a.ape"))
     }
 
+    /// Memory short, a 4K film's pictures go before its sound, and one played doesn't come back for a subtitle (#10328).
+    @Test func picturesGoFirstAndAreMadeOnce() {
+        let order = [(true, false, 3), (true, false, 40), (true, true, 40), (false, false, 5), (false, true, 5)]
+            .map { RemuxSession.evictionOrder(served: $0.0, sound: $0.1, distance: $0.2) }
+        #expect(order.indices.sorted { order[$0] < order[$1] } == [1, 0, 2, 3, 4])
+        #expect(RemuxSession.makesWhole(7, pictured: [], asked: false))
+        #expect(!RemuxSession.makesWhole(7, pictured: [7], asked: false))
+        #expect(RemuxSession.makesWhole(7, pictured: [7], asked: true))
+    }
+
     @Test func segmentsHandOutTheirBytesInBoundedReads() async throws {
         let segment = RemuxSegment()
         let pieces = (0..<100).map { piece in Data((0..<40_000).map { UInt8(truncatingIfNeeded: $0 * 7 + piece) }) }
@@ -627,6 +637,19 @@ import VideoToolbox
     }
 
     /// A download of Dolby Vision 7 in MKV becomes an MP4 of profile 8.1, as the repackager serves it.
+    /// A download with picture subtitles alone stays an MKV where HDR is shown: the MP4 would lose them (#10484).
+    @Test func aDownloadWithOnlyPictureSubtitlesKeepsThem() {
+        var video = RemuxPlan.Stream(index: 0, kind: .video, codec: "hevc")
+        video.width = 3840; video.height = 1600; video.colorTransfer = 16; video.bitDepth = 10; video.chroma = 420
+        let pictured = RemuxPlan.Stream(index: 1, kind: .subtitle, codec: "hdmv_pgs_subtitle")
+        var text = RemuxPlan.Stream(index: 2, kind: .subtitle, codec: "subrip")
+        text.isText = true
+        #expect(Rewrap.select([video, pictured], hevc: true, showsHDR: true) == nil)
+        #expect(Rewrap.select([video, pictured], hevc: true, showsHDR: false)?.dropped == [pictured])
+        #expect(Rewrap.select([video, pictured, text], hevc: true, showsHDR: true)?.streams == [video, text])
+        #expect(Rewrap.select([video], hevc: true, showsHDR: true)?.streams == [video])
+    }
+
     @Test func dolbyVision7IsRewrappedAs81() async throws {
         let target = FileManager.default.temporaryDirectory.appending(path: "rewrap-dv7-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: target) }
@@ -1160,6 +1183,33 @@ import VideoToolbox
         let offset = mdhd.upperBound + (initAudio[mdhd.upperBound] == 1 ? 20 : 12)
         let rate = initAudio[offset..<offset + 4].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
         #expect(try firstDecodeTime(converted) >= rate * 11_500_000 / 1_000_000)
+    }
+
+    @Test func hlsRemuxFindsAudioPastDefaultFourMiBProbeWindow() throws {
+        let data = try Data(contentsOf: fixture("remux-hevc-ts-0.ts"))
+        let bytes = [UInt8](data)
+        var nonAudio = Data()
+        var audio = Data()
+        for at in stride(from: 0, to: bytes.count - bytes.count % 188, by: 188) {
+            let pid = (Int(bytes[at + 1] & 0x1F) << 8) | Int(bytes[at + 2])
+            if pid == 0x101 { audio.append(contentsOf: bytes[at..<at + 188]) }
+            else { nonAudio.append(contentsOf: bytes[at..<at + 188]) }
+        }
+        #expect(!audio.isEmpty)
+        // Push the first audio packet past tvm_open's default 4 MiB probesize with valid MPEG-TS null packets (PID 0x1FFF).
+        var nullPacket = [UInt8](repeating: 0xFF, count: 188)
+        nullPacket[0] = 0x47; nullPacket[1] = 0x1F; nullPacket[2] = 0xFF; nullPacket[3] = 0x10
+        var delayed = nonAudio
+        let target = (4 << 20) + (256 << 10)
+        while delayed.count < target { delayed.append(contentsOf: nullPacket) }
+        delayed.append(audio)
+
+        let output = try HLSRemux.repackage(delayed)
+        #expect(output.audio == "aac")
+        #expect(output.initializations[0]?.isEmpty == false)
+        #expect(output.initializations[1]?.isEmpty == false)
+        #expect(output.media[0]?.isEmpty == false)
+        #expect(output.media[1]?.isEmpty == false)
     }
 
     /// The HEVC MPEG-TS fixture served as HLS by `RangeServer` under names of its own. `edit` changes the playlist,

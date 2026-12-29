@@ -201,6 +201,24 @@ actor BaiduFiles {
         return CloudStreams.Source(url: url, headers: ["Cookie": jar.header, "User-Agent": Self.downloadAgent], length: Int(size), name: name)
     }
 
+    /// A picture as Baidu's own pages show it: the largest copy it makes. Baidu turns some accounts' downloads down with
+    /// a 403 while still showing their pictures (#10347, #9956), so a refused original is read from here.
+    func picture(_ path: String, name: String) async throws -> CloudStreams.Source {
+        let target = String(decoding: try JSONSerialization.data(withJSONObject: [path], options: [.withoutEscapingSlashes]), as: UTF8.self)
+        let answer = try await json("/filemetas", [("target", target), ("thumb", "1"), ("dlink", "0")])
+        guard let item = (answer["info"] as? [[String: Any]])?.first, let url = Self.picture(item) else {
+            throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
+        }
+        return CloudStreams.Source(url: url, headers: headers, length: 0, name: name)
+    }
+
+    /// The largest of a file's `thumbs`, asked for at 1600 points a side: the address names the size it wants.
+    static func picture(_ item: [String: Any]) -> URL? {
+        guard let thumbs = item["thumbs"] as? [String: Any],
+              let address = ["url4", "url3", "url2", "url1"].lazy.compactMap({ thumbs[$0] as? String }).first(where: { !$0.isEmpty }) else { return nil }
+        return URL(string: address.replacingOccurrences(of: "size=c[0-9]+_u[0-9]+", with: "size=c1600_u1600", options: .regularExpression))
+    }
+
     static func isPlaylist(_ data: Data) -> Bool {
         String(decoding: data.prefix(64), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U")
     }

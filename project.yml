@@ -16,8 +16,8 @@ settings:
     # a view there is safe, so keep the compile-time checks and drop the runtime trap.
     # https://developer.apple.com/forums/thread/802729
     OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-dynamic-actor-isolation
-    MARKETING_VERSION: '1.8.66'
-    CURRENT_PROJECT_VERSION: '105'
+    MARKETING_VERSION: '1.8.69'
+    CURRENT_PROJECT_VERSION: '108'
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: Yingxia
     INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
@@ -150,6 +150,9 @@ targets:
     sources:
       - path: App
       - path: Config/macOS/Assets.xcassets
+      # The store's 3D stage (Scripts/build-store-page.mjs).
+      - path: Config/macOS/StoreStage.html
+        buildPhase: resources
       # The widgets' views and buttons (Docs/widgets.md): the app runs their music intents and draws them for QA.
       - path: Widgets/Shared
       - path: Widgets/Resources
@@ -492,6 +495,9 @@ targets:
       # The icons' artwork for Settings › App Icon and AppMark.
       - path: Config/AppIcons.xcassets
       - path: Config/tvOS/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      # The store's stage, filmed (Scripts/store-stills.mjs).
+      - path: Config/tvOS/StoreStage.mov
         buildPhase: resources
     postBuildScripts:
       - name: Embed on-device Java runtime

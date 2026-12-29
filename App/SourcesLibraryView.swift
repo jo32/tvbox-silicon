@@ -50,17 +50,18 @@ enum SubscriptionUse {
 /// order subscriptions merge in (an earlier subscription's source wins when two bring the same source), so sorting
 /// the list must never change that array.
 enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
-    case custom, name, status
+    case custom, name, status, importTime
     var id: String { rawValue }
     var title: String {
         switch self {
         case .custom: L10n.text("Custom Order")
         case .name: L10n.text("Name")
         case .status: L10n.text("Status")
+        case .importTime: L10n.text("Import Time")
         }
     }
-    /// `entries` in the order shown: the stored order (as added, or as the viewer moved them), by name, or by status (working first, refresh errors
-    /// next, turned off last). Equal entries keep their stored order.
+    /// `entries` in the order shown: the stored order (as added, or as the viewer moved them), by name, by status (working first, refresh errors
+    /// next, turned off last), or by when added (newest first).
     func sorted(_ entries: [SubscriptionEntry], hasError: @escaping (SubscriptionEntry) -> Bool) -> [SubscriptionEntry] {
         switch self {
         case .custom:
@@ -75,6 +76,17 @@ enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
             return entries.enumerated().sorted { a, b in
                 let ra = rank(a.element), rb = rank(b.element)
                 return ra == rb ? a.offset < b.offset : ra < rb
+            }.map(\.element)
+        case .importTime:
+            // Those saved before the date was kept follow in their stored order: their last refresh says nothing about when
+            // they were added, and would reshuffle the list each time.
+            return entries.enumerated().sorted { a, b in
+                switch (a.element.addedAt, b.element.addedAt) {
+                case let (first?, second?) where first != second: return first > second
+                case (.some, nil): return true
+                case (nil, .some): return false
+                default: return a.offset < b.offset
+                }
             }.map(\.element)
         }
     }
@@ -509,16 +521,22 @@ struct SourcesLibraryView: View {
                                    refresh: store.hasRefreshableSources ? { Task { await store.refreshSubscriptions() } } : nil,
                                    add: openAdd)
                     // A failed add or refresh; a good one shows on the cards themselves.
-                    if let message = store.importError { StatusNotice(text: message) } else { RefreshFailuresNotice() }
+                    if let message = store.importError { StatusNotice(text: message).transition(ContinuousMotion.panelTransition) } else { RefreshFailuresNotice() }
                     overviewSubscriptions.padding(.top, OverviewMetrics.sectionGap)
                     overviewLibrary(sourceCount: sites.count).padding(.top, OverviewMetrics.sectionGap)
                 }
             }
+            // The notice makes room for itself.
+            .animation(ContinuousMotion.settle, value: store.importError)
             // One column on a wide iPad or Mac window: the tiles stop at four across rather than stretching.
             .frame(maxWidth: OverviewMetrics.width, alignment: .leading)
             .frame(maxWidth: .infinity)
             .environment(\.overviewRoomy, overviewRoomy)
         }
+        #if os(macOS)
+        // The library gives way to what the find field finds, and comes back.
+        .macCrossfade(needle.isEmpty)
+        #endif
         .tabTitle(L10n.text("Sources"))
         .modifier(ClipboardSubscriptions())
         // Another page sent the viewer to a part of the library (Music Settings' Music Sources row): open its page.
@@ -779,6 +797,7 @@ struct SourcesLibraryView: View {
                 RouteLink { SourcesLibraryView(page: .manage) } label: {
                     OverviewRow(symbol: SourcesPage.manage.icon, title: SourcesPage.manage.title)
                         .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+                        .growsIntoPage(cornerRadius: OverviewMetrics.tileRadius)
                 }
                 .buttonStyle(OverviewPressStyle())
                 .accessibilityIdentifier("sources.row.manage")
@@ -789,6 +808,7 @@ struct SourcesLibraryView: View {
             RouteLink { DiagnosticsView() } label: {
                 OverviewRow(symbol: "k-sliders-indigo", title: L10n.text("Diagnostic Logs"))
                     .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+                    .growsIntoPage(cornerRadius: OverviewMetrics.tileRadius)
             }
             .buttonStyle(OverviewPressStyle())
             .accessibilityIdentifier("sources.row.diagnostics")
@@ -883,7 +903,7 @@ struct SourcesLibraryView: View {
         let away = hidesGrouped && !off && !selecting && subscriptionStatus == .all ? store.filedAway(subscriptions, groups: groups) : []
         let visible = away.isEmpty ? subscriptions
             : subscriptions.filter { !away.contains($0.address) || store.subscriptionErrors[$0.address] != nil }
-        let shown = subscriptionOrder.sorted(visible) { store.subscriptionErrors[$0.address] != nil }
+        let shown = subscriptionOrder.sorted(visible, hasError: { store.subscriptionErrors[$0.address] != nil })
         // Selecting, the header has Select All and Done in place of Refresh All and Add.
         LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
                        count: visible.count, refresh: refreshAllAction, refreshDisabled: store.importing, action: addAction,
@@ -932,6 +952,8 @@ struct SourcesLibraryView: View {
                 }
             }
             #if !os(tvOS)
+            // Sorted, moved, added or removed, a card goes to its new place.
+            .animation(ContinuousMotion.rows, value: items.map(\.id))
             .modifier(SwitchRoom(size: $switchSize))
             #endif
         }
@@ -981,8 +1003,8 @@ struct SourcesLibraryView: View {
         return { Task { await store.refreshSubscriptions() } }
     }
 
-    /// The Subscriptions section's display sort (#7955): a menu of Custom Order, Name and Status, changing only what the list
-    /// shows, with hiding grouped subscriptions (#9935) under it on every platform.
+    /// The Subscriptions section's display sort (#7955): a menu of Custom Order, Name, Status and Import Time, changing
+    /// only what the list shows, with hiding grouped subscriptions (#9935) under it on every platform.
     @ViewBuilder private var subscriptionSortControl: some View {
         #if os(tvOS)
         Menu {
@@ -1105,20 +1127,8 @@ struct SourcesLibraryView: View {
             Button { open { Self.settingsPage(entry) } } label: {
                 Label(L10n.text("Subscription Settings"), menuIcon: "slider.horizontal.3")
             }
-            // Every source of this subscription out of Playback History and Continue Watching at once (#8501,
-            // #2538), through the batch change that had no caller: one save, one sync. Per source it was a tap
-            // each on the source's own menu, which a subscription of hundreds made impractical. Partly hidden
-            // counts as shown, so the tap hides the rest; all hidden, it shows them all again.
-            if let document = store.documents[entry.address], !document.sites.isEmpty {
-                let allHidden = document.sites.allSatisfy { store.hiddenHistorySources.contains($0, origin: document.origin) }
-                Button {
-                    store.hiddenHistorySources.setHidden(document.sites, origin: document.origin, hidden: !allHidden)
-                } label: {
-                    Label(L10n.text(allHidden ? "Show in Playback History" : "Hide from Playback History"),
-                          menuIcon: allHidden ? "clock.arrow.circlepath" : "eye.slash")
-                }
-                .accessibilityIdentifier("sources.subscription.hideHistory." + entry.title)
-            }
+            // What every source of this subscription leaves in Playback History (#8501, #2538), in one choice.
+            if let document = store.documents[entry.address] { SourceHistoryMenu(subscription: document, title: entry.title) }
             // tvOS has no pasteboard.
             #if !os(tvOS)
             Button {
@@ -1215,12 +1225,12 @@ struct SourcesLibraryView: View {
         // still a drive to sign in to (#4010).
         let shownDrives = hidesSignedOut && connected > 0 ? providers.filter { $0.isSignedIn(accounts) } : providers
         let profile = store.profile
-        let entries = shownDrives.map(DriveEntry.provider) + servers.map(DriveEntry.server)
+        let entries = CloudDrivePins.arrange(shownDrives.map(DriveEntry.provider) + servers.map(DriveEntry.server), pinned: drivePins, key: \.id)
         return LibrarySection(id: "drives", title: L10n.text("Cloud Drives"), count: connected,
                               countLabel: L10n.text("%lld connected", connected),
                               footer: LibraryNote.drives(store.extrasUnlocked)) {
             LibraryGrid(minimum: LibraryMetrics.tileMin) {
-                ForEach(CloudDrivePins.arrange(entries, pinned: drivePins, key: \.id)) { entry in
+                ForEach(entries) { entry in
                     switch entry {
                     case .provider(let provider):
                         let signedIn = provider.isSignedIn(accounts)
@@ -1302,6 +1312,9 @@ struct SourcesLibraryView: View {
                 .tileButton()
                 .accessibilityIdentifier("sources.addServer")
             }
+            #if !os(tvOS)
+            .animation(ContinuousMotion.rows, value: entries.map(\.id))
+            #endif
             driveTVTiles
             #if !os(tvOS)
             // The switch is offered when there is something to hide and something to keep (#4010).
@@ -1416,6 +1429,7 @@ struct SourcesLibraryView: View {
                 .accessibilityIdentifier("sources.playFile")
                 PhotosVideoTile(failure: $localError)
             }
+            .animation(ContinuousMotion.rows, value: localFolders.map(\.id))
         }
     }
 
@@ -1566,6 +1580,9 @@ struct SourcesLibraryView: View {
             let count = preferences.enabled(.spider)
                 ? MusicSpiders.shared.all.filter { preferences.enabled(.spiderSource($0.id)) }.count : 0
             return MusicSpiders.shared.all.isEmpty ? nil : L10n.text("%lld on", count)
+        case .radio:
+            let stations = RadioStations.shared.all.count
+            return stations == 0 ? nil : L10n.text("%lld stations", stations)
         case .servers: return own.servers.isEmpty ? nil : L10n.text("%lld servers", own.servers.count)
         case .local: return own.localSongs > 0 ? MusicCount.songs(own.localSongs) : nil
         }
@@ -2496,7 +2513,7 @@ private struct OverviewHeader: View {
                             .contentTransition(.numericText())
                             .lineLimit(1).minimumScaleFactor(0.6)
                         Spacer(minLength: 0)
-                        status.padding(.top, 6)
+                        status.padding(.top, 6).animation(.smooth(duration: 0.2), value: importing)
                     }
                     // Under the number, the card's whole width: the pill beside the number would cut it short.
                     Text(subtitle(unit: headline.unit))
@@ -2693,6 +2710,7 @@ private struct SubscriptionCover: View {
         .overlay { shape.strokeBorder(.white.opacity(0.14), lineWidth: 1) }
         .saturation(entry.enabled ? 1 : 0)
         .opacity(entry.enabled ? 1 : 0.6)
+        .growsIntoPage(cornerRadius: OverviewMetrics.coverRadius, panel: false)
         .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
         #if os(iOS)
         .contentShape(.contextMenuPreview, shape)
@@ -2746,6 +2764,7 @@ private struct LibraryTile: View {
         .frame(height: OverviewMetrics.tileHeight(roomy: roomy), alignment: .topLeading)
         // The page's plain panel: the Kubai artwork carries the colour, as on the Manage row under the tiles.
         .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+        .growsIntoPage(cornerRadius: OverviewMetrics.tileRadius)
         .contentShape(shape)
         .accessibilityElement(children: .combine)
     }
@@ -3106,6 +3125,15 @@ struct LibrarySurface: View {
     var focused: Bool
     var radius: CGFloat = LibraryMetrics.cardRadius
     var strength: Double = 1
+    #if os(macOS)
+    @Environment(\.cardFlies) private var flies
+    #endif
+    #if !os(tvOS)
+    private func panel(_ shape: RoundedRectangle) -> some View {
+        Color.clear.contentPanel(cornerRadius: radius)
+            .overlay { shape.strokeBorder(.white.opacity(0.08), lineWidth: 1) }
+    }
+    #endif
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         #if os(tvOS)
@@ -3114,8 +3142,11 @@ struct LibrarySurface: View {
         }
         .overlay { shape.strokeBorder(.white.opacity(focused ? 0 : 0.08), lineWidth: 1) }
         #else
-        Color.clear.contentPanel(cornerRadius: radius)
-            .overlay { shape.strokeBorder(.white.opacity(0.08), lineWidth: 1) }
+        #if os(macOS)
+        if flies { Color.clear } else { panel(shape) }
+        #else
+        panel(shape)
+        #endif
         #endif
     }
 }
@@ -3150,6 +3181,7 @@ private struct SubscriptionCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: .clear, focused: focused) }
         .opacity(entry.enabled ? 1 : 0.7)
+        .growsIntoPage(cornerRadius: LibraryMetrics.cardRadius)
         .accessibilityElement(children: .combine)
     }
 
@@ -3181,6 +3213,8 @@ private struct SubscriptionCard: View {
                         HStack(spacing: 12) {
                             if !copy.sites.isEmpty { count(L10n.text("%lld sources", copy.sites.count), symbol: "l-grid", ink: ink) }
                             if !copy.lives.isEmpty { count(L10n.text("%lld live", copy.lives.count), symbol: "l-radio-tower", ink: ink) }
+                            // Here, not beside the name, which a narrow card already cuts.
+                            if Incognito.shared.coversSubscription(origin: copy.origin) { UnsavedHistoryMark(color: ink.secondary) }
                         }
                         .font(LibraryFont.caption)
                         .lineLimit(1)
@@ -3407,6 +3441,7 @@ private struct CollectionCard: View {
         .padding(LibraryMetrics.padding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: style.tint, focused: focused) }
+        .growsIntoPage(cornerRadius: LibraryMetrics.cardRadius)
         .accessibilityElement(children: .combine)
     }
     #if os(tvOS)
@@ -3787,6 +3822,7 @@ struct ConnectTile<Icon: View>: View {
         .padding(.horizontal, LibraryMetrics.padding * 0.8).padding(.vertical, LibraryMetrics.padding * 0.7)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: tint, focused: focused, strength: connected ? 1.2 : 0.45) }
+        .growsIntoPage(cornerRadius: LibraryMetrics.cardRadius)
         .accessibilityElement(children: .combine)
     }
     private func name(_ ink: FocusInk) -> some View {
@@ -3842,6 +3878,7 @@ private struct LibraryRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: tint, focused: focused, strength: 0.6) }
         .opacity(dimmed ? 0.7 : 1)
+        .growsIntoPage(cornerRadius: LibraryMetrics.cardRadius)
         .accessibilityElement(children: .combine)
     }
     #if os(tvOS)
@@ -3932,7 +3969,9 @@ struct AddSourceSheet: View {
     @State private var detent = PresentationDetent.medium
     #endif
 
-    private var links: [String] { PastedLinks.find(in: text) }
+    /// The links in `text`, read once per change (`readLinks`). Read while the page drew, several times each, a long paste
+    /// (a whole configuration, say) held the main thread until the system stopped the app.
+    @State private var links: [String] = []
     private var canAdd: Bool { !adding && !store.importing && !links.isEmpty }
 
     var body: some View {
@@ -3968,6 +4007,7 @@ struct AddSourceSheet: View {
                 .padding(.horizontal, sheetGutter).padding(.vertical, 20)
                 .frame(maxWidth: 640).frame(maxWidth: .infinity)
                 .animation(.smooth(duration: 0.25), value: links)
+                .task(id: text) { await readLinks() }
             }
             .scrollDismissesKeyboard(.interactively)
             .background { Backdrop() }
@@ -4091,6 +4131,7 @@ struct AddSourceSheet: View {
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .disabled(adding || store.importing)
+                .settingsSwitch()
                 .accessibilityIdentifier("sources.add.check")
             }
             Text(L10n.text("Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are."))
@@ -4149,9 +4190,18 @@ struct AddSourceSheet: View {
         .font(LibraryFont.footnote).foregroundStyle(.secondary)
     }
 
-    /// The links found in what was pasted, each with where it's from.
+    /// A long text is read off the main thread; Add waits for it.
+    private func readLinks() async {
+        let typed = text
+        if typed.utf8.count <= 2_000 { links = PastedLinks.find(in: typed); return }
+        links = []
+        let read = await Task.detached(priority: .userInitiated) { PastedLinks.find(in: typed) }.value
+        if !Task.isCancelled { links = read }
+    }
+
+    /// The links found in what was pasted, each with where it's from. Lazy: a long paste can hold thousands.
     private var found: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        LazyVStack(alignment: .leading, spacing: 10) {
             Text(links.count == 1 ? L10n.text("Found 1 link") : L10n.text("Found %lld links", links.count))
                 .font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.secondary)
             ForEach(links, id: \.self) { link in
@@ -4366,7 +4416,7 @@ struct ImportReviewSheet: View {
                             Text(L10n.text("Import Verified Only (%lld)", pending.report.verifiedCount))
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButton()
                         .disabled(!canImportVerified)
                         .accessibilityIdentifier("importReview.verifiedOnly")
                         if !canImportVerified {
@@ -4413,7 +4463,7 @@ struct ImportReviewSheet: View {
 /// The links in a pasted text: web addresses (with or without https://) and Legado's import links, in order, once each.
 /// A single word with a dot and no spaces counts as an address too, so "example.com/tv.json" works.
 enum PastedLinks {
-    static func find(in text: String) -> [String] {
+    nonisolated static func find(in text: String) -> [String] {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         var found: [(Int, String)] = []

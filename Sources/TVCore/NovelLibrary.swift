@@ -551,6 +551,13 @@ public struct NovelSearchMatcher: Sendable {
         self.receive = receive
     }
 
+    /// Check one book behind an opening that did not wait for it, unless already checked or queued.
+    public func start(_ book: NovelBook) {
+        guard !NovelLibrary.isLocal(book) else { return }
+        if let index = pending.firstIndex(where: { $0.id == book.id }) { pending.remove(at: index) }
+        check(book)
+    }
+
     public func start(_ shelf: [NovelLibrary.ShelfBook]) {
         // Re-entering while a slow source is running may bring new books or sources.
         if running.isEmpty { started.removeAll() }
@@ -571,6 +578,20 @@ public struct NovelSearchMatcher: Sendable {
             guard let chapters = try? await fetch(book), !chapters.isEmpty else { return nil }
             receive(book, chapters)
             return chapters
+        }
+    }
+
+    /// Asks every book again, even one this visit already checked, and returns once all of them have answered.
+    public func restart(_ shelf: [NovelLibrary.ShelfBook]) async {
+        let books = shelf.map(\.book).filter { !NovelLibrary.isLocal($0) }
+        let again = Set(books.map(\.id))
+        started.subtract(again)
+        // Books still queued keep their place; the rest go to the back of the queue.
+        let queued = Set(pending.map(\.id))
+        pending += books.reversed().filter { !queued.contains($0.id) && running[$0.id] == nil }
+        fill()
+        while !Task.isCancelled, let task = running.values.first {
+            _ = await task.value
         }
     }
 
@@ -617,6 +638,11 @@ public actor NovelBooks {
         let began = Date()
         return AsyncStream { continuation in
             let task = Task {
+                // While the search runs, Cloudflare checks its sources trigger stay out of sight
+                // (#8126): they pass silently or that source fails this search, instead of each
+                // site's human check coming forward in turn. Book sources answer checks in
+                // NovelHTTP now, so the relay has to know a search is running.
+                await CloudflareRelay.shared.searchBegan()
                 await withTaskGroup(of: (NovelSource, Result<[NovelBook], Error>).self) { group in
                     var queue = sources[...]
                     func next() -> Bool {
@@ -634,6 +660,7 @@ public actor NovelBooks {
                         _ = next()
                     }
                 }
+                await CloudflareRelay.shared.searchEnded()
                 continuation.finish()
                 let seconds = String(format: "%.1f", Date().timeIntervalSince(began))
                 Diagnostics.shared.record(.info, "novel.search", "sources=\(sources.count) width=\(width) elapsed=\(seconds)s")

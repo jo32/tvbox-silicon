@@ -504,6 +504,22 @@ private final class OfflineProtocol: URLProtocol, @unchecked Sendable {
     #expect(model.completed == 2 && model.results.count == 2)
 }
 
+/// Leaving Search for another tab ends the search (#10614): coming back doesn't start it again, Continue Search does.
+@Test @MainActor func leavingTheSearchTabEndsTheSearch() async throws {
+    let base = URL(string: "https://example.com/config")!
+    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"},{"key":"b","type":4,"api":"/api"}]}"#.utf8), origin: base)
+    let model = SearchModel(http: client())
+    model.search("x", config: sub)
+    model.suspend() // A result's page, then another tab, then one more.
+    model.leave(); model.leave()
+    #expect(model.stopped && !model.suspended && !model.busy)
+    model.resumeSuspended(config: sub)
+    #expect(!model.busy)
+    model.resume(config: sub)
+    await model.task?.value
+    #expect(model.completed == 2 && !model.stopped)
+}
+
 /// Sources cut off when a result was opened come after the ones not asked yet: asked first again each time, a few slow
 /// ones kept a search that was looked in on and left from ever getting further (#9168).
 @Test func sourcesCutOffMidAnswerAreAskedLast() throws {
