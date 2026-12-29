@@ -770,6 +770,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             // stays while any profile still has the source.
             MangaSources.profileRoots = { Profiles.shared.all.map { Profiles.shared.mangaStorage(for: $0).root } }
             MangaStore.shared.open(Profiles.shared.mangaStorage(for: profile), defaults: library.defaults)
+            // The bookshelf likewise (#7599).
+            NovelStore.shared.allShelves = { Profiles.shared.all.map { Profiles.shared.novelStorage(for: $0) } }
+            NovelStore.shared.open(Profiles.shared.novelStorage(for: profile))
             ColorThemes.shared.open(profile)
         }
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
@@ -934,6 +937,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         RefreshFailures.shared.reset()
         liveSourceCheck.reset()
         music.stop()
+        // Listening to a book stops too, its place saved to the shelf it was read from (#7599).
+        if NovelReadAloud.shared.isActive { NovelReadAloud.shared.stop() }
         playing = nil
         cancelEpisodeSelection(); cancelResume()
         nextAheadTask?.task.cancel(); nextAheadTask = nil; nextAhead = nil
@@ -950,6 +955,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // The profile's comics (#7714, #7700), before iCloud listens again below: the main profile's sync must only
         // ever read the main profile's shelf and sources.
         MangaStore.shared.open(Profiles.shared.mangaStorage(for: profile), defaults: library.defaults)
+        NovelStore.shared.open(Profiles.shared.novelStorage(for: profile))
         defaults = library.defaults
         playbackDefaults = library.playback
         playbackHistory = library.history
@@ -1032,6 +1038,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 for name in names { try? FileManager.default.copyItem(at: copies.appending(path: name), to: into.appending(path: name)) }
             }.value
         }
+        NovelStore.shared.copyShelf(from: Profiles.shared.novelStorage(for: original), to: Profiles.shared.novelStorage(for: copy))
         var report = BackupReport()
         await MangaStore.shared.restore(comics, into: Profiles.shared.mangaStorage(for: copy), mode: .replace,
                                         parts: [.comics, .comicSources], report: &report)
@@ -2486,7 +2493,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         document.settings = BackupSettings.read(.standard, keys: Self.backupSettings)
         document.settingsKeys = Self.backupSettings.keys.sorted()
-        document.bookShelf = BackupShelves.books(NovelStore.shared.shelf)
+        // The main profile's bookshelf (#7599), whichever is open.
+        document.bookShelf = NovelStore.shared.backup(of: .main)
         // Comics are each profile's (#7714, #7700): the main profile's in the document's own fields, where every build
         // reads them (its sources below, with the other sources), each other profile's in its own entry.
         let manga = MangaStore.shared
@@ -2496,6 +2504,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if usesProfiles {
             for index in document.profiles.indices {
                 guard let item = Profiles.shared.all.first(where: { $0.id == document.profiles[index].id }), !item.isMain else { continue }
+                document.profiles[index].bookShelf = NovelStore.shared.backup(of: Profiles.shared.novelStorage(for: item))
                 document.profiles[index].comics = manga.backup(of: Profiles.shared.mangaStorage(for: item))
             }
         }
@@ -2548,6 +2557,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 target = Profiles.shared.add(named: backup.name)
             }
             if usesProfiles, !target.isMain, let comics = backup.comics { profileComics.append((target, comics)) }
+            if usesProfiles, !target.isMain, parts.contains(.books), let books = backup.bookShelf {
+                NovelStore.shared.restoreShelf(books, in: Profiles.shared.novelStorage(for: target), mode: mode)
+            }
             report.subscriptions += backup.subscriptions.count
             report.favorites += backup.favorites.count + backup.musicCollections.count + backup.playlists.count
             report.history += backup.history.count
@@ -2569,10 +2581,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             }
         }
         refreshOtherProfileExtras()
-        // The bookshelf and comics with where reading stopped (#2165), the app's rather than a profile's.
+        // The main profile's bookshelf with where reading stopped (#2165, #7599), whichever is open.
         if parts.contains(.books) {
-            NovelStore.shared.restoreShelf(document.bookShelf, mode: mode)
-            report.books = document.bookShelf.count
+            NovelStore.shared.restoreShelf(document.bookShelf, in: .main, mode: mode)
+            report.books = document.bookCount
         }
         // Comics are each profile's (#7714, #7700): the document's own are the main profile's, whichever is open.
         let manga = MangaStore.shared
