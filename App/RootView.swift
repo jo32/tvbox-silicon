@@ -547,7 +547,7 @@ struct RootView: View {
     /// sidebar goes to the launch page and never leaves; the TV button still does.
     /// `onExitCommand` on the tab view hears Back only while the sidebar has focus: pages, pushed pages, sheets and the
     /// player handle their own, and Back from a page still moves to the sidebar (#404). An empty handler would keep the
-    /// press too, so on Watch Now there is none (`nil`) and Back leaves as usual. The modifier stays in place rather than
+    /// press too, so at the root of Watch Now there is none (`nil`) and Back leaves as usual. The modifier stays in place rather than
     /// in an `if`: swapping views would rebuild the tab view and every section's state with it when moving to or from
     /// Watch Now. tvOS 17 and 18 have UIKit's tab bar along the top instead, and Back with focus on it never reaches
     /// `onExitCommand`: it left the app from any section, even right after choosing one there (tg 37641). `TopTabBarBack`
@@ -563,28 +563,23 @@ struct RootView: View {
     }
     #if os(tvOS)
     @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
-    /// What Back on the sidebar does; nil lets it leave the app. Over a page pushed on the section's stack, Back first
-    /// returns to the page under it: going to Watch Now instead left no way back to the section's own first page, since
-    /// choosing the section again shows the pushed page again (Discover's title page, 1.8.47). The stack is read when
-    /// Back comes, not here, so a push or pop doesn't redraw the root.
+    /// Only the exit decision needs to observe the path. Even on Watch Now, focus can move to the
+    /// sidebar while a detail is still up. With no handler there, Back leaves instead of popping it.
     private var sidebarBack: (() -> Void)? { tvMore.isEmpty ? tabsBack : nil }
     /// `sidebarBack` with More in the tab bar too, for `TopTabBarBack`.
     private var tabsBack: (() -> Void)? {
         let paths = sectionPaths
-        if backStaysInApp {
-            let launch = store.openingSection
-            return {
-                let stack = paths.path(for: store.section)
-                if !stack.path.isEmpty { stack.path.removeLast() } else if store.section != launch { store.section = launch }
-            }
-        }
-        // Watch Now, or where the app opens once Watch Now is switched off in Settings › Sidebar.
         let home = sections.contains(.home) ? AppSection.home : store.openingSection
-        // A section in the top bar's More shows as More: with Watch Now moved in there, Back could never leave.
-        guard !tvMore.contains(home) else { return nil }
-        return store.section == home ? nil : {
+        let destination = backStaysInApp ? store.openingSection : home
+        // A home section inside More has no tab of its own. Keep the classic bar's exit at the
+        // root, but let Back unwind More's stack (including Settings) before handing it to tvOS.
+        let canExit = !backStaysInApp && (store.section == home || tvMore.contains(home))
+        if canExit && paths.path(for: store.section).path.isEmpty { return nil }
+        return {
+            // Read again at the press, since a previous Back may already have removed a page.
             let stack = paths.path(for: store.section)
-            if !stack.path.isEmpty { stack.path.removeLast() } else { store.section = home }
+            if !stack.path.isEmpty { stack.path.removeLast() }
+            else if !canExit && store.section != destination { store.section = destination }
         }
     }
     #endif
@@ -1022,6 +1017,29 @@ private struct TVMoreView: View {
         .frame(maxWidth: .infinity)
         .background { Backdrop() }
         .navigationTitle(AppSection.more.title)
+    }
+}
+
+/// A pushed page with no focusable content cannot receive Back. Supply a focus target only
+/// when the focus engine found nothing after the push, so normal pages keep their focus order.
+private struct TVEmptyPageBack: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var pageFocused: Bool
+    @State private var needed = false
+    @State private var receivedFocus = false
+
+    func body(content: Content) -> some View {
+        content.focused($pageFocused).background {
+            if needed {
+                Color.clear.loadingFocus(takeFocus: true) { dismiss() }
+            }
+        }.task {
+            do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+            // UIKit can still report the button on the previous page as focused. Check the
+            // destination itself, and leave a viewer who already moved to the sidebar alone.
+            needed = !receivedFocus && !pageFocused
+        }
+        .onChange(of: pageFocused) { if pageFocused { receivedFocus = true; needed = false } }
     }
 }
 
@@ -1882,7 +1900,8 @@ private struct MacRouteDestinations: ViewModifier {
         }
         #else
         content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in
-            route.build().environment(\.openRoute, openRoute).environment(\.routePage, route.id).onAppear { ScreenTrail.page(route.name) }
+            route.build().environment(\.openRoute, openRoute).environment(\.routePage, route.id)
+                .modifier(TVEmptyPageBack()).onAppear { ScreenTrail.page(route.name) }
         }
         #endif
     }

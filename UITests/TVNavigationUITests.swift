@@ -84,7 +84,7 @@ final class TVNavigationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-qaSection", "sites", "-qaPage", "open-detail:qa-stall:1", "-qaIsolatedData", "1",
                                "-qaSubscription", "http://127.0.0.1:8776/stall-config.json",
-                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-qaVersion", "99"]
         app.launch()
         let remote = XCUIRemote.shared
         let open = app.buttons["qa.open-detail"]
@@ -116,7 +116,7 @@ final class TVNavigationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-qaSection", "sites", "-qaPage", "open-detail:\(source):1", "-qaIsolatedData", "1",
                                "-qaSubscription", "http://127.0.0.1:8776/stall-config.json",
-                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-qaVersion", "99"]
         app.launch()
         let remote = XCUIRemote.shared
         let open = app.buttons["qa.open-detail"]
@@ -214,7 +214,7 @@ final class TVNavigationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-qaSection", "sites", "-qaPage", "play-source:qa-stream-stall", "-qaIsolatedData", "1",
                                "-qaSubscription", "http://127.0.0.1:8776/stall-config.json",
-                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-qaVersion", "99"]
         app.launch()
         let waiting = app.descendants(matching: .any)["player.waiting"]
         XCTAssertTrue(waiting.waitForExistence(timeout: 60), "The player did not open")
@@ -236,7 +236,7 @@ final class TVNavigationUITests: XCTestCase {
     func testBackClosesThePlayingPicture() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-qaSection", "home", "-qaPlayURL", "http://127.0.0.1:8776/clip.mp4", "-qaIsolatedData", "1",
-                               "-qaPlaybackProbe", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                               "-qaPlaybackProbe", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-qaVersion", "99"]
         app.launch()
         let waiting = app.descendants(matching: .any)["player.waiting"]
         let player = app.descendants(matching: .any)["player.qa.position"]
@@ -256,7 +256,7 @@ final class TVNavigationUITests: XCTestCase {
     func testBackTwiceToStopKeepsTheFirstBack() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-qaSection", "home", "-qaPlayURL", "http://127.0.0.1:8776/clip.mp4", "-qaIsolatedData", "1",
-                               "-tv.backTwiceToStop", "YES", "-qaPlaybackProbe", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                               "-tv.backTwiceToStop", "YES", "-qaPlaybackProbe", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-qaVersion", "99"]
         app.launch()
         let remote = XCUIRemote.shared
         func snap(_ name: String) { let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot) }
@@ -603,6 +603,42 @@ final class TVNavigationUITests: XCTestCase {
         XCTAssertFalse(alert.exists, "\(close.label) did not close the alert")
         XCTAssertTrue(address.label.hasSuffix(typed), "The typed address was not kept: \(address.label)")
     }
+    func testBackFromSettingsQRCodeRestoresNavigation() throws {
+        let app = browse("settings", extra: ["-qaResetHistory", "1", "-qaSeedHistory", "qa-standard:1"])
+        let remote = XCUIRemote.shared
+        let group = app.buttons["Telegram Group"].firstMatch
+        XCTAssertTrue(group.waitForExistence(timeout: 20))
+        remote.press(.right)
+        for _ in 0..<8 where !group.hasFocus { remote.press(.down); usleep(500_000) }
+        XCTAssertTrue(group.hasFocus)
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["Scan with your iPhone to join the group."].waitForExistence(timeout: 10))
+        sleep(1)
+        remote.press(.menu); sleep(2)
+        XCTAssertTrue(group.hasFocus)
+        remote.press(.menu); sleep(2)
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        XCTAssertTrue(focused.staticTexts["Settings"].exists)
+        remote.press(.menu); sleep(2)
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertTrue(app.buttons["home.upNext.resume"].waitForExistence(timeout: 10))
+    }
+
+    func testBackFromEmptyPageOverWatchNow() throws {
+        let app = browse("home", extra: ["-qaPage", "open-empty"])
+        let remote = XCUIRemote.shared
+        let open = app.buttons["Open empty page"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 20))
+        for _ in 0..<3 where !open.hasFocus { remote.press(.right); sleep(1) }
+        XCTAssertTrue(open.hasFocus)
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["Empty page"].waitForExistence(timeout: 10))
+        sleep(2)
+        remote.press(.menu); sleep(2)
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+    }
+
     /// Back on a title's page opened with Up Next's Show Details returns to Watch Now.
     func testBackFromUpNextDetailsReturnsToWatchNow() throws {
         let app = launchWatchNowWithHistory()
@@ -640,7 +676,7 @@ final class TVNavigationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-qaSection", "home", "-qaIsolatedData", "1", "-qaResetHistory", "1", "-qaSeedHistory", "qa-standard:1",
                                "-qaSubscription", "http://127.0.0.1:8776/config.json",
-                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-qaVersion", "99"]
         app.launch()
         return app
     }
@@ -849,7 +885,7 @@ final class TVNavigationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-qaSection", "sites", "-qaIsolatedData", "1", "-qaResetHistory", "1", "-qaSeedHistory", "qa-standard:1",
                                "-qaSubscription", "http://127.0.0.1:8776/config.json",
-                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-qaVersion", "99"]
         app.launch()
         let remote = XCUIRemote.shared
         if app.buttons["OK"].waitForExistence(timeout: 20) { remote.press(.select); sleep(2) }
