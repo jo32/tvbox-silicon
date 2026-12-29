@@ -5268,6 +5268,7 @@
 "Someone opened the link to your Year in Review." = "年間まとめのリンクが開かれました。";
 "+%lld points" = "+%lld ポイント";
 "Recent Channels" = "最近のチャンネル";
+"Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again." = "ここで非表示にすると、ライブ TV ページに「最近のチャンネル」が表示されなくなるだけです。チャンネルは残り、再度オンにするとまた表示されます。";
 "Edit Search Words…" = "検索ワードを編集…";
 "Edit Search Words" = "検索ワードを編集";
 "Read-Aloud Voices" = "読み上げの音声";

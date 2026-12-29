@@ -5266,6 +5266,7 @@
 "Someone opened the link to your Year in Review." = "有人打开了你的年度回顾链接。";
 "+%lld points" = "+%lld 积分";
 "Recent Channels" = "最近频道";
+"Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again." = "这里只是不在直播页显示“最近频道”这一栏。频道记录都会保留，重新打开开关后会再次显示。";
 "Edit Search Words…" = "修改搜索词…";
 "Edit Search Words" = "修改搜索词";
 "Read-Aloud Voices" = "朗读语音";

@@ -5268,6 +5268,7 @@
 "Someone opened the link to your Year in Review." = "Someone opened the link to your Year in Review.";
 "+%lld points" = "+%lld points";
 "Recent Channels" = "Recent Channels";
+"Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again." = "Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again.";
 "Edit Search Words…" = "Edit Search Words…";
 "Edit Search Words" = "Edit Search Words";
 "Read-Aloud Voices" = "Read-Aloud Voices";
