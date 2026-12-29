@@ -836,6 +836,19 @@ private struct MusicContinueCard: View {
             .contentShape(Rectangle())
         }
         .panelCardButton(cornerRadius: 20)
+        // Each card can be taken off the page on its own (#10600): the song's card only forgets the song, and the
+        // listening card only forgets where a book or episode stopped.
+        .contextMenu {
+            Button(L10n.text("Remove"), menuIcon: "trash", role: .destructive) {
+                withAnimation(.snappy(duration: 0.25)) {
+                    if listening {
+                        store.music.library.removeListeningResumePoint()
+                    } else {
+                        store.music.library.removeMusicResumePoint()
+                    }
+                }
+            }
+        }
     }
 }
 
