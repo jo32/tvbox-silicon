@@ -2018,7 +2018,6 @@ struct MobilePlayerView: View {
         actions.guide = { showsGuide = true }
         actions.backToLive = { if let live = store.liveChannel(for: channel) { store.playing = live } }
         actions.unmute = { session.player.isMuted = false }
-        actions.danmaku = { showsDanmaku.toggle() }
         actions.danmakuMenu = danmakuMenu
         actions.subtitles = { openPanel(.subtitles) }
         actions.rotate = { decidedCacheOrientation = true; PlayerOrientation.set(landscape: verticalSizeClass != .compact) }
@@ -2079,7 +2078,7 @@ struct MobilePlayerView: View {
         return elements
     }
 
-    /// The danmaku button's menu when held (`danmakuItems` is the same for the controls drawn in SwiftUI).
+    /// The danmaku button's menu (`danmakuItems` is the same for the controls drawn in SwiftUI).
     private func danmakuMenu() -> [UIMenuElement] {
         cancelPendingTap()
         var elements: [UIMenuElement] = []
@@ -2087,6 +2086,10 @@ struct MobilePlayerView: View {
             elements.append(UIAction(title: L10n.text(title), image: MenuIcon.uiImage(symbol), identifier: .init(id),
                                      attributes: off ? .disabled : []) { _ in action() })
         }
+        elements.append(UIMenu(options: .displayInline, children: [
+            UIAction(title: L10n.text("Show Danmaku"), image: MenuIcon.uiImage("text.bubble"), identifier: .init("player.showDanmaku"),
+                     state: showsDanmaku ? .on : .off) { _ in showsDanmaku.toggle() }
+        ]))
         if session.viewerDanmaku.sends { add("Send Danmaku…", "paperplane", "player.sendDanmaku") { writesDanmaku = true } }
         if !session.isLive { add("Find Danmaku…", "magnifyingglass", "player.findDanmaku") { showsDanmakuSettings = true } }
         add("Danmaku List…", "list.bullet.rectangle", "player.danmakuList", off: session.danmaku.isEmpty) { showsDanmakuList = true }
@@ -2095,6 +2098,9 @@ struct MobilePlayerView: View {
     }
 
     @ViewBuilder private var danmakuItems: some View {
+        Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
+            .accessibilityIdentifier("player.showDanmaku")
+        Divider()
         SendDanmakuButton(model: session.viewerDanmaku) { writesDanmaku = true }
         if !session.isLive {
             Button { showsDanmakuSettings = true } label: { Label(L10n.text("Find Danmaku…"), menuIcon: "magnifyingglass") }
@@ -2372,7 +2378,7 @@ struct MobilePlayerView: View {
         .accessibilityIdentifier("player.rotate")
     }
 
-    /// Danmaku: a tap shows or hides the comments; held, a menu with sending one first (12-28). The mark has no
+    /// Danmaku: a tap opens the menu (owner, 12-29), where showing or hiding the comments comes first. The mark has no
     /// filled form (`DanmakuPreference.symbol`), so a slash crosses it while they are hidden.
     private var danmakuButton: some View {
         Menu { danmakuItems } label: {
@@ -2380,10 +2386,10 @@ struct MobilePlayerView: View {
                 .overlay {
                     if !showsDanmaku { Capsule().frame(width: 2, height: 22).rotationEffect(.degrees(-45)) }
                 }
-        } primaryAction: { showsDanmaku.toggle() }
+        }
         .menuOrder(.fixed)
         .menuStyle(.button).buttonStyle(PlayerCircleStyle(size: 36)).menuIndicator(.hidden)
-        .accessibilityLabel(L10n.text("Show Danmaku"))
+        .accessibilityLabel(L10n.text("Danmaku"))
         .accessibilityValue(L10n.text(showsDanmaku ? "On" : "Off"))
         .accessibilityIdentifier("player.danmaku")
     }
