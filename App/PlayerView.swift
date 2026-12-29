@@ -102,6 +102,22 @@ private struct PictureFrame: SwiftUI.Layout {
     }
 }
 
+/// Makes its value when it is first asked for. SwiftUI runs a view's `init` on every redraw of the page around it and
+/// keeps only the first `@State` value: a player made there was built and thrown away each time, on the main thread.
+@MainActor private final class MadeOnce<Value> {
+    private var make: (() -> Value)?
+    private var made: Value?
+
+    init(_ make: @escaping () -> Value) { self.make = make }
+
+    var value: Value {
+        if let made { return made }
+        let value = make!()
+        made = value; make = nil
+        return value
+    }
+}
+
 struct PlaybackView: View {
     let channel: Channel
     #if os(iOS)
@@ -111,8 +127,10 @@ struct PlaybackView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(Store.self) private var store
     #if os(iOS)
-    @State private var session: PlaybackSession
-    @State private var pip: PictureInPicture
+    @State private var madeSession: MadeOnce<PlaybackSession>
+    @State private var madePip: MadeOnce<PictureInPicture>
+    private var session: PlaybackSession { madeSession.value }
+    private var pip: PictureInPicture { madePip.value }
     @State private var downloadPortraitTransition = DownloadPortraitPlayback.Transition()
 
     /// A video still playing in Picture in Picture after its player closed, or handed off across an iPhone Duo fold
@@ -122,20 +140,22 @@ struct PlaybackView: View {
         self.watch = watch
         let parked = FloatingPlayback.shared.parked(for: channel)
         let handedOff = parked == nil ? PlaybackHandoff.shared.peek(for: channel) : nil
-        _session = State(initialValue: parked?.session ?? handedOff?.session ?? PlaybackSession())
-        _pip = State(initialValue: parked?.pip ?? handedOff?.pip ?? PictureInPicture())
+        _madeSession = State(initialValue: MadeOnce { parked?.session ?? handedOff?.session ?? PlaybackSession() })
+        _madePip = State(initialValue: MadeOnce { parked?.pip ?? handedOff?.pip ?? PictureInPicture() })
     }
     #elseif os(tvOS)
-    @State private var session: PlaybackSession
+    @State private var madeSession: MadeOnce<PlaybackSession>
+    private var session: PlaybackSession { madeSession.value }
 
     /// Reclaims a tvOS session still playing in Picture in Picture when returning to the player screen.
     init(channel: Channel) {
         self.channel = channel
         let parked = TVFloatingPlayback.shared.parked(for: channel)
-        _session = State(initialValue: parked?.session ?? PlaybackSession())
+        _madeSession = State(initialValue: MadeOnce { parked?.session ?? PlaybackSession() })
     }
     #else
-    @State private var session = PlaybackSession()
+    @State private var madeSession = MadeOnce { PlaybackSession() }
+    private var session: PlaybackSession { madeSession.value }
     #if os(macOS)
     @State private var macRemote = MacNowPlaying()
     #endif
