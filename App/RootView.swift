@@ -114,7 +114,7 @@ struct RootView: View {
     #endif
     /// Navigation paths live here rather than in each tab's `@State`: `TabView` rebuilds its pages (iOS 17's
     /// `.id(tabs)`, and a tab whose identity changes), which dropped the stack and sent the viewer back to the
-    /// first page after playing a video and switching tabs. RootView lives for the app's whole time in memory.
+    /// first page after playing a video and switching tabs. On Mac each library window has its own RootView.
     @State private var sectionPaths = SectionPaths()
     /// The More tab's stack, untyped so it can hold both More sections and `Route` pages, with one stable
     /// `openRoute` for its life (#272).
@@ -289,7 +289,14 @@ struct RootView: View {
             .overlay { MacFlightLayer().ignoresSafeArea() }
             .background { NowPlayingWindowChrome(active: hidesToolbar, store: store) }
             .background { MusicMiniPlayerTrigger() }
-            .onChange(of: store.music.presentsPlayer && store.music.track != nil) { _, show in
+            .onChange(of: store.music.presentsPlayer && store.music.track != nil, initial: true) { before, show in
+                // The song and panel outlive the window (#10792). On reopening there is no bar to
+                // animate from, and the first click must act on the panel the listener actually sees.
+                if before == show {
+                    nowPlayingShown = show
+                    hidesToolbar = show
+                    return
+                }
                 // Hiding the toolbar moves the page under it. The player covers the window first and
                 // the toolbar goes then; closing brings the toolbar back before the player goes.
                 if show {
@@ -319,6 +326,17 @@ struct RootView: View {
         // running, and so does this view's own state — the sections' stacks above all, which put the viewer back on the
         // page they were on, the settings page they chose the language on included, drawn again in the new language.
         .id(languageWatch.language)
+        #if os(macOS)
+        .background {
+            MacWindowCloseObserver(navigation: store.windowNavigation) { [sectionPaths, section = store.section, detailPath] in
+                sectionPaths.snapshot(showing: section, detailPath: detailPath)
+            }
+        }
+        .onAppear {
+            guard let paths = store.windowNavigation.take() else { return }
+            detailPath = sectionPaths.restore(paths, showing: store.section)
+        }
+        #endif
         .onChange(of: store.section) { _, section in
             // Leaving Global Search for another tab ends the search instead of pausing it to carry on later (#10614):
             // what came in stays, and Continue search asks the rest if the viewer wants it.
@@ -1706,8 +1724,21 @@ private struct RouteStack<Root: View>: View {
 /// Every section's navigation path, kept in RootView so switching tabs does not throw away the pages left on
 /// another tab. `NavigationPath` carries `Route` closures, so this is memory-only: restarting starts at the root.
 /// A plain class: only `RoutePath.path` is observed, and looking up a section here never triggers a view update.
-@MainActor private final class SectionPaths {
+@MainActor final class SectionPaths {
     private var stored: [AppSection: RoutePath] = [:]
+    #if os(macOS)
+    func snapshot(showing section: AppSection, detailPath: NavigationPath) -> MacWindowNavigation.Paths {
+        // The active stack only moves into stored when the viewer switches sections.
+        var paths = stored.mapValues(\.path)
+        paths[section] = detailPath
+        return paths
+    }
+
+    func restore(_ paths: MacWindowNavigation.Paths, showing section: AppSection) -> NavigationPath {
+        for (key, path) in paths { self.path(for: key).path = path }
+        return path(for: section).path
+    }
+    #endif
     func path(for section: AppSection) -> RoutePath {
         if let existing = stored[section] { return existing }
         let path = RoutePath()
@@ -1715,6 +1746,64 @@ private struct RouteStack<Root: View>: View {
         return path
     }
 }
+
+#if os(macOS)
+/// A window opened alongside another (even a minimized one) starts with its own stacks. Once
+/// the last one closes, keep just its paths until a library window reopens (#10792). The video
+/// player and the mini player are separate windows and never register here.
+@MainActor final class MacWindowNavigation {
+    typealias Paths = [AppSection: NavigationPath]
+    private let windows = NSHashTable<NSWindow>.weakObjects()
+    private var saved: Paths?
+
+    fileprivate func opened(_ window: NSWindow) { windows.add(window) }
+
+    fileprivate func closing(_ window: NSWindow, paths: () -> Paths) {
+        guard windows.contains(window) else { return }
+        windows.remove(window)
+        // Switching profiles can rebuild the content of a window AppKit already closed.
+        // It has an observer again, but only an open or minimized window keeps its place.
+        guard !windows.allObjects.contains(where: { $0.isVisible || $0.isMiniaturized }) else { return }
+        saved = paths()
+    }
+
+    func take() -> Paths? {
+        defer { saved = nil }
+        return saved
+    }
+}
+
+/// Observe the actual window closing, before SwiftUI tears down its navigation stack.
+struct MacWindowCloseObserver: NSViewRepresentable {
+    let navigation: MacWindowNavigation
+    let paths: () -> MacWindowNavigation.Paths
+
+    func makeNSView(context: Context) -> Observer {
+        let view = Observer()
+        view.owner = self
+        return view
+    }
+    func updateNSView(_ view: Observer, context: Context) { view.owner = self }
+
+    final class Observer: NSView {
+        var owner: MacWindowCloseObserver?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self, name: NSWindow.willCloseNotification, object: nil)
+            guard let window else { return }
+            owner?.navigation.opened(window)
+            center.addObserver(self, selector: #selector(closing), name: NSWindow.willCloseNotification, object: window)
+        }
+
+        @objc private func closing(_ notification: Notification) {
+            guard let window = notification.object as? NSWindow, let owner else { return }
+            owner.navigation.closing(window, paths: owner.paths)
+        }
+    }
+}
+#endif
 
 /// Pushes a page onto a stack's path (`openRoute`). An object rather than a closure: SwiftUI can't compare closures,
 /// so one in the environment was a new value on every update and every pushed page updated with it. On tvOS 27 an
