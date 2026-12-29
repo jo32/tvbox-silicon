@@ -751,6 +751,10 @@ private struct TabBarEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tabs: PhoneTabs
     @State private var done = false
+    /// Send Feedback's place among More's entries, saved with Done and dropped with Cancel like the tabs (#10735).
+    @State private var feedbackPosition = UserDefaults.standard.string(forKey: MoreFeedbackPlacement.positionKey) ?? ""
+    @State private var feedbackChanged = false
+    @AppStorage(MoreFeedbackPlacement.hiddenKey) private var feedbackHidden = false
     /// This editor hid the music strip, so leaving it brings the strip back exactly once.
     @State private var hidStrip = false
     /// Edit Tab Bar › Icons (#5525), over the editor so leaving it doesn't end the editor's own Done or Cancel.
@@ -810,7 +814,11 @@ private struct TabBarEditor: View {
                 .environment(\.editMode, .constant(.active))
                 .scrollContentBackground(.hidden)
             } else {
-                TabBarCollectionView(tabs: $tabs, slots: slots, footerText: footerText)
+                TabBarCollectionView(tabs: $tabs, slots: slots, footerText: footerText,
+                                     feedbackPosition: Binding(get: { feedbackPosition }, set: { value in
+                                         if value != feedbackPosition { feedbackPosition = value; feedbackChanged = true }
+                                     }),
+                                     showsFeedback: !feedbackHidden)
                     .ignoresSafeArea()
             }
         }
@@ -823,7 +831,12 @@ private struct TabBarEditor: View {
         // Done saves once the page is gone: on iOS 17 a new tab set rebuilds the tab view (`RootView`), and doing
         // that while this page was still on More's path brought it back, or crashed when it was mid-pop (#1231).
         .onDisappear {
-            if done { save(tabs) }
+            if done {
+                save(tabs)
+                if !sidebar, feedbackChanged {
+                    UserDefaults.standard.set(feedbackPosition, forKey: MoreFeedbackPlacement.positionKey)
+                }
+            }
             if hidStrip { hidStrip = false; store.music.showStrip() }
         }
         .onAppear {
@@ -851,8 +864,13 @@ private struct TabBarEditor: View {
                 }
             }
             ToolbarItem(placement: .bottomBar) {
-                Button(L10n.text("Reset")) { withAnimation(.smooth) { tabs = standard } }
-                    .disabled(tabs == standard)
+                Button(L10n.text("Reset")) {
+                    withAnimation(.smooth) {
+                        tabs = standard
+                        if !sidebar, !feedbackPosition.isEmpty { feedbackPosition = ""; feedbackChanged = true }
+                    }
+                }
+                    .disabled(tabs == standard && (sidebar || feedbackHidden || feedbackPosition.isEmpty))
             }
         }
         // More itself too (#9955): its tab draws the picked symbol as any other tab does. The iPad sidebar
@@ -1124,6 +1142,8 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
     @Binding var tabs: PhoneTabs
     let slots: Int
     let footerText: String
+    @Binding var feedbackPosition: String
+    let showsFeedback: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
@@ -1176,8 +1196,23 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
     enum Item: Hashable, Sendable {
         case preview
         case section(AppSection)
+        case feedback
+
+        init(_ item: MoreItem) {
+            switch item {
+            case .section(let section): self = .section(section)
+            case .feedback: self = .feedback
+            }
+        }
         var section: AppSection? {
             if case .section(let value) = self { value } else { nil }
+        }
+        var moreItem: MoreItem? {
+            switch self {
+            case .preview: nil
+            case .section(let section): .section(section)
+            case .feedback: .feedback
+            }
         }
     }
 
@@ -1237,6 +1272,28 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
                 cell.backgroundConfiguration = bg
             }
 
+            let feedbackReg = UICollectionView.CellRegistration<UICollectionViewListCell, Void> { cell, _, _ in
+                cell.contentConfiguration = UIHostingConfiguration {
+                    HStack(spacing: 12) {
+                        MoreFeedbackRowGlyph()
+                        Text(L10n.text("Send Feedback")).font(.body.weight(.medium)).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 3)
+                }
+                .margins(.horizontal, 16)
+                .margins(.vertical, 8)
+                cell.accessories = [.reorder(displayed: .always, options: .init(showsVerticalSeparator: false))]
+                cell.automaticallyUpdatesBackgroundConfiguration = false
+                var bg = UIBackgroundConfiguration.clear()
+                bg.backgroundColor = UIColor { traits in
+                    let palette = ColorThemes.shared.current.palette
+                    return UIColor(traits.userInterfaceStyle == .dark ? palette.surfaceDark : palette.surfaceLight)
+                }
+                bg.cornerRadius = 16
+                cell.backgroundConfiguration = bg
+            }
+
             let headerReg = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(
                 elementKind: UICollectionView.elementKindSectionHeader
             ) { cell, _, indexPath in
@@ -1278,6 +1335,8 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
                     collectionView.dequeueConfiguredReusableCell(using: previewReg, for: indexPath, item: ())
                 case .section(let section):
                     collectionView.dequeueConfiguredReusableCell(using: sectionReg, for: indexPath, item: section)
+                case .feedback:
+                    collectionView.dequeueConfiguredReusableCell(using: feedbackReg, for: indexPath, item: ())
                 }
             }
             dataSource.supplementaryViewProvider = { collectionView, kind, indexPath in
@@ -1287,8 +1346,8 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
                 return collectionView.dequeueConfiguredReusableSupplementary(using: footerReg, for: indexPath)
             }
             dataSource.reorderingHandlers.canReorderItem = { item in
-                if case .section = item { return true }
-                return false
+                if case .preview = item { return false }
+                return true
             }
             dataSource.reorderingHandlers.didReorder = { [weak self] transaction in
                 self?.handleReorder(transaction)
@@ -1299,16 +1358,19 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
         func apply(_ tabs: PhoneTabs, animated: Bool) {
             guard let dataSource else { return }
             let current = dataSource.snapshot()
+            let barItems = tabs.bar.map(Item.section)
+            let moreItems = MoreFeedbackPlacement.items(tabs.more, position: parent.feedbackPosition,
+                                                        hidden: !parent.showsFeedback).map(Item.init)
             if current.sectionIdentifiers == [.preview, .bar, .more],
-               current.itemIdentifiers(inSection: .bar).compactMap(\.section) == tabs.bar,
-               current.itemIdentifiers(inSection: .more).compactMap(\.section) == tabs.more {
+               current.itemIdentifiers(inSection: .bar) == barItems,
+               current.itemIdentifiers(inSection: .more) == moreItems {
                 return
             }
             var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
             snapshot.appendSections([.preview, .bar, .more])
             snapshot.appendItems([.preview], toSection: .preview)
-            snapshot.appendItems(tabs.bar.map(Item.section), toSection: .bar)
-            snapshot.appendItems(tabs.more.map(Item.section), toSection: .more)
+            snapshot.appendItems(barItems, toSection: .bar)
+            snapshot.appendItems(moreItems, toSection: .more)
             dataSource.apply(snapshot, animatingDifferences: animated)
         }
 
@@ -1327,7 +1389,20 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
             let next = PhoneTabs(bar: bar, more: more)
             previewModel.bar = next.bar
             parent.tabs = next
-            if proposedBar != next.bar || proposedMore != next.more {
+            let feedbackInBar = final.itemIdentifiers(inSection: .bar).contains(.feedback)
+            if parent.showsFeedback, !proposedBar.isEmpty {
+                let finalMore = final.itemIdentifiers(inSection: .more)
+                if feedbackInBar {
+                    // Send Feedback only lives in More: dropped on the tab bar, it goes to the top of More.
+                    parent.feedbackPosition = MoreFeedbackPlacement.position(in: [.feedback] + more.map(MoreItem.section))
+                } else if finalMore.contains(.feedback) {
+                    // Keep Send Feedback where the editor now shows it.
+                    let recorded = MoreFeedbackPlacement.position(in: finalMore.compactMap(\.moreItem))
+                    let shown = MoreFeedbackPlacement.items(more, position: recorded, hidden: false)
+                    parent.feedbackPosition = MoreFeedbackPlacement.position(in: shown)
+                }
+            }
+            if proposedBar != next.bar || proposedMore != next.more || feedbackInBar {
                 Task { @MainActor [weak self] in
                     self?.apply(next, animated: true)
                 }
@@ -1340,6 +1415,10 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
             atCurrentIndexPath currentIndexPath: IndexPath,
             toProposedIndexPath proposedIndexPath: IndexPath
         ) -> IndexPath {
+            if dataSource?.itemIdentifier(for: originalIndexPath) == .feedback,
+               proposedIndexPath.section != Section.more.rawValue {
+                return IndexPath(item: 0, section: Section.more.rawValue)
+            }
             if proposedIndexPath.section == Section.preview.rawValue {
                 return IndexPath(item: 0, section: Section.bar.rawValue)
             }
@@ -1349,6 +1428,20 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
                 return IndexPath(item: 0, section: Section.bar.rawValue)
             }
             return proposedIndexPath
+        }
+    }
+}
+
+/// Send Feedback's icon in the tab bar editor, as its More row draws it.
+private struct MoreFeedbackRowGlyph: View {
+    @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
+    var body: some View {
+        if iconStyle == .kubai {
+            GlyphTile(symbol: "k-messages-square-indigo", tint: Brand.indigo, size: 30)
+        } else {
+            Image(systemName: "bubble.left.and.text.bubble.right.fill")
+                .font(.system(size: 18)).foregroundStyle(Brand.indigo)
+                .frame(width: 30, height: 30)
         }
     }
 }
