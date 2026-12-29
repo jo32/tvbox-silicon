@@ -22,8 +22,9 @@ public enum TMDBUpcoming {
     }
 
     /// Whether a work's day is `today` or later ("yyyy-MM-dd", the viewer's own day).
+    /// Discover asks for every coming work each time it is drawn, so the day is checked without a date formatter.
     public static func isComing(_ item: TMDBCatalog.Item, today: String) -> Bool {
-        guard let date = item.date, AirSchedule.date(date) != nil else { return false }
+        guard let date = item.date, AirSchedule.isDate(date) else { return false }
         return date >= today
     }
 
@@ -64,7 +65,7 @@ public enum FilmReleases {
     public static func updated(_ dates: [Int: String], from items: [TMDBCatalog.Item], favorites: Set<Int>, replacing: Bool = true) -> [Int: String] {
         var next = dates.filter { favorites.contains($0.key) }
         for item in items where item.mediaType == .movie && favorites.contains(item.id) {
-            guard let date = item.date, AirSchedule.date(date) != nil, replacing || next[item.id] == nil else { continue }
+            guard let date = item.date, AirSchedule.isDate(date), replacing || next[item.id] == nil else { continue }
             next[item.id] = date
         }
         return next
