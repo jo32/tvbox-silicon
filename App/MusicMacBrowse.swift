@@ -647,6 +647,7 @@ struct MusicCollectionHeader: View {
         HStack(alignment: .bottom, spacing: 28) {
             MusicLargeArtwork(url: collection.artwork, lookup: .album(apple), size: 236,
                               symbol: collection.kind == .album ? "square.stack" : "music.note.list")
+                .coverLanding(cornerRadius: 236 * 0.12)
                 .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
             VStack(alignment: .leading, spacing: 4) {
                 Text(ContentText.display(collection.title)).font(.system(size: 26, weight: .bold)).lineLimit(2)

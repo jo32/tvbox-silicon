@@ -1101,9 +1101,9 @@ struct NovelShelfBookButton<Face: View>: View {
         guard !opening else { return }
         opening = true
         defer { opening = false }
-        guard let next = await NovelShelf.open(entry, in: appStore, details: { openRoute?(Route { AnyView(NovelDetailView(book: entry.book)) }) }), reading == nil else { return }
+        guard let next = await NovelShelf.open(entry, in: appStore, details: { openRoute?(Route(cover: cover) { AnyView(NovelDetailView(book: entry.book)) }) }), reading == nil else { return }
         #if os(macOS)
-        openRoute?(Route { AnyView(NovelReaderView(reading: next)) })
+        openRoute?(Route(cover: cover) { AnyView(NovelReaderView(reading: next)) })
         #else
         openedCover?.zoom = cover
         reading = next
