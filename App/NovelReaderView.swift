@@ -2416,6 +2416,11 @@ struct NovelReaderView: View {
                         String(format: "%.1f", $0)
                     }
                     sideStepper(L10n.text("Side Margins"), value: $store.margin, range: NovelStore.marginRange, step: marginStep) { "\(Int($0))" }
+                    sideStepper(L10n.text("Header/Footer Font Size"), value: $store.chromeFontSize,
+                                range: NovelStore.chromeFontSizeRange, step: 1) { "\(Int($0))" }
+                    sideStepper(L10n.text("Header/Footer Margins"),
+                                value: Binding(get: { store.chromeMargin ?? store.margin }, set: { store.chromeMargin = $0 }),
+                                range: NovelStore.marginRange, step: marginStep) { "\(Int($0))" }
                     sideStepper(L10n.text("Top & Bottom"), value: $store.verticalMargin, range: NovelStore.verticalMarginRange, step: marginStep) { "\(Int($0))" }
                 }
                 TVSettingsSection(title: L10n.text("Font")) {
@@ -2512,6 +2517,12 @@ struct NovelReaderView: View {
                         colorChoiceRow(choice.title, text: colors.text, page: choice.color ?? pair.background,
                                        selected: store.pageColor == choice) { store.pageColor = choice }
                     }
+                }
+            }
+            TVSettingsSection(title: L10n.text("Header/Footer Color")) {
+                ForEach(NovelTextColor.allCases) { choice in
+                    colorChoiceRow(choice.title, text: choice.color ?? colors.text, page: colors.background,
+                                   selected: store.chromeColor == choice) { store.chromeColor = choice }
                 }
             }
         }
