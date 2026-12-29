@@ -19,6 +19,9 @@ struct MusicMacBar: View {
     /// less, and the bar's own width pushed the assistant past the window's edge (#9624). There it keeps the buttons
     /// used most; the others are in Now Playing, a click on the song away.
     @State private var width: CGFloat = 720
+    /// This bar's cover, and the one Now Playing was opened from: each page has its own bar.
+    @State private var cover = CoverZoom()
+    static private(set) var cover: CoverZoom?
     private var narrow: Bool { width < 530 }
     #if DEBUG
     private static var qaOpened = false
@@ -97,6 +100,7 @@ struct MusicMacBar: View {
         let music = store.music
         if music.presentsPlayer && music.nowPlayingPanel == panel { music.presentsPlayer = false; return }
         music.nowPlayingPanel = panel
+        Self.cover = cover
         music.presentsPlayer = true
     }
 
@@ -105,7 +109,12 @@ struct MusicMacBar: View {
         let track = music.track ?? lastTrack
         return Button { open(music.nowPlayingPanel) } label: {
             HStack(spacing: 10) {
-                MusicArtwork(url: track?.artwork, size: 36).musicCoverPlace(.bar)
+                MusicArtwork(url: track?.artwork, size: 36).environment(\.coverZoom, cover).musicCoverPlace(.bar)
+                    // Large, for the way into Now Playing: the bar's own is decoded at its size.
+                    .task(id: track?.artwork) {
+                        cover.large = nil
+                        if let url = track?.artwork, let image = await PosterPalette.image(url), !Task.isCancelled { cover.large = image }
+                    }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(track?.title ?? "").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     Group {
@@ -346,6 +355,8 @@ struct MusicMacButton: View {
     /// Drawn in the primary colour without being on, like the play button.
     var prominent = false
     var frame: CGFloat = 30
+    /// False where a light of the row's own slides to the button that is on.
+    var lit = true
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
@@ -357,7 +368,7 @@ struct MusicMacButton: View {
                 .foregroundStyle(on || prominent ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 .opacity(enabled ? 1 : 0.4)
                 .frame(width: frame, height: frame)
-                .background(Color.primary.opacity(on ? 0.14 : hovering && enabled ? 0.07 : 0), in: Circle())
+                .background(Color.primary.opacity(on ? (lit ? 0.14 : 0) : hovering && enabled ? 0.07 : 0), in: Circle())
                 .contentShape(Circle())
                 .contentTransition(.symbolEffect(.replace))
         }
@@ -628,6 +639,7 @@ struct MusicMacNowPlaying: View {
                 VStack(alignment: .leading, spacing: 0) {
                     // The cover opens the album too, as the title does.
                     MusicTrackLink(.album, track: music.track) { MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), size: art) }
+                        .coverLanding(cornerRadius: art * 0.12)
                         .shadow(color: .black.opacity(0.4), radius: 26, y: 14)
                         // As in Music, the cover steps back while paused.
                         .scaleEffect(music.isPlaying || music.busy ? 1 : 0.9)
@@ -743,17 +755,19 @@ struct MusicMacNowPlaying: View {
             }
             if music.nowPlayingPanel == .lyrics, music.lyrics?.lines.contains(where: { $0.translation != nil }) == true {
                 MusicMacButton(symbol: "character.bubble", label: showsTranslation ? "Hide Translation" : "Show Translation",
-                               size: 14, on: showsTranslation, frame: 34) { showsTranslation.toggle() }
+                               size: 14, on: showsTranslation, frame: 34) { withAnimation(ContinuousMotion.settle) { showsTranslation.toggle() } }
                     .glassSurface(.regular, in: Circle())
             }
             HStack(spacing: 2) {
                 ForEach([MusicNowPlayingPanel.lyrics, .queue], id: \.self) { panel in
                     MusicMacButton(symbol: panel == .lyrics ? "quote.bubble" : "list.bullet", label: panel == .lyrics ? "Lyrics" : "Up Next",
-                                   size: 13, on: music.nowPlayingPanel == panel, frame: 30) {
+                                   size: 13, on: music.nowPlayingPanel == panel, frame: 30, lit: false) {
                         withAnimation(.smooth(duration: 0.3)) { music.nowPlayingPanel = panel }
                     }
+                    .macSelected(music.nowPlayingPanel == panel, id: panel == .lyrics ? "lyrics" : "queue", in: "panel")
                 }
             }
+            .macHighlights(["panel"], color: .primary.opacity(0.14), radius: 15)
             .padding(2)
             .glassSurface(.regular, in: Capsule())
         }

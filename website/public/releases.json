@@ -1,6 +1,165 @@
 {
   "releases": [
     {
+      "version": "1.8.69",
+      "build": 108,
+      "date": "2026-12-29",
+      "links": {
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.69/Yingxia-1.8.69-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.69/Yingxia-1.8.69-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "play.rectangle",
+          "title": {
+            "en": "Skip Intros by Their Sound",
+            "zh-Hans": "按声音自动跳过片头片尾",
+            "zh-Hant": "按聲音自動跳過片頭片尾",
+            "ja": "音で見つけてオープニングをスキップ",
+            "ko": "소리로 찾아 오프닝 건너뛰기"
+          },
+          "detail": {
+            "en": "Turn on Detect Repeated Intros and Outros in Settings › Playback, and Yingxia compares the sound of a series' episodes to find the opening and ending that repeat. It learns from the first episode or two, then skips them or shows a Skip button. Nothing is uploaded. It uses extra data, so it doesn't run on cellular.",
+            "zh-Hans": "在“设置 › 播放”打开“识别重复的片头片尾”，映匣会比较同一部剧各集的声音，找出重复的片头和片尾。先从前一两集学习，之后就会自动跳过，或显示跳过按钮。不会上传任何内容。这会额外耗用流量，所以在蜂窝网络下不运行。",
+            "zh-Hant": "在「設定 › 播放」打開「識別重複的片頭片尾」，映匣會比較同一部劇各集的聲音，找出重複的片頭和片尾。先從前一兩集學習，之後就會自動跳過，或顯示跳過按鈕。不會上傳任何內容。這會額外耗用流量，所以在行動網路下不執行。",
+            "ja": "「設定 › 再生」で「繰り返されるオープニングとエンディングを検出」をオンにすると、各話の音を比べ、繰り返される部分を見つけます。最初の 1〜2 話で学習し、その後は自動でスキップするか、スキップボタンを表示します。アップロードはしません。追加の通信量がかかるため、モバイル通信では動作しません。",
+            "ko": "'설정 › 재생'에서 '반복되는 오프닝과 엔딩 감지'를 켜면 각 회차의 소리를 비교해 반복되는 부분을 찾습니다. 처음 한두 회차에서 학습한 뒤 자동으로 건너뛰거나 건너뛰기 버튼을 보여 줍니다. 아무것도 업로드하지 않습니다. 데이터를 추가로 사용하므로 셀룰러에서는 작동하지 않습니다."
+          }
+        },
+        {
+          "symbol": "sparkles",
+          "title": {
+            "en": "Let Your AI Agent Use Yingxia",
+            "zh-Hans": "让你的 AI 助手操控映匣",
+            "zh-Hant": "讓你的 AI 助理操控映匣",
+            "ja": "AI エージェントで映匣を操作",
+            "ko": "AI 에이전트로 Yingxia 조작"
+          },
+          "detail": {
+            "en": "Agents such as Claude Code, Codex and Cursor can search, play, change settings and manage sources in Yingxia. Turn on Connect Agents in Settings › Assistant and give your agent the prompt. It works on the same Wi-Fi, or from anywhere when you're signed in to a Yingxia account. Changes ask you first, and it's off until you turn it on.",
+            "zh-Hans": "Claude Code、Codex、Cursor 等 AI 助手现在可以在映匣里搜索、播放、修改设置和管理片源。在“设置 › 助手”打开“连接其他 AI 助手”，再把提示词交给它即可。同一 Wi-Fi 下就能使用；登录映匣账号后，在任何地方都能连接。做出更改前会先征求你的同意，此功能默认关闭。",
+            "zh-Hant": "Claude Code、Codex、Cursor 等 AI 助理現在可以在映匣裡搜尋、播放、修改設定和管理片源。在「設定 › 助理」打開「連接其他 AI 助理」，再把提示詞交給它即可。同一 Wi-Fi 下就能使用；登入映匣帳號後，在任何地方都能連線。做出更改前會先徵求你的同意，此功能預設關閉。",
+            "ja": "Claude Code、Codex、Cursor などの AI エージェントから、映匣での検索、再生、設定の変更、ソースの管理ができます。「設定 › アシスタント」で「エージェントを接続」をオンにし、プロンプトをエージェントに渡してください。同じ Wi-Fi で使えるほか、映匣アカウントにサインインすればどこからでも接続できます。変更の前には必ず確認が表示されます。初期設定はオフです。",
+            "ko": "Claude Code, Codex, Cursor 같은 AI 에이전트가 Yingxia에서 검색, 재생, 설정 변경, 소스 관리를 할 수 있습니다. '설정 › 어시스턴트'에서 '다른 에이전트 연결'을 켜고 에이전트에 프롬프트를 전달하세요. 같은 Wi-Fi에서 쓸 수 있고, Yingxia 계정에 로그인하면 어디서나 연결됩니다. 변경하기 전에 먼저 물어보며, 기본으로 꺼져 있습니다."
+          }
+        },
+        {
+          "symbol": "text.bubble",
+          "title": {
+            "en": "Send Danmaku to Bilibili Too",
+            "zh-Hans": "弹幕也能发到哔哩哔哩",
+            "zh-Hant": "彈幕也能發到嗶哩嗶哩",
+            "ja": "弾幕コメントを bilibili にも送信",
+            "ko": "탄막을 Bilibili에도 보내기"
+          },
+          "detail": {
+            "en": "When the danmaku on screen come from Bilibili and you're signed in there, what you send can go to that video too, under your Bilibili name. On iPhone and iPad, hold the danmaku button to send, find or list danmaku.",
+            "zh-Hans": "正在显示的弹幕来自哔哩哔哩、并且你已登录时，你发的弹幕可以同时以你的哔哩哔哩账号发到那个视频。在 iPhone 和 iPad 上，长按弹幕按钮即可发弹幕、查找弹幕或打开弹幕列表。",
+            "zh-Hant": "正在顯示的彈幕來自嗶哩嗶哩、而且你已登入時，你發的彈幕可以同時以你的嗶哩嗶哩帳號發到那部影片。在 iPhone 和 iPad 上，長按彈幕按鈕即可發彈幕、尋找彈幕或打開彈幕列表。",
+            "ja": "表示中の弾幕コメントが bilibili のもので、bilibili にサインインしている場合、送信したコメントをその動画にも自分の bilibili の名前で投稿できます。iPhone と iPad では、弾幕ボタンを長押しすると送信、検索、一覧を選べます。",
+            "ko": "화면의 탄막이 Bilibili에서 온 것이고 Bilibili에 로그인되어 있으면, 보낸 탄막을 내 Bilibili 이름으로 그 영상에도 올릴 수 있습니다. iPhone과 iPad에서는 탄막 버튼을 길게 눌러 탄막을 보내거나 찾고 목록을 열 수 있습니다."
+          }
+        },
+        {
+          "symbol": "books.vertical",
+          "title": {
+            "en": "Comics and Novels",
+            "zh-Hans": "漫画与小说",
+            "zh-Hant": "漫畫與小說",
+            "ja": "マンガと小説",
+            "ko": "만화와 소설"
+          },
+          "detail": {
+            "en": "Filter your comic history and novel bookshelf by time or source, then select several titles and delete them together. Pull a bookshelf down to check for new chapters, and give it the new Cover Flow style. Keep scrolling at the end of a comic chapter to read the next one.",
+            "zh-Hans": "漫画历史和小说书架可以按时间或来源筛选，也能一次选择多本删除。下拉书架即可检查新章节，书架还新增了“封面卡片”样式。漫画读到章末，继续滑动就会进入下一章。",
+            "zh-Hant": "漫畫歷史和小說書架可以按時間或來源篩選，也能一次選取多本刪除。下拉書架即可檢查新章節，書架還新增了「封面卡片」樣式。漫畫讀到章末，繼續滑動就會進入下一章。",
+            "ja": "マンガの履歴と小説の本棚を時期やソースで絞り込み、複数の作品をまとめて削除できます。本棚を下に引くと新しい章を確認でき、「カバーフロー」スタイルも選べます。マンガは章の終わりでそのままスクロールすると次の章に進みます。",
+            "ko": "만화 기록과 소설 책장을 기간이나 소스로 필터링하고, 여러 작품을 선택해 한꺼번에 삭제할 수 있습니다. 책장을 아래로 당기면 새 챕터를 확인하고, 새로운 '커버 플로' 스타일도 고를 수 있습니다. 만화 챕터 끝에서 계속 스크롤하면 다음 챕터로 넘어갑니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "star",
+          "title": {
+            "en": "Your Trakt History",
+            "zh-Hans": "Trakt 观看记录",
+            "zh-Hant": "Trakt 觀看紀錄",
+            "ja": "Trakt の視聴履歴",
+            "ko": "Trakt 시청 기록"
+          },
+          "detail": {
+            "en": "Settings › Trakt now has its own page with your totals and your whole watch history by day. The Bangumi page counts anime and books separately, and both update after you finish something.",
+            "zh-Hans": "“设置 › Trakt”现在有了自己的页面，可以查看统计数据和按日期排列的全部观看记录。Bangumi 页面把动画和书籍分开统计。看完或读完后，两个页面都会更新。",
+            "zh-Hant": "「設定 › Trakt」現在有了自己的頁面，可以查看統計數據和按日期排列的全部觀看紀錄。Bangumi 頁面把動畫和書籍分開統計。看完或讀完後，兩個頁面都會更新。",
+            "ja": "「設定 › Trakt」に専用ページができ、合計と日ごとの視聴履歴をすべて確認できます。Bangumi のページではアニメと本を分けて集計します。どちらも観終わったり読み終わったりすると更新されます。",
+            "ko": "'설정 › Trakt'에 전용 페이지가 생겨 합계와 날짜별 전체 시청 기록을 볼 수 있습니다. Bangumi 페이지는 애니메이션과 책을 따로 집계합니다. 둘 다 작품을 다 보거나 읽으면 업데이트됩니다."
+          }
+        },
+        {
+          "symbol": "tv",
+          "title": {
+            "en": "Cast Videos from Cloud Files",
+            "zh-Hans": "网盘文件也能投屏",
+            "zh-Hant": "網盤檔案也能投放",
+            "ja": "クラウドファイルの動画をキャスト",
+            "ko": "클라우드 파일 영상 전송"
+          },
+          "detail": {
+            "en": "Videos from Emby, Plex and AList can now be cast to a TV. A video you were partway through goes on from there on the TV instead of starting over.",
+            "zh-Hans": "Emby、Plex、AList 里的视频现在可以投屏到电视。看到一半的视频，投屏后会从原来的位置继续，不再从头开始。",
+            "zh-Hant": "Emby、Plex、AList 裡的影片現在可以投放到電視。看到一半的影片，投放後會從原來的位置繼續，不再從頭開始。",
+            "ja": "Emby、Plex、AList の動画をテレビにキャストできるようになりました。途中まで観た動画は、テレビでも最初からではなく続きから再生されます。",
+            "ko": "Emby, Plex, AList의 영상을 이제 TV로 전송할 수 있습니다. 보던 영상은 TV에서 처음부터가 아니라 보던 위치부터 이어집니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "appletv",
+          "title": {
+            "en": "Apple TV Remote",
+            "zh-Hans": "Apple TV 遥控器",
+            "zh-Hant": "Apple TV 遙控器",
+            "ja": "Apple TV のリモコン",
+            "ko": "Apple TV 리모컨"
+          },
+          "detail": {
+            "en": "With the player's controls showing, Back hides them first instead of leaving the video. Settings now has Skip Interval, and clearing your watch history also clears it from the Home Screen.",
+            "zh-Hans": "播放器控制栏显示时，按返回键会先隐藏控制栏，不再直接退出视频。设置里新增“快进快退时长”。清除观看记录后，主屏幕上的记录也会一起清除。",
+            "zh-Hant": "播放器控制列顯示時，按返回鍵會先隱藏控制列，不再直接退出影片。設定裡新增「快轉倒轉時長」。清除觀看紀錄後，主畫面上的紀錄也會一起清除。",
+            "ja": "プレーヤーの操作部が表示されているとき、「戻る」を押すと動画を終了せずに、まず操作部が隠れます。設定に「スキップ間隔」が加わり、視聴履歴を消去するとホーム画面からも消えるようになりました。",
+            "ko": "플레이어 컨트롤이 보일 때 뒤로 버튼을 누르면 영상을 나가지 않고 먼저 컨트롤을 숨깁니다. 설정에 '건너뛰기 간격'이 추가되었고, 시청 기록을 지우면 홈 화면에서도 지워집니다."
+          },
+          "platforms": [
+            "tvos"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Fixes",
+            "zh-Hans": "修复",
+            "zh-Hant": "修正",
+            "ja": "修正",
+            "ko": "수정 사항"
+          },
+          "detail": {
+            "en": "Search no longer freezes with thousands of sources. Videos that stopped receiving data open again where they were, and series you just watched show their new episodes. Cached videos keep their matching subtitles, and cached disc images play. A common Apple TV crash is fixed too.",
+            "zh-Hans": "修复了片源上千时搜索卡死的问题。视频断流后会从原位置重新打开，刚看过的剧集也会显示新集数。缓存的视频会保留匹配的字幕，缓存的光盘镜像可以正常播放。还修复了 Apple TV 上一个常见的闪退。",
+            "zh-Hant": "修正了片源上千時搜尋卡住的問題。影片斷流後會從原位置重新打開，剛看過的劇集也會顯示新集數。快取的影片會保留相符的字幕，快取的光碟映像檔可以正常播放。還修正了 Apple TV 上一個常見的閃退。",
+            "ja": "ソースが数千あると検索が固まる問題を修正しました。データが届かなくなった動画は同じ位置から開き直し、観たばかりのシリーズにも新しいエピソードが表示されます。キャッシュした動画には一致する字幕が残り、キャッシュしたディスクイメージも再生できます。Apple TV でよく起きていたクラッシュも修正しました。",
+            "ko": "소스가 수천 개일 때 검색이 멈추던 문제를 고쳤습니다. 데이터가 끊긴 영상은 보던 위치에서 다시 열리고, 방금 본 시리즈에도 새 회차가 표시됩니다. 캐시한 영상은 맞는 자막을 유지하고, 캐시한 디스크 이미지도 재생됩니다. Apple TV에서 자주 발생하던 충돌도 고쳤습니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.68",
       "build": 107,
       "date": "2026-12-28",
@@ -11658,11 +11817,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 107,
+      "build": 108,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 107,
+      "build": 108,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }
