@@ -568,6 +568,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// read them many times while drawing one frame, and each read walked every history entry against every source.
     /// Not observed, like the rows above: a write here would draw every reader again.
     @ObservationIgnored private var visibleHistoryCache: (stamp: VisibleStamp, entries: [PlaybackHistoryEntry])?
+    @ObservationIgnored private var unmergedHistoryCache: (stamp: VisibleStamp, entries: [PlaybackHistoryEntry])?
     @ObservationIgnored private var visibleFavoritesCache: (stamp: VisibleStamp, items: [FavoriteItem])?
     /// The subscription's sources as `origin|sourceKey`, with the revision they were read at: the history entries and
     /// favorites that name a source are looked up in it, instead of walking every source for each of them.
@@ -614,6 +615,18 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         visibleHistoryCache = (stamp, entries)
         return entries
     }
+    /// `visibleHistory` with every show still under each source it was watched on, for looking at one source (#10816).
+    var unmergedHistory: [PlaybackHistoryEntry] {
+        guard mergesHistorySources else { return visibleHistory }
+        let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+                                 hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
+                                 subscription: subscriptionRevision, mergesSources: false)
+        if let cached = unmergedHistoryCache, cached.stamp == stamp { return cached.entries }
+        let entries = playbackHistory.visibleEntries(hiding: hiddenSources, excludingHistory: hiddenHistorySources,
+                                                     opens: historyLineOpens)
+        unmergedHistoryCache = (stamp, entries)
+        return entries
+    }
     /// Whether a history line's source is on this device: a title shows under the address this device's subscription
     /// has, when it is watched under two (#2064), and a show watched on two sources under the one that's here (#5069).
     private var historyLineOpens: (PlaybackHistoryContext) -> Bool {
@@ -636,11 +649,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             HistorySourceMerging.set(newValue, in: playbackDefaults); historyMergingRevision &+= 1
         }
     }
+    // `folded: false` leaves the other sources' lines, for a page narrowed to one source.
     /// Removes these history lines, and with each the lines it stood for: the title's copies under other addresses
     /// (`PlaybackHistory.remove`) and, while shows are merged, the other sources' lines folded into it, so none of them
     /// shows in its place. `since` keeps the folded lines watched before then, for Clear Recent History.
-    func removeHistory(_ ids: Set<String>, since: Date? = nil) {
-        guard mergesHistorySources else { playbackHistory.remove(ids); return }
+    func removeHistory(_ ids: Set<String>, since: Date? = nil, folded: Bool = true) {
+        guard mergesHistorySources, folded else { playbackHistory.remove(ids); return }
         let lines = playbackHistory.visibleEntries(hiding: hiddenSources, excludingHistory: hiddenHistorySources,
                                                    opens: historyLineOpens)
         playbackHistory.remove(PlaybackHistory.foldedCopies(of: ids, in: lines, since: since))
@@ -987,7 +1001,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // The new lists' revisions can match the old ones', so the cached rows go by hand.
         rememberSiteLists("")
         // The same goes for the history and favorites lists, worked out from these instances.
-        visibleHistoryCache = nil; visibleFavoritesCache = nil; presentSources = nil
+        visibleHistoryCache = nil; unmergedHistoryCache = nil; visibleFavoritesCache = nil; presentSources = nil
         loadSubscriptions(resetting: true)
         launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
         launchRecommendationSourceID = defaults.string(forKey: RecommendationSource.launchKey)
