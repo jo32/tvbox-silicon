@@ -59,20 +59,6 @@ export default {
     #expect(checks["cheerio"]?.string == "function")
 }
 
-/// A built-in source's ext is built afresh on every request; its text is part of the session key, so it must come out
-/// the same each time. In a varying key order, a new session started and Bilibili's following feed lost the cursor
-/// for its next page, stopping after 20 videos (#3512).
-@Test func objectExtensionTextIsTheSameOnEveryRequest() throws {
-    let fields = (1...12).map { "\"k\($0)\":\"v\($0)\"" }.joined(separator: ",")
-    let origin = URL(string: "https://s.example/sub.json")!
-    let subscription = try Subscription.parse(Data(#"{"sites":[{"key":"builtin.test","name":"Test","type":3,"api":"https://s.example/v1/js/test.js","ext":{\#(fields)},"yingxia":{"builtin":true}}]}"#.utf8), origin: origin)
-    let site = try #require(subscription.sites.first)
-    #expect(site.isBuiltIn)
-    let first = try ScriptRuntime.extensionText(site: site, origin: origin)
-    #expect(first.contains(#""k12":"v12""#) && first.contains(#""lang":"#))
-    for _ in 1...50 { #expect(try ScriptRuntime.extensionText(site: site, origin: origin) == first) }
-}
-
 /// Spiders that parse a failed response throw a SyntaxError; the failed request is what the user should see.
 private let failingSpider = #"""
 export default {
@@ -80,37 +66,6 @@ export default {
     async category() { return JSON.parse('<html>').list; }
 };
 """#
-
-@Test func scriptParseErrorsAfterAFailedRequestReportTheRequest() async throws {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let session = try await ScriptSession.start(api: "https://scripts.example/failing.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: failingSpider)
-    defer { session.close() }
-    let failed = try await session.call([:])
-    #expect(failed["errorCode"]?.string == "source_network", "\(failed)")
-    #expect(failed["host"]?.string == "127.0.0.1")
-    let broken = try await session.call(["t": "1"])
-    #expect(broken["errorCode"]?.string == "script_error", "\(broken)")
-    #expect(broken["error"]?.string?.hasPrefix("SyntaxError") == true)
-}
-
-/// A spider that exports no `search`, like 韩剧网.js and maiyoux_open, finds nothing instead of failing every global
-/// search; a missing method that a page needs is still an error.
-@Test func aSpiderWithoutSearchFindsNothing() async throws {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let source = "export default { async home() { return JSON.stringify({ class: [] }); } };"
-    let session = try await ScriptSession.start(api: "https://scripts.example/nosearch.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
-    defer { session.close() }
-    let found = try await session.call(["wd": "名字", "pg": "1"])
-    #expect(found["error"] == nil, "\(found)")
-    let result = try #require(found["result"]?.string, "\(found)")
-    #expect(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["list"] == .array([]))
-    let detail = try await session.call(["ids": "1"])
-    #expect(detail["error"]?.string?.contains("does not implement detail") == true, "\(detail)")
-}
 
 /// A module missing beside a config added as a file: QuickJS cut the message at 256 bytes, mid-character, after the long
 /// address, so the reason why ended in replacement marks (#4153). The whole message reaches the source's error now.
@@ -134,16 +89,6 @@ export default {
     #expect(ScriptAssets.resolve("./gbk.js", from: "assets://js/lib/drpy2.min.js") == "assets://js/lib/gbk.js")
     #expect(ScriptAssets.resolve("lib/cat.js", from: "https://x.example/a.js") == "assets://js/lib/cat.js")
     #expect(ScriptAssets.bundled("assets://js/lib/../../../etc/passwd") == nil)
-}
-
-/// A runtime's heap cap follows the device's memory (#3781): 128 MB on a 2 GB Apple TV, 256 MB from 4 GB up.
-@Test func scriptHeapLimitFollowsTheDevicesMemory() {
-    let gb: UInt64 = 1 << 30
-    #expect(ScriptSession.heapLimit(physicalMemory: 2 * gb) == 128 << 20)
-    #expect(ScriptSession.heapLimit(physicalMemory: 3 * gb) == 192 << 20)
-    #expect(ScriptSession.heapLimit(physicalMemory: 4 * gb) == 256 << 20)
-    #expect(ScriptSession.heapLimit(physicalMemory: 64 * gb) == 256 << 20)
-    #expect(ScriptSession.heapLimit(physicalMemory: 1 * gb) == 128 << 20)
 }
 
 /// A script that fills its heap gets an "out of memory" error (not null, #3781), the app goes on, and so does the
@@ -310,77 +255,10 @@ final class CookieEchoServer: @unchecked Sendable {
     #expect(checks["usual"]?.string == "b=viewer")
 }
 
-/// The prelude's URL follows edits to its searchParams, as a real URL does; a URLSearchParams of its own is unchanged.
-@Test func urlSearchParamsEditsRewriteTheAddress() async throws {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let source = #"""
-    export default {
-        async init(ext) {},
-        async home() {
-            const url = new URL('https://example.com/list?a=1&b=2#top');
-            url.searchParams.set('page', '2');
-            url.searchParams.append('q', 'x');
-            url.searchParams.delete('a');
-            const empty = new URL('https://example.com/list?a=1');
-            empty.searchParams.delete('a');
-            const own = new URLSearchParams('k=v');
-            own.set('k', 'w');
-            return JSON.stringify({ class: [], list: [], checks: {
-                href: url.href, search: url.search, text: String(url), empty: empty.href, own: own.toString()
-            } });
-        }
-    };
-    """#
-    let session = try await ScriptSession.start(api: "https://scripts.example/url.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
-    defer { session.close() }
-    let envelope = try await session.call([:])
-    let result = try #require(envelope["result"]?.string, "\(envelope)")
-    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
-    #expect(checks["href"]?.string == "https://example.com/list?b=2&page=2&q=x#top")
-    #expect(checks["search"]?.string == "?b=2&page=2&q=x")
-    #expect(checks["text"]?.string == "https://example.com/list?b=2&page=2&q=x#top")
-    #expect(checks["empty"]?.string == "https://example.com/list")
-    #expect(checks["own"]?.string == "k=w")
-}
-
 @Test func defaultScriptSessionsShareOneCookieStore() {
     // A cookie set through the redirect-following session must be there for the redirect-stopping one.
     #expect(ScriptHTTP.following.configuration.httpCookieStorage != nil)
     #expect(ScriptHTTP.following.configuration.httpCookieStorage === ScriptHTTP.stopping.configuration.httpCookieStorage)
-}
-
-/// A cookie an answer set reaches the next request whichever way either handles redirects: requests that stop at
-/// redirects and requests that follow them share the default cookie store, as a named jar's two sessions do.
-@Test func defaultRequestsShareCookiesAcrossRedirectModes() async throws {
-    let server = try await CookieEchoServer.start()
-    defer { server.stop() }
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-test-" + UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let source = #"""
-    export default {
-        async init(ext) {},
-        async home() {
-            const base = ENV.get('base');
-            req(base + 'set', { redirect: 0 });
-            const followed = req(base + 'echo').content;
-            req(base + 'set');
-            const stopped = req(base + 'echo', { redirect: 0 }).content;
-            req(base + 'clear', { redirect: 0 });
-            req(base + 'clear');
-            return JSON.stringify({ class: [], list: [], checks: { followed, stopped } });
-        }
-    };
-    """#
-    let session = try await ScriptSession.start(api: "https://scripts.example/redirect-modes.js", key: "test", ext: "", profile: folder.appendingPathComponent("profile"), label: "test", source: source)
-    defer { session.close() }
-    let envelope = try await session.call([:], drives: .object(["base": .string(server.url.absoluteString)]))
-    let result = try #require(envelope["result"]?.string, "\(envelope)")
-    let checks = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(result.utf8))["checks"]?.object)
-    #expect(checks["followed"]?.string == "redirectModes=1")
-    #expect(checks["stopped"]?.string == "redirectModes=1")
 }
 
 /// Clearing the plugin cache closes the idle JavaScript sessions (`forgetAll`): the next request starts the

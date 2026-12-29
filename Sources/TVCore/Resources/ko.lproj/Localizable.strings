@@ -5643,3 +5643,20 @@
 
 /* Hiding the comic source being browsed (#10896) */
 "Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "“%@” 소스를 숨겼습니다. 다시 표시하려면 만화 소스 › 만화 소스 확인을 여세요.";
+"Player Layouts" = "플레이어 레이아웃";
+"The layout's script failed: %@" = "레이아웃 스크립트 오류: %@";
+"The layout's script took too long." = "레이아웃 스크립트 실행이 너무 오래 걸렸습니다.";
+"The layout has no Back button." = "이 레이아웃에는 뒤로 버튼이 없습니다.";
+"The layout can't be read." = "레이아웃을 읽을 수 없습니다.";
+"This address is a web page, not a player layout. Enter the address of the layout's file." = "이 주소는 웹 페이지이며 플레이어 레이아웃이 아닙니다. 레이아웃 파일의 주소를 입력하세요.";
+"The player shows the standard layout. %@" = "플레이어가 표준 레이아웃을 표시합니다. %@";
+"Layouts need New Player Controls, in Settings › Playback." = "레이아웃을 사용하려면 설정 › 재생에서 새 플레이어 컨트롤을 켜세요.";
+"The controls of the video player on iPhone and iPad." = "iPhone 및 iPad 비디오 플레이어의 컨트롤입니다.";
+"Layout Address" = "레이아웃 주소";
+"Add a Layout" = "레이아웃 추가";
+"A layout only arranges the player. It can't use the network, your files or your accounts, and doesn't know what you watch." = "레이아웃은 플레이어를 배치하기만 합니다. 네트워크, 파일, 계정을 사용할 수 없고 무엇을 보는지도 알 수 없습니다.";
+"Copy Template" = "템플릿 복사";
+"Make Your Own" = "직접 만들기";
+"The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "템플릿은 표준 레이아웃을 스크립트로 작성한 것입니다. 수정한 파일을 웹에 올리고 그 주소를 여기에 추가하세요.";
+"The layout wasn't added. %@" = "레이아웃을 추가하지 못했습니다. %@";
+"Button" = "버튼";
