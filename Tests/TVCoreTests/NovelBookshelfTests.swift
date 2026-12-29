@@ -27,6 +27,15 @@ import Testing
         #expect(NovelBookshelf.offered([entry("a", source: NovelLibrary.localSourceKey)]).contains(.imported))
     }
 
+    @Test func hiddenAudiobooksLeaveOnlyBooks() {
+        let shelf = [entry("a"), entry("b", audio: true), entry("c")]
+        #expect(NovelBookshelf.kept(shelf, hidingAudiobooks: false).map(\.book.name) == ["a", "b", "c"])
+        let kept = NovelBookshelf.kept(shelf, hidingAudiobooks: true)
+        #expect(kept.map(\.book.name) == ["a", "c"])
+        #expect(!NovelBookshelf.offered(kept).contains(.audiobooks))
+        #expect(NovelBookshelf.kept([entry("b", audio: true)], hidingAudiobooks: true).isEmpty)
+    }
+
     @Test func progressCountsThePlaceInTheChapter() {
         let half = entry("a", chapter: 4, count: 10, position: 0.5)
         #expect(half.count?.read == 5 && half.count?.total == 10)

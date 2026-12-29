@@ -26,6 +26,28 @@ public enum TMDBUpcoming {
         guard let date = item.date, AirSchedule.date(date) != nil else { return false }
         return date >= today
     }
+
+    /// What the full list can be narrowed to (#10622).
+    public enum Kind: String, CaseIterable, Hashable, Sendable { case movie, series, variety, anime }
+
+    /// A work's kind by TMDB's genre numbers. Animated and documentary films stay movies, as their cards say.
+    public static func kind(of item: TMDBCatalog.Item) -> Kind {
+        guard item.mediaType == .tv else { return .movie }
+        if item.genreIDs.contains(16) { return .anime }
+        return item.genreIDs.contains(10764) || item.genreIDs.contains(10767) ? .variety : .series
+    }
+
+    /// The kinds `items` has, in their own order: none when there is only one to choose.
+    public static func kinds(_ items: [TMDBCatalog.Item]) -> [Kind] {
+        let present = Set(items.map { kind(of: $0) })
+        return present.count > 1 ? Kind.allCases.filter { present.contains($0) } : []
+    }
+
+    /// `items` of one kind, in their order; all of them for nil.
+    public static func items(_ items: [TMDBCatalog.Item], of kind: Kind?) -> [TMDBCatalog.Item] {
+        guard let kind else { return items }
+        return items.filter { Self.kind(of: $0) == kind }
+    }
 }
 
 /// The days the favorited films open, for their reminder (#9110). Kept beside the favorites and not in them, so the list's

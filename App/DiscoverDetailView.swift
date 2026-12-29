@@ -1373,6 +1373,8 @@ private struct DiscoverSeasonPicker: View {
     @ObservationIgnored private var found: [SourceTitleMatch.Candidate] = []
     /// The Watch Now row's order, by source key: the best match comes from the source highest in it.
     @ObservationIgnored private var order: [String: Int] = [:]
+    /// Whether that is the viewer's own order, which matches follow more closely (#10777).
+    @ObservationIgnored private var followsOwnOrder = false
     @ObservationIgnored private var subscription: String?
     /// Answers still being matched off the main thread.
     @ObservationIgnored private var pending = 0
@@ -1498,6 +1500,7 @@ private struct DiscoverSeasonPicker: View {
         chosenSourceGone = unavailable
         guard !unavailable else { finished = true; return }
         order = Dictionary(store.recommendationSites(config).enumerated().map { ($1.key, $0) }) { first, _ in first }
+        followsOwnOrder = store.sourceOrder.enabled
         search.order = store.sourceOrder
         search.onResult = { [weak self] in self?.absorb($0) }
         search.onProgress = { [weak self] in self?.settle() }
@@ -1609,7 +1612,7 @@ private struct DiscoverSeasonPicker: View {
             pending -= 1
             if !more.isEmpty {
                 found += more
-                matches = SourceTitleMatch.ranked(found, sourceOrder: order)
+                matches = SourceTitleMatch.ranked(found, sourceOrder: order, followsOwnOrder: followsOwnOrder)
             }
             settle()
         }

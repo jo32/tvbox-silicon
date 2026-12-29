@@ -5266,6 +5266,7 @@
 "Someone opened the link to your Year in Review." = "有人開啟了你的年度回顧連結。";
 "+%lld points" = "+%lld 積分";
 "Recent Channels" = "最近頻道";
+"Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again." = "這裡只是不在直播頁顯示「最近頻道」這一欄。頻道記錄都會保留，重新開啟開關後會再次顯示。";
 "Edit Search Words…" = "修改搜尋詞…";
 "Edit Search Words" = "修改搜尋詞";
 "Read-Aloud Voices" = "朗讀語音";
@@ -5311,6 +5312,9 @@
 "Featured Books" = "精選圖書";
 "Search Bookshelf" = "搜尋書架";
 "Select Books" = "選擇圖書";
+"Select Comics" = "選擇漫畫";
+"Remove %lld comics" = "移除 %lld 部漫畫";
+"Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "要從書架移除 %lld 部漫畫？它們的收藏、閱讀歷史和書籤會一併移除；快取章節會保留。";
 "Imported Books" = "匯入的圖書";
 "Books you add stand on this shelf." = "加入的圖書會放在這個書架上。";
 "No books in “%@”." = "「%@」裡沒有圖書。";
@@ -5511,3 +5515,36 @@
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "請在同一個可信任的區域網路內用手機掃碼。啟用站點並儲存後，在電視上選擇「完成」以重新整理。QR 碼 10 分鐘內有效。";
 "Show in One Row" = "單行顯示";
 "Show as Cards" = "以卡片顯示";
+
+/* Watch Now recently read comics and novels (#10787) */
+"Recently Read Comics" = "最近閱讀的漫畫";
+"Recently Read Novels" = "最近閱讀的小說";
+
+/* Launch Page opens where the viewer left off (#10550) */
+"Last Opened Page" = "上次開啟的頁面";
+
+/* Keep audiobooks off the Novels bookshelf (#10740) */
+"Hide Audiobooks on Bookshelf" = "在書架上隱藏聽書";
+
+/* Open the playlist being played (#9627) */
+"Go to Playlist" = "查看歌單";
+
+/* Saved and downloaded badge packs (#6240) */
+"Saved Badge Packs" = "已儲存的徽章包";
+"Save this pack to switch back to it later." = "儲存這個徽章包，之後可以隨時切換回來。";
+"Save Badge Pack" = "儲存徽章包";
+"Remove from Saved Packs" = "從已儲存的徽章包中移除";
+"Download Badge Pack" = "下載徽章包";
+"Delete Downloaded Badges" = "刪除已下載的徽章";
+"%1$@ of %2$@ badge pictures downloaded" = "已下載 %2$@ 張徽章圖片中的 %1$@ 張";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "這不是 AngelLive 的收藏備份檔案。";
+"Import AngelLive Favorites" = "匯入 AngelLive 收藏";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "加入 AngelLive 匯出的收藏備份中的直播間。請先安裝對應平台的外掛。";
+"Added: %1$lld. Already in Favorites: %2$lld." = "已加入：%1$lld。已在收藏中：%2$lld。";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "%1$lld 個直播間缺少對應外掛（%2$@）。安裝後請重新匯入。";
+"Skipped: %lld." = "已略過：%lld。";
+
+/* Several subscriptions picked from files at once (#10799) */
+"Imported %lld subscriptions." = "已匯入 %lld 個訂閱。";
