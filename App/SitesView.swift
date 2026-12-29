@@ -3152,24 +3152,38 @@ private struct SiteContentView: View {
         LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
             ForEach(browser.videos) { video in
                 Group {
-                    // An index source (a ranking or list site) names titles; other sources play them. Its
-                    // lists (a chart, a playlist) open as lists of their titles (#3739).
-                    if isIndex && video.namesTitle {
-                        Button { store.searchVideos(video.name) } label: { cover(video, shape: shape) }.cardButton()
-                    } else if landscape {
-                        RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video, width: nil) }.cardButton()
-                    } else if site.isCloudFiles, let file = CloudFilesSource.file(of: video) {
-                        // A drive's folders and videos with the posters their names find (#880).
-                        CloudPosterLink(file: file, client: client, parent: folder?.name) { CatalogDestination(video: video, client: client) }
+                    #if os(tvOS)
+                    // These entries show a QR for the worker's loopback server as their poster. Offer a
+                    // phone session instead. Other entries can still open one from their detail page.
+                    if site.isCatPawOpen && ["openInternalWebsite", "config-center"].contains(video.id) {
+                        PhonePanelButton(client: client, videoID: video.id)
                     } else {
-                        RouteLink { CatalogDestination(video: video, client: client) } label: { cover(video, shape: shape) }.cardButton()
+                        catalogTile(video, landscape: landscape, shape: shape)
                     }
+                    #else
+                    catalogTile(video, landscape: landscape, shape: shape)
+                    #endif
                 }
                 .onAppear { loadMore(after: video) }
             }
         }
         .levelsPosterTitles(allowsFullTitles: true)
     }
+    @ViewBuilder private func catalogTile(_ video: Video, landscape: Bool, shape: Double) -> some View {
+        // An index source (a ranking or list site) names titles; other sources play them. Its
+        // lists (a chart, a playlist) open as lists of their titles (#3739).
+        if isIndex && video.namesTitle {
+            Button { store.searchVideos(video.name) } label: { cover(video, shape: shape) }.cardButton()
+        } else if landscape {
+            RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video, width: nil) }.cardButton()
+        } else if site.isCloudFiles, let file = CloudFilesSource.file(of: video) {
+            // A drive's folders and videos with the posters their names find (#880).
+            CloudPosterLink(file: file, client: client, parent: folder?.name) { CatalogDestination(video: video, client: client) }
+        } else {
+            RouteLink { CatalogDestination(video: video, client: client) } label: { cover(video, shape: shape) }.cardButton()
+        }
+    }
+
     /// The last title coming on screen appends the next page, so scrolling never stops at a page boundary. A failed page
     /// waits for the footer's Retry instead.
     private func loadMore(after video: Video) {
@@ -5007,20 +5021,33 @@ struct VideoDetailView: View {
             Text(L10n.text("No playable sources were found for this video.")).foregroundStyle(.secondary)
         }
         #else
-        // Apple TV and the Mac don't open a config center (#651): the app's drive sign-ins reach the source instead.
-        if ConfigCenter.page(of: detail, site: client.site) != nil {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(L10n.text("This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins."))
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                RouteLink { CloudDriveView() } label: { Text(L10n.text("Cloud Drive Accounts")) }
-                    .controlButton(prominent: true)
-                    .accessibilityIdentifier("detail.cloudDriveAccounts")
+        if let page = ConfigCenter.page(of: detail, site: client.site) {
+            #if os(tvOS)
+            if client.site.isCatPawOpen && ["/website", "/website/"].contains(page.path()) {
+                PhonePanelButton(client: client, videoID: video.id)
+            } else {
+                driveFallback
             }
+            #else
+            driveFallback
+            #endif
         } else {
             Text(L10n.text("No playable sources were found for this video.")).foregroundStyle(.secondary)
         }
         #endif
     }
+
+    #if !os(iOS)
+    private var driveFallback: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L10n.text("This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins."))
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            RouteLink { CloudDriveView() } label: { Text(L10n.text("Cloud Drive Accounts")) }
+                .controlButton(prominent: true)
+                .accessibilityIdentifier("detail.cloudDriveAccounts")
+        }
+    }
+    #endif
     #if os(iOS)
     /// The config center's address now. Asking the bundle again gives its current port, which changes when iOS took
     /// back its socket while the app was suspended; the page's details can be older than that, or cached.

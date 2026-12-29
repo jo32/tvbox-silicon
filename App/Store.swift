@@ -1760,9 +1760,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// After a CatPawOpen bundle's config center (`page`) closes: sources downloaded there are in the bundle's list only
     /// once it has started again and the list is read anew (#8765).
-    func refreshBundle(of site: Site, page: URL?) async {
+    func refreshBundle(of site: Site, page: URL?, origin: URL? = nil) async {
         guard site.raw["catPawOpen"] != nil, let entry = subscriptions.first(where: { entry in
-            entry.enabled && documents[entry.address]?.sites.contains { $0.raw["catPawOpen"] != nil && $0.api == site.api } == true
+            entry.enabled && (origin == nil || documents[entry.address]?.origin == origin)
+                && documents[entry.address]?.sites.contains { $0.raw["catPawOpen"] != nil && $0.api == site.api } == true
         }) else { return }
         if let page { await CatPawOpen.restart(behind: page) }
         await refreshSubscription(entry)

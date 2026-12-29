@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { inspect } from 'node:util';
 import { request, setProxy } from './agents.mjs';
+import { openPanel, closePanel } from './panel.mjs';
 import { Operations } from './operations.mjs';
 
 const [controlFile, relistenFile] = process.argv.slice(2);
@@ -212,7 +213,7 @@ async function start({ bundle, api, profile, settings }, slot) {
     // `calls`: the app's calls under way; `busy`: requests the bundle's server is answering, such as a video playing
     // through its proxy (worker.mjs).
     const instance = {
-        worker, bundle, slot, settingsFailed, port: 0, ports: [], started: new Set(), exited: false, failure: null, startedAt: Date.now(),
+        worker, bundle, profile, slot, settingsFailed, port: 0, ports: [], started: new Set(), exited: false, failure: null, startedAt: Date.now(),
         calls: 0, busy: false, usedAt: Date.now(), requests: new Map(),
         // What the bundle read through `ENV` without a value, and the sign-ins it renewed: reported with the next answer.
         driveRequests: new Set(), driveUpdates: {},
@@ -534,6 +535,13 @@ const control = http.createServer(async (req, res) => {
             reply(operations.status(input.operationId, input.sourceOperation === 'cancel'));
             return;
         }
+        if (input.openPanel) {
+            const result = await openPanel(input, running);
+            if (res.destroyed) closePanel(input.openPanel);
+            reply({ result });
+            return;
+        }
+        if (input.closePanel) { closePanel(input.closePanel); reply({ result: true }); return; }
         if (input.relocate) { reply({ result: await relocate(String(input.relocate)) }); return; }
         if (input.restartBehind) { reply({ result: await restartBehind(String(input.restartBehind), Number(input.olderThan) || 0) }); return; }
         if (input.trim) { reply({ result: await trimIdle() }); return; }

@@ -96,6 +96,28 @@ public actor EmbeddedNodeHost {
         return try JSONDecoder().decode([String: JSONValue].self, from: Data(text.utf8))
     }
 
+    #if os(tvOS)
+    /// The host checks both the active worker's profile and its current port before opening a phone session.
+    public func openPanel(client: CatalogClient, page: URL, host: String, id: UUID) async throws -> URL {
+        let bundle = try client.site.scriptURL(origin: client.origin)
+        let key = PluginChecksum.sha256(Data((bundle.absoluteString + "\n" + client.origin.absoluteString).utf8))
+        let body = try JSONEncoder().encode([
+            "openPanel": id.uuidString, "page": page.absoluteString, "host": host,
+            "profile": Self.storageRoot.appendingPathComponent("Profiles/" + key).path
+        ])
+        let answer = try await send(body, to: start(), controlOnly: true)
+        guard let address = try JSONDecoder().decode([String: JSONValue].self, from: answer)["result"]?.string,
+              let url = URL(string: address) else { throw URLError(.cannotConnectToHost) }
+        return url
+    }
+
+    public func closePanel(id: UUID) async {
+        guard let current = try? await control?.value,
+              let body = try? JSONEncoder().encode(["closePanel": id.uuidString]) else { return }
+        _ = try? await send(body, to: current, controlOnly: true)
+    }
+    #endif
+
     /// A bundle's media proxy address at the port the bundle listens on now. iOS takes back a suspended app's listening
     /// sockets and Node then listens again on new ports, so an episode that was playing when the screen went off can't
     /// reach its address any more (#485). Nil when the address is still current, or Node can't say.
