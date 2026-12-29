@@ -4705,6 +4705,13 @@ extension Store {
     session.onAdvance = { [weak store] next in store?.advance(to: next, from: channel) }
     // A link that expires while it plays gets a fresh one from the source (`LinkRenewal`).
     session.renewLink = { [weak store] playing in await store?.renewedChannel(for: playing) }
+    // A plugin source's cached detail list can name a link bound to a share token the plugin has since replaced
+    // (`PlaybackDetailRefresh`): when that link fails, let the player ask for the detail list to be read again.
+    if let catalog = store.catalog(for: channel), catalog.client.site.type == 3 || catalog.client.site.type == 4 {
+        session.detailLinkRefresh = { [weak store] playing in await store?.refreshedDetailChannel(for: playing) }
+    } else {
+        session.detailLinkRefresh = nil
+    }
     session.restartPlugin = { [weak store] playing in await store?.restartPlugin(for: playing) ?? false }
     session.onUnplayableFile = { [weak store, weak session] in
         guard let store, let other = store.transcodedLine(for: channel) else { return nil }
