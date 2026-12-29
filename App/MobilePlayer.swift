@@ -4331,6 +4331,8 @@ struct BufferedTrack: Shape {
     /// The item's loaded ranges, which grow while it is paused too.
     @ObservationIgnored private var loading: NSKeyValueObservation?
     @ObservationIgnored private var durationObservation: NSKeyValueObservation?
+    /// When the last sync sample was logged (`sampleSync`).
+    @ObservationIgnored private var syncSampled = Date.distantPast
 
     func attach(_ player: AVPlayer) {
         detach()
@@ -4589,6 +4591,7 @@ struct BufferedTrack: Shape {
         guard let player else { return }
         if item !== player.currentItem {
             item = player.currentItem
+            syncSampled = .distantPast
             bufferedRanges = []
             dropReader()
             dropPreviewAsset()
@@ -4603,6 +4606,22 @@ struct BufferedTrack: Shape {
         position = seconds.isFinite ? max(0, seconds) : 0
         measureDuration()
         measureLoaded()
+        sampleSync()
+    }
+
+    /// A sync sample a minute while AVPlayer plays (#10387, #10619), beside the mpv/AetherEngine
+    /// samples in `MPVPlayback`: AVPlayer reports no audio/video offset, so the line carries what it
+    /// does report — dropped video frames from its access log, its rate against the speed asked for,
+    /// and how much is loaded ahead — against the log's own timestamps. Logging only.
+    private func sampleSync() {
+        guard let player, let item, player.timeControlStatus == .playing,
+              Date().timeIntervalSince(syncSampled) >= 60 else { return }
+        syncSampled = Date()
+        let dropped = item.accessLog()?.events.last?.numberOfDroppedVideoFrames ?? -1
+        let ahead = PlaybackBuffer.end(bufferedRanges, at: position) - position
+        Diagnostics.shared.record(.info, "player", "sync sample engine=avplayer at=\(Int(position))s "
+            + "dropped=\(dropped) rate=\(player.rate) keepUp=\(item.isPlaybackLikelyToKeepUp) "
+            + "bufferAhead=\(String(format: "%.1f", max(0, ahead)))s")
     }
 
     private func measureDuration() {
