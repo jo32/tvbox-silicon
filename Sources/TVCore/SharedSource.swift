@@ -22,6 +22,24 @@ public struct WatchShared: Codable, Hashable, Sendable {
         self.address = address; self.site = site; self.video = video; self.list = list
     }
 
+    /// A title on Bilibili: its ID there is everyone's, so a friend's app opens it from their own Bilibili source, with their
+    /// own account. `lender`: the host's subscription, for a friend without that source; without one only the ID is told.
+    public init?(bilibili video: String, lender: String?) {
+        guard let page = Self.bilibiliPage(video) else { return nil }
+        if let lender, let lent = WatchShared(address: lender, site: Bilibili.siteKey, video: video) { self = lent; return }
+        self.init(address: page, site: Bilibili.siteKey, video: video)
+    }
+    /// The title's ID on Bilibili, when that is where it is.
+    public var bilibili: String? { site == Bilibili.siteKey ? video.flatMap { Self.bilibiliPage($0) == nil ? nil : $0 } : nil }
+    /// Whether it lends a subscription, not only says where the title is.
+    public var lends: Bool { bilibili.map { address != Self.bilibiliPage($0) } ?? true }
+    /// The page of a video (`BV…`) or of a film or show (`season_…`), as the source names them.
+    static func bilibiliPage(_ video: String) -> String? {
+        if video.wholeMatch(of: /BV[0-9A-Za-z]{8,12}/) != nil { return "https://www.bilibili.com/video/" + video }
+        if let season = video.wholeMatch(of: /season_(\d{1,12})/) { return "https://www.bilibili.com/bangumi/play/ss" + season.1 }
+        return nil
+    }
+
     public func isSame(as other: WatchShared?) -> Bool {
         guard let other else { return false }
         return address == other.address && site == other.site && video == other.video && list == other.list

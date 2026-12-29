@@ -66,7 +66,8 @@ public struct WatchTitle: Codable, Hashable, Sendable {
         let line = video.episodes.filter { $0.flag == episode.flag }
         // A film's one "episode" is named after its quality (HD国语): nothing to tell anyone.
         guard line.count > 1 else { title.season = nil; title.episode = nil; title.episodeName = nil; return title }
-        title.episode = TMDBMatch.episodeNumber(episode.name)
+        // A Bilibili video's parts, and the videos of its collection, go by their names: the numbers in them are anything.
+        title.episode = BilibiliAPI.isVideo(video.id) ? nil : TMDBMatch.episodeNumber(episode.name)
         title.episodeName = title.episode == nil ? episode.name : nil
         return title
     }

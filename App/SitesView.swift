@@ -5473,6 +5473,8 @@ struct VideoDetailView: View {
             .accessibilityLabel(title).help(title)
             .accessibilityIdentifier("detail.watchTogether")
     }
+    /// Watch Together on a Bilibili video's page.
+    var bilibiliTogether: (() -> Void)? { headlineEpisode.map { headline in { watchTogether(headline.episode) } } }
     private func watchTogether(_ episode: Episode) {
         let video = currentVideo()
         WatchTogether.shared.open(WatchTitle(video, details: tmdb.details).at(episode, in: video), copy: WatchCopy(client: client, video: video, episode: episode), store: store)
@@ -6410,7 +6412,7 @@ struct VideoDetailView: View {
                 BilibiliPhoneVideoPage(bvid: video.id, title: currentVideo().name, synopsis: detail.map(synopsisText) ?? "",
                                        creator: bilibiliCreator, client: client, saved: saved,
                                        toggleSaved: { store.favorites.toggle(videoFavorite()) },
-                                       download: detail?.episodes.isEmpty == false ? { choosingDownloads = true } : nil,
+                                       download: detail?.episodes.isEmpty == false ? { choosingDownloads = true } : nil, together: bilibiliTogether,
                                        showsRelated: !splitsPage) {
                     playbackBanner
                     if detail == nil, let error { errorCard(error) }
@@ -8203,7 +8205,7 @@ extension VideoDetailView {
             bvid: video.id, title: detail?.name ?? video.name, cover: current.poster, coverHeaders: current.posterHeaders,
             synopsis: detail.map(synopsisText) ?? "", creator: bilibiliCreator, client: client,
             saved: store.favorites.contains(videoFavorite()), toggleSaved: { store.favorites.toggle(videoFavorite()) },
-            download: { choosingDownloads = true }, hasParts: activeEpisodes.count > 1
+            download: { choosingDownloads = true }, together: bilibiliTogether, hasParts: activeEpisodes.count > 1
         ) {
             bilibiliTVPlay
         } parts: {
@@ -8588,7 +8590,7 @@ extension VideoDetailView {
             bvid: video.id, title: detail?.name ?? video.name, cover: current.poster, coverHeaders: current.posterHeaders,
             synopsis: detail.map(synopsisText) ?? "", creator: bilibiliCreator, client: client,
             saved: store.favorites.contains(videoFavorite()), toggleSaved: { store.favorites.toggle(videoFavorite()) },
-            download: { choosingDownloads = true }, hasParts: activeEpisodes.count > 1, pastHero: $macPastHero
+            download: { choosingDownloads = true }, together: bilibiliTogether, hasParts: activeEpisodes.count > 1, pastHero: $macPastHero
         ) {
             macPlay
         } parts: {
