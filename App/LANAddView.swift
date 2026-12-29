@@ -421,3 +421,70 @@ private struct LANReceivedSection: View {
         if !received.guide.isEmpty { LANFieldText(title: L10n.text("Program Guide"), value: received.guide) }
     }
 }
+
+#if os(tvOS)
+struct PhonePanelButton: View {
+    let client: CatalogClient
+    let videoID: String
+    @Environment(Store.self) private var store
+    @Environment(\.scenePhase) private var scene
+    @State private var showing = false
+    @State private var address: URL?
+    @State private var error: String?
+
+    var body: some View {
+        Button {
+            address = nil
+            error = nil
+            showing = true
+        } label: {
+            Label(L10n.text("Open Config Center"), systemImage: "qrcode")
+        }
+        .controlButton(prominent: true)
+        .accessibilityIdentifier("detail.configCenter")
+        .sheet(isPresented: $showing) {
+            VStack(spacing: 36) {
+                Text(L10n.text("Source Config Center")).font(.title)
+                if let error {
+                    Text(error)
+                } else if let address {
+                    LANQRCode(address: address, side: 400)
+                    Text(L10n.text("Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes."))
+                        .multilineTextAlignment(.center).frame(maxWidth: 1100)
+                } else {
+                    ProgressView()
+                }
+                Button(L10n.text("Done")) { showing = false }
+            }
+            .onChange(of: scene) { _, phase in if phase != .active { showing = false } }
+            .task { await share() }
+        }
+    }
+
+    private func share() async {
+        guard let host = LANDrop.networkAddress() else {
+            error = L10n.text("Connect this device to Wi-Fi or Ethernet first.")
+            return
+        }
+        let id = UUID()
+        var opened: URL?
+        do {
+            // Details can outlive the port the worker had before the app was suspended.
+            let fresh = try await client.detail(videoID)
+            guard let page = CatPawOpen.configCenter(of: fresh, site: client.site) else { throw URLError(.badURL) }
+            try Task.checkCancellation()
+            address = try await EmbeddedNodeHost.shared.openPanel(client: client, page: page, host: host, id: id)
+            opened = page
+            try await Task.sleep(for: .seconds(LANDrop.lifetime))
+            showing = false
+        } catch {
+            if !Task.isCancelled { self.error = L10n.text("Couldn't start: %@", error.localizedDescription) }
+        }
+        // Dismissing the sheet cancels its task. Finish closing and reloading outside that cancellation.
+        Task { [opened] in
+            await EmbeddedNodeHost.shared.closePanel(id: id)
+            if let opened { await store.refreshBundle(of: client.site, page: opened, origin: client.origin) }
+        }
+    }
+}
+#endif

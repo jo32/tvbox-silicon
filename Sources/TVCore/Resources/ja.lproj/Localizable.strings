@@ -5506,3 +5506,4 @@
 "Last Read" = "最後に読んだ日";
 "From Source" = "ソース";
 "Removes this filter" = "このフィルターを解除します";
+"Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "同じ信頼できるネットワークでスマートフォンからスキャンしてください。サイトを有効にして保存し、テレビで「完了」を選ぶと更新されます。コードは10分間有効です。";
