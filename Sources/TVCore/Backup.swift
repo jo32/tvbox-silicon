@@ -49,6 +49,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     public var livePlugins: [BackupLivePlugin] = []
     /// The bookshelf with where each book was left (#2165): how a Mac, which has no iCloud, carries reading to an iPhone.
     /// Without the books' blurbs and their sources' variables, which can hold a source's session, as sync carries them.
+    /// The main profile's (#7599): other profiles' are in their `ProfileBackup.bookShelf`.
     public var bookShelf: [NovelLibrary.ShelfBook] = []
     /// The main profile's comic favorites (#7714: each profile has its own; the others' are in `ProfileBackup.comics`).
     public var comicFavorites: [MangaLibrary.Favorite] = []
@@ -137,10 +138,12 @@ public struct BackupDocument: Codable, Sendable, Equatable {
                       sources: musicSources.count + musicExtensions.count + bookLists.count + comicSourceCount
                         + livePluginSources.count + livePlugins.count + danmakuServers.count + (subtitleSources?.count ?? 0),
                       servers: servers.count,
-                      books: bookShelf.count,
+                      books: bookCount,
                       comics: comicCount)
     }
 
+    /// The books on every profile's shelf (#7599).
+    public var bookCount: Int { bookShelf.count + profiles.reduce(0) { $0 + ($1.bookShelf?.count ?? 0) } }
     /// The comics on every profile's shelf (#7714): the main profile's, then each other's.
     public var comicCount: Int { mainComics.comicCount + profiles.reduce(0) { $0 + ($1.comics?.comicCount ?? 0) } }
     /// Every profile's comic sources and source lists (#7700).
@@ -209,6 +212,9 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public var settings: [String: BackupValue] = [:]
     /// The keys `settings` was read from; nil in a backup from before (#6342), whose list was shorter.
     public var settingsKeys: [String]?
+    /// The profile's own bookshelf (#7599). Nil for the main profile, whose shelf is the document's own, and in a
+    /// backup from before profiles had their own, which leaves the profile's shelf as it is.
+    public var bookShelf: [NovelLibrary.ShelfBook]?
     /// The profile's own comics (#7714, #7700). Nil for the main profile, whose comics are the document's own fields where
     /// every build reads them, and in a backup from before profiles had their own (version 5 and older).
     public var comics: ProfileComics?
@@ -216,7 +222,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public init(id: String, name: String) { self.id = id; self.name = name }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, videoPlaylists, history, followedShows, followedTitles,
+        case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, videoPlaylists, history, followedShows, followedTitles, bookShelf,
              pinnedSources, hiddenSources, hiddenHistorySources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
              watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys, comics
     }
@@ -256,6 +262,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         hiddenTabs = c.contains(.hiddenTabs) ? c.lossy(.hiddenTabs) : nil
         settings = c.lossyMap(.settings)
         settingsKeys = c.contains(.settingsKeys) ? c.lossy(.settingsKeys) : nil
+        bookShelf = c.contains(.bookShelf) ? c.lossy(.bookShelf) : nil
         comics = c.contains(.comics) ? try? c.decode(ProfileComics.self, forKey: .comics) : nil
     }
 }
