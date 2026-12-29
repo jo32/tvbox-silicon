@@ -189,7 +189,7 @@ struct NovelView: View {
                         Menu(L10n.text("Bookshelf Style"), menuIcon: "books.vertical") { MangaShelfStylePicker(key: NovelShelfKeys.style) }
                         // Audiobooks already have a page of their own; this keeps them off this shelf (#10740).
                         if hidesAudiobooks || store.enabledSources.contains(where: \.isAudio) || store.shelf.contains(where: \.book.isAudio) {
-                            Toggle(L10n.text("Hide Audiobooks on Bookshelf"), menuIcon: "headphones", isOn: $hidesAudiobooks)
+                            Toggle(L10n.text("Hide Audiobooks on Bookshelf"), menuIcon: "eye.slash", isOn: $hidesAudiobooks)
                                 .accessibilityIdentifier("novel.shelf.hideAudiobooks")
                         }
                     } else {
@@ -211,7 +211,7 @@ struct NovelView: View {
                     }
                     // Hidden audiobooks stay within reach even with Music's library or the Audiobooks section switched off.
                     if chosen == .library, hidesAudiobooks {
-                        Button(L10n.text("Audiobooks"), menuIcon: "headphones") { openRoute?(Route { AnyView(NovelShelfView(onlyAudio: true)) }) }
+                        Button(L10n.text("Audiobooks"), menuIcon: "waveform") { openRoute?(Route { AnyView(NovelShelfView(onlyAudio: true)) }) }
                             .accessibilityIdentifier("novel.shelf.audiobooks")
                     }
                 }
