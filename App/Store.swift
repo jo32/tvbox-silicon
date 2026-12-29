@@ -248,8 +248,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Plays a favorite live channel with the other favorite channels to switch through, wherever it was picked: the
     /// Live page, Watch Now or the Favorites page (#1172).
     /// `rooms`: the platform's rooms it was picked among, which the channel list keeps a tap away.
-    func watchFavorite(_ channel: Channel, among rooms: LiveLineup? = nil) {
-        if let rooms { liveBase = LiveBase(lineup: rooms, guide: nil, source: nil) }
+    func watchFavorite(_ channel: Channel, among rooms: LiveLineup? = nil, source: LiveSource? = nil) {
+        if let rooms { liveBase = LiveBase(lineup: rooms, guide: nil, source: source) }
         watch(channel, on: .favorites)
     }
     /// The list with its platform's next page of rooms, where it is playing too (#10093); nil when there are no more.
