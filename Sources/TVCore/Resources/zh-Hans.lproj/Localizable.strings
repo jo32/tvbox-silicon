@@ -5524,3 +5524,12 @@
 
 /* Open the playlist being played (#9627) */
 "Go to Playlist" = "查看歌单";
+
+/* Saved and downloaded badge packs (#6240) */
+"Saved Badge Packs" = "已保存的徽章包";
+"Save this pack to switch back to it later." = "保存这个徽章包，之后可以随时切换回来。";
+"Save Badge Pack" = "保存徽章包";
+"Remove from Saved Packs" = "从已保存的徽章包中移除";
+"Download Badge Pack" = "下载徽章包";
+"Delete Downloaded Badges" = "删除已下载的徽章";
+"%1$@ of %2$@ badge pictures downloaded" = "已下载 %2$@ 张徽章图片中的 %1$@ 张";

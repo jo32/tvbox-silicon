@@ -5526,3 +5526,12 @@
 
 /* Open the playlist being played (#9627) */
 "Go to Playlist" = "Go to Playlist";
+
+/* Saved and downloaded badge packs (#6240) */
+"Saved Badge Packs" = "Saved Badge Packs";
+"Save this pack to switch back to it later." = "Save this pack to switch back to it later.";
+"Save Badge Pack" = "Save Badge Pack";
+"Remove from Saved Packs" = "Remove from Saved Packs";
+"Download Badge Pack" = "Download Badge Pack";
+"Delete Downloaded Badges" = "Delete Downloaded Badges";
+"%1$@ of %2$@ badge pictures downloaded" = "%1$@ of %2$@ badge pictures downloaded";

@@ -5526,3 +5526,12 @@
 
 /* Open the playlist being played (#9627) */
 "Go to Playlist" = "재생목록으로 이동";
+
+/* Saved and downloaded badge packs (#6240) */
+"Saved Badge Packs" = "저장된 배지 팩";
+"Save this pack to switch back to it later." = "이 팩을 저장하면 나중에 다시 전환할 수 있습니다.";
+"Save Badge Pack" = "배지 팩 저장";
+"Remove from Saved Packs" = "저장된 팩에서 제거";
+"Download Badge Pack" = "배지 팩 다운로드";
+"Delete Downloaded Badges" = "다운로드한 배지 삭제";
+"%1$@ of %2$@ badge pictures downloaded" = "배지 이미지 %2$@개 중 %1$@개 다운로드됨";
