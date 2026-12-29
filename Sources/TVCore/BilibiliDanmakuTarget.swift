@@ -32,13 +32,15 @@ public enum BilibiliDanmakuTarget: Sendable, Equatable {
     /// `seconds` is where the player is; the feed's own time differs when the viewer moved its comments.
     public func send(_ text: String, at seconds: Double, color: UInt32) async throws {
         guard let ids = try await video() else { throw TVError.unsupported(L10n.text("Bilibili refused the request. Try again later.")) }
-        try await BilibiliAPI.post("https://api.bilibili.com/x/v2/dm/post", fields(text, at: seconds, color: color, aid: ids.aid, cid: ids.cid), signed: true)
+        try await BilibiliAPI.post("https://api.bilibili.com/x/v2/dm/post", fields(text, at: seconds, color: color, aid: ids.aid, cid: ids.cid),
+                                   signed: ["web_location": "1315873"])
     }
 
     func fields(_ text: String, at seconds: Double, color: UInt32, aid: Int, cid: Int, now: Date = Date()) -> [String: String] {
         var time = seconds.isFinite ? seconds : 0
         if case .page(_, let offset) = self { time -= offset }
-        return ["type": "1", "oid": String(cid), "avid": String(aid), "msg": text, "progress": String(Int(max(0, time) * 1000)),
+        // The video is `aid` here: to `avid` Bilibili answered -400, "请求错误".
+        return ["type": "1", "oid": String(cid), "aid": String(aid), "msg": text, "progress": String(Int(max(0, time) * 1000)),
                 "color": String(color), "fontsize": "25", "pool": "0", "mode": "1", "plat": "1",
                 "rnd": String(Int(now.timeIntervalSince1970 * 1_000_000))]
     }
