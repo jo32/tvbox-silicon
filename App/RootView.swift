@@ -669,12 +669,18 @@ struct RootView: View {
                             // Global Search still noted from before, the next search kept that section up (#8549).
                             moreSection = section
                             ScreenTrail.inMore(section)
+                            // A stack kept under another tab is not the page open now (#10550).
+                            if store.section == .more { store.noteOpenedPage(section) }
                         }
                     }
             }
             .environment(\.openRoute, moreStack.opener)
             .agentPages(accepts: { $0 == .more || inMoreTab.contains($0) }) { moreStack.path.append($0) }
-            .onAppear { moreShown = true }
+            .onAppear {
+                        moreShown = true
+                        // Back on More with a page still up there, which a detail page over it may keep from appearing.
+                        if store.section == .more, !moreStack.path.isEmpty { store.noteOpenedPage(moreSection) }
+                    }
             .onChange(of: moreStack.path.isEmpty) { _, empty in if empty { ScreenTrail.inMore(nil) } }
         } else { RouteStack(section: item, stack: sectionPaths.path(for: item)) { content(item).tvDefaultControls() } }
     }
@@ -709,6 +715,7 @@ struct RootView: View {
         #endif
         if moreSection == section, !moreStack.path.isEmpty {
             store.section = .more
+            store.noteOpenedPage(section)
             return
         }
         moreSection = section
