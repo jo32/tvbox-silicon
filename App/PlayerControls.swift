@@ -68,7 +68,7 @@ struct PlayerControlsState: Equatable {
 
 @MainActor struct PlayerControlsActions {
     var close = {}, keep = {}, settings = {}, favorite = {}, pip = {}, playPause = {}, previous = {}, next = {}, episodes = {}, channels = {}
-    var guide = {}, backToLive = {}, danmaku = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}, unmute = {}
+    var guide = {}, backToLive = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}, unmute = {}
     var source = {}, skipSettings = {}, audio = {}
     var pickAspect: (PictureAspect) -> Void = { _ in }
     var pickFill: (VideoFill) -> Void = { _ in }
@@ -532,7 +532,6 @@ final class PlayerControlsController: UIViewController {
         on(guide) { $0.guide() }
         on(backToLive) { $0.backToLive() }
         on(mute) { $0.unmute() }
-        on(danmaku) { $0.danmaku() }
         on(subtitles) { $0.subtitles() }
         on(rotate) { $0.rotate() }
         on(fullScreen) { $0.fullScreen() }
@@ -562,7 +561,9 @@ final class PlayerControlsController: UIViewController {
         for button in [speed, aspect, fill, danmaku] {
             button.addAction(UIAction { [weak self] _ in self?.actions.keep() }, for: .menuActionTriggered)
         }
-        // A tap shows or hides the comments; held, a menu: sending one, finding others, the list and their settings.
+        // A tap opens the menu (owner, 12-29): showing or hiding the comments, sending one, finding others, the list and
+        // their settings.
+        danmaku.showsMenuAsPrimaryAction = true
         danmaku.preferredMenuElementOrder = .fixed
         danmaku.menu = menu { [weak self] in self?.actions.danmakuMenu() ?? [] }
         fill.accessibilityLabel = L10n.text("Picture Size")
@@ -578,7 +579,7 @@ final class PlayerControlsController: UIViewController {
         guide.accessibilityLabel = L10n.text("Program Guide")
         backToLive.accessibilityLabel = L10n.text("Back to Live")
         mute.set(symbol: "speaker.slash.fill"); mute.accessibilityLabel = L10n.text("Unmute")
-        danmaku.set(symbol: DanmakuPreference.symbol); danmaku.accessibilityLabel = L10n.text("Show Danmaku")
+        danmaku.set(symbol: DanmakuPreference.symbol); danmaku.accessibilityLabel = L10n.text("Danmaku")
         subtitles.accessibilityLabel = L10n.text("Subtitles")
         speed.accessibilityLabel = L10n.text("Playback Speed")
         saveFrame.set(symbol: "camera"); saveFrame.accessibilityLabel = L10n.text("Save Frame")

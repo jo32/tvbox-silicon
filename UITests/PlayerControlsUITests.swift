@@ -4,7 +4,7 @@ import XCTest
 /// The player's UIKit controls (`PlayerControlsController`): each one takes its touch, and the picture under them still
 /// takes the rest. `-qaPlayURL` is a silent ten-minute video on a local server (Scripts/test-player-ui.sh).
 final class PlayerControlsUITests: XCTestCase {
-    @MainActor private func launch(_ more: [String] = [], playing: Bool = true) -> XCUIApplication {
+    @MainActor private func launch(_ more: [String] = [], playing: Bool = true, danmaku: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         // The app itself, built before (Scripts/test-player-ui.sh), not a copy made for the tests.
@@ -13,6 +13,8 @@ final class PlayerControlsUITests: XCTestCase {
                                "-qaPlayURL", "http://127.0.0.1:\(ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")/clip.mp4", "-qaPlaybackProbe", "1", "-danmakuEnabled", "0",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + more
         if !playing, let link = app.launchArguments.firstIndex(of: "-qaPlayURL") { app.launchArguments.removeSubrange(link...link + 1) }
+        // Passed as an argument, the switch can't be changed from the player.
+        if danmaku, let off = app.launchArguments.firstIndex(of: "-danmakuEnabled") { app.launchArguments.removeSubrange(off...off + 1) }
         app.launch()
         guard playing else { return app }
         XCTAssertTrue(app.buttons["player.playPause"].waitForExistence(timeout: 60))
@@ -25,6 +27,29 @@ final class PlayerControlsUITests: XCTestCase {
     @MainActor private func wait(_ what: String, _ timeout: Double = 10, _ met: @escaping () -> Bool) {
         let end = Date().addingTimeInterval(timeout)
         while !met() { if Date() > end { return XCTFail(what) }; Thread.sleep(forTimeInterval: 0.2) }
+    }
+
+    /// One tap on the danmaku button opens its menu, whose first row shows or hides the comments, in both sets of controls.
+    @MainActor func testDanmakuTapOpensMenu() {
+        for controls in ["1", "0"] {
+            let app = launch(["-qaPlayerControls", "1", "-player.newControls", controls], danmaku: true)
+            wait("plays") { self.position(app) > 1 }
+            app.buttons["player.playPause"].tap()
+            let button = app.buttons["player.danmaku"]
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            for _ in 0..<2 {
+                let before = button.value as? String
+                button.tap()
+                let show = app.buttons["Show Danmaku"].firstMatch
+                XCTAssertTrue(show.waitForExistence(timeout: 5), "controls \(controls)")
+                XCTAssertTrue(app.buttons["Danmaku Settings…"].exists)
+                XCTAssertEqual(button.value as? String, before, "opening the menu changes nothing")
+                let shot = XCTAttachment(screenshot: app.screenshot()); shot.lifetime = .keepAlways; shot.name = "danmaku-menu-" + controls; add(shot)
+                show.tap()
+                wait("shown or hidden, controls \(controls)") { (button.value as? String) != before }
+            }
+            app.terminate()
+        }
     }
 
     @MainActor func testButtonsSeekBarAndLock() {
