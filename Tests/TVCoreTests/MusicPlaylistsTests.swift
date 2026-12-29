@@ -77,6 +77,26 @@ private func song(_ title: String, _ id: String) -> MusicTrack {
     #expect(MusicPlaylists(defaults: defaults).orders.isEmpty)
 }
 
+/// #10903: a playlist's page can also list its songs by title, artist or album, without touching the stored order.
+/// Songs sharing an artist or an album stay together in title order, and a song with no album comes last.
+@MainActor @Test func playlistSortsByTitleArtistAndAlbum() throws {
+    func track(_ title: String, _ id: String, _ artist: String, _ album: String?) -> MusicTrack {
+        MusicTrack(platform: .qq, songID: id, title: title, artists: [artist], album: album, duration: 200)
+    }
+    let b2 = track("Beta", "1", "Zed", "Second")
+    let a1 = track("Alpha", "2", "Amy", "First")
+    let b1 = track("Alpha", "3", "Zed", "Second")
+    let loose = track("Aardvark", "4", "Amy", nil)
+    let playlist = MusicPlaylist(name: "Mix", tracks: [b2, a1, b1, loose])
+
+    #expect(playlist.tracks(in: .title) == [loose, a1, b1, b2])
+    #expect(playlist.tracks(in: .artist) == [a1, loose, b1, b2])
+    #expect(playlist.tracks(in: .album) == [a1, b1, b2, loose])
+    // Listing never rearranges the playlist itself.
+    #expect(playlist.tracks == [b2, a1, b1, loose])
+    #expect(playlist.tracks(in: .custom) == [b2, a1, b1, loose])
+}
+
 /// #6236: playlists saved before dates were kept load as they were. Their songs list after the dated ones, the
 /// later-added (later in the stored order) first, so Date Added reads newest first from the start.
 @MainActor @Test func playlistsSavedBeforeDatesListAfterDatedSongs() throws {
