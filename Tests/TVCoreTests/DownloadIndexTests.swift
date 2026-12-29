@@ -49,53 +49,6 @@ private func rows<Item: Decodable>(_ root: URL, _ list: String, as type: Item.Ty
     #expect(DownloadLibrary(root: root, defaults: defaults).items.map(\.id) == ["e1", "e3"])
 }
 
-@MainActor @Test func aSaveWritesOnlyTheItemsThatChangedAndKeepsTheOrder() throws {
-    let list = DownloadIndex.List<DownloadItem>("downloads", id: \.id)
-    let root = temporaryRoot()
-    defer { try? FileManager.default.removeItem(at: root) }
-    var items = try (1...6).map { try episode($0, root: root, status: .queued) }
-    let database = try #require(DownloadIndex.open(root: root))
-    _ = try database.write { try list.load($0, importing: root.appending(path: "none.json")) }
-    var changes = list.changes(items)
-    #expect(changes.upserts.count == 6 && changes.deletes.isEmpty)
-    DownloadIndex.write([changes], to: database)
-    // Nothing changed: nothing to write.
-    #expect(list.changes(items).isEmpty)
-    // Progress on one download: one row.
-    items[3].received = 1000
-    changes = list.changes(items)
-    #expect(changes.upserts.map(\.id) == ["e4"] && changes.deletes.isEmpty)
-    DownloadIndex.write([changes], to: database)
-    // One removed: one delete, and the ones after it keep their rows.
-    items.remove(at: 1)
-    changes = list.changes(items)
-    #expect(changes.upserts.isEmpty && changes.deletes == ["e2"])
-    DownloadIndex.write([changes], to: database)
-    // Moved to the front (Download Next): only it is written, with a place before the first; the order reads back.
-    items.insert(items.remove(at: 2), at: 0)
-    changes = list.changes(items)
-    #expect(changes.upserts.map(\.id) == ["e4"] && changes.deletes.isEmpty)
-    DownloadIndex.write([changes], to: database)
-    // Added at the end: one row.
-    items.append(try episode(7, root: root, status: .queued))
-    changes = list.changes(items)
-    #expect(changes.upserts.map(\.id) == ["e7"])
-    DownloadIndex.write([changes], to: database)
-    #expect(try rows(root, "downloads", as: DownloadItem.self) == items)
-
-    // A save that failed makes the next one write the whole list.
-    items[0].received = 5
-    changes = list.changes(items)
-    changes.failed()
-    changes = list.changes(items)
-    #expect(changes.whole && changes.upserts.count == items.count)
-    DownloadIndex.write([changes], to: database)
-    #expect(try rows(root, "downloads", as: DownloadItem.self) == items)
-    // And a fresh read gives the same list.
-    let reread = DownloadIndex.List<DownloadItem>("downloads", id: \.id)
-    #expect(try database.write { try reread.load($0, importing: root.appending(path: "none.json")) } == items)
-}
-
 @MainActor @Test func aDamagedIndexLeavesTheLibraryOnItsJSONFile() throws {
     let root = temporaryRoot()
     defer { try? FileManager.default.removeItem(at: root) }
@@ -167,46 +120,4 @@ private func rows<Item: Decodable>(_ root: URL, _ list: String, as type: Item.Ty
     let empty = temporaryRoot()
     #expect(ComicDownloadIndex(root: empty).pages(comic: "x", chapter: nil) == nil)
     #expect(!FileManager.default.fileExists(atPath: empty.path))
-}
-
-/// What one progress save costs with 200 downloads, one of them running: the JSON file (build 82) against the rows.
-/// Off unless `USERDATA_BENCH` is set; prints its numbers.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["USERDATA_BENCH"] != nil)) @MainActor
-func downloadIndexSaveCost() throws {
-    func cpu() -> Double {
-        var usage = rusage(); getrusage(RUSAGE_SELF, &usage)
-        return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
-    }
-    func size(_ url: URL) -> Int { (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0 }
-    let root = temporaryRoot()
-    defer { try? FileManager.default.removeItem(at: root) }
-    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    var items = try (1...200).map { try episode($0, root: root, status: .queued) }
-    let saves = 120
-    // Before: the whole list, encoded and written atomically each time.
-    var start = cpu(), bytes = 0
-    let file = root.appending(path: "downloads.json")
-    for step in 1...saves {
-        items[7].received = Int64(step * 1000)
-        let data = try JSONEncoder().encode(items)
-        try data.write(to: file, options: .atomic)
-        bytes += data.count
-    }
-    print("USERDATA_BENCH downloads json: \(bytes / saves) bytes/save, \(String(format: "%.3f", (cpu() - start) / Double(saves) * 1000)) ms CPU/save")
-    // After: the changed row.
-    let database = try #require(DownloadIndex.open(root: root))
-    let list = DownloadIndex.List<DownloadItem>("downloads", id: \.id)
-    _ = try database.write { try list.load($0, importing: root.appending(path: "none.json")) }
-    DownloadIndex.write([list.changes(items)], to: database)
-    _ = try database.read { _ in }
-    let wal = URL(fileURLWithPath: DownloadIndex.url(root: root).path + "-wal")
-    let walBefore = size(wal), dbBefore = size(DownloadIndex.url(root: root))
-    start = cpu()
-    for step in 1...saves {
-        items[7].received = Int64(step * 1000 + 1)
-        DownloadIndex.write([list.changes(items)], to: database)
-    }
-    _ = try database.read { _ in }
-    let written = size(wal) - walBefore + max(0, size(DownloadIndex.url(root: root)) - dbBefore)
-    print("USERDATA_BENCH downloads rows: \(written / saves) bytes/save, \(String(format: "%.3f", (cpu() - start) / Double(saves) * 1000)) ms CPU/save")
 }

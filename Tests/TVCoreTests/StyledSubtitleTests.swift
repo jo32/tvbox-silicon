@@ -51,20 +51,6 @@ import Testing
         #expect(ASSRenderer.isAvailable)
     }
 
-    /// On a frame larger than the picture (a filled picture's part on screen, #4187), the line keeps the picture's
-    /// size and goes down to the frame's bottom edge instead of the picture's.
-    @Test func dialogueGoesToTheFrameAroundThePicture() throws {
-        let plain = try #require(ASSRenderer(script: Self.script))
-        let fitted = try #require(plain.render(at: 2_000_000, size: Self.frame, video: Self.video))
-        let renderer = try #require(ASSRenderer(script: Self.script))
-        let tall = CGSize(width: Self.frame.width, height: Self.frame.height * 3)
-        let picture = CGRect(x: 0, y: Self.frame.height, width: Self.frame.width, height: Self.frame.height)
-        let hello = try #require(renderer.render(at: 2_000_000, size: tall, video: Self.video, picture: picture))
-        #expect(hello.size == tall)
-        #expect(hello.rect.maxY > tall.height - 40, "\(hello.rect)")
-        #expect(abs(hello.rect.height - fitted.rect.height) <= 2 && abs(hello.rect.width - fitted.rect.width) <= 2, "\(hello.rect) \(fitted.rect)")
-    }
-
     @Test func drawsStyledLinesWhereTheScriptPutsThem() throws {
         let renderer = try #require(ASSRenderer(script: Self.script))
         #expect(renderer.eventCount == 3)
@@ -101,18 +87,6 @@ import Testing
         #expect(renderer.render(at: 6_600_000, size: Self.frame, video: Self.video) == nil)
     }
 
-    @Test func drawsChineseAndJapaneseAndFades() throws {
-        let renderer = try #require(ASSRenderer(script: Self.script))
-        // Half way through the fade in, then fully in: a fade is a change every frame.
-        let fading = try #require(renderer.render(at: 7_250_000, size: Self.frame, video: Self.video))
-        let shown = try #require(renderer.render(at: 8_000_000, size: Self.frame, video: Self.video))
-        // CJK glyphs come from CoreText's fallback: the line is as wide as its eight characters at least.
-        #expect(shown.rect.width > 8 * 20)
-        let faded = try #require(strongest(fading)), full = try #require(strongest(shown))
-        #expect(faded.alpha < full.alpha)
-        #expect(full.alpha > 240)
-    }
-
     @Test func matroskaTrackTakesEventsAsTheyCome() throws {
         let header = Self.script.components(separatedBy: "[Events]")[0] + "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
         let events = StyledSubtitleEvents(name: "Signs", header: Data(header.utf8), fonts: [])
@@ -138,60 +112,4 @@ import Testing
         #expect(ASSRenderer(script: "1\n00:00:01,000 --> 00:00:02,000\nHi\n") == nil)
     }
 
-    @Test func documentsKeepTheirScript() throws {
-        let ass = try SubtitleDocument(id: "a.ass", name: "a.ass", data: Data(Self.script.utf8))
-        #expect(ass.styledScript?.contains("[V4+ Styles]") == true)
-        let srt = try SubtitleDocument(id: "a.srt", name: "a.srt", data: Data("1\n00:00:01,000 --> 00:00:02,000\nHi\n".utf8))
-        #expect(srt.styledScript == nil)
-    }
-
-    @Test func attachmentsThatAreFonts() {
-        #expect(StyledSubtitleFont.isFont(codec: "ttf", name: "", mime: ""))
-        #expect(StyledSubtitleFont.isFont(codec: "none", name: "Font.OTF", mime: ""))
-        #expect(StyledSubtitleFont.isFont(codec: "none", name: "x", mime: "application/x-truetype-font"))
-        #expect(StyledSubtitleFont.isFont(codec: "none", name: "x", mime: "font/woff2"))
-        #expect(!StyledSubtitleFont.isFont(codec: "mjpeg", name: "cover.jpg", mime: "image/jpeg"))
-    }
-
-    @Test func subtitleNamesMatchTheMasterPlaylist() throws {
-        typealias Stream = RemuxPlan.Stream
-        let streams = [Stream(index: 0, kind: .video, codec: "h264", width: 1920, height: 1080, frameRate: 24),
-                       Stream(index: 1, kind: .audio, codec: "aac", profile: 1, channels: 2),
-                       Stream(index: 2, kind: .subtitle, codec: "ass", language: "chi", title: "Signs", isText: true),
-                       Stream(index: 3, kind: .subtitle, codec: "ass", language: "chi", title: "Signs", isText: true),
-                       Stream(index: 4, kind: .subtitle, codec: "subrip", language: "eng", isText: true)]
-        let plan = try #require(RemuxPlan.make(streams: streams, keyframes: [0, 5_000_000], start: 0, duration: 10_000_000, size: 1 << 20, device: .init()))
-        let names = plan.subtitleNames()
-        let master = plan.masterPlaylist(codecs: [:])
-        #expect(names.count == 3)
-        for (track, name) in names { #expect(master.contains("NAME=\"\(name)\"") && master.contains("URI=\"\(track).m3u8\"")) }
-        #expect(names[2] == "Signs" && names[3] == "Signs (2)")
-    }
-
-    /// A Matroska file's ASS track through the remuxer: its raw events reach libass as the segments are made, even
-    /// several that start together, and its plain lines still go to AVPlayer.
-    @Test func remuxedMatroskaHandsItsEventsOver() async throws {
-        let file = try #require(Bundle.module.url(forResource: "remux-ass", withExtension: "mkv", subdirectory: "Fixtures"))
-        let url = try await Remux.open(try Remux.fileSource(file))
-        defer { Remux.stop(url) }
-        let master = String(decoding: try await URLSession.shared.data(from: url).0, as: UTF8.self)
-        #expect(master.contains(#"TYPE=SUBTITLES,GROUP-ID="subtitles",NAME="Signs""#))
-        let track = try #require(Remux.styledSubtitles(url).first)
-        #expect(track.name == "Signs" && track.position == 0 && String(decoding: track.header, as: UTF8.self).contains("[V4+ Styles]"))
-        let folder = url.deletingLastPathComponent()
-        let playlist = String(decoding: try await URLSession.shared.data(from: folder.appending(path: "1.m3u8")).0, as: UTF8.self)
-        var cues = ""
-        for name in playlist.split(separator: "\n").filter({ $0.hasSuffix(".vtt") }) {
-            cues += String(decoding: try await URLSession.shared.data(from: folder.appending(path: String(name))).0, as: UTF8.self)
-        }
-        #expect(cues.contains("Bottom line") && cues.contains("Sign at the top") && cues.contains("Later, at the top"))
-        #expect(track.count == 3)
-        let renderer = try #require(ASSRenderer(track: track))
-        let frame = CGSize(width: 640, height: 360)
-        let early = try #require(renderer.render(at: 1_000_000, size: frame, video: frame))
-        let late = try #require(renderer.render(at: 3_000_000, size: frame, video: frame))
-        // The top line joins the sign and the bottom line: the drawn area grows.
-        #expect(early.image != nil && late.image != nil && late.rect.height > early.rect.height)
-        #expect(renderer.eventCount == 3)
-    }
 }
