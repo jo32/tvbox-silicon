@@ -2497,6 +2497,10 @@
 "Favorited" = "お気に入り済み";
 "Add to Favorites" = "お気に入りに追加";
 "Following Calendar" = "フォロー中の番組";
+"%@ following" = "%@ 本フォロー中";
+"No episodes this day" = "この日は更新なし";
+"No shows followed yet" = "フォロー中の番組はまだありません";
+"Follow a show on its page, or open the full calendar" = "番組ページでフォローするか、カレンダーを開いてください";
 "Air Calendar" = "放送カレンダー";
 "Episode %@ / %@" = "第%@話／全%@話";
 "%@ · %@ Episodes" = "%@・全%@話";

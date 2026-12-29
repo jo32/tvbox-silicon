@@ -2497,6 +2497,10 @@
 "Favorited" = "已收藏";
 "Add to Favorites" = "加入收藏";
 "Following Calendar" = "追劇日曆";
+"%@ following" = "%@ 部在追";
+"No episodes this day" = "這一天沒有更新";
+"No shows followed yet" = "還沒有在追的劇";
+"Follow a show on its page, or open the full calendar" = "在影視詳情頁開啟追劇，或點擊進入完整日曆";
 "Air Calendar" = "播出日曆";
 "Episode %@ / %@" = "第 %@/%@ 集";
 "%@ · %@ Episodes" = "%@ · 共 %@ 集";

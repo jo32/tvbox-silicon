@@ -2500,6 +2500,10 @@
 "Favorited" = "已收藏";
 "Add to Favorites" = "加入收藏";
 "Following Calendar" = "追剧日历";
+"%@ following" = "%@ 部在追";
+"No episodes this day" = "这一天没有更新";
+"No shows followed yet" = "还没有在追的剧";
+"Follow a show on its page, or open the full calendar" = "在影视详情页开启追剧，或点击进入完整日历";
 "Air Calendar" = "播出日历";
 "Episode %@ / %@" = "第 %@/%@ 集";
 "%@ · %@ Episodes" = "%@ · 共 %@ 集";

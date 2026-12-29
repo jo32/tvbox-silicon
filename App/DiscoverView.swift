@@ -808,15 +808,15 @@ struct DiscoverView: View {
     }
     #endif
 
-    /// The followed series (#1186), the next to air first, with when and which episodes; its heading opens the coming
-    /// weeks. Only once the viewer follows something.
+    /// The followed series (#1186): on the TV a shelf, next to air first, shown only once the viewer follows
+    /// something; elsewhere the calendar card, whose expand button opens the coming weeks.
     @ViewBuilder private var following: some View {
         let shows = store.followedShows.shows
+        #if os(tvOS)
         if !shows.isEmpty {
             let today = DiscoverFollowing.today
             let entries = AirSchedule.upcoming(shows, schedules: model.following, today: today)
             VStack(alignment: .leading, spacing: 0) {
-                #if os(tvOS)
                 sectionHeading(DiscoverSection.following.title)
                 DiscoverTVNativeShelf(entries: entries.map(DiscoverFollowing.entry), identifier: "following") { index in
                     if let index {
@@ -827,25 +827,14 @@ struct DiscoverView: View {
                         openRoute?(Route { AnyView(DiscoverFollowingView(initial: schedules)) })
                     }
                 }.frame(height: DiscoverLayout.posterWidth * 1.5 + DiscoverLayout.captionHeight + 48)
-                #else
-                moreHeading(DiscoverSection.following.title, identifier: "discover.more.following") {
-                    DiscoverFollowingView(initial: model.following)
-                }
-                DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
-                    LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
-                        ForEach(entries) { entry in
-                            DiscoverFollowingLink(show: entry.show) {
-                                DiscoverFollowingTile(show: entry.show, caption: DiscoverFollowing.caption(entry, today: today),
-                                                      highlight: entry.day?.date == today).frame(width: DiscoverLayout.posterWidth)
-                            }
-                        }
-                    }.padding(.horizontal, DiscoverLayout.gutter)
-                }
-                #endif
             }
-            // Followed series are kept without scores: the Worker has them (`LibraryRatings`).
             .task(id: shows.map(\.id)) { await LibraryRatings.shared.load(shows.map(\.ratingTitle)) }
         }
+        #else
+        // The calendar card stays even with nothing followed: its empty state is how a viewer finds Follow (#1186).
+        DiscoverFollowingCalendarCard(shows: shows, schedules: model.following, today: DiscoverFollowing.today)
+            .task(id: shows.map(\.id)) { await LibraryRatings.shared.load(shows.map(\.ratingTitle)) }
+        #endif
     }
 
     /// What is still to come (#9110), soonest first, each under its day; its heading opens the list by month.

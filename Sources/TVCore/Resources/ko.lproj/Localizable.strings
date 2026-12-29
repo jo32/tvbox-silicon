@@ -2497,6 +2497,10 @@
 "Favorited" = "즐겨찾기됨";
 "Add to Favorites" = "즐겨찾기에 추가";
 "Following Calendar" = "내 프로그램";
+"%@ following" = "%@개 팔로우 중";
+"No episodes this day" = "이 날은 업데이트 없음";
+"No shows followed yet" = "아직 팔로우한 프로그램이 없음";
+"Follow a show on its page, or open the full calendar" = "프로그램 페이지에서 팔로우하거나 전체 캘린더를 여세요";
 "Air Calendar" = "방영 캘린더";
 "Episode %@ / %@" = "%@화 / 총 %@화";
 "%@ · %@ Episodes" = "%@ · 총 %@화";

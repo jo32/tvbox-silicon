@@ -2500,6 +2500,10 @@
 "Favorited" = "Favorited";
 "Add to Favorites" = "Add to Favorites";
 "Following Calendar" = "My Shows";
+"%@ following" = "%@ following";
+"No episodes this day" = "No episodes this day";
+"No shows followed yet" = "No shows followed yet";
+"Follow a show on its page, or open the full calendar" = "Follow a show on its page, or open the full calendar";
 "Air Calendar" = "Air Calendar";
 "Episode %@ / %@" = "Ep %@ of %@";
 "%@ · %@ Episodes" = "%@ · %@ Episodes";

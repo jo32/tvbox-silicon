@@ -702,6 +702,123 @@ struct DiscoverBrushStroke: Shape {
     }
 }
 
+#if !os(tvOS)
+/// The Following Calendar as a card on Discover: title and how many shows are followed, this week (Monday first,
+/// today in a capsule), the selected day's episodes, and an expand button into the full calendar page. With nothing
+/// followed it stays as an empty state pointing at a series page's Follow button.
+struct DiscoverFollowingCalendarCard: View {
+    let shows: [FollowedShow]
+    let schedules: [Int: AirSchedule]
+    let today: String
+    @State private var selected: String
+    private static let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+
+    init(shows: [FollowedShow], schedules: [Int: AirSchedule], today: String) {
+        self.shows = shows; self.schedules = schedules; self.today = today
+        _selected = State(initialValue: today)
+    }
+
+    /// This week's dates, Monday first.
+    private var week: [String] {
+        guard let date = AirSchedule.date(today) else { return [today] }
+        let weekday = Calendar.current.component(.weekday, from: date) // 1 is Sunday
+        let monday = date.addingTimeInterval(-Double((weekday + 5) % 7) * 86_400)
+        return (0..<7).map { AirSchedule.day(monday.addingTimeInterval(Double($0) * 86_400)) }
+    }
+
+    private var entries: [AirSchedule.Upcoming] {
+        shows.compactMap { show in
+            guard let schedule = schedules[show.id], let day = schedule.days.first(where: { $0.date == selected }) else { return nil }
+            return AirSchedule.Upcoming(show: show, schedule: schedule, day: day)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L10n.text("Following Calendar")).font(.system(size: 20, weight: .semibold))
+                Spacer(minLength: 0)
+                Text(L10n.text("%@ following", String(shows.count)))
+                    .font(.system(size: 15)).foregroundStyle(.secondary).monospacedDigit()
+            }
+            HStack(alignment: .center, spacing: 4) {
+                ForEach(week, id: \.self) { date in dayButton(date) }
+                RouteLink { DiscoverFollowingView(initial: schedules) } label: {
+                    Image(systemName: "arrow.up.right.square").font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(Brand.accent).frame(width: 36, height: 52).contentShape(Rectangle())
+                }
+                .accessibilityLabel(L10n.text("Following Calendar"))
+                .accessibilityIdentifier("discover.more.following")
+            }
+            if shows.isEmpty {
+                emptyState
+            } else if entries.isEmpty {
+                Text(L10n.text("No episodes this day"))
+                    .font(.system(size: 15)).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 18)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(entries) { entry in
+                        DiscoverFollowingLink(show: entry.show) { row(entry) }
+                        if entry.id != entries.last?.id { Divider().padding(.leading, 58) }
+                    }
+                }
+            }
+        }
+        .padding(20)
+        .background(.regularMaterial, in: Self.shape)
+        .overlay { Self.shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+        .padding(.horizontal, DiscoverLayout.gutter)
+    }
+
+    private func dayButton(_ date: String) -> some View {
+        let isToday = date == today, isSelected = date == selected
+        return Button { withAnimation(.smooth(duration: 0.2)) { selected = date } } label: {
+            VStack(spacing: 3) {
+                Text(String(Int(date.suffix(2)) ?? 0)).font(.system(size: 19, weight: .bold)).monospacedDigit()
+                Text(DiscoverFollowing.format(date, Date.FormatStyle().weekday(.narrow)))
+                    .font(.system(size: 14, weight: isToday ? .semibold : .regular))
+                    .foregroundStyle(isToday ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary))
+            }
+            .frame(maxWidth: .infinity).frame(height: 62)
+            .background(isSelected ? AnyShapeStyle(.primary.opacity(0.08)) : AnyShapeStyle(.clear),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(DiscoverFollowing.dayName(date, today: today))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "tv").font(.system(size: 30, weight: .light)).foregroundStyle(.secondary)
+            Text(L10n.text("No shows followed yet")).font(.system(size: 18, weight: .bold))
+            Text(L10n.text("Follow a show on its page, or open the full calendar"))
+                .font(.system(size: 14)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 14)
+    }
+
+    private func row(_ entry: AirSchedule.Upcoming) -> some View {
+        HStack(spacing: 12) {
+            PosterImage(url: entry.show.poster, symbol: "tv")
+                .frame(width: 46, height: 69)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(ContentText.display(entry.show.name)).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                if let schedule = entry.schedule, let day = entry.day {
+                    Text("\(schedule.seasonTitle) · \(DiscoverFollowing.episodes(day))")
+                        .font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 8).contentShape(Rectangle())
+    }
+}
+#endif
+
 /// A followed series as Discover draws its titles: the cover, the name, and when its next episodes air.
 struct DiscoverFollowingTile: View {
     @Environment(Store.self) private var store
