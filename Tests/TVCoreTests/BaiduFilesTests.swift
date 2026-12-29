@@ -39,6 +39,15 @@ import Testing
         #expect(call.contains("target=%5B%22/%E9%9F%B3%E4%B9%90/%E6%AD%8C.flac%22%5D"))
     }
 
+    /// Some accounts' download links are refused with the usual User-Agent, and their pictures' details come without
+    /// previews, which the folder's listing has (#10981).
+    @Test func aRefusedAccountStillGetsItsFilesAndPictures() async throws {
+        let drive = drive("BDUSS=ok; refused=1")
+        #expect(try await drive.original("/音乐/歌.flac", name: "歌.flac").headers["User-Agent"] == "netdisk")
+        let shown = try await drive.picture("/漫画/001.jpg", name: "001.jpg")
+        #expect(shown.url.absoluteString == "https://thumbnail0.baidupcs.com/thumbnail/a?size=c1600_u1600")
+    }
+
     @Test func aRedirectCarriesTheCookieItJustSet() async throws {
         BaiduRedirectStub.reset(.once)
         let files = try await BaiduFiles(session: BaiduRedirectStub.session, account: { Self.signedIn }).list("/电视剧")
@@ -80,7 +89,7 @@ final class BaiduStub: URLProtocol, @unchecked Sendable {
         configuration.protocolClasses = [BaiduStub.self]
         return URLSession(configuration: configuration)
     }()
-    override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "pan.baidu.com" }
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host()?.hasSuffix(".baidu.com") == true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     nonisolated(unsafe) static let rows: [[String: Any]] = [
@@ -95,11 +104,21 @@ final class BaiduStub: URLProtocol, @unchecked Sendable {
         let cookie = request.value(forHTTPHeaderField: "Cookie") ?? ""
         Self.lock.withLock { Self.log.append((url.absoluteString, cookie)) }
         let query = url.query(percentEncoded: true) ?? ""
+        if url.host() == "d.pcs.baidu.com" {
+            let refused = cookie.contains("refused=1") && request.value(forHTTPHeaderField: "User-Agent") != "netdisk"
+            client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: refused ? 403 : 206, httpVersion: "HTTP/1.1", headerFields: [:])!, cacheStoragePolicy: .notAllowed)
+            client.urlProtocol(self, didLoad: Data([0]))
+            client.urlProtocolDidFinishLoading(self)
+            return
+        }
         var body: Data
         if !cookie.hasPrefix("BDUSS=ok") || cookie.contains("PANPSC=stale") {
             body = Self.json(["errno": -6, "request_id": 1])
         } else {
             switch url.path() {
+            case "/api/list" where query.contains("dir=/%E6%BC%AB%E7%94%BB"):
+                body = Self.json(["errno": 0, "list": [["path": "/漫画/001.jpg", "server_filename": "001.jpg", "isdir": 0, "size": 9,
+                                                        "thumbs": ["url1": "https://thumbnail0.baidupcs.com/thumbnail/a?size=c140_u90"]]]])
             case "/api/list": body = Self.json(["errno": 0, "guid_info": "", "list": Self.rows, "request_id": 1, "guid": 0])
             case "/api/loginStatus":
                 let svip = cookie.contains("svip=1") ? 1 : 0
