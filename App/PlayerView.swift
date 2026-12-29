@@ -804,7 +804,7 @@ struct PlaybackView: View {
             .accessibilityLabel(L10n.text("Subtitles"))
             // Settings stay reachable before comments load, including when automatic matching found none.
             Menu {
-                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
+                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: DanmakuPreference.symbol) }
                 SendDanmakuButton(model: session.viewerDanmaku) { writesDanmaku = true }
                 DanmakuFindButton(session: session) { showsDanmakuSettings = true }
                 Picker(selection: $danmakuArea) {

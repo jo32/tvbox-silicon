@@ -293,7 +293,7 @@ struct PlayerPanel: View {
         }
         if PlayerAudioPicker.offered(session) { panelRow(symbol: "speaker.wave.2", tint: .pink, page: .audio) }
         panelRow(symbol: "captions.bubble", tint: .orange, page: .subtitles, value: L10n.text(subtitlesShowing ? "On" : "Off"))
-        panelRow(symbol: "text.bubble", tint: .teal, page: .danmaku, value: L10n.text(showsDanmaku ? "On" : "Off"))
+        panelRow(symbol: DanmakuPreference.symbol, tint: .teal, page: .danmaku, value: L10n.text(showsDanmaku ? "On" : "Off"))
         panelRow(symbol: "photo", tint: .blue, page: .picture, value: videoFill.title)
         if session.canSkip && !session.isLive {
             panelRow(symbol: "arrow.right.to.line", tint: .mint, page: .skip, value: session.skipSettings.summary)
@@ -456,7 +456,7 @@ struct PlayerPanel: View {
     private var danmakuPage: some View {
         form {
             Section {
-                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
+                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: DanmakuPreference.symbol) }
                     .settingsSwitch()
                     .accessibilityIdentifier("player.panel.showDanmaku")
                 SendDanmakuButton(model: session.viewerDanmaku) { perform(.sendDanmaku) }
