@@ -1,8 +1,10 @@
 import SwiftUI
 import TVCore
 
-/// The Music page's source, as Watch Now's: its name opens the source's own page, the switch beside it chooses another,
-/// Refresh at the end asks it again. Watch Now's controls, in the same sizes and glass.
+/// The Music page's source, as Watch Now's: its name switches to another source, Details beside it opens the source's
+/// own page, Refresh at the end asks it again (#10720, as Watch Now's in #9918 and the comics page's in #9914).
+/// Watch Now's controls, in the same sizes and glass. Apple TV keeps its own row: a name that opens the page and a
+/// switch beside it, as its focus order expects.
 struct MusicHomeSourceBar: View {
     let source: MusicHomeSource
     let model: MusicBrowseModel
@@ -30,10 +32,15 @@ struct MusicHomeSourceBar: View {
         .focusSection()
         #else
         HStack(spacing: 8) {
-            RouteLink { MusicSourcePage(source: source) } label: {
+            // The name switches and Details opens the page, as Watch Now's source bar does (#10720): the name used
+            // to open the page and switching sat beside it as a bare icon, so the first button did not do what its
+            // name promised. An added source's bar (`switches` off) has nothing to switch to, so its name still
+            // opens its page and no Details repeats it.
+            RouteLink { if switches { MusicHomeSourcePicker() } else { MusicSourcePage(source: source) } } label: {
                 HStack(spacing: 6) {
                     Text(source.name).lineLimit(1)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Image(systemName: switches ? "chevron.up.chevron.down" : "chevron.right")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.primary)
@@ -42,21 +49,28 @@ struct MusicHomeSourceBar: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("music.home.open")
+            .layoutPriority(1)
+            .accessibilityLabel(switches ? L10n.text("Switch Music Source") : source.name)
+            .accessibilityValue(switches ? source.name : "")
+            .accessibilityIdentifier(switches ? "music.home.switch" : "music.home.open")
+            #if os(macOS)
+            .help(switches ? L10n.text("Switch Music Source") : source.name)
+            #endif
             if switches {
-                RouteLink { MusicHomeSourcePicker() } label: {
-                    Image(systemName: "arrow.left.arrow.right").font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
-                        .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Circle())
-                        .contentShape(Circle())
+                RouteLink { MusicSourcePage(source: source) } label: {
+                    HStack(spacing: 6) {
+                        Text(L10n.text("Details")).lineLimit(1)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
+                    .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.text("Switch Music Source"))
-                .accessibilityIdentifier("music.home.switch")
-                #if os(macOS)
-                .help(L10n.text("Switch Music Source"))
-                #endif
+                .fixedSize()
+                .accessibilityIdentifier("music.home.open")
             }
             Spacer(minLength: 8)
             Button { Task { await model.load(refresh: true) } } label: {
