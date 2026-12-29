@@ -10,6 +10,8 @@ public enum BadgePackDownloads {
     public struct Status: Equatable, Sendable {
         public var done: Int
         public var total: Int
+        public var complete: Bool { done >= total }
+        public init(done: Int, total: Int) { self.done = done; self.total = total }
     }
 
     static var directory: URL {
@@ -62,7 +64,7 @@ public enum BadgePackDownloads {
     }
 
     /// Downloads the pack and its pictures, fetching only those missing unless `fresh`. Nil when the pack can't be read.
-    public static func download(_ pack: URL, fresh: Bool = false, progress: @escaping @Sendable (Status) async -> Void) async -> Status? {
+    public static func download(_ pack: URL, fresh: Bool = false, progress: @escaping @MainActor @Sendable (Status) -> Void) async -> Status? {
         if await fresh || BadgePacks.shared.saved(pack) == nil { await BadgePacks.shared.refresh(pack) }
         guard let data = (try? Data(contentsOf: BadgePacks.file(for: pack))) ?? packData(pack) else { return nil }
         return await download(data, of: pack, in: directory, fresh: fresh, fetch: { url async in
@@ -73,7 +75,7 @@ public enum BadgePackDownloads {
 
     static func download(_ data: Data, of pack: URL, in root: URL, fresh: Bool,
                          fetch: @escaping @Sendable (URL) async -> Data?,
-                         progress: @escaping @Sendable (Status) async -> Void) async -> Status? {
+                         progress: @escaping @MainActor @Sendable (Status) -> Void) async -> Status? {
         guard let read = try? BadgePack(data: data), read.count > 0 else { return nil }
         let manager = FileManager.default
         let folder = folder(pack, in: root)
