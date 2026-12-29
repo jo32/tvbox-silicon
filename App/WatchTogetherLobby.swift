@@ -37,7 +37,7 @@ struct WatchLobby: View {
                     case .none, .opening:
                         VStack(spacing: 22) {
                             if title != nil { WatchScreen(lit: true).frame(maxWidth: 520).padding(.horizontal, 40) }
-                            ProgressView().controlSize(.large).tint(.white)
+                            ProgressView().appControlSize(.large).tint(.white)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
@@ -232,7 +232,7 @@ struct WatchLobby: View {
         switch together.finding {
         case .looking:
             HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
+                ProgressView().appControlSize(.small)
                 Text(together.borrowing ? L10n.text("Opening %@'s source\u{2026}", lender) : L10n.text("Finding it in your sources\u{2026}")).lineLimit(1)
             }
             .transition(.opacity)
