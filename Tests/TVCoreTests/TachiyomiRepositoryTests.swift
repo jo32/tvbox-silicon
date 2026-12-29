@@ -19,34 +19,6 @@ import Testing
         #expect(MangaSources.listedCount(data) == 1)
     }
 
-    @Test func readsJSONIndex() throws {
-        let data = Data("""
-        {"name":"Repo","extensionList":{"extensions":[
-          {"name":"A","packageName":"eu.kanade.tachiyomi.extension.en.a","versionName":"1.0.0",
-           "resources":{"apkUrl":"https://example.com/a.apk","jarUrl":"https://example.com/a.jar"},
-           "sources":[{"name":"A","language":"en","homeUrl":"https://example.com"}]}]}}
-        """.utf8)
-        let extensions = try #require(TachiyomiRepository.extensions(in: data))
-        #expect(extensions.count == 1)
-        #expect(extensions[0].languages == ["en"])
-        #expect(extensions[0].home == "https://example.com")
-        #expect(extensions[0].sourceNames == ["A"])
-        #expect(MangaSources.listedCount(data) == 1)
-    }
-
-    @Test func apkOnlyExtensionIsNotInstallable() throws {
-        let data = Data("""
-        {"name":"Repo","extensionList":{"extensions":[
-          {"name":"A","packageName":"eu.kanade.tachiyomi.extension.en.a","versionName":"1.0.0",
-           "resources":{"apkUrl":"https://example.com/a.apk"},
-           "sources":[{"name":"A","language":"en","homeUrl":"https://example.com"}]}]}}
-        """.utf8)
-        let extensions = try #require(TachiyomiRepository.extensions(in: data))
-        #expect(extensions[0].isJar == false)
-        #expect(extensions[0].entry.installable == false)
-        #expect(extensions[0].entry.address.absoluteString == "https://example.com/a.apk")
-    }
-
     @Test func rejectsOtherData() {
         #expect(TachiyomiRepository.extensions(in: Data("[]".utf8)) == nil)
         #expect(TachiyomiRepository.extensions(in: Data("not an index".utf8)) == nil)

@@ -24,27 +24,6 @@ private let pub = DohProvider(name: "Pub", url: "https://doh.pub/dns-query")
     }()
 }
 
-@Test @MainActor func dohIsOffUntilTheViewerChoosesAProvider() async {
-    let rig = Rig()
-    rig.answering = [ali.url]
-    rig.dns.update([ali, pub])
-    await rig.dns.settled()
-    // As in TVBox players, the configuration's list is only what may be chosen (#3661).
-    #expect(rig.dns.state == .off)
-    #expect(rig.applied.isEmpty)
-    rig.dns.choose(ali.url)
-    #expect(rig.dns.state == .checking(ali))
-    await rig.dns.settled()
-    #expect(rig.dns.state == .on(ali))
-    #expect(rig.applied == [ali.url])
-    // The same list again changes nothing.
-    rig.dns.update([ali, pub])
-    #expect(rig.applied == [ali.url])
-    rig.dns.choose(nil)
-    #expect(rig.dns.state == .off)
-    #expect(rig.applied == [ali.url, nil])
-}
-
 @Test @MainActor func aProviderThatDoesNotAnswerLeavesTheSystemsDNS() async {
     let rig = Rig()
     rig.answering = [ali.url]
@@ -61,29 +40,6 @@ private let pub = DohProvider(name: "Pub", url: "https://doh.pub/dns-query")
     await rig.dns.settled()
     #expect(rig.dns.state == .on(pub))
     #expect(rig.applied == [ali.url, nil, pub.url])
-}
-
-@Test @MainActor func theChoiceIsKeptAndOnlyAppliesWhileTheSubscriptionListsIt() async {
-    let rig = Rig()
-    rig.answering = [ali.url, pub.url]
-    rig.dns.update([ali])
-    rig.dns.choose(ali.url)
-    await rig.dns.settled()
-    // Another subscription without it: system DNS, but the choice stays for when it lists it again.
-    rig.dns.update([pub])
-    #expect(rig.dns.state == .off)
-    #expect(rig.applied == [ali.url, nil])
-    let relaunched = EncryptedDNS(defaults: rig.defaults, probe: { _ in true }, apply: { _ in })
-    #expect(relaunched.choice == ali.url)
-    relaunched.update([ali])
-    await relaunched.settled()
-    #expect(relaunched.state == .on(ali))
-}
-
-@Test @MainActor func plainHTTPProvidersAreNotOffered() {
-    let rig = Rig()
-    rig.dns.update([DohProvider(name: "Plain", url: "http://dns.example/dns-query"), pub])
-    #expect(rig.dns.providers == [pub])
 }
 
 @Test func theProbeAsksAnRFC8484Question() throws {

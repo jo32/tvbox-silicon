@@ -422,9 +422,11 @@ struct DanmakuCanvas: View {
 /// Whether comments are shown, from Settings and the player's own toggle.
 enum DanmakuPreference {
     static let key = "danmakuEnabled"
-    /// The player's danmaku button: scrolling text, not a speech bubble, which beside Subtitle Files' captions bubble
-    /// read as the same button twice. It has no filled form; the menu's Show Danmaku tick says whether comments show.
-    static let symbol = "text.line.first.and.arrowtriangle.forward"
+    /// Danmaku everywhere in the player, its button, panel and menus (#10362): Kubai's speech bubble with words in it.
+    /// Subtitles are Kubai's captions screen, so the two don't read as one button twice.
+    static let symbol = "text.bubble"
+    /// The player's button, crossed out while the comments are hidden (`PlayerIcon`).
+    static func symbol(shown: Bool) -> String { shown ? symbol : "text.bubble.off" }
 }
 
 #if !os(tvOS)

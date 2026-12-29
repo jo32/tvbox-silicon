@@ -345,7 +345,14 @@ public struct MangaSourceInfo: Sendable {
         let account = item["account"] as? [String: Any]
         canSignIn = account?["login"] as? Bool ?? false
         cookieFields = MangaValue.strings(account?["cookieFields"])
-        signInPage = account.flatMap { MangaValue.string($0["webview"]) }
+        // The page website sign-in opens (#10508): `loginWithWebview`'s, or failing that the source's
+        // `registerWebsite`, which the prelude already hands over as `register`. A source that only
+        // declares where to register still names a page on its own site, and signing in there keeps
+        // the same cookies; without this it got no website sign-in at all, however the account page
+        // downstream (`signInOnWebsite`) asks for no declaration. A source declaring neither page
+        // still has none.
+        signInPage = [account?["webview"], account?["register"]]
+            .compactMap { MangaValue.string($0) }.first { !$0.isEmpty }
         let comic = item["comic"] as? [String: Any] ?? [:]
         hasClickTag = comic["clickTag"] as? Bool ?? false
         hasImageConfig = comic["imageConfig"] as? Bool ?? false

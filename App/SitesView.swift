@@ -3864,9 +3864,8 @@ struct PluginActionPage: View {
 /// has to keep running to answer it; other links open as links do. Apple TV has no browser: its codes are scanned.
 private struct PluginCodeLink: View {
     let image: Data
-    @State private var link: URL?
-    @State private var showsPage = false
-    @Environment(\.openURL) private var openURL
+    @Binding var link: URL?
+    let open: (URL) -> Void
 
     var body: some View {
         #if os(tvOS)
@@ -3880,19 +3879,6 @@ private struct PluginCodeLink: View {
             }
         }
         .task(id: image) { link = await Self.decode(image) }
-        #if os(iOS)
-        .sheet(isPresented: $showsPage) {
-            if let link { ConfigCenterView { ConfigCenter.local(link) ?? link } }
-        }
-        #endif
-        #endif
-    }
-
-    private func open(_ url: URL) {
-        #if os(iOS)
-        if ConfigCenter.local(url) != nil { showsPage = true } else { openURL(url) }
-        #else
-        openURL(ConfigCenter.local(url) ?? url)
         #endif
     }
 
@@ -4015,11 +4001,28 @@ private struct PluginNodeView: View {
     }
     let node: PluginNode
     let context: Context
+    /// The address a QR-code picture carries, decoded by `PluginCodeLink`; tapping the picture opens it too.
+    @State private var codeLink: URL?
+    @State private var showsConfigPage = false
+    @Environment(\.openURL) private var openURL
     private var scale: Double { PluginWindowView.scale }
 
     var body: some View {
         content
             .opacity(node.enabled ? (node.alpha ?? 1) : 0.45)
+            #if os(iOS) || os(macOS)
+            .sheet(isPresented: $showsConfigPage) {
+                if let codeLink { ConfigCenterView { ConfigCenter.local(codeLink) ?? codeLink } }
+            }
+            #endif
+    }
+
+    /// A QR code's link opens in the app when it points at this device's config center; other links open as links do.
+    private func openCodeLink(_ url: URL) {
+        #if os(iOS) || os(macOS)
+        if ConfigCenter.local(url) != nil { showsConfigPage = true; return }
+        #endif
+        openURL(url)
     }
 
     @ViewBuilder private var content: some View {
@@ -4046,7 +4049,17 @@ private struct PluginNodeView: View {
             if node.indeterminate { ProgressView().frame(maxWidth: .infinity) }
             else { ProgressView(value: Double(node.progress - node.minimum), total: Double(max(1, node.maximum - node.minimum))) }
         case .slider: slider
-        case .image: tappable(picture)
+        case .image:
+            #if os(iOS) || os(macOS)
+            if !node.touch, let codeLink, ConfigCenter.local(codeLink) != nil {
+                // Tapping the QR code itself opens the config center this device serves.
+                Button { openCodeLink(codeLink) } label: { picture }.buttonStyle(.plain)
+            } else {
+                tappable(picture)
+            }
+            #else
+            tappable(picture)
+            #endif
         case .view: spacer
         }
     }
@@ -4165,7 +4178,7 @@ private struct PluginNodeView: View {
                     .overlay { touchArea }
                     .frame(maxWidth: width, maxHeight: height)
                     .clipped()
-                if !node.touch { PluginCodeLink(image: data) }
+                if !node.touch { PluginCodeLink(image: data, link: $codeLink, open: openCodeLink) }
             }
             .frame(maxWidth: .infinity)
         } else {
@@ -4313,6 +4326,8 @@ struct VideoDetailView: View {
     @State private var fullScreenOnStart = false
     /// iPad: the page's room, inside the safe area (`padPage`).
     @State private var padSize = CGSize.zero
+    #endif
+    #if os(iOS) || os(macOS)
     /// The source's config center, open in the app (`ConfigCenterView`).
     @State private var showsConfigCenter = false
     #endif
@@ -4615,7 +4630,7 @@ struct VideoDetailView: View {
         }
         #endif
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
         .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress()) } }) { ConfigCenterView { await configCenterAddress() } }
         #endif
         // The source's own sign-in where playback failed, then the episode that needed the account plays. Plugins that
@@ -5018,7 +5033,7 @@ struct VideoDetailView: View {
     }
     /// A video without episodes. A config center entry (a CatPawOpen bundle's, #311, or a Wex plugin's, #360) opens its page in the app.
     @ViewBuilder private func noEpisodes(_ detail: Video) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
         if ConfigCenter.page(of: detail, site: client.site) != nil {
             Button { showsConfigCenter = true } label: { Label(L10n.text("Open Config Center"), systemImage: "gearshape") }
                 .prominentButton()
@@ -5028,22 +5043,18 @@ struct VideoDetailView: View {
         }
         #else
         if let page = ConfigCenter.page(of: detail, site: client.site) {
-            #if os(tvOS)
             if client.site.isCatPawOpen && ["/website", "/website/"].contains(page.path()) {
                 PhonePanelButton(client: client, videoID: video.id)
             } else {
                 driveFallback
             }
-            #else
-            driveFallback
-            #endif
         } else {
             Text(L10n.text("No playable sources were found for this video.")).foregroundStyle(.secondary)
         }
         #endif
     }
 
-    #if !os(iOS)
+    #if os(tvOS)
     private var driveFallback: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(L10n.text("This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins."))
@@ -5054,7 +5065,7 @@ struct VideoDetailView: View {
         }
     }
     #endif
-    #if os(iOS)
+    #if os(iOS) || os(macOS)
     /// The config center's address now. Asking the bundle again gives its current port, which changes when iOS took
     /// back its socket while the app was suspended; the page's details can be older than that, or cached.
     private func configCenterAddress() async -> URL? {
@@ -5316,10 +5327,10 @@ struct VideoDetailView: View {
                 ViewThatFits(in: .horizontal) {
                     #if os(iOS)
                     // Change Source named where there is room (an iPad): the bare magnifying glass wasn't found (#3728).
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton(labeled: true) }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); watchTogetherButton(first); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton(labeled: true) }
                     #endif
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton() }
-                    HStack(spacing: 10) { playButton(first, continuation: continues); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton() }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); watchTogetherButton(first); downloadButton(iconOnly: false); videoFavoriteButton; searchOtherSourcesButton() }
+                    HStack(spacing: 10) { playButton(first, continuation: continues); watchTogetherButton(first); downloadButton(iconOnly: true); videoFavoriteButton; searchOtherSourcesButton() }
                 }
             } else {
                 // No episodes to play, but the title can still be saved and sought on another source (#5490, #2434).
@@ -5454,6 +5465,20 @@ struct VideoDetailView: View {
     }
     #endif
 
+    /// A room for this title, from this source for the viewer and from their own for everyone else.
+    private func watchTogetherButton(_ episode: Episode) -> some View {
+        let title = L10n.text("Watch Together")
+        return Button { watchTogether(episode) } label: { Text(Image(systemName: watchTogetherSymbol)).font(.headline).lineLimit(1).fixedSize() }
+            .controlButton().appControlSize(.large)
+            .accessibilityLabel(title).help(title)
+            .accessibilityIdentifier("detail.watchTogether")
+    }
+    /// Watch Together on a Bilibili video's page.
+    var bilibiliTogether: (() -> Void)? { headlineEpisode.map { headline in { watchTogether(headline.episode) } } }
+    private func watchTogether(_ episode: Episode) {
+        let video = currentVideo()
+        WatchTogether.shared.open(WatchTitle(video, details: tmdb.details).at(episode, in: video), copy: WatchCopy(client: client, video: video, episode: episode), store: store)
+    }
     /// Change Source beside Play, Cache and the heart (`changeSource`).
     /// `labeled`: with its name, Change Source, where the row has room.
     private func searchOtherSourcesButton(labeled: Bool = false) -> some View {
@@ -6387,7 +6412,7 @@ struct VideoDetailView: View {
                 BilibiliPhoneVideoPage(bvid: video.id, title: currentVideo().name, synopsis: detail.map(synopsisText) ?? "",
                                        creator: bilibiliCreator, client: client, saved: saved,
                                        toggleSaved: { store.favorites.toggle(videoFavorite()) },
-                                       download: detail?.episodes.isEmpty == false ? { choosingDownloads = true } : nil,
+                                       download: detail?.episodes.isEmpty == false ? { choosingDownloads = true } : nil, together: bilibiliTogether,
                                        showsRelated: !splitsPage) {
                     playbackBanner
                     if detail == nil, let error { errorCard(error) }
@@ -6517,6 +6542,10 @@ struct VideoDetailView: View {
                 Button { choosingDownloads = true } label: { WatchPlateLabel(symbol: "arrow.down.circle", caption: L10n.text("Cache")) }
                     .accessibilityLabel(L10n.text("Cache")).accessibilityIdentifier("detail.download")
             }
+            if let episode = headlineEpisode?.episode {
+                Button { watchTogether(episode) } label: { WatchPlateLabel(symbol: "person.2", caption: L10n.text("Together")) }
+                    .accessibilityLabel(L10n.text("Watch Together")).accessibilityIdentifier("detail.watchTogether")
+            }
             Button { store.favorites.toggle(videoFavorite()) } label: {
                 WatchPlateLabel(symbol: "heart", caption: saved ? L10n.text("Saved") : L10n.text("Favorite"), on: saved)
             }
@@ -6540,7 +6569,7 @@ extension VideoDetailView {
     /// owns playback (for example after folding iPhone Duo from its inner display to its outer display).
     private var watchChannel: Channel? {
         #if os(iOS)
-        guard !store.fullScreenPlayerPresented else { return nil }
+        guard !store.fullScreenPlayerPresented, !store.watchLobbyPresented else { return nil }
         #endif
         // Its own episodes, or the same title switched to another source in its player (#3981).
         return store.playing.flatMap { channel in
@@ -7189,7 +7218,7 @@ extension VideoDetailView {
         }
         #else
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
         .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress()) } }) { ConfigCenterView { await configCenterAddress() } }
         #endif
         .sheet(item: $bundleSignIn) { pending in
@@ -8176,7 +8205,7 @@ extension VideoDetailView {
             bvid: video.id, title: detail?.name ?? video.name, cover: current.poster, coverHeaders: current.posterHeaders,
             synopsis: detail.map(synopsisText) ?? "", creator: bilibiliCreator, client: client,
             saved: store.favorites.contains(videoFavorite()), toggleSaved: { store.favorites.toggle(videoFavorite()) },
-            download: { choosingDownloads = true }, hasParts: activeEpisodes.count > 1
+            download: { choosingDownloads = true }, together: bilibiliTogether, hasParts: activeEpisodes.count > 1
         ) {
             bilibiliTVPlay
         } parts: {
@@ -8256,6 +8285,10 @@ extension VideoDetailView {
                 VStack(alignment: .leading, spacing: 22) {
                     bilibiliTVPlay
                     HStack(alignment: .top, spacing: 16) {
+                        tvPlate("person.2", caption: L10n.text("Together"), id: "detail.watchTogether", focus: .together) {
+                            if let episode = headlineEpisode?.episode { watchTogether(episode) }
+                        }
+                        .disabled(headlineEpisode == nil)
                         tvPlate("arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download", focus: .download) {
                             choosingDownloads = true
                         }
@@ -8478,7 +8511,7 @@ struct HeroTitleArt: View {
 #if os(tvOS)
 /// The cover behind Apple TV's loading page, as the Bilibili page's: a landscape cover across the screen, sharp; a
 /// poster, which would crop to a few enlarged pixels, as a soft blur of its colours. Darker toward the text.
-enum TVHeroItem: Hashable { case download, favorite, search, synopsis }
+enum TVHeroItem: Hashable { case together, download, favorite, search, synopsis }
 
 private enum TVDetailMetrics {
     static let gutter: CGFloat = 96
@@ -8557,7 +8590,7 @@ extension VideoDetailView {
             bvid: video.id, title: detail?.name ?? video.name, cover: current.poster, coverHeaders: current.posterHeaders,
             synopsis: detail.map(synopsisText) ?? "", creator: bilibiliCreator, client: client,
             saved: store.favorites.contains(videoFavorite()), toggleSaved: { store.favorites.toggle(videoFavorite()) },
-            download: { choosingDownloads = true }, hasParts: activeEpisodes.count > 1, pastHero: $macPastHero
+            download: { choosingDownloads = true }, together: bilibiliTogether, hasParts: activeEpisodes.count > 1, pastHero: $macPastHero
         ) {
             macPlay
         } parts: {
@@ -8619,6 +8652,10 @@ extension VideoDetailView {
             VStack(alignment: .leading, spacing: 18) {
                 macPlay
                 HStack(alignment: .top, spacing: 6) {
+                    MacPlate(symbol: "person.2", caption: L10n.text("Together"), id: "detail.watchTogether") {
+                        if let episode = headlineEpisode?.episode { watchTogether(episode) }
+                    }
+                    .disabled(headlineEpisode == nil).help(L10n.text("Watch Together"))
                     MacPlate(symbol: "arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download") { choosingDownloads = true }
                         .disabled(detail?.episodes.isEmpty ?? true)
                     // The heart needs no episodes (#5490): a title whose source gave no lines can still be

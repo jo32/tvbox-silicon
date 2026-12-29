@@ -19,6 +19,8 @@
 # App Store profiles must have the iCloud capability, or the export fails. ICLOUD=0 builds without it.
 # APPLE_SIGN_IN=1 also signs in Sign in with Apple (Settings › Account); the App IDs and profiles need that capability
 # first. Without it the app still signs in with Telegram.
+# Signs in SharePlay (Watch Together) by default: the App IDs and profiles have Group Activities since 12-29.
+# GROUP_ACTIVITIES=0 builds without it: rooms work by link and code, and SharePlay is not offered.
 # TF_PLATFORMS picks the apps, by default "iOS tvOS Beta Pro"; e.g. "tvOS" for a release of the Apple TV app only, or
 # "Beta Pro" to add a build to the extra apps later. Beta and Pro are the iOS app under their own bundle ID, App Store
 # profile ("Yingxia Beta/Pro iOS App Store") and name ("Yingxia Beta", "映匣 Beta"...); they sign in with Apple like the
@@ -40,6 +42,7 @@ UPLOAD=1
 Scripts/generate-script-vault.sh
 ICLOUD=${ICLOUD:-1}
 APPLE_SIGN_IN=${APPLE_SIGN_IN:-0}
+GROUP_ACTIVITIES=${GROUP_ACTIVITIES:-1}
 # Config/<file> for the Apple TV app; Config/iOS/<file> (the same plus the widgets' App Group) for iPhone and iPad.
 case $ICLOUD$APPLE_SIGN_IN in
   10) ICLOUD_FILE=iCloud.entitlements ;;
@@ -49,6 +52,10 @@ case $ICLOUD$APPLE_SIGN_IN in
   *) echo "ICLOUD and APPLE_SIGN_IN must be 1 or 0: $ICLOUD $APPLE_SIGN_IN" >&2; exit 1 ;;
 esac
 APPLE_SIGN_IN_SETTING=APPLE_SIGN_IN=$([ "$APPLE_SIGN_IN" = 1 ] && echo YES || echo NO)
+case $GROUP_ACTIVITIES in
+  0|1) GROUP_SETTING=GROUP_ACTIVITIES=$([ "$GROUP_ACTIVITIES" = 1 ] && echo YES || echo NO) ;;
+  *) echo "GROUP_ACTIVITIES must be 1 or 0: $GROUP_ACTIVITIES" >&2; exit 1 ;;
+esac
 # Settings › Trakt: the Trakt app's Client ID from the environment, else from ~/.config/yingxia/trakt.env
 # (TRAKT_CLIENT_ID=...). Without it the builds have no Trakt.
 if [ -z "${TRAKT_CLIENT_ID:-}" ] && [ -f "$HOME/.config/yingxia/trakt.env" ]; then . "$HOME/.config/yingxia/trakt.env"; fi
@@ -93,7 +100,15 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
   else
     ICLOUD_SETTING=ICLOUD_ENTITLEMENTS=Config/iOS/${ICLOUD_FILE:-App.entitlements}
   fi
-  settings=(${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "${TRAKT_SETTINGS[@]}")
+  # SharePlay: the same entitlements and one more, written beside the archives.
+  if [ "$GROUP_ACTIVITIES" = 1 ]; then
+    [ -n "$ICLOUD_SETTING" ] || { echo "GROUP_ACTIVITIES=1 needs ICLOUD=1 or APPLE_SIGN_IN=1 on the Apple TV" >&2; exit 1; }
+    entitlements=$PWD/$OUT/$platform.entitlements
+    cp "${ICLOUD_SETTING#ICLOUD_ENTITLEMENTS=}" "$entitlements"
+    /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.group-session bool true' "$entitlements"
+    ICLOUD_SETTING=ICLOUD_ENTITLEMENTS=$entitlements
+  fi
+  settings=(${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "$GROUP_SETTING" "${TRAKT_SETTINGS[@]}")
   # Extensions embedded in the app, each with its App Store profile: <key>bundle ID</key><string>profile</string>.
   extensions=
   case $platform in
@@ -108,7 +123,7 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
       profile="Yingxia $platform iOS App Store"; type=ios
       case $platform in Beta) apple_id=6838344462 ;; Pro) apple_id=6838347717 ;; esac
       # YINGXIA_APP_ID, not PRODUCT_BUNDLE_IDENTIFIER: it names the widget extension (<bundle>.widgets) and the App Group too.
-      settings=(YINGXIA_APP_ID="$bundle" ${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "${TRAKT_SETTINGS[@]}")
+      settings=(YINGXIA_APP_ID="$bundle" ${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "$GROUP_SETTING" "${TRAKT_SETTINGS[@]}")
       # Yingxia Pro's own icon is Black Gold (App/AppIcons.swift reads it back); Pocket, the others' own, is an alternate.
       if [ "$platform" = Pro ]; then
         alternates=$(sed -n 's/^ *YINGXIA_ALTERNATE_ICONS: //p' project.yml | head -1)

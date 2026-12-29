@@ -2,8 +2,12 @@ import os
 import SwiftUI
 import TVCore
 
-private enum FavoriteChannelShortcuts {
-    static let key = "live.showsFavoriteChannels"
+/// The viewer's own channel rows on the Live TV page (#10837), each hidden on its own as the Manga
+/// page's rows are. Recent Channels shows until switched off, as it always has; Favorite Channels
+/// stays off until switched on. Hiding either keeps what it lists.
+private enum LivePageRows {
+    static let favoritesKey = "live.showsFavoriteChannels"
+    static let recentKey = "live.showsRecentChannels"
 }
 
 struct LiveView: View {
@@ -19,7 +23,8 @@ struct LiveView: View {
     @AppStorage("liveSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     /// Play Last Channel (#3985): Live TV opens on the channel watched last.
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
-    @StoredSetting(FavoriteChannelShortcuts.key) private var showsFavoriteChannels = false
+    @StoredSetting(LivePageRows.favoritesKey) private var showsFavoriteChannels = false
+    @StoredSetting(LivePageRows.recentKey) private var showsRecentChannels = true
     /// Play Last Channel ran when the tab first showed; coming back from a playlist or the player doesn't run it again.
     @State private var resumedOnAppear = false
     @State private var resuming = false
@@ -41,7 +46,9 @@ struct LiveView: View {
                                                remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: past)) }) { item in
                                     query = item; remember(item); searchFocused = false
                                 }
-                                RecentLiveRow()
+                                if showsRecentChannels {
+                                    RecentLiveRow()
+                                }
                                 LiveSourceGrid(sources: sources, grouped: true)
                                 if showsFavoriteChannels, !store.visibleFavorites(.live).isEmpty {
                                     favoriteChannels
@@ -1960,7 +1967,8 @@ struct ChannelCard: View {
 struct LiveSourcesEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @StoredSetting(FavoriteChannelShortcuts.key) private var showsFavoriteChannels = false
+    @StoredSetting(LivePageRows.favoritesKey) private var showsFavoriteChannels = false
+    @StoredSetting(LivePageRows.recentKey) private var showsRecentChannels = true
     /// False when the page is pushed, as from the Sources tab: a NavigationStack of its own inside a pushed page drew
     /// only a yellow warning sign, and the tab's stack then pushed blank pages until the app was quit (#3689). Pushed,
     /// it leaves Done out too, as Back takes the viewer out. No default, so every caller says which it is.
@@ -2004,7 +2012,10 @@ struct LiveSourcesEditor: View {
         #if os(tvOS)
         TVSettingsSubpage(symbol: "eye.slash", title: L10n.text("Hide or Show Live TV"),
                           subtitle: L10n.text("Ticked platforms and playlists show in Live TV and Watch Now.")) {
-            TVSettingsSection(title: L10n.text("Live TV")) {
+            TVSettingsSection(title: L10n.text("Live TV"), footer: L10n.text("Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again.")) {
+                TVSettingsToggle(title: L10n.text("Recent Channels"), isOn: $showsRecentChannels)
+                    .settingsSwitch()
+                    .accessibilityIdentifier("live.edit.recentChannels")
                 TVSettingsToggle(title: L10n.text("Favorite Channels"), isOn: $showsFavoriteChannels)
                     .settingsSwitch()
                     .accessibilityIdentifier("live.edit.favoriteChannels")
@@ -2057,10 +2068,17 @@ struct LiveSourcesEditor: View {
             } footer: {
                 Text(L10n.text("Built-in platforms and a subscription's playlists can't be deleted, only hidden. A playlist added as its own subscription can be removed here."))
             }
-            Section(L10n.text("Live TV")) {
+            Section {
+                Toggle(L10n.text("Recent Channels"), isOn: $showsRecentChannels)
+                    .settingsSwitch()
+                    .accessibilityIdentifier("live.edit.recentChannels")
                 Toggle(L10n.text("Favorite Channels"), isOn: $showsFavoriteChannels)
                     .settingsSwitch()
                     .accessibilityIdentifier("live.edit.favoriteChannels")
+            } header: {
+                Text(L10n.text("Live TV"))
+            } footer: {
+                Text(L10n.text("Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again."))
             }
             ForEach(sections, id: \.id) { section in
                 let hidden = section.sources.filter { !shown($0) }
