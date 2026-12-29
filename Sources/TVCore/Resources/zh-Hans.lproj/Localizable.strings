@@ -5515,3 +5515,6 @@
 /* Watch Now recently read comics and novels (#10787) */
 "Recently Read Comics" = "最近阅读的漫画";
 "Recently Read Novels" = "最近阅读的小说";
+
+/* Launch Page opens where the viewer left off (#10550) */
+"Last Opened Page" = "上次打开的页面";

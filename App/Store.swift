@@ -378,6 +378,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         didSet {
             if oldValue == .search, section != .search { sectionBeforeSearch = nil }
             if section != oldValue { ScreenTrail.section(section); previousSection = oldValue }
+            noteOpenedPage(section)
         }
     }
     /// The section before `section`: where one with no tab opens (`RootView.opensOverPage`).
@@ -404,11 +405,41 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Stored, so the Settings picker shows a new choice at once (a value read from UserDefaults isn't observed).
     var launchSection: AppSection? {
         didSet {
+            // Choosing a page, here or through the assistant, ends opening on the last one.
+            if launchSection != nil, launchesOnLastPage { launchesOnLastPage = false }
             // RSS moved into Sources: a launch page set to it (or the assistant setting it) opens on Sources.
             if launchSection == .rss { launchSection = .sites }
             if let value = launchSection { defaults.set(value.rawValue, forKey: "launchSection") }
+            else if launchesOnLastPage { defaults.set(LastOpenedPage.value, forKey: "launchSection") }
             else { defaults.removeObject(forKey: "launchSection") }
         }
+    }
+    /// Whether Launch Page is the page last opened (#10550). `launchSection` is nil then.
+    private(set) var launchesOnLastPage = false
+    /// The page read as the profile opened, so `openingSection` holds still while the viewer moves about.
+    private var openedOnLastPage: AppSection?
+    /// What Launch Page asks for now.
+    private var chosenLaunchSection: AppSection? { launchesOnLastPage ? openedOnLastPage : launchSection }
+    func launchOnLastPage() {
+        openedOnLastPage = lastOpenablePage ?? openingSection
+        launchesOnLastPage = true
+        launchSection = nil
+        if let page = openedOnLastPage { LastOpenedPage.remember(page.rawValue, in: defaults) }
+    }
+    private func loadLaunchSection() {
+        launchesOnLastPage = LastOpenedPage.isChosen(defaults)
+        openedOnLastPage = LastOpenedPage.page(in: defaults).flatMap(AppSection.init(rawValue:))
+        if launchesOnLastPage { lastOpenablePage = openedOnLastPage }
+        // While the last page is chosen this reads as nil, and `launchSection` keeps the choice.
+        launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
+    }
+    /// The latest section worth coming back to: Settings, where this is chosen, and Search are passed over.
+    @ObservationIgnored private var lastOpenablePage: AppSection?
+    /// Notes a section the viewer is on, in its tab or inside More.
+    func noteOpenedPage(_ page: AppSection) {
+        guard AppSection.launchChoices.contains(page) else { return }
+        lastOpenablePage = page
+        if launchesOnLastPage { LastOpenedPage.remember(page.rawValue, in: defaults) }
     }
     /// The open profile's optional launch recommendation. This is separate from the last source the viewer picked.
     var launchRecommendationSourceID: String? {
@@ -449,13 +480,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Nor one switched off in Settings › Sidebar: then Watch Now, or the sidebar's first section without it.
         // Holidays joins the sidebar only while one lasts, so it is in `shown` only then (#9639).
         let shown = Festivals.shared.placing(sidebarLayout.shown(hiding: hiddenSections))
-        return launchSection.flatMap { shown.contains($0) ? $0 : nil } ?? (shown.contains(.home) ? .home : shown.first ?? .settings)
+        return chosenLaunchSection.flatMap { shown.contains($0) ? $0 : nil } ?? (shown.contains(.home) ? .home : shown.first ?? .settings)
         #else
         // Nor one switched off in Hide or Show Sections (#8740): then the first browsable section still shown —
         // Watch Now, as before, unless it is hidden too — and Settings when every one of them is, as on Apple TV.
         // Holidays chosen as the launch page opens only while a holiday's page is in the tabs; outside one, or with
         // Holiday Page putting it on Watch Now or off, Watch Now opens instead (#9639).
-        if let launch = launchSection, !hiddenSections.contains(launch), launch != .festival || Festivals.shared.tab != nil { return launch }
+        if let launch = chosenLaunchSection, !hiddenSections.contains(launch), launch != .festival || Festivals.shared.tab != nil { return launch }
         return AppSection.launchChoices.first { !hiddenSections.contains($0) && ($0 != .festival || Festivals.shared.tab != nil) } ?? .settings
         #endif
     }
@@ -774,6 +805,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
         launchSection = Self.savedLaunchSection(library.defaults.string(forKey: "launchSection"))
+        launchesOnLastPage = LastOpenedPage.isChosen(library.defaults)
+        openedOnLastPage = LastOpenedPage.page(in: library.defaults).flatMap(AppSection.init(rawValue:))
+        lastOpenablePage = openedOnLastPage
         launchRecommendationSourceID = library.defaults.string(forKey: RecommendationSource.launchKey)
         sourceCheck = SourceCheck(defaults: library.defaults)
         pinnedSources = PinnedSources(defaults: library.playback)
@@ -989,7 +1023,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // The same goes for the history and favorites lists, worked out from these instances.
         visibleHistoryCache = nil; visibleFavoritesCache = nil; presentSources = nil
         loadSubscriptions(resetting: true)
-        launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
+        loadLaunchSection()
         launchRecommendationSourceID = defaults.string(forKey: RecommendationSource.launchKey)
         section = openingSection
         prepareLaunchRecommendation()
@@ -2560,7 +2594,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 precacheCapMegabytes = StreamPrecache.capMegabytes(defaults)
                 precacheProgress = defaults.object(forKey: "precacheNextProgress") == nil ? StreamPrecache.defaultProgress : min(95, max(10, defaults.integer(forKey: "precacheNextProgress")))
                 guideAddresses = defaults.dictionary(forKey: "liveGuideAddresses") as? [String: String] ?? [:]
-                launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
+                loadLaunchSection()
                 launchRecommendationSourceID = defaults.string(forKey: RecommendationSource.launchKey)
             } else {
                 let library = storedLibrary(target)

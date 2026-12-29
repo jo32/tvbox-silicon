@@ -5517,3 +5517,6 @@
 /* Watch Now recently read comics and novels (#10787) */
 "Recently Read Comics" = "最近読んだ漫画";
 "Recently Read Novels" = "最近読んだ小説";
+
+/* Launch Page opens where the viewer left off (#10550) */
+"Last Opened Page" = "前回開いたページ";
