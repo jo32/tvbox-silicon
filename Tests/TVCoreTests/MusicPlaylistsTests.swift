@@ -28,6 +28,15 @@ private func song(_ title: String, _ id: String) -> MusicTrack {
     #expect(playlists.add([b], to: first.id) == 0)
     #expect(playlists.add([b], to: "missing") == 0)
     #expect(playlists.playlist(first.id)?.tracks == [b, c, a])
+    // The same recording from another catalog is skipped, as is an entry sharing a catalog ID (#10899);
+    // a live version is a different recording and still goes in.
+    let elsewhere = MusicTrack(platform: .netease, songID: "99", title: "B", artists: ["A"], duration: 201)
+    var sharedID = MusicTrack(platform: .netease, songID: "100", title: "Different", artists: ["Z"], duration: 10)
+    sharedID.ids[.qq] = "3"
+    let live = MusicTrack(platform: .netease, songID: "101", title: "B (Live)", artists: ["A"], duration: 200)
+    #expect(playlists.add([elsewhere, sharedID, live], to: first.id) == 1)
+    #expect(playlists.playlist(first.id)?.tracks == [live, b, c, a])
+    playlists.remove(live, from: first.id)
     playlists.remove(b, from: first.id)
     #expect(playlists.playlist(first.id)?.tracks == [c, a])
 
